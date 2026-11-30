@@ -36,6 +36,7 @@ import os
 import re
 import sys
 from datetime import datetime
+from urllib.parse import urlsplit
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONTENT = os.path.join(ROOT, "content")
@@ -74,6 +75,70 @@ INNOVUS_MAINLINE = (
     ("OptRoute", 1, ["03-10-optroute"]),
     ("ChipFinish", 2, ["03-14-chipfinish-handoff"]),
 )
+# 模块下每项对应课表上的一个课时。旧资料有匹配章节时直链到该章节。
+# 无匹配课件的课时保留标题与学时，等课件上线再补链接。
+INNOVUS_PERIODS = {
+    "Innovus 的使用": (
+        ("启动 Innovus：从打开窗口到确认选中了谁", "period-1"),
+        ("导入 40nm 工程：核对输入、验证并恢复设计", "period-2"),
+    ),
+    "Floorplan": (
+        ("Floorplan 入门：明确设计输入、目标和验收条件", "why"),
+        ("认识版图视图、Die、Core 和标准单元行", "source-01"),
+        ("计算芯片尺寸和宽高比，处理异形 Die", "source-02"),
+        ("分配 I/O 端口：层、边、间距和顺序", "source-03"),
+        ("摆放 Memory 与宏单元：方向、通道和层级", "source-04"),
+        ("插入物理单元：Tap Cell、End Cap 和 Tie Cell", "source-05"),
+        ("设置 Halo、Blockage 和布线约束", "source-06"),
+        ("导入导出 Floorplan 并检查结果", "source-07"),
+        ("诊断 Floorplan 的密度、通道和端口问题", "source-08"),
+        ("完成并验收一套 Floorplan 脚本", "source-09"),
+    ),
+    "PowerPlan": (
+        ("规划供电网络：电源域、环、条带和标准单元轨", "source-01"),
+        ("生成供电网络：全局网连接、条带和特殊布线", "source-02"),
+    ),
+    "Placement / Setup 与 Hold": (
+        ("Placement：理解全局布局、合法化和详细布局", "source-01"),
+        ("选择时序分析模式：OCV、AOCV、POCV 和 CPPR", "source-02"),
+        ("运行布局并读时序报告：Setup 与 Hold", "source-03"),
+        ("验收布局：合法性、密度、拥塞和违例", "source-06"),
+    ),
+    "CTS": (
+        ("CTS 入门：从理想时钟到传播时钟", "why-tree"),
+        ("换算时钟频率、周期和时间单位", "frequency"),
+        ("比较时钟树拓扑和适用条件", "tree-shapes"),
+        ("区分时钟延迟（Latency）与偏斜（Skew）", "latency-skew"),
+        ("设置并验收时钟延迟目标", "latency-target"),
+        ("执行 CTS 前的约束、供电和布局检查", "pre-cts"),
+        ("统计时钟树 Sink 并核对覆盖范围", "sink-count"),
+        ("设置时钟线的 NDR 与布线层", "ndr"),
+        ("识别门控时钟（ICG）并检查使能路径", "icg"),
+        ("为关键时钟网设置屏蔽", "shield"),
+        ("定位并处理时钟转换时间违例", "transition"),
+        ("验收 CTS：偏斜、延迟、转换及建立保持时序", "post-check"),
+        ("诊断时钟树的常见失效模式", "failure-modes"),
+        ("实训：读 CTS 报告并写出验收结论", "lab"),
+    ),
+    "OptCTS": (
+        ("OptCTS：定位并修复时钟树后的时序热点", None),
+        ("OptCTS：复查 Setup、Hold 与时钟树质量", None),
+    ),
+    "Route": (
+        ("运行全局布线并判断拥塞", "global-route"),
+        ("运行详细布线并核查短路和开路", "short-open"),
+        ("识别和修复天线效应违例", "antenna"),
+        ("识别串扰并验证布线修复", "crosstalk"),
+    ),
+    "OptRoute": (
+        ("布线后优化：权衡时序、信号完整性与物理规则", "targets"),
+    ),
+    "ChipFinish": (
+        ("芯片收尾：层映射、填充与寄生变化复查", "stream-layer-map"),
+        ("核对签核矩阵、处理阻断项并交付", "signoff-matrix"),
+    ),
+}
+INNOVUS_UPDATED_PERIODS = {("03-02-innovus-start", "period-1")}
 # 选学参考课归属哪个模块：不进自动路线，但保留地址、进度和回主线入口。
 INNOVUS_REF_MODULE = {
     "03-01b-innovus-flow": "Innovus 的使用",
@@ -107,14 +172,32 @@ def _no_key(x):
 
 
 def innovus_layout(lessons):
-    """阶段三的模块结构：每个模块一门主课 + 若干选学参考页。"""
+    """阶段三的课时清单、旧模块主课及选学资料。"""
     by_id = {L["id"]: L for L in lessons}
     mods = []
+    number = 1
     for name, hours, ids in INNOVUS_MAINLINE:
         main = [i for i in ids if i in by_id]
         refs = [i for i, m in INNOVUS_REF_MODULE.items() if m == name and i in by_id]
         refs.sort(key=lambda i: _no_key(by_id[i]))
-        mods.append({"name": name, "hours": hours, "main": main, "refs": refs})
+        syllabus = INNOVUS_PERIODS[name]
+        if len(syllabus) != hours:
+            raise ValueError(f"{name} 课时标题数 {len(syllabus)} 与课表 {hours} 不符")
+        lesson_id = main[0] if main else None
+        chapters = {c["id"]: c["title"] for c in by_id.get(lesson_id, {}).get("chapters", [])}
+        periods = []
+        for title, chapter in syllabus:
+            available = chapter in chapters
+            updated = available and (lesson_id, chapter) in INNOVUS_UPDATED_PERIODS
+            if updated:
+                title = re.sub(r"^第\s*\d+\s*课时\s*[｜|：:]\s*", "", chapters[chapter])
+            periods.append({"no": number, "title": title,
+                            "lesson": lesson_id if available else None,
+                            "chapter": chapter if available else None,
+                            "updated": updated})
+            number += 1
+        mods.append({"name": name, "hours": hours, "main": main, "refs": refs,
+                     "periods": periods})
     # 兜底：未登记归属的阶段三页面不能凭空消失，挂到最后一个模块的选学区
     known = {INNOVUS_GUIDE}
     for m in mods:
@@ -394,7 +477,7 @@ MAINLINE_TOKEN = "%%MAINLINE%%"
 
 
 def render_mainline():
-    """:::mainline —— 按 INNOVUS_MAINLINE 生成阶段三课表。
+    """:::mainline —— 按课表生成阶段三的逐课时目录。
 
     这张表以前是手写在 md 里的，改配置后容易和首页对不上。现在由配置
     直接生成，导读页、首页、课页上下课共用同一份顺序。
@@ -402,6 +485,18 @@ def render_mainline():
     由 build_lesson() 注入。
     """
     return MAINLINE_TOKEN
+
+
+def innovus_period_url(period):
+    if period["lesson"]:
+        return f'/lesson/{period["lesson"]}/#{period["chapter"]}'
+    return ""
+
+
+def innovus_period_status(period):
+    if period["updated"]:
+        return "已更新"
+    return "原站资料" if period["lesson"] else "课件待补"
 
 
 def mainline_html():
@@ -415,25 +510,27 @@ def mainline_html():
             return ""
         return (f'<a href="/lesson/{lid}/">{esc(label or L.get("title", ""))}</a>')
 
-    rows = []
+    period_rows, refs_rows = [], []
     for m in mods:
         name, hours = m["name"], m["hours"]
-        if m["main"]:
-            # 课表里「使用」是两个课时，同一份课件两段；其余模块直接指向主课
-            if m["main"] == ["03-02-innovus-start"]:
-                main = ('<a href="/lesson/03-02-innovus-start/#period-1">第 1 课时：启动与界面</a>、'
-                        '<a href="/lesson/03-02-innovus-start/#period-2">第 2 课时：导入与验证</a>')
-            else:
-                main = "、".join(link(i) for i in m["main"])
-        else:
-            main = '<b class="ml-todo">待补：暂无已核实的独立课程，不用 CTS 课件代替。</b>'
+        for period in m["periods"]:
+            title, href = esc(period["title"]), innovus_period_url(period)
+            title_link = f'<a href="{esc(href)}">{title}</a>' if href else title
+            period_rows.append(f'<tr data-period="{period["no"]}">'
+                               f'<td class="ml-h">{period["no"]:02d}</td><td>{title_link}</td>'
+                               f'<td>{esc(name)}</td><td>{innovus_period_status(period)}</td></tr>')
+        main = "、".join(link(i) for i in m["main"]) or "课件待补"
         refs = "、".join(link(i, f'{by_id[i].get("no", "")} {by_id[i].get("title", "")}')
                          for i in m["refs"]) or "—"
-        rows.append(f'<tr><td>{esc(name)}</td><td class="ml-h">{hours}</td>'
-                    f'<td>{main}</td><td>{refs}</td></tr>')
-    return ('<div class="ml-table"><table><thead><tr><th>模块</th><th>课表学时</th>'
-            '<th>主课（按顺序学）</th><th>选学（参考，不计入路线）</th></tr></thead>'
-            '<tbody>' + "".join(rows) + '</tbody></table></div>')
+        refs_rows.append(f'<tr><td>{esc(name)}</td><td class="ml-h">{hours}</td>'
+                         f'<td>{main}</td><td>{refs}</td></tr>')
+    return ('<div class="ml-table stage3-period-table"><table><thead><tr><th>课时</th>'
+            '<th>课时标题</th><th>模块</th><th>资料</th></tr></thead><tbody>'
+            + "".join(period_rows) + '</tbody></table></div>'
+            '<details><summary>模块原课件与选学资料</summary>'
+            '<div class="ml-table stage3-reference-table"><table><thead><tr><th>模块</th>'
+            '<th>课时数</th><th>原课件</th><th>选学</th></tr></thead><tbody>'
+            + "".join(refs_rows) + '</tbody></table></div></details>')
 
 
 def render_fig(arg, body):
@@ -441,14 +538,24 @@ def render_fig(arg, body):
 
     早期配图全是截图，统一转成 .png；后来有插画类素材保留了 .jpg（转 png 只会更大），
     所以这里允许显式写扩展名：:::fig chip-finfet.jpg | 图注。
+    也可引用来源网站公开提供的 HTTPS 截图。
     块内每行可用 x,y 标记一个位置，坐标以原图宽高的百分比表示。"""
     parts = [x.strip() for x in (arg or "").split("|")]
     fid = parts[0]
     cap = parts[1] if len(parts) > 1 else ""
-    name = fid if fid.lower().endswith(FIG_EXT) else fid + ".png"
-    if not os.path.exists(os.path.join(WEB, "fig", name)):
-        print("WARN 配图不存在: web/fig/%s （:::fig %s）" % (name, fid))
-    src = "/fig/" + name
+    source = urlsplit(fid)
+    if source.scheme or source.netloc:
+        if (source.scheme != "https" or not source.hostname or source.username or source.password
+                or not source.path.lower().endswith((".png", ".jpg", ".jpeg", ".webp"))):
+            raise ValueError(f"截图来源须为 HTTPS 图片链接：{fid}")
+        src = fid
+        referrer = ' referrerpolicy="no-referrer"'
+    else:
+        name = fid if fid.lower().endswith(FIG_EXT) else fid + ".png"
+        if not os.path.exists(os.path.join(WEB, "fig", name)):
+            print("WARN 配图不存在: web/fig/%s （:::fig %s）" % (name, fid))
+        src = "/fig/" + name
+        referrer = ""
     pins = []
     for number, line in enumerate(filter(str.strip, body), start=1):
         x, y = map(float, line.split(","))
@@ -461,9 +568,9 @@ def render_fig(arg, body):
             'color:#fff;box-shadow:0 0 0 1px #063a72;pointer-events:none;'
             f'font:700 clamp(10px,1.7vw,14px)/1 sans-serif">{number}</span>'
         )
-    position = ' style="position:relative"' if pins else ""
-    return (f'<figure class="fig-img"><a class="fig-a" href="{src}" data-fig="{esc(fid)}"{position}>'
-            f'<img src="{src}" alt="{esc(cap)}" loading="lazy" decoding="async">'
+    position = ' data-fig-steps style="position:relative"' if pins else ""
+    return (f'<figure class="fig-img"><a class="fig-a" href="{esc(src)}" data-fig="{esc(fid)}"{position}{referrer}>'
+            f'<img src="{esc(src)}" alt="{esc(cap)}" loading="lazy" decoding="async"{referrer}>'
             f'{"".join(pins)}</a>'
             f'<figcaption>{esc(cap)}</figcaption></figure>')
 
@@ -866,7 +973,7 @@ PAGE = HEAD + """
     </div>
   </main>
 </div>
-<script src="/assets/shell.js"></script>
+{figure_assets}<script src="/assets/shell.js"></script>
 <script src="/assets/tcl.js"></script>
 <script src="/assets/app.js"></script>
 <script src="/assets/aiwidget.js" defer></script>
@@ -1011,6 +1118,19 @@ def build_lesson(L, plan, by_id):
             backlink = (f'<div class="lesson-refbar">阶段三课表模块：{esc(module)}'
                         f'（{next((h for nm, h, _ in INNOVUS_MAINLINE if nm == module), "")} 课时）'
                         f'<a href="/lesson/{INNOVUS_GUIDE}/#course-mainline">看完整课表</a></div>')
+    article = "\n".join(art)
+    figure_assets = ""
+    if " data-fig-steps " in article:
+        figure_dir = os.path.join(WEB, "assets")
+        files = ("figure-steps.css", "figure-steps.js")
+        versions = {}
+        for filename in files:
+            with open(os.path.join(figure_dir, filename), "rb") as file:
+                versions[filename] = hashlib.sha1(file.read().replace(b"\r\n", b"\n")).hexdigest()[:12]
+        figure_assets = (
+            f'<link rel="stylesheet" href="/assets/figure-steps.css?v={versions[files[0]]}">\n'
+            f'<script src="/assets/figure-steps.js?v={versions[files[1]]}" defer></script>\n'
+        )
     html = PAGE.format(
         doctitle=f"{L.get('title','')} · {L.get('no','')} | IC 后端学院", title=L.get('title',''),
         desc=re.sub(r"[`*]", "", L.get("summary", "")),
@@ -1022,7 +1142,7 @@ def build_lesson(L, plan, by_id):
         lessonNo=L.get("no", ""), en=L.get("en", ""),
         summary=inline(L.get("summary", "")), minutes=L.get("minutes", 40),
         estMin=lest,
-        hours=L.get("hours", "—"), tagPills=tagPills, article="\n".join(art),
+        hours=L.get("hours", "—"), tagPills=tagPills, article=article, figure_assets=figure_assets,
         prevNext=prev_next, refbar=backlink,
     ).replace("%%AUTHCHIP%%", AUTH_CHIP)
     if MAINLINE_TOKEN in html:
@@ -1046,30 +1166,37 @@ def home_lesson_row(lesson, label=None, hours=None):
 
 
 def innovus_home_rows(plan, by_id):
-    """阶段三首页：课表模块为主，选学参考收在每个模块下面，不再混成一堆。"""
+    """阶段三首页：每节课独立一行，模块资源集中在目录末尾。"""
     guide = by_id.get(INNOVUS_GUIDE)
     rows = []
     if guide:
         rows.append(f'<a class="lrow guide" href="/lesson/{guide["id"]}/">'
                     f'<span class="lno">{esc(str(guide.get("no", "")))}</span>'
-                    f'<span class="lt">阶段导读：课表 9 个模块 + 钉钉资料索引 20 项'
-                    f'<i>先看这一页，知道哪门是主课、哪门是选学</i></span>'
+                    f'<span class="lt">阶段三导读与资料索引</span>'
                     f'<span class="lh">导读</span></a>')
     total_refs = 0
+    resource_rows = []
     for m in plan["modules"]:
-        name, hours, main, refs = m["name"], m["hours"], m["main"], m["refs"]
+        name, main, refs = m["name"], m["main"], m["refs"]
         total_refs += len(refs)
-        if not main:
-            rows.append(f'<div class="lrow"><span class="lno">—</span>'
-                        f'<span class="lt">{esc(name)}<i>独立课件待补</i></span>'
-                        f'<span class="lh">{hours} 课时</span></div>')
-            continue
-        rows.append(home_lesson_row(by_id[main[0]], name, hours))
-        if refs:
-            links = ''.join(
-                f'<a href="/lesson/{rid}/">{esc(by_id[rid].get("no", ""))} '
-                f'{esc(by_id[rid].get("title", ""))}</a>' for rid in refs)
-            rows.append(f'<div class="lref"><span>本模块选学</span>{links}</div>')
+        for period in m["periods"]:
+            href = innovus_period_url(period)
+            tag, href_attr = ("a", f' href="{esc(href)}"') if href else ("div", "")
+            rows.append(f'<{tag} class="lrow" data-period="{period["no"]}"{href_attr}>'
+                        f'<span class="lno">{period["no"]:02d}</span>'
+                        f'<span class="lt">{esc(period["title"])}<i>{esc(name)} · '
+                        f'{innovus_period_status(period)}</i></span>'
+                        f'<span class="lh">1 课时</span></{tag}>')
+        if main or refs:
+            # 原课件继续作为可见的模块入口，并保留首页按原课程统计的学习进度。
+            main_links = ''.join(f'<a class="lrow" href="/lesson/{lid}/">原课件</a>' for lid in main)
+            ref_links = ''.join(f'<a href="/lesson/{rid}/">{esc(by_id[rid].get("title", ""))}</a>'
+                                for rid in refs)
+            resource_rows.append(f'<div class="lref"><span>{esc(name)}</span>'
+                                 f'{main_links}{ref_links}</div>')
+    if resource_rows:
+        rows.append('<details><summary>模块原课件与选学资料</summary>'
+                    + ''.join(resource_rows) + '</details>')
     return ''.join(rows), total_refs
 
 
@@ -1085,7 +1212,7 @@ def build_home(lessons, nquiz, nterm, plan):
             continue
         if num == 3:
             rows, nref = innovus_home_rows(plan, by_id)
-            count = f'（{len(plan["modules"])} 个课表模块 · {nref} 篇选学）'
+            count = f'（{sum(m["hours"] for m in plan["modules"])} 课时 · {nref} 篇选学）'
         else:
             rows, count = ''.join(home_lesson_row(L) for L in items), f'({len(items)} 课)'
         stages_html.append(f"""<div class="stage" id="stage-{num}" style="--c:{color}">
@@ -1324,8 +1451,7 @@ def main():
         # 和服务端 /api/next 都读这两项，避免首页、课页各处各走一套顺序。
         "route": plan["route"],
         "neighbors": plan["neighbors"],
-        "modules": [{"name": m["name"], "hours": m["hours"],
-                     "main": m["main"], "refs": m["refs"]} for m in plan["modules"]],
+        "modules": plan["modules"],
     }
     dump = lambda name, obj: open(os.path.join(DATA, name), "w", encoding="utf-8").write(
         json.dumps(obj, ensure_ascii=False, separators=(",", ":")))

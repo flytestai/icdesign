@@ -2,11 +2,8 @@
 # -*- coding: utf-8 -*-
 """阶段三导航一致性检查。
 
-核对四件事，任何一项失败都返回非 0：
-1. 首页阶段三模块顺序 == INNOVUS_MAINLINE 顺序，主课链接与配置一致；
-2. 每门主课的静态「上一课/下一课」按学习主线，而不是物理目录；
-3. 21 篇选学参考页都能回到所属模块主课，且不出现在学习路线里；
-4. 导读页主线表、catalog.route、首页三处顺序完全一致。
+核对首页、导读和目录数据的 41 个课时，校验旧模块主课、选学、
+章节锚点和自动学习路线。任何一项失败都返回非 0。
 
 用法： python tools/check_stage3_nav.py
 """
@@ -32,11 +29,16 @@ def lesson_html(lid):
     return read(os.path.join(WEB, "lesson", lid, "index.html"))
 
 
-def links(html, cls=None):
-    if cls:
-        pat = r'<a class="' + cls + r'[^"]*" href="/lesson/([^/"]+)/'
-        return re.findall(pat, html)
-    return re.findall(r'href="/lesson/([^/"#]+)/', html)
+def check_period_rows(rows, periods, label):
+    if [int(n) for n, _, _ in rows] != list(range(1, 42)):
+        fail.append(f"{label}没有按 01–41 显示逐课时目录")
+    for (number, start_tag, body), period in zip(rows, periods):
+        if build.esc(period["title"]) not in body:
+            fail.append(f"{label}第 {number} 课时的标题与目录数据不一致")
+        hrefs = re.findall(r' href="([^"]+)"', start_tag + body)
+        expected = build.innovus_period_url(period)
+        if hrefs != ([expected] if expected else []):
+            fail.append(f"{label}第 {number} 课时的链接与目录数据不一致")
 
 
 def main():
@@ -44,6 +46,30 @@ def main():
     by_id = {L["id"]: L for L in cat["lessons"]}
     route = cat["route"]
     home = read(os.path.join(WEB, "index.html"))
+    modules = cat["modules"]
+    periods = [p for module in modules for p in module["periods"]]
+    want_modules = [(name, hours) for name, hours, _ in build.INNOVUS_MAINLINE]
+    if [(m["name"], len(m["periods"])) for m in modules] != want_modules:
+        fail.append("目录数据的模块课时数量或顺序与课表不一致")
+    if [p["no"] for p in periods] != list(range(1, 42)):
+        fail.append("目录数据缺少 01–41 的连续编号")
+    if len({p["title"] for p in periods}) != 41:
+        fail.append("目录数据需要 41 个各自独立的课时标题")
+    if not periods or not periods[0]["updated"]:
+        fail.append("第 01 课时需要标记为已更新")
+    if [build.innovus_period_url(p) for p in periods[:2]] != [
+        "/lesson/03-02-innovus-start/#period-1",
+        "/lesson/03-02-innovus-start/#period-2",
+    ]:
+        fail.append("Innovus 的两个课时需要各有独立的章节链接")
+    for period in periods:
+        if not period["lesson"]:
+            continue
+        ch = period["chapter"]
+        if ch not in {c["id"] for c in by_id[period["lesson"]]["chapters"]}:
+            fail.append(f"第 {period['no']:02d} 课时链接到不存在的目录章节")
+        if f'id="{ch}"' not in lesson_html(period["lesson"]):
+            fail.append(f"第 {period['no']:02d} 课时链接到不存在的页面锚点")
 
     stage3 = re.search(r'<div class="stage" id="stage-3".*?</div>\s*</div>\s*</div>',
                        home, re.S)
@@ -53,25 +79,18 @@ def main():
 
     if stage3:
         block = stage3.group(0)
-        home_main = links(block, cls="lrow")
-        want_main = [i for _, _, ids in build.INNOVUS_MAINLINE for i in ids]
-        # 首页主课行按配置顺序出现（导读行不算主课）
-        got = [i for i in home_main if i != build.INNOVUS_GUIDE]
-        if got != want_main:
-            fail.append(f"首页主课顺序与配置不一致:\n  配置 {want_main}\n  首页 {got}")
-        if build.INNOVUS_GUIDE not in home_main:
-            fail.append("首页阶段三缺导读入口")
-
-        # 每个 lref 里的选学链接都属于该模块
-        mod_names = {m["name"]: m for m in cat["modules"]}
-        order_names = [n for n, _, _ in build.INNOVUS_MAINLINE]
-        rows = re.findall(r'<a class="lrow[^"]*" href="/lesson/([^/"]+)/".*?(?=<a class="lrow|</div></div>)',
-                          block, re.S)
-        for name in order_names:
-            m = mod_names[name]
-            for rid in m["refs"]:
+        home_rows = re.findall(r'<(a|div) class="lrow" data-period="(\d+)"([^>]*)>(.*?)</\1>',
+                               block, re.S)
+        check_period_rows([(n, attr, body) for _, n, attr, body in home_rows], periods, "首页")
+        # 首页进度仍使用旧模块的无片段链接进行统计。
+        bare_links = re.findall(r'<a class="lrow[^"]*" href="/lesson/([^/"]+)/"', block)
+        want_bare_links = [build.INNOVUS_GUIDE] + [i for _, _, ids in build.INNOVUS_MAINLINE for i in ids]
+        if bare_links != want_bare_links:
+            fail.append("首页缺少供进度统计使用的阶段导读或模块原课件链接")
+        for module in modules:
+            for rid in module["refs"]:
                 if f'/lesson/{rid}/' not in block:
-                    fail.append(f"首页缺选学链接 {rid}（模块 {name}）")
+                    fail.append(f"首页缺选学链接 {rid}（模块 {module['name']}）")
 
     # 2) 主课静态翻页
     for name, hours, ids in build.INNOVUS_MAINLINE:
@@ -101,21 +120,22 @@ def main():
         if main_id and f'/lesson/{main_id}/' not in html:
             fail.append(f"选学页 {lid} 没有回模块主课 {main_id} 的入口")
 
-    # 4) 导读页主线表顺序
+    # 4) 导读页逐课时目录与旧模块资源顺序
     guide = lesson_html(build.INNOVUS_GUIDE)
-    tb = re.search(r'<div class="ml-table">(.*?)</div>', guide, re.S)
-    if not tb:
-        fail.append("导读页没有生成主线表")
+    period_table = re.search(r'<div class="ml-table stage3-period-table">(.*?)</div>',
+                             guide, re.S)
+    ref_table = re.search(r'<div class="ml-table stage3-reference-table">(.*?)</div>',
+                          guide, re.S)
+    if not period_table or not ref_table:
+        fail.append("导读页缺少课时目录或模块资源表")
     else:
-        body = tb.group(1)
-        tds = re.findall(r"<tr>(.*?)</tr>", body, re.S)
+        guide_rows = re.findall(r'<tr data-period="(\d+)">(.*?)</tr>', period_table.group(1), re.S)
+        check_period_rows([(n, "", body) for n, body in guide_rows], periods, "导读")
+        tds = re.findall(r"<tr>(.*?)</tr>", ref_table.group(1), re.S)
         names = [re.sub(r"<[^>]+>", "", r.split("</td>")[0]) for r in tds[1:]]
         want_names = [n for n, _, _ in build.INNOVUS_MAINLINE]
         if names != want_names:
-            fail.append(f"导读表模块顺序不一致:\n  配置 {want_names}\n  页面 {names}")
-        first_main = re.findall(r'<tr>(.*?)</tr>', body, re.S)[1]
-        if "period-1" not in first_main or "period-2" not in first_main:
-            fail.append("导读表「使用」模块缺两个课时链接")
+            fail.append(f"导读模块资源顺序不一致:\n  配置 {want_names}\n  页面 {names}")
 
     # 5) 路线连续性：每门主课的 next 必须是下一门主线课
     for i, lid in enumerate(route[:-1]):
@@ -136,8 +156,8 @@ def main():
         for f in fail:
             print(" -", f)
         return 1
-    print(f"OK: 主线 {len([i for _, _, ids in build.INNOVUS_MAINLINE for i in ids])} 门 + "
-          f"选学 {len(ref_ids)} 篇，路线 {len(route)} 课全部一致")
+    print(f"OK: 首页与导读各 {len(periods)} 个课时，"
+          f"模块原课件、选学 {len(ref_ids)} 篇及路线 {len(route)} 课全部一致")
     return 0
 
 
