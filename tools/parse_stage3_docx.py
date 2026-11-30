@@ -41,6 +41,7 @@ DOCS = [
     ("l9", r"C://Users//Administrator//Downloads//阶段三_第09课_Powerplan基础与电源网络规划_Part1.docx"),
     ("l10", r"C://Users//Administrator//Downloads//阶段三_第10课_Powerplan进阶_PG_Via_SpecialRoute_FollowPin与MacroPG.docx"),
     ("l11", r"C://Users//Administrator//Downloads//阶段三_第11课_Powerplan收尾与电源网络优化_IRDrop_EM基础分析.docx"),
+    ("l12", r"C://Users//Administrator//Downloads//阶段三_第12课_Floorplan综合检查与项目交接实战.docx"),
 ]
 
 

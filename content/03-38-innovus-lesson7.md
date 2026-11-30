@@ -114,7 +114,7 @@ puts "STATUS = [dbGet $m.pStatus]"
 puts "BOX    = [dbGet $m.box]"
 # 查看 Master 的宽度和高度
 puts "WIDTH  = [dbGet $m.cell.size_x]"
-puts "HEIGHT = [dbGet $m.cell.size_y]
+puts "HEIGHT = [dbGet $m.cell.size_y]"
 ```
 
 | 字段 | 含义 | 检查重点 |
@@ -327,7 +327,7 @@ puts "Master   : [dbGet $m.cell.name]"
 puts "Location : [dbGet $m.pt]"
 puts "Orient   : [dbGet $m.orient]"
 puts "Status   : [dbGet $m.pStatus]"
-puts "Box      : [dbGet $m.box]
+puts "Box      : [dbGet $m.box]"
 ```
 
 #### 10.5 检查合法性并保存

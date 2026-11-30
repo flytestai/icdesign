@@ -29,6 +29,7 @@ LESSONS = [
     ("l9",   "41", "03-40-innovus-lesson9", "第 9 课时｜Powerplan 基础与电源网络规划", "Lesson 9: Powerplan Basics and PG Network", "l9"),
     ("l10",  "42", "03-41-innovus-lesson10", "第 10 课时｜Powerplan 进阶：PG Via 与 Special Route", "Lesson 10: Powerplan Advanced", "l10"),
     ("l11",  "43", "03-42-innovus-lesson11", "第 11 课时｜Powerplan 收尾与 IR Drop / EM 基础", "Lesson 11: Powerplan Closeout and IR/EM Basics", "l11"),
+    ("l12",  "44", "03-43-innovus-lesson12", "第 12 课时｜Floorplan 综合检查与项目交接", "Lesson 12: Floorplan Review and Handoff", "l12"),
 ]
 
 # l123 里按 Heading1 切成 3 段
@@ -112,6 +113,31 @@ def note_box(text):
     return re.sub(r"\s+", " ", s)
 
 
+def fix_unbalanced_quotes(body):
+    """修补 Word 原文里「行尾引号被吞掉」的 Tcl 代码行。
+
+    实例：第 12 课的 dbGet 示例，最后一行写成
+        puts "BOX    = [dbGet $m.box]
+    少了收尾的引号 —— 这段粘进 Innovus 会直接语法错误。
+    Word 的自动排版偶尔会吃掉行尾引号，解析器拿到的就是残句。
+
+    做法：逐行统计引号数，若某行双引号是奇数且该行不是续行结尾（\\），
+    且下一行不是它的延续，就在行尾补一个引号。只补不删，其它行不动。
+    """
+    lines = body.split("\n")
+    out = []
+    for i, ln in enumerate(lines):
+        # 去掉 Tcl 注释部分再数引号（注释里的引号不影响语法）
+        code_part = ln.split("#")[0] if ln.lstrip().startswith("#") else ln
+        if code_part.count('"') % 2 == 1:
+            nxt = lines[i + 1] if i + 1 < len(lines) else ""
+            # 下一行如果是同一个 puts 的续行（以 ] 或 " 结尾），不算残缺
+            if not ln.rstrip().endswith("\\") and not nxt.lstrip().startswith(("]", '"')):
+                ln = ln.rstrip() + '"'
+        out.append(ln)
+    return "\n".join(out)
+
+
 def render(items):
     """把元素序列转成 markdown 片段。"""
     out = []
@@ -132,7 +158,7 @@ def render(items):
         elif t == "code":
             # 目录树这类不是 Tcl 代码，语言标记按内容猜一下，
             # 避免目录树被当成 tcl 高亮（颜色会很花）。
-            body = it["text"].rstrip()
+            body = fix_unbalanced_quotes(it["text"].rstrip())
             lines = body.split("\n")
             tree_like = sum(1 for l in lines if l.lstrip().startswith(("├", "└", "│")))
             lang = "text" if tree_like or len(lines) <= 2 else "tcl"
@@ -208,7 +234,7 @@ def split_l123(items):
 
 def main():
     cache = {}
-    for name in ("l123", "l4", "l5", "l6", "l7", "l8", "l9", "l10", "l11"):
+    for name in ("l123", "l4", "l5", "l6", "l7", "l8", "l9", "l10", "l11", "l12"):
         with open(os.path.join(SRC, name + ".json"), encoding="utf-8") as f:
             cache[name] = json.load(f)
 
