@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-build="437dc28a6f6d">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 15 课时｜Placement 时序优化与 Setup / Hold 初步分析 · 47 | IC 后端学院</title>
+<meta name="description" content="假设一个芯片的工作时钟频率为 500 MHz，则时钟周期为 2 ns。同步数据路径需要在时钟约束规定的时间窗口内完成数据传输。">
+<link rel="icon" href="/assets/logo.svg?v=437dc28a6f6d" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/app.css?v=437dc28a6f6d">
+<script>
+/* 旧页面自愈（内联，必须写在这里）。
+   为什么不能用 app.js：app.js 本身也可能被缓存成旧版，那样这段检测
+   根本不会执行 —— 这正是「改了看不见」反复发生的原因。
+   内联脚本随 HTML 一起走，只要 HTML 是新的就一定能跑到。
+   页面上的 data-build 是构建指纹，/api/health 返回服务端当前指纹；
+   两者不一致说明手里是旧页面 → 换 URL 重新取一次，绕开缓存层。
+   注意：HEAD 用 str.format 渲染，本段 JS 的花括号必须写成 {{ }}。 */
+(function () {
+  try {
+    var el = document.documentElement;
+    var local = el && el.getAttribute('data-build');
+    if (!local) return;
+    fetch('/api/health', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !d.build || d.build === local) return;
+        var KEY = 'icl.healed';
+        if (sessionStorage.getItem(KEY) === d.build) return;
+        sessionStorage.setItem(KEY, d.build);
+        var u = new URL(location.href);
+        u.searchParams.set('_v', d.build);
+        location.replace(u.toString());
+      })
+      .catch(function () { });
+  } catch (e) { }
+})();
+</script>
+</head>
+<body data-page="lesson" data-lesson="03-46-innovus-lesson15">
+<header class="top">
+  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=437dc28a6f6d" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
+  <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/quiz/">题库</a><a href="/exam/">验收</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
+  <div class="top-right"><div class="lp"><div class="lp-bar"><i id="lp-bar"></i></div><span id="lp-txt">0%</span></div><span class="lp-time" id="lp-time" title="本课累计学习时长（重学也会累加）"></span><button class="ghost" id="btn-reset" title="清除本课学习进度（重新滚动会再次自动记录）">清除进度</button>
+<div id="userchip" class="userchip" hidden>
+  <span class="uc-ava" id="uc-ava" aria-hidden="true"></span>
+  <span class="uc-name" id="uc-name"></span>
+  <span class="uc-role" id="uc-role" hidden>管理员</span>
+  <a id="uc-admin" href="/admin" hidden>审核管理</a>
+  <button id="uc-logout" type="button">退出</button>
+</div>
+<script>
+(function(){
+  fetch('/api/auth/me').then(function(r){return r.ok?r.json():Promise.reject();}).then(function(u){
+    var el=document.getElementById('userchip');
+    if(!el)return;
+    el.hidden=false;
+    var n=u.name||'学员';
+    document.getElementById('uc-ava').textContent=n.charAt(0);
+    document.getElementById('uc-name').textContent=n;
+    if(u.role==='admin'){
+      document.getElementById('uc-admin').hidden=false;
+      document.getElementById('uc-role').hidden=false;
+    }
+    document.getElementById('uc-logout').addEventListener('click',function(){
+      fetch('/api/auth/logout',{method:'POST'}).then(function(){location.href='/login';});
+    });
+  }).catch(function(){});
+})();
+</script></div>
+</header>
+<div class="layout">
+  <aside class="toc" id="toc">
+    <div class="toc-h">本课目录<span id="toc-count"></span></div>
+    <nav id="toc-nav"></nav>
+    <div class="toc-f">
+      <a href="/">← 返回课程总览</a>
+      <a href="/quiz/">去题库练这一课</a>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="crumb"><a href="/">课程总览</a><span>/</span><a href="/#stage-3">阶段三 · Innovus 40nm 项目实操</a><span>/</span><b>第 15 课时｜Placement 时序优化与 Setup / Hold 初步分析</b></div><div class="lesson-refbar">阶段三课表模块：Placement / Setup 与 Hold（4 课时）<a href="/lesson/03-01-innovus-plan/#course-mainline">看完整课表</a></div>
+    <div class="hero">
+      <div class="hero-no">47</div>
+      <h1>第 15 课时｜Placement 时序优化与 Setup / Hold 初步分析</h1>
+      <p class="hero-en">Lesson 15: Timing-driven Placement and Setup/Hold</p>
+      <p class="hero-sum">假设一个芯片的工作时钟频率为 500 MHz，则时钟周期为 2 ns。同步数据路径需要在时钟约束规定的时间窗口内完成数据传输。</p>
+      <div class="hero-meta">
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈20 分钟</span>
+        <span class="pill">课表学时 1</span>
+        <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
+      </div>
+    </div>
+    <div id="done-state" class="done-state read"></div>
+    <article id="article" data-est-min="20"><section class="ch" id="l15" data-ch="l15" data-title="第 15 课时｜Placement 时序优化与 Setup / Hold 初步分析">
+  <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l15"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
+  <p>本课学习目标：</p>
+<ul><li>理解 Setup Time、Hold Time、Arrival Time、Required Time 和 Slack。</li><li>掌握 WNS、TNS、Violating Paths 与 Path Group 的含义。</li><li>学会识别 Startpoint、Endpoint 和 Critical Path。</li><li>理解 Cell Delay、Net Delay、Buffer Insertion 与 Cell Sizing 对时序的影响。</li><li>使用 timeDesign -preCTS 生成 Pre-CTS 时序报告。</li><li>通过 report_timing -net 阅读关键路径。</li><li>理解 Pre-CTS Hold 分析的局限，知道 Hold 修复主要在 CTS 后进行。</li><li>使用 Timing-driven Placement / Pre-CTS Optimization 改善 Setup 路径。</li></ul>
+<p><strong>课程定位</strong> 第十三课学习基础 Placement，第十四课学习 Density / Congestion。本课重点转向时序：先看懂 Setup / Hold，再使用 Innovus 报告定位关键路径。</p>
+<p><strong>图片真实性说明</strong> 本课使用你提供的真实 Innovus 20.10 主界面截图标注 Timing 菜单；一张图片为 AI 生成的时序 / 关键路径概念图；其余波形、路径和报告截图为教学绘制示意图。虚构报告数值均已标注，不冒充真实项目结果。</p>
+<h3>一、时序分析的基础：为什么 Placement 需要考虑 Timing？</h3>
+<p>假设一个芯片的工作时钟频率为 500 MHz，则时钟周期为 2 ns。同步数据路径需要在时钟约束规定的时间窗口内完成数据传输。</p>
+<p>Tclk = 1 / f = 1 / 500 MHz = 2 ns</p>
+<p>数据从一个触发器传到另一个触发器，需要经过发射触发器、组合逻辑门、标准单元之间的连接线和捕获触发器。每个逻辑门和连接线都会产生延迟。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l15-1.png" data-fig="stage3-l15-1.png"><img src="/fig/stage3-l15-1.png" alt="图 1：AI 生成的 Setup / Hold 与芯片关键路径概念图，不是实际 Innovus Timing Debug 截图或真实 GDS。" loading="lazy" decoding="async"></a><figcaption>图 1：AI 生成的 Setup / Hold 与芯片关键路径概念图，不是实际 Innovus Timing Debug 截图或真实 GDS。</figcaption></figure>
+<h4>1.1 时序分析的基本路径</h4>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l15-2.png" data-fig="stage3-l15-2.png"><img src="/fig/stage3-l15-2.png" alt="图 2：Launch FF 到 Capture FF 的数据路径分解示意图。" loading="lazy" decoding="async"></a><figcaption>图 2：Launch FF 到 Capture FF 的数据路径分解示意图。</figcaption></figure>
+<p>Tdata = Tcq + ΣTcell + ΣTnet</p>
+<div class="tbl"><table><thead><tr><th>延迟项</th><th>含义</th><th>常见影响因素</th></tr></thead><tbody><tr><td>Tcq</td><td>发射触发器 Clock-to-Q 延迟</td><td>触发器类型、PVT Corner、负载</td></tr><tr><td>Tcell</td><td>组合逻辑单元延迟</td><td>逻辑级数、单元驱动强度、输入 slew / 输出负载</td></tr><tr><td>Tnet</td><td>单元之间的连线延迟</td><td>线长、寄生 R/C、扇出、拥塞、布线层</td></tr></tbody></table></div>
+<p>Placement 决定标准单元的物理位置。如果相连单元距离很远，Net Delay 可能增加，负载电容和信号转换时间也可能变差，最终导致 Setup 违例。</p>
+<p><strong>Placement 与 Timing</strong> Timing-driven Placement 的目标之一，是合理安排关键路径上的单元位置；但不能只追求缩短线长，还要同时考虑密度、拥塞、面积和功耗。</p>
+<h3>二、Setup Time：建立时间</h3>
+<p>Setup Time 是触发器对输入数据提出的时间要求。简单理解：在时钟捕获沿到来之前，输入数据必须提前稳定一段时间，这段时间就是 Setup Time。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l15-3.png" data-fig="stage3-l15-3.png"><img src="/fig/stage3-l15-3.png" alt="图 3：Setup 时序波形示意图；红色区域表示捕获时钟沿之前的 Setup Window。" loading="lazy" decoding="async"></a><figcaption>图 3：Setup 时序波形示意图；红色区域表示捕获时钟沿之前的 Setup Window。</figcaption></figure>
+<h4>2.1 Setup 的基本关系</h4>
+<p>对一个简单的同频寄存器到寄存器路径，可将 Setup 检查理解为：</p>
+<p>Launch Clock + Tcq(max) + Tdata(max) ≤ Capture Clock + Tperiod − Tsetup − Uncertainty</p>
+<p>更一般地，时钟偏斜、源延迟、网络延迟、CPPR、OCV 和时钟不确定性都会参与 Required Time 的计算。</p>
+<h4>2.2 Setup 数值示例</h4>
+<div class="tbl"><table><thead><tr><th>项目</th><th>数值</th></tr></thead><tbody><tr><td>时钟周期</td><td>1.000 ns</td></tr><tr><td>捕获时钟到达时间（示例）</td><td>0.120 ns</td></tr><tr><td>Setup Time</td><td>0.060 ns</td></tr><tr><td>Clock Uncertainty</td><td>0.050 ns</td></tr><tr><td>Data Required Time</td><td>1.010 ns</td></tr><tr><td>Data Arrival Time</td><td>1.040 ns</td></tr><tr><td>Setup Slack</td><td>-0.030 ns</td></tr></tbody></table></div>
+<p>简化计算：</p>
+<p>Slack = Required − Arrival = 1.010 − 1.040 = −0.030 ns</p>
+<p><strong>Setup 违例</strong> 数据晚到了 30 ps。此时需要分析数据路径延迟、单元驱动能力、Net Delay、逻辑级数和拥塞位置。</p>
+<h4>2.3 Setup 违例常见原因</h4>
+<ul><li>组合逻辑级数过多。</li><li>标准单元驱动能力不足，或单元尺寸过小。</li><li>Net Delay 过大，连线过长或负载过重。</li><li>关键路径经过拥塞区域。</li><li>高扇出网络负载过大。</li><li>时钟周期设置过紧，或 SDC 约束不合理。</li></ul>
+<h3>三、Hold Time：保持时间</h3>
+<p>Hold Time 与 Setup Time 不同。Setup 要求数据不能太晚到达；Hold 要求数据不能太早变化。在捕获时钟沿到来之后，输入数据还必须继续保持稳定一段时间。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l15-4.png" data-fig="stage3-l15-4.png"><img src="/fig/stage3-l15-4.png" alt="图 4：Hold 时序波形示意图；红色区域表示捕获时钟沿之后的 Hold Window。" loading="lazy" decoding="async"></a><figcaption>图 4：Hold 时序波形示意图；红色区域表示捕获时钟沿之后的 Hold Window。</figcaption></figure>
+<h4>3.1 Hold 的基本关系</h4>
+<p>Launch Clock + Tcq(min) + Tdata(min) ≥ Capture Clock + Thold + Uncertainty</p>
+<p>Hold 检查使用最小延迟路径；实际计算还要考虑 launch / capture 时钟的 early / late 延迟、时钟偏斜和 OCV。</p>
+<h4>3.2 Hold 数值示例</h4>
+<div class="tbl"><table><thead><tr><th>项目</th><th>数值</th></tr></thead><tbody><tr><td>Data Arrival Time</td><td>0.170 ns</td></tr><tr><td>Data Required Time</td><td>0.180 ns</td></tr><tr><td>Hold Slack</td><td>-0.010 ns</td></tr></tbody></table></div>
+<p>Slack = Arrival − Required = 0.170 − 0.180 = −0.010 ns</p>
+<p><strong>Hold 违例</strong> 数据提前变化了 10 ps。Hold 违例通常与最小数据路径太短、捕获时钟相对更晚或时钟不确定性设置有关。</p>
+<h4>3.3 Setup 与 Hold 核心区别</h4>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l15-5.png" data-fig="stage3-l15-5.png"><img src="/fig/stage3-l15-5.png" alt="图 5：Setup / Hold Slack 公式对比示意图。" loading="lazy" decoding="async"></a><figcaption>图 5：Setup / Hold Slack 公式对比示意图。</figcaption></figure>
+<div class="tbl"><table><thead><tr><th>对比</th><th>Setup</th><th>Hold</th></tr></thead><tbody><tr><td>检查类型</td><td>最大延迟（Max Delay）</td><td>最小延迟（Min Delay）</td></tr><tr><td>关注问题</td><td>数据是否太晚</td><td>数据是否太早</td></tr><tr><td>常见原因</td><td>逻辑太深、线太长、驱动弱</td><td>数据路径太短、时钟偏斜</td></tr><tr><td>常见修复方向</td><td>加速数据路径</td><td>增加数据路径延迟</td></tr><tr><td>主要优化阶段</td><td>Pre-CTS / Post-CTS / Post-Route</td><td>重点在 Post-CTS / Post-Route</td></tr></tbody></table></div>
+<p><strong>非常重要</strong> Setup 和 Hold 的优化方向往往相反。Pre-CTS 的 Hold 报告只能作为初步观察，因为真实时钟树和 skew 尚未建立；不要把 Pre-CTS Hold 数值当成最终 Hold Signoff，也不要盲目在 CTS 前插入大量 Hold Buffer。</p>
+<h3>四、Slack、WNS、TNS 和 Violating Paths</h3>
+<p>Slack 表示实际数据到达时间相对于时序要求还剩多少余量。正 Slack 表示满足当前检查条件；负 Slack 表示违例。</p>
+<div class="tbl"><table><thead><tr><th>术语</th><th>英文全称</th><th>含义</th></tr></thead><tbody><tr><td>Slack</td><td>Slack</td><td>Required Time 与 Arrival Time 的差值；正值有余量，负值为违例</td></tr><tr><td>WNS</td><td>Worst Negative Slack</td><td>当前检查范围内最差的 Slack；不同报告对无违例时的显示约定可能不同</td></tr><tr><td>TNS</td><td>Total Negative Slack</td><td>所有负 Slack 的累计值，常按 Path Group 汇总</td></tr><tr><td>Violating Paths</td><td>Violating Paths</td><td>未满足当前时序检查的路径数量</td></tr><tr><td>Path Group</td><td>Path Group</td><td>按路径类型或约束分组，例如 reg2reg、in2reg、reg2out</td></tr></tbody></table></div>
+<h4>4.1 WNS 示例</h4>
+<p>假设有三条违例路径：</p>
+<div class="tbl"><table><thead><tr><th>路径</th><th>Slack</th></tr></thead><tbody><tr><td>Path A</td><td>-0.030 ns</td></tr><tr><td>Path B</td><td>-0.080 ns</td></tr><tr><td>Path C</td><td>-0.015 ns</td></tr></tbody></table></div>
+<p>WNS = -0.080 ns，因为它是最差的负 Slack。</p>
+<p>TNS = -0.030 - 0.080 - 0.015 = -0.125 ns。</p>
+<p>实际工具报告通常按 Path Group 和 Analysis View 分开统计。阅读 WNS / TNS 时，要确认当前报告的检查类型、Path Group、Corner 和 View。</p>
+<p><strong>读报告的顺序</strong> 先看 Setup / Hold 类型，再看 Path Group、WNS、TNS 和 Violating Paths；随后查看具体最差路径。不要只看一个全局 WNS 数字。</p>
+<h3>五、Timing Report：关键路径报告怎么看？</h3>
+<p>一份 Timing Report 通常包含 Startpoint、Endpoint、Path Group、Path Type、Arrival Time、Required Time、Slack 和每一级 Cell / Net 延迟。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l15-6.png" data-fig="stage3-l15-6.png"><img src="/fig/stage3-l15-6.png" alt="图 6：教学绘制的 Timing Report 示例；实例名、单元名和数值均为虚构数据。" loading="lazy" decoding="async"></a><figcaption>图 6：教学绘制的 Timing Report 示例；实例名、单元名和数值均为虚构数据。</figcaption></figure>
+<div class="tbl"><table><thead><tr><th>字段</th><th>含义</th><th>阅读重点</th></tr></thead><tbody><tr><td>Startpoint</td><td>路径起点</td><td>哪个触发器 / 输入端口发射数据</td></tr><tr><td>Endpoint</td><td>路径终点</td><td>哪个触发器 / 输出端口接收数据</td></tr><tr><td>Path Group</td><td>路径分组</td><td>属于哪个时钟组或接口路径组</td></tr><tr><td>Path Type</td><td>路径类型</td><td>Setup / Hold、Max / Min、Late / Early</td></tr><tr><td>Data Arrival Time</td><td>数据到达时间</td><td>数据经过时钟到 Q、逻辑和连线后到达终点的时间</td></tr><tr><td>Data Required Time</td><td>数据要求时间</td><td>数据最晚 / 最早允许到达的时间边界</td></tr><tr><td>Slack</td><td>时序余量</td><td>负值表示当前检查违例</td></tr><tr><td>Cell / Net Delay</td><td>单元 / 连线延迟</td><td>判断主要问题在 Cell 还是 Net</td></tr></tbody></table></div>
+<h4>5.1 先看 Cell Delay 还是 Net Delay</h4>
+<div class="tbl"><table><thead><tr><th>报告现象</th><th>可能原因</th><th>优先分析方向</th></tr></thead><tbody><tr><td>Cell Delay 占比很大</td><td>逻辑级数多、驱动单元弱、输入 slew 差</td><td>检查逻辑深度、Cell Size、Fanout 和库单元</td></tr><tr><td>Net Delay 占比很大</td><td>线长、负载、拥塞、跨宏连接</td><td>检查 Placement、Congestion、宏间通道和布线层</td></tr><tr><td>单个高扇出 Net 很慢</td><td>一个 Driver 驱动大量 Sink</td><td>评估 Buffer Tree / Replication</td></tr><tr><td>关键路径穿过拥塞区</td><td>可用 Track 不足、局部单元拥挤</td><td>结合 Density Map 和 Congestion Map 调整</td></tr></tbody></table></div>
+<p>Cadence 建议不要只看第一条最差路径，应图形化检查多条关键路径，并调查 Cell / Net Delay、Buffering、Sizing 和拥塞位置。</p>
+<h4>5.2 Path Group 常见类型</h4>
+<div class="tbl"><table><thead><tr><th>Path Group</th><th>含义</th></tr></thead><tbody><tr><td>reg2reg</td><td>寄存器到寄存器，常见核心同步路径</td></tr><tr><td>in2reg</td><td>输入端口到寄存器</td></tr><tr><td>reg2out</td><td>寄存器到输出端口</td></tr><tr><td>in2out</td><td>输入端口到输出端口</td></tr><tr><td>reg2cgate</td><td>寄存器到时钟门控相关检查路径（若设计中存在）</td></tr></tbody></table></div>
+<h3>六、运行时序分析前，必须确认 SDC / MMMC</h3>
+<p>如果 SDC 或 MMMC 配置错误，工具仍可能生成报告，但报告不一定代表真实设计目标。</p>
+<ul><li>主时钟是否使用 create_clock 正确定义。</li><li>时钟周期、波形和 Clock Uncertainty 是否正确。</li><li>输入 / 输出延迟 input_delay / output_delay 是否完整。</li><li>Generated Clock 是否正确定义。</li><li>False Path / Multicycle Path 是否有设计依据。</li><li>Setup / Hold 是否选择了正确的 Analysis View。</li><li>Liberty、RC Corner、Operating Condition 是否匹配项目要求。</li></ul>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 示例：指定 Setup / Hold Analysis View</span><span class="ln cmt"># View 名称必须替换成项目 MMMC 中真实存在的名称</span><span class="ln ">set_analysis_view \</span><span class="ln ">    -setup {func_setup_view} \</span><span class="ln ">    -hold  {func_hold_view}</span><span class="ln cmt"># 查看当前时序约束 / 分析状态时，使用本机支持的报告命令核对</span></code></pre></div>
+<p><strong>没有约束就没有可信的时序结论</strong> 如果缺少有效时钟或端口约束，工具可能把路径视为 unconstrained，或者按不完整的约束进行分析。不要把“没有负 Slack”误解为设计时序合格。</p>
+<h4>6.1 Pre-CTS Timing 的特点</h4>
+<p>Pre-CTS 阶段还没有真实 Clock Tree。分析通常使用 Ideal Clock 或预估时钟条件，并结合 Early Global Route / 估计寄生参数进行时序评估。</p>
+<div class="tbl"><table><thead><tr><th>Pre-CTS 可以做什么</th><th>Pre-CTS 不能证明什么</th></tr></thead><tbody><tr><td>检查当前布局的 Setup 趋势</td><td>不能代表 CTS 后真实 Clock Skew</td></tr><tr><td>发现明显的关键路径</td><td>不能替代 Post-CTS / Post-Route 分析</td></tr><tr><td>比较布局优化前后的 WNS / TNS</td><td>不能作为最终 Hold Signoff</td></tr><tr><td>指导 Cell Sizing / Buffering / Placement 调整</td><td>不能代替最终提取寄生参数后的 Signoff</td></tr></tbody></table></div>
+<h3>七、Timing-driven Placement：时序驱动布局优化</h3>
+<p>Timing-driven Placement 会结合时序约束、路径 Slack、估计线长和拥塞情况，优先优化对时序影响较大的单元与连接。</p>
+<h4>7.1 常见优化手段</h4>
+<div class="tbl"><table><thead><tr><th>优化方式</th><th>作用</th><th>代价 / 风险</th></tr></thead><tbody><tr><td>Cell Sizing</td><td>把关键路径上的弱驱动单元换成更强驱动单元，降低 Cell Delay</td><td>面积和动态功耗可能增加，前级负载也会增加</td></tr><tr><td>Buffer Insertion</td><td>将长线或高负载 Net 分段，改善驱动与 slew</td><td>增加 Cell Area、功耗和局部拥塞</td></tr><tr><td>Placement Refinement</td><td>移动关键路径单元，缩短关键 Net</td><td>可能影响其他路径和局部密度</td></tr><tr><td>Logic Restructuring</td><td>在允许的优化范围内减少逻辑级数</td><td>可能改变网表结构，需检查等价性与约束</td></tr><tr><td>VT Swap</td><td>将关键路径单元换成更快的阈值版本（若库与流程允许）</td><td>Leakage Power 可能增加</td></tr></tbody></table></div>
+<p>Cell Sizing、Buffer Insertion 和 Placement Refinement 不是免费的优化。每次优化后都要重新检查 WNS / TNS、面积、功耗、DRVs 和拥塞。</p>
+<h4>7.2 Setup 优化与 Hold 修复的区别</h4>
+<ul><li>Setup：通常通过缩短数据路径、提高驱动能力、减小负载和改善布局来加速数据。</li><li>Hold：通常通过增加最小路径延迟来修复，例如插入延迟单元 / Buffer 或调整单元尺寸。</li><li>Hold 修复可能影响 Setup，因此两类检查必须一起观察。</li><li>Hold 修复通常在 CTS 后更有依据，因为真实时钟树和 Clock Skew 已经建立。</li></ul>
+<p><strong>Hold 修复阶段提醒</strong> 本课只学习 Hold 原理和 Pre-CTS 初步检查。真实 Hold 修复主要安排在 Post-CTS / Post-Route 阶段；不要在当前阶段盲目批量插入 Delay Buffer。</p>
+<h3>八、Innovus 20.10 GUI：打开 Timing 分析入口</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l15-7.png" data-fig="stage3-l15-7.png"><img src="/fig/stage3-l15-7.png" alt="图 7：你提供的真实 Innovus 20.10 主界面，已标注顶部 Timing 菜单。原始会话为 Not in Memory。" loading="lazy" decoding="async"></a><figcaption>图 7：你提供的真实 Innovus 20.10 主界面，已标注顶部 Timing 菜单。原始会话为 Not in Memory。</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l15-8.png" data-fig="stage3-l15-8.png"><img src="/fig/stage3-l15-8.png" alt="图 8：Timing 菜单位置放大图，保留真实界面像素。" loading="lazy" decoding="async"></a><figcaption>图 8：Timing 菜单位置放大图，保留真实界面像素。</figcaption></figure>
+<h4>8.1 GUI 操作步骤</h4>
+<ul><li>先载入第十二课交付的 Floorplan 数据库，并恢复第十三 / 十四课 Placement 结果。</li><li>确认底部不再显示 Not in Memory。</li><li>确认 SDC、MMMC、Liberty 和 RC Corner 已加载。</li><li>点击顶部 Timing 菜单。</li><li>在菜单中查找 Report Timing 或 Debug Timing 相关入口。</li><li>生成 Setup 报告，确认 Path Group、WNS / TNS 和最差路径。</li><li>打开 Debug Timing / Global Timing Debug，选择一条关键路径。</li><li>在 Layout Window 中查看 Startpoint、Endpoint 和中间单元的物理位置。</li></ul>
+<p>说明：你提供的真实截图没有展开 Timing 下拉菜单，因此本课只标注真实 Timing 菜单入口，不伪造 Report Timing 或 Timing Debug 对话框。具体子菜单名称以 Innovus 20.10 本机界面为准。</p>
+<h3>九、Tcl 实战：生成 Pre-CTS Timing Report</h3>
+<p>本课先以已完成 Placement 的数据库为基础。运行前建议保存 checkpoint，并确保报告目录存在。</p>
+<h4>9.1 保存优化前数据库</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 保存当前 Placement 数据库，作为分析基线</span><span class="ln ">saveDesign ../checkpoint/preCTS_timing_baseline.enc</span><span class="ln cmt"># 查看当前 Placement / Optimization Mode</span><span class="ln ">getPlaceMode</span><span class="ln ">getOptMode</span></code></pre></div>
+<h4>9.2 运行 Setup Timing Analysis</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 运行 Pre-CTS Setup Timing Analysis</span><span class="ln cmt"># 输出目录按项目路径修改</span><span class="ln ">timeDesign -preCTS -outDir ../reports/preCTS_setup</span><span class="ln cmt"># 输出关键路径的详细报告（包含 Net 信息）</span><span class="ln ">report_timing -net</span></code></pre></div>
+<p>Cadence Innovus User Guide 19.11 / 22.10 均给出 timeDesign -preCTS 及 -outDir 的使用示例，并建议通过 Global Timing Debug 分析违例路径。</p>
+<h4>9.3 可选：Pre-CTS Hold 初步观察</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 可选：如果当前 20.10 版本 / 项目流程支持，生成 Pre-CTS Hold 报告</span><span class="ln cmt"># 该结果使用 Pre-CTS 时钟条件，只用于初步观察，不是 Hold Signoff</span><span class="ln ">timeDesign -preCTS -hold -outDir ../reports/preCTS_hold</span></code></pre></div>
+<p>如果本机 20.10 的 help / man 不支持上述组合选项，应以本机命令帮助为准，不要强行执行。Hold 的正式修复通常在 CTS 后进行。</p>
+<h4>9.4 根据流程选择优化命令</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 流程 A：已经使用 place_opt_design 集成 Placement + Pre-CTS 优化</span><span class="ln cmt"># 如果需要增量更新，可按项目流程使用：</span><span class="ln ">place_opt_design -incremental</span><span class="ln cmt"># 流程 B：项目采用分开的 Placement / Pre-CTS Optimization 流程</span><span class="ln cmt"># 在完成 place_design 后，单独执行：</span><span class="ln ">optDesign -preCTS</span><span class="ln cmt"># 两套流程是不同的组织方式；不要在不了解项目脚本时重复执行完整优化</span></code></pre></div>
+<p><code>place_opt_design</code> 可以集成 Placement 和 Pre-CTS Optimization；<code>optDesign -preCTS</code> 可用于独立的 Pre-CTS 优化流程。具体使用哪种方式，以当前项目主流程为准。</p>
+<h4>9.5 优化后重新分析并保存</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 优化后重新运行 Setup Timing Analysis</span><span class="ln ">timeDesign -preCTS -outDir ../reports/preCTS_after</span><span class="ln cmt"># 重新生成关键路径报告</span><span class="ln ">report_timing -net</span><span class="ln cmt"># 检查 Placement 合法性</span><span class="ln ">checkPlace ../reports/checkPlace_after_timing_opt.rpt</span><span class="ln cmt"># 保存优化后数据库</span><span class="ln ">saveDesign ../output/placement_preCTS_timing_opt.enc</span></code></pre></div>
+<h3>十、关键路径 Debug：按顺序定位问题</h3>
+<ul><li>先确认路径是否真正受约束：检查时钟、输入输出延迟、False Path / Multicycle Path。</li><li>查看 Startpoint、Endpoint 和 Path Group，确认问题属于哪个时钟域或接口路径。</li><li>比较 Cell Delay 与 Net Delay，判断是逻辑问题还是物理连接问题。</li><li>检查关键路径是否经过拥塞区域、Macro Channel 或长距离连线。</li><li>检查关键单元是否为弱驱动单元，是否受 dont_touch / dont_use 限制。</li><li>检查高扇出 Net、Slew、Capacitance 和 Fanout DRV。</li><li>一次只尝试一种优化，重新运行时序和拥塞分析。</li></ul>
+<p><strong>Cadence 调试建议</strong> Cadence 建议图形化检查多条关键路径，而不是只看第一条；重点调查 Cell / Net Delay、Buffering、Sizing 和拥塞位置。</p>
+<h3>十一、常见问题与排查</h3>
+<div class="tbl"><table><thead><tr><th>现象</th><th>可能原因</th><th>排查方向</th></tr></thead><tbody><tr><td>没有负 Slack，但设计仍然异常</td><td>时钟 / SDC 缺失，路径未被约束</td><td>检查 unconstrained endpoints、Clock、Input / Output Delay</td></tr><tr><td>WNS 很差但 TNS 不大</td><td>少数路径特别差</td><td>先定位最差路径，检查单点逻辑 / 长 Net</td></tr><tr><td>WNS 略差但 TNS 很大</td><td>大量路径都有轻微负 Slack</td><td>检查路径组、全局拥塞和系统性约束问题</td></tr><tr><td>Cell Delay 占主导</td><td>逻辑级数多、驱动弱、slew 差</td><td>检查 Cell Size、Logic Depth、Fanout 和库单元</td></tr><tr><td>Net Delay 占主导</td><td>长线、拥塞、高负载、跨宏连接</td><td>检查 Placement、Congestion、Channel 和可用金属层</td></tr><tr><td>Pre-CTS Hold 报告有很多负 Slack</td><td>Ideal Clock / 估算 Clock 条件导致的初步结果</td><td>记录但不要当作最终 Hold Signoff；等待 CTS 后重新分析</td></tr><tr><td>优化后 WNS 改善但面积变大</td><td>插入 Buffer / Cell Upsize</td><td>同时比较面积、功耗、DRVs 和拥塞</td></tr><tr><td>优化后时序反而变差</td><td>单元移动导致其他路径退化或拥塞变化</td><td>检查 Slack Jump、物理更新、早期布线与初始布局</td></tr></tbody></table></div>
+<h3>十二、课后实操练习</h3>
+<p>请使用第十四课完成 Placement 的数据库，在 Innovus 20.10 中完成一次 Pre-CTS 时序分析。当前如果仍为 Not in Memory，请先恢复数据库。</p>
+<ol><li>确认当前设计的 SDC、MMMC、Clock、Input / Output Delay 已加载。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>运行 getPlaceMode / getOptMode，记录当前 Placement / Optimization 设置。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>保存 preCTS_timing_baseline.enc。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>运行 timeDesign -preCTS -outDir，生成 Setup Timing Summary。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>运行 report_timing -net，记录最差路径的 Startpoint、Endpoint、Path Group 和 Slack。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>判断该路径主要由 Cell Delay 还是 Net Delay 主导。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>在本机支持的前提下运行 Pre-CTS Hold 初步分析，记录它与 Setup 报告的区别。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>在测试副本中选择一种优化方法，执行增量 Placement 或项目规定的 Pre-CTS 优化。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>重新运行 timeDesign -preCTS，对比 WNS、TNS、Violating Paths、面积和拥塞。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>保存优化后的数据库、Timing Report、Log 和关键路径截图。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<h4>知识检测</h4>
+<div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>参考答案要点</th></tr></thead><tbody><tr><td>1</td><td>Setup Time 的作用是什么？</td><td>要求数据在捕获时钟沿之前提前稳定一段时间</td></tr><tr><td>2</td><td>Hold Time 的作用是什么？</td><td>要求数据在捕获时钟沿之后继续保持稳定一段时间</td></tr><tr><td>3</td><td>Setup Slack 的简化计算公式是什么？</td><td>Required Time − Arrival Time</td></tr><tr><td>4</td><td>Hold Slack 的简化计算公式是什么？</td><td>Arrival Time − Required Time</td></tr><tr><td>5</td><td>WNS 与 TNS 有什么区别？</td><td>WNS 是最差 Slack；TNS 是负 Slack 的累计值</td></tr><tr><td>6</td><td>Cell Delay 与 Net Delay 的区别是什么？</td><td>前者来自单元弧延迟；后者来自互连寄生延迟</td></tr><tr><td>7</td><td>timeDesign -preCTS 的作用是什么？</td><td>检查 Pre-CTS 阶段当前时序并生成报告</td></tr><tr><td>8</td><td>为什么 Pre-CTS Hold 不是最终 Hold Signoff？</td><td>真实时钟树和 Clock Skew 尚未建立</td></tr><tr><td>9</td><td>为什么不能只看 WNS？</td><td>还要看 TNS、Violating Paths、Path Group、DRVs、拥塞和面积</td></tr></tbody></table></div>
+<h3>十三、本课总结与下一课</h3>
+<ul><li>理解 Setup / Hold 的物理含义与检查方向。</li><li>掌握 Arrival Time、Required Time 和 Slack 的关系。</li><li>理解 WNS、TNS、Violating Paths 和 Path Group。</li><li>能够识别 Startpoint、Endpoint、Cell Delay 和 Net Delay。</li><li>能够使用 timeDesign -preCTS 和 report_timing -net 查看关键路径。</li><li>理解 Timing-driven Placement、Cell Sizing 和 Buffer Insertion 的基本原理。</li><li>知道 Pre-CTS Hold 只是初步观察，正式 Hold 修复主要在 CTS 后进行。</li></ul>
+<p>下一课：Placement 第 4 / 4 课时 Placement 收尾、Pre-CTS 优化结果验收与 CTS 交接：检查 Placement 合法性、Setup / DRV 收敛、数据库保存与 CTS 前 Gate Review。</p>
+<h3>参考资料与版本说明</h3>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11（July 2019），Flows—Design Implementation Flow：GigaPlace、PreCTS Optimization、Checking and Debugging Timing Optimization Results；Analysis Capabilities—Timing Analysis 与 Debugging Timing Results。</li></ol>
+<ol><li>Cadence Innovus User Guide, Product Version 22.10（September 2022），Flows—Design Implementation Flow，第 108–112 页附近：place_opt_design、timeDesign -preCTS、GTD、关键路径分析与拥塞 / 时序优化建议。</li></ol>
+<ol><li>Cadence RTL-to-GDSII Flow Lab Manual, Course Version 6.0（2024）：Placement Optimization、WNS / TNS 报告和 Timing Debug GUI 练习。</li></ol>
+<ol><li>UCLA Tapeout Club Physical Design Wiki，Timing Closure, Optimisation, and ECO：Setup / Hold 修复方向、Cell Sizing、Buffer Insertion 和 Hold 修复时机。</li></ol>
+<p>说明：用户实际软件为 Innovus 20.10。本课命令采用 Legacy Tcl 风格，主要参考公开的 Innovus 19.11 / 22.10 文档和 Cadence 教学资料。20.10 不同补丁和项目配置可能存在差异，执行前请在本机用 help / man 核对。所有时钟周期、Slack、Cell 名称和路径数值均为教学示例，不代表用户项目实测结果。</p>
+  <div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">学完本课 · 下一课 →</button></div>
+</section></article>
+
+    <section class="notes" id="notes">
+      <div class="notes-h"><h3>我的笔记</h3><span id="note-state">只存在你自己账号下，换设备可恢复</span></div>
+      <textarea id="note-box" placeholder="写下这一课你自己的话：哪个命令还没懂、哪份报告看不懂、下次要试什么。&#10;&#10;（建议不超过 8000 字）"></textarea>
+      <div class="notes-f"><button id="note-save" class="pri" type="button">保存笔记</button><span id="note-msg"></span></div>
+    </section>
+
+    <div class="lesson-end">
+      <div class="end-card">
+        <h3>本课进度已自动记录 ✓</h3>
+        <p>滚动阅读时，看完一章就自动记一章，无需手动标记。进度同步到服务器，换电脑用同一个浏览器还能接着看。</p>
+        <div class="end-nav"><a class="nav-btn" href="/lesson/03-45-innovus-lesson14/">← 上一课<i>第 14 课时｜Placement 密度、目标密度与拥塞分析</i></a><a class="nav-btn next" href="/lesson/04-01-icc2-plan/">下一课 →<i>32nm ICC2 项目（课表 16 学时）</i></a></div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="/assets/shell.js?v=437dc28a6f6d"></script>
+<script src="/assets/tcl.js?v=437dc28a6f6d"></script>
+<script src="/assets/app.js?v=437dc28a6f6d"></script>
+<script src="/assets/aiwidget.js?v=437dc28a6f6d" defer></script>
+</body>
+</html>

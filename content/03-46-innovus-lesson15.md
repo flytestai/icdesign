@@ -1,0 +1,456 @@
+---
+id: 03-46-innovus-lesson15
+no: 47
+stage: 3
+title: 第 15 课时｜Placement 时序优化与 Setup / Hold 初步分析
+en: Lesson 15: Timing-driven Placement and Setup/Hold
+hours: 1
+tags: [Innovus, 40nm, 项目实操]
+summary: 假设一个芯片的工作时钟频率为 500 MHz，则时钟周期为 2 ns。同步数据路径需要在时钟约束规定的时间窗口内完成数据传输。
+---
+
+## 第 15 课时｜Placement 时序优化与 Setup / Hold 初步分析 {#l15}
+
+本课学习目标：
+
+- 理解 Setup Time、Hold Time、Arrival Time、Required Time 和 Slack。
+- 掌握 WNS、TNS、Violating Paths 与 Path Group 的含义。
+- 学会识别 Startpoint、Endpoint 和 Critical Path。
+- 理解 Cell Delay、Net Delay、Buffer Insertion 与 Cell Sizing 对时序的影响。
+- 使用 timeDesign -preCTS 生成 Pre-CTS 时序报告。
+- 通过 report_timing -net 阅读关键路径。
+- 理解 Pre-CTS Hold 分析的局限，知道 Hold 修复主要在 CTS 后进行。
+- 使用 Timing-driven Placement / Pre-CTS Optimization 改善 Setup 路径。
+
+**课程定位** 第十三课学习基础 Placement，第十四课学习 Density / Congestion。本课重点转向时序：先看懂 Setup / Hold，再使用 Innovus 报告定位关键路径。
+
+**图片真实性说明** 本课使用你提供的真实 Innovus 20.10 主界面截图标注 Timing 菜单；一张图片为 AI 生成的时序 / 关键路径概念图；其余波形、路径和报告截图为教学绘制示意图。虚构报告数值均已标注，不冒充真实项目结果。
+
+### 一、时序分析的基础：为什么 Placement 需要考虑 Timing？
+
+假设一个芯片的工作时钟频率为 500 MHz，则时钟周期为 2 ns。同步数据路径需要在时钟约束规定的时间窗口内完成数据传输。
+
+Tclk = 1 / f = 1 / 500 MHz = 2 ns
+
+数据从一个触发器传到另一个触发器，需要经过发射触发器、组合逻辑门、标准单元之间的连接线和捕获触发器。每个逻辑门和连接线都会产生延迟。
+
+:::fig stage3-l15-1.png | 图 1：AI 生成的 Setup / Hold 与芯片关键路径概念图，不是实际 Innovus Timing Debug 截图或真实 GDS。
+:::
+
+#### 1.1 时序分析的基本路径
+
+:::fig stage3-l15-2.png | 图 2：Launch FF 到 Capture FF 的数据路径分解示意图。
+:::
+
+Tdata = Tcq + ΣTcell + ΣTnet
+
+| 延迟项 | 含义 | 常见影响因素 |
+|---|---|---|
+| Tcq | 发射触发器 Clock-to-Q 延迟 | 触发器类型、PVT Corner、负载 |
+| Tcell | 组合逻辑单元延迟 | 逻辑级数、单元驱动强度、输入 slew / 输出负载 |
+| Tnet | 单元之间的连线延迟 | 线长、寄生 R/C、扇出、拥塞、布线层 |
+
+Placement 决定标准单元的物理位置。如果相连单元距离很远，Net Delay 可能增加，负载电容和信号转换时间也可能变差，最终导致 Setup 违例。
+
+**Placement 与 Timing** Timing-driven Placement 的目标之一，是合理安排关键路径上的单元位置；但不能只追求缩短线长，还要同时考虑密度、拥塞、面积和功耗。
+
+### 二、Setup Time：建立时间
+
+Setup Time 是触发器对输入数据提出的时间要求。简单理解：在时钟捕获沿到来之前，输入数据必须提前稳定一段时间，这段时间就是 Setup Time。
+
+:::fig stage3-l15-3.png | 图 3：Setup 时序波形示意图；红色区域表示捕获时钟沿之前的 Setup Window。
+:::
+
+#### 2.1 Setup 的基本关系
+
+对一个简单的同频寄存器到寄存器路径，可将 Setup 检查理解为：
+
+Launch Clock + Tcq(max) + Tdata(max) ≤ Capture Clock + Tperiod − Tsetup − Uncertainty
+
+更一般地，时钟偏斜、源延迟、网络延迟、CPPR、OCV 和时钟不确定性都会参与 Required Time 的计算。
+
+#### 2.2 Setup 数值示例
+
+| 项目 | 数值 |
+|---|---|
+| 时钟周期 | 1.000 ns |
+| 捕获时钟到达时间（示例） | 0.120 ns |
+| Setup Time | 0.060 ns |
+| Clock Uncertainty | 0.050 ns |
+| Data Required Time | 1.010 ns |
+| Data Arrival Time | 1.040 ns |
+| Setup Slack | -0.030 ns |
+
+简化计算：
+
+Slack = Required − Arrival = 1.010 − 1.040 = −0.030 ns
+
+**Setup 违例** 数据晚到了 30 ps。此时需要分析数据路径延迟、单元驱动能力、Net Delay、逻辑级数和拥塞位置。
+
+#### 2.3 Setup 违例常见原因
+
+- 组合逻辑级数过多。
+- 标准单元驱动能力不足，或单元尺寸过小。
+- Net Delay 过大，连线过长或负载过重。
+- 关键路径经过拥塞区域。
+- 高扇出网络负载过大。
+- 时钟周期设置过紧，或 SDC 约束不合理。
+
+### 三、Hold Time：保持时间
+
+Hold Time 与 Setup Time 不同。Setup 要求数据不能太晚到达；Hold 要求数据不能太早变化。在捕获时钟沿到来之后，输入数据还必须继续保持稳定一段时间。
+
+:::fig stage3-l15-4.png | 图 4：Hold 时序波形示意图；红色区域表示捕获时钟沿之后的 Hold Window。
+:::
+
+#### 3.1 Hold 的基本关系
+
+Launch Clock + Tcq(min) + Tdata(min) ≥ Capture Clock + Thold + Uncertainty
+
+Hold 检查使用最小延迟路径；实际计算还要考虑 launch / capture 时钟的 early / late 延迟、时钟偏斜和 OCV。
+
+#### 3.2 Hold 数值示例
+
+| 项目 | 数值 |
+|---|---|
+| Data Arrival Time | 0.170 ns |
+| Data Required Time | 0.180 ns |
+| Hold Slack | -0.010 ns |
+
+Slack = Arrival − Required = 0.170 − 0.180 = −0.010 ns
+
+**Hold 违例** 数据提前变化了 10 ps。Hold 违例通常与最小数据路径太短、捕获时钟相对更晚或时钟不确定性设置有关。
+
+#### 3.3 Setup 与 Hold 核心区别
+
+:::fig stage3-l15-5.png | 图 5：Setup / Hold Slack 公式对比示意图。
+:::
+
+| 对比 | Setup | Hold |
+|---|---|---|
+| 检查类型 | 最大延迟（Max Delay） | 最小延迟（Min Delay） |
+| 关注问题 | 数据是否太晚 | 数据是否太早 |
+| 常见原因 | 逻辑太深、线太长、驱动弱 | 数据路径太短、时钟偏斜 |
+| 常见修复方向 | 加速数据路径 | 增加数据路径延迟 |
+| 主要优化阶段 | Pre-CTS / Post-CTS / Post-Route | 重点在 Post-CTS / Post-Route |
+
+**非常重要** Setup 和 Hold 的优化方向往往相反。Pre-CTS 的 Hold 报告只能作为初步观察，因为真实时钟树和 skew 尚未建立；不要把 Pre-CTS Hold 数值当成最终 Hold Signoff，也不要盲目在 CTS 前插入大量 Hold Buffer。
+
+### 四、Slack、WNS、TNS 和 Violating Paths
+
+Slack 表示实际数据到达时间相对于时序要求还剩多少余量。正 Slack 表示满足当前检查条件；负 Slack 表示违例。
+
+| 术语 | 英文全称 | 含义 |
+|---|---|---|
+| Slack | Slack | Required Time 与 Arrival Time 的差值；正值有余量，负值为违例 |
+| WNS | Worst Negative Slack | 当前检查范围内最差的 Slack；不同报告对无违例时的显示约定可能不同 |
+| TNS | Total Negative Slack | 所有负 Slack 的累计值，常按 Path Group 汇总 |
+| Violating Paths | Violating Paths | 未满足当前时序检查的路径数量 |
+| Path Group | Path Group | 按路径类型或约束分组，例如 reg2reg、in2reg、reg2out |
+
+#### 4.1 WNS 示例
+
+假设有三条违例路径：
+
+| 路径 | Slack |
+|---|---|
+| Path A | -0.030 ns |
+| Path B | -0.080 ns |
+| Path C | -0.015 ns |
+
+WNS = -0.080 ns，因为它是最差的负 Slack。
+
+TNS = -0.030 - 0.080 - 0.015 = -0.125 ns。
+
+实际工具报告通常按 Path Group 和 Analysis View 分开统计。阅读 WNS / TNS 时，要确认当前报告的检查类型、Path Group、Corner 和 View。
+
+**读报告的顺序** 先看 Setup / Hold 类型，再看 Path Group、WNS、TNS 和 Violating Paths；随后查看具体最差路径。不要只看一个全局 WNS 数字。
+
+### 五、Timing Report：关键路径报告怎么看？
+
+一份 Timing Report 通常包含 Startpoint、Endpoint、Path Group、Path Type、Arrival Time、Required Time、Slack 和每一级 Cell / Net 延迟。
+
+:::fig stage3-l15-6.png | 图 6：教学绘制的 Timing Report 示例；实例名、单元名和数值均为虚构数据。
+:::
+
+| 字段 | 含义 | 阅读重点 |
+|---|---|---|
+| Startpoint | 路径起点 | 哪个触发器 / 输入端口发射数据 |
+| Endpoint | 路径终点 | 哪个触发器 / 输出端口接收数据 |
+| Path Group | 路径分组 | 属于哪个时钟组或接口路径组 |
+| Path Type | 路径类型 | Setup / Hold、Max / Min、Late / Early |
+| Data Arrival Time | 数据到达时间 | 数据经过时钟到 Q、逻辑和连线后到达终点的时间 |
+| Data Required Time | 数据要求时间 | 数据最晚 / 最早允许到达的时间边界 |
+| Slack | 时序余量 | 负值表示当前检查违例 |
+| Cell / Net Delay | 单元 / 连线延迟 | 判断主要问题在 Cell 还是 Net |
+
+#### 5.1 先看 Cell Delay 还是 Net Delay
+
+| 报告现象 | 可能原因 | 优先分析方向 |
+|---|---|---|
+| Cell Delay 占比很大 | 逻辑级数多、驱动单元弱、输入 slew 差 | 检查逻辑深度、Cell Size、Fanout 和库单元 |
+| Net Delay 占比很大 | 线长、负载、拥塞、跨宏连接 | 检查 Placement、Congestion、宏间通道和布线层 |
+| 单个高扇出 Net 很慢 | 一个 Driver 驱动大量 Sink | 评估 Buffer Tree / Replication |
+| 关键路径穿过拥塞区 | 可用 Track 不足、局部单元拥挤 | 结合 Density Map 和 Congestion Map 调整 |
+
+Cadence 建议不要只看第一条最差路径，应图形化检查多条关键路径，并调查 Cell / Net Delay、Buffering、Sizing 和拥塞位置。
+
+#### 5.2 Path Group 常见类型
+
+| Path Group | 含义 |
+|---|---|
+| reg2reg | 寄存器到寄存器，常见核心同步路径 |
+| in2reg | 输入端口到寄存器 |
+| reg2out | 寄存器到输出端口 |
+| in2out | 输入端口到输出端口 |
+| reg2cgate | 寄存器到时钟门控相关检查路径（若设计中存在） |
+
+### 六、运行时序分析前，必须确认 SDC / MMMC
+
+如果 SDC 或 MMMC 配置错误，工具仍可能生成报告，但报告不一定代表真实设计目标。
+
+- 主时钟是否使用 create_clock 正确定义。
+- 时钟周期、波形和 Clock Uncertainty 是否正确。
+- 输入 / 输出延迟 input_delay / output_delay 是否完整。
+- Generated Clock 是否正确定义。
+- False Path / Multicycle Path 是否有设计依据。
+- Setup / Hold 是否选择了正确的 Analysis View。
+- Liberty、RC Corner、Operating Condition 是否匹配项目要求。
+
+```tcl
+# 示例：指定 Setup / Hold Analysis View
+# View 名称必须替换成项目 MMMC 中真实存在的名称
+set_analysis_view \
+    -setup {func_setup_view} \
+    -hold  {func_hold_view}
+# 查看当前时序约束 / 分析状态时，使用本机支持的报告命令核对
+```
+
+**没有约束就没有可信的时序结论** 如果缺少有效时钟或端口约束，工具可能把路径视为 unconstrained，或者按不完整的约束进行分析。不要把“没有负 Slack”误解为设计时序合格。
+
+#### 6.1 Pre-CTS Timing 的特点
+
+Pre-CTS 阶段还没有真实 Clock Tree。分析通常使用 Ideal Clock 或预估时钟条件，并结合 Early Global Route / 估计寄生参数进行时序评估。
+
+| Pre-CTS 可以做什么 | Pre-CTS 不能证明什么 |
+|---|---|
+| 检查当前布局的 Setup 趋势 | 不能代表 CTS 后真实 Clock Skew |
+| 发现明显的关键路径 | 不能替代 Post-CTS / Post-Route 分析 |
+| 比较布局优化前后的 WNS / TNS | 不能作为最终 Hold Signoff |
+| 指导 Cell Sizing / Buffering / Placement 调整 | 不能代替最终提取寄生参数后的 Signoff |
+
+### 七、Timing-driven Placement：时序驱动布局优化
+
+Timing-driven Placement 会结合时序约束、路径 Slack、估计线长和拥塞情况，优先优化对时序影响较大的单元与连接。
+
+#### 7.1 常见优化手段
+
+| 优化方式 | 作用 | 代价 / 风险 |
+|---|---|---|
+| Cell Sizing | 把关键路径上的弱驱动单元换成更强驱动单元，降低 Cell Delay | 面积和动态功耗可能增加，前级负载也会增加 |
+| Buffer Insertion | 将长线或高负载 Net 分段，改善驱动与 slew | 增加 Cell Area、功耗和局部拥塞 |
+| Placement Refinement | 移动关键路径单元，缩短关键 Net | 可能影响其他路径和局部密度 |
+| Logic Restructuring | 在允许的优化范围内减少逻辑级数 | 可能改变网表结构，需检查等价性与约束 |
+| VT Swap | 将关键路径单元换成更快的阈值版本（若库与流程允许） | Leakage Power 可能增加 |
+
+Cell Sizing、Buffer Insertion 和 Placement Refinement 不是免费的优化。每次优化后都要重新检查 WNS / TNS、面积、功耗、DRVs 和拥塞。
+
+#### 7.2 Setup 优化与 Hold 修复的区别
+
+- Setup：通常通过缩短数据路径、提高驱动能力、减小负载和改善布局来加速数据。
+- Hold：通常通过增加最小路径延迟来修复，例如插入延迟单元 / Buffer 或调整单元尺寸。
+- Hold 修复可能影响 Setup，因此两类检查必须一起观察。
+- Hold 修复通常在 CTS 后更有依据，因为真实时钟树和 Clock Skew 已经建立。
+
+**Hold 修复阶段提醒** 本课只学习 Hold 原理和 Pre-CTS 初步检查。真实 Hold 修复主要安排在 Post-CTS / Post-Route 阶段；不要在当前阶段盲目批量插入 Delay Buffer。
+
+### 八、Innovus 20.10 GUI：打开 Timing 分析入口
+
+:::fig stage3-l15-7.png | 图 7：你提供的真实 Innovus 20.10 主界面，已标注顶部 Timing 菜单。原始会话为 Not in Memory。
+:::
+
+:::fig stage3-l15-8.png | 图 8：Timing 菜单位置放大图，保留真实界面像素。
+:::
+
+#### 8.1 GUI 操作步骤
+
+- 先载入第十二课交付的 Floorplan 数据库，并恢复第十三 / 十四课 Placement 结果。
+- 确认底部不再显示 Not in Memory。
+- 确认 SDC、MMMC、Liberty 和 RC Corner 已加载。
+- 点击顶部 Timing 菜单。
+- 在菜单中查找 Report Timing 或 Debug Timing 相关入口。
+- 生成 Setup 报告，确认 Path Group、WNS / TNS 和最差路径。
+- 打开 Debug Timing / Global Timing Debug，选择一条关键路径。
+- 在 Layout Window 中查看 Startpoint、Endpoint 和中间单元的物理位置。
+
+说明：你提供的真实截图没有展开 Timing 下拉菜单，因此本课只标注真实 Timing 菜单入口，不伪造 Report Timing 或 Timing Debug 对话框。具体子菜单名称以 Innovus 20.10 本机界面为准。
+
+### 九、Tcl 实战：生成 Pre-CTS Timing Report
+
+本课先以已完成 Placement 的数据库为基础。运行前建议保存 checkpoint，并确保报告目录存在。
+
+#### 9.1 保存优化前数据库
+
+```tcl
+# 保存当前 Placement 数据库，作为分析基线
+saveDesign ../checkpoint/preCTS_timing_baseline.enc
+# 查看当前 Placement / Optimization Mode
+getPlaceMode
+getOptMode
+```
+
+#### 9.2 运行 Setup Timing Analysis
+
+```tcl
+# 运行 Pre-CTS Setup Timing Analysis
+# 输出目录按项目路径修改
+timeDesign -preCTS -outDir ../reports/preCTS_setup
+# 输出关键路径的详细报告（包含 Net 信息）
+report_timing -net
+```
+
+Cadence Innovus User Guide 19.11 / 22.10 均给出 timeDesign -preCTS 及 -outDir 的使用示例，并建议通过 Global Timing Debug 分析违例路径。
+
+#### 9.3 可选：Pre-CTS Hold 初步观察
+
+```tcl
+# 可选：如果当前 20.10 版本 / 项目流程支持，生成 Pre-CTS Hold 报告
+# 该结果使用 Pre-CTS 时钟条件，只用于初步观察，不是 Hold Signoff
+timeDesign -preCTS -hold -outDir ../reports/preCTS_hold
+```
+
+如果本机 20.10 的 help / man 不支持上述组合选项，应以本机命令帮助为准，不要强行执行。Hold 的正式修复通常在 CTS 后进行。
+
+#### 9.4 根据流程选择优化命令
+
+```tcl
+# 流程 A：已经使用 place_opt_design 集成 Placement + Pre-CTS 优化
+# 如果需要增量更新，可按项目流程使用：
+place_opt_design -incremental
+# 流程 B：项目采用分开的 Placement / Pre-CTS Optimization 流程
+# 在完成 place_design 后，单独执行：
+optDesign -preCTS
+# 两套流程是不同的组织方式；不要在不了解项目脚本时重复执行完整优化
+```
+
+`place_opt_design` 可以集成 Placement 和 Pre-CTS Optimization；`optDesign -preCTS` 可用于独立的 Pre-CTS 优化流程。具体使用哪种方式，以当前项目主流程为准。
+
+#### 9.5 优化后重新分析并保存
+
+```tcl
+# 优化后重新运行 Setup Timing Analysis
+timeDesign -preCTS -outDir ../reports/preCTS_after
+# 重新生成关键路径报告
+report_timing -net
+# 检查 Placement 合法性
+checkPlace ../reports/checkPlace_after_timing_opt.rpt
+# 保存优化后数据库
+saveDesign ../output/placement_preCTS_timing_opt.enc
+```
+
+### 十、关键路径 Debug：按顺序定位问题
+
+- 先确认路径是否真正受约束：检查时钟、输入输出延迟、False Path / Multicycle Path。
+- 查看 Startpoint、Endpoint 和 Path Group，确认问题属于哪个时钟域或接口路径。
+- 比较 Cell Delay 与 Net Delay，判断是逻辑问题还是物理连接问题。
+- 检查关键路径是否经过拥塞区域、Macro Channel 或长距离连线。
+- 检查关键单元是否为弱驱动单元，是否受 dont_touch / dont_use 限制。
+- 检查高扇出 Net、Slew、Capacitance 和 Fanout DRV。
+- 一次只尝试一种优化，重新运行时序和拥塞分析。
+
+**Cadence 调试建议** Cadence 建议图形化检查多条关键路径，而不是只看第一条；重点调查 Cell / Net Delay、Buffering、Sizing 和拥塞位置。
+
+### 十一、常见问题与排查
+
+| 现象 | 可能原因 | 排查方向 |
+|---|---|---|
+| 没有负 Slack，但设计仍然异常 | 时钟 / SDC 缺失，路径未被约束 | 检查 unconstrained endpoints、Clock、Input / Output Delay |
+| WNS 很差但 TNS 不大 | 少数路径特别差 | 先定位最差路径，检查单点逻辑 / 长 Net |
+| WNS 略差但 TNS 很大 | 大量路径都有轻微负 Slack | 检查路径组、全局拥塞和系统性约束问题 |
+| Cell Delay 占主导 | 逻辑级数多、驱动弱、slew 差 | 检查 Cell Size、Logic Depth、Fanout 和库单元 |
+| Net Delay 占主导 | 长线、拥塞、高负载、跨宏连接 | 检查 Placement、Congestion、Channel 和可用金属层 |
+| Pre-CTS Hold 报告有很多负 Slack | Ideal Clock / 估算 Clock 条件导致的初步结果 | 记录但不要当作最终 Hold Signoff；等待 CTS 后重新分析 |
+| 优化后 WNS 改善但面积变大 | 插入 Buffer / Cell Upsize | 同时比较面积、功耗、DRVs 和拥塞 |
+| 优化后时序反而变差 | 单元移动导致其他路径退化或拥塞变化 | 检查 Slack Jump、物理更新、早期布线与初始布局 |
+
+### 十二、课后实操练习
+
+请使用第十四课完成 Placement 的数据库，在 Innovus 20.10 中完成一次 Pre-CTS 时序分析。当前如果仍为 Not in Memory，请先恢复数据库。
+
+1. 确认当前设计的 SDC、MMMC、Clock、Input / Output Delay 已加载。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+2. 运行 getPlaceMode / getOptMode，记录当前 Placement / Optimization 设置。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+3. 保存 preCTS_timing_baseline.enc。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+4. 运行 timeDesign -preCTS -outDir，生成 Setup Timing Summary。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+5. 运行 report_timing -net，记录最差路径的 Startpoint、Endpoint、Path Group 和 Slack。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+6. 判断该路径主要由 Cell Delay 还是 Net Delay 主导。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+7. 在本机支持的前提下运行 Pre-CTS Hold 初步分析，记录它与 Setup 报告的区别。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+8. 在测试副本中选择一种优化方法，执行增量 Placement 或项目规定的 Pre-CTS 优化。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+9. 重新运行 timeDesign -preCTS，对比 WNS、TNS、Violating Paths、面积和拥塞。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+10. 保存优化后的数据库、Timing Report、Log 和关键路径截图。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+#### 知识检测
+
+| 题号 | 问题 | 参考答案要点 |
+|---|---|---|
+| 1 | Setup Time 的作用是什么？ | 要求数据在捕获时钟沿之前提前稳定一段时间 |
+| 2 | Hold Time 的作用是什么？ | 要求数据在捕获时钟沿之后继续保持稳定一段时间 |
+| 3 | Setup Slack 的简化计算公式是什么？ | Required Time − Arrival Time |
+| 4 | Hold Slack 的简化计算公式是什么？ | Arrival Time − Required Time |
+| 5 | WNS 与 TNS 有什么区别？ | WNS 是最差 Slack；TNS 是负 Slack 的累计值 |
+| 6 | Cell Delay 与 Net Delay 的区别是什么？ | 前者来自单元弧延迟；后者来自互连寄生延迟 |
+| 7 | timeDesign -preCTS 的作用是什么？ | 检查 Pre-CTS 阶段当前时序并生成报告 |
+| 8 | 为什么 Pre-CTS Hold 不是最终 Hold Signoff？ | 真实时钟树和 Clock Skew 尚未建立 |
+| 9 | 为什么不能只看 WNS？ | 还要看 TNS、Violating Paths、Path Group、DRVs、拥塞和面积 |
+
+### 十三、本课总结与下一课
+
+- 理解 Setup / Hold 的物理含义与检查方向。
+- 掌握 Arrival Time、Required Time 和 Slack 的关系。
+- 理解 WNS、TNS、Violating Paths 和 Path Group。
+- 能够识别 Startpoint、Endpoint、Cell Delay 和 Net Delay。
+- 能够使用 timeDesign -preCTS 和 report_timing -net 查看关键路径。
+- 理解 Timing-driven Placement、Cell Sizing 和 Buffer Insertion 的基本原理。
+- 知道 Pre-CTS Hold 只是初步观察，正式 Hold 修复主要在 CTS 后进行。
+
+下一课：Placement 第 4 / 4 课时 Placement 收尾、Pre-CTS 优化结果验收与 CTS 交接：检查 Placement 合法性、Setup / DRV 收敛、数据库保存与 CTS 前 Gate Review。
+
+### 参考资料与版本说明
+
+1. Cadence Innovus User Guide, Product Version 19.11（July 2019），Flows—Design Implementation Flow：GigaPlace、PreCTS Optimization、Checking and Debugging Timing Optimization Results；Analysis Capabilities—Timing Analysis 与 Debugging Timing Results。
+
+2. Cadence Innovus User Guide, Product Version 22.10（September 2022），Flows—Design Implementation Flow，第 108–112 页附近：place_opt_design、timeDesign -preCTS、GTD、关键路径分析与拥塞 / 时序优化建议。
+
+3. Cadence RTL-to-GDSII Flow Lab Manual, Course Version 6.0（2024）：Placement Optimization、WNS / TNS 报告和 Timing Debug GUI 练习。
+
+4. UCLA Tapeout Club Physical Design Wiki，Timing Closure, Optimisation, and ECO：Setup / Hold 修复方向、Cell Sizing、Buffer Insertion 和 Hold 修复时机。
+
+说明：用户实际软件为 Innovus 20.10。本课命令采用 Legacy Tcl 风格，主要参考公开的 Innovus 19.11 / 22.10 文档和 Cadence 教学资料。20.10 不同补丁和项目配置可能存在差异，执行前请在本机用 help / man 核对。所有时钟周期、Slack、Cell 名称和路径数值均为教学示例，不代表用户项目实测结果。
