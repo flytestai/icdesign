@@ -6,379 +6,128 @@ title: Innovus 的使用
 en: Using Innovus
 hours: 2
 tags: [Innovus, 40nm, 项目实操, 入门]
-summary: 用实机图练习在 Linux 启动 Innovus、复核日志、切换视图与拾取对象，并记录实例和设计层次。第二课时练习 40nm 工程导入与验证。
+summary: 从数字后端流程和常见输入认识 Innovus，在 Linux 启动工具，再以 GUI 或 Tcl 完成设计导入与基础检查。
 ---
 
-## 第 1 课时｜启动 Innovus、检查日志与识别版图对象 {#period-1}
+## 第 1 课时｜认识 Cadence Innovus，建立数字后端设计整体概念 {#period-1}
 
-阶段三第 **01 / 41** 课时 · 建议练习时间 **45 分钟**。前半节从空会话开始，后半节在课程提供的 **40nm `leon` 个人练习检查点**上做观察和选取。开始前准备课程 Linux 图形桌面、对应版本的 Innovus 和可用许可证。图例以站内 Innovus 20.1 实机为主，参考图的版本和工程逐张注明。
+这一课先回答三个问题：Innovus 在流程中做什么，需要什么文件，怎样启动并认出几个常用窗口。课程以 Word 中记录的 **Innovus 20.10** 为参考，启动方式以实验室环境为准。
 
-:::goal 独立启动图形会话，保留日志并解释它记录了什么。掌握缩放、视图与 V/S，用属性字段和层次名称复核选中的对象。
+### 1. 认识 Innovus 在流程中的位置
+
+:::fig stage3-docx-rtl-to-gds.png | Word 课件流程示意图。Innovus 位于逻辑综合之后，物理验证和时序签核之前。
 :::
 
-### 为什么先学会认对象 {#use-intro}
+综合工具把 RTL 转成门级网表。Innovus 读取网表和库，给单元确定位置，再生成物理连接。阶段三按这个顺序练习：**Floorplan 划空间 → Powerplan 做供电 → Placement 放单元 → CTS 建时钟树 → Route 做布线 → ChipFinish 收尾**。时钟和布线优化分别放在对应步骤之后。
 
-:::scene 第一次接手一份布局数据库
-同事请你检查一个实例的位置。你在版图里点到一个方块，属性窗口却显示网名。即使鼠标落在同一个像素，金属线、实例和引脚也可能重叠。先确认设计、视图和可选类别，再读属性。你的记录要足以让同事在自己的会话里找到同一个对象。
-:::
+### 2. 先认识五类输入
 
-| 用时 | 完成动作 | 留下的证据 |
-|---|---|---|
-| 12 分钟 | 检查环境，启动会话并找到本次日志 | 工作目录、版本、启动命令和实际日志名 |
-| 8 分钟 | 识别设计，Fit、局部放大、复位，并切换视图 | 同一检查点的视图名和观察范围 |
-| 15 分钟 | 做 V/S 单变量实验，查属性和层次 | 选取前后对照、对象类型、实例名和库单元名 |
-| 10 分钟 | 诊断一个故障场景、整理证据并自测 | 一份能交接给同事的检查记录 |
-
-:::term 会话 | Session
-一次运行中的 Innovus 进程及其命令状态。刚启动的会话可以有命令提示符和 GUI，而尚未载入设计数据库。
-:::
-
-:::term 工作目录 | Working directory
-当前进程解析相对路径的起点。把学习日志和临时文件放在你有写权限的练习目录，便于以后追查同一次运行。
-:::
-
-:::term 实例与库单元 | Instance and library cell
-实例是某个库单元在设计中的一次使用。层次实例路径能定位到设计里的具体对象。引用库单元名告诉你它用的是哪一种单元。多个实例可能引用同一个库单元。
-:::
-
-:::term 检查点 | Checkpoint
-工具把某一阶段的设计状态保存在磁盘上。交接时记下顶层名和检查点名，因为同一个顶层可能有导入、布局和布线等多个版本。
-:::
-
-### 1. 打开 Linux 终端并检查练习目录 {#period-1-terminal}
-
-:::fig innovus-doc-01.png | 图 1 · Linux 实机桌面。① 终端中输入命令的位置，② 原课件创建目录的位置，③ 文件管理器中的 work 目录。红箭头来自原图。
-10,42
-42,52
-86,17
-:::
-
-1. **图 1①** 在课程 Linux 图形桌面打开终端。进入课程为你分配的项目目录，用 `pwd` 确认现在在哪里。原图来自教师环境，跟做使用自己的普通课程账号。
-2. **图 1②–③** 用文件管理器或 `ls` 找到个人练习目录。若课程给你的个人项目目录还没有 `work`，运行 `mkdir -p work` 再进入它。之后把会话日志写在自己的目录里。
-3. **图 1①** 逐条运行下方检查。若课程规定先加载工具环境，按课程给出的命令加载，再检查程序路径。用 `pwd` 的路径、程序命中的路径和显示地址给本次会话做一条记录。
-
-```bash
-# 在课程 Linux 图形会话的个人练习目录执行。依赖可用的 Innovus 和项目许可证。
-pwd                                                   # 记下当前绝对路径
-test -w . && printf 'Working directory is writable\n'   # 确认日志能写在这里
-command -v innovus                                     # 确认 shell 能找到启动命令
-printf 'DISPLAY=%s\n' "${DISPLAY:-<unset>}"               # 记录 X11 显示地址
-innovus -help                                          # 查本机启动参数
-```
-
-没有出现可写提示时，回到自己的练习目录。若 `command -v innovus` 无输出，回查课程的工具环境。若显示地址为空或启动报 `Can't open display`，检查是否在课程桌面里开的终端。有显示地址仍可能遇到桌面连接或 X11 授权问题。最后在本机帮助里确认 `-log`。 [Berkeley：远程桌面运行 Innovus](https://eecs151.org/asic/final-project/gcp4-running-the-project/)
-
-原课件还介绍了带脚本启动和 CPU 配置。普通图形启动适合这节逐步检查，交互输入的位置在下一步。批处理适合重跑一组已确认的指令。课程脚本、批处理开关和核数由项目环境决定，先从本机帮助看对应选项。 [Cadence：交互与批处理模式](https://support1.cadence.com/public/docs/content/20514098.html)
-
-### 2. 启动 Innovus，检查授权、会话和日志 {#period-1-launch}
-
-在**图 1①的 Linux 终端**执行下方命令。按本机帮助选择日志选项。本次使用独立文件名，避免上次运行的日志混进证据。
-
-```bash
-# 在同一个练习目录执行。优先采用本机帮助所示的日志参数。
-run_tag=$(date +%Y%m%d_%H%M%S)            # 给这次会话生成时间标签
-innovus -log "innovus_l01_${run_tag}.log" # 启动 GUI 并指定日志名
-```
-
-:::fig https://i-blog.csdnimg.cn/blog_migrate/ba3ae65e20c615f70a94c3c09163f741.png | 图 2 · 雪天鱼的 Innovus 20.1 实机启动例。① Linux 启动命令，② 版本，③ 授权状态，④ 内存状态，⑤ 空画布。
-44.5,33.8
-9.7,59.8
-39.1,75.5
-92.2,96.6
-67,45
-:::
-
-1. 对照**图 2①–②**查看启动行和版本横幅。图例执行的是基础 `innovus` 命令。记下自己会话的完整版本和实际参数。
-2. 对照**图 2③**检查授权。图例启动过程中显示 `Denied`，也有系统兼容性提示。只看到窗口不足以判定许可证可用。遇到授权拒绝时，保留原始条目、功能名和时间，按课程环境的授权流程排查。另一个真实例子可对照实验手册中的授权成功输出。 [AUST 实验手册第 78–79 页](https://www.aust.edu/lab_manuals/eee/EEE%204232_VLSI-II.pdf#page=78)
-3. 对照**图 2④–⑤**确认是否载入设计。该画面右下角是 `Not in Memory`，版图区未填充。观察完空会话后，切到教师已载入的练习会话，或按课程环境打开个人检查点。核对设计名和检查点。
-
-:::fig innovus-doc-08.png | 图 3 · Innovus 20.1 课程终端实拍。① 工具提示符，② Tcl 输入区。图中恢复命令在下一课研究。
-8,68
-49,70
-:::
-
-在**图 3①**区分两个命令解释器。图 2①的 Linux shell 仍用于路径和文件检查。看到类似 `innovus 1>` 的提示符以后，在**图 3②**输入工具接受的 Tcl。本节先认出输入区，图中的 `restoreDesign` 命令属于站内另一次演示。
-
-:::fig https://i-blog.csdnimg.cn/blog_migrate/d15696391da84ad0cab96dab19000789.png | 图 4 · 雪天鱼的 Innovus 20.1 日志查看器。① 文件名，② 启动消息，③ 命令记录。
-46,5.5
-48,13.6
-4.9,16.4
-:::
-
-4. **打开日志。** 在已能操作的会话中，从**图 5⑧**的 `Tools`（工具）菜单找到 `Log Viewer`（日志查看器）。对照**图 4①–③**识别当前日志文件、启动消息和命令记录。图 4 来自 DTMF 实验，自己的日志按实际文件名核对。工具若另有 `.cmd` 命令记录，可用来复核命令顺序。 [雪天鱼：Log Viewer 实机操作](https://blog.csdn.net/qq_44447544/article/details/122727570)
-5. **记下磁盘证据。** 再开一个 Linux 终端，回到**图 1③**的同一个练习目录。从命中的文件中认出你指定的日志。用行号记录第一条相关诊断和前后语境。一次成功启动也要留版本、时间和实际日志名，后续排查会用到。
-
-```bash
-# 在第二个 Linux 终端进入原练习目录后执行。按实际文件名替换变量。
-find . -maxdepth 1 -type f -name 'innovus_l01_*' -print  # 找本次日志及附属文件
-log_file='./填入本次实际日志文件名'                     # 替换成找到的具体日志
-sed -n '1,40p' "$log_file"                               # 看版本、时间和启动上下文
-grep -niE 'error|denied|license|display' "$log_file"     # 带行号检索可疑消息
-```
-
-`grep` 查到 `license` 时先读整行，成功授权消息也会命中。没有匹配时回到启动记录判断。若这次根本没出日志文件，把终端里的首条错误当作起点，并检查目录写权限和启动参数。
-
-### 3. 适配全图，放大局部再复位 {#use-interface}
-
-:::fig innovus-doc-09.png | 图 5 · Innovus 20.1 已载入 leon。① 标题，② View，③ 放大，④ 缩小，⑤ Fit，⑥ 版图区，⑦ All Colors，⑧ Tools。
-17.5,2.7
-3.4,7.7
-24.9,10
-26.7,10
-28.6,10
-36,53
-91.4,19.2
-37.2,7.8
-:::
-
-1. **确认当前对象范围。图 5①。** 读出 Innovus 20.1 和 `leon`，并识别标题里的检查点。工作中同一个顶层经常有多个阶段副本。开始观察前先记下这次打开的是哪一个。
-2. **把设计适配到窗口。图 5②或⑤。** 在 `View`（视图）菜单或工具栏确认 `Fit`／`Zoom Fit`（适配全图）。把焦点给**图 5⑥**，按图标提示操作。原课件和 Berkeley 的 GUI 实验均使用 `f`。Fit 后确认设计边缘能收进视口。 [Cadence：适配设计与缩放](https://support1.cadence.com/public/docs/content/20504806.html) · [Berkeley：Fit 操作](https://eecs151.org/asic/lab3/docs/pg6-running-the-flow/#visualizing-the-results)
-3. **局部放大。图 5③和⑥。** 找一个有明显角点的矩形作为参照，使用放大工具，观察同一角点和相邻对象在屏幕上的间距。图 7 提供另一实机局部的观察尺度。需要退回一级时用**图 5④**，需要恢复设计全貌时用**图 5⑤**。
-4. **复核上下文。图 5①和⑥。** 放大和 Fit 可以变化多次。核对标题和刚才的角点，确认仍在观察同一个检查点。原课件还用 `z` 与 `Shift+z` 对应缩放，可先查本机图标提示与快捷键。
-
-:::fig https://i-blog.csdnimg.cn/blog_migrate/36be64b669e6d3925e6710e10fbbcfcf.png | 图 6 · 雪天鱼的 Innovus 20.1 实机 Fit 结果。① 视图区中的设计主体，② 左侧模块，③ 右侧的宏单元。工程为 DTMF。
-50,50
-12,65
-80,87
-:::
-
-图 6 展示按 `f` 后的真实 DTMF 练习画面。用外轮廓是否进入视口判断 Fit。工程初期还可能看到待处理的模块，屏幕排布由设计内容与视图共同决定。 [雪天鱼：查看设计实验](https://blog.csdn.net/qq_44447544/article/details/122727570)
-
-:::fig innovus-doc-11.png | 图 7 · Innovus 20.1 实拍局部。① 放大后跨出画面的轮廓，② 仍可操作的类别面板。原图红箭头指行显示选项。
-25,28
-88.6,16.5
-:::
-
-#### 切换视图时保留观察参照 {#period-1-views}
-
-:::fig https://eecs151.org/asic/lab3/assets/images/view_icons_labelled.png | 图 8 · Berkeley EECS 151/251A 的真实 Innovus 按钮。① Floorplan，② Amoeba，③ Physical。
-34,43
-47,43
-60,43
-:::
-
-在已打开的检查点对照图 8 依次切换。每种视图下留同一个边界或宏单元作参照，切换后仍能在图 5⑦的面板检查类别。物理细节随检查点进度逐步出现。 [Berkeley：三种视图与右侧面板](https://eecs151.org/asic/lab3/docs/pg5-innovus/)
-
-| 图中位置 | 怎么确认 | 这类观察的用途 |
-|---|---|---|
-| 图 8① `Floorplan`（平面规划视图） | 查顶层边界、大块轮廓和模块区域 | 先定位块的位置，建立全局方位 |
-| 图 8② `Amoeba`（模块分布视图） | 在已布局检查点看各层次模块的大致分布 | 查逻辑模块的单元大致落在哪些区域 |
-| 图 8③ `Physical`（物理视图） | 放大一个局部，检查标准单元和可见的金属或过孔 | 读单元、图层和布线细节，随后可进入 V/S 实验 |
-
-### 4. 做一次 V/S 单变量实验 {#period-1-select}
-
-:::fig innovus-doc-05.png | 图 9 · Innovus 20.1 实机面板。① V 列，② S 列，③ Instance 行与展开按钮，④ Net 行，⑤ Instance 的 V，⑥ Instance 的 S。
-91,10
-96,10
-50,21.4
-42.5,64.7
-91,23
-96,23
-:::
-
-**V（Visible，可见）控制类别显示，S（Selectable，可选）控制鼠标拾取。** 从图 5⑦进入类别面板，用图 9③找到 `Instance`（实例）。展开 `Type`（类型）后找到 `Block`（宏）或 `StdCell`（标准单元），对所选类别的两列做实验。先记原来的勾选状态，固定视图、倍率和鼠标位置。需要清空选择时，在图 3②输入本机支持的 `deselectAll`，或者用已确认的界面入口。 [Berkeley：V 和 S](https://eecs151.org/asic/lab3/docs/pg5-innovus/) · [Cadence：选择、取消选择与缩放](https://support1.cadence.com/public/docs/content/20491155.html)
-
-| 实验顺序 | 对照图 9 操作 | 回到图 5⑥看什么 |
-|---|---|---|
-| 1 · 建基线 | 在目标行打开 V、S。若用整个 Instance 行，确认为图 9⑤–⑥。清除旧选择 | 点目标一次，观察选中状态。用后面的属性窗口复核目标。 |
-| 2 · 只切 S | 保持同一行 V 开启，只关闭 S，再清空选择 | 轮廓仍可见。点击同一处，核对目标有无进入选择。 |
-| 3 · 恢复 S | 恢复该行 S，保持 V 和位置不动，再点同一处 | 预期该实例可重新拾取。若点中重叠的网，查图 9④的 Net S。 |
-| 4 · 验证 V | 短暂关闭目标行 V，观察后恢复所有原值 | 记录该类别的轮廓显示变化。这是画面过滤，实例数据仍在。 |
-
-如果步骤 2 选中了网，先把它记录为一次不同类别的选取。图 9 同时提供 Instance 和 Net 的控制。只变更目标开关，避免一口气隐藏全部金属和实例而丢失参照。恢复 S 后用属性确认确实回到了同一个实例。
-
-:::fig https://i-blog.csdnimg.cn/blog_migrate/f7863f9a00ff61ae9b387444ad581969.png | 图 10 · 雪天鱼的 DTMF 实机显隐实验。① 展开 Cell，② 找 Pin Shapes，③ 用该行的 V 控制可见性。
-16,59
-35,68
-86,60
-:::
-
-:::fig https://i-blog.csdnimg.cn/blog_migrate/8eff7ac87f71451f9bceab7201e0a2ab.png | 图 11 · 同一 DTMF 实验打开 Pin Shapes 后的实机局部。① 可见的红色引脚形状。
-46.1,68.1
-:::
-
-图 10–11 是同一个实验中的显示开关和画面结果，用来读 V。步骤 2 的 S 对照需在你自己的同一个实例上完成，保留切换前后的窗口状态。 [雪天鱼：Cell 与 Pin Shapes 的显隐操作](https://blog.csdn.net/qq_44447544/article/details/122727570)
-
-### 5. 打开属性编辑器，核对实例名和库单元 {#period-1-inspect}
-
-:::fig innovus-doc-19.png | 图 12 · Innovus 20.1 实机 Edit 菜单。① 打开 Edit，② 选择 Attribute Editor。菜单右侧显示快捷键 Q。
-14,8.8
-31.7,36
-:::
-
-1. **图 5⑥、图 9⑤–⑥。** 清除旧选择，确认自己的目标类别可见且可选，再单击一个实例。记下鼠标落在哪一处，例如某个宏旁的标准单元。
-2. **图 12①–②。** 打开 **Edit → Attribute Editor**（编辑 → 属性编辑器）。使用菜单所示的 `Q` 快捷键时，将焦点放在版图区。也可以在单元上右键，使用图 14④的属性入口。
-
-:::fig innovus-doc-34.png | 图 13 · 实机 Attribute Editor。① 对象类型，② 实例名，③ 引用库单元类型，④ Close，⑤ 版图中对应的对象。
-58.7,10.4
-49.1,21.4
-61.7,32.5
-88.2,94.4
-19,24
-:::
-
-3. **图 13①–③。** 先读 `Object Type`（对象类型），再抄 `Name`（实例名）和 `Cell Type`（引用库单元类型）。图中是 `Standard Cell`、`WELLTAP_1053` 和 `DECAP8`。实例名前缀由命名习惯决定，引用哪个单元以属性字段为准。若本机界面也显示位置或方向，抄下工具所示值和单位，并与画面上的目标一起留证。
-4. **图 13④。** 点 `Close` 退出属性窗口。读属性时保持原有字段值。若交接时需要用名字复查，右键目标并用**图 14③**的 `Copy Name`（复制名称），粘贴到练习记录。若结果只给短名，补上所在层次。
-
-:::fig innovus-doc-41.png | 图 14 · Innovus 20.1 标准单元右键菜单实拍。① 对象类型，② Design Browser，③ Copy Name，④ Attribute Editor。原红箭头说明另一菜单项。
-59,3
-61,18
-59,46
-61,9
-:::
-
-#### 用 Design Browser 核对层次 {#period-1-hierarchy}
-
-:::fig https://cornell-ece5745.github.io/ece5745-tut4-asic-tools/assets/fig/cadence-innovus-4.png | 图 15 · Cornell ECE 5745 原始实机图，Innovus 17.13，SortUnitStruct。① Design Browser 标签，② Modules，③ minmax_S3 行，④ 物理版图区，⑤ V/S 列。
-12.7,8.55
-3.35,28.63
-2.78,40.55
-60.5,66
-95.1,19.8
-:::
-
-1. **图 14②。** 用右键入口打开 `Design Browser`（设计浏览器）。也可从图 5⑧的 `Tools` 菜单进入。Cornell 图例通过 `Windows → Workspaces → Design Browser + Physical` 打开左右分栏。不同版本或工作区的入口看本机菜单。 [Cadence：用 Design Browser 查看层次](https://community.cadence.com/cadence_technology_forums/f/digital-implementation/53925/how-to-grap-modules-name/1386503)
-2. **图 15①–③。** 确认左边是层次树，展开 `Modules`（模块），定位一个层次项并记录父级。图中可作读图的条目是 `minmax_S3`。自己的 `leon` 检查点使用实际名字。
-3. **图 15③–④。** 若本机使用 Cornell 所示的双栏工作区，右键一个模块并选 `Highlight`（高亮）和可辨识的颜色，观察画面中对应区域。图 15 用多色展示层次标注。在自己的会话里一次只突出一个待核对模块，并记录颜色与模块名。 [Cornell：使用 Innovus 实施与浏览版图](https://cornell-ece5745.github.io/ece5745-tut4-asic-tools/#using-cadence-innovus-for-place-and-route)
-
-:::pitfall 选中了网时怎么把实例找回来
-若属性显示 `Net`（网），回到图 9③打开目标实例类别的 S，临时关闭图 9④的 Net S。清除旧选择，在同一处重新点选，用图 13①复核对象类型。完成后恢复刚才动过的开关。
-:::
-
-### 按看到的现象排查 {#period-1-troubleshoot}
-
-| 屏幕现象 | 优先检查 | 有了什么证据再继续 |
-|---|---|---|
-| 终端找不到 `innovus` | 图 1①，检查项目环境与 `command -v innovus` | 命中课程指定的可执行文件 |
-| 启动看见窗口，同时出现授权拒绝 | 图 2③，记录完整特性名、错误和时间 | 课程授权环境恢复，并能正常操作 |
-| 有 Innovus 提示符，GUI 没打开 | 图 1①与图 3①，查启动参数、课程图形终端和 `DISPLAY` | 图形桌面能打开窗口 |
-| GUI 打开，版图区是黑的 | 图 2④查内存状态；有设计后查图 5⑤的 Fit，再查图 8 与图 9 | 标题、设计状态和视图能解释当前画面 |
-| 有窗口但找到的是上次日志 | 图 4①比文件名，打开对应启动标题与本次时间 | 文件路径、时间和本次参数匹配 |
-| 实例可见，点不到 | 图 9③与⑥，清空选择并检查具体类型的 S | 只改变 S，目标拾取结果随之变化 |
-| 选中后属性出现网名 | 图 13①确认对象类型；用图 9④区分重叠的 Net | 重新点选后能读到实例名与引用单元 |
-
-### 课内实操与验收 {#use-start-check}
-
-:::lab 复现对象检查并提交交接证据
-按「终端检查 → 启动与日志 → 全图与局部 → 切换 S → 对象属性」完成操作，再按下面的自查表留证。你选的实例可以与图 13 不同。
-
-| 记录项 | 应填写的证据 |
+| 文件 | 读它是为了什么 |
 |---|---|
-| A · 启动与日志 | 工作目录、启动命令、版本、授权观察、实际日志文件名和本次开头时间 |
-| B · 视图 | 检查点名，同一角点 Fit 与局部视图各一张，写清当前视图 |
-| C · V/S | 同一目标的选择基线、S 关闭、S 恢复三态。记录 V 的值和点选结果 |
-| D · 对象归属 | 一张同时可见目标和属性字段的截图，附对象类型、实例名或层次路径、库单元名 |
+| Verilog `.v` | 了解门级单元及其连接 |
+| LEF `.lef` | 了解工艺层、单元大小和引脚位置 |
+| Liberty `.lib` | 了解单元延迟、建立保持参数和功耗 |
+| SDC `.sdc` | 了解时钟周期与输入输出等时序约束 |
+| RC 技术文件 | 提供估算或提取线电阻、电容所需的工艺数据 |
 
-每项自查 1 分。A 的文件能追到这次启动，B 可复核同一设计中的视角变化，C 只切目标 S，D 的三项字段能在界面复核。发现不一致时写明下一次要单独改变的变量。最后恢复此次变更的视图和过滤值。
-
-**读图练习。** 若只有空会话，先完成 A。对照图 2 和图 3 说明启动、授权和载入分别由什么证据支持，对照图 9 写出关闭 S 的预期，对照图 13 抄录三个字段，再指出图 15 中哪个入口能补上层次信息。记录中把现场结果和读图推断分开。
+:::fig stage3-docx-lef-lib.png | Word 课件概念示意。以 DFF 为例，LEF 描述尺寸和引脚的位置，LIB 描述时序与功耗特性。
 :::
 
-:::quiz
-图 2 有 GUI 却出现 Denied，能判定当前授权可用吗？| 不能。要看实际授权条目与其后会话状态，图中的 Not in Memory 也表明这时未载入设计。
-图 5 的标题给了哪条最重要的上下文？| 当前是 Innovus 20.1 中已载入的 leon 设计，也要记录具体检查点以便复现。
-只有图 3 的 Innovus 提示符能证明设计导入成功吗？| 提示符表示工具能接收输入。核对已载入的设计、检查点和日志才能确认是否导入。
-Fit 和切换 Floorplan 到 Physical 各影响什么？| Fit 改变观察窗口覆盖的范围。切换视图改变展示的对象或细节，两种操作都需要保持检查点的上下文。
-看到实例但点击后选中了网，先查看什么？| 分别查看 Instance 和 Net 的 S、清除旧选择，重新点选并核对属性中的对象类型。
-适配全图后发现设计仍然没有显示，下一步是什么？| 先验证会话是否载入设计，再查当前视图和目标类别的 V。保留原始日志作为诊断证据。
-图 13 的 WELLTAP_1053 和 DECAP8 各表示什么？| WELLTAP_1053 是对象的实例名。DECAP8 是引用库单元类型。类型判断以界面字段为依据。
-日志 grep 命中 license 就说明失败吗？| 命中关键词只定位可能有关的行。要读出具体特性、授权结果和后续消息，并用时间核对本次会话。
-:::
+### 3. 在 Linux 中启动 Innovus {#period-1-terminal}
 
-:::check
-- 能从启动记录里核对工作目录、版本、授权状态和日志归属。
-- 能指着真实界面完成 Fit、局部缩放、复位和视图切换。
-- 能预测、验证只关闭 S 的效果，恢复本次观察用的过滤项。
-- 能从属性读出对象类型、实例名、引用库单元，并用层次树补充定位证据。
-:::
-
-### 截图和操作参考 {#period-1-references}
-
-所有配图均来自真实界面。点击截图可放大，编号会保留。图 1、3、5、7、9、12、13、14 来自站内原课件，展示多次 Linux 或 Innovus 操作。图 2、4、6、10、11 由雪天鱼发布，本课在网页上叠加操作编号。 [原文《Cadence Innovus 物理实现系列（一）Lab 1 初试Innovus》](https://blog.csdn.net/qq_44447544/article/details/122727570) · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
-
-图 8 引用 Berkeley 的界面按钮截屏，图 15 引用 Cornell 的实机工作区，均保留原站托管的图片。跟做时在自己的同一练习检查点串起视图、选取和属性操作。 [Berkeley EECS 151/251A](https://eecs151.org/asic/lab3/docs/pg5-innovus/) · [Cornell ECE 5745 Tutorial 4](https://cornell-ece5745.github.io/ece5745-tut4-asic-tools/)
-
-Cadence 的 20.1 GUI 演示可用于核对界面差异。 [Cadence Innovus 20.1 GUI 演示](https://support1.cadence.com/public/docs/content/20491256.html)
-
-
-
-## 第 2 课时｜导入 40nm 工程：核对输入、验证并恢复设计 {#period-2}
-
-阶段三第 **02 / 41** 课时 · Innovus 的使用 **2 / 2** · 建议上机 **45 分钟**。本课接着使用 40nm 实训工程 `leon`。需要课程提供的工程发布包、可写的个人运行目录、兼容的 Innovus 图形会话和项目许可证。如果只有课件截图，可完成末尾的读图验收题。
-
-:::goal 从项目发布清单确定导入参数，读出设计身份和时序视图。把通过检查的初始数据库保存下来，再开一轮会话恢复并比对。
-:::
-
-:::scene 版图已经显示，能不能交给 Floorplan
-同事交来一张已显示版图的截图。你打开实际会话，发现能看到模块，但没人核对 SDC 的时钟端口，也没有测试过检查点能否恢复。今天要交付三份证据：输入清单、导入验收记录和恢复前后对照。
-:::
-
-| 时间 | 操作 | 产出 |
-|---|---|---|
-| 8 分钟 | 核对发布包与个人运行目录 | 发布版本、输入路径、预期顶层和分析视图 |
-| 12 分钟 | 加载配置，逐栏复核并导入 | 勾过的输入清单、导入日志 |
-| 15 分钟 | 查设计层次、视图、时钟和告警 | 四类验收证据、异常处置决定 |
-| 10 分钟 | 保存、另开会话恢复并重查 | 成对检查点、恢复前后对照表 |
-
-先认清这几张图的工程。站内原图演示 `leon` 的练习目录、恢复命令和已载入画面。公开原图展示其他实际 Innovus 会话，包括 DTMF 的导入窗口。截屏中的文件名、网名、顶层名和数量各自属于原示例。你的填写值取自 40nm 项目发布清单。
-
-### 1. 确认项目身份和输入文件 {#period-2-prepare}
-
-:::fig innovus-doc-01.png | 图 1 · 站内 Linux 工程桌面。① 在终端确认路径，② 核对个人运行目录，③ 辨认项目的 data、library 和 scripts。原课件的目录名仅供对照。
+:::fig innovus-doc-01.png | 站内真实 Linux 桌面。① 终端输入位置，② work 目录，③ 文件管理器中的项目文件区域。
 10,42
 86,17
 18,22
 :::
 
-1. **图 1①** 在课程 Linux 图形桌面打开终端。进入你自己的 run 目录，用 `pwd` 查看完整路径，用 `test -w .` 检查写权限。记下工具版本和日志名，输入文件使用项目发给你的只读版本。
-2. **图 1②–③** 把发布清单和本次运行的五类输入对照。目录名可以和图不同，能定位到发布包中的实际文件才算找到。
-3. 记下三个预期结果：顶层名、一个层次实例及引用单元、必需的 setup／hold 分析视图。项目给了数量基线时，再记实例或端口的统计口径。不同报告统计的对象类别可能不同。
+1. **图中①** 打开终端，进入自己的项目目录，用 `pwd` 确认路径，用 `ls` 查看内容。图中②展示历史课件的练习目录。
+2. 在同一个终端加载实验室给的环境脚本，再检查 `which innovus`。找到程序后启动。下面的目录和脚本路径是 Word 中的写法示例。
 
-| 输入项 | 找什么 | 开始导入前怎么验 |
-|---|---|---|
-| 门级网表与顶层 | 一个或多个 `.v` 或项目支持的压缩网表 | 核对发布版本、网表列表、顶层模块名和大小写。配置列出多个文件时按清单保留完整列表 |
-| 物理库 | Tech LEF、标准单元 LEF、必要的 Macro／I/O LEF | 顺序以发布清单为准。分列时先工艺层定义，再引用这些层的单元和宏。合并的 LEF 使用发布包原文件 |
-| 时序与约束 | MMMC view 文件，以及它引用的 Liberty、RC 技术数据和 SDC | 核对依赖文件可读，路径能在规定的工作目录解析。时钟名、周期和时间单位与基线相符 |
-| 电源与可选物理数据 | 电源网、地网、I/O 分配，或项目指定的 CPF／DEF 等 | 电源网名和域来自项目。I/O 分配与已有布局 DEF 分别记录，只有项目要求续跑已有布局才走对应流程 |
-| 运行环境 | 工具版本、许可证、写入位置 | 在干净会话导入，使用新的日志前缀和检查点基名 |
+```bash
+# 在 Linux 图形桌面的终端运行，路径换成自己的项目和环境脚本。
+cd ~/work/innovus_lab
+pwd
+ls
+source /path/to/cadence_setup.sh
+which innovus
+innovus
+```
 
-:::term 设计链接 | Design linking
-工具把网表中用到的实例和相应库定义对应起来。一个库单元可能有独立的物理视图和时序视图。看见实例轮廓后，仍要确认所需的库定义和报告覆盖。
+若实验室用 C Shell，按实验室说明在对应 shell 加载 `.csh` 脚本。见到 `command not found` 先核对环境脚本。见到许可证错误再查授权。版本可以从启动信息或 **Help → About** 查看。
+
+:::fig https://i-blog.csdnimg.cn/blog_migrate/ba3ae65e20c615f70a94c3c09163f741.png | Innovus 20.1 实机启动例。① Linux 启动命令，② 版本，③ 授权消息，④ Not in Memory。此例的授权消息显示 Denied。
+44.9,33.8
+9.7,59.8
+39.1,75.5
+91.8,96.6
 :::
 
-:::term 分析视图 | Analysis View
-一个分析视图把约束模式与延迟角组合起来。Setup 和 Hold 表示这个视图用于哪类分析。项目可以为两者启用不同视图，也可以按规定共用某个视图。
+### 4. 找到布局窗口、命令窗口和设计浏览器 {#use-interface}
+
+:::fig innovus-doc-09.png | Innovus 已载入 leon 的站内实机图。① 菜单，② 缩放工具组，③ Layout Window，④ All Colors 显示面板，⑤ Tools 菜单。
+9,7.8
+26.5,10.4
+36,53
+91.6,22.8
+37.4,8.1
 :::
 
-### 2. 打开导入窗口并加载项目配置 {#use-import}
+- **图中①–④** 菜单和工具栏用于打开功能，Layout Window（版图区）显示对象，All Colors 用来切换对象和图层显示。先把鼠标焦点放到版图区，再按本机的 **F** 或点 Fit，使已载入的设计适应窗口。
+- **图中⑤** 从 **Tools → Design Browser** 查看实例、网络和端口。图形会话显示 `Not in Memory` 时，先在第 02 课完成导入，才能练习点选对象。
 
-:::fig https://developer.qcloudimg.com/http-save/yehe-7490419/663080b2b1a55c90a72ccb85d375899f.png | 图 2 · 数字ICer 发布的 Innovus 20.1 File 菜单。① File，② Import Design，③ Restore Design，④ Save Design，⑤ Check Design。此时画布为空，部分项呈灰色。
+:::fig innovus-doc-08.png | 站内真实工具终端。① Innovus 提示符，② 输入 Tcl 的位置。图中的恢复命令仅用来辨认命令窗口。
+8,67
+49,70
+:::
+
+工具提示符接收 Innovus Tcl。启动日志通常在启动终端或指定的日志文件中查看。初学先记住两个位置：**版图区看图，Innovus 命令窗口输 Tcl**。
+
+### 小结与练习
+
+项目示例按用途分目录：`input/` 放网表、库和约束，`scripts/` 放 Tcl，`run/` 里运行，`output/` 放结果，`reports/` 和 `logs/` 保存报告与日志。目录名以实际项目为准。
+
+:::check
+- 能在终端进入项目目录并用 `which innovus` 找到程序。
+- 能启动 Innovus、查看版本并指出版图区和 Tcl 提示符。
+- 能用一句话分别解释 LEF 和 LIB。
+:::
+
+:::quiz
+Innovus 接在 RTL 之后的哪一步？| 逻辑综合之后，使用门级网表及物理、时序数据做后端物理实现。
+DFF 的大小和引脚位置去哪里看？| 查该库的 LEF。
+DFF 的 CLK 到 Q 延迟去哪里看？| 查对应工艺角的 Liberty 时序库。
+为什么项目会用 Tcl 脚本？| 可以把重复操作和参数固定下来，便于重跑和排查。
+:::
+
+启动实机图来自雪天鱼的 Innovus 实验，本站添加步骤标号。 [原文](https://blog.csdn.net/qq_44447544/article/details/122727570) · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+
+## 第 2 课时｜设计数据导入与数据库初始化 {#period-2}
+
+本课把网表、物理库和时序配置导入 Innovus，再用 Design Browser 和基础检查确认设计已载入。GUI 和 Tcl 是两种操作入口，选其中一种练习。
+
+### 1. 准备本次导入的文件
+
+| 示例输入 | 本课要核对的内容 |
+|---|---|
+| `top.v` | 门级网表及所有需要的子模块文件。Top Cell 是网表里的模块名 |
+| `tech.lef`、`stdcells.lef`、`macros.lef` | 顺序为技术 LEF、标准单元 LEF、项目用到的宏 LEF |
+| `slow.lib`、`fast.lib`、`top.sdc`、RC 文件 | 由项目的 MMMC 配置关联时序库、约束和 RC 数据 |
+| `viewDefinition.tcl` | 项目提供的 MMMC 文件。核对要用的 Setup／Hold 视图 |
+| `top.io`、电源／地、CPF | 按项目填写。有 I/O 分配文件或低功耗 CPF 时才选择对应文件 |
+
+举例：在项目 `run/` 中工作时，网表可写成 `../input/netlist/top.v`，MMMC 配置可写成 `../mmmc/viewDefinition.tcl`。
+
+### 2. 用 GUI 导入 {#use-import}
+
+:::fig https://developer.qcloudimg.com/http-save/yehe-7490419/663080b2b1a55c90a72ccb85d375899f.png | Innovus 20.1 实拍。① File 菜单，② Import Design。
 10,8.8
 40,20.4
-39,29.5
-36.5,42
-38,74.7
 :::
 
-1. 在自己的 Linux 终端启动项目指定的 Innovus 会话，保留新的日志。先查看会话是否空白。按**图 2①–②**打开 **File → Import Design…**（文件 → 导入设计）。下面几张图使用 20.1 的经典界面。菜单随版本略有变化。
+1. 进入项目的 `run/` 并启动 Innovus。按**第一张图①②**打开 **File → Import Design…**。进入表单后对照下面的字段。
 
-:::fig https://i-blog.csdnimg.cn/blog_migrate/8b07d9d2130127c120e4b89b64651873.png | 图 3 · 雪天鱼的空白 Design Import 窗口。① Netlist，② 物理库类型，③ Load。图中空表单的 OA 是初始选择。
-25,8.5
-12,53
-55,94.5
-:::
-
-2. **图 3①–③** 有课训随包给出的 `.globals` 时，在 **Design Import** 窗口底部点 **Load…**。这里载入的是导入字段配置。查看到空白 OA 选项时，等配置载入后再核对实际是否切到了 **LEF Files**。
-
-:::fig https://i-blog.csdnimg.cn/blog_migrate/320a78436e944e72409fdc1b00549713.png | 图 4 · DTMF 的 Load Global Variables 实机对话框。① 核对目录，② 选 .globals，③ Open。
-44,10
-27,44
-86,88
-:::
-
-3. **图 4①–③** 在文件选择器中找到本次发布包指定的 `.globals`，选中并点 **Open**。图中 `dtmf.globals` 是另一工程的例子。回到导入窗口时先逐栏核对。缺少 `.globals` 时，可用图 5 的各栏手填发布清单中的值。
-
-:::fig https://i-blog.csdnimg.cn/blog_migrate/cae337ad7fb9a4d031b0a76f1930c004.png | 图 5 · DTMF 配置载入后的 Design Import 实机窗口。① 网表文件，② By User 与顶层，③ LEF，④ I/O 分配，⑤ 电源与地，⑥ MMMC，⑦ OK。
+:::fig https://i-blog.csdnimg.cn/blog_migrate/cae337ad7fb9a4d031b0a76f1930c004.png | DTMF 项目的实际导入窗口。① Verilog 文件，② Top Cell，③ LEF，④ I/O 文件，⑤ Power／Ground，⑥ MMMC，⑦ OK。实训填写自己的项目值。
 23,15.7
 87,16.7
 50,54.7
@@ -388,516 +137,73 @@ Cadence 的 20.1 GUI 演示可用于核对界面差异。 [Cadence Innovus 20.1 
 20,97.6
 :::
 
-| 图 5 对照项 | 应核对的值与分支 |
-|---|---|
-| **① 网表** | 选 Verilog，核对输入列表和真实相对路径的起点。路径存在时也要核对发布版本 |
-| **② 顶层** | 按项目要求选择 **By User** 并填真实顶层。本站示例中 `leon` 和图里的 `DTMF_CHIP` 分属两个工程 |
-| **③ LEF** | 确认选择 **LEF Files**，所需工艺层、标准单元、宏及 I/O 物理定义覆盖齐全。如使用合并 LEF，核对合并文件版本 |
-| **④ I/O 分配** | 仅在清单指定时选择 I/O Assignment File。交接 DEF 属于接续已有布局的分支，查看项目脚本规定的入口 |
-| **⑤ 电源与地** | 按供电域的发布说明填写 PG 网名。图中的 `VDD/VSS` 只用于 DTMF |
-| **⑥ MMMC** | 选发布包提供的 View Definition File。打开该文件确认库集、延迟角、约束模式和分析视图引用都能落到实际文件 |
+2. **①②** 选 Verilog 和正确的网表。使用 **By User** 时填项目发布的顶层模块名，例如模块声明里的 `top`。
+3. **③④** 添加 LEF。项目提供 `.io` 时，填到 **IO Assignment File**。SDC 在 MMMC 中关联。
+4. **⑤⑥** 填项目电源网与地网，再选 MMMC 配置。图里的 `VDD/VSS` 属于 DTMF 示例。MMMC 的分析视图由**延迟角和约束模式**组成，本课确认项目要求的 Setup 与 Hold 视图能加载。
+5. **⑦** 点 **OK** 开始导入。等工具返回提示符后，回到版图区按 **F** 适配窗口。GUI 已完成初始化时，可以直接检查设计。
 
-4. **图 5⑦** 复核之后点 **OK**。在 Linux 启动 Innovus 的终端查看新日志。等待工具完成初始化并返回提示符。遇到缺文件、未解析的顶层／实例引用或初始化中止时，在当前日志圈出第一条相关异常，核对输入后以新会话重跑。
-
-:::fig https://i-blog.csdnimg.cn/blog_migrate/00c85198c6a0778cf70b7e9cedef49d2.png | 图 6 · DTMF 导入后主界面。① 设计标题，② 可见版图，③ 类别面板。这张图支持判断载入了可显示的设计。
+:::fig https://i-blog.csdnimg.cn/blog_migrate/00c85198c6a0778cf70b7e9cedef49d2.png | DTMF 导入后的实际 Innovus 窗口。① 标题栏，② 版图工作区。先确认当前设计，再把焦点移到版图区按 F。
 53,3.4
 48,56
-92,36
 :::
 
-5. **图 6①–③** 回到主窗口，执行第 1 课学过的 Fit 并读标题栏。当前看到对象后继续下一节核验。物理视图显示正常时，约束引用和时序覆盖仍需要单独检查。 [Cadence：查看设计导入结果](https://support1.cadence.com/public/docs/content/20504806.html)
+### 3. 查看设计对象和日志 {#use-verify-restore}
 
-#### 复现同一次导入的 Tcl 入口 {#period-2-legacy-tcl}
-
-课内 GUI 与脚本各使用一个新会话。下例适用于以 `init_*` 配置为入口的经典界面流程，适合把已经核过的参数固定下来。先查看课程的配置文件内容，确认它用于设置 `init_*` 项并且还未执行初始化。如果项目交付的是完整 run 脚本，沿用它规定的运行入口。 [Cornell：用 Innovus 配置设计和执行 init_design](https://cornell-ece5745.github.io/ece5745-tut4-asic-tools/#using-cadence-innovus-for-place-and-route)
-
-```tcl
-# 在新开的 Innovus 提示符执行。先把示例路径换成自己核过的课程配置。
-source /project/release/leon.globals
-# 在项目指定的工作目录按已载入的 init_* 配置初始化。
-init_design
-```
-
-`init_verilog` 和 `init_top_cell` 分别对应图 5①②，`init_lef_file` 对应③，`init_io_file` 对应④，`init_pwr_net` 和 `init_gnd_net` 对应⑤，`init_mmmc_file` 对应⑥。项目用 Stylus Common UI 时，按项目的 `read_mmmc`、`read_physical`、`read_netlist` 流程及版本帮助执行。本课跟做使用当前工程的一套入口。 [Cadence：Stylus Common UI 实施](https://support1.cadence.com/public/docs/content/20472927.html)
-
-### 3. 核验设计身份、约束与日志 {#use-verify-restore}
-
-前置门槛是导入结束、当前会话响应、读取过程中没有未解决的中止。下面四项必须分别记录。
-
-:::fig https://i-blog.csdnimg.cn/blog_migrate/b45f8525a60d506e439e0b7d79a4e410.png | 图 7 · DTMF 的真实层次树。① 根设计名与摘要，② Terms 和 Nets，③ Modules 和子模块。图中的数字属于 DTMF。
+:::fig https://i-blog.csdnimg.cn/blog_migrate/b45f8525a60d506e439e0b7d79a4e410.png | DTMF 工程的实际 Design Browser。① 顶层设计，② 端口与网络，③ 子模块。图中的名称和数量属于此工程。
 67,22
 38,38
 74,70
 :::
 
-1. **设计身份与链接。** 打开第 1 课的 **Tools → Design Browser**（工具 → 设计浏览器）。按**图 7①–③**对照顶层、端口／网或实例规模，展开 Modules 抽取一个已知实例。用属性编辑器核对引用单元。转回本课图 2⑤所示的 **Check Design…** 入口，选择网表相关检查，或者使用下面的经典界面查询。若本机帮助的选项不同，按对应版本执行。 [Cadence：在 Design Browser 中交叉核对层次与物理视图](https://support1.cadence.com/public/docs/content/20448058.html)
+1. 从 **Tools → Design Browser** 打开树。①检查顶层，②展开端口和网络，③查看模块或标准单元实例。不同层次可能显示 `Terms`、`Ports`、`Modules` 或 `StdCells`。
+2. 回到第 01 课的 Innovus 命令位置，运行 `checkDesign -netlist` 核对网表。用 `check_timing -verbose` 查看时钟和约束检查，读本次日志的报错及上下文。
 
-:::fig https://developer.qcloudimg.com/http-save/yehe-7490419/1a2af79f694cbe452c851de7204e1907.png | 图 8 · 数字ICer 发布的真实 MMMC Browser。① Analysis Views，② Setup，③ Hold，④ Library Sets，⑤ RC Corners，⑥ Constraint Modes 里的 SDC。图中左侧条目待展开。
-25,6.7
-25,8.7
-26,10.5
-70.5,7
-67,30
-69,83
-:::
-
-2. **分析视图与时钟。** 在同一会话打开 **Timing → MMMC Browser**（时序 → 多模式多端角浏览器），按**图 8①–③**展开列表，逐个比对必需的 Setup／Hold 视图。按**图 8④–⑥**追踪库集、RC 数据以及约束模式所用的 SDC。打开 `report_clocks` 对照课程给的时钟名、周期和单位。设计预期有时钟却查不到时，先确认查看的是哪套模式，再检查 SDC 是否读入、时钟源端口是否命中。
-3. **电源和地。** 对照导入清单及**图 5⑤**记录的 PG 网名，检查初始化日志中的电源／地设定和当前工程可查询的对象。此时记录名称和域，不要求已经完成电源布线。信号网查询没返回对象时，先查版本、网名与项目的 PG 定义，再决定是否有问题。
-
-:::fig https://i-blog.csdnimg.cn/blog_migrate/d15696391da84ad0cab96dab19000789.png | 图 9 · Innovus 20.1 Log Viewer 实机窗口。① 日志文件名，② 启动段，③ 命令记录段。跟做时打开自己的本次日志。
-46,5.5
-48,13.6
-4.9,16.4
-:::
-
-4. **本次日志。** 从 **Tools → Log Viewer** 打开查看器，用**图 9①–③**核对日志是否对应当前 run。定位网表、库、时序约束与初始化相关的行，保存第一条需要处理的错误或警告及前后上下文。记录哪一个文件、视图或对象受影响。修正输入后用一个新的日志重跑，再比较同一项是否消失。
+### 4. 用 Tcl 导入同一份数据
 
 ```tcl
-# 在 20.1 经典界面提示符中逐项运行，输出保留在本次日志。
-checkDesign -netlist
-# 检查时钟定义，可按项目当前分析视图复核。
-report_clocks
-# 查看当前时序约束的完整性，结合项目预期解释输出。
-check_timing
-```
-
-| 判定 | 例子 | 下一动作 |
-|---|---|---|
-| **阻断** | 必需视图没启用、必需时钟消失、抽查的网表实例找不到库定义 | 记下日志首因和输入版本。修复后从干净会话重跑 |
-| **待核实** | 层次树里数量和基线有差异，或报告列出若干无扇出端口 | 对齐统计口径和设计阶段，确认是否为已批准的例外 |
-| **可以保存** | 顶层和抽查对象一致，所需视图与时钟存在，PG 设定符合清单，关键异常已关闭 | 记录本次证据，进入保存和恢复验证 |
-
-### 4. 保存已核验的初始检查点 {#period-2-save}
-
-:::term 检查点 | Checkpoint
-在流程节点保存、供 Innovus 恢复的数据库及其入口。经典流程常见结构是 `.enc` 恢复脚本与 `.enc.dat` 数据目录。有些保存结果还引用原始输入，移动后需要保证依赖可读。
-:::
-
-1. 如要用 `checkpoints/` 保存，先在**图 1①**的个人 run 终端运行 `mkdir -p checkpoints`。回到通过检查的会话，按**图 2①④**打开 **File → Save Design…**。空会话中的 Save Design 可能呈灰色，已载入设计后再操作。在表单中选 **Innovus**、填可写目录下尚未使用的基名，再点 **OK**。 [SMU：实机 Save Design 与 Restore Design 对话框](https://s2.smu.edu/~manikas/CAD_Tools/CPR/lib/Innovus_PR_Tutorial2019Feb.pdf#page=10)
-2. 也可在同一个已核验的设计提示符中执行下面的 Tcl。这一步选 GUI 或 Tcl 之一。运行前确认指定路径属于自己的 run，首次使用该基名。
-
-```tcl
-# 在已经完成核验的 Innovus 提示符执行，使用当前 run 下的新基名。
-set checkpoint [file normalize checkpoints/leon_l02_import.enc]
-# 入口或配套目录已存在时停止，避免覆盖前一次验收记录。
-if {[file exists $checkpoint] || [file exists "${checkpoint}.dat"]} {
-    error "Checkpoint path already exists"
+# 在项目 run 目录启动的全新 Innovus 经典界面会话执行。
+# 下方是 Word 的教学路径，网表、顶层、LEF、MMMC 和网名用项目值替换。
+set init_verilog {../input/netlist/top.v}
+set init_top_cell {top}
+set init_lef_file {
+    ../input/lef/tech.lef
+    ../input/lef/stdcells.lef
+    ../input/lef/macros.lef
 }
-file mkdir [file dirname $checkpoint]
-saveDesign $checkpoint
+set init_mmmc_file {../mmmc/viewDefinition.tcl}
+set init_pwr_net {VDD}
+set init_gnd_net {VSS}
+init_design
+checkDesign -netlist
+check_timing -verbose
 ```
 
-:::fig https://developer.qcloudimg.com/http-save/yehe-7490419/894ecdf63bde9197404a403c00e266e2.png | 图 10 · 数字ICer 的实际 .enc.dat 目录列表。① 网表相关数据，② mmmc 目录，③ extraction 目录，④ viewDefinition.tcl。清单来自 DTMF 的另一次保存，文件依设计阶段而异。
-52,8
-21,24
-34,65
-54,80
-:::
+无宏的项目按库清单省去 `macros.lef`。可将这段保存为 `../scripts/init_design.tcl`，在 Innovus 提示符输入 `source ../scripts/init_design.tcl`，或从 Linux 终端用 `innovus -files ../scripts/init_design.tcl` 启动。两种方式任选。已用 GUI 导入的会话直接做检查。
 
-3. **图 10①–④** 核对目录里确实有数据。回到另一只 Linux 终端，在本次 run 的路径下查看入口文件和配套目录。把实际生成的路径及依赖记录在验收表。只看到 `.enc` 文件名时，继续确认它引用的数据是否在原路径或可访问。
+| 遇到的问题 | 先检查 |
+|---|---|
+| 顶层找不到 | Top Cell 的大小写和所选网表 |
+| 找不到 LEF 单元或出现未解析黑盒 | 所需的标准单元、宏 LEF 和子模块文件 |
+| 找不到 MMMC 文件或没有预期时钟 | view 文件路径、其中引用的 SDC 及其目标端口 |
+| 电源网找不到或单元缺时序信息 | 项目网名、被引用的 LIB 和单元用途 |
 
-```bash
-# 在个人 run 目录，按实际生成的名称核对传统检查点配对。
-ls -ld -- checkpoints/leon_l02_import.enc checkpoints/leon_l02_import.enc.dat
-```
-
-### 5. 新会话恢复，再做保存前后对照 {#period-2-restore}
-
-1. 开新的空 Innovus 会话，使用项目规定的版本和运行目录，给恢复过程单独留日志。若用 GUI，通过**图 2①③**打开 **File → Restore Design…**，在表单选择 Innovus 格式和本次保存的入口文件，按 **OK**。实际对话框的位置见 SMU 实验手册。 [SMU：Restore Design 实机图](https://s2.smu.edu/~manikas/CAD_Tools/CPR/lib/Innovus_PR_Tutorial2019Feb.pdf#page=10)
-
-:::fig innovus-doc-07.png | 图 11 · 站内 leon 实机终端。① Innovus 提示符，② source，③ .enc 恢复入口。画面记录的是命令输入。
-8,27
-20,27
-74,27
-:::
-
-:::fig innovus-doc-08.png | 图 12 · 站内 leon 实机终端。① restoreDesign，② .enc.dat 数据目录，③ 真正的顶层名。画面记录的是另一种命令输入。
-21,60
-62,63
-90,61
-:::
-
-2. **图 11 或图 12** 在命令方式中选一条。以 GUI 方式恢复时跳过下方命令。图中路径是站内原课件的旧检查点，执行时换成本课刚保存的实际路径。
-
-```tcl
-# 方式 A：在新 Innovus 提示符中执行自己保存的 .enc 恢复入口。
-source checkpoints/leon_l02_import.enc
-```
-
-```tcl
-# 方式 B：另开干净会话，以配套数据库目录及其对应顶层为参数。
-restoreDesign checkpoints/leon_l02_import.enc.dat leon
-```
-
-:::fig innovus-doc-09.png | 图 13 · 站内 Innovus 20.1 的 leon 已载入画面。① 标题栏中的检查点与设计身份，② 版图对象，③ 筛选面板。它是已载入状态的参考。
-68,3.1
-35,62
-92.5,36
-:::
-
-3. **图 13①–③** Fit 后再核对标题和抽查对象，并重查本课第 3 步。原课件的画面指向历史检查点。你自己的恢复前、恢复后两列必须来自同一个 run 的保存物。报告比较对齐视图、单位和统计口径。
-
-| 恢复验收项 | 保存前写什么 | 恢复后重查 |
-|---|---|---|
-| 设计身份 | 顶层，版本，实例／端口规模和统计口径 | 标题与 Design Browser 对照，抽查对象仍能定位 |
-| 约束与视图 | 完整 Setup／Hold 清单，时钟名、周期与单位 | 核对相同的模式、视图和时钟 |
-| PG 与日志 | 运行目录、PG 网名、已认定例外、失败项处置 | 核对恢复日志有没有缺失依赖或新增相关错误 |
-| 文件与交接 | 实际 `.enc`、数据目录和所需外部依赖 | 记录实际恢复入口和结论。任一关键项不一致时，标为待复核 |
-
-### 课内实操与验收 {#use-import-check}
-
-:::lab 提交一份可复查的导入记录
-有软件时交四组证据：① 图 5 对照过的输入表，② 图 7–9 对应的设计、视图和日志证据，③ 实际生成的入口及数据目录，④ 图 13 对应的恢复前后对照。保留设计版本、工具版本、运行目录和实际日志名。两次检查都在同一发布和规定的分析视图中完成。
-
-无工具时做读图题。假设发布清单要求 `leon`、`func_slow` 做 Setup、`func_fast` 做 Hold，功能时钟为 5 ns。练习记录里顶层正确、版图可见，MMMC 只列出 Setup，日志提示 12 条约束找不到对象。先写判断，再列出要复查的两个具体位置。
-
-参考结论：暂缓交给 Floorplan。先在图 8 对应的 Setup 和 Hold 列表核对活动视图，再定位日志中未匹配约束关联的 SDC、行号和目标对象。核对缺失的 Hold 视图配置，并在同一模式检查时钟周期与单位。重新初始化和验收后保存。
+:::check
+- 能用一个入口导入设计，核对 Top、LEF 顺序和 MMMC。
+- 能在 Design Browser 找到端口、网络和实例。
+- 能执行网表检查，并说明一条相关提示该查哪个文件。
 :::
 
 :::quiz
-点 Load 后需要再核对什么？| 回到 Design Import 逐栏核对网表与顶层、LEF、PG 网、可选输入、MMMC 及文件路径。点 OK 后才开始这次 GUI 导入。
-Tech LEF 为什么通常排在拆分的 Cell LEF 前？| Cell LEF 引用工艺层和相关物理规则，工艺定义应先解析。项目提供合并文件时使用发布包的原文件及规定顺序。
-版图有图形且报告能打开，哪两项仍可能有误？| 所需 Setup 或 Hold 视图可能未启用，SDC 里的时钟或约束对象也可能没有命中。需要分别检查视图、时钟与日志。
-Hold 列表为空时如何判断？| 先查发布清单。若项目要求 Hold 视图，则核对 MMMC 的视图声明和活动列表，补齐后在新会话重新验证。
-为什么同一份设计中实例数量有时不同？| 报告可能统计叶子实例、物理单元、宏或端口的不同集合。比较前先对齐对象范围、过滤条件和设计阶段。
-图 11 和图 12 各使用哪个检查点入口？| source 用 .enc 脚本。restoreDesign 用配套 .enc.dat 目录和对应的顶层名。按本次保存形式选择其中一个。
-恢复后图形看着一样，还缺哪三项证据？| 再核对设计身份和抽查对象，复查视图与时钟，读取恢复日志检查外部依赖及新增错误。
-是否能只分享 .enc 文件？| 要检查保存结果的实际引用。一般需保留 .enc、配套数据与工程规定的可访问外部依赖，并在独立会话验证。
+Top Cell 等于网表文件名吗？| 应填写顶层模块的真实名称，按网表和项目清单确认。
+技术 LEF 为什么先读？| 后续单元 LEF 会引用其中定义的工艺层和物理规则。
+LIB 与 SDC 在哪个配置里关联？| 在本次导入的 MMMC 配置中关联。
+导入后如何核对设计？| 查标题和 Design Browser，再对照网表检查、时序检查和本次日志。
 :::
 
-:::check
-- 能按图 2–5 打开并复核一份项目导入配置，解释使用的是哪个版本和顶层。
-- 能按图 7–9 判断结构与约束是否合格，说出第一条需要处理的异常及其影响。
-- 能按图 10–13 保存并单独恢复，记录配套路径及同口径的前后证据。
-:::
+实机图来自数字ICer 和雪天鱼的公开实验记录。图中的 DTMF 参数用于认字段。 [数字ICer 实验](https://cloud.tencent.cn/developer/article/2194882) · [雪天鱼实验](https://blog.csdn.net/qq_44447544/article/details/122727570) · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
 
-### 截图来源与版本 {#period-2-references}
+### 保存与恢复参考 {#period-2-restore}
 
-图 1、11–13 来自站内原课件。图 3–7 和图 9 来自雪天鱼的 DTMF 实机记录，图 2、8、10 来自数字ICer 的公开实机记录。外部截图从其原站加载，本课在网页上叠加步骤编号。点击图可放大并保留标号。 [雪天鱼原文](https://blog.csdn.net/qq_44447544/article/details/122727570) · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) · [数字ICer 原文](https://cloud.tencent.cn/developer/article/2194882)
+需要跨会话继续时，可用项目的保存流程留一个导入后的检查点，另开会话恢复。 [实际 Save Design 与 Restore Design 窗口](https://s2.smu.edu/~manikas/CAD_Tools/CPR/lib/Innovus_PR_Tutorial2019Feb.pdf#page=10)
 
-完成恢复验收后，再进入 [第 03 课时：Floorplan 的设计输入、目标和验收条件](/lesson/03-05-floorplan/#why)。
-
-### 启动命令、核心数与任务队列 {#source-01}
-
-:::source
-"二、Innovus工具的使用"
-"1）innovus的启动"
-"启动命令：  innovus"
-"启动的选项："
-"1.1 自定义指定日志的前缀名  -log"
-"innovus  -log   test_0125.log"
-"1.2 启动之后运行指定的脚本 -files"
-"innovus  -files   脚本路径"
-"1.3 设置运行innovus的核心数 -cpus"
-"innovus  -cpus  2"
-"启动innovus之后如果需要改变核心数"
-"setMultiCpuUsage -localCpu 2"
-"公司的服务器是任务job提交的形式"
-"会有一个job的id"
-"查询job的id ：    bjobs   -w  |  grep  linux账号名"
-"杀死不需要的job ：   bkill    job的id"
-"bqueues 查看服务器集群使用情况"
-:::
-
-这一节是旧站内容的索引，实际讲解在[「九个常用启动选项」](#options)和[「第一步：启动与确认版本」](#start)两节。
-
-关于**任务队列**：跑长任务时不要占着交互式会话。项目通常有队列系统（如 LSF/SGE/Slurm），把任务提交上去，工具在后台跑，跑完看日志。队列的好处是资源调度公平、任务可排队、断线不影响运行。
-
-### 启动后生成的三个文件 {#source-02}
-
-:::source
-"2）启动产生的文件"
-"innovus每次启动会产生3个文件"
-"innovus.cmd   记录innovus使用过程中使用的命令"
-"innovus.log     记录工具行为日志"
-"innovus.logv   详细日志文件"
-:::
-
-启动 Innovus 之后，工作目录里会多出几类文件：
-
-| 文件 | 内容 | 用途 |
-|---|---|---|
-| **日志文件**（`*.log`） | 全程的命令、输出、warning、error | 排查问题、复现、审计 |
-| **命令文件**（`*.cmd` / `*.tcl`） | 本次会话执行过的命令记录 | 复现操作、转成脚本 |
-| **数据库**（`*.enc` / `*.enc.dat`） | 保存的设计数据 | 恢复设计 |
-
-:::tip 日志是最重要的文件
-出问题时第一件事是看日志，不是重跑。
-
-日志里有完整的执行顺序、每条命令的输出、所有 warning。很多「莫名其妙」的问题答案就在几百行 warning 里——比如某个约束被忽略、某个库没读到。
-:::
-
-### 快捷键与常用窗口 {#source-03}
-
-:::source
-"3）innovus的一些快捷键"
-"z  放大"
-"shift+z  缩小"
-"u  回退操作"
-"shift  + u  撤销回退"
-"q  打开cell、net等任何对象的属性栏"
-"f  恢复自动适应大小"
-"shift+g   拆分模块group"
-"g            合并模块"
-"shift+R  可以移动object"
-"使用尺子   k"
-"删除尺子  shift+k"
-"关闭尺子   a"
-"关闭innovus     exit"
-"一些常用窗口"
-"做fp的工具箱"
-:::
-
-先看快捷键表，再看三个常用窗口。原文把窗口单独列成了三段。
-
-**常用快捷键**（以本版本菜单或快捷键设置为准，不同版本可能不同）：
-
-| 键 | 作用 | 注意 |
-|---|---|---|
-| `f` | 适配全图（fit） | 看图第一步 |
-| `z` / `Shift+z` | 放大 / 缩小 | 需要焦点在版图区 |
-| `q` | 打开选中对象的属性 | 先确认选中的是 instance 还是 net |
-| `Shift+Y` | 创建 placement blockage | Floorplan 阶段常用 |
-| `Shift+B` | 创建 routing blockage | 同上 |
-| `F3` | 打开当前操作的设置对话框 | 切换 blockage 类型等 |
-
-:::source
-"设计的结构浏览"
-:::
-
-**「设计的结构浏览」指的是 Design Browser 窗口。** 它把设计按层次展开成一棵树，从顶层往下逐级看模块、实例、网。找某个具体对象、确认某条路径经过哪些模块，都从这里入手。
-
-:::source
-"查看vio的违例窗口，例如drc、short、power的问题"
-:::
-
-**违例窗口（Violation Browser）** 汇总各类违例：DRC、short、power 问题。注意它列出的是「违规项清单」，点某一项才能定位到版图上的具体位置。
-
-:::pitfall 快捷键不生效
-最常见原因是**焦点不在版图区**。快捷键绑定在版图窗口上，光标在命令行或右侧面板时按键会被那个窗口接收。
-
-解决：先在版图区点一下，再按快捷键。
-:::
-
-:::fig innovus-doc-06.png | 原文图 06 · 快捷键与常用窗口
-:::
-
-:::note 这张图该看什么
-常用窗口之一的外观（图 06 对应原文这一段）——工具窗口的布局和面板位置。看图时注意它和其他窗口（Design Browser、Violation Browser）的关系，它们通常可以并排停靠或浮动。
-:::
-
-:::source
-"定义global的power connect"
-:::
-
-**「定义 global 的 power connect」** 这一项是全局电源连接的定义。它告诉工具哪些网络是电源/地，以及它们怎么连接。这一步在 PowerPlan 阶段之前就要确认——否则工具不知道哪些是供电网络，打 PG 的时候会漏。
-
-**常用窗口汇总**：Design Browser（层次树，找对象）、Violation Browser（违例列表）、Floorplan Toolbox（摆宏）、Attribute Editor（属性，快捷键 `q`）、Console（命令与输出）。这几个窗口的入口都在工具栏上，前面「认主界面」一节已经标出了三个。
-
-### 保存和恢复设计数据 {#source-04}
-
-:::source
-"4) innovus的数据的保存和读取"
-"saveDesign    保存路径/db名字.enc"
-"保存完成会有两个文件"
-"恢复数据"
-"source    enc文件"
-:::
-
-:::source
-"restoreDesign   enc.dat    当前tile名称"
-:::
-
-#### 保存的三种粒度
-
-| 命令 | 保存什么 | 什么时候用 |
-|---|---|---|
-| `saveDesign <path>.enc` | 完整设计数据库 | 每个阶段结束时 |
-| `saveDesign -incremental` | 增量（只存变化部分） | 频繁保存时省时间 |
-| `writeFPlanScript` / `defOut` | 只存 floorplan | 交接布局方案 |
-
-**为什么每个阶段都要保存**：出问题时能回到上一个已知 good 的状态重跑，不用从头来。这是 ECO 阶段能「回滚」的基础。
-
-:::note 恢复的两个坑
-1. **只搬入口文件**：`.enc` 和 `.enc.dat` 是配套的，后者可能是目录。只搬 `.enc` 恢复不了；
-2. **顶层名写错**：`restoreDesign` 的第二个参数是顶层名，写错会恢复出空设计。
-:::
-
-### 补充复习：原站课程内容 {#previous-material}
-
-以下三节是旧站的内容，讲的是同一件事的另一个角度。保留是因为它们有些讲法更直白，适合反复看。
-
-### 为什么是 Innovus / ICC2 {#tools}
-
-数字后端的主流工具就两家：**Cadence 的 Innovus** 和 **Synopsys 的 ICC2**。
-
-| | Innovus | ICC2 |
-|---|---|---|
-| 厂商 | Cadence | Synopsys |
-| 命令语言 | Tcl（`dbGet` 系） | Tcl（`get_*` 系） |
-| 数据库 | .enc | Milkyway / ND |
-| 强项 | 布局布线优化、时序驱动 | 与 Synopsys 生态（DC/PT）集成 |
-
-**为什么要学两套**？因为不同公司、不同项目用的不一样。而且**方法论是共通的**——学会了 floorplan 的判据，换工具只是换命令。
-
-这套课程先讲 Innovus，因为它的 GUI 更直观、命令更接近「看得见的操作」。ICC2 在阶段四单独讲。
-
-:::note 不要纠结「学哪个更有前途」
-工具是手段，方法才是本事。
-
-一个懂「为什么这个 floorplan 不行」的人，换哪个工具都能干活；一个只会点按钮的人，换版本就废了。
-:::
-
-### 第一步：启动与确认版本 {#start}
-
-```bash
-innovus
-```
-
-最简启动。但工程上很少这样用——因为这样启动既没有日志，也没有预加载脚本。
-
-**确认版本**：启动后第一件事是看版本。
-
-```tcl
-version
-```
-
-或者在 GUI 的 Help → About 里看。**不要把 `command -v` 返回的路径当版本号**——那只是可执行文件的位置。
-
-**为什么版本重要**：不同版本的命令参数可能不同（某些参数被废弃或改名）；默认行为可能不同（比如默认的优化力度）；已知 bug 不同。
-
-:::tip 把版本记进日志
-在脚本开头加一行：
-
-```tcl
-puts "Innovus version: [version]"
-```
-
-这样日志里就有版本记录，出问题时能确认「是不是版本差异导致的」。
-:::
-
-### 九个常用启动选项 {#options}
-
-这一节逐条讲 `innovus` 的启动参数。每个都说明「它解决什么问题」和「不加会怎样」。
-
-#### 1. `-log`：把这一趟的全部输出记下来 {#log}
-
-```bash
-innovus -log innovus.log
-```
-
-**作用**：把标准输出重定向到文件。**不加会怎样**：输出只在终端里滚过去，关掉就没了。出了问题无法回溯，成功了也无法复现。
-
-**这是最该加的一个参数**，没有之一。
-
-:::tip 日志文件名带上时间戳
-```bash
-innovus -log innovus_$(date +%Y%m%d_%H%M).log
-```
-这样每趟一个独立日志，不会互相覆盖。回溯问题时能精确找到「那次」的日志。
-:::
-
-#### 2. `-files`：启动后自动跑脚本 {#files}
-
-```bash
-innovus -files run.tcl
-```
-
-**作用**：启动完成后立即执行指定脚本。**用途**：把「导入 + 设置」封装成脚本，一条命令完成启动和初始化。**不加会怎样**：启动后是空会话，要手工敲命令或 `source` 脚本。
-
-:::pitfall 首次上手不要加 -files
-如果启动本身有问题（环境、license、图形会话），加 `-files` 会把启动故障和脚本故障混在一起，不知道是哪个错了。
-
-**先确认能正常启动，再考虑自动化。**
-:::
-
-#### 3. `-no_gui`：不开图形界面，快得多 {#nogui}
-
-```bash
-innovus -no_gui -files run.tcl
-```
-
-**作用**：不启动图形界面，只在命令行运行。**为什么快**：GUI 要渲染图形、维护窗口状态，跑长时间批处理时是纯开销。**不加会怎样**：默认开 GUI，在无图形环境的服务器上会失败。
-
-#### 4. `-wait`：等 license 再启动 {#wait}
-
-```bash
-innovus -wait 60 -log innovus.log
-```
-
-**作用**：如果 license 暂时不可用，等待指定秒数而不是立刻退出。**用途**：多个任务排队时避免频繁失败重启。**不加会怎样**：license 被占用时立刻报错退出。
-
-#### 5. `-cpus`：多核启动 {#cpus}
-
-```bash
-innovus -cpus 4
-```
-
-**作用**：指定使用 4 个 CPU 核心。**为什么重要**：布局布线是计算密集型，多核能显著缩短 runtime。
-
-:::pitfall 核数不是越多越好
-核数超过 license 允许的数量会被拒绝；超过物理核心数会导致抢核，反而更慢。
-
-而且**不是所有步骤都能并行**——某些算法本质上是串行的，加核没用。
-
-**经验**：先用默认值跑一次记录 runtime，再逐步加核对比，找到收益拐点为止。
-:::
-
-#### 6. 启动后调整核数：setMultiCpuUsage {#setcpu}
-
-```tcl
-setMultiCpuUsage -localCpu 8
-```
-
-**作用**：在**已启动的会话里**调整核数，不用重启。**什么时候用**：启动时没指定，跑到某一步发现太慢，想在当前会话加速。**注意**：这个设置对**后续**的操作生效，已经在跑的任务不会变快。
-
-#### 7. `-help`：不知道参数就查 {#help}
-
-```bash
-innovus -help
-```
-
-列出所有启动参数。**记不住参数时最该做的事**——不要凭印象猜。
-
-#### 8. `help *关键字*`：按关键字搜命令 {#helpsy}
-
-```tcl
-help *clock*
-```
-
-**作用**：在 Innovus 提示符下按关键字搜索命令。**用途**：只记得「大概和 clock 有关」，不记得确切命令名。这比翻文档快得多。
-
-#### 9. Tab 键补全 {#tab}
-
-在命令行敲命令的前几个字母，按 Tab 补全。**为什么重要**：Innovus 的命令名很长（`set_ccopt_property`、`report_ccopt_clock_tree`），手敲容易错。Tab 补全既快又不会拼错。
-
-:::tip 补全 + help 组合用法
-1. 敲 `set_ccopt` 按 Tab，看有哪些候选；
-2. 选中一个后加 `-help` 看参数；
-3. 按需填参数。
-
-这个循环比查文档快得多，而且不会用错参数。
-:::
-
-### 界面分四块认识 {#gui}
-
-这一节和前面[「认主界面」](#use-interface)讲的是同一件事，但用的是结构示意图。**建议两处对照着看**：示意图给你结构，真实截图给你细节。
-
-:::note 已在第一课时详述
-主要内容已并入[第一课时：认主界面](#use-interface)，这一节保留作为快速回顾。
-:::
-
-四个区域的作用再强调一次：
-
-1. **版图区** —— 看设计。`f` 先 fit，再看局部；
-2. **命令行** —— 所有操作都能敲。**界面点一遍，去 log 抄命令**，是学命令最快的路；
-3. **输出窗** —— warning 和 error 在这里。**别忽略 warning**；
-4. **Design Browser** —— 层次树。找 instance、net 从这里搜。
-
-:::tip 最有效的学习循环
-1. 在界面上点一个按钮完成操作；
-2. 去 log 或命令历史里找对应的 Tcl 命令；
-3. 记下来，下次直接敲命令。
-
-**为什么有效**：界面操作降低学习门槛，命令记录积累可复用资产。做一两次这个循环，比读十页文档收获大。
-:::
+[下一课：Floorplan 基础](/lesson/03-05-floorplan/#why)
