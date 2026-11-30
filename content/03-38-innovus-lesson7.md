@@ -4,9 +4,9 @@ no: 39
 stage: 3
 title: 第 7 课时｜Macro 摆放与 SRAM / ROM 位置规划
 en: Lesson 7: Macro Placement and SRAM/ROM Planning
-hours: 0
+hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: 在数字后端设计中，Macro（宏单元）通常指预先设计好的较大功能模块，物理实现时以一个整体实例参与 Floorplan 和 Placement。常见例子包括 SRAM、ROM、Register Fil
+summary: 在数字后端设计中，Macro（宏单元）通常指预先设计好的较大功能模块，物理实现时以一个整体实例参与 Floorplan 和 Placement。
 ---
 
 ## 第 7 课时｜Macro 摆放与 SRAM / ROM 位置规划 {#l7}
@@ -21,7 +21,7 @@ summary: 在数字后端设计中，Macro（宏单元）通常指预先设计好
 - 学会在 Innovus 中移动、旋转和固定 Macro。
 - 使用 Tcl 完成 Macro 摆放，并检查合法性。
 
-教学数据说明  本课的教学坐标、宏单元尺寸和 Halo 数值均为练习数据，不代表你的 40nm PDK 固定参数。
+**教学数据说明** 本课的教学坐标、宏单元尺寸和 Halo 数值均为练习数据，不代表你的 40nm PDK 固定参数。
 
 :::fig stage3-l7-1.png | 图 1：常见硬宏类型，以及 Innovus 通过 LEF 读取的物理抽象信息
 :::
@@ -49,7 +49,7 @@ summary: 在数字后端设计中，Macro（宏单元）通常指预先设计好
 | Liberty（.lib） | 时序、功耗和电气特性 | 评估宏与周围逻辑的时序关系 |
 | Power / PG 信息 | 宏的电源 / 地 Pin 名称与供电要求 | 确保后续 Powerplan 能连接宏的电源引脚 |
 
-重点  摆放 Macro 前必须确认 LEF 与网表中的宏实例匹配。若 LEF 缺失、尺寸错误、Pin / OBS 不完整或 PG Pin 信息不一致，后续位置、布线和供电检查都可能出问题。
+**重点** 摆放 Macro 前必须确认 LEF 与网表中的宏实例匹配。若 LEF 缺失、尺寸错误、Pin / OBS 不完整或 PG Pin 信息不一致，后续位置、布线和供电检查都可能出问题。
 
 ### 二、先看 LEF：Macro 的尺寸、Pin、OBS 和方向
 
@@ -84,7 +84,7 @@ MACRO SRAM_1Kx32
 END SRAM_1Kx32
 ```
 
-不要照抄示例  上面 LEF 片段只用于认识字段。真实宏的 SIZE、Pin、OBS、SYMMETRY 和 PG 信息必须读取项目交付的 LEF。
+**不要照抄示例** 上面 LEF 片段只用于认识字段。真实宏的 SIZE、Pin、OBS、SYMMETRY 和 PG 信息必须读取项目交付的 LEF。
 
 ### 三、先找到设计中的 Macro 实例
 
@@ -126,7 +126,7 @@ puts "HEIGHT = [dbGet $m.cell.size_y]
 | pStatus | 放置状态 | 是否 unplaced / placed / fixed |
 | box | 实例物理边界框 | 是否越界、重叠或占用不合理空间 |
 
-dbGet 兼容性提醒  以上为 Innovus Legacy dbGet 常见写法。若某字段在本机返回 0x0 或报错，可在命令行输入 dbGet $m.?? 查看当前对象支持的属性；不同数据库对象和版本可能有差异。
+**dbGet 兼容性提醒** 以上为 Innovus Legacy dbGet 常见写法。若某字段在本机返回 0x0 或报错，可在命令行输入 dbGet $m.?? 查看当前对象支持的属性；不同数据库对象和版本可能有差异。
 
 ### 四、Macro 摆放风格与位置规划原则
 
@@ -163,7 +163,7 @@ Cadence 的 Floorplan 指南建议参考数据流图，评估 periphery、island
 - 检查 LEF OBS 对哪些金属层形成阻挡。
 - 旋转或镜像后重新确认 Pin 位置，不要假设信号 Pin 仍在原来的一侧。
 
-不要机械套用外围摆放  外围式只是常见选项之一。最终要结合数据流、IO、Pin Access、Power Ring、宏群之间的通道和标准单元区域判断。
+**不要机械套用外围摆放** 外围式只是常见选项之一。最终要结合数据流、IO、Pin Access、Power Ring、宏群之间的通道和标准单元区域判断。
 
 ### 六、Macro Orientation：旋转与镜像
 
@@ -220,7 +220,7 @@ Channel Net Width = G − Halo_A − Halo_B
 
 30 μm 只是扣除 Halo 后的几何净宽，并不代表 30 μm 全部都可用于信号布线。还需要考虑 Macro OBS、Pin 密度、PG Straps、金属层方向、Via、缓冲器需求和穿越通道的信号数量。
 
-Halo 不是越大越好  Halo 过小可能造成 Pin Access / 拥塞；过大则挤压标准单元区域和通道。应结合 Pin 密度、缓冲器需求、PG 规划和试布线结果调整。
+**Halo 不是越大越好** Halo 过小可能造成 Pin Access / 拥塞；过大则挤压标准单元区域和通道。应结合 Pin 密度、缓冲器需求、PG 规划和试布线结果调整。
 
 ### 八、Placement Blockage：保护通道和预留区域
 
@@ -247,7 +247,7 @@ createPlaceBlockage -type soft \
 
 Soft Blockage 适合在普通 Placement 时避免标准单元挤进狭窄通道，但后续优化阶段可能仍允许某些修复单元进入。若该区域必须完全保持空白，应评估 Hard Blockage；若要保留一定密度，则评估 Partial Blockage。
 
-注意  创建 Blockage 不会自动把已经放好的单元移走。通常需要在创建后重新运行相应 Placement / Legalization 流程，并检查结果。
+**注意** 创建 Blockage 不会自动把已经放好的单元移走。通常需要在创建后重新运行相应 Placement / Legalization 流程，并检查结果。
 
 ### 九、Innovus 20.10 GUI 实际操作
 
@@ -255,7 +255,7 @@ Soft Blockage 适合在普通 Placement 时避免标准单元挤进狭窄通道�
 
 开始操作前确认：设计数据库已载入、Floorplan 已建立、宏单元已出现在数据库中。你之前提供的主界面截图底部显示过 Not in Memory；如果当前仍是该状态，先恢复或导入设计数据库。
 
-先确认设计在内存中  不要在空白会话里尝试选择 Macro。载入设计后，先用 dbGet 查询宏实例清单，确认目标实例存在。
+**先确认设计在内存中** 不要在空白会话里尝试选择 Macro。载入设计后，先用 dbGet 查询宏实例清单，确认目标实例存在。
 
 #### 9.2 通过 Floorplan 菜单进入 Edit Floorplan
 
@@ -341,7 +341,7 @@ checkDesign -place
 saveDesign ../output/macro_place_01.enc
 ```
 
-重要  placeInstance 不代表全部合法性检查已经通过。必须运行 checkPlace / checkDesign -place，并查看日志和 Violation Browser。若存在 overlap、out-of-core、off-grid 或 orientation 问题，先修正再继续。
+**重要** placeInstance 不代表全部合法性检查已经通过。必须运行 checkPlace / checkDesign -place，并查看日志和 Violation Browser。若存在 overlap、out-of-core、off-grid 或 orientation 问题，先修正再继续。
 
 ### 十一、Macro Placement 检查清单与常见错误
 
@@ -424,7 +424,7 @@ saveDesign ../output/macro_place_01.enc
 - 能够使用 placeInstance、setInstancePlacementStatus 和 addHaloToBlock。
 - 能够使用 checkPlace / checkDesign -place 检查并保存结果。
 
-下一课：Floorplan 第 6 / 10 课时  Macro Halo、Placement Blockage、Routing Blockage 与通道规划深入实战。下一课会重点区分 Placement Keep-out 与 Routing Keep-out，并进一步学习如何为 Macro 周边和宏间通道设置约束。
+下一课：Floorplan 第 6 / 10 课时 Macro Halo、Placement Blockage、Routing Blockage 与通道规划深入实战。下一课会重点区分 Placement Keep-out 与 Routing Keep-out，并进一步学习如何为 Macro 周边和宏间通道设置约束。
 
 ### 参考资料与版本说明
 

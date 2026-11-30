@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>第 6 课时｜IO Pin 约束文件与自动化分配 · 38 | IC 后端学院</title>
-<meta name="description" content="上一课已经学习了通过 Pin Editor 或 editPin 把端口放到指定边。手工操作适合初学和少量 Pin，但工程项目通常有几十、几百甚至更多端口。如果每次重新启动 Innovus 都重新摆放一">
+<meta name="description" content="上一课已经学习了通过 Pin Editor 或 editPin 把端口放到指定边。手工操作适合初学和少量 Pin，但工程项目通常有几十、几百甚至更多端口。">
 <link rel="icon" href="/assets/logo.svg?v=196679ba5de2" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/app.css?v=196679ba5de2">
 </head>
@@ -55,20 +55,20 @@
       <div class="hero-no">38</div>
       <h1>第 6 课时｜IO Pin 约束文件与自动化分配</h1>
       <p class="hero-en">Lesson 6: IO Pin Constraints and Automation</p>
-      <p class="hero-sum">上一课已经学习了通过 Pin Editor 或 editPin 把端口放到指定边。手工操作适合初学和少量 Pin，但工程项目通常有几十、几百甚至更多端口。如果每次重新启动 Innovus 都重新摆放一</p>
+      <p class="hero-sum">上一课已经学习了通过 Pin Editor 或 editPin 把端口放到指定边。手工操作适合初学和少量 Pin，但工程项目通常有几十、几百甚至更多端口。</p>
       <div class="hero-meta">
         <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈21 分钟</span>
-        <span class="pill">课表学时 0</span>
+        <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <article id="article" data-est-min="21"><section class="ch" id="l6" data-ch="l6">
   <div class="ch-h"><span class="ch-n">01</span><h2>第 6 课时｜IO Pin 约束文件与自动化分配</h2><span class="ch-ai" data-ai="l6"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l6-1.png" data-fig="stage3-l6-1.png"><img src="/fig/stage3-l6-1.png" alt="图 1：从端口清单、Pin Group、约束文件到加载、检查和复用的完整流程" loading="lazy" decoding="async"></a><figcaption>图 1：从端口清单、Pin Group、约束文件到加载、检查和复用的完整流程</figcaption></figure>
-<p>本课核心任务  把上一课手工放置的 IO Pin 变成可复用、可维护的约束文件；掌握总线顺序、Pin Group 和自动化分配的基本方法。</p>
+<p><strong>本课核心任务</strong> 把上一课手工放置的 IO Pin 变成可复用、可维护的约束文件；掌握总线顺序、Pin Group 和自动化分配的基本方法。</p>
 <h3>本课学习目标</h3>
 <ul><li>理解 IO Assignment File 的作用，以及它与 DEF、Floorplan 文件的区别。</li><li>认识 Block-level module pin 约束文件中的 version、iopin、edge、space、pin、layer、width、depth、offset、place_status。</li><li>掌握 Pin Group 的用途，理解 Pin Group 与 Pin Guide 的区别。</li><li>掌握 Bus Pin 的顺序控制和相邻摆放思路。</li><li>能够通过 Innovus 20.10 的 File 菜单加载、保存 IO 文件。</li><li>理解 assignIoPins 的自动分配条件、fixed Pin 行为和合法性检查。</li></ul>
-<p>版本说明  你使用的是 Innovus 20.10。本课命令采用 Legacy Tcl 风格。公开可核对的详细字段说明来自 Cadence Innovus User Guide Product Version 19.11；因此本课会标注版本参考范围。实际执行前可在本机用 help / man 命令核对 20.10 的具体选项。</p>
+<p><strong>版本说明</strong> 你使用的是 Innovus 20.10。本课命令采用 Legacy Tcl 风格。公开可核对的详细字段说明来自 Cadence Innovus User Guide Product Version 19.11；因此本课会标注版本参考范围。实际执行前可在本机用 help / man 命令核对 20.10 的具体选项。</p>
 <h3>一、为什么需要 IO Pin 约束文件？</h3>
 <p>上一课已经学习了通过 Pin Editor 或 editPin 把端口放到指定边。手工操作适合初学和少量 Pin，但工程项目通常有几十、几百甚至更多端口。如果每次重新启动 Innovus 都重新摆放一次，效率低，也容易发生位置和总线顺序不一致。</p>
 <h4>1.1 IO Pin 约束文件的作用</h4>
@@ -76,7 +76,7 @@
 <p>Cadence User Guide 说明，I/O assignment file 可以用规则描述 I/O pads、module pins 等对象的位置、全局间距、单独间距、offset、skip 等；也可以只给出部分规则，让 Innovus 自动完成剩余位置。没有指定约束文件时，工具的初始 I/O 分配行为取决于对象类型和流程。</p>
 <h4>1.2 本课重点：Block-level module pins</h4>
 <p>本课继续上一课的 Block-level 信号 Pin 场景，例如模块 top 的 clk、rst_n、addr[3:0]、din[3:0]、dout[3:0]。</p>
-<p>非常重要：不要混淆两类对象  Block-level 信号 Pin 使用 I/O 文件中的 (iopin ...) 结构；Full-chip Pad Ring 中的 Pad Cell 实例使用 (iopad ...) / pad instance 相关结构。两者都可能出现在 I/O assignment file 体系中，但对象不同，不能把 Pad Cell 的实例清单当成模块信号 Pin 清单。</p>
+<p><strong>非常重要：不要混淆两类对象</strong> Block-level 信号 Pin 使用 I/O 文件中的 (iopin ...) 结构；Full-chip Pad Ring 中的 Pad Cell 实例使用 (iopad ...) / pad instance 相关结构。两者都可能出现在 I/O assignment file 体系中，但对象不同，不能把 Pad Cell 的实例清单当成模块信号 Pin 清单。</p>
 <h3>二、IO Pin 约束文件的结构</h3>
 <h4>2.1 先看文件整体结构</h4>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l6-2.png" data-fig="stage3-l6-2.png"><img src="/fig/stage3-l6-2.png" alt="图 3：Block-level module pin 约束文件结构与字段解释" loading="lazy" decoding="async"></a><figcaption>图 3：Block-level module pin 约束文件结构与字段解释</figcaption></figure>
@@ -84,7 +84,7 @@
 <h4>2.2 top.io 示例</h4>
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">version = 3</span><span class="ln ">(iopin</span><span class="ln ">    (top | north | edge num = 0</span><span class="ln ">        (locals</span><span class="ln ">            space = 1.2</span><span class="ln ">        )</span><span class="ln ">        (pin name = addr[0] N</span><span class="ln ">            layer = 3</span><span class="ln ">            width = 0.28</span><span class="ln ">            depth = 0.28</span><span class="ln ">            offset = 19.4700</span><span class="ln ">            place_status = fixed</span><span class="ln ">        )</span><span class="ln ">        (pin name = addr[1] N</span><span class="ln ">            layer = 3</span><span class="ln ">            width = 0.28</span><span class="ln ">            depth = 0.28</span><span class="ln ">            offset = 21.0000</span><span class="ln ">            place_status = fixed</span><span class="ln ">        )</span><span class="ln ">    )</span><span class="ln ">)</span></code></pre></div>
 <div class="tbl"><table><thead><tr><th>字段</th><th>作用</th><th>本课注意点</th></tr></thead><tbody><tr><td>version = 3</td><td>I/O 约束文件格式版本</td><td>使用与当前 Innovus 版本兼容的格式</td></tr><tr><td>iopin</td><td>声明 Block / Module 信号 Pin</td><td>不是 Pad Cell 实例清单</td></tr><tr><td>top | north</td><td>指定 Pin 所在边；top/north 为同义方向</td><td>还可用 left/west、right/east、bottom/south</td></tr><tr><td>edge num</td><td>指定边编号</td><td>复杂 rectilinear 轮廓要按工具定义核对边编号</td></tr><tr><td>locals space</td><td>本边 Pin 的默认间距，单位 μm</td><td>Pin 自身也可按规则设置间距</td></tr><tr><td>pin name</td><td>逻辑端口名</td><td>必须与网表端口名一致</td></tr><tr><td>layer</td><td>Pin 所在金属层编号</td><td>必须对应真实 LEF / PDK 层</td></tr><tr><td>width / depth</td><td>Pin 几何尺寸，单位 μm</td><td>需满足工艺和项目约束</td></tr><tr><td>offset</td><td>沿指定边的偏移量</td><td>不能超出可用边界</td></tr><tr><td>place_status</td><td>放置状态</td><td>fixed 会限制后续自动移动</td></tr></tbody></table></div>
-<p>字段单位提醒  space、width、depth、offset 在该格式示例中以微米（μm）表达。layer 的数值对应当前技术库 / Innovus 层编号，不要假定所有 40nm PDK 的 M3 都是同一个编号。</p>
+<p><strong>字段单位提醒</strong> space、width、depth、offset 在该格式示例中以微米（μm）表达。layer 的数值对应当前技术库 / Innovus 层编号，不要假定所有 40nm PDK 的 M3 都是同一个编号。</p>
 <h4>2.3 edge 编号与边方向</h4>
 <p>I/O 文件可使用 top/north、left/west、right/east、bottom/south 等方向别名。edge num 用于标识具体边；对于非矩形的 L、T、U 形边界，边编号需要遵循 Innovus 对 rectilinear edge 的编号规则，不能仅凭屏幕方向猜测。</p>
 <div class="tbl"><table><thead><tr><th>可用方向写法</th><th>对应边</th></tr></thead><tbody><tr><td>top / north</td><td>上边</td></tr><tr><td>bottom / south</td><td>下边</td></tr><tr><td>left / west</td><td>左边</td></tr><tr><td>right / east</td><td>右边</td></tr></tbody></table></div>
@@ -99,7 +99,7 @@
 <h4>3.3 Pin Group 的顺序控制</h4>
 <p>创建 Pin Group 时，如果不使用 -optimizeOrder，组内顺序按命令中指定的顺序；使用 -optimizeOrder 后，工具可以在组内优化成员顺序，以改善连线长度等目标。因此，是否允许工具重排，必须根据接口位序要求决定。</p>
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 示例：层次模块 / Partition ALU 的 Pin Group</span><span class="ln cmt"># 该示例演示模块 Pin Group，不应直接当成普通顶层端口的通用命令。</span><span class="ln ">createPinGroup pGroup_addr \</span><span class="ln ">    -cell ALU \</span><span class="ln ">    -pin {addr[0] addr[1] addr[2] addr[3]} \</span><span class="ln ">    -spacing 2</span><span class="ln cmt"># 如果允许工具在组内优化顺序：</span><span class="ln ">createPinGroup pGroup_data \</span><span class="ln ">    -cell ALU \</span><span class="ln ">    -pin {data[0] data[1] data[2] data[3]} \</span><span class="ln ">    -optimizeOrder</span></code></pre></div>
-<p>本课使用范围  createPinGroup 的示例针对模块 / Partition Pin Group。普通顶层 IO Pin 的明确边、层、offset 仍应使用 I/O 文件、Pin Editor 或 editPin 来定义；不要把层次模块 Pin Group 与顶层 I/O 文件结构混为一谈。</p>
+<p><strong>本课使用范围</strong> createPinGroup 的示例针对模块 / Partition Pin Group。普通顶层 IO Pin 的明确边、层、offset 仍应使用 I/O 文件、Pin Editor 或 editPin 来定义；不要把层次模块 Pin Group 与顶层 I/O 文件结构混为一谈。</p>
 <h4>3.4 Pin Guide 的补充示例</h4>
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 先创建 Pin Group，再用 Pin Guide 指定允许区域</span><span class="ln ">createPinGroup pGroup_addr \</span><span class="ln ">    -cell ALU \</span><span class="ln ">    -pin {addr[0] addr[1] addr[2] addr[3]} \</span><span class="ln ">    -spacing 2</span><span class="ln cmt"># 示例坐标为教学示例，实际坐标应按模块尺寸规划</span><span class="ln ">createPinGuide \</span><span class="ln ">    -area 678.52 371.25 778.53 787.33 \</span><span class="ln ">    -pinGroup pGroup_addr \</span><span class="ln ">    -cell ALU</span></code></pre></div>
 <p>Pin Guide 可以指定矩形区域或边约束，也可以指定允许的金属层。若要控制 Pin 顺序和间距，应先建立 Pin Group / Net Group，再将其关联到 Pin Guide。</p>
@@ -113,7 +113,7 @@
 <h3>五、Innovus 20.10：加载和保存 IO 文件</h3>
 <h4>5.1 操作前提</h4>
 <p>先确认设计数据库已经载入，并且完成基本 Floorplan。你之前发来的 Innovus 20.10 截图曾显示 Not in Memory；如果当前仍是这个状态，先恢复或导入数据库，再执行 Load / Save IO File。</p>
-<p>操作前提  不要在空白数据库状态下加载项目 IO 约束。先确认当前设计是正确的 top module，且 Floorplan 边界已经存在。</p>
+<p><strong>操作前提</strong> 不要在空白数据库状态下加载项目 IO 约束。先确认当前设计是正确的 top module，且 Floorplan 边界已经存在。</p>
 <h4>5.2 在真实界面中找到 File 菜单</h4>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l6-4.png" data-fig="stage3-l6-4.png"><img src="/fig/stage3-l6-4.png" alt="图 5：你提供的 Innovus 20.10 实际主界面，红框标出 File 菜单入口" loading="lazy" decoding="async"></a><figcaption>图 5：你提供的 Innovus 20.10 实际主界面，红框标出 File 菜单入口</figcaption></figure>
 <p>你上传的主界面中，File 菜单位于最左上角。点击 File 后，在下拉菜单中寻找 Load 和 Save 子菜单。下图是菜单路径示意，不是软件实际弹出菜单截图。</p>
@@ -124,7 +124,7 @@
 <h4>5.4 保存 IO 文件</h4>
 <ul><li>确认当前 Pin 位置已经检查通过。</li><li>点击 File → Save → I/O File。</li><li>选择输出目录，例如 output/。</li><li>文件名填写 top_io_final.io。</li><li>点击 Save。</li><li>重新加载保存的文件，验证位置和顺序是否可复现。</li></ul>
 <div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 命令行保存方式（Legacy Tcl）</span><span class="ln ">saveIoFile ../output/top_io_final.io</span></code></pre></div>
-<p>保存的内容不同  saveIoFile 保存的是 I/O assignment 文件；saveDesign / saveFPlan 保存的是设计数据库或 Floorplan 数据。三者作用不同。正式项目建议同时保存数据库、Floorplan 文件和 IO 约束文件。</p>
+<p><strong>保存的内容不同</strong> saveIoFile 保存的是 I/O assignment 文件；saveDesign / saveFPlan 保存的是设计数据库或 Floorplan 数据。三者作用不同。正式项目建议同时保存数据库、Floorplan 文件和 IO 约束文件。</p>
 <h3>六、在 init_design 脚本中自动加载</h3>
 <p>如果每次启动项目都需要使用同一份 IO 约束，可以在初始化脚本中设置 init_io_file，再执行 init_design。Cadence User Guide 将 init_io_file 列为 init_design 的全局初始化变量。</p>
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># init_design.tcl 示例</span><span class="ln ">set init_verilog      {../input/netlist/top.v}</span><span class="ln ">set init_top_cell     {top}</span><span class="ln ">set init_lef_file     {../input/lef/tech.lef ../input/lef/stdcells.lef}</span><span class="ln ">set init_mmmc_file    {../mmmc/viewDefinition.tcl}</span><span class="ln cmt"># 指定 IO Pin 约束文件</span><span class="ln ">set init_io_file      {../input/constraint/top.io}</span><span class="ln cmt"># 初始化设计</span><span class="ln ">init_design</span></code></pre></div>
@@ -137,7 +137,7 @@
 <h4>7.1 assignIoPins 是什么？</h4>
 <p>assignIoPins 根据设计中的放置（placement）信息来分配或优化 I/O Pin。Cadence User Guide 指出，运行该命令前设计必须已有放置结果；它支持 rectilinear 设计、非均匀轨道和用户约束。</p>
 <div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 自动分配 / 优化 IO Pin</span><span class="ln ">assignIoPins</span></code></pre></div>
-<p>重要：执行时机  assignIoPins 是 placement-aware 的优化方法，不是本课 Floorplan 刚完成时无条件运行的命令。通常要在宏单元 / 标准单元已经放置、具备 placement 信息后再使用。</p>
+<p><strong>重要：执行时机</strong> assignIoPins 是 placement-aware 的优化方法，不是本课 Floorplan 刚完成时无条件运行的命令。通常要在宏单元 / 标准单元已经放置、具备 placement 信息后再使用。</p>
 <h4>7.2 Placement 阶段自动分配开关</h4>
 <p>如果希望在全局 Placement 阶段让 placer 同时执行 I/O Pin 分配，可以使用：</p>
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 允许 Global Placement 阶段分配 IO Pins</span><span class="ln ">setPlaceMode -place_global_place_io_pins true</span><span class="ln cmt"># 如果不希望在 Placement 阶段自动分配，则设置 false</span><span class="ln ">setPlaceMode -place_global_place_io_pins false</span></code></pre></div>
@@ -145,7 +145,7 @@
 <h4>7.3 Fixed Pin 的注意事项</h4>
 <p>loadIoFile 会把加载的 I/O Pin placement status 自动设为 fixed。assignIoPins 默认尊重 fixed Pin，只对 placed / unplaced 状态的 Pin 进行分配。</p>
 <div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 只对指定 Bus 重新优化，并允许移动 fixed Pin</span><span class="ln ">assignIoPins -pin {addr[*] data_in[*]} -moveFixedPin</span></code></pre></div>
-<p>风险提醒  -moveFixedPin 会允许工具移动原本 fixed 的 Pin。运行前应确认这是你想要的结果，并先备份当前 IO 文件和设计数据库。不要对全体 Pin 随意使用。</p>
+<p><strong>风险提醒</strong> -moveFixedPin 会允许工具移动原本 fixed 的 Pin。运行前应确认这是你想要的结果，并先备份当前 IO 文件和设计数据库。不要对全体 Pin 随意使用。</p>
 <h3>八、合法性检查与结果保存</h3>
 <h4>8.1 检查 Pin Assignment</h4>
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 检查全部 I/O Pins，并输出报告</span><span class="ln ">checkPinAssignment -outFile ../reports/pinLegality.rpt</span><span class="ln cmt"># 检查指定 Bus / 信号</span><span class="ln ">checkPinAssignment -pin {addr[*] clk rst_n}</span></code></pre></div>
@@ -158,7 +158,7 @@
 <p>saveFPlan 和 saveDesign 的具体使用方式需结合当前流程脚本；本课的重点是不要只保存一个文件。最终交付应包含可恢复的数据库和可复用的 IO 约束。</p>
 <h3>九、常见错误与排查</h3>
 <div class="tbl"><table><thead><tr><th>现象</th><th>常见原因</th><th>排查方法</th></tr></thead><tbody><tr><td>loadIoFile 报端口不存在</td><td>IO 文件中的 Pin 名与当前 top netlist 不一致</td><td>核对顶层模块名、端口拼写和 Bus 位索引</td></tr><tr><td>Pin 加载后位置不对</td><td>edge / offset / 边界与当前 Floorplan 不匹配</td><td>检查边编号、Die/Core 轮廓和 offset</td></tr><tr><td>Pin 间距违规</td><td>space 太小或 Pin Width 太大</td><td>按 PDK 规则增加间距或换边</td></tr><tr><td>Pin Layer 不合法</td><td>layer 编号不对应当前 LEF 层</td><td>查 LEF / 技术库层定义</td></tr><tr><td>Bus 顺序反了</td><td>文件定义顺序与接口约定不同</td><td>调整 Pin 顺序并重新加载</td></tr><tr><td>assignIoPins 没有移动 Pin</td><td>Pin 已是 fixed 状态</td><td>检查 status；必要时对指定 Pin 使用 -moveFixedPin</td></tr><tr><td>自动分配结果很差</td><td>尚未 placement、边长不足或约束冲突</td><td>检查 placement、Pin density、宏单元位置和约束</td></tr></tbody></table></div>
-<p>排错顺序  先检查端口名与边界 → 再检查 layer / width / depth / spacing → 再检查 placement status → 最后检查自动分配与合法化报告。</p>
+<p><strong>排错顺序</strong> 先检查端口名与边界 → 再检查 layer / width / depth / spacing → 再检查 placement status → 最后检查自动分配与合法化报告。</p>
 <h3>十、课后实操练习</h3>
 <p>请以一个包含 addr[3:0]、din[3:0]、dout[3:0]、clk、rst_n、done 的教学模块为对象，完成以下练习。</p>
 <ol><li>在 Verilog 顶层端口列表中确认全部端口名称、方向和位宽。</li></ol>
@@ -179,7 +179,7 @@
 <div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>参考答案</th></tr></thead><tbody><tr><td>1</td><td>Block-level 信号 Pin 使用 I/O 文件中的哪种结构？</td><td>(iopin ...)</td></tr><tr><td>2</td><td>Pin Group 与 Pin Guide 的区别？</td><td>Pin Group 组织成员相邻；Pin Guide 限定允许区域 / 边 / 层</td></tr><tr><td>3</td><td>不使用 -optimizeOrder 时，Pin Group 的成员顺序怎样？</td><td>按命令中指定的顺序</td></tr><tr><td>4</td><td>loadIoFile 加载的 I/O Pin 默认是什么状态？</td><td>fixed</td></tr><tr><td>5</td><td>assignIoPins 运行前需要什么条件？</td><td>设计应已有 placement 信息</td></tr><tr><td>6</td><td>IO Pin 合法性检查命令是什么？</td><td>checkPinAssignment</td></tr></tbody></table></div>
 <h3>十一、本课总结与下一课</h3>
 <ul><li>知道 IO Pin 约束文件能让摆放规则可复用、可版本管理。</li><li>认识 Block-level (iopin ...) 文件结构和常用字段。</li><li>理解 Pin Group 与 Pin Guide 的区别。</li><li>掌握 Bus 顺序的定义、检查和维护。</li><li>能够在 Innovus 20.10 中加载和保存 IO 文件。</li><li>理解 assignIoPins 的 placement 依赖、fixed Pin 行为和检查流程。</li></ul>
-<p>下一课：Floorplan 第 5 / 10 课时  宏单元（Macro）摆放基础与 SRAM / ROM 位置规划。下一课开始从 IO 规划转入宏单元布局，学习宏单元摆放方向、位置、通道和 Halo。</p>
+<p>下一课：Floorplan 第 5 / 10 课时 宏单元（Macro）摆放基础与 SRAM / ROM 位置规划。下一课开始从 IO 规划转入宏单元布局，学习宏单元摆放方向、位置、通道和 Halo。</p>
 <h3>参考资料与版本说明</h3>
 <ol><li>Cadence Innovus User Guide, Product Version 19.11, “Generating the I/O Assignment File” 与 “Assigning Module Pins”，约第 155–171 页。用于核对 version=3、(iopin ...) 文件结构、方向别名、space、layer、width、depth、offset 和 place_status。</li></ol>
 <ol><li>Cadence Innovus User Guide, Product Version 19.11, “Pin Group / Net Group / Pin Guides”，约第 784–786 页。用于核对 createPinGroup、addPinToPinGroup、createPinGuide 及组内顺序规则。</li></ol>

@@ -4,9 +4,9 @@ no: 37
 stage: 3
 title: 第 5 课时｜IO Boundary 与 IO Pin 规划
 en: Lesson 5: IO Boundary and Pin Planning
-hours: 0
+hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: 综合网表中的 input、output、inout 端口只是逻辑接口。进入物理设计后，必须为这些顶层端口确定物理位置、所在金属层、几何尺寸和间距，这项工作就是 IO Pin Placement（IO 
+summary: 综合网表中的 input、output、inout 端口只是逻辑接口。进入物理设计后，必须为这些顶层端口确定物理位置、所在金属层、几何尺寸和间距，
 ---
 
 ## 第 5 课时｜IO Boundary 与 IO Pin 规划 {#l5}
@@ -14,7 +14,7 @@ summary: 综合网表中的 input、output、inout 端口只是逻辑接口。�
 :::fig stage3-l5-1.png | 图 1：Block-level 设计中 Die/Block 边界、Core 与四边 IO Pin 分布示意
 :::
 
-本课核心任务  理解 IO Boundary 与 Die/Core 的关系，学会根据端口功能规划管脚分组和边缘位置，并通过 Innovus 20.10 的 Pin Editor / editPin 完成基本管脚摆放。
+**本课核心任务** 理解 IO Boundary 与 Die/Core 的关系，学会根据端口功能规划管脚分组和边缘位置，并通过 Innovus 20.10 的 Pin Editor / editPin 完成基本管脚摆放。
 
 ### 本课学习目标
 
@@ -36,7 +36,7 @@ summary: 综合网表中的 input、output、inout 端口只是逻辑接口。�
 | IO Pin（物理管脚） | 物理设计层 | 边/坐标、金属层、Pin 形状、宽度/深度、状态 | clk 放在 LEFT，使用合法信号层 |
 | IO Pad（输入输出 Pad 单元） | 芯片级物理单元 | Pad Cell、ESD、封装焊盘等 | PAD_IN、PAD_OUT |
 
-重点区分  普通 Block-level IO Pin 不等于 Full-chip IO Pad。Pin Editor 里的信号 Pin 是物理端口形状；Pad Cell 是芯片外围的实体 IO 单元。全芯片 Pad Ring 规划还涉及 ESD、封装和电源 Pad。
+**重点区分** 普通 Block-level IO Pin 不等于 Full-chip IO Pad。Pin Editor 里的信号 Pin 是物理端口形状；Pad Cell 是芯片外围的实体 IO 单元。全芯片 Pad Ring 规划还涉及 ESD、封装和电源 Pad。
 
 #### 1.2 三种边界如何理解？
 
@@ -85,7 +85,7 @@ endmodule
 - 检查 Pin Layer 与后续信号布线层、轨道方向和 Pin Access 是否兼容。
 - Pin Width、Pin Depth、Spacing 必须满足工艺规则及项目约束。
 
-不要照抄 M3  M3 仅是命令示例中的占位示范，不代表所有 40nm 工艺都要求 IO Pin 放在 M3。必须使用你的 PDK / LEF / 项目约束允许的层。
+**不要照抄 M3** M3 仅是命令示例中的占位示范，不代表所有 40nm 工艺都要求 IO Pin 放在 M3。必须使用你的 PDK / LEF / 项目约束允许的层。
 
 ### 三、IO Pin 应该怎样分布？
 
@@ -126,7 +126,7 @@ Pin Editor 支持按起始 Pin、边中点、整条边或显式起止坐标进�
 
 先确认设计数据库已成功载入，并且已经完成基本 Floorplan。你之前发来的 Innovus 20.10 主界面曾显示 Not in Memory；如果当前仍是该状态，应先导入 / 恢复设计数据库，不能在空白会话中摆放 IO Pin。
 
-版本说明  你使用的是 Innovus 20.10。下面的菜单入口参考 Innovus User Guide 19.11（Edit → Pin Editor），并结合你提供的 20.10 主界面定位 Edit 菜单。20.10 的具体对话框字段若与你实际窗口不同，以你本机界面为准。
+**版本说明** 你使用的是 Innovus 20.10。下面的菜单入口参考 Innovus User Guide 19.11（Edit → Pin Editor），并结合你提供的 20.10 主界面定位 Edit 菜单。20.10 的具体对话框字段若与你实际窗口不同，以你本机界面为准。
 
 #### 4.2 找到 Edit → Pin Editor
 
@@ -194,7 +194,7 @@ editPin -pin {done error} \
 setPinAssignMode -pinEditInBatch false
 ```
 
-运行前必须修改  上面 M3 和 5.0 μm 都只是教学示例。请先确认 IO_PIN_LAYER 对应真实可用层，并根据边长、Pin Width / Depth、最小间距、routing track 和 PDK 规则调整 spacing。不要直接在真实项目里盲目复制。
+**运行前必须修改** 上面 M3 和 5.0 μm 都只是教学示例。请先确认 IO_PIN_LAYER 对应真实可用层，并根据边长、Pin Width / Depth、最小间距、routing track 和 PDK 规则调整 spacing。不要直接在真实项目里盲目复制。
 
 #### 5.2 -fixedPin 的使用
 
@@ -221,7 +221,7 @@ checkPinAssignment
 
 checkPinAssignment 可检查 Pin 是否落在合法 Routing Grid、是否位于允许的 Routing Layer、是否遵循用户约束，以及是否存在 Pin Width、Depth、Spacing、Overlap 等问题。legalizePin 用于修正可自动合法化的问题。
 
-顺序建议  先摆放 → 看图检查 → 必要时 legalizePin → 再 checkPinAssignment。若合法化移动了 Pin，重新检查它们是否仍满足你的接口分组意图。
+**顺序建议** 先摆放 → 看图检查 → 必要时 legalizePin → 再 checkPinAssignment。若合法化移动了 Pin，重新检查它们是否仍满足你的接口分组意图。
 
 ### 六、摆放完成后如何检查？
 
@@ -291,7 +291,7 @@ checkPinAssignment 可检查 Pin 是否落在合法 Routing Grid、是否位于�
 - 认识 Pin Editor 的位置、层、分布方式和间距设置。
 - 掌握 editPin、legalizePin 和 checkPinAssignment 的基础用法。
 
-下一课：Floorplan 第 4 / 10 课时  IO Pin 约束文件、Pin Group / Bus 顺序与自动化分配实战。进一步学习 IO 文件读写、总线管脚顺序控制，以及怎样把 Pin Assignment 固化到项目流程中。
+下一课：Floorplan 第 4 / 10 课时 IO Pin 约束文件、Pin Group / Bus 顺序与自动化分配实战。进一步学习 IO 文件读写、总线管脚顺序控制，以及怎样把 Pin Assignment 固化到项目流程中。
 
 ### 参考资料与适用范围
 

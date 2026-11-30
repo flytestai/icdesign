@@ -4,9 +4,9 @@ no: 38
 stage: 3
 title: 第 6 课时｜IO Pin 约束文件与自动化分配
 en: Lesson 6: IO Pin Constraints and Automation
-hours: 0
+hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: 上一课已经学习了通过 Pin Editor 或 editPin 把端口放到指定边。手工操作适合初学和少量 Pin，但工程项目通常有几十、几百甚至更多端口。如果每次重新启动 Innovus 都重新摆放一
+summary: 上一课已经学习了通过 Pin Editor 或 editPin 把端口放到指定边。手工操作适合初学和少量 Pin，但工程项目通常有几十、几百甚至更多端口。
 ---
 
 ## 第 6 课时｜IO Pin 约束文件与自动化分配 {#l6}
@@ -14,7 +14,7 @@ summary: 上一课已经学习了通过 Pin Editor 或 editPin 把端口放到�
 :::fig stage3-l6-1.png | 图 1：从端口清单、Pin Group、约束文件到加载、检查和复用的完整流程
 :::
 
-本课核心任务  把上一课手工放置的 IO Pin 变成可复用、可维护的约束文件；掌握总线顺序、Pin Group 和自动化分配的基本方法。
+**本课核心任务** 把上一课手工放置的 IO Pin 变成可复用、可维护的约束文件；掌握总线顺序、Pin Group 和自动化分配的基本方法。
 
 ### 本课学习目标
 
@@ -25,7 +25,7 @@ summary: 上一课已经学习了通过 Pin Editor 或 editPin 把端口放到�
 - 能够通过 Innovus 20.10 的 File 菜单加载、保存 IO 文件。
 - 理解 assignIoPins 的自动分配条件、fixed Pin 行为和合法性检查。
 
-版本说明  你使用的是 Innovus 20.10。本课命令采用 Legacy Tcl 风格。公开可核对的详细字段说明来自 Cadence Innovus User Guide Product Version 19.11；因此本课会标注版本参考范围。实际执行前可在本机用 help / man 命令核对 20.10 的具体选项。
+**版本说明** 你使用的是 Innovus 20.10。本课命令采用 Legacy Tcl 风格。公开可核对的详细字段说明来自 Cadence Innovus User Guide Product Version 19.11；因此本课会标注版本参考范围。实际执行前可在本机用 help / man 命令核对 20.10 的具体选项。
 
 ### 一、为什么需要 IO Pin 约束文件？
 
@@ -45,7 +45,7 @@ Cadence User Guide 说明，I/O assignment file 可以用规则描述 I/O pads�
 
 本课继续上一课的 Block-level 信号 Pin 场景，例如模块 top 的 clk、rst_n、addr[3:0]、din[3:0]、dout[3:0]。
 
-非常重要：不要混淆两类对象  Block-level 信号 Pin 使用 I/O 文件中的 (iopin ...) 结构；Full-chip Pad Ring 中的 Pad Cell 实例使用 (iopad ...) / pad instance 相关结构。两者都可能出现在 I/O assignment file 体系中，但对象不同，不能把 Pad Cell 的实例清单当成模块信号 Pin 清单。
+**非常重要：不要混淆两类对象** Block-level 信号 Pin 使用 I/O 文件中的 (iopin ...) 结构；Full-chip Pad Ring 中的 Pad Cell 实例使用 (iopad ...) / pad instance 相关结构。两者都可能出现在 I/O assignment file 体系中，但对象不同，不能把 Pad Cell 的实例清单当成模块信号 Pin 清单。
 
 ### 二、IO Pin 约束文件的结构
 
@@ -96,7 +96,7 @@ version = 3
 | offset | 沿指定边的偏移量 | 不能超出可用边界 |
 | place_status | 放置状态 | fixed 会限制后续自动移动 |
 
-字段单位提醒  space、width、depth、offset 在该格式示例中以微米（μm）表达。layer 的数值对应当前技术库 / Innovus 层编号，不要假定所有 40nm PDK 的 M3 都是同一个编号。
+**字段单位提醒** space、width、depth、offset 在该格式示例中以微米（μm）表达。layer 的数值对应当前技术库 / Innovus 层编号，不要假定所有 40nm PDK 的 M3 都是同一个编号。
 
 #### 2.3 edge 编号与边方向
 
@@ -148,7 +148,7 @@ createPinGroup pGroup_data \
     -optimizeOrder
 ```
 
-本课使用范围  createPinGroup 的示例针对模块 / Partition Pin Group。普通顶层 IO Pin 的明确边、层、offset 仍应使用 I/O 文件、Pin Editor 或 editPin 来定义；不要把层次模块 Pin Group 与顶层 I/O 文件结构混为一谈。
+**本课使用范围** createPinGroup 的示例针对模块 / Partition Pin Group。普通顶层 IO Pin 的明确边、层、offset 仍应使用 I/O 文件、Pin Editor 或 editPin 来定义；不要把层次模块 Pin Group 与顶层 I/O 文件结构混为一谈。
 
 #### 3.4 Pin Guide 的补充示例
 
@@ -196,7 +196,7 @@ Pin Guide 可以指定矩形区域或边约束，也可以指定允许的金属�
 
 先确认设计数据库已经载入，并且完成基本 Floorplan。你之前发来的 Innovus 20.10 截图曾显示 Not in Memory；如果当前仍是这个状态，先恢复或导入数据库，再执行 Load / Save IO File。
 
-操作前提  不要在空白数据库状态下加载项目 IO 约束。先确认当前设计是正确的 top module，且 Floorplan 边界已经存在。
+**操作前提** 不要在空白数据库状态下加载项目 IO 约束。先确认当前设计是正确的 top module，且 Floorplan 边界已经存在。
 
 #### 5.2 在真实界面中找到 File 菜单
 
@@ -236,7 +236,7 @@ loadIoFile ../input/constraint/top.io
 saveIoFile ../output/top_io_final.io
 ```
 
-保存的内容不同  saveIoFile 保存的是 I/O assignment 文件；saveDesign / saveFPlan 保存的是设计数据库或 Floorplan 数据。三者作用不同。正式项目建议同时保存数据库、Floorplan 文件和 IO 约束文件。
+**保存的内容不同** saveIoFile 保存的是 I/O assignment 文件；saveDesign / saveFPlan 保存的是设计数据库或 Floorplan 数据。三者作用不同。正式项目建议同时保存数据库、Floorplan 文件和 IO 约束文件。
 
 ### 六、在 init_design 脚本中自动加载
 
@@ -293,7 +293,7 @@ assignIoPins 根据设计中的放置（placement）信息来分配或优化 I/O
 assignIoPins
 ```
 
-重要：执行时机  assignIoPins 是 placement-aware 的优化方法，不是本课 Floorplan 刚完成时无条件运行的命令。通常要在宏单元 / 标准单元已经放置、具备 placement 信息后再使用。
+**重要：执行时机** assignIoPins 是 placement-aware 的优化方法，不是本课 Floorplan 刚完成时无条件运行的命令。通常要在宏单元 / 标准单元已经放置、具备 placement 信息后再使用。
 
 #### 7.2 Placement 阶段自动分配开关
 
@@ -317,7 +317,7 @@ loadIoFile 会把加载的 I/O Pin placement status 自动设为 fixed。assignI
 assignIoPins -pin {addr[*] data_in[*]} -moveFixedPin
 ```
 
-风险提醒  -moveFixedPin 会允许工具移动原本 fixed 的 Pin。运行前应确认这是你想要的结果，并先备份当前 IO 文件和设计数据库。不要对全体 Pin 随意使用。
+**风险提醒** -moveFixedPin 会允许工具移动原本 fixed 的 Pin。运行前应确认这是你想要的结果，并先备份当前 IO 文件和设计数据库。不要对全体 Pin 随意使用。
 
 ### 八、合法性检查与结果保存
 
@@ -368,7 +368,7 @@ saveFPlan 和 saveDesign 的具体使用方式需结合当前流程脚本；本�
 | assignIoPins 没有移动 Pin | Pin 已是 fixed 状态 | 检查 status；必要时对指定 Pin 使用 -moveFixedPin |
 | 自动分配结果很差 | 尚未 placement、边长不足或约束冲突 | 检查 placement、Pin density、宏单元位置和约束 |
 
-排错顺序  先检查端口名与边界 → 再检查 layer / width / depth / spacing → 再检查 placement status → 最后检查自动分配与合法化报告。
+**排错顺序** 先检查端口名与边界 → 再检查 layer / width / depth / spacing → 再检查 placement status → 最后检查自动分配与合法化报告。
 
 ### 十、课后实操练习
 
@@ -422,7 +422,7 @@ saveFPlan 和 saveDesign 的具体使用方式需结合当前流程脚本；本�
 - 能够在 Innovus 20.10 中加载和保存 IO 文件。
 - 理解 assignIoPins 的 placement 依赖、fixed Pin 行为和检查流程。
 
-下一课：Floorplan 第 5 / 10 课时  宏单元（Macro）摆放基础与 SRAM / ROM 位置规划。下一课开始从 IO 规划转入宏单元布局，学习宏单元摆放方向、位置、通道和 Halo。
+下一课：Floorplan 第 5 / 10 课时 宏单元（Macro）摆放基础与 SRAM / ROM 位置规划。下一课开始从 IO 规划转入宏单元布局，学习宏单元摆放方向、位置、通道和 Halo。
 
 ### 参考资料与版本说明
 

@@ -26,6 +26,7 @@ LESSONS = [
     ("l6",   "38", "03-37-innovus-lesson6", "第 6 课时｜IO Pin 约束文件与自动化分配", "Lesson 6: IO Pin Constraints and Automation", "l6"),
     ("l7",   "39", "03-38-innovus-lesson7", "第 7 课时｜Macro 摆放与 SRAM / ROM 位置规划", "Lesson 7: Macro Placement and SRAM/ROM Planning", "l7"),
     ("l8",   "40", "03-39-innovus-lesson8", "第 8 课时｜Macro Halo、Blockage 与通道规划", "Lesson 8: Halo, Blockage and Channel Planning", "l8"),
+    ("l9",   "41", "03-40-innovus-lesson9", "第 9 课时｜Powerplan 基础与电源网络规划", "Lesson 9: Powerplan Basics and PG Network", "l9"),
 ]
 
 # l123 里按 Heading1 切成 3 段
@@ -65,12 +66,48 @@ def _summary(items, fallback):
         # 「图 1：…」是图注，不是正文
         if re.match(r"^图\s*\d+", s):
             continue
-        return s[:100]
+        return _clip(s, 100)
     return fallback
+
+
+def _clip(s, n):
+    """截摘要时不要切断句子。
+
+    直接 s[:100] 会把「…合理的压降和可制造性。」砍成「…合理的压降和」，
+    页面上看起来像正文缺失。优先截到最后一个句末标点，其次逗号，
+    都没有才硬截并补省略号。
+    """
+    if len(s) <= n:
+        return s
+    head = s[:n]
+    for marks in ("。", "；", "！", "？", "，", "、"):
+        k = head.rfind(marks)
+        if k >= n * 0.5:
+            return head[:k + 1]
+    return head.rstrip("，、的和与 ") + "…"
 
 
 def esc_table_cell(s):
     return (s or "").replace("|", "\\|").replace("\n", " ").strip()
+
+
+def note_box(text):
+    """Word 里常用「单格表格」当提示框，标签和正文靠两个空格分隔。
+
+    直接输出会把「本课范围」和后面整段正文粘成一行（如
+    「本课范围  本课先学习…」），读者分不清哪是标签哪是内容。
+    这里把第一处双空格断成「**标签** 正文」，标签为空或太长时保持原样。
+    """
+    s = (text or "").strip()
+    if not s:
+        return ""
+    # 注意：必须先用原始空白判断分隔，不能先 re.sub(\s+," ") 折叠 ——
+    # 折叠会把「标签␣␣正文」的双空格也压成一个，标签就分不出来了。
+    m = re.match(r"^(.{1,18}?)[ \t\u3000]{2,}(\S.*)$", s, re.S)
+    if m:
+        tag, body = m.group(1).strip(), re.sub(r"\s+", " ", m.group(2)).strip()
+        return "**%s** %s" % (tag, body)
+    return re.sub(r"\s+", " ", s)
 
 
 def render(items):
@@ -116,7 +153,7 @@ def render(items):
             body = rows[1:]
             if len(header) < 2:
                 # 单格表在原文里是说明框，直接当段落，避免渲染成畸形表格
-                out.append(header[0] if header else "")
+                out.append(note_box(header[0] if header else ""))
                 continue
             lines = ["| " + " | ".join(esc_table_cell(c) for c in header) + " |",
                      "|" + "|".join(["---"] * len(header)) + "|"]
@@ -169,7 +206,7 @@ def split_l123(items):
 
 def main():
     cache = {}
-    for name in ("l123", "l4", "l5", "l6", "l7", "l8"):
+    for name in ("l123", "l4", "l5", "l6", "l7", "l8", "l9"):
         with open(os.path.join(SRC, name + ".json"), encoding="utf-8") as f:
             cache[name] = json.load(f)
 
@@ -195,7 +232,9 @@ def main():
               "stage: 3",
               "title: %s" % title,
               "en: %s" % en,
-              "hours: 0",
+              # 阶段三一课 = 课表上的一个课时。hours 写 0 会让课页显示「课表学时 0」，
+# 看起来像没排进课表，所以按 1 课时计（模块总学时由 INNOVUS_MAINLINE 统计）。
+              "hours: 1",
               "tags: [Innovus, 40nm, 项目实操]",
               "summary: %s" % _summary(items, title),
               "---",

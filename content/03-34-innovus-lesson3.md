@@ -4,9 +4,9 @@ no: 35
 stage: 3
 title: 第 3 课时｜Floorplan 基础：Die、Core、Row 与 Site
 en: Lesson 3: Floorplan Basics
-hours: 0
+hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: Floorplan 中文叫布局规划。可以把它理解成：在真正摆放标准单元之前，先给芯片规划好边界、主体区域和活动空间。Die 是整块土地的边界；Core 是真正用于主要物理实现的主体区域；Core Ma
+summary: Floorplan 中文叫布局规划。可以把它理解成：在真正摆放标准单元之前，先给芯片规划好边界、主体区域和活动空间。
 ---
 
 ## 第 3 课时｜Floorplan 基础：Die、Core、Row 与 Site {#l3}

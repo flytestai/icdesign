@@ -4,7 +4,7 @@ no: 40
 stage: 3
 title: 第 8 课时｜Macro Halo、Blockage 与通道规划
 en: Lesson 8: Halo, Blockage and Channel Planning
-hours: 0
+hours: 1
 tags: [Innovus, 40nm, 项目实操]
 summary: 上一课我们已经把 SRAM / ROM 等 Macro 放到了合适位置。本课要解决的是：Macro 周围的空间怎样保护？标准单元能不能进入宏间通道？信号线是否应该经过某些金属层？
 ---
@@ -20,12 +20,12 @@ summary: 上一课我们已经把 SRAM / ROM 等 Macro 放到了合适位置。�
 - 在 Innovus 20.10 中完成 GUI 与 Tcl 实操。
 - 通过实际布局案例分析拥塞与布线风险。
 
-本课核心任务  在 SRAM / ROM 宏单元周围设置合理的放置保护区，在宏间通道创建必要的 Placement / Routing Blockage，并验证约束是否符合布局和布线意图。
+**本课核心任务** 在 SRAM / ROM 宏单元周围设置合理的放置保护区，在宏间通道创建必要的 Placement / Routing Blockage，并验证约束是否符合布局和布线意图。
 
 :::fig stage3-l8-1.png | 图 1：Halo、Placement Blockage 和 Routing Blockage 的作用区别（教学示意图）
 :::
 
-图片说明  本课使用你上传的 Innovus 20.10 真实主界面截图作为 GUI 定位图；其他结构图为教学示意，AI 生成的宏间布局概念图会明确标注，不冒充真实 GDS 或真实芯片照片。
+**图片说明** 本课使用你上传的 Innovus 20.10 真实主界面截图作为 GUI 定位图；其他结构图为教学示意，AI 生成的宏间布局概念图会明确标注，不冒充真实 GDS 或真实芯片照片。
 
 ### 一、为什么需要 Halo 和 Blockage？
 
@@ -69,7 +69,7 @@ Halo 与 Macro 绑定：如果 Macro 移动，Halo 会跟随 Macro 移动。它�
 | Bottom | Macro 下侧预留距离 | 5 μm |
 | Top | Macro 上侧预留距离 | 5 μm |
 
-命令参数顺序  addHaloToBlock 的四边参数顺序为 Left、Right、Bottom、Top。本课使用四边相同的 5 μm，避免初学时混淆非对称参数。
+**命令参数顺序** addHaloToBlock 的四边参数顺序为 Left、Right、Bottom、Top。本课使用四边相同的 5 μm，避免初学时混淆非对称参数。
 
 #### 2.3 Halo 数值应该设置多少？
 
@@ -100,7 +100,7 @@ addHaloToBlock 的官方示例使用四边距离、目标实例和参考方向�
 deleteHaloFromBlock -allBlock
 ```
 
-操作风险  deleteHaloFromBlock -allBlock 会清除所有 Block Halo，不是只删除一个 SRAM 的 Halo。真实项目中执行前应先备份 Floorplan / 数据库，并确认影响范围。
+**操作风险** deleteHaloFromBlock -allBlock 会清除所有 Block Halo，不是只删除一个 SRAM 的 Halo。真实项目中执行前应先备份 Floorplan / 数据库，并确认影响范围。
 
 ### 三、Placement Blockage：四种类型
 
@@ -127,7 +127,7 @@ createPlaceBlockage -type partial -density 50 \
     -name pb_channel_partial
 ```
 
-特别容易混淆  不要把 Innovus 的 -density 50 理解成“阻挡 50% 的面积”。它限制的是区域内允许的最大放置密度。
+**特别容易混淆** 不要把 Innovus 的 -density 50 理解成“阻挡 50% 的面积”。它限制的是区域内允许的最大放置密度。
 
 #### 3.2 创建 Soft Placement Blockage
 
@@ -191,7 +191,7 @@ createRouteBlk -name rb_sram_channel \
 deleteRouteBlk -name rb_sram_channel
 ```
 
-特别提醒  不要在没有确认 Macro Pin Access 的情况下，把 Macro 周围所有金属层都封死。LEF 中的 OBS 已经定义宏内部的布线阻挡；额外 Routing Blockage 应针对真正需要保护的区域和层。
+**特别提醒** 不要在没有确认 Macro Pin Access 的情况下，把 Macro 周围所有金属层都封死。LEF 中的 OBS 已经定义宏内部的布线阻挡；额外 Routing Blockage 应针对真正需要保护的区域和层。
 
 ### 五、宏间通道 Channel 规划
 
@@ -232,7 +232,7 @@ Channel 几何净宽 = G − Halo_A − Halo_B
 
 先确认设计数据库已载入、Floorplan 已建立、目标 Macro 已存在。你之前上传的主界面底部显示过 Not in Memory；如果当前仍是该状态，先导入 / 恢复数据库再操作。
 
-操作前提  不要在空白会话中添加 Halo 或 Blockage。先确认设计在内存中，并且已经有正确的 Die / Core 和 Macro 位置。
+**操作前提** 不要在空白会话中添加 Halo 或 Blockage。先确认设计在内存中，并且已经有正确的 Die / Core 和 Macro 位置。
 
 #### 6.2 在真实界面中找到 Floorplan 菜单
 
@@ -275,7 +275,7 @@ Channel 几何净宽 = G − Halo_A − Halo_B
 - 如果项目要求 PG 网络仍可通过，确认属性允许 PG 网络通过。
 - 点击 OK，回到 All Colors 面板打开 Routing Blockage 显示，检查区域和层设置。
 
-界面差异说明  公开 Lab Manual 18.1 说明了 Edit Halo、交互式创建 Placement / Routing Blockage 和 Attribute Editor 检查方式；菜单位置和快捷键在不同版本 / 配置中可能略有不同。
+**界面差异说明** 公开 Lab Manual 18.1 说明了 Edit Halo、交互式创建 Placement / Routing Blockage 和 Attribute Editor 检查方式；菜单位置和快捷键在不同版本 / 配置中可能略有不同。
 
 ### 七、Tcl 完整实操：给两个 SRAM 建立 Halo 和通道约束
 
@@ -318,7 +318,7 @@ deleteRouteBlk -name rb_sram_channel
 deleteHaloFromBlock -allBlock
 ```
 
-不要直接在正式项目执行清理命令  deleteHaloFromBlock -allBlock 会删除所有 Block Halo。删除前请保存数据库并确认影响范围。
+**不要直接在正式项目执行清理命令** deleteHaloFromBlock -allBlock 会删除所有 Block Halo。删除前请保存数据库并确认影响范围。
 
 ### 八、常见问题与排查
 
@@ -394,7 +394,7 @@ deleteHaloFromBlock -allBlock
 - 能够在 Innovus 20.10 GUI 中添加 Halo / Placement Blockage / Routing Blockage。
 - 能够使用 addHaloToBlock、createPlaceBlockage、createRouteBlk、checkPlace 等命令完成练习。
 
-下一课：Floorplan 第 7 / 10 课时  Powerplan 基础与电源网络规划（Part 1）。下一课开始学习 VDD / VSS、电源 Ring、Power Stripe 和标准单元 / Macro 的供电连接。
+下一课：Floorplan 第 7 / 10 课时 Powerplan 基础与电源网络规划（Part 1）。下一课开始学习 VDD / VSS、电源 Ring、Power Stripe 和标准单元 / Macro 的供电连接。
 
 ### 参考资料与版本说明
 

@@ -4,7 +4,7 @@ no: 34
 stage: 3
 title: 第 2 课时｜设计导入与数据库初始化
 en: Lesson 2: Import Design
-hours: 0
+hours: 1
 tags: [Innovus, 40nm, 项目实操]
 summary: 本节学习将前端综合产生的门级网表、物理库、时序库和时序约束导入 Innovus，初始化设计数据库，并确认设计能够正常加载。
 ---

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>第 5 课时｜IO Boundary 与 IO Pin 规划 · 37 | IC 后端学院</title>
-<meta name="description" content="综合网表中的 input、output、inout 端口只是逻辑接口。进入物理设计后，必须为这些顶层端口确定物理位置、所在金属层、几何尺寸和间距，这项工作就是 IO Pin Placement（IO">
+<meta name="description" content="综合网表中的 input、output、inout 端口只是逻辑接口。进入物理设计后，必须为这些顶层端口确定物理位置、所在金属层、几何尺寸和间距，">
 <link rel="icon" href="/assets/logo.svg?v=196679ba5de2" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/app.css?v=196679ba5de2">
 </head>
@@ -55,24 +55,24 @@
       <div class="hero-no">37</div>
       <h1>第 5 课时｜IO Boundary 与 IO Pin 规划</h1>
       <p class="hero-en">Lesson 5: IO Boundary and Pin Planning</p>
-      <p class="hero-sum">综合网表中的 input、output、inout 端口只是逻辑接口。进入物理设计后，必须为这些顶层端口确定物理位置、所在金属层、几何尺寸和间距，这项工作就是 IO Pin Placement（IO</p>
+      <p class="hero-sum">综合网表中的 input、output、inout 端口只是逻辑接口。进入物理设计后，必须为这些顶层端口确定物理位置、所在金属层、几何尺寸和间距，</p>
       <div class="hero-meta">
         <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈13 分钟</span>
-        <span class="pill">课表学时 0</span>
+        <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <article id="article" data-est-min="13"><section class="ch" id="l5" data-ch="l5">
   <div class="ch-h"><span class="ch-n">01</span><h2>第 5 课时｜IO Boundary 与 IO Pin 规划</h2><span class="ch-ai" data-ai="l5"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l5-1.png" data-fig="stage3-l5-1.png"><img src="/fig/stage3-l5-1.png" alt="图 1：Block-level 设计中 Die/Block 边界、Core 与四边 IO Pin 分布示意" loading="lazy" decoding="async"></a><figcaption>图 1：Block-level 设计中 Die/Block 边界、Core 与四边 IO Pin 分布示意</figcaption></figure>
-<p>本课核心任务  理解 IO Boundary 与 Die/Core 的关系，学会根据端口功能规划管脚分组和边缘位置，并通过 Innovus 20.10 的 Pin Editor / editPin 完成基本管脚摆放。</p>
+<p><strong>本课核心任务</strong> 理解 IO Boundary 与 Die/Core 的关系，学会根据端口功能规划管脚分组和边缘位置，并通过 Innovus 20.10 的 Pin Editor / editPin 完成基本管脚摆放。</p>
 <h3>本课学习目标</h3>
 <ul><li>区分 Die Boundary、Core Boundary、IO Boundary 的作用。</li><li>理解逻辑 Port 与物理 IO Pin 的区别。</li><li>根据接口、总线、时钟、复位和数据方向规划管脚分布。</li><li>认识 Pin Editor 中的 Pin List、Side、Layer、Spread、Spacing 等设置。</li><li>能够使用 editPin 完成分边放置，并使用合法性检查命令检查结果。</li></ul>
 <h3>一、为什么要做 IO Pin 规划？</h3>
 <p>综合网表中的 input、output、inout 端口只是逻辑接口。进入物理设计后，必须为这些顶层端口确定物理位置、所在金属层、几何尺寸和间距，这项工作就是 IO Pin Placement（IO 管脚摆放）。</p>
 <h4>1.1 逻辑 Port 与物理 IO Pin</h4>
 <div class="tbl"><table><thead><tr><th>对象</th><th>属于哪一层</th><th>主要信息</th><th>例子</th></tr></thead><tbody><tr><td>Port（逻辑端口）</td><td>逻辑 / 网表层</td><td>端口名称、方向、位宽、连接关系</td><td>input clk; output done;</td></tr><tr><td>IO Pin（物理管脚）</td><td>物理设计层</td><td>边/坐标、金属层、Pin 形状、宽度/深度、状态</td><td>clk 放在 LEFT，使用合法信号层</td></tr><tr><td>IO Pad（输入输出 Pad 单元）</td><td>芯片级物理单元</td><td>Pad Cell、ESD、封装焊盘等</td><td>PAD_IN、PAD_OUT</td></tr></tbody></table></div>
-<p>重点区分  普通 Block-level IO Pin 不等于 Full-chip IO Pad。Pin Editor 里的信号 Pin 是物理端口形状；Pad Cell 是芯片外围的实体 IO 单元。全芯片 Pad Ring 规划还涉及 ESD、封装和电源 Pad。</p>
+<p><strong>重点区分</strong> 普通 Block-level IO Pin 不等于 Full-chip IO Pad。Pin Editor 里的信号 Pin 是物理端口形状；Pad Cell 是芯片外围的实体 IO 单元。全芯片 Pad Ring 规划还涉及 ESD、封装和电源 Pad。</p>
 <h4>1.2 三种边界如何理解？</h4>
 <div class="tbl"><table><thead><tr><th>边界</th><th>含义</th><th>设计时关注</th></tr></thead><tbody><tr><td>Die Boundary</td><td>芯片 / Block 的最外层物理边界</td><td>最终外形、芯片面积、封装限制</td></tr><tr><td>Core Boundary</td><td>内部主要标准单元布局区域</td><td>标准单元、宏单元、Row、利用率</td></tr><tr><td>IO Boundary</td><td>IO 端口或 IO Pad 所在的外围边界/区域概念</td><td>Pin 所在边、IO Ring、Pad 与 Core 的关系</td></tr></tbody></table></div>
 <p>重要：不同设计类型和流程中，IO Boundary 不一定是一个独立、固定的矩形对象。Block-level 设计的信号 Pin 常沿 Block/Die 边界放置；Full-chip 设计还可能存在 IO Pad Ring、Pad Row 和独立的 IO 物理区域。不能把两种场景混为一谈。</p>
@@ -83,7 +83,7 @@
 <div class="tbl"><table><thead><tr><th>端口组</th><th>端口</th><th>方向</th><th>数量</th></tr></thead><tbody><tr><td>时钟 / 复位 / 控制</td><td>clk、rst_n、start</td><td>Input</td><td>3</td></tr><tr><td>地址总线</td><td>addr[3:0]</td><td>Input</td><td>4</td></tr><tr><td>输入数据总线</td><td>din[3:0]</td><td>Input</td><td>4</td></tr><tr><td>输出数据总线</td><td>dout[3:0]</td><td>Output</td><td>4</td></tr><tr><td>状态信号</td><td>done、error</td><td>Output</td><td>2</td></tr><tr><td>合计</td><td>—</td><td>—</td><td>17</td></tr></tbody></table></div>
 <h4>2.2 确认工艺库允许的 Pin Layer</h4>
 <ul><li>查看 Technology LEF 中的 routing layer 定义及方向（HORIZONTAL / VERTICAL）。</li><li>确认项目约束允许哪些金属层作为 IO Pin Layer。</li><li>检查 Pin Layer 与后续信号布线层、轨道方向和 Pin Access 是否兼容。</li><li>Pin Width、Pin Depth、Spacing 必须满足工艺规则及项目约束。</li></ul>
-<p>不要照抄 M3  M3 仅是命令示例中的占位示范，不代表所有 40nm 工艺都要求 IO Pin 放在 M3。必须使用你的 PDK / LEF / 项目约束允许的层。</p>
+<p><strong>不要照抄 M3</strong> M3 仅是命令示例中的占位示范，不代表所有 40nm 工艺都要求 IO Pin 放在 M3。必须使用你的 PDK / LEF / 项目约束允许的层。</p>
 <h3>三、IO Pin 应该怎样分布？</h3>
 <h4>3.1 常见分组思路</h4>
 <div class="tbl"><table><thead><tr><th>信号类别</th><th>常见规划考虑</th><th>注意事项</th></tr></thead><tbody><tr><td>Clock / Reset</td><td>结合时钟源、复位源和系统接口位置规划</td><td>不要仅凭习惯固定放在某一边</td></tr><tr><td>Address Bus</td><td>同一总线尽量相邻并保持位序</td><td>addr[0] 到 addr[3] 的顺序按项目约定</td></tr><tr><td>Input Data Bus</td><td>靠近主要数据来源接口的一侧</td><td>避免与无关总线交错</td></tr><tr><td>Output Data Bus</td><td>靠近主要接收接口的一侧</td><td>结合外部连接和封装 Pinout</td></tr><tr><td>Status / Control</td><td>按接口功能成组放置</td><td>避免挤占角落和电源通道</td></tr></tbody></table></div>
@@ -96,7 +96,7 @@
 <h3>四、Innovus 20.10 GUI：使用 Pin Editor</h3>
 <h4>4.1 操作前提</h4>
 <p>先确认设计数据库已成功载入，并且已经完成基本 Floorplan。你之前发来的 Innovus 20.10 主界面曾显示 Not in Memory；如果当前仍是该状态，应先导入 / 恢复设计数据库，不能在空白会话中摆放 IO Pin。</p>
-<p>版本说明  你使用的是 Innovus 20.10。下面的菜单入口参考 Innovus User Guide 19.11（Edit → Pin Editor），并结合你提供的 20.10 主界面定位 Edit 菜单。20.10 的具体对话框字段若与你实际窗口不同，以你本机界面为准。</p>
+<p><strong>版本说明</strong> 你使用的是 Innovus 20.10。下面的菜单入口参考 Innovus User Guide 19.11（Edit → Pin Editor），并结合你提供的 20.10 主界面定位 Edit 菜单。20.10 的具体对话框字段若与你实际窗口不同，以你本机界面为准。</p>
 <h4>4.2 找到 Edit → Pin Editor</h4>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l5-2.png" data-fig="stage3-l5-2.png"><img src="/fig/stage3-l5-2.png" alt="图 4：你提供的 Innovus 20.10 实际主界面，红框标出 Edit 菜单入口" loading="lazy" decoding="async"></a><figcaption>图 4：你提供的 Innovus 20.10 实际主界面，红框标出 Edit 菜单入口</figcaption></figure>
 <ul><li>确认设计已载入（底部不再显示 Not in Memory）。</li><li>点击顶部 Edit 菜单。</li><li>在下拉菜单中选择 Pin Editor。</li><li>等待 Pin Editor 窗口打开。</li></ul>
@@ -109,14 +109,14 @@
 <p>Pin Editor 的主要功能可以通过 editPin 命令实现。下面以本课示例端口为例。所有命令均为 Innovus Legacy Tcl 风格示例；金属层名称和 spacing 必须按实际 PDK / 项目约束替换。</p>
 <h4>5.1 示例：按边分组摆放</h4>
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 示例：将 M3 作为演示层。</span><span class="ln cmt"># 执行前必须确认 M3 是当前 PDK / 项目允许的 IO Pin Layer。</span><span class="ln ">set IO_PIN_LAYER M3</span><span class="ln cmt"># 开启 Pin 批量编辑模式</span><span class="ln ">setPinAssignMode -pinEditInBatch true</span><span class="ln cmt"># LEFT：时钟、复位、控制和输入数据</span><span class="ln ">editPin -pin {clk rst_n start din[0] din[1] din[2] din[3]} \</span><span class="ln ">    -side LEFT -layer $IO_PIN_LAYER \</span><span class="ln ">    -spreadType CENTER -spacing 5.0 -unit MICRON</span><span class="ln cmt"># TOP：地址总线</span><span class="ln ">editPin -pin {addr[0] addr[1] addr[2] addr[3]} \</span><span class="ln ">    -side TOP -layer $IO_PIN_LAYER \</span><span class="ln ">    -spreadType CENTER -spacing 5.0 -unit MICRON</span><span class="ln cmt"># RIGHT：输出数据总线</span><span class="ln ">editPin -pin {dout[0] dout[1] dout[2] dout[3]} \</span><span class="ln ">    -side RIGHT -layer $IO_PIN_LAYER \</span><span class="ln ">    -spreadType CENTER -spacing 5.0 -unit MICRON</span><span class="ln cmt"># BOTTOM：状态信号</span><span class="ln ">editPin -pin {done error} \</span><span class="ln ">    -side BOTTOM -layer $IO_PIN_LAYER \</span><span class="ln ">    -spreadType CENTER -spacing 5.0 -unit MICRON</span><span class="ln cmt"># 关闭批量编辑模式</span><span class="ln ">setPinAssignMode -pinEditInBatch false</span></code></pre></div>
-<p>运行前必须修改  上面 M3 和 5.0 μm 都只是教学示例。请先确认 IO_PIN_LAYER 对应真实可用层，并根据边长、Pin Width / Depth、最小间距、routing track 和 PDK 规则调整 spacing。不要直接在真实项目里盲目复制。</p>
+<p><strong>运行前必须修改</strong> 上面 M3 和 5.0 μm 都只是教学示例。请先确认 IO_PIN_LAYER 对应真实可用层，并根据边长、Pin Width / Depth、最小间距、routing track 和 PDK 规则调整 spacing。不要直接在真实项目里盲目复制。</p>
 <h4>5.2 -fixedPin 的使用</h4>
 <p>如果希望本次分配后固定这些 Pin 的位置，可在 editPin 命令中使用 -fixedPin 1。是否固定要看后续是否还需要自动优化；不确定时先不要固定。</p>
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 仅在确认需要固定位置时使用</span><span class="ln ">editPin -pin {clk rst_n} \</span><span class="ln ">    -side LEFT -layer $IO_PIN_LAYER \</span><span class="ln ">    -spreadType CENTER -spacing 5.0 \</span><span class="ln ">    -unit MICRON -fixedPin 1</span></code></pre></div>
 <h4>5.3 合法化与检查</h4>
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 先对 IO pins 做合法化（必要时）</span><span class="ln ">legalizePin -pin *</span><span class="ln cmt"># 检查当前设计的 IO Pin 合法性并输出报告</span><span class="ln ">checkPinAssignment -outFile ../reports/pinLegality.rpt</span><span class="ln cmt"># 也可以在命令窗口直接查看检查结果</span><span class="ln ">checkPinAssignment</span></code></pre></div>
 <p>checkPinAssignment 可检查 Pin 是否落在合法 Routing Grid、是否位于允许的 Routing Layer、是否遵循用户约束，以及是否存在 Pin Width、Depth、Spacing、Overlap 等问题。legalizePin 用于修正可自动合法化的问题。</p>
-<p>顺序建议  先摆放 → 看图检查 → 必要时 legalizePin → 再 checkPinAssignment。若合法化移动了 Pin，重新检查它们是否仍满足你的接口分组意图。</p>
+<p><strong>顺序建议</strong> 先摆放 → 看图检查 → 必要时 legalizePin → 再 checkPinAssignment。若合法化移动了 Pin，重新检查它们是否仍满足你的接口分组意图。</p>
 <h3>六、摆放完成后如何检查？</h3>
 <div class="tbl"><table><thead><tr><th>检查项目</th><th>检查方法</th><th>合格标准</th></tr></thead><tbody><tr><td>端口完整性</td><td>Pin Editor Pin List / 顶层端口清单</td><td>每个需要物理实现的顶层信号端口都有对应 Pin</td></tr><tr><td>分边正确</td><td>Layout Window 查看四边</td><td>Pin 位于规划的边或 Edge</td></tr><tr><td>总线顺序</td><td>放大查看 addr / din / dout</td><td>位序符合项目约定，没有错序</td></tr><tr><td>Pin 间距</td><td>Pin Editor / 合法性报告</td><td>满足 PDK 和项目约束，无 spacing violation</td></tr><tr><td>Pin Layer</td><td>Pin Editor / Pin 属性</td><td>使用允许的 Routing Layer</td></tr><tr><td>角落与障碍物</td><td>Layout Window 放大检查</td><td>避开角落预留、电源结构和禁止区域</td></tr><tr><td>合法性</td><td>checkPinAssignment 报告</td><td>无未解决的 Pin legality violation</td></tr></tbody></table></div>
 <h4>6.1 常见问题</h4>
@@ -139,7 +139,7 @@
 <ul><li>Die 是外层物理边界；Core 是主要布局区域；IO Boundary 是 IO Pin / Pad 所在外围边界或区域概念，具体取决于 Block-level 或 Full-chip 流程。</li><li>Port 是逻辑端口；IO Pin 是它在物理版图中的位置和金属几何形状。</li><li>LEFT：clk、rst_n、start、din[3:0]；TOP：addr[3:0]；RIGHT：dout[3:0]；BOTTOM：done、error。</li><li>不同 PDK 的金属层定义、方向、可用层和项目约束不同，M3 只是示例。</li><li>From Center 从边中点按指定间距展开；Spread Across Side 沿整条边均匀分布，由工具计算间距。</li><li>使用 checkPinAssignment 检查 Pin 合法性；必要时先 legalizePin。</li></ul>
 <h3>八、本课总结与下一课</h3>
 <ul><li>理解 IO Boundary 与 Die / Core Boundary 的关系。</li><li>理解 Port、IO Pin 和 IO Pad 的区别。</li><li>掌握按接口和总线分组的管脚规划思路。</li><li>认识 Pin Editor 的位置、层、分布方式和间距设置。</li><li>掌握 editPin、legalizePin 和 checkPinAssignment 的基础用法。</li></ul>
-<p>下一课：Floorplan 第 4 / 10 课时  IO Pin 约束文件、Pin Group / Bus 顺序与自动化分配实战。进一步学习 IO 文件读写、总线管脚顺序控制，以及怎样把 Pin Assignment 固化到项目流程中。</p>
+<p>下一课：Floorplan 第 4 / 10 课时 IO Pin 约束文件、Pin Group / Bus 顺序与自动化分配实战。进一步学习 IO 文件读写、总线管脚顺序控制，以及怎样把 Pin Assignment 固化到项目流程中。</p>
 <h3>参考资料与适用范围</h3>
 <ol><li>Cadence Innovus User Guide, Product Version 19.11, “Using the Pin Editor” 与 “Using the Pin-Spreading Feature”，第 270–274 页。用于核对 Edit → Pin Editor、Pin Editor 功能、Pin Spread 方法和 Pin 顺序概念。</li></ol>
 <ol><li>Cadence Innovus User Guide, Product Version 19.11, “Assigning I/O Pins” 与 “Validating Pin Placement”，第 798–800 页。用于核对 I/O Pin 合法性检查、checkPinAssignment 和 legalizePin 的用法。</li></ol>

@@ -4,7 +4,7 @@ no: 36
 stage: 3
 title: 第 4 课时｜Floorplan 尺寸规划与利用率实战
 en: Lesson 4: Core Utilization and Die Sizing
-hours: 0
+hours: 1
 tags: [Innovus, 40nm, 项目实操]
 summary: Floorplan 不能凭感觉计算。首先要知道设计中有多少标准单元、宏单元占多少面积。前端综合完成后，通常可以通过 Genus 查看面积报告。
 ---
@@ -16,7 +16,7 @@ summary: Floorplan 不能凭感觉计算。首先要知道设计中有多少标�
 
 本课知识总览：Core 面积计算、长宽比、Margin 与 Die 尺寸关系
 
-本课核心任务  根据综合面积报告，计算 Core 面积、Core 宽高和 Die 尺寸；再在 Innovus 20.10 中设置并检查 Floorplan 参数。
+**本课核心任务** 根据综合面积报告，计算 Core 面积、Core 宽高和 Die 尺寸；再在 Innovus 20.10 中设置并检查 Floorplan 参数。
 
 ### 本课学习目标
 
@@ -49,7 +49,7 @@ report_area > ../reports/area.rpt
 | Halo 预留面积 | 500 μm² | 按宏单元周围预留区域估算 |
 | 合计 | 12,500 μm² | 本课教学计算输入 |
 
-注意  以上是教学数据，不是你的真实项目报告。Halo 面积通常需要结合宏单元摆放和 Halo 规划单独估算，不应误认为它一定直接出现在综合面积报告中。
+**注意** 以上是教学数据，不是你的真实项目报告。Halo 面积通常需要结合宏单元摆放和 Halo 规划单独估算，不应误认为它一定直接出现在综合面积报告中。
 
 #### 1.3 为什么不能只看标准单元面积？
 
@@ -71,7 +71,7 @@ Cell Utilization（本课采用的教学计算口径）：
 
 Acore = Astd / Ucell + Amacro + Ahalo
 
-项目注意  实际项目中必须以所用 Innovus 版本、流程脚本和报告字段的定义为准。不要把不同报告里的 utilization 数字当成完全相同的指标。
+**项目注意** 实际项目中必须以所用 Innovus 版本、流程脚本和报告字段的定义为准。不要把不同报告里的 utilization 数字当成完全相同的指标。
 
 #### 2.2 使用 Core Utilization 计算
 
@@ -164,7 +164,7 @@ Die Height = Core Height + Top Margin + Bottom Margin
 
 = 138.68 + 10 + 10 = 158.68 μm
 
-最终尺寸  Core ≈ 138.68 μm × 138.68 μm；Die ≈ 158.68 μm × 158.68 μm。
+**最终尺寸** Core ≈ 138.68 μm × 138.68 μm；Die ≈ 158.68 μm × 158.68 μm。
 
 10 μm 是本课教学练习值，不是所有 40nm 项目的固定 Margin。实际 Margin 需要考虑 Power Ring、IO、ESD、布线和工艺设计规则。
 
@@ -174,7 +174,7 @@ Die Height = Core Height + Top Margin + Bottom Margin
 
 开始 Floorplan 操作前，先确认设计数据库已经载入。如果软件底部仍显示 Not in Memory，说明当前会话没有设计数据库在内存中，应先完成设计导入或恢复数据库。
 
-操作前提  不要在空白会话中直接创建项目 Floorplan。先确认设计已成功载入，并且没有未解决的关键导入错误。
+**操作前提** 不要在空白会话中直接创建项目 Floorplan。先确认设计已成功载入，并且没有未解决的关键导入错误。
 
 #### 5.2 打开 Specify Floorplan
 
@@ -204,7 +204,7 @@ Die Height = Core Height + Top Margin + Bottom Margin
 | Left / Bottom / Right / Top | 10 / 10 / 10 / 10 μm | 四边预留值 |
 | Floorplan Origin at | Lower Left Corner | 左下角作为原点 |
 
-特别注意  Core Utilization 输入 65% 时，GUI 中填写 0.65，不要填写 65。
+**特别注意** Core Utilization 输入 65% 时，GUI 中填写 0.65，不要填写 65。
 
 #### 5.4 应用参数
 
@@ -249,7 +249,7 @@ checkFPlan -reportUtil
 | 第三个 10 | Right Margin |
 | 第四个 10 | Top Margin |
 
-命令替换  <LEF_SITE_NAME> 必须替换成工艺库中的真实 Site 名称，不能原样输入尖括号。
+**命令替换** <LEF_SITE_NAME> 必须替换成工艺库中的真实 Site 名称，不能原样输入尖括号。
 
 #### 6.2 检查 Core 坐标与利用率
 
@@ -275,7 +275,7 @@ checkFPlan -outFile ../reports/fplan_check.rpt -reportUtil
 | Margin 设置过小 | 电源环或布线空间不足 | 结合电源、IO 和工艺规则规划 |
 | 忽略 Site 对齐 | 最终尺寸可能变化 | 检查 Technology LEF 和制造网格 |
 
-重要提醒  Innovus 最终尺寸可能因 Site 和 Manufacturing Grid 对齐而发生变化。不要只看输入值，还要检查数据库中的最终尺寸。
+**重要提醒** Innovus 最终尺寸可能因 Site 和 Manufacturing Grid 对齐而发生变化。不要只看输入值，还要检查数据库中的最终尺寸。
 
 ### 八、课后练习
 
@@ -330,4 +330,4 @@ A. 65    B. 0.65    C. 0.065
 - 能够在 Innovus 20.10 中通过 Specify Floorplan 设置参数。
 - 能够使用 Legacy Tcl 命令创建并检查 Floorplan。
 
-下一课：Floorplan 第 3 / 10 课时  IO Boundary、IO Pin 规划与管脚分布基础。将学习 IO Boundary 与 Die Boundary 的关系、IO Pin 位置、四边分配、Pin Editor 以及 IO 检查。
+下一课：Floorplan 第 3 / 10 课时 IO Boundary、IO Pin 规划与管脚分布基础。将学习 IO Boundary 与 Die Boundary 的关系、IO Pin 位置、四边分配、Pin Editor 以及 IO 检查。

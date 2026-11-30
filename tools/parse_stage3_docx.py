@@ -38,6 +38,7 @@ DOCS = [
     ("l6", r"C:\Users\Administrator\Downloads\阶段三_第06课_IOPin约束文件_PinGroup_Bus顺序与自动化分配实战.docx"),
     ("l7", r"C://Users//Administrator//Downloads//阶段三_第07课_Macro摆放基础与SRAM_ROM位置规划实战_一致版.docx"),
     ("l8", r"C://Users//Administrator//Downloads//阶段三_第08课_MacroHalo与Placement_RoutingBlockage及通道规划实战.docx"),
+    ("l9", r"C://Users//Administrator//Downloads//阶段三_第09课_Powerplan基础与电源网络规划_Part1.docx"),
 ]
 
 
@@ -183,6 +184,28 @@ def merge_code(items):
     return out
 
 
+def shrink(path, max_w=900, max_bytes=420 * 1024):
+    """超大截图压到与已有配图相近的体积，避免首页/课页被一张图拖慢。
+
+    只对超过阈值的图动手。此类彩色示意图/截图带大量噪点，直接降 PNG
+    色深几乎压不动（实测 1536px 原图 2.3MB，缩到 900px 仍 1.1MB）；
+    量化成 256 色调色板后能降到 330KB 左右，肉眼几乎看不出差别。
+    本机没有 Pillow 时原样保留，不阻断解析。
+    """
+    try:
+        from PIL import Image
+    except ImportError:
+        return
+    if os.path.getsize(path) <= max_bytes:
+        return
+    im = Image.open(path)
+    if im.mode not in ("RGB", "L"):
+        im = im.convert("RGB")
+    if im.width > max_w:
+        im = im.resize((max_w, round(im.height * max_w / im.width)), Image.LANCZOS)
+    im.quantize(colors=256, method=Image.MEDIANCUT).save(path, "PNG", optimize=True)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     os.makedirs(FIG, exist_ok=True)
@@ -208,8 +231,10 @@ def main():
                 mpath = "word/" + mpath
             mpath = mpath.replace("word/../", "")
             data = z.read(mpath)
-            with open(os.path.join(FIG, dst_name), "wb") as f:
+            dst = os.path.join(FIG, dst_name)
+            with open(dst, "wb") as f:
                 f.write(data)
+            shrink(dst)
             mapping[media] = dst_name
             it["file"] = dst_name
         for it in items:

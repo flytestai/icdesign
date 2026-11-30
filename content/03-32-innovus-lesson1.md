@@ -4,9 +4,9 @@ no: 33
 stage: 3
 title: 第 1 课时｜认识 Innovus 与后端流程
 en: Lesson 1: Getting Started with Innovus
-hours: 0
+hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: 工具全称：Cadence Innovus Implementation System。它是 Cadence 公司开发的数字芯片物理实现工具，面向先进工艺的数字后端实现，工作位置通常在 RTL 之后、G
+summary: 工具全称：Cadence Innovus Implementation System。它是 Cadence 公司开发的数字芯片物理实现工具，面向先进工艺的数字后端实现，
 ---
 
 ## 第 1 课时｜认识 Innovus 与后端流程 {#l1}
