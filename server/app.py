@@ -1561,7 +1561,18 @@ class NoteIn(BaseModel):
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "version": VERSION, "time": int(time.time())}
+    """健康检查 + 构建指纹。
+
+    build 取自 catalog.json（构建时写入的 asset_ver）。前端拿它和页面
+    <html data-build> 比对：不一致就说明用户手里是旧缓存页，自动强刷一次。
+    """
+    build = ""
+    p = WEB / "data" / "catalog.json"
+    try:
+        build = json.loads(p.read_text(encoding="utf-8")).get("build", "")
+    except Exception:
+        build = ""
+    return {"ok": True, "version": VERSION, "build": build, "time": int(time.time())}
 
 
 @app.get("/api/catalog")
@@ -1703,9 +1714,21 @@ AUTH_PAGES = {
 }
 
 
+# HTML 页面统一不走缓存。
+# no-cache 只是「每次用前必须校验」，个别浏览器/中间代理仍会在断网或
+# 弱网时直接掏近似缓存（本次踩过：用户看到的是旧版首页，阶段三还是
+# 「3/3 章」，而线上早已是 9/14 章，怎么改都「看不到」）。
+# no-store + must-revalidate + max-age=0 三重声明，杜绝这个来源。
+_NO_CACHE = {
+    "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+    "Pragma": "no-cache",
+    "Expires": "0",
+}
+
+
 @app.get("/")
 def index():
-    return FileResponse(WEB / "index.html", headers={"Cache-Control": "no-cache"})
+    return FileResponse(WEB / "index.html", headers=_NO_CACHE)
 
 
 @app.get("/lesson/{lesson_id}/")
@@ -1743,7 +1766,7 @@ def lesson_page(lesson_id: str, request: Request):
             html = html.replace(marker, inject + marker, 1)
         else:
             html = html.replace("</body>", inject + "</body>", 1)
-    return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
+    return HTMLResponse(html, headers=_NO_CACHE)
 
 
 # 覆盖层应用脚本（所有用户都会执行）：按 data-ch 找到小节，
@@ -1801,7 +1824,7 @@ def _auth_page(name: str):
     html = p.read_text(encoding="utf-8")
     v = _asset_ver()
     html = _ASSET_RE.sub(lambda m: "/assets/%s?v=%s" % (m.group(1), v), html)
-    return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
+    return HTMLResponse(html, headers=_NO_CACHE)
 
 
 for _path, _file in AUTH_PAGES.items():
@@ -1887,7 +1910,8 @@ async def cache_control(request: Request, call_next):
             # 文件没变走 304，不重复传字节。fig/custom/ 是内容哈希命名，走长缓存。
             resp.headers["Cache-Control"] = "no-cache"
         elif ctype.startswith("text/html"):
-            resp.headers["Cache-Control"] = "no-cache"
+            for _k, _v in _NO_CACHE.items():
+                resp.headers[_k] = _v
     return resp
 
 

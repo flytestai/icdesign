@@ -230,6 +230,12 @@ def bust(html):
     v = asset_ver()
     for name in ("app.css", "app.js", "shell.js", "page.js", "tcl.js", "playground.js", "aiwidget.js", "logo.svg"):
         html = html.replace('/assets/' + name, '/assets/' + name + '?v=' + v)
+    # 把构建版本写到 <html> 上：前端 app.js 会拿它和 /api/health 的
+    # build 比对，不一致说明用户手里是旧缓存页 → 自动强刷一次。
+    # 这一步解决的是「HTML 本身被缓存」这种最难排查的情况。
+    if '<html lang="zh-CN">' in html:
+        html = html.replace('<html lang="zh-CN">',
+                            '<html lang="zh-CN" data-build="' + v + '">', 1)
     return html
 
 
@@ -1388,6 +1394,8 @@ def main():
 
     cat = {
         "version": datetime.now().strftime("%Y.%m.%d"),
+        # 构建指纹：前端用它和 /api/health 比对，判断手里的页面是不是旧缓存
+        "build": asset_ver(),
         "title": "IC 后端学院",
         "subtitle": "IC Backend Academy",
         "stages": [{"no": s[0], "name": s[1], "desc": s[2], "color": s[3]} for s in STAGES],
