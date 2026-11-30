@@ -574,12 +574,34 @@
   function initLeaderboard() {
     var box = q('#lb-rows');
     if (!box) return;
+    /* 徽章由 app.js 提供，但排行榜页里 page.js 先于 app.js 加载，
+       执行到这时 window.ICL_RANK 还没建好。所以不缓存引用，
+       每次渲染时再取；取不到就退回名次数字，不影响榜单可用。 */
+    function RK() { return window.ICL_RANK; }
     function fmtTime(seconds) {
       var s = Math.max(0, Math.floor(Number(seconds) || 0));
       var h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
       return h ? h + ' 小时' + (m ? ' ' + m + ' 分钟' : '') : m + ' 分钟';
     }
     var loading = false, loaded = false;
+    var pending = null;                     // 首屏 app.js 尚未就绪时暂存数据
+    function render(rows) {
+      var rk = RK();
+      box.innerHTML = rows.map(function (r) {
+        var top3 = r.rank >= 1 && r.rank <= 3;
+        var cell = top3 && rk ? rk.cell(r.rank, false) : r.rank;
+        var trophy = '';
+        if (top3 && rk) {
+          trophy = '<i class="lb-trophy">' + ({ 1: '冠军', 2: '亚军', 3: '季军' })[r.rank] + '</i>';
+        }
+        return '<div class="lb-row' + (r.is_me ? ' me' : '') + (top3 ? ' top' + r.rank : '') + '">' +
+          '<span class="c-rk">' + cell + '</span>' +
+          '<span class="c-nm">' + esc(r.name) + (r.is_me ? '<b class="lb-you">我</b>' : '') +
+          (r.role === 'admin' ? '<i class="lb-adm">管理员</i>' : '') + trophy + '</span>' +
+          '<span class="c-tm">' + fmtTime(r.seconds) + '</span>' +
+          '</div>';
+      }).join('');
+    }
     function refresh() {
       if (document.hidden || loading) return;
       loading = true;
@@ -594,16 +616,8 @@
         loaded = true;
         var rows = res.j.rows || [];
         if (!rows.length) { box.innerHTML = '<p class="qempty">还没有数据</p>'; return; }
-        var medal = ['🥇', '🥈', '🥉'];
-        box.innerHTML = rows.map(function (r) {
-          var rk = r.rank <= 3 ? medal[r.rank - 1] : r.rank;
-          return '<div class="lb-row' + (r.is_me ? ' me' : '') + '">' +
-            '<span class="c-rk">' + rk + '</span>' +
-            '<span class="c-nm">' + esc(r.name) + (r.is_me ? '<b class="lb-you">我</b>' : '') +
-            (r.role === 'admin' ? '<i class="lb-adm">管理员</i>' : '') + '</span>' +
-            '<span class="c-tm">' + fmtTime(r.seconds) + '</span>' +
-            '</div>';
-        }).join('');
+        pending = rows;
+        render(rows);
         var mine = rows.filter(function (r) { return r.is_me; })[0];
         var me = q('#lb-me');
         if (mine && me) {
@@ -616,6 +630,13 @@
       .finally(function () { loading = false; });
     }
     refresh();
+    /* app.js 在 page.js 之后加载，等它把徽章挂上来再补画一次，
+       否则首屏会看到「名次数字」闪一下才变徽章。 */
+    (function waitRank(n) {
+      if (RK()) { if (pending) render(pending); return; }
+      if (n > 40) return;
+      setTimeout(function () { waitRank(n + 1); }, 60);
+    })(0);
     window.addEventListener('focus', refresh);
     window.addEventListener('pageshow', refresh);
     document.addEventListener('visibilitychange', refresh);

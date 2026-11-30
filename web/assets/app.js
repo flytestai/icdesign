@@ -10,6 +10,92 @@
   }
   var LS_UID = 'icl.uid', LS_DONE = 'icl.done', LS_QUEUE = 'icl.queue';
 
+  /* ---------------- 排行榜名次徽章（前三名专用） ----------------
+     前三名各用一套独立的视觉语言，不只是换个颜色：
+       第 1 名 金冠（皇冠 + 光芒 + 绶带），最高规格；
+       第 2 名 银盾（盾形 + 星），庄重；第 3 名 铜章（圆章 + 桂冠）。
+     全部用内联 SVG，不依赖 emoji 字体 —— 不同系统上 emoji 长得不一样，
+     奖牌那种「荣誉感」会被系统字体吃掉。 */
+  var RANK_META = [
+    { k: 'g', name: '金冠', cls: 'rk-gold' },
+    { k: 's', name: '银盾', cls: 'rk-silver' },
+    { k: 'b', name: '铜章', cls: 'rk-bronze' }
+  ];
+
+  function rankBadge(rank, opts) {
+    opts = opts || {};
+    var small = !!opts.small;
+    var m = RANK_META[rank - 1];
+    if (!m) return '';
+    var size = small ? (rank === 1 ? 24 : 21) : (rank === 1 ? 34 : 29);
+    var id = 'gr' + rank + '_' + (small ? 's' : 'l');
+    var gid = 'gg' + rank + '_' + (small ? 's' : 'l');
+    var crown, shield;
+    if (rank === 1) {
+      /* 金冠：三尖冠体 + 描边 + 三颗顶珠 + 绶带。
+         关键是给冠体加深色描边 —— 纯渐变在小尺寸下会糊成一坨，
+         加了描边轮廓才立得住，一眼能看出是皇冠。 */
+      crown =
+        /* 冠体：五个顶点（左右底角 + 三个尖），凹陷要够深才看得出是皇冠 */
+        '<path d="M5.4 18.6 L6.3 9.4 L9.1 13.4 L12 5.6 L14.9 13.4 L17.7 9.4 L18.6 18.6 Z" ' +
+        'fill="url(#' + gid + ')" stroke="#9c6d09" stroke-width=".9" stroke-linejoin="round"/>' +
+        /* 冠体高光：左上斜切一刀，制造金属反光 */
+        '<path d="M6.3 9.4 L9.1 13.4 L12 5.6 L10.2 12.2 Z" fill="#ffeeb8" opacity=".55"/>' +
+        /* 冠底横带 */
+        '<rect x="5.4" y="18.4" width="13.2" height="2.4" rx=".8" fill="#b8801a" ' +
+        'stroke="#9c6d09" stroke-width=".65"/>' +
+        /* 三颗顶珠 */
+        '<circle cx="12" cy="4.9" r="1.3" fill="#fffde8" stroke="#c9901a" stroke-width=".55"/>' +
+        '<circle cx="6.3" cy="8.7" r="1.05" fill="#fff8d2" stroke="#c9901a" stroke-width=".5"/>' +
+        '<circle cx="17.7" cy="8.7" r="1.05" fill="#fff8d2" stroke="#c9901a" stroke-width=".5"/>' +
+        /* 绶带：窄一点、短一点，只作收尾，不抢冠体 */
+        '<path d="M9.4 20.8 L12 23.8 L14.6 20.8 Z" fill="#b8801a" stroke="#8a5d0c" stroke-width=".55" stroke-linejoin="round"/>';
+    } else if (rank === 2) {
+      /* 银盾：盾形 + 中央星，盾缘加亮边 */
+      shield = '<path d="M12 4.8 L18.4 7.6 L18.4 13.4 C18.4 17.4 15.5 20.6 12 22.2 C8.5 20.6 5.6 17.4 5.6 13.4 L5.6 7.6 Z" ' +
+               'fill="url(#' + gid + ')" stroke="#7e8fa4" stroke-width=".8" stroke-linejoin="round"/>' +
+               '<path d="M12 9.4 L13.15 12.05 L16 12.35 L13.85 14.25 L14.5 17 L12 15.55 L9.5 17 L10.15 14.25 L8 12.35 L10.85 12.05 Z" ' +
+               'fill="#fff" stroke="#9fb0c4" stroke-width=".3"/>';
+    } else {
+      /* 铜章：双环圆章 + 两侧桂冠弧 + 中心珠 */
+      shield = '<circle cx="12" cy="13" r="7.8" fill="url(#' + gid + ')" stroke="#8a5323" stroke-width=".8"/>' +
+               '<circle cx="12" cy="13" r="6.1" fill="none" stroke="#fff3e2" stroke-width=".85" opacity=".9"/>' +
+               '<path d="M9 16.8 C7.1 14.8 7.1 11.2 9 9.2" stroke="#fff3e2" stroke-width="1.05" fill="none" stroke-linecap="round"/>' +
+               '<path d="M15 16.8 C16.9 14.8 16.9 11.2 15 9.2" stroke="#fff3e2" stroke-width="1.05" fill="none" stroke-linecap="round"/>' +
+               '<circle cx="12" cy="13" r="1.9" fill="#fff3e2"/>';
+    }
+    var stops = rank === 1
+      ? '<stop offset="0" stop-color="#ffe9a8"/><stop offset=".45" stop-color="#f7c73f"/><stop offset="1" stop-color="#c9901a"/>'
+      : rank === 2
+        ? '<stop offset="0" stop-color="#f4f7fb"/><stop offset=".45" stop-color="#c9d4e2"/><stop offset="1" stop-color="#8b9cb1"/>'
+        : '<stop offset="0" stop-color="#f3c9a1"/><stop offset=".45" stop-color="#cd8f56"/><stop offset="1" stop-color="#96592b"/>';
+    return '<svg class="rkb ' + m.cls + (small ? ' sm' : '') + '" viewBox="0 0 24 26" width="' + size +
+      '" height="' + Math.round(size * 26 / 24) + '" role="img" aria-label="第 ' + rank + ' 名 ' + m.name +
+      '" xml:space="preserve"><defs><linearGradient id="' + gid + '" x1="0" y1="0" x2="1" y2="1">' +
+      stops + '</linearGradient>' +
+      (rank === 1
+        ? '<radialGradient id="' + id + '" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff2bf" stop-opacity=".95"/><stop offset="1" stop-color="#fff2bf" stop-opacity="0"/></radialGradient>'
+        : '') +
+      '</defs>' +
+      (rank === 1
+        ? /* 冠军：外圈金色光晕 + 八向放射光芒，把「最高荣誉」的观感做出来 */
+          '<circle cx="12" cy="13" r="11.4" fill="url(#' + id + ')"/>' +
+          '<g stroke="#e9b63a" stroke-width=".85" stroke-linecap="round" opacity=".8">' +
+          '<path d="M12 .9 L12 2.6"/><path d="M6.1 3.2 L7.1 4.6"/><path d="M17.9 3.2 L16.9 4.6"/>' +
+          '<path d="M1.6 9.4 L3.3 9.9"/><path d="M22.4 9.4 L20.7 9.9"/>' +
+          '<path d="M1.9 17.4 L3.5 16.7"/><path d="M22.1 17.4 L20.5 16.7"/></g>'
+        : '') +
+      crown + shield + '</svg>';
+  }
+
+  function rankCell(rank, small) {
+    if (rank >= 1 && rank <= 3) {
+      return '<span class="rk-wrap rank-' + rank + '">' + rankBadge(rank, { small: small }) +
+        '<em>' + rank + '</em></span>';
+    }
+    return String(rank);
+  }
+
   function uid() {
     var u = localStorage.getItem(LS_UID);
     if (!u) {
@@ -865,10 +951,11 @@
         loaded = true;
         var rows = res.j.rows || [];
         if (!rows.length) { list.innerHTML = '<div class="hlb-empty">还没有数据</div>'; return; }
-        var medal = ['🥇', '🥈', '🥉'];
         list.innerHTML = rows.slice(0, 5).map(function (r) {
-          var rk = r.rank <= 3 ? medal[r.rank - 1] : r.rank;
-          return '<a class="hlb-row' + (r.is_me ? ' me' : '') + '" href="/leaderboard/">' +
+          var top3 = r.rank >= 1 && r.rank <= 3;
+          var rk = rankCell(r.rank, true);
+          return '<a class="hlb-row' + (r.is_me ? ' me' : '') + (top3 ? ' top' + r.rank : '') +
+            '" href="/leaderboard/">' +
             '<span class="h-rk">' + rk + '</span>' +
             '<span class="h-nm">' + esc2(r.name) + (r.is_me ? '<b class="h-you">我</b>' : '') + '</span>' +
             '<span class="h-tm">' + formatStudyTime(r.seconds) + '</span></a>';
@@ -1080,6 +1167,10 @@
   })();
 
   paint();
+  /* 排行榜页由 page.js 渲染，徽章要共用同一套，所以从主块导出。
+     注意：本文件由多个独立 IIFE 组成（主块在这里结束），
+     导出语句必须留在主块内部，否则拿不到 rankBadge / rankCell。 */
+  window.ICL_RANK = { badge: rankBadge, cell: rankCell };
 })();
 
 /* ---------- 配图放大（灯箱） ---------- */
