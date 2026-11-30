@@ -819,10 +819,12 @@
       if (notify) {
         var no = (idx + 1 < 10 ? '0' : '') + (idx + 1);
         var h2 = sections[idx].querySelector('h2');
+        /* h2 可能在「一课一章」的课上被省略，回落到 data-title */
+        var secTitle = (h2 && h2.textContent) || sections[idx].getAttribute('data-title') || '';
         var pct = Math.round(sections.filter(function (s) {
           return isDone(s.getAttribute('data-ch'));
         }).length / sections.length * 100);
-        showToast('↩ 已定位到学习位置：' + no + ' · ' + (h2 ? h2.textContent : '') +
+        showToast('↩ 已定位到学习位置：' + no + (secTitle ? ' · ' + secTitle : '') +
           '（本课进度 ' + pct + '%）');
       }
       return true;
@@ -942,8 +944,12 @@
   if (nav && sections.length) {
     var html = sections.map(function (s, i) {
       var ch = s.getAttribute('data-ch');
+      /* 阶段三一课一章时，章节 h2 与页面 h1 重复会被构建器省略，
+         标题改从 data-title 取（老页面没有该属性时回落到 h2）。 */
+      var h2 = s.querySelector('h2');
+      var title = (h2 && h2.textContent) || s.getAttribute('data-title') || ('第 ' + (i + 1) + ' 章');
       return '<a href="#' + ch + '" data-ch="' + ch + '"><span class="n">' + (i + 1 < 10 ? '0' : '') + (i + 1) +
-        '</span>' + s.querySelector('h2').textContent + '</a>';
+        '</span>' + title + '</a>';
     }).join('');
     nav.innerHTML = html;
     var cnt = document.getElementById('toc-count');

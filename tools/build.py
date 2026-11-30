@@ -71,7 +71,8 @@ INNOVUS_MAINLINE = (
     ("Floorplan", 10, ["03-34-innovus-lesson3", "03-35-innovus-lesson4",
                        "03-36-innovus-lesson5", "03-37-innovus-lesson6",
                        "03-38-innovus-lesson7", "03-39-innovus-lesson8",
-                       "03-40-innovus-lesson9", "03-41-innovus-lesson10"]),
+                       "03-40-innovus-lesson9", "03-41-innovus-lesson10",
+                       "03-42-innovus-lesson11"]),
     ("PowerPlan", 2, []),                 # 待补：课件尚未提供
     ("Placement / Setup 与 Hold", 4, []),
     ("CTS", 14, []),
@@ -98,6 +99,7 @@ INNOVUS_PERIODS = {
         (None, "03-39-innovus-lesson8", "l8"),
         (None, "03-40-innovus-lesson9", "l9"),
         (None, "03-41-innovus-lesson10", "l10"),
+        (None, "03-42-innovus-lesson11", "l11"),
     ),
     "PowerPlan": (), "Placement / Setup 与 Hold": (), "CTS": (),
     "OptCTS": (), "Route": (), "OptRoute": (), "ChipFinish": (),
@@ -1041,9 +1043,16 @@ def build_lesson(L, plan, by_id):
     art = []
     for i, c in enumerate(chs):
         is_last = (i == len(chs) - 1)
+        # 阶段三是「一课一章」，章标题就是课时标题，和上面 h1 完全重复，
+        # 页面上会出现连续两个一样的标题。这种情况把章节里的 h2 省掉，
+        # 只保留编号和右侧 AI 按钮（锚点 id 还在 section 上，不影响跳转）。
+        # 多章课程（阶段一/二）章标题各不相同，照常显示。
+        dup_title = (str(c["title"]).strip() == str(L.get("title", "")).strip()
+                     and len(chs) == 1)
+        h2 = "" if dup_title else f"<h2>{esc(c['title'])}</h2>"
         # 每章底部的「学完这章，继续下一章」按钮已移除；仅最后一章保留跳转按钮
-        art.append(f"""<section class="ch" id="{c['id']}" data-ch="{c['id']}">
-  <div class="ch-h"><span class="ch-n">{i+1:02d}</span><h2>{esc(c['title'])}</h2><span class="ch-ai" data-ai="{c['id']}"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
+        art.append(f"""<section class="ch" id="{c['id']}" data-ch="{c['id']}" data-title="{esc(c['title'])}">
+  <div class="ch-h"><span class="ch-n">{i+1:02d}</span>{h2}<span class="ch-ai" data-ai="{c['id']}"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   {c['html']}
   {last_html if is_last else ''}
 </section>""")

@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-build="437dc28a6f6d">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 11 课时｜Powerplan 收尾与 IR Drop / EM 基础 · 43 | IC 后端学院</title>
+<meta name="description" content="电源网络检查、IR Drop / EM 基础分析、PG 资源占用与结果整理">
+<link rel="icon" href="/assets/logo.svg?v=437dc28a6f6d" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/app.css?v=437dc28a6f6d">
+<script>
+/* 旧页面自愈（内联，必须写在这里）。
+   为什么不能用 app.js：app.js 本身也可能被缓存成旧版，那样这段检测
+   根本不会执行 —— 这正是「改了看不见」反复发生的原因。
+   内联脚本随 HTML 一起走，只要 HTML 是新的就一定能跑到。
+   页面上的 data-build 是构建指纹，/api/health 返回服务端当前指纹；
+   两者不一致说明手里是旧页面 → 换 URL 重新取一次，绕开缓存层。
+   注意：HEAD 用 str.format 渲染，本段 JS 的花括号必须写成 {{ }}。 */
+(function () {
+  try {
+    var el = document.documentElement;
+    var local = el && el.getAttribute('data-build');
+    if (!local) return;
+    fetch('/api/health', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !d.build || d.build === local) return;
+        var KEY = 'icl.healed';
+        if (sessionStorage.getItem(KEY) === d.build) return;
+        sessionStorage.setItem(KEY, d.build);
+        var u = new URL(location.href);
+        u.searchParams.set('_v', d.build);
+        location.replace(u.toString());
+      })
+      .catch(function () { });
+  } catch (e) { }
+})();
+</script>
+</head>
+<body data-page="lesson" data-lesson="03-42-innovus-lesson11">
+<header class="top">
+  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=437dc28a6f6d" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
+  <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/quiz/">题库</a><a href="/exam/">验收</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
+  <div class="top-right"><div class="lp"><div class="lp-bar"><i id="lp-bar"></i></div><span id="lp-txt">0%</span></div><span class="lp-time" id="lp-time" title="本课累计学习时长（重学也会累加）"></span><button class="ghost" id="btn-reset" title="清除本课学习进度（重新滚动会再次自动记录）">清除进度</button>
+<div id="userchip" class="userchip" hidden>
+  <span class="uc-ava" id="uc-ava" aria-hidden="true"></span>
+  <span class="uc-name" id="uc-name"></span>
+  <span class="uc-role" id="uc-role" hidden>管理员</span>
+  <a id="uc-admin" href="/admin" hidden>审核管理</a>
+  <button id="uc-logout" type="button">退出</button>
+</div>
+<script>
+(function(){
+  fetch('/api/auth/me').then(function(r){return r.ok?r.json():Promise.reject();}).then(function(u){
+    var el=document.getElementById('userchip');
+    if(!el)return;
+    el.hidden=false;
+    var n=u.name||'学员';
+    document.getElementById('uc-ava').textContent=n.charAt(0);
+    document.getElementById('uc-name').textContent=n;
+    if(u.role==='admin'){
+      document.getElementById('uc-admin').hidden=false;
+      document.getElementById('uc-role').hidden=false;
+    }
+    document.getElementById('uc-logout').addEventListener('click',function(){
+      fetch('/api/auth/logout',{method:'POST'}).then(function(){location.href='/login';});
+    });
+  }).catch(function(){});
+})();
+</script></div>
+</header>
+<div class="layout">
+  <aside class="toc" id="toc">
+    <div class="toc-h">本课目录<span id="toc-count"></span></div>
+    <nav id="toc-nav"></nav>
+    <div class="toc-f">
+      <a href="/">← 返回课程总览</a>
+      <a href="/quiz/">去题库练这一课</a>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="crumb"><a href="/">课程总览</a><span>/</span><a href="/#stage-3">阶段三 · Innovus 40nm 项目实操</a><span>/</span><b>第 11 课时｜Powerplan 收尾与 IR Drop / EM 基础</b></div><div class="lesson-refbar">阶段三课表模块：Floorplan（10 课时）<a href="/lesson/03-01-innovus-plan/#course-mainline">看完整课表</a></div>
+    <div class="hero">
+      <div class="hero-no">43</div>
+      <h1>第 11 课时｜Powerplan 收尾与 IR Drop / EM 基础</h1>
+      <p class="hero-en">Lesson 11: Powerplan Closeout and IR/EM Basics</p>
+      <p class="hero-sum">电源网络检查、IR Drop / EM 基础分析、PG 资源占用与结果整理</p>
+      <div class="hero-meta">
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈20 分钟</span>
+        <span class="pill">课表学时 1</span>
+        <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
+      </div>
+    </div>
+    <div id="done-state" class="done-state read"></div>
+    <article id="article" data-est-min="20"><section class="ch" id="l11" data-ch="l11" data-title="第 11 课时｜Powerplan 收尾与 IR Drop / EM 基础">
+  <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l11"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
+  <p>电源网络检查、IR Drop / EM 基础分析、PG 资源占用与结果整理</p>
+<p>本课学习目标：</p>
+<ul><li>完成 Powerplan 的收尾检查，确认 PG 网络连接完整、无明显结构性错误。</li><li>掌握 Innovus 中电源网络相关检查与报告的使用。</li><li>理解 IR Drop 与 EM 的基本概念和分析流程。</li><li>分析电源网络资源占用与对布线资源的影响。</li><li>根据分析结果选择合理的电源网格优化方式。</li><li>整理并保存 Powerplan 阶段的关键结果，为后续 Placement 阶段做好准备。</li></ul>
+<p><strong>课程定位</strong> 第九课和第十课已完成 Ring / Stripe、PG Via、sroute、Follow Pin 和 Macro PG 连接。本课对电源网络进行全面检查、IR Drop / EM 基础分析、资源评估和结果整理。</p>
+<p><strong>能力边界</strong> Innovus 的结构检查与 Early Rail Analysis，和 Voltus 的完整 Power Integrity / EM-IR Signoff 不是同一层级。本课介绍基础流程，不把示例热图或教学数值当作 40nm PDK 的签核标准。</p>
+<h3>一、Powerplan 收尾：从电源网格到电源完整性</h3>
+<p>本课的核心不是再画一遍 Ring 和 Stripe，而是回答三个工程问题：连接是否完整？供电是否可靠？电源网格是否合理？</p>
+<div class="tbl"><table><thead><tr><th>检查方向</th><th>要回答的问题</th><th>本课任务</th></tr></thead><tbody><tr><td>连接完整性</td><td>VDD / VSS 是否真正连接到标准单元和 SRAM？</td><td>检查 PG Pin、Via、Special Wire 和 DRC</td></tr><tr><td>供电可靠性</td><td>电源到达芯片内部后，是否存在严重电压下降或电流密度过高？</td><td>理解 IR Drop / EM 分析与热点定位</td></tr><tr><td>资源合理性</td><td>电源金属占用了多少布线资源，是否影响后续信号 Route？</td><td>评估 Stripe 宽度、Pitch 和层资源占用</td></tr></tbody></table></div>
+<h4>1.1 本课学习目标</h4>
+<div class="tbl"><table><thead><tr><th>知识点</th><th>学习要求</th></tr></thead><tbody><tr><td>PG 网络收尾</td><td>完成连通性、Missing Via、Short 检查</td></tr><tr><td>IR Drop</td><td>理解静态和动态电压降</td></tr><tr><td>EM</td><td>理解电迁移、金属损伤及风险</td></tr><tr><td>PG 资源占用</td><td>分析 Stripe 宽度、Pitch 和信号布线资源</td></tr><tr><td>电源优化</td><td>学会定位热点和选择整改方法</td></tr><tr><td>项目交付</td><td>整理数据库、脚本和检查报告</td></tr></tbody></table></div>
+<h4>1.2 本课在整个后端流程中的位置</h4>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l11-1.png" data-fig="stage3-l11-1.png"><img src="/fig/stage3-l11-1.png" alt="图 1：Powerplan 收尾闭环：检查、分析、优化、复查与交付" loading="lazy" decoding="async"></a><figcaption>图 1：Powerplan 收尾闭环：检查、分析、优化、复查与交付</figcaption></figure>
+<p><strong>本课位置</strong> 完成本课后，Powerplan 的基础规划与收尾检查基本完成；下一课进行 Floorplan 综合检查与项目交接，再进入 Placement。</p>
+<h3>二、电源网络收尾检查：连通性与 DRC</h3>
+<p>完成 Ring、Stripe、sroute、Follow Pin 和 Macro PG 连接后，需要对整个电源网络进行全面检查，避免 Floating PG Pin、Missing Via、Open、Short 或 Special Route DRC。</p>
+<div class="tbl"><table><thead><tr><th>检查项目</th><th>命令示例</th><th>主要检查内容</th></tr></thead><tbody><tr><td>PG Pin 映射</td><td>checkDesign -powerGround</td><td>PG Pin 是否正确映射到 VDD / VSS，是否 Floating</td></tr><tr><td>PG Via</td><td>verifyPowerVia -net {VDD VSS}</td><td>同网金属交叉处是否缺少 Via</td></tr><tr><td>PG 连通性</td><td>verifyConnectivity -net {VDD VSS} -type special</td><td>Special PG 网络是否 Open、是否有未连接 PG Pin</td></tr><tr><td>Special DRC</td><td>verify_drc -check_only special</td><td>Special Wire 的 Short、Spacing、Cut 等规则问题</td></tr></tbody></table></div>
+<h4>2.1 检查 PG Pin 映射</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 检查 Power / Ground Pin 映射</span><span class="ln ">checkDesign -powerGround -noHtml \</span><span class="ln ">    -outfile reports/pg_pin_check.rpt</span></code></pre></div>
+<p>重点查看 VDD / VSS 的 PG Pin 数量、连接数量、Floating Pin 和错误映射信息。若检查结果为 0 个 Floating Pin，也要确认本次检查覆盖了预期实例范围。</p>
+<h4>2.2 检查 PG Via</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 检查 VDD / VSS 电源网络的缺失 Via</span><span class="ln ">verifyPowerVia -net {VDD VSS} \</span><span class="ln ">    -report reports/pg_via_check.rpt</span></code></pre></div>
+<p>若报告有 Missing Via，先定位 Net、Layer Pair 和坐标，再决定补 Via。不要在没有确认同网关系和 Via Rule 的情况下直接批量插入。</p>
+<h4>2.3 检查 PG 连通性</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 检查 Special PG 网络连通性</span><span class="ln ">verifyConnectivity -net {VDD VSS} \</span><span class="ln ">    -type special -noAntenna -allPGPinPort \</span><span class="ln ">    -report reports/pg_connectivity.rpt</span></code></pre></div>
+<p>重点检查 Open、未连接的 PG Pin、Macro 多 PORT 等问题。不同版本的选项可能略有差异，执行前请使用本机 help / man 核对。</p>
+<h4>2.4 检查 Special Route DRC</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 检查 Special Wire / PG 网络的 DRC</span><span class="ln ">verify_drc -check_only special \</span><span class="ln ">    -report reports/pg_special_drc.rpt</span></code></pre></div>
+<p><strong>检查范围提醒</strong> 结构检查通过，只说明相应检查范围内没有发现对应问题；它不等于 IR Drop、EM 或完整 Signoff DRC 已通过。每个检查结果都要注明命令、选项、数据库阶段和报告路径。</p>
+<h3>三、Innovus 20.10 GUI：查看 Power / Rail 分析入口</h3>
+<p>你提供的 Innovus 20.10 原始界面截图可以确认顶部存在 Power 菜单，右侧也有 Layer / All Colors 显示面板。原始截图底部显示 Not in Memory，因此它只能用于识别真实菜单位置，不能证明已经完成电源分析。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l11-2.png" data-fig="stage3-l11-2.png"><img src="/fig/stage3-l11-2.png" alt="图 2：用户提供的真实 Innovus 20.10 主界面，红框标出 Power 菜单入口；原始会话为 Not in Memory。" loading="lazy" decoding="async"></a><figcaption>图 2：用户提供的真实 Innovus 20.10 主界面，红框标出 Power 菜单入口；原始会话为 Not in Memory。</figcaption></figure>
+<h4>3.1 GUI 操作步骤</h4>
+<ul><li>先载入正确的设计数据库，确认底部不再显示 Not in Memory。</li><li>确认 Core Ring、Power Stripe、PG Via、Follow Pin 和 Macro PG 连接已建立。</li><li>点击顶部 Power 菜单，查找 Power Analysis、Rail Analysis 或对应 Power Integrity 功能入口。</li><li>如果使用 Innovus Early Rail Analysis，按工具窗口要求完成电源分析设置，再运行 Rail Analysis。</li><li>如果项目使用 Voltus，按团队的 Voltus Flow 导入设计数据库、功耗 / 活动信息和电源网络模型。</li><li>分析完成后，在结果窗口加载 Rail / IR Drop 数据库，选择 IR Drop 结果类型并查看热图、Result Browser 和报告。</li></ul>
+<p><strong>真实界面与示意图的区别</strong> 本课没有把 AI 图伪装成 Innovus / Voltus 实际对话框。Power 菜单入口来自你上传的真实 20.10 截图；分析窗口的具体名称、选项和位置以你本机已安装版本、许可证和项目流程为准。</p>
+<h3>四、IR Drop：什么是电压降？</h3>
+<p>IR Drop 是电流流经电源网络电阻时产生的电压下降。电流越大、路径等效电阻越大，电压下降通常越明显。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l11-3.png" data-fig="stage3-l11-3.png"><img src="/fig/stage3-l11-3.png" alt="图 3：IR Drop 简化等效电路。真实 PG 网络是包含多层金属、Via 和分布式负载的三维网络。" loading="lazy" decoding="async"></a><figcaption>图 3：IR Drop 简化等效电路。真实 PG 网络是包含多层金属、Via 和分布式负载的三维网络。</figcaption></figure>
+<h4>4.1 基础公式</h4>
+<p>ΔV = I × R</p>
+<p>其中：ΔV 为电压降（V）；I 为流经路径的电流（A）；R 为路径等效电阻（Ω）。</p>
+<p>例如，某条电源路径的等效电阻为 0.05 Ω，流过的电流为 0.2 A：</p>
+<p>ΔV = 0.2 × 0.05 = 0.01 V = 10 mV</p>
+<p>这只是教学计算。实际芯片需要考虑整个三维电源网络、多个供电路径、负载分布、温度和电源入口模型。</p>
+<h4>4.2 静态 IR Drop 与动态 IR Drop</h4>
+<div class="tbl"><table><thead><tr><th>类型</th><th>分析含义</th><th>常见输入 / 关注点</th></tr></thead><tbody><tr><td>Static IR Drop</td><td>基于静态或平均负载电流，评估稳态电压下降</td><td>平均功耗、静态电流估计、PG 网络电阻</td></tr><tr><td>Dynamic IR Drop</td><td>考虑随时间变化的开关电流与瞬态供电响应</td><td>VCD / SAIF 或 Vectorless 活动、时钟 / 数据切换、去耦电容与封装模型</td></tr></tbody></table></div>
+<p>动态分析更关注同时切换、瞬态电流峰值和电源噪声；静态分析则有助于先定位稳态电阻路径薄弱点。</p>
+<h4>4.3 IR Drop 热点如何观察？</h4>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l11-4.png" data-fig="stage3-l11-4.png"><img src="/fig/stage3-l11-4.png" alt="图 4：AI 生成的 IR Drop 热点概念图，仅用于认识热图颜色与热点分布；不是实际 Innovus / Voltus 分析结果。" loading="lazy" decoding="async"></a><figcaption>图 4：AI 生成的 IR Drop 热点概念图，仅用于认识热图颜色与热点分布；不是实际 Innovus / Voltus 分析结果。</figcaption></figure>
+<ul><li>先确认热图单位、色标上下限和显示的 Net / Power Domain。</li><li>查看最大 IR Drop、平均 IR Drop，以及超出项目阈值的实例数量。</li><li>通过 Result Browser 或对象查询定位热点区域中的 Instance、Net、Layer 和电源路径。</li><li>结合 PG Stripe、Via、Macro 位置和负载分布判断根因。</li><li>不要只看颜色；必须读取报告中的实际数值和分析条件。</li></ul>
+<p><strong>阈值不能照搬</strong> IR Drop 的允许值由设计电压、库表征、时序裕量、工艺 / 项目规范和 Signoff 条件决定。本课不提供通用 5% 或 10% 通过标准。</p>
+<h3>五、Innovus Early Rail Analysis 与 Voltus 分析流程</h3>
+<p>Cadence 的电源完整性流程可从 Innovus Early Rail Analysis 开始，并进一步使用 Voltus 进行 Static / Dynamic Power and Rail Analysis、IR Drop 与 EM 分析。完整流程需要正确的设计数据、功耗信息、电源网络模型和工艺条件。</p>
+<div class="tbl"><table><thead><tr><th>阶段</th><th>工作内容</th><th>输出 / 检查重点</th></tr></thead><tbody><tr><td>设计数据检查</td><td>确认数据库、网表、LEF、PG 映射、Power Domain 和电源入口</td><td>设计数据完整性报告</td></tr><tr><td>功耗设置</td><td>准备 Liberty、工作条件、活动信息或 Vectorless 设置</td><td>Power Analysis 数据与功耗报告</td></tr><tr><td>Rail Analysis</td><td>运行 Static / Dynamic Rail Analysis</td><td>IR Drop、实例电压、Resistance / Current 结果</td></tr><tr><td>热点定位</td><td>查看热图、Result Browser、最差实例和电源路径</td><td>热点 Net / Layer / Instance 清单</td></tr><tr><td>优化迭代</td><td>调整 Stripe、Via、路径、布局或局部 PG</td><td>优化前后对比报告</td></tr></tbody></table></div>
+<h4>5.1 GUI 操作思路</h4>
+<ul><li>在 Innovus 中完成 PG 网络并保存设计数据库。</li><li>按团队流程打开 Power Analysis / Rail Analysis 设置窗口。</li><li>确认电压源、温度、Corner、功耗数据和电源网络名称。</li><li>先运行 Static Rail Analysis，检查稳态电压下降与高电阻路径。</li><li>如果项目要求动态分析，准备活动信息、去耦电容和封装模型，再运行 Dynamic Rail Analysis。</li><li>加载结果数据库，选择 IR Drop / Resistor Current 等结果视图，检查热点和报告。</li></ul>
+<p><strong>工具能力边界</strong> Cadence 官方将 Voltus 定位为完整的 EM-IR、Power 和 Power Integrity 分析平台，并与 Innovus 集成支持 Early Analysis / IR-aware implementation。不同项目可能只具备 Innovus Early Rail Analysis，未必安装或授权完整 Voltus。</p>
+<h3>六、EM（Electromigration，电迁移）基础</h3>
+<p>EM 是金属互连在长期电流密度作用下，金属原子发生迁移的可靠性问题。严重时可能形成空洞（Void）或突起（Hillock），导致电阻升高、开路或短路风险。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l11-5.png" data-fig="stage3-l11-5.png"><img src="/fig/stage3-l11-5.png" alt="图 5：电迁移机制概念示意图。电子流、Void 和 Hillock 为教学说明，不是实际工艺截面照片。" loading="lazy" decoding="async"></a><figcaption>图 5：电迁移机制概念示意图。电子流、Void 和 Hillock 为教学说明，不是实际工艺截面照片。</figcaption></figure>
+<h4>6.1 电流密度</h4>
+<p>J = I / A</p>
+<p>J 为电流密度（A/cm² 或项目指定单位），I 为电流，A 为有效导电截面积。导线越窄、越薄，或者电流越大，电流密度通常越高。</p>
+<h4>6.2 EM 分析关注什么？</h4>
+<ul><li>金属层的电流密度是否超过工艺 / Foundry 规则。</li><li>Via / Via Array 是否承受过高电流，是否需要并联 Via。</li><li>温度、占空比、工作时间和自热效应是否符合分析条件。</li><li>是否存在局部电流拥挤、窄颈或高阻连接。</li></ul>
+<p><strong>EM 限值说明</strong> EM 规则依赖金属层、厚度、宽度、温度、使用寿命、占空比和 Foundry 规范。本课不设置统一的 A/cm² 通过阈值；必须使用当前 40nm PDK / Signoff 规则。</p>
+<h3>七、PG 资源占用：电源网格对信号布线的影响</h3>
+<p>Power Stripe 和 Via 会占用金属层轨道。电源网格越密、越宽，供电能力可能提升，但留给信号线的资源会减少，局部拥塞和绕线风险可能增加。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l11-6.png" data-fig="stage3-l11-6.png"><img src="/fig/stage3-l11-6.png" alt="图 6：较疏与较密 PG Grid 的资源占用对比示意图。" loading="lazy" decoding="async"></a><figcaption>图 6：较疏与较密 PG Grid 的资源占用对比示意图。</figcaption></figure>
+<h4>7.1 需要评估的参数</h4>
+<div class="tbl"><table><thead><tr><th>参数</th><th>增大 / 减小的影响</th><th>检查重点</th></tr></thead><tbody><tr><td>Stripe Width</td><td>加宽通常降低电阻、提高载流能力，但占用更多轨道</td><td>IR Drop / EM 与信号 Track 资源之间折中</td></tr><tr><td>Stripe Pitch</td><td>减小 Pitch 会提高 Stripe 密度，也会增加 PG 资源占用</td><td>热点改善是否值得资源代价</td></tr><tr><td>Via 数量 / 阵列</td><td>增加并联 Via 可降低连接电阻，但占用更多局部空间</td><td>Via DRC、拥塞和电流分配</td></tr><tr><td>PG Layer 分配</td><td>使用更高层 / 更厚金属可能降低电阻，但需要合法 Via Stack</td><td>PDK Preferred Direction、层资源和信号需求</td></tr></tbody></table></div>
+<h4>7.2 简化的 Stripe 占用估算</h4>
+<p>仅作为初步几何估算：若每组包含一条 VDD 和一条 VSS Stripe，单条宽度均为 1 μm，重复组间距为 40 μm，则该层 PG 金属宽度占比约为：</p>
+<p>(1 + 1) / 40 = 5%</p>
+<p>这不是 Innovus 的真实 Track Utilization，也没有计入间距、Via Enclosure、Ring 交叉、宏 OBS、信号方向和局部布线限制。实际资源占用应结合工具的拥塞 / Track 报告和版图观察。</p>
+<h3>八、电源网络优化策略</h3>
+<div class="tbl"><table><thead><tr><th>问题表现</th><th>可能原因</th><th>可评估的优化方法</th></tr></thead><tbody><tr><td>IR Drop 热点集中</td><td>局部负载电流大、供电路径长或电阻偏高</td><td>局部加宽 / 增加 Stripe、调整供电路径、检查负载布局</td></tr><tr><td>Missing Via / Via 电阻高</td><td>层间连接不足或 Via 数量偏少</td><td>按报告补充合法 Via / Via Array，并重新做 DRC</td></tr><tr><td>EM 超限</td><td>局部电流密度过高、金属或 Via 截面不足</td><td>加宽金属、并联 Via、增加供电路径或调整负载分布</td></tr><tr><td>信号拥塞增加</td><td>PG Stripe 太密或占用关键层轨道</td><td>调整 Pitch / 层分配，评估局部 PG 而非全局盲目加密</td></tr><tr><td>Macro 周边供电弱</td><td>Macro PG Pin 连接路径长或 Via 不足</td><td>检查 LEF Pin 几何、Block Pin 连接和局部 PG 强化</td></tr></tbody></table></div>
+<p>优化原则：先定位热点的 Net / Layer / Instance / Region，再判断根因。不要在没有分析依据的情况下同时加宽所有 Stripe、增加所有 Via 或改变整个 Core 的 PG 密度。</p>
+<p><strong>每次优化后的复查</strong> 任何 PG 修改都可能引入新的 DRC、Short、Via 规则问题或信号拥塞。每次修改后，都要重新执行受影响的结构检查与分析，并在相同条件下比较前后报告。</p>
+<h3>九、Powerplan 收尾检查 Tcl 示例</h3>
+<p>以下脚本只包含前面课程已经学习的结构检查命令。它不代替 Voltus / Rail Analysis，也不声称完成 IR Drop 或 EM 签核。请先创建 reports 目录，并按本机 Innovus 20.10 帮助核对参数。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># ==========================================</span><span class="ln cmt"># Innovus 20.10 Legacy Tcl - Powerplan Closeout</span><span class="ln cmt"># 结构检查示例；不等于 IR / EM Signoff</span><span class="ln cmt"># ==========================================</span><span class="ln cmt"># 1. PG Pin 映射检查</span><span class="ln ">checkDesign -powerGround -noHtml \</span><span class="ln ">    -outfile reports/pg_pin_check.rpt</span><span class="ln cmt"># 2. PG Via 检查</span><span class="ln ">verifyPowerVia -net {VDD VSS} \</span><span class="ln ">    -report reports/pg_via_check.rpt</span><span class="ln cmt"># 3. PG 连通性检查</span><span class="ln ">verifyConnectivity -net {VDD VSS} \</span><span class="ln ">    -type special -noAntenna -allPGPinPort \</span><span class="ln ">    -report reports/pg_connectivity.rpt</span><span class="ln cmt"># 4. Special Route DRC 检查</span><span class="ln ">verify_drc -check_only special \</span><span class="ln ">    -report reports/pg_special_drc.rpt</span><span class="ln cmt"># 5. 保存检查后的数据库</span><span class="ln ">saveDesign ../output/powerplan_closeout_checked.enc</span></code></pre></div>
+<p><strong>执行顺序建议</strong> 先运行 PG Pin 映射、Via、Connectivity 和 Special DRC 检查；结构问题处理完成后，再运行项目配置的 Innovus Early Rail / Voltus Static 或 Dynamic IR / EM 分析。</p>
+<h3>十、Powerplan 结果整理与交付</h3>
+<p>Powerplan 收尾不仅是保存数据库，还要让后续工程师知道使用了哪些 PG 参数、运行过哪些检查、哪些问题已解决、哪些问题仍然开放。</p>
+<div class="tbl"><table><thead><tr><th>交付内容</th><th>建议保存的文件 / 信息</th></tr></thead><tbody><tr><td>设计数据库</td><td>Powerplan 完成后的 Innovus checkpoint / .enc 数据库</td></tr><tr><td>PG 脚本</td><td>globalNetConnect、addRing、addStripe、sroute 和检查脚本</td></tr><tr><td>PG 参数记录</td><td>VDD / VSS、Ring / Stripe 层、Width、Spacing、Pitch、Offset、Via Rule</td></tr><tr><td>结构检查报告</td><td>PG Pin Mapping、verifyPowerVia、verifyConnectivity、Special DRC</td></tr><tr><td>IR / EM 分析结果</td><td>分析工具 / 版本、Corner、温度、电压、活动文件、IR Drop / EM 报告</td></tr><tr><td>问题清单</td><td>热点位置、Net / Layer / Instance、整改动作、复查结果和未关闭项</td></tr><tr><td>版图截图</td><td>全局 PG Grid、Macro PG、Follow Pin、热点局部放大图</td></tr></tbody></table></div>
+<h4>10.1 建议的目录结构</h4>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">powerplan_closeout/</span><span class="ln ">├── db/</span><span class="ln ">│   └── powerplan_closeout_checked.enc</span><span class="ln ">├── scripts/</span><span class="ln ">│   ├── pg_connect.tcl</span><span class="ln ">│   ├── pg_sroute.tcl</span><span class="ln ">│   └── pg_check.tcl</span><span class="ln ">├── reports/</span><span class="ln ">│   ├── pg_pin_check.rpt</span><span class="ln ">│   ├── pg_via_check.rpt</span><span class="ln ">│   ├── pg_connectivity.rpt</span><span class="ln ">│   ├── pg_special_drc.rpt</span><span class="ln ">│   ├── ir_drop/</span><span class="ln ">│   └── em/</span><span class="ln ">├── screenshots/</span><span class="ln ">│   ├── pg_overview.png</span><span class="ln ">│   ├── macro_pg_zoom.png</span><span class="ln ">│   └── ir_hotspot.png</span><span class="ln ">└── README_powerplan.md</span></code></pre></div>
+<h4>10.2 交付前检查清单</h4>
+<ul><li>VDD / VSS PG Pin 映射正确，Floating PG Pin 已处理或有明确说明。</li><li>Missing Via、PG Open、Short 和 Special DRC 已处理并复查。</li><li>IR Drop / EM 分析使用的电压、温度、Corner 和活动信息已记录。</li><li>热点位置、Net、Layer、Instance 和整改结果已记录。</li><li>PG Stripe / Via 对信号布线资源的影响已评估。</li><li>数据库、脚本、报告和关键截图已保存到交付目录。</li></ul>
+<h3>十一、课后实操练习</h3>
+<p>请在已经完成第十课 PG 连接的 Innovus 20.10 数据库中完成练习。若当前会话仍为 Not in Memory，请先载入正确设计。</p>
+<ol><li>运行 checkDesign -powerGround，记录 VDD / VSS 的 PG Pin 总数、Floating 数量和映射情况。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>运行 verifyPowerVia，查看是否存在 Missing Via，并记录 Net / Layer Pair。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>运行 verifyConnectivity，确认 VDD / VSS 的 Special PG 网络是否存在 Open 或未连接 PG Port。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>运行 verify_drc -check_only special，记录 Short、Spacing、Cut 等违规数量。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>打开 Power / Rail Analysis 或项目配置的 Voltus 流程，了解 IR Drop 结果热图和 Result Browser。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>找出一个 IR Drop 热点，记录最大值、Net、Layer、附近 Instance / Macro 和可能原因。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>了解 EM 报告中的 Current Density、Layer、Limit 和 Result 字段；不自行设定 PDK 阈值。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>比较 PG Stripe 宽度 / Pitch 调整前后的资源占用与拥塞情况。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>整理 Powerplan 数据库、脚本、检查报告和截图，完成交付目录。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<h4>知识检测</h4>
+<div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>参考答案要点</th></tr></thead><tbody><tr><td>1</td><td>IR Drop 的基础关系式是什么？</td><td>ΔV = I × R</td></tr><tr><td>2</td><td>Static IR Drop 和 Dynamic IR Drop 的主要区别是什么？</td><td>静态侧重稳态 / 平均负载；动态考虑随时间变化的开关电流和瞬态响应</td></tr><tr><td>3</td><td>EM 的主要物理风险是什么？</td><td>高电流密度下金属原子迁移，可能形成 Void / Hillock，导致开路或短路风险</td></tr><tr><td>4</td><td>为什么不能无限增加 Power Stripe？</td><td>会占用信号布线轨道，增加拥塞，并可能引入新的 DRC / Via 资源问题</td></tr><tr><td>5</td><td>verifyConnectivity 通过是否代表 IR Drop / EM 合格？</td><td>不代表；它只检查相应范围的连接关系</td></tr><tr><td>6</td><td>Powerplan 交付至少要保存哪些内容？</td><td>数据库、PG 脚本、结构检查报告、IR / EM 分析结果、参数记录和版图截图</td></tr></tbody></table></div>
+<h3>十二、本课总结与下一课</h3>
+<ul><li>完成 Powerplan 收尾检查，理解 PG Pin、Via、Connectivity 和 Special DRC 的检查分工。</li><li>理解 IR Drop 的 ΔV = I × R 基础关系，以及静态 / 动态分析的区别。</li><li>理解 EM 与电流密度、金属截面、温度和工艺规则的关系。</li><li>能够评估 Stripe / Via 对信号布线资源的影响。</li><li>能够根据热点根因选择加宽、加密、补 Via、调整路径或布局等优化方法。</li><li>能够整理 Powerplan 数据库、脚本、报告和截图，为后续阶段交接。</li></ul>
+<p>下一课：Floorplan 第 10 / 10 课时 Floorplan 综合检查与项目交接：Core / IO / Macro / PG / 约束文件 / 数据库完整性检查。完成后进入 Placement 阶段，学习标准单元全局布局与合法化。</p>
+<h3>参考资料与版本说明</h3>
+<ol><li>Cadence Voltus Power-Grid Analysis and Signoff Training Course：Early Rail Analysis、Static / Dynamic Power and Rail Analysis、IR-drop mitigation、EM 分析等课程目标与模块。</li></ol>
+<ol><li>Cadence Voltus IC Power Integrity Solution 产品资料：Missing Via / Short 检查、Static IR Drop、Resistance Analysis、Dynamic Noise、Power / Signal EM 分析与 Innovus 集成。</li></ol>
+<ol><li>Cadence Community，Voltus Voice: Accelerate Power Signoff and Design Closure with this IR Aware Placement Technology（2020-09-21）：Early Rail Analysis、IR-aware Placement、热点识别与优化闭环。</li></ol>
+<ol><li>UC Berkeley EECS 151/251A，From a GCD block to a chip：PG Row Rail、Power Stripe、Via 连接、IR Drop 的 I×R 关系和电源网格对信号轨道的占用。该实验使用 Sky130 教学工艺，具体层号 / 数值不能照搬到本课程 40nm PDK。</li></ol>
+<p>说明：本课使用用户提供的 Innovus 20.10 真实主界面截图，仅标注 Power 菜单入口；原始会话显示 Not in Memory。IR Drop 热图为 AI 生成概念图，其他结构图为教学绘制示意图，不冒充真实 Voltus 报告或真实芯片 GDS。命令示例采用 Legacy Tcl 风格，执行前请在本机 Innovus 20.10 用 help / man 核对选项；IR / EM 阈值必须来自项目 PDK / Foundry 规则。</p>
+  <div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">学完本课 · 下一课 →</button></div>
+</section></article>
+
+    <section class="notes" id="notes">
+      <div class="notes-h"><h3>我的笔记</h3><span id="note-state">只存在你自己账号下，换设备可恢复</span></div>
+      <textarea id="note-box" placeholder="写下这一课你自己的话：哪个命令还没懂、哪份报告看不懂、下次要试什么。&#10;&#10;（建议不超过 8000 字）"></textarea>
+      <div class="notes-f"><button id="note-save" class="pri" type="button">保存笔记</button><span id="note-msg"></span></div>
+    </section>
+
+    <div class="lesson-end">
+      <div class="end-card">
+        <h3>本课进度已自动记录 ✓</h3>
+        <p>滚动阅读时，看完一章就自动记一章，无需手动标记。进度同步到服务器，换电脑用同一个浏览器还能接着看。</p>
+        <div class="end-nav"><a class="nav-btn" href="/lesson/03-41-innovus-lesson10/">← 上一课<i>第 10 课时｜Powerplan 进阶：PG Via 与 Special Route</i></a><a class="nav-btn next" href="/lesson/04-01-icc2-plan/">下一课 →<i>32nm ICC2 项目（课表 16 学时）</i></a></div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="/assets/shell.js?v=437dc28a6f6d"></script>
+<script src="/assets/tcl.js?v=437dc28a6f6d"></script>
+<script src="/assets/app.js?v=437dc28a6f6d"></script>
+<script src="/assets/aiwidget.js?v=437dc28a6f6d" defer></script>
+</body>
+</html>

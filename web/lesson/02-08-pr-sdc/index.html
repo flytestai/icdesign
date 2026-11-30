@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-build="bb4dbc158da0">
+<html lang="zh-CN" data-build="437dc28a6f6d">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SDC 时序约束：告诉工具"做到什么程度算合格" · 30 | IC 后端学院</title>
 <meta name="description" content="前面几课给的是"事实"，这一课给的是"要求"。从 DFF→组合逻辑→DFF 的基本模型讲起，一条条写出时钟、分频、虚拟时钟、抖动、时钟分组、输入输出延迟、假路径、负载三件套，说清周期与频率、占空比与 waveform 的换算，最后讲约束力度为什么直接决定优化力度，以及 SDC 由 FCT 部门负责这件事对 PR 工程师意味着什么。">
-<link rel="icon" href="/assets/logo.svg?v=bb4dbc158da0" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/app.css?v=bb4dbc158da0">
+<link rel="icon" href="/assets/logo.svg?v=437dc28a6f6d" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/app.css?v=437dc28a6f6d">
 <script>
 /* 旧页面自愈（内联，必须写在这里）。
    为什么不能用 app.js：app.js 本身也可能被缓存成旧版，那样这段检测
@@ -38,7 +38,7 @@
 </head>
 <body data-page="lesson" data-lesson="02-08-pr-sdc">
 <header class="top">
-  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=bb4dbc158da0" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
+  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=437dc28a6f6d" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
   <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/quiz/">题库</a><a href="/exam/">验收</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
   <div class="top-right"><div class="lp"><div class="lp-bar"><i id="lp-bar"></i></div><span id="lp-txt">0%</span></div><span class="lp-time" id="lp-time" title="本课累计学习时长（重学也会累加）"></span><button class="ghost" id="btn-reset" title="清除本课学习进度（重新滚动会再次自动记录）">清除进度</button>
 <div id="userchip" class="userchip" hidden>
@@ -91,7 +91,7 @@
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="24"><section class="ch" id="what" data-ch="what">
+    <article id="article" data-est-min="24"><section class="ch" id="what" data-ch="what" data-title="SDC 是什么：设计的命脉">
   <div class="ch-h"><span class="ch-n">01</span><h2>SDC 是什么：设计的命脉</h2><span class="ch-ai" data-ai="what"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <div class="goal"><span>本章目标</span>能画出 DFF → 组合逻辑 → DFF 的时序模型并指出起始点/结束点；能由周期算频率、由 waveform 算占空比；能写出 create_clock / create_generated_clock / 虚拟时钟 / uncertainty / clock group / io delay / false path / 负载三件套这几类约束，并说清每条在&quot;要求&quot;什么。</div>
 <div class="term open">
@@ -107,7 +107,7 @@
 <p>周期写 15ns，工具就拼命插 buffer、换大驱动、拆逻辑去挤进 15ns；周期写 40ns，工具就躺平不管。<strong>所以约束既不能虚松（松了不干活），也不能虚紧（紧了白烧面积和功耗，还可能根本收敛不了）。</strong></p></div>
   
 </section>
-<section class="ch" id="model" data-ch="model">
+<section class="ch" id="model" data-ch="model" data-title="先建立一个时序模型">
   <div class="ch-h"><span class="ch-n">02</span><h2>先建立一个时序模型</h2><span class="ch-ai" data-ai="model"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <p>SDC 里所有命令，本质都在描述这张图：</p>
 <div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">             ┌───────┐    L1     L2     L3     L4    ┌───────┐</span><span class="ln ">  clk ──┬───▷│ DFF1  │──▷[&amp;]──▷[|]──▷[^]──▷[!]─────▷│ DFF2  │───▷</span><span class="ln ">        │    └───────┘   （组合逻辑：与/或/异或/非）  └───────┘</span><span class="ln ">        │         ↑                                      ↑</span><span class="ln ">        │      起始点                                  结束点</span><span class="ln ">        │     (launch)                                (capture)</span><span class="ln ">        └──────────────────────────────────────────────────┘</span><span class="ln ">                     同一个时钟，同一个周期</span></code></pre></div>
@@ -123,7 +123,7 @@
 <p><strong>为什么必须分三类</strong>：Reg2Reg 的边界完全由周期决定；而 In2Reg/Reg2Out 多了一段&quot;芯片外部&quot;的时间，工具不知道外部器件多快、板级走线多长——<strong>所以必须由人用 io delay 告诉它</strong>。这就是为什么 io delay 写错，只有这两类路径会出问题。</p>
   
 </section>
-<section class="ch" id="write" data-ch="write">
+<section class="ch" id="write" data-ch="write" data-title="一条一条写约束">
   <div class="ch-h"><span class="ch-n">03</span><h2>一条一条写约束</h2><span class="ch-ai" data-ai="write"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <p>下面这份脚本是一份最小可用的 sdc 骨架，每一行都有注释，建议直接从它开始改。</p>
 <h3 id="createclock">1. create_clock：定义源头时钟</h3>
@@ -226,7 +226,7 @@ puts &quot;倍频后周期 [expr {$src / $mul}] ns&quot;      ;# 1.25/2 = 0.625n
 <p>回想上一课：<strong>cell delay 由 input transition 和 output load 决定</strong>。这三条命令就是在给这两端&quot;喂数据&quot;——喂错了，所有延迟数字都是编的。</p>
   
 </section>
-<section class="ch" id="fct" data-ch="fct">
+<section class="ch" id="fct" data-ch="fct" data-title="谁写 SDC：FCT 部门">
   <div class="ch-h"><span class="ch-n">04</span><h2>谁写 SDC：FCT 部门</h2><span class="ch-ai" data-ai="fct"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <p>文档明确：<strong>SDC 由 FCT（Full Chip Timing，全芯片时序）部门负责编写。</strong></p>
 <p>这对 PR 工程师意味着什么，很值得说清楚：</p>
@@ -287,9 +287,9 @@ puts &quot;倍频后周期 [expr {$src / $mul}] ns&quot;      ;# 1.25/2 = 0.625n
     </div>
   </main>
 </div>
-<script src="/assets/shell.js?v=bb4dbc158da0"></script>
-<script src="/assets/tcl.js?v=bb4dbc158da0"></script>
-<script src="/assets/app.js?v=bb4dbc158da0"></script>
-<script src="/assets/aiwidget.js?v=bb4dbc158da0" defer></script>
+<script src="/assets/shell.js?v=437dc28a6f6d"></script>
+<script src="/assets/tcl.js?v=437dc28a6f6d"></script>
+<script src="/assets/app.js?v=437dc28a6f6d"></script>
+<script src="/assets/aiwidget.js?v=437dc28a6f6d" defer></script>
 </body>
 </html>
