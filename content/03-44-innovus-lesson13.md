@@ -1,0 +1,423 @@
+---
+id: 03-44-innovus-lesson13
+no: 45
+stage: 3
+title: 第 13 课时｜Placement 基础：标准单元全局布局
+en: Lesson 13: Placement Basics and Global Placement
+hours: 1
+tags: [Innovus, 40nm, 项目实操]
+summary: Placement 中文叫标准单元布局。在 Floorplan 阶段，虽然已经确定了 Core、Macro、IO 和电源网络，但是设计网表中的大量 Standard Cell 还没有最终物理位置。
+---
+
+## 第 13 课时｜Placement 基础：标准单元全局布局 {#l13}
+
+本课学习目标：
+
+- 理解 Placement 的完整流程。
+- 理解 Global Placement、Legalization、Detailed Placement 的区别。
+- 认识 Standard Cell、Row、Site 和 Placement Density。
+- 理解 Timing-driven 与 Congestion-driven Placement。
+- 学会在 Innovus 20.10 中查看和启动 Placement。
+- 学会使用 place_opt_design 等命令完成基础布局。
+- 学会查看布局密度、拥塞和合法性检查结果。
+
+**课程定位** 这是 Placement 阶段第一课。重点是建立标准单元布局的整体概念，理解全局布局与合法化，并完成一次基础 Placement。Setup / Hold 的详细分析将在后续课时展开。
+
+**图片真实性说明** 本课使用你提供的真实 Innovus 20.10 主界面截图标注 Place 菜单；其他图片为教学绘制示意图，不冒充真实芯片 GDS 或 AI 生成图。AI 图片生成工具本次发生错误，未能生成 AI 图片。
+
+### 一、Placement 是什么？为什么需要 Placement？
+
+Placement 中文叫标准单元布局。在 Floorplan 阶段，虽然已经确定了 Core、Macro、IO 和电源网络，但是设计网表中的大量 Standard Cell 还没有最终物理位置。Placement 工具需要根据逻辑连接关系、标准单元面积、时序约束、Core 可用面积、Macro 和 Blockage 的位置、电源网络和布线资源，为标准单元寻找合适的位置。
+
+:::fig stage3-l13-1.png | 图 1：Placement 从 Floorplan 数据库开始，经过布局和检查，形成合法布局结果。
+:::
+
+| 阶段 | 主要工作 |
+|---|---|
+| Floorplan | 确定 Die、Core、Macro、IO |
+| Powerplan | 建立 VDD / VSS 电源网络 |
+| Global Placement | 计算标准单元的整体布局位置 |
+| Legalization | 消除重叠，使单元落到合法 Row / Site |
+| Detailed Placement | 局部调整，改善线长和布局质量 |
+| Pre-CTS Optimization | 时钟树建立前的时序和设计规则优化 |
+| CTS | 建立时钟树 |
+
+实际 Innovus 流程可以把 Global Placement、Legalization、Detailed Placement 和 Pre-CTS Optimization 集成在一个命令中，不一定每一步都需要手动执行。
+
+#### 1.1 Placement 主要解决什么问题？
+
+举一个简单例子：假设设计中有四个标准单元 A、B、C、D，逻辑连接关系为 A → B → C → D。如果四个单元相距很远，就可能导致连接线变长、寄生电阻和电容增加、信号延迟增加、关键路径 Setup Slack 变差，以及布线资源占用增加。
+
+**Placement 的目标** Placement 不只是把单元放进去，而是要在面积、线长、时序和拥塞之间取得平衡。
+
+### 二、认识 Standard Cell、Row 和 Site
+
+在进行 Placement 前，必须理解三个基本对象：Standard Cell（标准单元）、Row（标准单元行）和 Site（标准单元放置的最小网格单位）。
+
+:::fig stage3-l13-2.png | 图 2：标准单元、Row、Site 的关系示意图。
+:::
+
+#### 2.1 Standard Cell
+
+Standard Cell 是经过标准化设计的基本逻辑单元。常见类型包括：
+
+| 单元类型 | 功能 |
+|---|---|
+| INV | 反相器 |
+| NAND | 与非门 |
+| NOR | 或非门 |
+| BUF | 缓冲器 |
+| DFF | D 触发器 |
+| MUX | 多路选择器 |
+| AOI / OAI | 复合逻辑门 |
+
+这些单元在前端综合之后，已经存在于网表中。Placement 负责为它们安排物理位置。
+
+#### 2.2 Row 是什么？
+
+Row 是芯片 Core 内部供标准单元放置的一行区域。每一行都有 Row 起始坐标、Row 高度、Row 长度、Row 方向和对应的 Site。标准单元通常沿 Row 水平方向排列。相邻 Row 可能采用 R0、MX 等交替方向，以满足工艺中的电源轨和阱结构要求。
+
+#### 2.3 Site 是什么？
+
+Site 是 LEF 中定义的标准单元放置网格。例如，假设某个教学工艺定义 SiteWidth = 0.2 μm，某个标准单元宽度为 0.8 μm，则：
+
+N = CellWidth / SiteWidth = 0.8 / 0.2 = 4 Sites
+
+也就是占用 4 个 Site。标准单元不能随意放在任意坐标，必须符合工艺规定的 Row 和 Site 网格。
+
+**PDK 提醒** 这里的尺寸仅为教学示例，你的 40nm PDK 必须读取实际 LEF，不能直接使用这些数值。
+
+### 三、Global Placement、Legalization 和 Detailed Placement
+
+这是本课最重要的知识点。
+
+:::fig stage3-l13-3.png | 图 3：Global Placement 与 Legalization 的区别。
+:::
+
+#### 3.1 Global Placement（全局布局）
+
+Global Placement 的主要任务是计算标准单元的整体布局位置。工具会综合考虑单元之间的连接关系、估计线长、目标密度、时序约束、局部拥塞、Macro 和 Blockage 的空间限制。Global Placement 阶段主要关注整体布局质量。此时的中间布局不一定已经满足所有最终放置合法性要求，可能存在临时重叠或尚未精确对齐 Site 的位置。
+
+#### 3.2 Legalization（合法化）
+
+Legalization 负责将 Global Placement 得到的位置调整到合法的物理网格。主要解决：
+
+- 单元之间不能重叠。
+- 单元必须落在合法 Row 上。
+- 单元必须对齐 Site。
+- 不能进入禁止放置的区域。
+- 必须满足单元方向和工艺放置规则。
+
+Legalization 完成后，单元位置才满足相应的物理放置合法性要求。
+
+#### 3.3 Detailed Placement（详细布局）
+
+Detailed Placement 在合法布局的基础上进行局部优化，例如交换相邻单元、调整单元位置、减少局部线长、改善局部密度、改善 Pin Access、尽可能减少后续布线困难。它主要进行局部调整，而不是重新规划整个设计。
+
+#### 3.4 三者的区别总结
+
+| 对比 | Global Placement | Legalization | Detailed Placement |
+|---|---|---|---|
+| 主要任务 | 计算整体位置 | 消除非法位置 | 局部改善布局 |
+| 关注重点 | 线长、密度、时序 | Row、Site、重叠 | 线长、局部拥塞 |
+| 中间重叠 | 可能存在 | 不允许 | 不允许 |
+| 网格合法 | 不一定 | 必须 | 必须 |
+
+Cadence Innovus User Guide 对 Placement 和合法化有相应说明，且工具可以把这些步骤集成在自动布局流程中。
+
+### 四、Placement Density：布局密度是什么？
+
+Placement Density（布局密度）描述某个区域内标准单元占用可放置面积的程度。密度太高会让单元挤在一起，造成局部拥塞；密度太低则可能增加连线长度、占用更大面积。
+
+:::fig stage3-l13-4.png | 图 4：Placement Density Map 局部密度热图示意。所有百分比均为教学数据，不是实际 Innovus 报告。
+:::
+
+#### 4.1 全局利用率与局部密度
+
+可以先用一个简化概念理解：
+
+平均利用率 ≈ Standard Cell 总面积 / 可放置面积
+
+实际 Innovus 报告中的 Core Utilization、Effective Utilization 和局部 Bin Density 定义并不完全相同。Blockage、Macro、Halo、固定单元和 Cell Padding 都可能影响可放置面积。阅读报告时必须看清字段定义，不能把一个平均百分比当成所有局部区域的密度。
+
+#### 4.2 为什么局部密度比平均值更重要？
+
+例如整个 Core 平均利用率为 60%，但某个局部 Bin 已经达到 90%。这个区域仍可能发生：
+
+- 标准单元难以继续移动。
+- 信号 Pin Access 受限。
+- 布线通道不足。
+- Buffer 插入空间不足。
+- 局部绕线和拥塞增加。
+
+#### 4.3 查看 Density Map
+
+```tcl
+# 查看当前 Placement 设置
+getPlaceMode
+# 生成 / 查看 Placement Density Map
+reportDensityMap
+```
+
+也可以通过 Innovus 主界面的 Density Map 显示选项查看局部密度。具体显示入口以当前版本界面为准。
+
+**不要照抄固定密度目标** 本课热图中的 50%、70%、85%、92% 仅为教学演示，不是 40nm 工艺的统一通过阈值。目标密度应结合 Core 利用率、拥塞、时序和项目经验确定。
+
+### 五、Timing-driven 与 Congestion-driven Placement
+
+现代 Placement 工具不仅考虑单元之间的连接距离，还会考虑时序和拥塞。
+
+:::fig stage3-l13-5.png | 图 5：Timing-driven 与 Congestion-driven Placement 的权衡示意。
+:::
+
+#### 5.1 Timing-driven Placement（时序驱动）
+
+时序驱动布局会优先关注关键路径上的单元及连接关系，尽量减少关键路径的估计连线长度和延迟。
+
+优点：
+
+- 关键路径上的单元可能更靠近。
+- 有利于改善部分 Setup 路径。
+- 工具可以结合时序约束进行布局优化。
+
+风险：如果过度聚集，可能造成局部密度升高和拥塞。
+
+#### 5.2 Congestion-driven Placement（拥塞驱动）
+
+拥塞驱动布局会关注局部布线资源不足的问题，通过分散单元、控制密度或调整位置，为信号布线保留空间。
+
+优点：
+
+- 减少局部单元过度聚集。
+- 保留布线通道。
+- 有助于降低后续 Global Route 的拥塞风险。
+
+风险：单元分散后，部分连接线可能变长，时序可能受到影响。
+
+#### 5.3 工具如何权衡？
+
+Innovus 会根据设计约束、时序信息、拥塞估计和布局密度综合优化，不是简单地只追求最短线长或最低密度。
+
+```tcl
+# 查看当前 Placement Mode 设置
+getPlaceMode
+# 如果检查发现明显拥塞热点，可评估提高拥塞优化力度
+# 不要在没有分析依据时直接修改正式项目参数
+setPlaceMode -place_global_cong_effort high
+```
+
+**参数使用提醒** 上面的 high 是可选优化示例，不是默认推荐值。修改前先记录 getPlaceMode 的原始设置，并在测试副本中比较结果。
+
+### 六、Placement 前必须完成的准备工作
+
+Placement 会修改大量标准单元的位置，运行前必须确认输入数据库和约束正确。
+
+| 检查项目 | 需要确认的内容 |
+|---|---|
+| 数据库 | 恢复第十二课 Floorplan 交付的正确 .enc checkpoint |
+| Rows / Sites | Core 内存在合法 Row，Site 与标准单元 LEF 一致 |
+| Macro | Hard Macro 已放置，按项目要求设为 fixed |
+| Halo / Blockage | Halo、Placement Blockage、Region / Fence 正确 |
+| Power Grid | PG Ring、Stripe、Follow Pin、Macro PG 已按项目流程完成 |
+| Timing | SDC、Liberty、MMMC Views 已加载并检查 |
+| Physical-only Cells | Well Tap、End Cap 等按当前 PDK / Flow 要求准备 |
+| Scan / Clock | 若 Placement 需要 Scan / Clock 信息，确认相应定义已加载 |
+
+#### 6.1 为什么 Macro 要固定？
+
+本阶段主要移动 Standard Cell。前面已经规划好的 SRAM / ROM 如果没有固定，后续布局工具可能移动它们，导致之前的 Halo、Channel、PG 和布线规划失效。
+
+```tcl
+# 示例：查询指定 SRAM 的放置状态
+set m [dbGet top.insts.name u_sram0 -p]
+puts "STATUS = [dbGet $m.pStatus]"
+# 如需固定 Macro，应使用项目允许的状态设置流程
+# 不要在未确认实例名和状态前批量修改所有 Block
+```
+
+#### 6.2 Placement 前的检查命令
+
+```tcl
+# 检查设计数据库
+checkDesign -all
+# 查看当前 Placement Mode
+getPlaceMode
+# 如果当前流程支持，可运行 Placement 前的时序基线检查
+timeDesign -prePlace
+```
+
+如果当前设计没有有效 SDC 或 MMMC 约束，工具可能只能按线长等目标进行布局，不能把这样的结果当作完整的时序驱动布局结果。
+
+**重要** 你之前提供的真实 Innovus 截图底部显示 Not in Memory。执行本课命令前，必须先载入第十二课交付的 Floorplan 数据库。
+
+### 七、Innovus 20.10 GUI 实际操作
+
+#### 7.1 找到 Place 菜单
+
+:::fig stage3-l13-6.png | 图 6：用户提供的真实 Innovus 20.10 主界面，已标注 Place 菜单入口。原始会话为 Not in Memory。
+:::
+
+:::fig stage3-l13-7.png | 图 7：Place 菜单位置放大图。
+:::
+
+- 先恢复第十二课交付的设计数据库，确认底部不再显示 Not in Memory。
+- 确认 Core、Rows、Macro、PG 和 Blockage 已经载入。
+- 点击顶部 Place 菜单，查看当前版本提供的 Placement 相关操作。
+- 在右侧 All Colors / Display Control 中展开 Instance，打开 StdCell 显示。
+- 根据需要打开 Row、Blockage、Power、Net 和 Route 显示。
+- 运行 Placement 后使用 Fit / Zoom 查看全局标准单元分布。
+- 打开 Density Map 显示选项，检查局部密度热点。
+
+说明：你提供的原始截图没有展开 Place 下拉菜单，因此本课只标注真实菜单入口，不猜测具体子菜单文字。Placement 的实际执行命令以 Tcl 和本机 20.10 帮助为准。
+
+#### 7.2 查看 Density Map
+
+Innovus User Guide 19.11 说明可以通过主窗口 Visibility toggles 或 All Colors → Color Preferences → View Only → Density Map 显示 Placement Density Map。20.10 的菜单布局可能略有差异。
+
+### 八、Tcl 实战：运行一次基础 Standard Cell Placement
+
+本课使用 place_opt_design 作为标准单元 Placement 的集成流程命令。根据 Innovus User Guide，它会执行预布局优化和标准单元布局，并在相应流程中继续进行 Pre-CTS 优化。
+
+**不要混用两套流程** 部分旧流程会将 placement 和 preCTS optimization 分开执行；本课先学习集成命令 place_opt_design。不要在没有理解项目流程的情况下，再额外重复运行另一套完整 Placement 命令。
+
+#### 8.1 运行前保存 checkpoint
+
+```tcl
+# 保存 Placement 前数据库，便于回退和比较
+saveDesign ../checkpoint/pre_place.enc
+# 查看当前 Placement Mode
+getPlaceMode
+# 查看非默认 Placement 设置（如果本机版本支持）
+getPlaceMode -nonDefault
+```
+
+#### 8.2 启动 Placement
+
+```text
+# 运行标准单元 Placement 与集成的 Pre-CTS 优化流程
+place_opt_design
+```
+
+运行时观察 Innovus Log：
+
+- 是否识别到正确的标准单元实例数量。
+- 是否存在没有可放置面积的提示。
+- 是否存在缺少 Row / Site 的错误。
+- Global Placement 是否正常迭代。
+- 是否进入 Legalization / Detailed Placement。
+- 是否有大量 unplaced 或 placement violation。
+
+#### 8.3 检查 Placement 结果
+
+```tcl
+# 检查布局合法性并输出报告
+checkPlace ../reports/place_check.rpt
+# 查看 Placement Density Map
+reportDensityMap
+# 可选：运行 Pre-CTS 时序分析，详细 Setup / Hold 将在后续课时学习
+timeDesign -preCTS
+```
+
+checkPlace 用于检查 Placement 合法性；Density Map 用于查看局部密度。两者不能互相替代。
+
+#### 8.4 保存 Placement 结果
+
+```text
+# 保存完成 Placement 后的数据库
+saveDesign ../output/placement_01.enc
+```
+
+**执行风险** place_opt_design 会修改数据库并可能进行预布局优化、缓冲和单元调整。第一次练习请使用副本或先保存 checkpoint，不要在唯一的 Floorplan 原始数据库上直接试错。
+
+### 九、Placement 常见问题与排查
+
+| 现象 | 可能原因 | 排查方向 |
+|---|---|---|
+| 大量标准单元 Unplaced | 没有 Row / Site，或可放置面积不足 | 检查 Core、Rows、Blockage、Region 和 Site |
+| Macro 被移动 | Macro 没有按项目要求 fixed | 查询 Macro pStatus，核对 Floorplan 约束 |
+| 局部密度很高 | 局部逻辑聚集、Blockage 使有效面积减少 | 查看 Density Map，检查 Partial / Soft Blockage |
+| Global Placement 后仍有重叠 | 尚未完成合法化，或存在约束冲突 | 确认流程是否执行 Legalization，运行 checkPlace |
+| 大量 Off-grid / Site 违规 | LEF Site、Row 或坐标不匹配 | 检查 LEF、Row、Placement Grid 和实例尺寸 |
+| 拥塞热点明显 | 局部单元过密、宏间通道过窄、PG 资源占用 | 结合 Density Map、Channel、Blockage 和 PG 资源分析 |
+| 时序结果异常 | SDC / MMMC 缺失或分析视图不正确 | 检查时钟、约束、Library 和 Active Views |
+
+#### 9.1 判断 Placement 是否可以继续
+
+- 标准单元已完成放置，Unplaced 实例数量有合理解释。
+- checkPlace 中没有未处理的重叠、Off-grid、Site、Region / Fence 等违规。
+- Density Map 没有无法接受的局部热点。
+- 拥塞估计和日志 Overflow 已检查，异常区域有分析记录。
+- Macro、Halo、Blockage 和 PG 结构没有被意外破坏。
+- Placement 后数据库已保存，关键报告和 Log 已归档。
+
+### 十、课后实操练习
+
+请使用第十二课交付的 Floorplan 数据库，在 Innovus 20.10 中完成一次基础 Placement。当前如果仍显示 Not in Memory，请先恢复数据库。
+
+1. 恢复 Floorplan checkpoint，确认设计名称、Core Box 和 Macro 数量正确。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+2. 通过 GUI 显示 Row、StdCell、Macro、Blockage 和 Power 对象。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+3. 使用 getPlaceMode 查看当前 Placement 设置，并记录非默认设置。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+4. 运行 place_opt_design，观察 Log 中 Global Placement 和 Legalization 的执行情况。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+5. 运行 checkPlace，记录 Placed / Fixed / Unplaced 数量和违规类型。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+6. 运行 reportDensityMap，观察局部密度分布并记录热点位置。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+7. 检查 Macro 是否保持原有位置和 fixed 状态，确认 PG / Blockage 没有被意外破坏。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+8. 保存 placement_01.enc，并归档 Placement Log、checkPlace 报告和 Density Map 截图。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+#### 知识检测
+
+| 题号 | 问题 | 参考答案要点 |
+|---|---|---|
+| 1 | Global Placement 与 Legalization 的主要区别是什么？ | 前者计算整体布局位置；后者把单元调整到合法 Row / Site 并消除重叠 |
+| 2 | Site 的作用是什么？ | 定义标准单元合法放置的最小网格单位 |
+| 3 | 为什么平均利用率不能代表所有局部区域都不拥塞？ | 局部 Bin 密度可能远高于全局平均值 |
+| 4 | Timing-driven Placement 可能带来什么副作用？ | 关键单元聚集，可能增加局部密度和拥塞 |
+| 5 | place_opt_design 主要完成什么？ | 标准单元 Placement 与集成的 Pre-CTS 优化流程 |
+| 6 | checkPlace 和 reportDensityMap 的作用有什么不同？ | 前者检查放置合法性；后者显示局部密度分布 |
+| 7 | 为什么 Placement 前要检查 SDC / MMMC？ | 否则时序驱动布局可能缺少正确的时序目标 |
+
+### 十一、本课总结与下一课
+
+- 理解 Placement 在 Floorplan、Powerplan、CTS 和 Route 之间的位置。
+- 掌握 Standard Cell、Row、Site 的基本关系。
+- 理解 Global Placement、Legalization 和 Detailed Placement 的区别。
+- 理解全局利用率、局部 Density Map 与拥塞的区别。
+- 理解 Timing-driven 和 Congestion-driven Placement 的权衡。
+- 能够在 Innovus 20.10 中使用 place_opt_design、checkPlace 和 reportDensityMap。
+- 能够保存 Placement checkpoint 并整理基础检查结果。
+
+下一课：Placement 第 2 / 4 课时 Placement Density、目标密度设置、拥塞分析与 Placement Mode 调整。下一课将深入学习 Density Map、局部热点、拥塞驱动布局和如何调整 placer 参数。
+
+### 参考资料与版本说明
+
+1. Cadence Innovus User Guide, Product Version 19.11（July 2019），Design Implementation Capabilities—Placing the Design，第 451–468 页：Preparing for Placement、Placing Standard Cells、Checking Placement、Density Map。
+
+2. Cadence Innovus User Guide, Product Version 22.10（September 2022），Flows—Design Implementation Flow，第 108–109 页：GigaPlace、place_opt_design、slack-driven / congestion-driven placement 和 Placement Analysis。
+
+3. pdVerse，Innovus Placement & Pre-CTS Optimization：Placement readiness、Global Placement、Legalization、Detailed Placement、checkPlace 和 Density Map。该资料中的示例设计和数值为教学数据，不是用户项目实测结果。
+
+4. 用户提供的 Cadence Innovus 20.10 主界面截图，用于标注 Place 菜单入口和右侧 All Colors 显示控制区域。
+
+说明：用户实际软件为 Innovus 20.10。本课命令语法参考公开的 Innovus 19.11 / 22.10 文档；20.10 不同补丁和项目配置可能存在差异，执行前请在本机使用 command -help / man 核对。所有密度、尺寸、利用率和示例坐标均为教学数据，不代表 40nm PDK 固定规则。

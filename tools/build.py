@@ -74,7 +74,7 @@ INNOVUS_MAINLINE = (
                        "03-40-innovus-lesson9", "03-41-innovus-lesson10",
                        "03-42-innovus-lesson11", "03-43-innovus-lesson12"]),
     ("PowerPlan", 2, []),                 # 待补：课件尚未提供
-    ("Placement / Setup 与 Hold", 4, []),
+    ("Placement / Setup 与 Hold", 4, ["03-44-innovus-lesson13"]),
     ("CTS", 14, []),
     ("OptCTS", 2, []),
     ("Route", 4, []),
@@ -102,7 +102,11 @@ INNOVUS_PERIODS = {
         (None, "03-42-innovus-lesson11", "l11"),
         (None, "03-43-innovus-lesson12", "l12"),
     ),
-    "PowerPlan": (), "Placement / Setup 与 Hold": (), "CTS": (),
+    "PowerPlan": (),
+    "Placement / Setup 与 Hold": (
+        (None, "03-44-innovus-lesson13", "l13"),
+    ),
+    "CTS": (),
     "OptCTS": (), "Route": (), "OptRoute": (), "ChipFinish": (),
 }
 # 选学参考课归属哪个模块：不进自动路线，但保留地址、进度和回主线入口。

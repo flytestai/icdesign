@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-build="437dc28a6f6d">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 13 课时｜Placement 基础：标准单元全局布局 · 45 | IC 后端学院</title>
+<meta name="description" content="Placement 中文叫标准单元布局。在 Floorplan 阶段，虽然已经确定了 Core、Macro、IO 和电源网络，但是设计网表中的大量 Standard Cell 还没有最终物理位置。">
+<link rel="icon" href="/assets/logo.svg?v=437dc28a6f6d" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/app.css?v=437dc28a6f6d">
+<script>
+/* 旧页面自愈（内联，必须写在这里）。
+   为什么不能用 app.js：app.js 本身也可能被缓存成旧版，那样这段检测
+   根本不会执行 —— 这正是「改了看不见」反复发生的原因。
+   内联脚本随 HTML 一起走，只要 HTML 是新的就一定能跑到。
+   页面上的 data-build 是构建指纹，/api/health 返回服务端当前指纹；
+   两者不一致说明手里是旧页面 → 换 URL 重新取一次，绕开缓存层。
+   注意：HEAD 用 str.format 渲染，本段 JS 的花括号必须写成 {{ }}。 */
+(function () {
+  try {
+    var el = document.documentElement;
+    var local = el && el.getAttribute('data-build');
+    if (!local) return;
+    fetch('/api/health', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !d.build || d.build === local) return;
+        var KEY = 'icl.healed';
+        if (sessionStorage.getItem(KEY) === d.build) return;
+        sessionStorage.setItem(KEY, d.build);
+        var u = new URL(location.href);
+        u.searchParams.set('_v', d.build);
+        location.replace(u.toString());
+      })
+      .catch(function () { });
+  } catch (e) { }
+})();
+</script>
+</head>
+<body data-page="lesson" data-lesson="03-44-innovus-lesson13">
+<header class="top">
+  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=437dc28a6f6d" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
+  <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/quiz/">题库</a><a href="/exam/">验收</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
+  <div class="top-right"><div class="lp"><div class="lp-bar"><i id="lp-bar"></i></div><span id="lp-txt">0%</span></div><span class="lp-time" id="lp-time" title="本课累计学习时长（重学也会累加）"></span><button class="ghost" id="btn-reset" title="清除本课学习进度（重新滚动会再次自动记录）">清除进度</button>
+<div id="userchip" class="userchip" hidden>
+  <span class="uc-ava" id="uc-ava" aria-hidden="true"></span>
+  <span class="uc-name" id="uc-name"></span>
+  <span class="uc-role" id="uc-role" hidden>管理员</span>
+  <a id="uc-admin" href="/admin" hidden>审核管理</a>
+  <button id="uc-logout" type="button">退出</button>
+</div>
+<script>
+(function(){
+  fetch('/api/auth/me').then(function(r){return r.ok?r.json():Promise.reject();}).then(function(u){
+    var el=document.getElementById('userchip');
+    if(!el)return;
+    el.hidden=false;
+    var n=u.name||'学员';
+    document.getElementById('uc-ava').textContent=n.charAt(0);
+    document.getElementById('uc-name').textContent=n;
+    if(u.role==='admin'){
+      document.getElementById('uc-admin').hidden=false;
+      document.getElementById('uc-role').hidden=false;
+    }
+    document.getElementById('uc-logout').addEventListener('click',function(){
+      fetch('/api/auth/logout',{method:'POST'}).then(function(){location.href='/login';});
+    });
+  }).catch(function(){});
+})();
+</script></div>
+</header>
+<div class="layout">
+  <aside class="toc" id="toc">
+    <div class="toc-h">本课目录<span id="toc-count"></span></div>
+    <nav id="toc-nav"></nav>
+    <div class="toc-f">
+      <a href="/">← 返回课程总览</a>
+      <a href="/quiz/">去题库练这一课</a>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="crumb"><a href="/">课程总览</a><span>/</span><a href="/#stage-3">阶段三 · Innovus 40nm 项目实操</a><span>/</span><b>第 13 课时｜Placement 基础：标准单元全局布局</b></div><div class="lesson-refbar">阶段三课表模块：Placement / Setup 与 Hold（4 课时）<a href="/lesson/03-01-innovus-plan/#course-mainline">看完整课表</a></div>
+    <div class="hero">
+      <div class="hero-no">45</div>
+      <h1>第 13 课时｜Placement 基础：标准单元全局布局</h1>
+      <p class="hero-en">Lesson 13: Placement Basics and Global Placement</p>
+      <p class="hero-sum">Placement 中文叫标准单元布局。在 Floorplan 阶段，虽然已经确定了 Core、Macro、IO 和电源网络，但是设计网表中的大量 Standard Cell 还没有最终物理位置。</p>
+      <div class="hero-meta">
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈20 分钟</span>
+        <span class="pill">课表学时 1</span>
+        <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
+      </div>
+    </div>
+    <div id="done-state" class="done-state read"></div>
+    <article id="article" data-est-min="20"><section class="ch" id="l13" data-ch="l13" data-title="第 13 课时｜Placement 基础：标准单元全局布局">
+  <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l13"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
+  <p>本课学习目标：</p>
+<ul><li>理解 Placement 的完整流程。</li><li>理解 Global Placement、Legalization、Detailed Placement 的区别。</li><li>认识 Standard Cell、Row、Site 和 Placement Density。</li><li>理解 Timing-driven 与 Congestion-driven Placement。</li><li>学会在 Innovus 20.10 中查看和启动 Placement。</li><li>学会使用 place_opt_design 等命令完成基础布局。</li><li>学会查看布局密度、拥塞和合法性检查结果。</li></ul>
+<p><strong>课程定位</strong> 这是 Placement 阶段第一课。重点是建立标准单元布局的整体概念，理解全局布局与合法化，并完成一次基础 Placement。Setup / Hold 的详细分析将在后续课时展开。</p>
+<p><strong>图片真实性说明</strong> 本课使用你提供的真实 Innovus 20.10 主界面截图标注 Place 菜单；其他图片为教学绘制示意图，不冒充真实芯片 GDS 或 AI 生成图。AI 图片生成工具本次发生错误，未能生成 AI 图片。</p>
+<h3>一、Placement 是什么？为什么需要 Placement？</h3>
+<p>Placement 中文叫标准单元布局。在 Floorplan 阶段，虽然已经确定了 Core、Macro、IO 和电源网络，但是设计网表中的大量 Standard Cell 还没有最终物理位置。Placement 工具需要根据逻辑连接关系、标准单元面积、时序约束、Core 可用面积、Macro 和 Blockage 的位置、电源网络和布线资源，为标准单元寻找合适的位置。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l13-1.png" data-fig="stage3-l13-1.png"><img src="/fig/stage3-l13-1.png" alt="图 1：Placement 从 Floorplan 数据库开始，经过布局和检查，形成合法布局结果。" loading="lazy" decoding="async"></a><figcaption>图 1：Placement 从 Floorplan 数据库开始，经过布局和检查，形成合法布局结果。</figcaption></figure>
+<div class="tbl"><table><thead><tr><th>阶段</th><th>主要工作</th></tr></thead><tbody><tr><td>Floorplan</td><td>确定 Die、Core、Macro、IO</td></tr><tr><td>Powerplan</td><td>建立 VDD / VSS 电源网络</td></tr><tr><td>Global Placement</td><td>计算标准单元的整体布局位置</td></tr><tr><td>Legalization</td><td>消除重叠，使单元落到合法 Row / Site</td></tr><tr><td>Detailed Placement</td><td>局部调整，改善线长和布局质量</td></tr><tr><td>Pre-CTS Optimization</td><td>时钟树建立前的时序和设计规则优化</td></tr><tr><td>CTS</td><td>建立时钟树</td></tr></tbody></table></div>
+<p>实际 Innovus 流程可以把 Global Placement、Legalization、Detailed Placement 和 Pre-CTS Optimization 集成在一个命令中，不一定每一步都需要手动执行。</p>
+<h4>1.1 Placement 主要解决什么问题？</h4>
+<p>举一个简单例子：假设设计中有四个标准单元 A、B、C、D，逻辑连接关系为 A → B → C → D。如果四个单元相距很远，就可能导致连接线变长、寄生电阻和电容增加、信号延迟增加、关键路径 Setup Slack 变差，以及布线资源占用增加。</p>
+<p><strong>Placement 的目标</strong> Placement 不只是把单元放进去，而是要在面积、线长、时序和拥塞之间取得平衡。</p>
+<h3>二、认识 Standard Cell、Row 和 Site</h3>
+<p>在进行 Placement 前，必须理解三个基本对象：Standard Cell（标准单元）、Row（标准单元行）和 Site（标准单元放置的最小网格单位）。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l13-2.png" data-fig="stage3-l13-2.png"><img src="/fig/stage3-l13-2.png" alt="图 2：标准单元、Row、Site 的关系示意图。" loading="lazy" decoding="async"></a><figcaption>图 2：标准单元、Row、Site 的关系示意图。</figcaption></figure>
+<h4>2.1 Standard Cell</h4>
+<p>Standard Cell 是经过标准化设计的基本逻辑单元。常见类型包括：</p>
+<div class="tbl"><table><thead><tr><th>单元类型</th><th>功能</th></tr></thead><tbody><tr><td>INV</td><td>反相器</td></tr><tr><td>NAND</td><td>与非门</td></tr><tr><td>NOR</td><td>或非门</td></tr><tr><td>BUF</td><td>缓冲器</td></tr><tr><td>DFF</td><td>D 触发器</td></tr><tr><td>MUX</td><td>多路选择器</td></tr><tr><td>AOI / OAI</td><td>复合逻辑门</td></tr></tbody></table></div>
+<p>这些单元在前端综合之后，已经存在于网表中。Placement 负责为它们安排物理位置。</p>
+<h4>2.2 Row 是什么？</h4>
+<p>Row 是芯片 Core 内部供标准单元放置的一行区域。每一行都有 Row 起始坐标、Row 高度、Row 长度、Row 方向和对应的 Site。标准单元通常沿 Row 水平方向排列。相邻 Row 可能采用 R0、MX 等交替方向，以满足工艺中的电源轨和阱结构要求。</p>
+<h4>2.3 Site 是什么？</h4>
+<p>Site 是 LEF 中定义的标准单元放置网格。例如，假设某个教学工艺定义 SiteWidth = 0.2 μm，某个标准单元宽度为 0.8 μm，则：</p>
+<p>N = CellWidth / SiteWidth = 0.8 / 0.2 = 4 Sites</p>
+<p>也就是占用 4 个 Site。标准单元不能随意放在任意坐标，必须符合工艺规定的 Row 和 Site 网格。</p>
+<p><strong>PDK 提醒</strong> 这里的尺寸仅为教学示例，你的 40nm PDK 必须读取实际 LEF，不能直接使用这些数值。</p>
+<h3>三、Global Placement、Legalization 和 Detailed Placement</h3>
+<p>这是本课最重要的知识点。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l13-3.png" data-fig="stage3-l13-3.png"><img src="/fig/stage3-l13-3.png" alt="图 3：Global Placement 与 Legalization 的区别。" loading="lazy" decoding="async"></a><figcaption>图 3：Global Placement 与 Legalization 的区别。</figcaption></figure>
+<h4>3.1 Global Placement（全局布局）</h4>
+<p>Global Placement 的主要任务是计算标准单元的整体布局位置。工具会综合考虑单元之间的连接关系、估计线长、目标密度、时序约束、局部拥塞、Macro 和 Blockage 的空间限制。Global Placement 阶段主要关注整体布局质量。此时的中间布局不一定已经满足所有最终放置合法性要求，可能存在临时重叠或尚未精确对齐 Site 的位置。</p>
+<h4>3.2 Legalization（合法化）</h4>
+<p>Legalization 负责将 Global Placement 得到的位置调整到合法的物理网格。主要解决：</p>
+<ul><li>单元之间不能重叠。</li><li>单元必须落在合法 Row 上。</li><li>单元必须对齐 Site。</li><li>不能进入禁止放置的区域。</li><li>必须满足单元方向和工艺放置规则。</li></ul>
+<p>Legalization 完成后，单元位置才满足相应的物理放置合法性要求。</p>
+<h4>3.3 Detailed Placement（详细布局）</h4>
+<p>Detailed Placement 在合法布局的基础上进行局部优化，例如交换相邻单元、调整单元位置、减少局部线长、改善局部密度、改善 Pin Access、尽可能减少后续布线困难。它主要进行局部调整，而不是重新规划整个设计。</p>
+<h4>3.4 三者的区别总结</h4>
+<div class="tbl"><table><thead><tr><th>对比</th><th>Global Placement</th><th>Legalization</th><th>Detailed Placement</th></tr></thead><tbody><tr><td>主要任务</td><td>计算整体位置</td><td>消除非法位置</td><td>局部改善布局</td></tr><tr><td>关注重点</td><td>线长、密度、时序</td><td>Row、Site、重叠</td><td>线长、局部拥塞</td></tr><tr><td>中间重叠</td><td>可能存在</td><td>不允许</td><td>不允许</td></tr><tr><td>网格合法</td><td>不一定</td><td>必须</td><td>必须</td></tr></tbody></table></div>
+<p>Cadence Innovus User Guide 对 Placement 和合法化有相应说明，且工具可以把这些步骤集成在自动布局流程中。</p>
+<h3>四、Placement Density：布局密度是什么？</h3>
+<p>Placement Density（布局密度）描述某个区域内标准单元占用可放置面积的程度。密度太高会让单元挤在一起，造成局部拥塞；密度太低则可能增加连线长度、占用更大面积。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l13-4.png" data-fig="stage3-l13-4.png"><img src="/fig/stage3-l13-4.png" alt="图 4：Placement Density Map 局部密度热图示意。所有百分比均为教学数据，不是实际 Innovus 报告。" loading="lazy" decoding="async"></a><figcaption>图 4：Placement Density Map 局部密度热图示意。所有百分比均为教学数据，不是实际 Innovus 报告。</figcaption></figure>
+<h4>4.1 全局利用率与局部密度</h4>
+<p>可以先用一个简化概念理解：</p>
+<p>平均利用率 ≈ Standard Cell 总面积 / 可放置面积</p>
+<p>实际 Innovus 报告中的 Core Utilization、Effective Utilization 和局部 Bin Density 定义并不完全相同。Blockage、Macro、Halo、固定单元和 Cell Padding 都可能影响可放置面积。阅读报告时必须看清字段定义，不能把一个平均百分比当成所有局部区域的密度。</p>
+<h4>4.2 为什么局部密度比平均值更重要？</h4>
+<p>例如整个 Core 平均利用率为 60%，但某个局部 Bin 已经达到 90%。这个区域仍可能发生：</p>
+<ul><li>标准单元难以继续移动。</li><li>信号 Pin Access 受限。</li><li>布线通道不足。</li><li>Buffer 插入空间不足。</li><li>局部绕线和拥塞增加。</li></ul>
+<h4>4.3 查看 Density Map</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 查看当前 Placement 设置</span><span class="ln ">getPlaceMode</span><span class="ln cmt"># 生成 / 查看 Placement Density Map</span><span class="ln ">reportDensityMap</span></code></pre></div>
+<p>也可以通过 Innovus 主界面的 Density Map 显示选项查看局部密度。具体显示入口以当前版本界面为准。</p>
+<p><strong>不要照抄固定密度目标</strong> 本课热图中的 50%、70%、85%、92% 仅为教学演示，不是 40nm 工艺的统一通过阈值。目标密度应结合 Core 利用率、拥塞、时序和项目经验确定。</p>
+<h3>五、Timing-driven 与 Congestion-driven Placement</h3>
+<p>现代 Placement 工具不仅考虑单元之间的连接距离，还会考虑时序和拥塞。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l13-5.png" data-fig="stage3-l13-5.png"><img src="/fig/stage3-l13-5.png" alt="图 5：Timing-driven 与 Congestion-driven Placement 的权衡示意。" loading="lazy" decoding="async"></a><figcaption>图 5：Timing-driven 与 Congestion-driven Placement 的权衡示意。</figcaption></figure>
+<h4>5.1 Timing-driven Placement（时序驱动）</h4>
+<p>时序驱动布局会优先关注关键路径上的单元及连接关系，尽量减少关键路径的估计连线长度和延迟。</p>
+<p>优点：</p>
+<ul><li>关键路径上的单元可能更靠近。</li><li>有利于改善部分 Setup 路径。</li><li>工具可以结合时序约束进行布局优化。</li></ul>
+<p>风险：如果过度聚集，可能造成局部密度升高和拥塞。</p>
+<h4>5.2 Congestion-driven Placement（拥塞驱动）</h4>
+<p>拥塞驱动布局会关注局部布线资源不足的问题，通过分散单元、控制密度或调整位置，为信号布线保留空间。</p>
+<p>优点：</p>
+<ul><li>减少局部单元过度聚集。</li><li>保留布线通道。</li><li>有助于降低后续 Global Route 的拥塞风险。</li></ul>
+<p>风险：单元分散后，部分连接线可能变长，时序可能受到影响。</p>
+<h4>5.3 工具如何权衡？</h4>
+<p>Innovus 会根据设计约束、时序信息、拥塞估计和布局密度综合优化，不是简单地只追求最短线长或最低密度。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 查看当前 Placement Mode 设置</span><span class="ln ">getPlaceMode</span><span class="ln cmt"># 如果检查发现明显拥塞热点，可评估提高拥塞优化力度</span><span class="ln cmt"># 不要在没有分析依据时直接修改正式项目参数</span><span class="ln ">setPlaceMode -place_global_cong_effort high</span></code></pre></div>
+<p><strong>参数使用提醒</strong> 上面的 high 是可选优化示例，不是默认推荐值。修改前先记录 getPlaceMode 的原始设置，并在测试副本中比较结果。</p>
+<h3>六、Placement 前必须完成的准备工作</h3>
+<p>Placement 会修改大量标准单元的位置，运行前必须确认输入数据库和约束正确。</p>
+<div class="tbl"><table><thead><tr><th>检查项目</th><th>需要确认的内容</th></tr></thead><tbody><tr><td>数据库</td><td>恢复第十二课 Floorplan 交付的正确 .enc checkpoint</td></tr><tr><td>Rows / Sites</td><td>Core 内存在合法 Row，Site 与标准单元 LEF 一致</td></tr><tr><td>Macro</td><td>Hard Macro 已放置，按项目要求设为 fixed</td></tr><tr><td>Halo / Blockage</td><td>Halo、Placement Blockage、Region / Fence 正确</td></tr><tr><td>Power Grid</td><td>PG Ring、Stripe、Follow Pin、Macro PG 已按项目流程完成</td></tr><tr><td>Timing</td><td>SDC、Liberty、MMMC Views 已加载并检查</td></tr><tr><td>Physical-only Cells</td><td>Well Tap、End Cap 等按当前 PDK / Flow 要求准备</td></tr><tr><td>Scan / Clock</td><td>若 Placement 需要 Scan / Clock 信息，确认相应定义已加载</td></tr></tbody></table></div>
+<h4>6.1 为什么 Macro 要固定？</h4>
+<p>本阶段主要移动 Standard Cell。前面已经规划好的 SRAM / ROM 如果没有固定，后续布局工具可能移动它们，导致之前的 Halo、Channel、PG 和布线规划失效。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 示例：查询指定 SRAM 的放置状态</span><span class="ln ">set m [dbGet top.insts.name u_sram0 -p]</span><span class="ln ">puts &quot;STATUS = [dbGet $m.pStatus]&quot;</span><span class="ln cmt"># 如需固定 Macro，应使用项目允许的状态设置流程</span><span class="ln cmt"># 不要在未确认实例名和状态前批量修改所有 Block</span></code></pre></div>
+<h4>6.2 Placement 前的检查命令</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 检查设计数据库</span><span class="ln ">checkDesign -all</span><span class="ln cmt"># 查看当前 Placement Mode</span><span class="ln ">getPlaceMode</span><span class="ln cmt"># 如果当前流程支持，可运行 Placement 前的时序基线检查</span><span class="ln ">timeDesign -prePlace</span></code></pre></div>
+<p>如果当前设计没有有效 SDC 或 MMMC 约束，工具可能只能按线长等目标进行布局，不能把这样的结果当作完整的时序驱动布局结果。</p>
+<p><strong>重要</strong> 你之前提供的真实 Innovus 截图底部显示 Not in Memory。执行本课命令前，必须先载入第十二课交付的 Floorplan 数据库。</p>
+<h3>七、Innovus 20.10 GUI 实际操作</h3>
+<h4>7.1 找到 Place 菜单</h4>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l13-6.png" data-fig="stage3-l13-6.png"><img src="/fig/stage3-l13-6.png" alt="图 6：用户提供的真实 Innovus 20.10 主界面，已标注 Place 菜单入口。原始会话为 Not in Memory。" loading="lazy" decoding="async"></a><figcaption>图 6：用户提供的真实 Innovus 20.10 主界面，已标注 Place 菜单入口。原始会话为 Not in Memory。</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l13-7.png" data-fig="stage3-l13-7.png"><img src="/fig/stage3-l13-7.png" alt="图 7：Place 菜单位置放大图。" loading="lazy" decoding="async"></a><figcaption>图 7：Place 菜单位置放大图。</figcaption></figure>
+<ul><li>先恢复第十二课交付的设计数据库，确认底部不再显示 Not in Memory。</li><li>确认 Core、Rows、Macro、PG 和 Blockage 已经载入。</li><li>点击顶部 Place 菜单，查看当前版本提供的 Placement 相关操作。</li><li>在右侧 All Colors / Display Control 中展开 Instance，打开 StdCell 显示。</li><li>根据需要打开 Row、Blockage、Power、Net 和 Route 显示。</li><li>运行 Placement 后使用 Fit / Zoom 查看全局标准单元分布。</li><li>打开 Density Map 显示选项，检查局部密度热点。</li></ul>
+<p>说明：你提供的原始截图没有展开 Place 下拉菜单，因此本课只标注真实菜单入口，不猜测具体子菜单文字。Placement 的实际执行命令以 Tcl 和本机 20.10 帮助为准。</p>
+<h4>7.2 查看 Density Map</h4>
+<p>Innovus User Guide 19.11 说明可以通过主窗口 Visibility toggles 或 All Colors → Color Preferences → View Only → Density Map 显示 Placement Density Map。20.10 的菜单布局可能略有差异。</p>
+<h3>八、Tcl 实战：运行一次基础 Standard Cell Placement</h3>
+<p>本课使用 place_opt_design 作为标准单元 Placement 的集成流程命令。根据 Innovus User Guide，它会执行预布局优化和标准单元布局，并在相应流程中继续进行 Pre-CTS 优化。</p>
+<p><strong>不要混用两套流程</strong> 部分旧流程会将 placement 和 preCTS optimization 分开执行；本课先学习集成命令 place_opt_design。不要在没有理解项目流程的情况下，再额外重复运行另一套完整 Placement 命令。</p>
+<h4>8.1 运行前保存 checkpoint</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 保存 Placement 前数据库，便于回退和比较</span><span class="ln ">saveDesign ../checkpoint/pre_place.enc</span><span class="ln cmt"># 查看当前 Placement Mode</span><span class="ln ">getPlaceMode</span><span class="ln cmt"># 查看非默认 Placement 设置（如果本机版本支持）</span><span class="ln ">getPlaceMode -nonDefault</span></code></pre></div>
+<h4>8.2 启动 Placement</h4>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 运行标准单元 Placement 与集成的 Pre-CTS 优化流程</span><span class="ln ">place_opt_design</span></code></pre></div>
+<p>运行时观察 Innovus Log：</p>
+<ul><li>是否识别到正确的标准单元实例数量。</li><li>是否存在没有可放置面积的提示。</li><li>是否存在缺少 Row / Site 的错误。</li><li>Global Placement 是否正常迭代。</li><li>是否进入 Legalization / Detailed Placement。</li><li>是否有大量 unplaced 或 placement violation。</li></ul>
+<h4>8.3 检查 Placement 结果</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 检查布局合法性并输出报告</span><span class="ln ">checkPlace ../reports/place_check.rpt</span><span class="ln cmt"># 查看 Placement Density Map</span><span class="ln ">reportDensityMap</span><span class="ln cmt"># 可选：运行 Pre-CTS 时序分析，详细 Setup / Hold 将在后续课时学习</span><span class="ln ">timeDesign -preCTS</span></code></pre></div>
+<p>checkPlace 用于检查 Placement 合法性；Density Map 用于查看局部密度。两者不能互相替代。</p>
+<h4>8.4 保存 Placement 结果</h4>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 保存完成 Placement 后的数据库</span><span class="ln ">saveDesign ../output/placement_01.enc</span></code></pre></div>
+<p><strong>执行风险</strong> place_opt_design 会修改数据库并可能进行预布局优化、缓冲和单元调整。第一次练习请使用副本或先保存 checkpoint，不要在唯一的 Floorplan 原始数据库上直接试错。</p>
+<h3>九、Placement 常见问题与排查</h3>
+<div class="tbl"><table><thead><tr><th>现象</th><th>可能原因</th><th>排查方向</th></tr></thead><tbody><tr><td>大量标准单元 Unplaced</td><td>没有 Row / Site，或可放置面积不足</td><td>检查 Core、Rows、Blockage、Region 和 Site</td></tr><tr><td>Macro 被移动</td><td>Macro 没有按项目要求 fixed</td><td>查询 Macro pStatus，核对 Floorplan 约束</td></tr><tr><td>局部密度很高</td><td>局部逻辑聚集、Blockage 使有效面积减少</td><td>查看 Density Map，检查 Partial / Soft Blockage</td></tr><tr><td>Global Placement 后仍有重叠</td><td>尚未完成合法化，或存在约束冲突</td><td>确认流程是否执行 Legalization，运行 checkPlace</td></tr><tr><td>大量 Off-grid / Site 违规</td><td>LEF Site、Row 或坐标不匹配</td><td>检查 LEF、Row、Placement Grid 和实例尺寸</td></tr><tr><td>拥塞热点明显</td><td>局部单元过密、宏间通道过窄、PG 资源占用</td><td>结合 Density Map、Channel、Blockage 和 PG 资源分析</td></tr><tr><td>时序结果异常</td><td>SDC / MMMC 缺失或分析视图不正确</td><td>检查时钟、约束、Library 和 Active Views</td></tr></tbody></table></div>
+<h4>9.1 判断 Placement 是否可以继续</h4>
+<ul><li>标准单元已完成放置，Unplaced 实例数量有合理解释。</li><li>checkPlace 中没有未处理的重叠、Off-grid、Site、Region / Fence 等违规。</li><li>Density Map 没有无法接受的局部热点。</li><li>拥塞估计和日志 Overflow 已检查，异常区域有分析记录。</li><li>Macro、Halo、Blockage 和 PG 结构没有被意外破坏。</li><li>Placement 后数据库已保存，关键报告和 Log 已归档。</li></ul>
+<h3>十、课后实操练习</h3>
+<p>请使用第十二课交付的 Floorplan 数据库，在 Innovus 20.10 中完成一次基础 Placement。当前如果仍显示 Not in Memory，请先恢复数据库。</p>
+<ol><li>恢复 Floorplan checkpoint，确认设计名称、Core Box 和 Macro 数量正确。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>通过 GUI 显示 Row、StdCell、Macro、Blockage 和 Power 对象。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>使用 getPlaceMode 查看当前 Placement 设置，并记录非默认设置。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>运行 place_opt_design，观察 Log 中 Global Placement 和 Legalization 的执行情况。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>运行 checkPlace，记录 Placed / Fixed / Unplaced 数量和违规类型。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>运行 reportDensityMap，观察局部密度分布并记录热点位置。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>检查 Macro 是否保持原有位置和 fixed 状态，确认 PG / Blockage 没有被意外破坏。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>保存 placement_01.enc，并归档 Placement Log、checkPlace 报告和 Density Map 截图。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<h4>知识检测</h4>
+<div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>参考答案要点</th></tr></thead><tbody><tr><td>1</td><td>Global Placement 与 Legalization 的主要区别是什么？</td><td>前者计算整体布局位置；后者把单元调整到合法 Row / Site 并消除重叠</td></tr><tr><td>2</td><td>Site 的作用是什么？</td><td>定义标准单元合法放置的最小网格单位</td></tr><tr><td>3</td><td>为什么平均利用率不能代表所有局部区域都不拥塞？</td><td>局部 Bin 密度可能远高于全局平均值</td></tr><tr><td>4</td><td>Timing-driven Placement 可能带来什么副作用？</td><td>关键单元聚集，可能增加局部密度和拥塞</td></tr><tr><td>5</td><td>place_opt_design 主要完成什么？</td><td>标准单元 Placement 与集成的 Pre-CTS 优化流程</td></tr><tr><td>6</td><td>checkPlace 和 reportDensityMap 的作用有什么不同？</td><td>前者检查放置合法性；后者显示局部密度分布</td></tr><tr><td>7</td><td>为什么 Placement 前要检查 SDC / MMMC？</td><td>否则时序驱动布局可能缺少正确的时序目标</td></tr></tbody></table></div>
+<h3>十一、本课总结与下一课</h3>
+<ul><li>理解 Placement 在 Floorplan、Powerplan、CTS 和 Route 之间的位置。</li><li>掌握 Standard Cell、Row、Site 的基本关系。</li><li>理解 Global Placement、Legalization 和 Detailed Placement 的区别。</li><li>理解全局利用率、局部 Density Map 与拥塞的区别。</li><li>理解 Timing-driven 和 Congestion-driven Placement 的权衡。</li><li>能够在 Innovus 20.10 中使用 place_opt_design、checkPlace 和 reportDensityMap。</li><li>能够保存 Placement checkpoint 并整理基础检查结果。</li></ul>
+<p>下一课：Placement 第 2 / 4 课时 Placement Density、目标密度设置、拥塞分析与 Placement Mode 调整。下一课将深入学习 Density Map、局部热点、拥塞驱动布局和如何调整 placer 参数。</p>
+<h3>参考资料与版本说明</h3>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11（July 2019），Design Implementation Capabilities—Placing the Design，第 451–468 页：Preparing for Placement、Placing Standard Cells、Checking Placement、Density Map。</li></ol>
+<ol><li>Cadence Innovus User Guide, Product Version 22.10（September 2022），Flows—Design Implementation Flow，第 108–109 页：GigaPlace、place_opt_design、slack-driven / congestion-driven placement 和 Placement Analysis。</li></ol>
+<ol><li>pdVerse，Innovus Placement &amp; Pre-CTS Optimization：Placement readiness、Global Placement、Legalization、Detailed Placement、checkPlace 和 Density Map。该资料中的示例设计和数值为教学数据，不是用户项目实测结果。</li></ol>
+<ol><li>用户提供的 Cadence Innovus 20.10 主界面截图，用于标注 Place 菜单入口和右侧 All Colors 显示控制区域。</li></ol>
+<p>说明：用户实际软件为 Innovus 20.10。本课命令语法参考公开的 Innovus 19.11 / 22.10 文档；20.10 不同补丁和项目配置可能存在差异，执行前请在本机使用 command -help / man 核对。所有密度、尺寸、利用率和示例坐标均为教学数据，不代表 40nm PDK 固定规则。</p>
+  <div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">学完本课 · 下一课 →</button></div>
+</section></article>
+
+    <section class="notes" id="notes">
+      <div class="notes-h"><h3>我的笔记</h3><span id="note-state">只存在你自己账号下，换设备可恢复</span></div>
+      <textarea id="note-box" placeholder="写下这一课你自己的话：哪个命令还没懂、哪份报告看不懂、下次要试什么。&#10;&#10;（建议不超过 8000 字）"></textarea>
+      <div class="notes-f"><button id="note-save" class="pri" type="button">保存笔记</button><span id="note-msg"></span></div>
+    </section>
+
+    <div class="lesson-end">
+      <div class="end-card">
+        <h3>本课进度已自动记录 ✓</h3>
+        <p>滚动阅读时，看完一章就自动记一章，无需手动标记。进度同步到服务器，换电脑用同一个浏览器还能接着看。</p>
+        <div class="end-nav"><a class="nav-btn" href="/lesson/03-43-innovus-lesson12/">← 上一课<i>第 12 课时｜Floorplan 综合检查与项目交接</i></a><a class="nav-btn next" href="/lesson/04-01-icc2-plan/">下一课 →<i>32nm ICC2 项目（课表 16 学时）</i></a></div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="/assets/shell.js?v=437dc28a6f6d"></script>
+<script src="/assets/tcl.js?v=437dc28a6f6d"></script>
+<script src="/assets/app.js?v=437dc28a6f6d"></script>
+<script src="/assets/aiwidget.js?v=437dc28a6f6d" defer></script>
+</body>
+</html>
