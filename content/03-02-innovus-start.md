@@ -139,7 +139,7 @@ innovus
 
 部分环境也可能使用特定启动选项，例如 Innovus Stylus Common UI 模式；具体以实验室配置和软件版本为准。
 
-:::fig https://i-blog.csdnimg.cn/blog_migrate/ba3ae65e20c615f70a94c3c09163f741.png | Innovus 20.1 实机启动例。① Linux 启动命令，② 版本信息，③ 许可证消息，④ 尚无设计载入。此例授权消息显示 Denied。
+:::fig innovus-lab-startup.png | Innovus 20.1 实机启动例。① Linux 启动命令，② 版本信息，③ 许可证消息，④ 尚无设计载入。此例授权消息显示 Denied。
 44.9,33.8
 9.7,59.8
 39.1,75.5
@@ -169,7 +169,7 @@ Innovus 常见使用方式包括 GUI 图形界面和 Tcl 脚本模式。实际�
 
 按实机图定位操作。**⑤** 打开 **Tools → Design Browser**，依次查看顶层、端口和网络。先用第 02 课导入工程，再回来练习点选和查看属性。
 
-:::fig https://i-blog.csdnimg.cn/blog_migrate/b45f8525a60d506e439e0b7d79a4e410.png | DTMF 工程的 Design Browser 实拍。① 顶层设计，② 端口与网络，③ 模块及各层级对象。
+:::fig innovus-lab-design-browser.png | DTMF 工程的 Design Browser 实拍。① 顶层设计，② 端口与网络，③ 模块及各层级对象。
 67,22
 38,38
 74,70
@@ -180,7 +180,7 @@ Innovus 常见使用方式包括 GUI 图形界面和 Tcl 脚本模式。实际�
 49,70
 :::
 
-:::fig https://i-blog.csdnimg.cn/blog_migrate/d15696391da84ad0cab96dab19000789.png | Innovus 20.1 Log Viewer 实拍。① 日志文件名，② 启动信息，③ 命令记录。
+:::fig innovus-lab-log-viewer.png | Innovus 20.1 Log Viewer 实拍。① 日志文件名，② 启动信息，③ 命令记录。
 46,5.5
 48,13.6
 4.9,16.4
@@ -272,7 +272,7 @@ Innovus 在 RTL 到 GDS 的流程中处于什么位置？|逻辑综合之后，�
 为什么实际工作中经常使用 Tcl 脚本，而不是全部通过鼠标操作？|Tcl 能把命令、顺序和参数记录下来，重复运行和排查都更方便。
 :::
 
-[数字ICer 实验](https://cloud.tencent.cn/developer/article/2194882) · [雪天鱼实验](https://blog.csdn.net/qq_44447544/article/details/122727570) · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+部分 Innovus 实机截图来自雪天鱼的实验记录，图片保留原样，网页另加了步骤编号。 [雪天鱼原文](https://blog.csdn.net/qq_44447544/article/details/122727570) · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
 
 [下一课 · 设计导入与初始化](#period-2)
 
@@ -373,7 +373,9 @@ innovus
 95.8,98.6
 :::
 
-:::fig https://developer.qcloudimg.com/http-save/yehe-7490419/663080b2b1a55c90a72ccb85d375899f.png | Innovus 20.1 File 菜单实拍。① 打开 File，② 点击 Import Design。
+截图原作者为数字芯片社区，来源于腾讯云开发者社区。 [原文](https://cloud.tencent.cn/developer/article/2194882)
+
+:::fig innovus-lab-file-menu.png | Innovus 20.1 File 菜单实拍。① 打开 File，② 点击 Import Design。
 10,8.8
 40,20.4
 :::
@@ -387,7 +389,7 @@ innovus
 :::fig stage3-docx-import-fields.png | 图 2-4　Word 的 Design Import 字段教学示意。示例路径和网名用于对照下文。
 :::
 
-:::fig https://i-blog.csdnimg.cn/blog_migrate/cae337ad7fb9a4d031b0a76f1930c004.png | Design Import 实拍（DTMF 工程）。① Verilog 网表，② Top Cell，③ LEF，④ I/O 文件，⑤ Power／Ground，⑥ MMMC，⑦ OK。填入自己的项目值。
+:::fig innovus-lab-import-design.png | Design Import 实拍（DTMF 工程）。① Verilog 网表，② Top Cell，③ LEF，④ I/O 文件，⑤ Power／Ground，⑥ MMMC，⑦ OK。填入自己的项目值。
 23,15.7
 87,16.7
 50,54.7
@@ -477,7 +479,9 @@ VDD、VSS 是示例名称。实际项目可能使用 VDDC、VSSC、VDD1 等不�
 | Constraint Modes | 时序约束模式，例如 functional、scan |
 | Analysis Views | 综合分析视图，例如 setup、hold |
 
-:::fig https://developer.qcloudimg.com/http-save/yehe-7490419/1a2af79f694cbe452c851de7204e1907.png | MMMC Browser 实拍。① Analysis Views，② Setup，③ Hold，④ Library Sets，⑤ RC Corners，⑥ Constraint Modes 的 SDC。
+截图原作者为数字芯片社区，来源于腾讯云开发者社区。 [原文](https://cloud.tencent.cn/developer/article/2194882)
+
+:::fig innovus-lab-mmmc-browser.png | MMMC Browser 实拍。① Analysis Views，② Setup，③ Hold，④ Library Sets，⑤ RC Corners，⑥ Constraint Modes 的 SDC。
 25,6.7
 25,8.7
 26,10.5
@@ -504,7 +508,7 @@ VDD、VSS 是示例名称。实际项目可能使用 VDDC、VSSC、VDD1 等不�
 
 导入成功后，Design Import 窗口关闭，设计显示在 Innovus 主窗口。若设计尚未 Floorplan，Layout Window 的显示内容可能较少；不要期待已经出现完整的布局布线。
 
-:::fig https://i-blog.csdnimg.cn/blog_migrate/00c85198c6a0778cf70b7e9cedef49d2.png | DTMF 导入后的 Innovus 实拍。① 标题栏，② 版图区。使版图区获得焦点再按 f。
+:::fig innovus-lab-loaded-design.png | DTMF 导入后的 Innovus 实拍。① 标题栏，② 版图区。使版图区获得焦点再按 f。
 53,3.4
 48,56
 :::
@@ -522,7 +526,7 @@ Tools → Design Browser
 
 在 Design Browser 中查看 Ports、Nets、StdCells 等设计对象，展开节点查看对象列表。
 
-:::fig https://i-blog.csdnimg.cn/blog_migrate/b45f8525a60d506e439e0b7d79a4e410.png | DTMF 工程的 Design Browser 实拍。① 顶层设计，② 端口与网络，③ 模块及各层级对象。
+:::fig innovus-lab-design-browser.png | DTMF 工程的 Design Browser 实拍。① 顶层设计，② 端口与网络，③ 模块及各层级对象。
 67,22
 38,38
 74,70
@@ -606,7 +610,7 @@ innovus -files ../scripts/init_design.tcl
 49,70
 :::
 
-:::fig https://i-blog.csdnimg.cn/blog_migrate/d15696391da84ad0cab96dab19000789.png | Innovus 20.1 Log Viewer 实拍。① 日志文件名，② 启动信息，③ 命令记录。
+:::fig innovus-lab-log-viewer.png | Innovus 20.1 Log Viewer 实拍。① 日志文件名，② 启动信息，③ 命令记录。
 46,5.5
 48,13.6
 4.9,16.4
@@ -663,7 +667,7 @@ LIB 与 SDC 在哪个配置里关联？| 在本次导入的 MMMC 配置中关联
 导入后如何核对设计？| 查标题和 Design Browser，再对照网表检查、时序检查和本次日志。
 :::
 
-[数字ICer 实验](https://cloud.tencent.cn/developer/article/2194882) · [雪天鱼实验](https://blog.csdn.net/qq_44447544/article/details/122727570) · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+部分 Innovus 实机截图来自雪天鱼的实验记录，图片保留原样，网页另加了步骤编号。 [雪天鱼原文](https://blog.csdn.net/qq_44447544/article/details/122727570) · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
 
 ### 保存与恢复参考 {#period-2-restore}
 

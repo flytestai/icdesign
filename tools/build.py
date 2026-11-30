@@ -36,7 +36,6 @@ import os
 import re
 import sys
 from datetime import datetime
-from urllib.parse import urlsplit
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONTENT = os.path.join(ROOT, "content")
@@ -543,24 +542,17 @@ def render_fig(arg, body):
 
     早期配图全是截图，统一转成 .png；后来有插画类素材保留了 .jpg（转 png 只会更大），
     所以这里允许显式写扩展名：:::fig chip-finfet.jpg | 图注。
-    也可引用来源网站公开提供的 HTTPS 截图。
+    配图随站点发布，避免阅读和放大依赖第三方图片服务。
     块内每行可用 x,y 标记一个位置，坐标以原图宽高的百分比表示。"""
     parts = [x.strip() for x in (arg or "").split("|")]
     fid = parts[0]
     cap = parts[1] if len(parts) > 1 else ""
-    source = urlsplit(fid)
-    if source.scheme or source.netloc:
-        if (source.scheme != "https" or not source.hostname or source.username or source.password
-                or not source.path.lower().endswith((".png", ".jpg", ".jpeg", ".webp"))):
-            raise ValueError(f"截图来源须为 HTTPS 图片链接：{fid}")
-        src = fid
-        referrer = ' referrerpolicy="no-referrer"'
-    else:
-        name = fid if fid.lower().endswith(FIG_EXT) else fid + ".png"
-        if not os.path.exists(os.path.join(WEB, "fig", name)):
-            print("WARN 配图不存在: web/fig/%s （:::fig %s）" % (name, fid))
-        src = "/fig/" + name
-        referrer = ""
+    if not re.fullmatch(r"[\w][\w./ -]*", fid) or ".." in fid:
+        raise ValueError(f"配图须引用 web/fig 下的站内文件：{fid}")
+    name = fid if fid.lower().endswith(FIG_EXT) else fid + ".png"
+    if not os.path.isfile(os.path.join(WEB, "fig", name)):
+        raise FileNotFoundError(f"配图不存在：web/fig/{name}")
+    src = "/fig/" + name
     pins = []
     for number, line in enumerate(filter(str.strip, body), start=1):
         x, y = map(float, line.split(","))
@@ -574,8 +566,8 @@ def render_fig(arg, body):
             f'font:700 clamp(10px,1.7vw,14px)/1 sans-serif">{number}</span>'
         )
     position = ' data-fig-steps style="position:relative"' if pins else ""
-    return (f'<figure class="fig-img"><a class="fig-a" href="{esc(src)}" data-fig="{esc(fid)}"{position}{referrer}>'
-            f'<img src="{esc(src)}" alt="{esc(cap)}" loading="lazy" decoding="async"{referrer}>'
+    return (f'<figure class="fig-img"><a class="fig-a" href="{esc(src)}" data-fig="{esc(fid)}"{position}>'
+            f'<img src="{esc(src)}" alt="{esc(cap)}" loading="lazy" decoding="async">'
             f'{"".join(pins)}</a>'
             f'<figcaption>{esc(cap)}</figcaption></figure>')
 
