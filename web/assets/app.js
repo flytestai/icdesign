@@ -28,6 +28,8 @@
   var isLesson = document.body.getAttribute('data-page') === 'lesson' && !!lessonId;
   var sections = [].slice.call(document.querySelectorAll('section.ch'));
   var below = {};                        // 章 → 底边是否已在视口 65% 线上方（跨越检测基线）
+  var pendingMark = {};                  // 章 → 已读完但当时时长不够，等时长够再补打卡
+  var retryAt = {};                      // 章 → 被服务端拒绝后，等 known 涨到多少秒再重试
   var reanchor = null;                   // 服务器进度回填后校正落点（课程页赋值）
 
   /* ---------------- 共享工具：当前所在章 / 轻提示 ---------------- */
@@ -107,11 +109,15 @@
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
     }).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
       if (!d || !d.rejected || !d.rejected.length) return;
-      /* 服务端校验未通过（本章有效学习时长不足）：回滚本地打卡并提示 */
+      /* 服务端校验未通过（本章有效学习时长不足）：回滚本地打卡并提示，
+         同时把它放回 pendingMark，等时长再涨一点再补记。retryAt 用来做退避，
+         否则每秒一次的 sweep 会变成请求风暴。 */
       var touched = false;
       d.rejected.forEach(function (x) {
         if (x.lesson !== lessonId) return;
         if (isDone(x.chapter)) { delete done[key(x.chapter)]; touched = true; }
+        pendingMark[x.chapter] = true;
+        retryAt[x.chapter] = known + 15;
         blockToast(x.chapter, x.need, x.have);
       });
       if (touched) { saveDone(done); paint(); }
@@ -423,6 +429,8 @@
             known += Number.isFinite(d.added) ? d.added : batch.seconds;
           }
           paintTime();
+          /* 时长刚刚增长：立刻检查有没有「读完但当时不够时长」的章可以补记 */
+          if (typeof window.__iclSweepPending === 'function') window.__iclSweepPending();
           if (drain) sendNext();
         }).catch(function () {
           batch.sending = false;
@@ -658,11 +666,15 @@
         var was = below[ch];
         below[ch] = isBelow;
         if (dy > 0 && isBelow && !was && !isDone(ch)) {
-          /* 防刷分：本课有效学习时长不足时不打卡（基线归位，滚回来重读后可再触发） */
+          /* 防刷分：本课有效学习时长不足时不打卡，但要记进 pendingMark ——
+             用户已经读到这一章底部了，只是时长还没攒够。滚到底部之后
+             通常不会再产生 scroll 事件，如果这里只提示不记账，这章就永远
+             打不上卡（阶段三一课只有一章，100% 会踩到）。 */
           if (canMark(ch)) {
             done[key(ch)] = 1;
             items.push({ lesson: lessonId, chapter: ch, done: true });
           } else {
+            pendingMark[ch] = true;
             below[ch] = false;
             blockToast(ch, markNeed(ch), known);
           }
@@ -670,9 +682,56 @@
       });
       if (items.length) { saveDone(done); paint(); push(items); }
     }
+
+    /* 时长攒够后补记 pendingMark 里的章。
+       调用时机：定时器每秒一次 + 每次上报成功后 + 窗口重新获得焦点。
+       known 只会随真实学习时间增长，所以这里补记仍然严格受 1/5 规则约束。 */
+    function sweepPending() {
+      /* 已经滚到页面底部 = 整课都读过了。把还没记的章都挂进 pendingMark，
+         之后时长一攒够就自动补记。没有这条，滚到底就停手的用户
+         （尤其阶段三一课只有一章的课）永远等不到下一次 scroll。
+         前提：必须真的向下滚动过（scrollDepth 达到页面高度的大半），
+         或者页面本来就短到一屏装得下 —— 否则打开就判定「读完」等于白送。 */
+      var docH = document.documentElement.scrollHeight - window.innerHeight;
+      var shortPage = docH <= 80;                       // 一屏装得下
+      var atBottom = window.scrollY + window.innerHeight >=
+        document.documentElement.scrollHeight - 48;
+      var reached = atBottom && (shortPage || maxScrollY >= docH * 0.6);
+      if (reached) {
+        sections.forEach(function (s) {
+          var ch = s.getAttribute('data-ch');
+          if (!isDone(ch)) pendingMark[ch] = true;
+        });
+      }
+
+      var chs = Object.keys(pendingMark);
+      if (!chs.length) return;
+      var items = [];
+      chs.forEach(function (ch) {
+        if (isDone(ch)) { delete pendingMark[ch]; delete retryAt[ch]; return; }
+        if (retryAt[ch] && known < retryAt[ch]) return;   // 退避中，别发请求
+        if (!canMark(ch)) return;
+        delete pendingMark[ch];
+        delete retryAt[ch];
+        done[key(ch)] = 1;
+        items.push({ lesson: lessonId, chapter: ch, done: true });
+      });
+      if (items.length) { saveDone(done); paint(); push(items); }
+    }
+    window.__iclSweepPending = sweepPending;
+
     var lastY = window.scrollY || 0;
+    var maxScrollY = lastY;              // 本页到达过的最深位置（判「是否真的读到底」）
+    window.addEventListener('scroll', function () {
+      if (window.scrollY > maxScrollY) maxScrollY = window.scrollY;
+    }, { passive: true });
     window.addEventListener('scroll', autoTrack, { passive: true });
     window.addEventListener('resize', autoTrack, { passive: true });
+    window.addEventListener('focus', sweepPending);
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) sweepPending();
+    });
+    setInterval(sweepPending, 1000);
     autoTrack();
     restorePos();
   }
