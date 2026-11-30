@@ -1,0 +1,441 @@
+---
+id: 03-38-innovus-lesson7
+no: 39
+stage: 3
+title: 第 7 课时｜Macro 摆放与 SRAM / ROM 位置规划
+en: Lesson 7: Macro Placement and SRAM/ROM Planning
+hours: 0
+tags: [Innovus, 40nm, 项目实操]
+summary: 在数字后端设计中，Macro（宏单元）通常指预先设计好的较大功能模块，物理实现时以一个整体实例参与 Floorplan 和 Placement。常见例子包括 SRAM、ROM、Register Fil
+---
+
+## 第 7 课时｜Macro 摆放与 SRAM / ROM 位置规划 {#l7}
+
+本课学习目标：
+
+- 认识 Standard Cell、Hard Macro 和 SRAM / ROM。
+- 学会从 LEF 和数据库中识别 Macro。
+- 掌握 Macro 的摆放风格和位置规划原则。
+- 学会 R0、R90、R180、R270、MX、MY 等方向。
+- 理解 Macro Pin 朝向、Halo 和 Channel。
+- 学会在 Innovus 中移动、旋转和固定 Macro。
+- 使用 Tcl 完成 Macro 摆放，并检查合法性。
+
+教学数据说明  本课的教学坐标、宏单元尺寸和 Halo 数值均为练习数据，不代表你的 40nm PDK 固定参数。
+
+:::fig stage3-l7-1.png | 图 1：常见硬宏类型，以及 Innovus 通过 LEF 读取的物理抽象信息
+:::
+
+### 一、什么是 Macro？
+
+在数字后端设计中，Macro（宏单元）通常指预先设计好的较大功能模块，物理实现时以一个整体实例参与 Floorplan 和 Placement。常见例子包括 SRAM、ROM、Register File、PLL、模拟 IP 和已经完成物理实现的 Hard IP。
+
+#### 1.1 Standard Cell 与 Macro 的区别
+
+| 对象 | 物理特点 | 后端处理方式 |
+|---|---|---|
+| Standard Cell | 尺寸较小、按 Row / Site 网格摆放，可由工具优化和移动 | 由 Placement 工具大量自动摆放 |
+| Hard Macro | 尺寸较大、内部结构已固定，通常不能拆成普通标准单元 | 需要先规划位置、方向、Halo、Pin Access 和电源 |
+| Soft Macro | 通常是 RTL / 逻辑层次模块，物理形态较灵活 | 可通过模块约束、Guide / Region / Fence 引导布局 |
+
+#### 1.2 Innovus 如何认识一个 Hard Macro？
+
+对 Innovus 来说，宏单元的物理抽象主要来自 LEF，时序分析还需要相应 Liberty（.lib）模型，网表则提供实例与逻辑连接关系。
+
+| 文件 / 信息 | 提供内容 | Macro Placement 为什么需要它 |
+|---|---|---|
+| Verilog / Netlist | 实例名称、层次路径、端口连接 | 知道设计里有哪些宏实例，以及它们连接到哪些逻辑 |
+| LEF | Macro 宽高、Pin 几何、OBS、SITE / SYMMETRY 等 | 判断能否放得下、Pin 在哪一侧、允许哪些方向 |
+| Liberty（.lib） | 时序、功耗和电气特性 | 评估宏与周围逻辑的时序关系 |
+| Power / PG 信息 | 宏的电源 / 地 Pin 名称与供电要求 | 确保后续 Powerplan 能连接宏的电源引脚 |
+
+重点  摆放 Macro 前必须确认 LEF 与网表中的宏实例匹配。若 LEF 缺失、尺寸错误、Pin / OBS 不完整或 PG Pin 信息不一致，后续位置、布线和供电检查都可能出问题。
+
+### 二、先看 LEF：Macro 的尺寸、Pin、OBS 和方向
+
+LEF 中的 MACRO 定义提供物理抽象信息。最常检查的内容包括 SIZE、PIN、OBS 和 SYMMETRY。
+
+| LEF 字段 | 含义 | 对摆放的影响 |
+|---|---|---|
+| SIZE width BY height | Macro 的放置边界框尺寸，单位 μm | 决定宏占用面积、放置坐标和宏间距 |
+| PIN / PORT / LAYER | 信号 Pin、PG Pin 的几何位置和金属层 | 决定 Pin Access、连线方向和 PG 接入 |
+| OBS / LAYER / RECT | 宏内部或边界附近的布线阻挡区域 | 影响可穿越宏的金属层和可用通道 |
+| SYMMETRY | 允许的镜像 / 旋转对称性 | 决定哪些 Orientation 合法 |
+
+```tcl
+# LEF 结构示意，字段和数值为教学示例
+MACRO SRAM_1Kx32
+  CLASS BLOCK ;
+  ORIGIN 0 0 ;
+  SIZE 60 BY 40 ;
+  SYMMETRY X Y ;
+  PIN CLK
+    DIRECTION INPUT ;
+    USE SIGNAL ;
+    PORT
+      LAYER M3 ;
+      RECT 0.0 18.0 0.4 19.0 ;
+    END
+  END CLK
+  OBS
+    LAYER M2 ;
+    RECT 0 0 60 40 ;
+  END
+END SRAM_1Kx32
+```
+
+不要照抄示例  上面 LEF 片段只用于认识字段。真实宏的 SIZE、Pin、OBS、SYMMETRY 和 PG 信息必须读取项目交付的 LEF。
+
+### 三、先找到设计中的 Macro 实例
+
+不要一开始就拖动图形。先从数据库列出 Macro 实例名称，确认层次路径、参考单元、位置、方向和放置状态。
+
+#### 3.1 列出设计中的 Block / Macro 实例
+
+```text
+# Legacy UI：列出 baseClass 为 block 的实例
+dbGet [dbGet top.insts.cell.baseClass block -p2].name
+```
+
+该查询用于初步列出数据库中 baseClass 为 block 的实例。真实设计可能还包含其他 Block 类对象，需要结合实例名和 Master Cell 名称确认哪些是目标 SRAM / ROM。
+
+#### 3.2 查询指定 Macro 的属性
+
+```tcl
+# 将 u_sram0 替换为你的真实宏实例名
+set m [dbGet top.insts.name u_sram0 -p]
+# 查看实例和 Master 信息
+puts "INST   = [dbGet $m.name]"
+puts "MASTER = [dbGet $m.cell.name]"
+# 查看位置、方向、状态和边界框
+puts "PT     = [dbGet $m.pt]"
+puts "ORIENT = [dbGet $m.orient]"
+puts "STATUS = [dbGet $m.pStatus]"
+puts "BOX    = [dbGet $m.box]"
+# 查看 Master 的宽度和高度
+puts "WIDTH  = [dbGet $m.cell.size_x]"
+puts "HEIGHT = [dbGet $m.cell.size_y]
+```
+
+| 字段 | 含义 | 检查重点 |
+|---|---|---|
+| name | 实例名称 | 层次路径是否正确 |
+| cell.name | 参考 Master Cell 名称 | 是否匹配预期 SRAM / ROM |
+| pt | 实例放置点 | 坐标是否在规划区域内 |
+| orient | 实例方向 | Pin 是否朝向目标逻辑 / 通道 |
+| pStatus | 放置状态 | 是否 unplaced / placed / fixed |
+| box | 实例物理边界框 | 是否越界、重叠或占用不合理空间 |
+
+dbGet 兼容性提醒  以上为 Innovus Legacy dbGet 常见写法。若某字段在本机返回 0x0 或报错，可在命令行输入 dbGet $m.?? 查看当前对象支持的属性；不同数据库对象和版本可能有差异。
+
+### 四、Macro 摆放风格与位置规划原则
+
+Macro 的位置决定了周围标准单元可用空间、信号连接路径、供电通道和后续布线难度。不存在对所有设计都适用的唯一摆放方式。
+
+:::fig stage3-l7-2.png | 图 2：外围式、岛式和环绕式三种 Macro Floorplan 风格
+:::
+
+| 风格 | 思路 | 适用时需要重点检查 |
+|---|---|---|
+| Periphery（外围式） | 宏单元沿 Core 边缘摆放，中心尽量保留连续标准单元区域 | 外围 IO、Power Ring、边缘通道和宏 Pin 朝向 |
+| Island（岛式） | 相关宏单元集中成组，放在 Core 内部某个区域 | 岛周围的逻辑连接、四周通道和标准单元区域是否被割裂 |
+| Doughnut（环绕 + 内部） | 宏单元分布在外围和内部，形成组合结构 | 宏群之间的交叉连线、通道宽度、死区和拥塞 |
+
+#### 4.1 先看连接关系，再决定位置
+
+- 检查 Macro 与主要使用它的逻辑模块之间的连接关系。
+- 检查 Macro 与 IO 端口之间是否存在大量数据 / 控制连接。
+- 让通信密集的宏与逻辑尽量靠近，但不要为了缩短距离牺牲必要通道。
+- 高速度或噪声敏感模拟 IP，需要结合电源域、隔离和噪声要求规划。
+- 多个宏之间避免形成狭窄、曲折的通道和中间死区。
+
+Cadence 的 Floorplan 指南建议参考数据流图，评估 periphery、island、doughnut 等风格；并根据 Macro 到目标连接逻辑的距离、IO 锚点、噪声隔离、电源域和宏间空间进行规划。指南还建议宏深度尽量控制在 1 到 2 层，以利于 CTS、优化和 DFT。
+
+### 五、Macro Pin 朝向：让连接路径更直接
+
+:::fig stage3-l7-3.png | 图 3：Macro Pin 朝向相关逻辑的较好示例，以及背向逻辑的绕线风险
+:::
+
+如果 SRAM 的数据 / 地址 Pin 位于某一侧，通常要考虑将该侧朝向主要访问它的逻辑或预留的布线通道。若 Pin 朝外，信号可能绕过 Macro 边缘，增加路径长度、Via 和局部拥塞。
+
+- 检查地址、数据、控制 Pin 的实际位置，不要只看宏外框。
+- 检查宏的电源 / 地 Pin 位于哪一侧，以及后续 Powerplan 的连接方向。
+- 检查 LEF OBS 对哪些金属层形成阻挡。
+- 旋转或镜像后重新确认 Pin 位置，不要假设信号 Pin 仍在原来的一侧。
+
+不要机械套用外围摆放  外围式只是常见选项之一。最终要结合数据流、IO、Pin Access、Power Ring、宏群之间的通道和标准单元区域判断。
+
+### 六、Macro Orientation：旋转与镜像
+
+:::fig stage3-l7-4.png | 图 4：常见 Macro Orientation 示意。红点表示示意 Pin 所在的一侧
+:::
+
+| 方向 | 含义 | 注意事项 |
+|---|---|---|
+| R0 | 默认方向，不旋转 | 通常作为初始检查基准 |
+| R90 / R270 | 旋转 90° / 270° | 宏的宽高方向互换，Pin 侧也随之变化 |
+| R180 | 旋转 180° | Pin 侧与上下 / 左右方向相反 |
+| MX | 沿 X 轴镜像 | Pin 位置发生镜像变换 |
+| MY | 沿 Y 轴镜像 | Pin 位置发生镜像变换 |
+| MX90 / MY90 | 镜像并旋转的组合方向 | 必须确认 LEF 对称性允许 |
+
+LEF 中的 SYMMETRY 定义决定 Master 支持哪些合法方向。Innovus 的 Macro Orientation Constraint 也必须限制在 LEF 允许的方向集合中。不能因为 GUI 能选某个方向，就认为工艺库一定允许。
+
+#### 6.1 方向选择的实际判断
+
+- 先看 LEF 中 Macro 的 SYMMETRY 定义。
+- 确认信号 Pin 和 PG Pin 旋转 / 镜像后的位置。
+- 确认 Macro OBS 旋转后是否会挡住关键布线层。
+- 确认相邻 Macro 的 Pin 是否面对面，且留有足够通道。
+- 确认电源条带和宏 PG Pin 的连接路径可实现。
+
+### 七、Halo 与 Macro Channel
+
+:::fig stage3-l7-5.png | 图 5：Halo 是 Macro 周围的 Placement Keep-out；Channel 是宏之间留出的空间
+:::
+
+#### 7.1 Halo 是什么？
+
+Halo 是围绕 Hard Macro 的放置保留区域，限制普通 Block / Standard Cell 在指定距离内摆放，以减少 Macro Pin Access 附近的拥塞，并为部分物理单元、缓冲器和后续修复预留空间。
+
+本课所说的 Halo 是 Placement Halo，不等同于 Routing Blockage。Placement Halo 限制放置对象；若要禁止特定金属层布线，应使用 Routing Blockage。
+
+#### 7.2 Halo 命令示例
+
+```tcl
+# 给 u_sram0 添加四边对称 5um 的 Halo
+# 5um 仅为教学示例，实际值按项目规划决定
+addHaloToBlock {5 5 5 5} -cell {u_sram0} -ori R0
+```
+
+Cadence Innovus User Guide 的 addHaloToBlock 示例支持按四边分别设置距离，并指定宏实例与参考方向。官方示例中的非对称参数顺序为 Left、Right、Bottom、Top。
+
+#### 7.3 Channel 净宽计算
+
+假设两个 Macro 的物理边界间距 G = 40 μm，面对通道的一侧各设置 5 μm Halo，则几何上剩余的净宽为：
+
+Channel Net Width = G − Halo_A − Halo_B
+
+= 40 − 5 − 5 = 30 μm
+
+30 μm 只是扣除 Halo 后的几何净宽，并不代表 30 μm 全部都可用于信号布线。还需要考虑 Macro OBS、Pin 密度、PG Straps、金属层方向、Via、缓冲器需求和穿越通道的信号数量。
+
+Halo 不是越大越好  Halo 过小可能造成 Pin Access / 拥塞；过大则挤压标准单元区域和通道。应结合 Pin 密度、缓冲器需求、PG 规划和试布线结果调整。
+
+### 八、Placement Blockage：保护通道和预留区域
+
+:::fig stage3-l7-6.png | 图 6：Hard、Soft、Partial、Macro-Only Placement Blockage 的差异
+:::
+
+| 类型 | 作用 | 典型用途 |
+|---|---|---|
+| Hard | 普通 Block 和 Cell 都不能放入 | 必须保持空白的区域 |
+| Soft | 普通 Placement 阶段避开；后续优化、CTS、ECO 等阶段仍可能允许特定修复单元进入 | 为修复 Buffer / Inverter 等留出可控空间 |
+| Partial | 限制区域内允许的最大放置密度 | 局部密度过高时降低拥塞 |
+| Macro-Only | 禁止 Macro 放入；Standard Cell 可以使用 | 不希望其他宏进入、但允许标准单元利用的区域 |
+
+Placement Blockage 只约束放置，不等于禁止信号布线。如果要限制某些金属层穿过某区域，需要另行建立 Routing Blockage。
+
+#### 8.1 创建通道 Soft Blockage 示例
+
+```tcl
+# 坐标为教学示例，必须按实际 Floorplan 修改
+createPlaceBlockage -type soft \
+    -box {92 25 98 75} \
+    -name sram_channel_soft
+```
+
+Soft Blockage 适合在普通 Placement 时避免标准单元挤进狭窄通道，但后续优化阶段可能仍允许某些修复单元进入。若该区域必须完全保持空白，应评估 Hard Blockage；若要保留一定密度，则评估 Partial Blockage。
+
+注意  创建 Blockage 不会自动把已经放好的单元移走。通常需要在创建后重新运行相应 Placement / Legalization 流程，并检查结果。
+
+### 九、Innovus 20.10 GUI 实际操作
+
+#### 9.1 操作前检查
+
+开始操作前确认：设计数据库已载入、Floorplan 已建立、宏单元已出现在数据库中。你之前提供的主界面截图底部显示过 Not in Memory；如果当前仍是该状态，先恢复或导入设计数据库。
+
+先确认设计在内存中  不要在空白会话里尝试选择 Macro。载入设计后，先用 dbGet 查询宏实例清单，确认目标实例存在。
+
+#### 9.2 通过 Floorplan 菜单进入 Edit Floorplan
+
+:::fig stage3-l7-7.png | 图 7：用户提供的 Innovus 20.10 主界面，红框标注 Floorplan 菜单与右侧 Block 对象筛选
+:::
+
+- 确认设计数据库已载入，底部不再显示 Not in Memory。
+- 点击顶部 Floorplan 菜单。
+- 在 Edit Floorplan 子菜单中查找 Move、Rotate、Flip、Align 等宏单元编辑操作。
+- 在 Layout Window 中选择目标 Macro；必要时先在右侧 Instance > Type > Block 中筛选 Block 对象。
+- 通过 Move / Rotate / Flip / Align 工具调整宏单元。
+- 调整后查看属性或用 dbGet 检查坐标、方向和放置状态。
+
+说明：你提供的截图是空白会话，因此只能准确标出菜单入口和右侧 Block 筛选区域。实际 Move / Rotate 工具图标和属性窗口需要在载入设计后才能看到；本课不把示意图冒充真实操作截图。
+
+#### 9.3 GUI 操作后必须检查
+
+- Macro 是否完整落在 Core / 合法边界内。
+- Macro 之间是否重叠。
+- Macro 与 Halo / Blockage 是否冲突。
+- Pin 是否朝向预期逻辑或通道。
+- 宏的电源 Pin 是否仍可接入后续 Power Grid。
+
+### 十、Tcl 实战：手动放置一个 SRAM
+
+:::fig stage3-l7-8.png | 图 8：从识别 Macro 到保存数据库的 Tcl 操作顺序
+:::
+
+#### 10.1 教学案例条件
+
+| 参数 | 示例值 | 说明 |
+|---|---|---|
+| Macro Instance | u_sram0 | 实际项目中替换为真实层次实例名 |
+| LEF Macro Size | 60 × 40 μm | 教学尺寸，真实尺寸从 LEF / dbGet 获取 |
+| Placement Point | (30, 30) μm | 实例放置点，坐标相对于设计物理坐标系 |
+| Orientation | R0 | 仅当 LEF 允许时使用 |
+| Halo | 5 μm 四边对称 | 教学示例，不是 40nm 固定值 |
+
+本例只演示命令顺序。坐标必须结合实际 Core Box、宏尺寸、Site / Manufacturing Grid、Pin Access、Halo 和 PG 规划重新计算。
+
+#### 10.2 放置 Macro
+
+```tcl
+# 将 u_sram0 放到 (30, 30)，方向 R0
+placeInstance u_sram0 30.0 30.0 R0
+# 将宏位置设为 fixed，避免自动工具移动
+setInstancePlacementStatus \
+    -name u_sram0 \
+    -status fixed
+```
+
+placeInstance 使用实例名称、位置坐标和方向指定放置。Cadence User Guide 示例随后使用 setInstancePlacementStatus 将实例状态设为 fixed。固定后自动工具不会随意移动该宏，但交互式操作仍可能改变它。
+
+#### 10.3 添加 Halo
+
+```tcl
+# 添加四边对称 5um Halo
+addHaloToBlock {5 5 5 5} \
+    -cell {u_sram0} \
+    -ori R0
+```
+
+#### 10.4 查询放置结果
+
+```tcl
+set m [dbGet top.insts.name u_sram0 -p]
+puts "Instance : [dbGet $m.name]"
+puts "Master   : [dbGet $m.cell.name]"
+puts "Location : [dbGet $m.pt]"
+puts "Orient   : [dbGet $m.orient]"
+puts "Status   : [dbGet $m.pStatus]"
+puts "Box      : [dbGet $m.box]
+```
+
+#### 10.5 检查合法性并保存
+
+```tcl
+# 检查预放置 Macro / Block 的重叠、越界和其他 Placement 问题
+checkPlace
+# 也可检查设计放置状态
+checkDesign -place
+# 保存当前设计数据库
+saveDesign ../output/macro_place_01.enc
+```
+
+重要  placeInstance 不代表全部合法性检查已经通过。必须运行 checkPlace / checkDesign -place，并查看日志和 Violation Browser。若存在 overlap、out-of-core、off-grid 或 orientation 问题，先修正再继续。
+
+### 十一、Macro Placement 检查清单与常见错误
+
+| 检查项目 | 常见问题 | 处理方向 |
+|---|---|---|
+| 实例与 Master 匹配 | 找错实例、LEF 缺失或尺寸不一致 | 核对 Verilog 层次实例名、LEF Master 名和库 |
+| 位置与边界 | Macro 越过 Core / Die 边界 | 按实际 Core Box、宏尺寸和坐标重新规划 |
+| 方向合法性 | LEF 不允许当前方向 | 检查 LEF SYMMETRY，改用合法方向 |
+| Pin Access | Macro Pin 背向逻辑或通道太窄 | 旋转 / 镜像，重新评估连接关系和通道 |
+| Halo / Channel | Halo 过小或过大 | 按 Pin 密度、PG 和缓冲需求调整 |
+| 宏间距与重叠 | 两个宏或 Halo 相互冲突 | 检查边界框和合法化报告 |
+| 电源可达性 | PG Pin 被阻挡或电源条带无法连接 | 检查 PG Pin 层、方向和后续 Powerplan 路径 |
+| 标准单元空间 | 宏群割裂 Core 或形成死区 | 调整 Macro 风格、方向、间距和 Core 规划 |
+
+#### 11.1 Floorplan 目视检查重点
+
+- 宏是否远离与其连接的逻辑模块或 IO。
+- 模块、Macro、IO 之间是否存在过多交叉连线。
+- Macro-to-Macro 或 Module-to-Module 是否有重叠。
+- 宏群中间是否留下大量无法有效利用的死区。
+- Macro 方向和间距是否适合后续布线。
+
+### 十二、课后实操练习
+
+请在你的 Innovus 20.10 环境中，选择一个 SRAM / ROM Macro 完成练习。若当前没有可用设计数据库，可以先阅读并演练命令结构，不要在空白会话中执行。
+
+1. 使用 dbGet 列出设计中的 Block / Macro 实例，并记录一个 SRAM 的实例名称。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+2. 查看该 SRAM 的 Master Cell、尺寸、当前位置、方向和放置状态。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+3. 查看 LEF 中该 Macro 的 PIN、OBS 和 SYMMETRY 定义。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+4. 根据主要连接逻辑和 Pin 所在侧，画出一个合适的 Macro 摆放方案。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+5. 使用 placeInstance 将 Macro 放到指定坐标，并设置合法方向。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+6. 使用 setInstancePlacementStatus 将其设为 fixed。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+7. 添加一个教学 Halo，观察 Halo 与邻近 Macro / Core 边界的关系。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+8. 运行 checkPlace，确认没有未解决的 Macro Placement 问题。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+9. 保存设计数据库，并记录最终坐标、方向、Halo 和检查结果。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+#### 知识检测
+
+| 题号 | 问题 | 参考答案要点 |
+|---|---|---|
+| 1 | Hard Macro 的物理尺寸和 Pin 信息主要从哪里读取？ | LEF |
+| 2 | 为什么 Macro Pin 通常要朝向主要连接逻辑？ | 减少绕线、改善 Pin Access 和连接路径 |
+| 3 | Halo 与 Routing Blockage 是否相同？ | 不同；addHaloToBlock 是 Placement Halo |
+| 4 | placeInstance 后为什么还要运行 checkPlace？ | 检查重叠、越界、Off-grid 等合法性问题 |
+| 5 | R90 是否一定能用于任意 Macro？ | 不一定，必须受 LEF SYMMETRY 约束 |
+| 6 | Soft Placement Blockage 与 Hard 的区别？ | Soft 在部分优化 / CTS / ECO 阶段可允许特定修复单元；Hard 完全禁止放置 |
+
+### 十三、本课总结与下一课
+
+- 能够识别设计中的 SRAM / ROM / Hard Macro 实例。
+- 理解 LEF 对 Macro 尺寸、Pin、OBS 和 SYMMETRY 的定义。
+- 能够根据连接关系、Pin 朝向和 IO / 电源需求规划 Macro 位置。
+- 理解 Macro 旋转、镜像、Halo 和 Channel 的作用。
+- 能够使用 placeInstance、setInstancePlacementStatus 和 addHaloToBlock。
+- 能够使用 checkPlace / checkDesign -place 检查并保存结果。
+
+下一课：Floorplan 第 6 / 10 课时  Macro Halo、Placement Blockage、Routing Blockage 与通道规划深入实战。下一课会重点区分 Placement Keep-out 与 Routing Keep-out，并进一步学习如何为 Macro 周边和宏间通道设置约束。
+
+### 参考资料与版本说明
+
+1. Cadence Innovus User Guide, Product Version 19.11（July 2019），Flows—Design Implementation Flow：Floorplanning and Initial Placement，约第 96–98 页。
+
+2. Cadence Innovus User Guide, Product Version 19.11，Design Implementation Capabilities—Using the Mixed Placer：Macro Orientation Constraints、Fixed Macro Location、Macro Placement Halo，约第 384–387 页。
+
+3. Cadence Innovus User Guide, Product Version 19.11，Design Implementation Capabilities—Placing the Design：Preparing for Placement、Placement Blockages、checkPlace，约第 452–453 页。
+
+4. Cadence LEF/DEF 5.8 Language Reference：MACRO SIZE、OBS、SYMMETRY 和 placement bounding rectangle 相关章节。
+
+5. Team VLSI：50 most useful dbGet commands for Innovus（2022-06-07），用于辅助核对 dbGet 查询示例。
+
+说明：用户实际软件为 Innovus 20.10。本课命令采用 Legacy Tcl 风格，公开可核对的详细命令说明来自 19.11 User Guide；请在 20.10 本机用 help / man 确认具体参数。图片中的尺寸、坐标和 Halo 数值均为教学示例，不代表 40nm PDK 固定规则。
