@@ -11,43 +11,123 @@ summary: 从 site/row/port/pin/terminal 这些基本概念，到 Die/Core 定义
 
 ## 第 3 课时｜Floorplan 基础：Die、Core、Core Margin、Row 与 Site {#why}
 
-这一课从第 02 课已导入的设计开始。先算出一个矩形 Core，再在 Innovus 填写尺寸和边距，最后检查摆放行。
+> 课时定位：阶段三：40nm INNOVUS 项目实操；Floorplan（布局规划）第 1 / 10 课时。
 
-### 1. 认清这五个词
+### 一、本课学习目标
 
-| 名称 | 在这次练习中的含义 |
-|---|---|
-| Die | 芯片的外边界 |
-| Core | 芯片内部用于实现逻辑的区域 |
-| Core Margin | Core 四边到所选参考边界的距离。本课以 Die 为参考 |
-| Row | Core 中标准单元可以对齐摆放的行 |
-| Site | LEF 定义的摆放基本格点，规定摆放步距和行所用的基础尺寸 |
+- 理解 Floorplan 中 Die、Core、Core Margin、Row、Site 的定义与作用。
+- 知道它们在物理设计中的关系和布局意义。
+- 掌握常用的 Floorplan 关键参数，例如利用率。
+- 在 Innovus 中建立初始芯片布局并检查结果。
 
-一个标准单元可以占同一行的多个 Site。看见 Core 边界以后，还要检查 Core 里面是否生成了 Row。
+### 二、Floorplan 是什么
 
-### 2. 手算 65% 利用率
+Floorplan 中文叫布局规划。可以把它理解成：在真正摆放标准单元之前，先给芯片规划好边界、主体区域和活动空间。Die 是整块土地的边界；Core 是真正用于主要物理实现的主体区域；Core Margin 是主体区域周围预留的空间；Row 是标准单元摆放行；Site 是标准单元摆放时遵循的基本网格单位。
 
-本课假设标准单元总面积为 **10,000 µm²**，目标利用率为 **65%**，Core 高宽比为 **1.0**，四边各留 **10 µm**。为方便手算，暂按矩形且没有宏和阻塞的情况估计。
+Floorplan 不只是画一个矩形，还需要考虑芯片面积、宏单元位置、IO 位置、电源网络和后续布线空间。良好的 Floorplan 会影响芯片面积、时序、功耗和布线质量。
 
-| 要算的量 | 代入过程 | 结果 |
-|---|---|---|
-| Core 面积 | 10,000 ÷ 0.65 | 15,384.62 µm² |
-| 正方形 Core 边长 | √15,384.62 | 124.03 µm |
-| 正方形 Die 边长 | 124.03 + 10 + 10 | 144.03 µm |
+:::fig stage3-docx-floorplan-overview.png | 图 3-1　原始教学总览。用示意图辨认 Die、I/O Boundary、Core Margin、Core、Row、Site。
+:::
 
-在相同单元面积下，提高目标利用率会缩小算出的 Core，摆放和布线余量也会减少。软件按项目实际单元面积和工艺网格求尺寸。只有当实训数据符合上面的假设时，回读结果才会接近这个手算值。
+### 三、认识 Die、Core、Core Margin、Row、Site
 
-### 3. 在 GUI 设置 Floorplan {#period-3-apply}
+#### 3.1 Die（芯片边界）
 
-:::fig innovus-doc-22.png | Innovus 20.1 菜单实拍。① Floorplan，② Specify Floorplan，③ Check Floorplan。蓝色编号标出本课入口。
+Die 是整个芯片的物理边界，决定芯片整体的长和宽。示例：Die Width = 144 μm，Die Height = 144 μm，则 Die Area = 144 × 144 = 20736 μm²。Die Area 不等于标准单元实际占用面积，Die 内部还包含 Core、IO、边缘预留空间等区域。
+
+#### 3.2 Core（核心区域）
+
+Core 是芯片内部主要进行物理实现的区域，通常包含 Standard Cells、Hard Macros（例如 SRAM）、Placement Rows 以及其他物理设计对象。标准单元主要在 Core 内部的 Row 中进行摆放。
+
+#### 3.3 Core Margin（边缘预留空间）
+
+Core Margin 是 Core 与外部边界之间预留的距离。预留空间可用于电源环、IO 相关连接、电源和信号布线，并避免 Core 过于靠近芯片边缘。Core Margin 并不意味着全部都用于 Power Ring，具体需要根据 IO、供电和布线需求规划。
+
+#### 3.4 Row（标准单元行）
+
+Row 是 Core 内部用于摆放标准单元的一行一行的区域。标准单元不能随意放在任意位置，必须满足工艺库规定的摆放高度、方向和网格要求。
+
+#### 3.5 Site（摆放站点）
+
+Site 是标准单元摆放所遵循的基本物理网格。一般来说，标准单元高度与 Site 高度相匹配；标准单元宽度通常是 Site 宽度的整数倍；Row 由连续的 Site 组成。Site 尺寸由工艺库 LEF 中的 SITE 定义决定。40nm 不代表所有工艺库的 Site 尺寸都相同，必须读取实际 LEF。
+
+| 概念 | 含义 | 主要用途 |
+| --- | --- | --- |
+| Die | 芯片整体物理边界 | 决定芯片总尺寸 |
+| I/O Boundary | IO 管脚相关边界 | 安排输入输出管脚 |
+| Core Margin | Die 与 Core 之间的预留区 | 为电源环、IO 走线、ESD 等留空间 |
+| Core | 核心布局区域 | 放置标准单元、宏单元等主要逻辑对象 |
+| Row | 标准单元行 | 在 Core 内排列标准单元 |
+| Site | 基本摆放站点 | 定义标准单元摆放网格 |
+
+### 四、Core Utilization（核心利用率）
+
+#### 4.1 利用率定义与公式
+
+Core Utilization 用于衡量 Core 区域的拥挤程度。基础教学计算公式为：
+
+Utilization = 标准单元总面积 ÷ Core 面积 × 100%
+
+例如：Core 面积为 10000 μm²，标准单元总面积为 6500 μm²，则利用率为 6500 ÷ 10000 × 100% = 65%。含宏单元、Blockage 等复杂设计时，Innovus 的不同利用率指标可能有不同统计口径。
+
+#### 4.2 利用率太高或太低的影响
+
+| 利用率情况 | 可能影响 |
+| --- | --- |
+| 较高 | 单元密集、布线空间不足，可能出现拥塞，影响时序和布线收敛。 |
+| 较低 | 布局空间较大，通常更容易布线，但面积可能增大，连线距离也可能变长。 |
+
+教学时可将 60%–80% 作为讨论范围，65%–75% 作为常见初始参考范围；这些不是 40nm 工艺的强制标准。实际设计要根据宏单元数量、金属层资源、时序要求和历史项目经验调整。
+
+#### 4.3 利用率计算练习
+
+假设标准单元总面积为 10000 μm²，目标利用率为 65%，Core 长宽比 H/W = 1。
+
+```text
+A_core = 10000 / 0.65 = 15384.62 um^2
+W = H = sqrt(15384.62) ≈ 124.03 um
+```
+
+| 参数 | 计算结果 |
+| --- | --- |
+| Core Width | 约 124.03 μm |
+| Core Height | 约 124.03 μm |
+| Core Area | 约 15384.62 μm² |
+| Utilization | 65% |
+
+如果 Core 四周各预留 10 μm，且采用相对于 Die Boundary 的间距，则 Die Width = 124.03 + 10 + 10 ≈ 144.03 μm，Die Height 也约为 144.03 μm。这是简化计算，实际 Innovus 会受到 Site、Row、制造网格等因素影响，最终尺寸可能调整。
+
+### 五、Innovus GUI 实操：打开 Specify Floorplan {#period-3-apply}
+
+本课的实操目标是在 Innovus 中建立初始芯片布局，设置 Die 尺寸、Core 尺寸和利用率，并在 Layout Window 中查看结果。操作菜单以学习者提供的 Innovus 20.10 界面为准。
+
+#### 5.1 第一步：找到 Floorplan 菜单
+
+在软件顶部菜单栏点击 Floorplan，在下拉菜单中找到 Specify Floorplan... 并点击。
+
+:::fig stage3-docx-innovus-main-marked.png | 学习者的 Innovus 20.10 主界面标注实拍。① Floorplan，② Layout Window，③ All Colors，④ Not in Memory。
+10.6,4.1
+39,43
+91.1,16
+95.8,98.6
+:::
+
+> 截图状态：学习者上传的主界面当时显示 Not in Memory。实际执行 Specify Floorplan 前，必须先确保设计数据库已经成功加载。
+
+:::fig innovus-doc-22.png | Floorplan 菜单实拍。① 打开 Floorplan，② 点击 Specify Floorplan，③ Check Floorplan。按蓝色编号定位本课入口。
 29.6,9.2
 46.6,20.1
 46.8,77.4
 :::
 
-1. 导入设计后，按**菜单图①②**打开 **Floorplan → Specify Floorplan…**。本次用项目的练习会话操作。
+#### 5.2 第二步：认识 Specify Floorplan 窗口
 
-:::fig innovus-doc-16.png | Specify Floorplan 表单实拍。① Size，② Core Size 与 Ratio，③ Core Utilization，④ Core to Die Boundary，⑤ 四边输入，⑥ Origin 与单位，⑦ Apply，⑧ OK。各项练习值见正文。
+下面是 Word 的字段示意与 Innovus 的实际弹窗。示意图保留本课练习值，实机图用来定位控件。
+
+:::fig stage3-docx-floorplan-fields.png | 图 3-3　Word 的 Specify Floorplan 字段教学示意。此图显示课件练习值，下方是实际工具窗口。
+:::
+
+:::fig innovus-doc-16.png | Specify Floorplan 实拍。① Size，② Aspect Ratio 与 H/W，③ Core Utilization，④ Core to Die Boundary，⑤ 四边值，⑥ Origin，⑦ Apply，⑧ OK。软件界面内的数值来自原工程，本课用下表参数。
 24,19.4
 34,24.2
 58,27.8
@@ -58,50 +138,189 @@ summary: 从 site/row/port/pin/terminal 这些基本概念，到 Die/Core 定义
 22.4,79.5
 :::
 
-2. **表单图①–③** 选 **Size → Core Size by Aspect Ratio**，填写 **Ratio (H/W) = 1.0** 和 **Core Utilization = 0.65**。
-3. **表单图④–⑥** 选择 **Core to Die Boundary**，Left、Bottom、Right、Top 各填 **10 µm**，原点选 **Lower Left Corner**。截图里的数值来自原项目，练习按本课数值填写。
-4. **表单图⑦⑧** 点 **Apply** 应用，并回读边距和单位。确认后点 **OK** 关闭表单。回到版图区按 **F** 看完整边界，必要时重新打开表单核对实际尺寸。
+#### 5.3 第三步：设置 Specify By
 
-### 4. 查看 Row 并做初步检查 {#period-3-inspect}
+找到 Specify By，通常有 Size 和 Die/IO/Core Coordinates 等选择。本课选择 Size，通过尺寸、利用率和长宽比方式生成初始布局。
 
-:::fig innovus-doc-11.png | Innovus Floorplan 版图实拍。① 放大查看行线，② 展开 All Colors 的 Row 分类，③ 打开 Standard Row 的 V 列。
+对照实拍 **①**。
+
+#### 5.4 第四步：设置 Core Size by
+
+找到 Core Size by，通常可选择 Aspect Ratio 或 Dimension。本课选择 Aspect Ratio。找到 Ratio (H/W)，输入 1.0，表示 H/W = 1，初步按正方形规划 Core。
+
+对照实拍 **②**。
+
+#### 5.5 第五步：设置 Core Utilization
+
+找到 Core Utilization，选择对应单选项并输入 0.65。注意填写 0.65，不是 65，表示 65% 的目标利用率。
+
+对照实拍 **③**。
+
+#### 5.6 第六步：设置 Core Margins
+
+找到 Core Margins by。选项包括 Core to IO Boundary 和 Core to Die Boundary。本课教学假设为没有独立 Pad Ring 的简单 Block 设计，选择 Core to Die Boundary。四个方向分别填写 Left = 10、Right = 10、Top = 10、Bottom = 10，单位为 μm。若实际项目是带 Pad Ring 的完整芯片，不能直接照搬此选择，需要根据 IO Boundary 和 Power Ring 规划确定。
+
+对照实拍 **④⑤**。
+
+#### 5.7 第七步：设置 Floorplan Origin
+
+找到 Floorplan Origin at，选择 Lower Left Corner，表示以左下角作为布局坐标原点。
+
+对照实拍 **⑥**。
+
+#### 5.8 第八步：Apply 并 OK
+
+本课参数汇总如下。填好后点 Apply 应用，检查边界和参数，确认后点 OK。
+
+| GUI 参数 | 本课教学输入值 |
+| --- | --- |
+| Specify By | Size |
+| Core Size by | Aspect Ratio |
+| Ratio (H/W) | 1.0 |
+| Core Utilization | 0.65 |
+| Core Margins by | Core to Die Boundary |
+| Core to Left | 10 |
+| Core to Right | 10 |
+| Core to Top | 10 |
+| Core to Bottom | 10 |
+| Floorplan Origin | Lower Left Corner |
+| Unit | Micron |
+
+按实拍图 **⑦ Apply** 应用设置，核对尺寸和边距后按 **⑧ OK**。
+
+如需从菜单查看检查入口，回到 Floorplan 实拍菜单 **①③** 打开 **Check Floorplan**。
+
+### 六、查看 Floorplan 生成结果 {#period-3-inspect}
+
+:::fig innovus-doc-09.png | 载入 leon 后的 Innovus 实拍。① 标题菜单，② 缩放工具组，③ Layout Window，④ All Colors，⑤ Tools。
+9,7.8
+26.5,10.4
+36,53
+91.6,22.8
+37.4,8.1
+:::
+
+#### 6.1 让设计适应窗口
+
+1. 点击 Layout Window，使其获得焦点。
+1. 按键盘 f，执行 Fit Design，让整个设计适应窗口。
+
+#### 6.2 检查 Row 是否显示
+
+在右侧 Layer Control / All Colors 面板中找到 Row，确保 Row 的显示开关已打开。如果 Row 被隐藏，即使已经生成，也可能看不到。
+
+:::fig innovus-doc-11.png | Floorplan 局部实拍。① 放大这一带观察行线，② 展开 All Colors 的 Row，③ 打开 Standard Row 的 V 列。
 38,48.8
 85,46.1
 94.45,49.8
 :::
 
-1. 按**版图图②③**展开 **All Colors → Row → Standard Row** 并打开 **V**，再放大 **①** 的区域观察行线。看不到行时，先核对显示开关和缩放级别，再确认 **LEF** 是否有项目所需的 Site。
-2. 回到**菜单图①③**打开 **Floorplan → Check Floorplan…**。用自己的练习数据执行检查，记下实际 Core／Die 尺寸、四边边距以及是否有 Row。
+#### 6.3 检查 Die 与 Core 的相对位置
 
-### 5. 同一组参数的 Tcl 写法
+- Core 是否位于 Die 内部。
+- 四周间距是否符合设置。
+- Core 是否出现异常偏移。
+- 是否有明显的边界重叠。
 
-GUI 已完成的练习可以直接做上面的回读。想用脚本重跑时，在导入后的新练习会话选用下面与本机命令体系匹配的一段。命令在第 01 课标注的 Innovus 提示符中运行。
+#### 6.4 测量 Core Margin
 
-经典 Tcl 示例
+在部分 Innovus 环境中可使用 Ruler 工具进行测量。课程示例快捷键：按 k 进入测量模式；按 Shift + K 清除测量标尺。不同版本的快捷键和工具栏布局可能有区别，以当前软件绑定为准。
+
+:::fig innovus-doc-23.png | Innovus 标尺显示实拍。① 起点 0，② 同一方向的读数。图中量的是原工程中的一处间距，跟做时把端点放在同一侧的 Die 与 Core 边界。
+65,32
+66.7,26
+:::
+
+把焦点放到版图区，按 **k**，从同一侧的 Die 边向内选择 Core 边。按图中 **①②** 的顺序读起点和距离。以自己的实测值为准。 [Innovus 实验的标尺与按键](https://github.com/Centre-for-Hardware-Security/tutorial_innovus#step-1---opening-the-gui)
+
+### 七、使用 Tcl 命令创建 Floorplan
+
+Innovus 常见命令接口包括 Legacy UI 和 Stylus Common UI。两套命令不能混用，必须确认当前 UI 模式。
+
+:::fig innovus-doc-08.png | Innovus 命令窗口实拍。① 工具提示符，② Tcl 输入位置。图中的恢复命令用于辨认输入区。
+8,67
+49,70
+:::
+
+#### 7.1 Legacy UI 命令
 
 ```tcl
+# 创建初始 Floorplan
 floorPlan -r 1.0 0.65 10 10 10 10
+
+# 检查 Floorplan 利用率
 checkFPlan -reportUtil
-file mkdir ./output
-saveDesign ./output/floorplan_01.enc
 ```
 
-Stylus Common UI 示例
+| 参数 | 含义 |
+| --- | --- |
+| 1.0 | 长宽比 H/W |
+| 0.65 | 目标利用率 |
+| 第一个 10 | Left Margin |
+| 第二个 10 | Bottom Margin |
+| 第三个 10 | Right Margin |
+| 第四个 10 | Top Margin |
+
+#### 7.2 Stylus Common UI 命令
 
 ```tcl
+# 创建初始 Floorplan
 create_floorplan -core_density_size {1.0 0.65 10 10 10 10}
+
+# 检查 Floorplan 密度
 check_floorplan -report_density
-file mkdir ./output
+```
+
+> 命令版本注意：以上两段分别对应不同 Innovus 命令接口。执行前确认当前 UI 模式，并通过本机命令帮助核对参数格式。
+
+#### 7.3 保存当前设计
+
+完成本课操作后建议保存数据库。
+
+```tcl
+# Legacy UI
+saveDesign ./output/floorplan_01.enc
+
+# Stylus Common UI
 write_db ./output/floorplan_01.enc
 ```
 
-示例在当前工作目录的 `output/` 保存。按本机 `help` 核对参数和保存格式，保存前在 GUI 回读原点、边距与 Row。 [Cadence 尺寸设置](https://support1.cadence.com/public/docs/content/20453978.html) · [Cadence Floorplan 检查](https://support1.cadence.com/public/docs/content/20501916.html) · [ISA 实验的 Common UI 写法](https://github.com/Integrated-Systems-Architecture/ISA-LAB1-EXAMPLE/blob/main/implementation/innovus/README.md)
+如当前运行目录还没有 `output/`，先在 Innovus Tcl 提示符执行 `file mkdir ./output`。
+
+### 八、常见问题分析
+
+| 问题 | 可能原因及处理 |
+| --- | --- |
+| Core 太小 | 利用率目标可能过高；检查标准单元面积和目标利用率。 |
+| Core 太大 | 利用率设置偏低；检查面积预算。 |
+| Core 偏移 | 检查 Origin 和边界坐标。 |
+| Row 没有显示 | 检查 Layer Control 中 Row 的可见性。 |
+| Margin 不符合预期 | 检查选择的是 Core to IO 还是 Core to Die。 |
+| 出现 Site 相关警告 | 检查 Technology LEF 中 SITE 定义和网格设置。 |
+| 点击 OK 后出现错误 | 检查 Innovus 日志，不能只看图形窗口。 |
+
+### 九、课后练习与知识检测
 
 :::check
-- 能画出 Die、Core 和四边 Margin，指出 Row 和 Site 的关系。
-- 能用 10,000 µm² 和 65% 算出 Core 面积，并算出 10 µm 边距对应的 Die 尺寸。
-- 能应用练习值、回读边界、显示 Row，并完成一次初步检查。
+- 理解 Die 和 Core 的区别。
+- 能够解释 Core Utilization 的含义并完成计算。
+- 能够解释 Site 的作用。
+- 能够说明利用率过高可能带来的布线拥塞风险。
+- 能够在 Specify Floorplan 中设置本课参数。
+- 能够在 Layout Window 中检查 Die、Core 和 Row。
+- 能够使用当前 UI 模式对应的 Tcl 命令创建 Floorplan。
+- 能够保存当前 Floorplan 数据库。
 :::
+
+### 十、本课最终学习成果
+
+- 理解 Die、Core、Core Margin。
+- 理解 Row、Site 的作用。
+- 理解 Core Utilization 的计算方式。
+- 通过 GUI 设置初始 Floorplan。
+- 使用 Tcl 创建 Floorplan。
+- 在 Layout Window 中检查 Die、Core 和 Row。
+- 保存当前 Floorplan 数据库。
 
 :::quiz
 Die 和 Core 有什么关系？| Die 是芯片外边界，Core 是内部实现逻辑的区域，两者之间有四边边距。
@@ -110,7 +329,9 @@ Core 宽约 124.03 µm，左右分别留 10 µm，Die 宽是多少？| 约 144.0
 看不到 Row 时第一步做什么？| 打开 All Colors 中 Standard Row 的 V 列，再放大 Core 区域。
 :::
 
-[下一课：视图与基本概念](#source-01)
+[Cadence 尺寸设置](https://support1.cadence.com/public/docs/content/20453978.html) · [Cadence Floorplan 检查](https://support1.cadence.com/public/docs/content/20501916.html) · [ISA 实验的 Common UI 写法](https://github.com/Integrated-Systems-Architecture/ISA-LAB1-EXAMPLE/blob/main/implementation/innovus/README.md)
+
+[下一课 · 视图与基本概念](#source-01)
 
 ## 视图与基本概念：先认词，再动手 {#source-01}
 
