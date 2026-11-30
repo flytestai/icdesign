@@ -1595,7 +1595,15 @@ def catalog():
 
 @app.get("/api/progress")
 def get_progress(request: Request):
-    """读取当前登录账号的学习进度（按账号存储，换设备/浏览器自动同步）。"""
+    """读取当前登录账号的学习进度（按账号存储，换设备/浏览器自动同步）。
+
+    同时返回 `lessons` 索引：{lesson_id: [chapter_id, ...]}。
+    为什么要带上它：首页/导读页画「✓ 已完成」时既要知道哪些章已完成，
+    也要知道这门课到底有几章，否则算不出 n/total。原来这两件事都靠
+    另外拉 /data/catalog.json —— 那个文件一旦被浏览器缓存成旧版，
+    新加的课程就查不到，绘制逻辑直接 return，页面看起来「什么都没画」。
+    把章节索引并进这个本来就 no-store 的接口，绘制就不再依赖 catalog。
+    """
     u = current_user(request)
     if not u:
         raise HTTPException(401, "not logged in")
@@ -1603,7 +1611,16 @@ def get_progress(request: Request):
         rows = c.execute(
             "SELECT lesson, chapter, done, ts FROM progress_u WHERE user_id=? AND done=1",
             (u["id"],)).fetchall()
-    return {"items": [dict(r) for r in rows]}
+    lessons = {}
+    p = WEB / "data" / "catalog.json"
+    try:
+        for L in json.loads(p.read_text(encoding="utf-8")).get("lessons", []):
+            chs = [x["id"] for x in (L.get("chapters") or [])]
+            if chs:
+                lessons[L["id"]] = chs
+    except Exception:
+        lessons = {}
+    return {"items": [dict(r) for r in rows], "lessons": lessons}
 
 
 @app.post("/api/progress")
@@ -1914,6 +1931,17 @@ async def cache_control(request: Request, call_next):
         ctype = resp.headers.get("content-type", "")
         if path.startswith("/assets/"):
             resp.headers["Cache-Control"] = "public, max-age=604800"
+        elif path.startswith("/data/"):
+            # ★ 这一条之前缺失，是「首页完成态改了几次都不生效」的真凶。
+            # /data/catalog.json、/data/quiz.json 等既不匹配 /assets/ 也不是
+            # text/html，于是 Cache-Control 一个都没设上。浏览器对没有
+            # Cache-Control 的响应会按 Last-Modified 做**启发式缓存**
+            # （通常是 (now - Last-Modified) 的 10%），可能几小时不重新请求。
+            # 而完成态绘制完全依赖 catalog 里的 chapters 列表 ——
+            # 拿到旧 catalog 就查不到课程 → 直接 return → 什么都不画。
+            # 这些文件很小且影响功能正确性，一律不缓存。
+            for _k, _v in _NO_CACHE.items():
+                resp.headers[_k] = _v
         elif path.startswith("/fig/") and not path.startswith("/fig/custom/"):
             # 配图路径里没有版本号，同名换图必须立刻能看到；no-cache 只是"每次校验"，
             # 文件没变走 304，不重复传字节。fig/custom/ 是内容哈希命名，走长缓存。
