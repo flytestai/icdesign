@@ -70,7 +70,7 @@ INNOVUS_MAINLINE = (
     ("Innovus 的使用", 2, ["03-32-innovus-lesson1", "03-33-innovus-lesson2"]),
     ("Floorplan", 10, ["03-34-innovus-lesson3", "03-35-innovus-lesson4",
                        "03-36-innovus-lesson5", "03-37-innovus-lesson6",
-                       "03-38-innovus-lesson7"]),
+                       "03-38-innovus-lesson7", "03-39-innovus-lesson8"]),
     ("PowerPlan", 2, []),                 # 待补：课件尚未提供
     ("Placement / Setup 与 Hold", 4, []),
     ("CTS", 14, []),
@@ -94,6 +94,7 @@ INNOVUS_PERIODS = {
         (None, "03-36-innovus-lesson5", "l5"),
         (None, "03-37-innovus-lesson6", "l6"),
         (None, "03-38-innovus-lesson7", "l7"),
+        (None, "03-39-innovus-lesson8", "l8"),
     ),
     "PowerPlan": (), "Placement / Setup 与 Hold": (), "CTS": (),
     "OptCTS": (), "Route": (), "OptRoute": (), "ChipFinish": (),

@@ -25,6 +25,7 @@ LESSONS = [
     ("l5",   "37", "03-36-innovus-lesson5", "第 5 课时｜IO Boundary 与 IO Pin 规划", "Lesson 5: IO Boundary and Pin Planning", "l5"),
     ("l6",   "38", "03-37-innovus-lesson6", "第 6 课时｜IO Pin 约束文件与自动化分配", "Lesson 6: IO Pin Constraints and Automation", "l6"),
     ("l7",   "39", "03-38-innovus-lesson7", "第 7 课时｜Macro 摆放与 SRAM / ROM 位置规划", "Lesson 7: Macro Placement and SRAM/ROM Planning", "l7"),
+    ("l8",   "40", "03-39-innovus-lesson8", "第 8 课时｜Macro Halo、Blockage 与通道规划", "Lesson 8: Halo, Blockage and Channel Planning", "l8"),
 ]
 
 # l123 里按 Heading1 切成 3 段
@@ -168,7 +169,7 @@ def split_l123(items):
 
 def main():
     cache = {}
-    for name in ("l123", "l4", "l5", "l6", "l7"):
+    for name in ("l123", "l4", "l5", "l6", "l7", "l8"):
         with open(os.path.join(SRC, name + ".json"), encoding="utf-8") as f:
             cache[name] = json.load(f)
 

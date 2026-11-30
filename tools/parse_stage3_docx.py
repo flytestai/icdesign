@@ -37,6 +37,7 @@ DOCS = [
     ("l5", r"C:\Users\Administrator\Downloads\阶段三_第05课_IOBoundary与IOPin规划及管脚分布实战.docx"),
     ("l6", r"C:\Users\Administrator\Downloads\阶段三_第06课_IOPin约束文件_PinGroup_Bus顺序与自动化分配实战.docx"),
     ("l7", r"C://Users//Administrator//Downloads//阶段三_第07课_Macro摆放基础与SRAM_ROM位置规划实战_一致版.docx"),
+    ("l8", r"C://Users//Administrator//Downloads//阶段三_第08课_MacroHalo与Placement_RoutingBlockage及通道规划实战.docx"),
 ]
 
 

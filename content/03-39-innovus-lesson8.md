@@ -1,0 +1,409 @@
+---
+id: 03-39-innovus-lesson8
+no: 40
+stage: 3
+title: 第 8 课时｜Macro Halo、Blockage 与通道规划
+en: Lesson 8: Halo, Blockage and Channel Planning
+hours: 0
+tags: [Innovus, 40nm, 项目实操]
+summary: 上一课我们已经把 SRAM / ROM 等 Macro 放到了合适位置。本课要解决的是：Macro 周围的空间怎样保护？标准单元能不能进入宏间通道？信号线是否应该经过某些金属层？
+---
+
+## 第 8 课时｜Macro Halo、Blockage 与通道规划 {#l8}
+
+本课学习目标：
+
+- 深入理解 Macro Halo 的作用、设置方法与检查方式。
+- 掌握 Placement Blockage 的类型和应用场景。
+- 掌握 Routing Blockage 的创建与层级控制。
+- 学习宏单元之间的通道（Channel）规划方法。
+- 在 Innovus 20.10 中完成 GUI 与 Tcl 实操。
+- 通过实际布局案例分析拥塞与布线风险。
+
+本课核心任务  在 SRAM / ROM 宏单元周围设置合理的放置保护区，在宏间通道创建必要的 Placement / Routing Blockage，并验证约束是否符合布局和布线意图。
+
+:::fig stage3-l8-1.png | 图 1：Halo、Placement Blockage 和 Routing Blockage 的作用区别（教学示意图）
+:::
+
+图片说明  本课使用你上传的 Innovus 20.10 真实主界面截图作为 GUI 定位图；其他结构图为教学示意，AI 生成的宏间布局概念图会明确标注，不冒充真实 GDS 或真实芯片照片。
+
+### 一、为什么需要 Halo 和 Blockage？
+
+上一课我们已经把 SRAM / ROM 等 Macro 放到了合适位置。本课要解决的是：Macro 周围的空间怎样保护？标准单元能不能进入宏间通道？信号线是否应该经过某些金属层？
+
+如果没有合理的 Halo 和 Blockage，可能出现以下问题：
+
+- 标准单元过于靠近 Macro，导致宏引脚 Pin Access 困难。
+- 宏间通道被标准单元挤占，长连线缺少 Buffer / Inverter 插入空间。
+- 信号线经过不希望使用的金属层，造成局部拥塞或影响关键 IP。
+- 电源条带、Via 和信号线在狭窄区域内争夺资源。
+- 后续 Placement、CTS、Route 阶段出现新的拥塞和 DRC 风险。
+
+#### 1.1 三种约束的核心区别
+
+| 对象 | 主要限制什么 | 是否跟随 Macro 移动 | 典型用途 |
+|---|---|---|---|
+| Macro Halo | 宏周围的放置空间 | 是，Halo 关联到 Macro | 保护 Pin Access，预留局部空间 |
+| Placement Blockage | 指定区域内的单元放置 | 否，独立区域对象 | 保护通道、限制局部密度 |
+| Routing Blockage | 指定区域、指定金属层的布线 | 否，独立区域对象 | 限制关键区域的信号布线 |
+
+Halo 是与 Macro 关联的放置保护区域；普通 Placement Blockage 是独立的放置约束；Routing Blockage 则限制指定金属层上的布线，三者不能混为一谈。
+
+### 二、Macro Halo：原理、尺寸与设置
+
+#### 2.1 Halo 是什么？
+
+Halo 是围绕 Hard Macro、Black Box 或 Committed Partition 的放置保留区域。在指定 Halo 距离内，Innovus 不允许普通 Block / Standard Cell 放置，以降低宏边缘拥塞并保护 Pin Access。
+
+Halo 与 Macro 绑定：如果 Macro 移动，Halo 会跟随 Macro 移动。它不是一块独立固定在 Core 坐标上的 Placement Blockage。
+
+:::fig stage3-l8-2.png | 图 2：Edit Halo / Add Halo 的字段教学示意图（非真实软件截图）
+:::
+
+#### 2.2 Halo 的四个方向
+
+| 方向 | 含义 | 教学示例 |
+|---|---|---|
+| Left | Macro 左侧预留距离 | 5 μm |
+| Right | Macro 右侧预留距离 | 5 μm |
+| Bottom | Macro 下侧预留距离 | 5 μm |
+| Top | Macro 上侧预留距离 | 5 μm |
+
+命令参数顺序  addHaloToBlock 的四边参数顺序为 Left、Right、Bottom、Top。本课使用四边相同的 5 μm，避免初学时混淆非对称参数。
+
+#### 2.3 Halo 数值应该设置多少？
+
+没有适用于所有 40nm 设计的固定 Halo 数值。以下只作为练习时的起点，真实项目必须根据 Macro Pin 密度、宏周围 Buffer 需求、PG 结构、通道宽度和布线结果调整。
+
+| Halo 尺寸（单边） | 用途理解 | 注意事项 |
+|---|---|---|
+| 1–2 μm | 较小的预留空间 | Pin 密度高时可能不够 |
+| 3–5 μm | 教学练习的常见起点 | 需结合实际通道和 PG 规划 |
+| 5–10 μm | 较宽的保护区域 | 会减少标准单元可用面积 |
+
+#### 2.4 Tcl 添加 Halo
+
+```tcl
+# 给 u_sram0 添加四边对称 5um 的 Placement Halo
+# 5um 仅为教学示例，实际值按项目规划决定
+addHaloToBlock {5 5 5 5} -cell {u_sram0} -ori R0
+# 给两个 SRAM 添加相同 Halo
+addHaloToBlock {5 5 5 5} -cell {u_sram0 u_sram1} -ori R0
+```
+
+addHaloToBlock 的官方示例使用四边距离、目标实例和参考方向。Halo 的值应结合当前 Macro Orientation 与实际设计空间确认。
+
+#### 2.5 删除 Halo
+
+```text
+# 删除所有 Block 的 Halo（请只在测试副本中操作）
+deleteHaloFromBlock -allBlock
+```
+
+操作风险  deleteHaloFromBlock -allBlock 会清除所有 Block Halo，不是只删除一个 SRAM 的 Halo。真实项目中执行前应先备份 Floorplan / 数据库，并确认影响范围。
+
+### 三、Placement Blockage：四种类型
+
+Placement Blockage 用来控制指定区域内哪些类型的实例可以放置。它通常在 Floorplan 阶段建立，用于保护宏间通道、预留特殊单元空间或限制局部密度。
+
+:::fig stage3-l8-3.png | 图 3：Hard、Soft、Partial、Macro-Only Placement Blockage 类型示意
+:::
+
+| 类型 | 工具行为 | 常见用途 |
+|---|---|---|
+| Hard | 区域不能用于放置 Blocks 或 Cells | 必须保持空白的区域 |
+| Soft | 普通 Placement 阶段避开；后续优化、CTS、ECO、Legalization 可放特定修复单元 | 宏间通道，保留 Buffer / Inverter 插入空间 |
+| Partial | 限制区域内允许的最大放置密度 | 局部密度过高时降低拥塞 |
+| Macro-Only | 区域不能放 Macro / Block，但 Standard Cell 可以使用 | 不希望其他宏进入，但允许标准单元利用 |
+
+#### 3.1 Partial Blockage 的 density 怎么理解？
+
+在 Innovus 的 Partial Placement Blockage 中，density 表示该区域允许的最大放置密度。例如 -density 50 表示该区域的放置密度最多为 50%，不是“把区域的 50% 面积完全封死”。
+
+```tcl
+# 在指定区域建立 Partial Placement Blockage
+createPlaceBlockage -type partial -density 50 \
+    -box {92 25 98 75} \
+    -name pb_channel_partial
+```
+
+特别容易混淆  不要把 Innovus 的 -density 50 理解成“阻挡 50% 的面积”。它限制的是区域内允许的最大放置密度。
+
+#### 3.2 创建 Soft Placement Blockage
+
+```tcl
+# 在两个 SRAM 之间创建 Soft Placement Blockage
+# 坐标为教学示例，必须按实际 Floorplan 修改
+createPlaceBlockage -type soft \
+    -box {92 25 98 75} \
+    -name pb_sram_channel
+```
+
+#### 3.3 创建 Hard Placement Blockage
+
+```tcl
+# 创建 Hard Placement Blockage
+createPlaceBlockage -type hard \
+    -box {92 25 98 75} \
+    -name pb_keepout_hard
+```
+
+#### 3.4 删除指定 Placement Blockage
+
+```text
+# 删除刚才创建的指定 Soft Blockage
+deletePlaceBlockage pb_sram_channel
+```
+
+创建 Placement Blockage 不会自动移动已经放好的单元。需要在后续 Placement / Legalization 流程中让工具重新处理，并检查密度和合法性。
+
+### 四、Routing Blockage：控制指定金属层布线
+
+Routing Blockage 用于限制指定区域内特定 Routing Layer 的布线。它不直接禁止 Standard Cell 放置，因此不能用 Routing Blockage 代替 Placement Blockage。
+
+:::fig stage3-l8-4.png | 图 4：Routing Blockage 只限制指定金属层的示意图
+:::
+
+#### 4.1 为什么需要 Routing Blockage？
+
+- 避免信号线经过噪声敏感的 Analog / PLL 区域。
+- 保护已经预留给特定信号或后续工艺步骤的金属资源。
+- 限制某些金属层经过宏间或宏边缘的局部区域。
+- 控制层间资源分配，避免局部布线拥塞。
+
+#### 4.2 创建 Routing Blockage
+
+```tcl
+# 在指定矩形区域禁止 M3、M4 信号布线
+# -exceptpgnet 表示不阻挡 PG 网络
+createRouteBlk -name rb_sram_channel \
+    -layer {M3 M4} \
+    -box {92 25 98 75} \
+    -exceptpgnet
+```
+
+这里的 M3、M4 和坐标均为教学示例。真实项目必须使用 Technology LEF / 项目脚本中的实际金属层名称。
+
+#### 4.3 删除 Routing Blockage
+
+```text
+# 删除指定 Routing Blockage
+deleteRouteBlk -name rb_sram_channel
+```
+
+特别提醒  不要在没有确认 Macro Pin Access 的情况下，把 Macro 周围所有金属层都封死。LEF 中的 OBS 已经定义宏内部的布线阻挡；额外 Routing Blockage 应针对真正需要保护的区域和层。
+
+### 五、宏间通道 Channel 规划
+
+Channel 是两个 Macro 之间、Macro 与 Core 边界之间，或 Macro 与其他物理对象之间预留的布线通道。通道宽度不足时，信号线、Via、PG Straps 和 Buffer 会争夺有限资源。
+
+:::fig stage3-l8-5.png | 图 5：两个 SRAM 之间的通道净宽计算示意
+:::
+
+#### 5.1 通道净宽计算
+
+假设两个 SRAM 的宏边界间距为 G = 40 μm，面对通道的两侧 Halo 各为 5 μm。
+
+Channel 几何净宽 = G − Halo_A − Halo_B
+
+= 40 − 5 − 5 = 30 μm
+
+30 μm 是扣除两侧 Halo 后的几何净宽，不等于 30 μm 全部可用于信号布线。
+
+#### 5.2 通道规划还要考虑什么？
+
+- Macro Pin 数量、Pin 所在侧和 Pin Access 方向。
+- 水平 / 垂直金属层方向，以及可用 Routing Layer 数量。
+- Via 数量、PG Straps / Power Rails 占用空间。
+- 穿越通道的信号数量、扇出和是否需要 Buffer。
+- 宏的 LEF OBS、Halo 和其他 Placement / Routing Blockage。
+- 试布线或 Global Route 后的拥塞图和 Overflow。
+
+#### 5.3 AI 生成的宏间布局概念图
+
+:::fig stage3-l8-6.png | 图 6：AI 生成的 SRAM 宏间通道概念图，仅用于理解布局关系；不是实际 GDS 或真实芯片照片。
+:::
+
+真实项目中应以 Innovus Layout Window、Global Route Congestion Map 和最终数据库为准，不应根据 AI 示意图直接照搬坐标或间距。
+
+### 六、Innovus 20.10 GUI 实际操作
+
+#### 6.1 操作前检查
+
+先确认设计数据库已载入、Floorplan 已建立、目标 Macro 已存在。你之前上传的主界面底部显示过 Not in Memory；如果当前仍是该状态，先导入 / 恢复数据库再操作。
+
+操作前提  不要在空白会话中添加 Halo 或 Blockage。先确认设计在内存中，并且已经有正确的 Die / Core 和 Macro 位置。
+
+#### 6.2 在真实界面中找到 Floorplan 菜单
+
+:::fig stage3-l8-7.png | 图 7：你提供的 Innovus 20.10 真实主界面，已标注 Floorplan 菜单和右侧 Blockage 显示区域。
+:::
+
+- 确认底部不再显示 Not in Memory。
+- 点击顶部 Floorplan 菜单。
+- 展开 Edit Floorplan 子菜单。
+- 根据当前 20.10 界面选择 Edit Halo、Create Placement Blockage 或 Create Routing Blockage。
+- 在 Layout Window 中选中目标 Macro 或绘制 Blockage 区域。
+
+说明：你上传的截图是空白会话，只能标注真实存在的 Floorplan 菜单和 All Colors 面板。Edit Halo / Blockage 子菜单路径参考 Cadence Innovus Lab Manual 18.1；20.10 的具体菜单文字以你本机界面为准。
+
+#### 6.3 GUI 添加 Halo
+
+- 选择 Floorplan → Edit Floorplan → Edit Halo。
+- 在 Edit Halo 窗口选择 Placement Halo。
+- Specify Halo For 选择 Selected Blocks/Pad 或 All Macros。
+- 选中目标 SRAM，例如 u_sram0。
+- Top、Bottom、Left、Right 分别输入 5 μm（本课练习值）。
+- 点击 Apply 查看效果，确认后点击 OK。
+- 放大 Layout Window，检查 Halo 是否包围 Macro 四周。
+
+#### 6.4 GUI 创建 Placement Blockage
+
+- 选择 Floorplan 中的 Create Placement Blockage 工具，或使用当前版本提供的对应快捷入口。
+- 在两个 SRAM 之间绘制矩形 Blockage 区域。
+- 切换到 Select 模式，选中刚创建的 Blockage。
+- 双击对象或按 q 打开 Attribute Editor。
+- Type 选择 Soft（如果需要在后续优化 / CTS 中允许修复单元进入）。
+- 确认名称和坐标后点击 OK。
+
+#### 6.5 GUI 创建 Routing Blockage
+
+- 在 Floorplan → Edit Floorplan 中选择 Create Routing Blockage，或使用对应工具图标。
+- 在 Layout Window 中绘制需要限制布线的矩形区域。
+- 选中 Routing Blockage，按 q 打开 Attribute Editor。
+- 确认被阻挡的金属层，例如 M3 / M4。
+- 如果项目要求 PG 网络仍可通过，确认属性允许 PG 网络通过。
+- 点击 OK，回到 All Colors 面板打开 Routing Blockage 显示，检查区域和层设置。
+
+界面差异说明  公开 Lab Manual 18.1 说明了 Edit Halo、交互式创建 Placement / Routing Blockage 和 Attribute Editor 检查方式；菜单位置和快捷键在不同版本 / 配置中可能略有不同。
+
+### 七、Tcl 完整实操：给两个 SRAM 建立 Halo 和通道约束
+
+下面把本课命令串成一个完整练习。所有实例名、坐标、层名称和尺寸都要按实际项目修改。
+
+```tcl
+# ==========================================
+# Innovus 20.10 Legacy Tcl - Halo / Blockage
+# 教学示例：实际项目请替换实例名、坐标和金属层
+# ==========================================
+# 1. 给两个 SRAM 添加四边 5um Placement Halo
+addHaloToBlock {5 5 5 5} \
+    -cell {u_sram0 u_sram1} \
+    -ori R0
+# 2. 在 SRAM 之间建立 Soft Placement Blockage
+createPlaceBlockage -type soft \
+    -box {92 25 98 75} \
+    -name pb_sram_channel
+# 3. 在指定区域禁止 M3 / M4 信号布线，允许 PG 网络
+createRouteBlk -name rb_sram_channel \
+    -layer {M3 M4} \
+    -box {92 25 98 75} \
+    -exceptpgnet
+# 4. 检查 Floorplan / Placement
+checkFPlan
+checkPlace
+# 5. 保存 Floorplan 与设计数据库
+saveFPlan ../output/floorplan_macro_blk.fp
+saveDesign ../output/floorplan_macro_blk.enc
+```
+
+#### 7.1 删除本课练习对象（仅测试副本）
+
+```tcl
+# 删除指定 Placement Blockage
+deletePlaceBlockage pb_sram_channel
+# 删除指定 Routing Blockage
+deleteRouteBlk -name rb_sram_channel
+# 如需删除所有 Block Halo，谨慎使用：
+deleteHaloFromBlock -allBlock
+```
+
+不要直接在正式项目执行清理命令  deleteHaloFromBlock -allBlock 会删除所有 Block Halo。删除前请保存数据库并确认影响范围。
+
+### 八、常见问题与排查
+
+| 现象 | 可能原因 | 处理方法 |
+|---|---|---|
+| Macro 边缘仍然有标准单元靠近 | Halo 没有设置 / 图层未显示 / Halo 选择对象错误 | 检查 Halo 类型、实例选择和显示状态 |
+| Soft Blockage 内仍出现 Buffer | Soft Blockage 允许部分修复单元进入 | 确认是否本来就需要保留 Buffer 空间 |
+| Hard Blockage 造成时序恶化 | Buffer / Inverter 无法进入通道 | 评估改成 Soft 或 Partial |
+| Partial Blockage 后密度仍然很高 | density 值理解错误或区域设置不合理 | 检查 -density 最大允许密度并重新 Placement |
+| Route 仍经过指定区域 | Routing Blockage 没有覆盖目标层或区域 | 检查 Layer、Box 和 Blockage 属性 |
+| SRAM Pin 无法访问 | Routing Blockage 覆盖了 Pin Access 路径 | 缩小阻挡区域 / 调整层，检查 Macro LEF OBS |
+| 创建 Blockage 后原有单元没移动 | Blockage 不会自动移动已有实例 | 重新运行 Placement / Legalization 并检查 |
+| 通道仍然拥塞 | 几何宽度够但 Pin、Via、PG 和信号需求过大 | 重新规划宏位置、通道宽度和可用金属层 |
+
+#### 8.1 最终检查清单
+
+- Halo 是否正确关联到目标 Macro，四边距离是否符合规划。
+- Placement Blockage 类型是否正确，尤其 Soft / Partial 是否选对。
+- Routing Blockage 是否只作用于预期金属层。
+- PG 网络是否需要穿过该区域，-exceptpgnet 是否符合设计意图。
+- 通道净宽是否满足 Pin Access、Via、PG Straps 和 Buffer 需求。
+- 运行 checkPlace / checkFPlan，并在后续 Global Route 查看拥塞结果。
+
+### 九、课后实操练习
+
+请在你的 Innovus 20.10 设计数据库中选择两个 SRAM / ROM Macro 完成练习。若目前没有可用数据库，请先阅读命令结构，不要在 Not in Memory 的空白会话中执行。
+
+1. 给 u_sram0 添加四边各 5 μm 的 Placement Halo，并在 Layout Window 中确认。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+2. 在两个 SRAM 之间创建一个 Soft Placement Blockage，并记录坐标。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+3. 在同一区域选择 M3 / M4 创建 Routing Blockage。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+4. 说明 -exceptpgnet 的作用，以及什么时候不应该使用它。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+5. 测量两个 Macro 的边界间距 G，并扣除两侧 Halo，计算通道几何净宽。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+6. 运行 checkPlace 和 checkFPlan，记录是否有越界、重叠或其他问题。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+7. 保存 Floorplan 和设计数据库，并保留一张最终布局截图。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+#### 知识检测
+
+| 题号 | 问题 | 参考答案要点 |
+|---|---|---|
+| 1 | Halo 和普通 Placement Blockage 最大的区别是什么？ | Halo 与 Macro 关联并随 Macro 移动；普通 Blockage 是独立区域对象 |
+| 2 | Soft Placement Blockage 的作用是什么？ | 普通 Placement 阶段避开，后续优化 / CTS / ECO 可放特定修复单元 |
+| 3 | -density 50 的 Partial Blockage 表示什么？ | 区域内最大允许放置密度为 50%，不是把 50% 面积封死 |
+| 4 | Routing Blockage 是否会禁止标准单元放置？ | 不会，它限制指定金属层的布线 |
+| 5 | -exceptpgnet 的作用是什么？ | Routing Blockage 不阻挡 PG 网络，主要限制信号布线 |
+| 6 | 两个 SRAM 间距 40 μm，两侧 Halo 各 5 μm，几何净宽是多少？ | 30 μm；实际可布线容量还要考虑 Pin / PG / Via / OBS 等 |
+
+### 十、本课总结与下一课
+
+- 理解 Macro Halo 的作用和四边设置方式。
+- 掌握 Hard / Soft / Partial / Macro-Only 四种 Placement Blockage。
+- 掌握 Routing Blockage 的区域与金属层控制。
+- 会根据 Macro 间距和 Halo 计算通道几何净宽。
+- 能够在 Innovus 20.10 GUI 中添加 Halo / Placement Blockage / Routing Blockage。
+- 能够使用 addHaloToBlock、createPlaceBlockage、createRouteBlk、checkPlace 等命令完成练习。
+
+下一课：Floorplan 第 7 / 10 课时  Powerplan 基础与电源网络规划（Part 1）。下一课开始学习 VDD / VSS、电源 Ring、Power Stripe 和标准单元 / Macro 的供电连接。
+
+### 参考资料与版本说明
+
+1. Cadence Innovus User Guide, Product Version 19.11（July 2019），Macro Placement Halo：addHaloToBlock 示例及 Halo 的放置限制说明，第 387 页。
+
+2. Cadence Innovus User Guide, Product Version 19.11，Guiding Placement With Blockages：Hard / Soft / Partial / Macro-Only 的语义说明，第 452–453 页。
+
+3. Cadence Innovus Implementation System Lab Manual, Course Version 18.1，Adding a Block Halo、Routing Blockage 和 Placement Blockage 的 GUI 操作步骤，第 42–45 页。
+
+4. 用户提供的 Cadence Innovus 20.10 主界面截图，用于标注真实 Floorplan 菜单和 All Colors / Blockage 显示区域。
+
+说明：用户实际软件为 Innovus 20.10。本课 Legacy Tcl 命令与 GUI 流程参考公开的 Innovus 19.11 User Guide 和 18.1 Lab Manual；不同补丁 / 项目配置可能略有差异，执行前应在本机使用 help / man 核对。所有坐标、Halo 和金属层均为教学示例，不代表 40nm PDK 固定规则。
