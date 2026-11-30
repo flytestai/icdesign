@@ -106,8 +106,23 @@ def parse(path):
         if tag == W + "p":
             add_para(node)
         elif tag == W + "tbl":
+            # Word 里常用「单格表格」来排版代码块和说明框。
+            # 如果不识别，里面的多行会被压成一行（实测：目录树
+            # "innovus_lab/├── input/…" 全粘在一起），所以先判断：
+            # 单元格里全是 CodeBlock 段落 → 按代码块输出，保留换行。
+            trs = node.findall(W + "tr")
+            if len(trs) == 1 and len(trs[0].findall(W + "tc")) == 1:
+                tc = trs[0].findall(W + "tc")[0]
+                inner = [x for x in tc if x.tag == W + "p"]
+                styles = {style_of(x).lower() for x in inner}
+                if inner and styles <= {"codeblock", "code"}:
+                    lines = ["".join(x.text or "" for x in pn.iter(W + "t")).rstrip()
+                             for pn in inner]
+                    if any(l.strip() for l in lines):
+                        items.append({"t": "code", "text": "\n".join(lines)})
+                        continue
             rows = []
-            for tr in node.findall(W + "tr"):
+            for tr in trs:
                 cells = []
                 for tc in tr.findall(W + "tc"):
                     txt = "".join(x.text or "" for x in tc.iter(W + "t")).strip()

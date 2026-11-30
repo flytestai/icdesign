@@ -89,7 +89,15 @@ def render(items):
             # 小标题改用加粗行，视觉上仍与上一级区分。
             out.append("**" + it["text"] + "**")
         elif t == "code":
-            out.append("```tcl\n" + it["text"].rstrip() + "\n```")
+            # 目录树这类不是 Tcl 代码，语言标记按内容猜一下，
+            # 避免目录树被当成 tcl 高亮（颜色会很花）。
+            body = it["text"].rstrip()
+            lines = body.split("\n")
+            tree_like = sum(1 for l in lines if l.lstrip().startswith(("├", "└", "│")))
+            lang = "text" if tree_like or len(lines) <= 2 else "tcl"
+            if " " not in body.split("\n")[0] and len(lines) <= 2:
+                lang = "shell"
+            out.append("```%s\n%s\n```" % (lang, body))
         elif t == "li":
             out.append("- " + it["text"])
         elif t == "fig":

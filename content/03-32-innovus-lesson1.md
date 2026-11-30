@@ -93,23 +93,34 @@ Innovus 不是打开软件就能直接进行布局布线的工具。它需要读
 
 打开 Linux 终端，进入项目目录。以下路径均为教学示例，需要替换为自己的实际项目路径。
 
-cd ~/work/innovus_labpwdls
+```tcl
+cd ~/work/innovus_lab
+pwd
+ls
+```
 
 **5.2 配置 Cadence 环境**
 
+```text
 source /path/to/cadence_setup.sh
+```
 
 通常由公司或实验室提供环境配置脚本。Bash 环境通常使用 .sh 脚本，C Shell 环境通常使用 .csh 脚本。环境配置用于找到 Innovus 软件安装路径、设置软件运行所需环境变量，以及配置许可证访问环境。
 
 **5.3 检查软件是否配置成功**
 
-which innovusinnovus -version
+```text
+which innovus
+innovus -version
+```
 
 如果环境正常，which innovus 应返回 Innovus 可执行程序路径。若出现 innovus: command not found，通常说明环境变量或软件路径没有配置好；若出现 License Error，需要检查许可证配置及许可证服务器连接。
 
 **5.4 启动 Innovus**
 
+```shell
 innovus
+```
 
 部分环境也可能使用特定启动选项，例如 Innovus Stylus Common UI 模式；具体以实验室配置和软件版本为准。
 
@@ -133,7 +144,22 @@ Innovus 常见使用方式包括 GUI 图形界面和 Tcl 脚本模式。实际�
 
 #### 七、项目目录组织示例
 
-innovus_lab/├── input/│   ├── lef/│   ├── lib/│   ├── netlist/│   └── constraint/├── scripts/│   ├── init.tcl│   ├── floorplan.tcl│   └── route.tcl├── run/├── output/├── reports/└── logs/
+```text
+innovus_lab/
+├── input/
+│   ├── lef/
+│   ├── lib/
+│   ├── netlist/
+│   └── constraint/
+├── scripts/
+│   ├── init.tcl
+│   ├── floorplan.tcl
+│   └── route.tcl
+├── run/
+├── output/
+├── reports/
+└── logs/
+```
 
 | 目录 | 作用 |
 |---|---|

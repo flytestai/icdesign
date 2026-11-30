@@ -83,7 +83,10 @@ Utilization = 标准单元总面积 ÷ Core 面积 × 100%
 
 假设标准单元总面积为 10000 μm²，目标利用率为 65%，Core 长宽比 H/W = 1。
 
-A_core = 10000 / 0.65 = 15384.62 um^2W = H = sqrt(15384.62) ≈ 124.03 um
+```text
+A_core = 10000 / 0.65 = 15384.62 um^2
+W = H = sqrt(15384.62) ≈ 124.03 um
+```
 
 | 参数 | 计算结果 |
 |---|---|
@@ -180,7 +183,13 @@ Innovus 常见命令接口包括 Legacy UI 和 Stylus Common UI。两套命令�
 
 **7.1 Legacy UI 命令**
 
-# 创建初始 FloorplanfloorPlan -r 1.0 0.65 10 10 10 10# 检查 Floorplan 利用率checkFPlan -reportUtil
+```tcl
+# 创建初始 Floorplan
+floorPlan -r 1.0 0.65 10 10 10 10
+
+# 检查 Floorplan 利用率
+checkFPlan -reportUtil
+```
 
 | 参数 | 含义 |
 |---|---|
@@ -193,7 +202,13 @@ Innovus 常见命令接口包括 Legacy UI 和 Stylus Common UI。两套命令�
 
 **7.2 Stylus Common UI 命令**
 
-# 创建初始 Floorplancreate_floorplan -core_density_size {1.0 0.65 10 10 10 10}# 检查 Floorplan 密度check_floorplan -report_density
+```tcl
+# 创建初始 Floorplan
+create_floorplan -core_density_size {1.0 0.65 10 10 10 10}
+
+# 检查 Floorplan 密度
+check_floorplan -report_density
+```
 
 命令版本注意：以上两段分别对应不同 Innovus 命令接口。执行前确认当前 UI 模式，并通过本机命令帮助核对参数格式。
 
@@ -201,7 +216,13 @@ Innovus 常见命令接口包括 Legacy UI 和 Stylus Common UI。两套命令�
 
 完成本课操作后建议保存数据库。
 
-# Legacy UIsaveDesign ./output/floorplan_01.enc# Stylus Common UIwrite_db ./output/floorplan_01.enc
+```tcl
+# Legacy UI
+saveDesign ./output/floorplan_01.enc
+
+# Stylus Common UI
+write_db ./output/floorplan_01.enc
+```
 
 #### 八、常见问题分析
 

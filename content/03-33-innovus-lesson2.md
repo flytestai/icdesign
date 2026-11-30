@@ -24,7 +24,27 @@ summary: 本节学习将前端综合产生的门级网表、物理库、时序�
 
 **2.1 项目文件目录示例**
 
-40nm_project/├── input/│   ├── netlist/│   │   └── top.v│   ├── lef/│   │   ├── tech.lef│   │   ├── stdcells.lef│   │   └── macros.lef│   ├── lib/│   │   ├── slow.lib│   │   └── fast.lib│   └── sdc/│       └── top.sdc├── mmmc/│   └── viewDefinition.tcl├── scripts/│   └── init_design.tcl├── run/└── output/
+```text
+40nm_project/
+├── input/
+│   ├── netlist/
+│   │   └── top.v
+│   ├── lef/
+│   │   ├── tech.lef
+│   │   ├── stdcells.lef
+│   │   └── macros.lef
+│   ├── lib/
+│   │   ├── slow.lib
+│   │   └── fast.lib
+│   └── sdc/
+│       └── top.sdc
+├── mmmc/
+│   └── viewDefinition.tcl
+├── scripts/
+│   └── init_design.tcl
+├── run/
+└── output/
+```
 
 这是教学目录，实际项目目录可能不同。
 
@@ -49,11 +69,17 @@ summary: 本节学习将前端综合产生的门级网表、物理库、时序�
 
 **3.1 进入项目运行目录**
 
-cd /your/project/path/40nm_project/runpwdls
+```tcl
+cd /your/project/path/40nm_project/run
+pwd
+ls
+```
 
 **3.2 启动软件**
 
+```shell
 innovus
+```
 
 用户实际环境为 Cadence Innovus 20.10。启动命令和 UI 模式可能由实验室环境脚本封装。
 
@@ -87,7 +113,16 @@ innovus
 
 Top Cell 是顶层模块名称。假设 Verilog 文件中定义 module top(...)，则 Top Cell 应填写 top。它是模块名称，不一定等于文件名。
 
-module top(    input clk,    input rst_n,    input din,    output dout);// design logicendmodule
+```tcl
+module top(
+    input clk,
+    input rst_n,
+    input din,
+    output dout
+);
+// design logic
+endmodule
+```
 
 | 选项 | 作用 |
 |---|---|
@@ -158,7 +193,9 @@ GUI 与 Tcl 两种入口：通过 GUI 点击 OK 会启动导入与初始化过�
 
 **6.3 打开 Design Browser 并展开对象**
 
+```text
 Tools → Design Browser
+```
 
 在 Design Browser 中查看 Ports、Nets、StdCells 等设计对象，展开节点查看对象列表。
 
@@ -172,21 +209,66 @@ Tools → Design Browser
 
 实际工作中经常通过 Tcl 脚本完成重复性操作。下面是本课基础初始化脚本示例，路径、顶层名称和电源网络名称必须替换为项目实际值。
 
-# =====================================# Innovus Design Initialization# 教学示例：路径需要替换为实际项目路径# =====================================# 1. 导入门级网表set init_verilog {../input/netlist/top.v}# 2. 设置顶层模块名称set init_top_cell {top}# 3. 导入 LEF（Technology LEF 在前）set init_lef_file {    ../input/lef/tech.lef    ../input/lef/stdcells.lef    ../input/lef/macros.lef}# 4. 导入 MMMC 配置set init_mmmc_file {../mmmc/viewDefinition.tcl}# 5. 设置电源和地网络set init_pwr_net {VDD}set init_gnd_net {VSS}# 6. 初始化设计数据库init_design# 7. 检查网表checkDesign -netlist# 8. 检查时序约束check_timing -verbose
+```tcl
+# =====================================
+# Innovus Design Initialization
+# 教学示例：路径需要替换为实际项目路径
+# =====================================
+
+# 1. 导入门级网表
+set init_verilog {../input/netlist/top.v}
+
+# 2. 设置顶层模块名称
+set init_top_cell {top}
+
+# 3. 导入 LEF（Technology LEF 在前）
+set init_lef_file {
+    ../input/lef/tech.lef
+    ../input/lef/stdcells.lef
+    ../input/lef/macros.lef
+}
+
+# 4. 导入 MMMC 配置
+set init_mmmc_file {../mmmc/viewDefinition.tcl}
+
+# 5. 设置电源和地网络
+set init_pwr_net {VDD}
+set init_gnd_net {VSS}
+
+# 6. 初始化设计数据库
+init_design
+
+# 7. 检查网表
+checkDesign -netlist
+
+# 8. 检查时序约束
+check_timing -verbose
+```
 
 脚本注意事项：macros.lef 如果没有宏单元可以从 LEF 列表中去掉；VDD、VSS、top 均为示例名称。项目有 IO 文件或 CPF 时，按项目配置增加相应初始化设置。
 
 **7.1 执行 Tcl 脚本**
 
-cd ../scriptsvim init_design.tcl# 回到 run 目录cd ../runinnovus
+```tcl
+cd ../scripts
+vim init_design.tcl
+
+# 回到 run 目录
+cd ../run
+innovus
+```
 
 在 Innovus 命令窗口执行：
 
+```text
 source ../scripts/init_design.tcl
+```
 
 也可以在启动时通过脚本方式执行：
 
+```text
 innovus -files ../scripts/init_design.tcl
+```
 
 启动参数和命令行为以本机 Innovus 20.10 环境为准。
 
