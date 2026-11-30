@@ -1,29 +1,7 @@
 /* IC 后端学院 · 前端交互：进度同步 / 目录 / 术语卡 / 自测 / 代码复制 */
-/* ---------------- 旧页面自愈 ----------------
-   症状：改了样式和逻辑、也部署了，用户却说「还是老样子」。
-   根因是 HTML 本身被浏览器/代理近似缓存，页面里引用的 ?v= 还是旧的，
-   于是 CSS/JS 全是旧的 —— 页面看起来「什么都没变」。
-   做法：<html data-build> 是构建指纹，/api/health 返回服务端当前指纹，
-   不一致就让浏览器重新拉一次页面（带 cache-bust 参数绕过缓存层）。
-   只刷一次：用 sessionStorage 记标记，避免服务端也旧时来回死循环。 */
-(function () {
-  try {
-    var local = document.documentElement.getAttribute('data-build');
-    if (!local) return;                       // 老构建没这个属性，交给下面正常流程
-    fetch('/api/health', { cache: 'no-store' })
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (d) {
-        if (!d || !d.build || d.build === local) return;
-        var KEY = 'icl.healed';
-        if (sessionStorage.getItem(KEY) === d.build) return;   // 本会话已经刷过
-        sessionStorage.setItem(KEY, d.build);
-        var u = new URL(location.href);
-        u.searchParams.set('_v', d.build);
-        location.replace(u.toString());
-      })
-      .catch(function () { });
-  } catch (e) { }
-})();
+/* 注：旧页面自愈脚本已移到 build.py 的 HEAD 模板里，以**内联**方式随 HTML 下发。
+   放这里没用 —— app.js 自身也会被缓存成旧版，旧版里根本没有这段代码。
+   内联脚本只要 HTML 是新的就一定能执行到。 */
 
 (function () {
   'use strict';
