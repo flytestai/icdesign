@@ -34,6 +34,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import sys
 from datetime import datetime
 
@@ -1343,10 +1344,32 @@ def build_abbr():
     build_static("abbr", "_abbr.md", "缩写解码表", "PR 里的英文缩写，按场景分组一页查。")
 
 
+def prune_lesson_dirs(keep_ids):
+    """删掉不再对应任何 content/*.md 的课程目录。
+
+    构建是「只写不删」的：删掉一门课的 md 之后，旧生成的
+    web/lesson/<id>/ 会留下来变成孤儿页面 —— 网站仍在服务它、
+    搜索索引里也还能搜到，删课等于没删。这里在构建前清一遍。
+    """
+    if not os.path.isdir(LESSONS):
+        return []
+    removed = []
+    for name in os.listdir(LESSONS):
+        p = os.path.join(LESSONS, name)
+        if not os.path.isdir(p) or name in keep_ids:
+            continue
+        shutil.rmtree(p, ignore_errors=True)
+        removed.append(name)
+    return removed
+
+
 def main():
     for d in (LESSONS, DATA):
         os.makedirs(d, exist_ok=True)
     lessons = load_all()
+    dropped = prune_lesson_dirs({L["id"] for L in lessons})
+    if dropped:
+        print("prune: 清理 %d 个没有源文件的课程目录" % len(dropped))
     by_id = {L["id"]: L for L in lessons}
     plan = study_plan(lessons)
     _CTX["by_id"], _CTX["plan"] = by_id, plan
