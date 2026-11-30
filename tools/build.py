@@ -142,6 +142,7 @@ INNOVUS_UPDATED_PERIODS = {
     ("03-02-innovus-start", "period-1"),
     ("03-02-innovus-start", "period-2"),
     ("03-05-floorplan", "why"),
+    ("03-05-floorplan", "source-01"),
 }
 # 选学参考课归属哪个模块：不进自动路线，但保留地址、进度和回主线入口。
 INNOVUS_REF_MODULE = {

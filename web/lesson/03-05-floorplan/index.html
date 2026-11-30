@@ -57,12 +57,12 @@
       <p class="hero-en">Floorplan</p>
       <p class="hero-sum">从 site/row/port/pin/terminal 这些基本概念，到 Die/Core 定义、端口摆放、宏摆放四规则、六类物理单元、guide/region/fence 三种分组约束、四类 blockage，最后是质量评估标准。每段原文后都有展开讲解，21 张原图配逐图说明。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈69 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈81 分钟</span>
         <span class="pill">课表学时 10</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span><span class="pill tag">Floorplan</span>
       </div>
     </div>
-    <article id="article" data-est-min="69"><section class="ch" id="why" data-ch="why">
+    <article id="article" data-est-min="81"><section class="ch" id="why" data-ch="why">
   <div class="ch-h"><span class="ch-n">01</span><h2>第 3 课时｜Floorplan 基础：Die、Core、Core Margin、Row 与 Site</h2><span class="ch-ai" data-ai="why"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <blockquote><p>课时定位：阶段三：40nm INNOVUS 项目实操；Floorplan（布局规划）第 1 / 10 课时。</p></blockquote>
 <h3>一、本课学习目标</h3>
@@ -173,57 +173,143 @@
   <div class="q-a">打开 All Colors 中 Standard Row 的 V 列，再放大 Core 区域。</div>
 </div></div>
 <p><a href="https://support1.cadence.com/public/docs/content/20453978.html">Cadence 尺寸设置</a> · <a href="https://support1.cadence.com/public/docs/content/20501916.html">Cadence Floorplan 检查</a> · <a href="https://github.com/Integrated-Systems-Architecture/ISA-LAB1-EXAMPLE/blob/main/implementation/innovus/README.md">ISA 实验的 Common UI 写法</a></p>
-<p><a href="#source-01">下一课 · 视图与基本概念</a></p>
+<p><a href="#source-01">下一课 · Floorplan 尺寸规划与 Core Utilization 深入实战</a></p>
   
 </section>
 <section class="ch" id="source-01" data-ch="source-01">
-  <div class="ch-h"><span class="ch-n">02</span><h2>视图与基本概念：先认词，再动手</h2><span class="ch-ai" data-ai="source-01"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
-  <p>Floorplan 里有五个词天天用，但它们的关系很多人一直没理清：<strong>site、row、port、pin、terminal</strong>。这五个词搞混了，后面所有命令参数都会填错。</p>
-<h3>三种视图，看到的东西不一样</h3>
-<p><strong>Floorplan 阶段的视图</strong>和 <strong>place 之后的视图</strong>是两个东西：前者主要看宏、core 边界、端口；后者密密麻麻的标准单元行铺满，宏被单元包围。</p>
-<p>切换靠右侧面板的 V/S 两列。<strong>V（Visible）控制看得见，S（Selectable）控制选得中，两者独立。</strong> 这是排查问题的核心技巧——想看清宏之间的通道，把 Standard Row 的 V 关掉，行线消失、通道一目了然；但关掉 V 之后那些行也选不中了。只想看得清又要能选，就留 V 开、只关 S。</p>
-<div class="lesson-source"><p style="white-space:pre-wrap;overflow-wrap:anywhere">三、Floorplan</p><p style="white-space:pre-wrap;overflow-wrap:anywhere">innovus的几种视图</p></div>
-<figure class="fig-img"><a class="fig-a" href="/fig/innovus-doc-09.png" data-fig="innovus-doc-09.png"><img src="/fig/innovus-doc-09.png" alt="原文图 09 · 视图与布局规划基础" loading="lazy" decoding="async"></a><figcaption>原文图 09 · 视图与布局规划基础</figcaption></figure>
-<div class="note"><div class="note-h">这张图该看什么</div><p>顶部菜单按工序排列：Floorplan → Power → Place → ECO → Clock → Route → Timing，这就是流程顺序。左侧竖排是快捷按钮，右侧面板的 V/S 两列是工具最实用的设计。版图区颜色不是随意的：紫色通常是宏，细密横纹是标准单元摆放行，黄色小方块是引脚。左上角 <code>TU=69.9%</code> 是总利用率。</p></div>
-<h3>site：摆放的最小单位</h3>
-<p>这句话是整个布局的基础：<strong>任何标准单元的宽度，一定是 site 宽度的整数倍。</strong></p>
-<p>为什么必须这样？因为标准单元的电源轨（VDD/VSS rail）要横贯整行。如果宽度不是 site 整数倍，相邻单元的电源轨就对不上，行就连不起来。</p>
-<p><strong>实用推论</strong>：估算一行能放多少单元，用「行宽 ÷ site 宽度」得到<strong>格数</strong>，再把每个单元占的格数加起来。不是按面积除，是按格子数。</p>
-<div class="lesson-source"><p style="white-space:pre-wrap;overflow-wrap:anywhere">1）一些floorplan的概念</p><p style="white-space:pre-wrap;overflow-wrap:anywhere">site:  placement的最小单位，任何cell的宽度一定是site的整数倍</p></div>
-<figure class="fig-img"><a class="fig-a" href="/fig/innovus-doc-10.png" data-fig="innovus-doc-10.png"><img src="/fig/innovus-doc-10.png" alt="原文图 10 · 视图与布局规划基础" loading="lazy" decoding="async"></a><figcaption>原文图 10 · 视图与布局规划基础</figcaption></figure>
-<div class="note"><div class="note-h">这张图该看什么</div><p>右侧控制面板展开后的完整层级。注意 Row 分类下 Standard Row / Row Pattern / CoreSite / Macro Pattern 各有独立的 V 和 S 复选框——不是总开关。</p>
-<p>实用场景：检查宏之间通道多宽时，只关 Standard Row 的 V，通道边界立刻清楚。但关 V 后也选不中这些行了。</p></div>
-<h3>row：单元必须站在行上</h3>
-<p>行（row）是水平条带，高度正好等于标准单元高度，由 site 沿横向重复排成。</p>
-<p>原文给了一个很具体的后果链，值得逐个环节理解：</p>
-<div class="lesson-source"><p style="white-space:pre-wrap;overflow-wrap:anywhere">row： 约束cell的摆放，必须摆在row上，高度等于stdcell的高度</p><p style="white-space:pre-wrap;overflow-wrap:anywhere">如果不在row上会有什么问题？</p><p style="white-space:pre-wrap;overflow-wrap:anywhere">如果不在row上，就是没有legalize， 会导致底层color不对 ，引发basedrc问题</p><p style="white-space:pre-wrap;overflow-wrap:anywhere">dobulepattern </p><p style="white-space:pre-wrap;overflow-wrap:anywhere">解决方法：  如果数量不多，可以手动legalize,手动挪动cell到row上</p><p style="white-space:pre-wrap;overflow-wrap:anywhere">如果数量较多，用Legalize placement 自动legalize</p></div>
-<figure class="fig-img"><a class="fig-a" href="/fig/innovus-doc-11.png" data-fig="innovus-doc-11.png"><img src="/fig/innovus-doc-11.png" alt="原文图 11 · 视图与布局规划基础" loading="lazy" decoding="async"></a><figcaption>原文图 11 · 视图与布局规划基础</figcaption></figure>
-<div class="note"><div class="note-h">这张图该看什么</div><p>关闭摆放行显示后的同一设计。左侧紫色宏仍可见，中间行线已隐藏，只剩 core 边界和空白区。这就是靠关闭 V 得到的视图——对比前一张图即可建立「开关不同看到的东西完全不同」的直觉。</p></div>
-<p><strong>后果链拆解</strong>：</p>
-<ol><li><strong>不在 row 上 = 没 legalize</strong>：单元坐标不在任何一行的格点上；</li></ol>
-<ol><li><strong>底层 color 不对</strong>：20nm 以下工艺的底层金属要做双重图形（double patterning），同一层图形分成两种颜色分别曝光。单元的颜色在库设计时就与位置、朝向绑定，没对齐格点颜色映射就乱了；</li></ol>
-<ol><li><strong>base DRC 违例</strong>：颜色冲突直接表现为规则违例，版图做不出来。</li></ol>
-<p>修法两档：数量少手动挪，数量多用 <code>Legalize placement</code> 自动处理。</p>
-<div class="tip"><div class="tip-h">小技巧</div><ol><li><strong>手改坐标</strong>：为避让障碍把单元 <code>dbset</code> 到任意坐标；</li><li><strong>ECO 插单元</strong>：<code>ecoAddRepeater -loc</code> 给的坐标不在格点；</li><li><strong>导入别处的 DEF</strong>：坐标系或 site 定义不一致。</li></ol>
-<p>第三种最隐蔽——DEF 导进来看着都对，一跑 DRC 一片违例。所以导入 DEF 后必须做一次 legalize 检查。</p></div>
-<h3>port、pin、terminal：三个层次别混</h3>
-<div class="lesson-source"><p style="white-space:pre-wrap;overflow-wrap:anywhere">port:  是整个模块的端口、信号接口</p></div>
-<figure class="fig-img"><a class="fig-a" href="/fig/innovus-doc-12.png" data-fig="innovus-doc-12.png"><img src="/fig/innovus-doc-12.png" alt="原文图 12 · 视图与布局规划基础" loading="lazy" decoding="async"></a><figcaption>原文图 12 · 视图与布局规划基础</figcaption></figure>
-<div class="note"><div class="note-h">这张图该看什么</div><p>局部放大到宏边角的视图。紫色斜纹是宏，红色三角是工具标出的违例/警告标记，黄色交叉线框是选中对象的边界框。</p>
-<p>红色三角不要慌，先双击或按 <code>q</code> 查它属于哪一类标记——不同原因的标记长得一样，修法完全不同。</p></div>
-<div class="lesson-source"><p style="white-space:pre-wrap;overflow-wrap:anywhere">pin：标准单元或者mem的输入端口输出端口</p></div>
-<figure class="fig-img"><a class="fig-a" href="/fig/innovus-doc-13.png" data-fig="innovus-doc-13.png"><img src="/fig/innovus-doc-13.png" alt="原文图 13 · 视图与布局规划基础" loading="lazy" decoding="async"></a><figcaption>原文图 13 · 视图与布局规划基础</figcaption></figure>
-<div class="note"><div class="note-h">这张图该看什么</div><p>标准单元或宏的引脚在版图上的呈现（黄色小方块/细长条）。这类引脚是有物理尺寸的金属 shape，不是抽象连接点。</p></div>
-<div class="lesson-source"><p style="white-space:pre-wrap;overflow-wrap:anywhere">terminal：为了将port的逻辑连接，变成物理连接，需要创建metalshape，也就是一段金属，这就是terminal</p></div>
-<figure class="fig-img"><a class="fig-a" href="/fig/innovus-doc-14.png" data-fig="innovus-doc-14.png"><img src="/fig/innovus-doc-14.png" alt="原文图 14 · 视图与布局规划基础" loading="lazy" decoding="async"></a><figcaption>原文图 14 · 视图与布局规划基础</figcaption></figure>
-<div class="note"><div class="note-h">这张图该看什么</div><p>terminal 的实际形态——模块边界上的一段金属。它把 port 的逻辑名字变成可布线的物理对象。</p></div>
-<p>三者的关系可以这样串起来：</p>
-<div class="tbl"><table><thead><tr><th>词</th><th>是什么</th><th>在哪一层</th></tr></thead><tbody><tr><td><strong>port</strong></td><td>整个模块对外的信号接口</td><td>模块边界（顶层）</td></tr><tr><td><strong>pin</strong></td><td>标准单元或宏的输入输出脚</td><td>单元/宏边界</td></tr><tr><td><strong>terminal</strong></td><td>port 的物理实现——一段金属 shape</td><td>模块边界上的实际图形</td></tr></tbody></table></div>
-<p><strong>报错信息经常在这三个层次间跳</strong>，分清才知改哪里：</p>
-<ul><li><code>port not placed</code> → 逻辑接口没分配物理位置；</li><li><code>terminal out of boundary</code> → 物理图形超出 die 边界；</li><li><code>unconnected port</code> → 有 port 但没接线。</li></ul>
-<h3>cell density：密度高为什么会短路</h3>
-<p>原文一句话把因果讲完了，展开就是一条完整的链条：</p>
-<div class="lesson-source"><p style="white-space:pre-wrap;overflow-wrap:anywhere">cell density  单元的密度</p><p style="white-space:pre-wrap;overflow-wrap:anywhere">如果density过高，会导致什么问题？会导致routing resource（绕线的资源） 不足</p><p style="white-space:pre-wrap;overflow-wrap:anywhere">出现short</p></div>
+  <div class="ch-h"><span class="ch-n">02</span><h2>第 4 课时｜Floorplan 尺寸规划与 Core Utilization 深入实战</h2><span class="ch-ai" data-ai="source-01"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
+  <p>第 4 / 41 课时  ·  Floorplan 第 2 / 10 课时  ·  适用界面：Cadence Innovus 20.10</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-docx-l04-overview.png" data-fig="stage3-docx-l04-overview.png"><img src="/fig/stage3-docx-l04-overview.png" alt="本课知识总览。图中无宏示例复习第 03 课的尺寸关系，分母和长方形尺寸勘误见图下。" loading="lazy" decoding="async"></a><figcaption>本课知识总览。图中无宏示例复习第 03 课的尺寸关系，分母和长方形尺寸勘误见图下。</figcaption></figure>
+<p>图中无宏对照算例的分母应为 <strong>0.65</strong>，原图印成了 0.55。按未取整的面积计算，<code>H/W = 1.5</code> 时 Core 约为 <strong>101.27 × 151.91 μm</strong>，Die 约为 <strong>121.27 × 171.91 μm</strong>。本课正文改用含宏和 Halo 的算例。</p>
+<blockquote><p>本课核心任务  根据综合面积报告，计算 Core 面积、Core 宽高和 Die 尺寸；再在 Innovus 20.10 中设置并检查 Floorplan 参数。</p></blockquote>
+<h3>本课学习目标</h3>
+<ul><li>掌握 Core Utilization（利用率）的定义与计算。</li><li>学会根据综合面积估算 Core 尺寸。</li><li>理解长宽比 H/W（Aspect Ratio）的选择方法。</li><li>掌握从 Core 尺寸推导 Die 尺寸的基本流程。</li><li>能够通过 Innovus 20.10 设置并检查 Floorplan 关键参数。</li></ul>
+<h3>一、从综合报告获取面积</h3>
+<p>Floorplan 不能凭感觉计算。首先要知道设计中有多少标准单元、宏单元占多少面积。前端综合完成后，通常可以通过 Genus 查看面积报告。</p>
+<h4>1.1 查看综合面积报告</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">report_area</span><span class="ln cmt"># 将面积报告保存到文件</span><span class="ln ">report_area &gt; ../reports/area.rpt</span></code></pre></div>
+<p>在综合后的 <strong>Genus 提示符</strong>运行上面的命令。保存前确认 <code>../reports/</code> 已存在。看报告头部的面积口径和层级，核对面积是否已含宏，避免将同一块宏面积算两次。以项目面积单位为准。 <a href="https://community.cadence.com/cadence_technology_forums/f/digital-implementation/55520/genus-standard-cells-to-module">Cadence Genus 综合示例</a></p>
+<p>实际报告内容会因综合工具版本、报告设置和设计内容而异。</p>
+<h4>1.2 本课教学数据</h4>
+<div class="tbl"><table><thead><tr><th>项目</th><th>面积</th><th>说明</th></tr></thead><tbody><tr><td>标准单元面积（Std Cell）</td><td>10,000 μm²</td><td>综合后标准单元面积</td></tr><tr><td>宏单元面积（Macro）</td><td>2,000 μm²</td><td>例如 SRAM、ROM 或其他硬宏</td></tr><tr><td>Halo 预留面积</td><td>500 μm²</td><td>按宏单元周围预留区域估算</td></tr><tr><td>合计</td><td>12,500 μm²</td><td>本课教学计算输入</td></tr></tbody></table></div>
+<blockquote><p>注意  以上是教学数据，不是你的真实项目报告。Halo 面积通常需要结合宏单元摆放和 Halo 规划单独估算，不应误认为它一定直接出现在综合面积报告中。</p></blockquote>
+<h4>1.3 为什么不能只看标准单元面积？</h4>
+<p>实际芯片可能包含 SRAM、ROM、IP Macro 等宏单元，以及宏单元周围的 Halo 和其他物理预留区域。这些都会影响最终 Core 尺寸。</p>
+<h3>二、深入理解 Core Utilization</h3>
+<h4>2.1 Core Utilization 与 Cell Utilization</h4>
+<p>在 Innovus 的 Specify Floorplan 窗口中，可能会看到 Core Utilization 和 Cell Utilization。设计包含宏单元和 Halo 时，要分别核对两种口径。以下公式用于估算初始 Core 尺寸。</p>
+<p>Core Utilization：</p>
+<p>Ucore = (Astd + Amacro + Ahalo) / Acore</p>
+<p>Acore = (Astd + Amacro + Ahalo) / Ucore</p>
+<p>Cell Utilization（本课采用的教学计算口径）：</p>
+<p>Acore = Astd / Ucell + Amacro + Ahalo</p>
+<blockquote><p>项目注意  实际项目中必须以所用 Innovus 版本、流程脚本和报告字段的定义为准。不要把不同报告里的 utilization 数字当成完全相同的指标。</p></blockquote>
+<p><a href="https://support1.cadence.com/public/docs/content/20453978.html">Cadence 尺寸与利用率说明</a> · <a href="https://community.cadence.com/cadence_technology_forums/f/digital-implementation/48060/what-is-the-meaning-of-cell-utlilization/1375439">Cadence 对利用率报告口径的说明</a></p>
+<h4>2.2 使用 Core Utilization 计算</h4>
+<p>已知：标准单元面积 10,000 μm²，宏单元面积 2,000 μm²，Halo 面积 500 μm²，目标 Core Utilization 为 65%。</p>
+<p>Acore = (10,000 + 2,000 + 500) / 0.65</p>
+<p>Acore = 19,230.77 μm²</p>
+<h4>2.3 使用 Cell Utilization 计算</h4>
+<p>Acore = 10,000 / 0.65 + 2,000 + 500</p>
+<p>Acore = 17,884.62 μm²</p>
+<p>可以看到，两种口径得到的 Core 面积不同。因此，设置利用率前必须确认所选参数及面积统计方式。</p>
+<h3>三、Aspect Ratio：决定 Core 形状</h3>
+<h4>3.1 长宽比的定义</h4>
+<p>Innovus 中的 Ratio (H/W) 表示 Core 高度与宽度的比值：</p>
+<p>r = H / W</p>
+<div class="tbl"><table><thead><tr><th>H/W</th><th>形状</th><th>说明</th></tr></thead><tbody><tr><td>1.0</td><td>接近正方形</td><td>高度与宽度相等</td></tr><tr><td>1.5</td><td>竖向长方形</td><td>高度是宽度的 1.5 倍</td></tr><tr><td>0.5</td><td>横向长方形</td><td>高度是宽度的一半</td></tr></tbody></table></div>
+<h4>3.2 根据面积反推宽度和高度</h4>
+<p>已知 Core 面积 Acore 和长宽比 r：</p>
+<p>W = √(Acore / r)</p>
+<p>H = √(Acore × r)</p>
+<h4>3.3 方案 A：长宽比 1.0</h4>
+<p>W = H = √19,230.77 = 138.68 μm</p>
+<h4>3.4 方案 B：长宽比 1.5</h4>
+<p>W = √(19,230.77 / 1.5) = 113.23 μm</p>
+<p>H = √(19,230.77 × 1.5) ≈ 169.84 μm。用未取整的 W 乘 1.5 可得到同样结果。</p>
+<div class="tbl"><table><thead><tr><th>参数</th><th>方案 A</th><th>方案 B</th></tr></thead><tbody><tr><td>H/W</td><td>1.0</td><td>1.5</td></tr><tr><td>Core Width</td><td>138.68 μm</td><td>113.23 μm</td></tr><tr><td>Core Height</td><td>138.68 μm</td><td>169.84 μm</td></tr><tr><td>Core Area</td><td>19,230.77 μm²</td><td>19,230.77 μm²</td></tr></tbody></table></div>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-docx-l04-sizing.png" data-fig="stage3-docx-l04-sizing.png"><img src="/fig/stage3-docx-l04-sizing.png" alt="图 1　含宏和 Halo 的 Core 与 Die 尺寸计算示意。方案 A 为正方形，方案 B 为竖向长方形。" loading="lazy" decoding="async"></a><figcaption>图 1　含宏和 Halo 的 Core 与 Die 尺寸计算示意。方案 A 为正方形，方案 B 为竖向长方形。</figcaption></figure>
+<h4>3.5 实际项目如何选择长宽比？</h4>
+<ul><li>芯片最终封装的外形要求。</li><li>IO 端口分布。</li><li>宏单元的位置和方向。</li><li>水平、垂直方向的布线资源。</li><li>上、下级模块的接口关系。</li></ul>
+<p>长宽比应结合实际芯片结构选择，而不是一律设置为 1。</p>
+<h3>四、Core Margin：推导 Die 尺寸</h3>
+<h4>4.1 两种 Margin 参考边界</h4>
+<div class="tbl"><table><thead><tr><th>选项</th><th>含义</th></tr></thead><tbody><tr><td>Core to IO Boundary</td><td>Core 到 IO Boundary 的距离</td></tr><tr><td>Core to Die Boundary</td><td>Core 到 Die Boundary 的距离</td></tr></tbody></table></div>
+<p>如果设计有独立的 IO Boundary，必须按照其实际位置计算，不能把 Core-to-IO 和 Core-to-Die 两种间距混为一谈。</p>
+<h4>4.2 计算 Die 尺寸</h4>
+<p>继续采用方案 A：Core Width = 138.68 μm，Core Height = 138.68 μm。假设 Core 到 Die 四边各预留 10 μm。</p>
+<p>Die Width = Core Width + Left Margin + Right Margin</p>
+<p>= 138.68 + 10 + 10 = 158.68 μm</p>
+<p>Die Height = Core Height + Top Margin + Bottom Margin</p>
+<p>= 138.68 + 10 + 10 = 158.68 μm</p>
+<blockquote><p>最终尺寸  Core ≈ 138.68 μm × 138.68 μm；Die ≈ 158.68 μm × 158.68 μm。</p></blockquote>
+<p>10 μm 是本课教学练习值，不是所有 40nm 项目的固定 Margin。实际 Margin 需要考虑 Power Ring、IO、ESD、布线和工艺设计规则。</p>
+<h3>五、Innovus 20.10 GUI 实际操作</h3>
+<h4>5.1 操作前检查</h4>
+<p>开始 Floorplan 操作前，先确认设计数据库已经载入。如果软件底部仍显示 Not in Memory，说明当前会话没有设计数据库在内存中，应先完成设计导入或恢复数据库。</p>
+<blockquote><p>操作前提  不要在空白会话中直接创建项目 Floorplan。先确认设计已成功载入，并且没有未解决的关键导入错误。</p></blockquote>
+<p>右下状态和设计标题都应核对。主界面图 <strong>④</strong> 显示的是尚未载入的状态，载入后的设计名和版图区见第 5.5 节的实拍。</p>
+<h4 id="period-4-gui">5.2 打开 Specify Floorplan</h4>
+<p>在 Innovus 20.10 顶部菜单栏中点击 Floorplan，然后在下拉菜单中选择 Specify Floorplan...。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-docx-l04-menu.png" data-fig="stage3-docx-l04-menu.png"><img src="/fig/stage3-docx-l04-menu.png" alt="图 2　学习者提供的 Innovus 20.10 主界面实拍。① Floorplan，② Layout Window，③ All Colors，④ Not in Memory。" loading="lazy" decoding="async"></a><figcaption>图 2　学习者提供的 Innovus 20.10 主界面实拍。① Floorplan，② Layout Window，③ All Colors，④ Not in Memory。</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/innovus-doc-22.png" data-fig="innovus-doc-22.png" data-fig-steps style="position:relative"><img src="/fig/innovus-doc-22.png" alt="Floorplan 下拉菜单实拍。① Floorplan，② Specify Floorplan，③ Check Floorplan。" loading="lazy" decoding="async"><span aria-hidden="true" style="position:absolute;left:29.6%;top:9.2%;transform:translate(-50%,-50%);display:grid;place-items:center;width:1.5em;height:1.5em;border:1px solid #fff;border-radius:50%;background:#063a72;color:#fff;box-shadow:0 0 0 1px #063a72;pointer-events:none;font:700 clamp(10px,1.7vw,14px)/1 sans-serif">1</span><span aria-hidden="true" style="position:absolute;left:46.6%;top:20.1%;transform:translate(-50%,-50%);display:grid;place-items:center;width:1.5em;height:1.5em;border:1px solid #fff;border-radius:50%;background:#063a72;color:#fff;box-shadow:0 0 0 1px #063a72;pointer-events:none;font:700 clamp(10px,1.7vw,14px)/1 sans-serif">2</span><span aria-hidden="true" style="position:absolute;left:46.8%;top:77.4%;transform:translate(-50%,-50%);display:grid;place-items:center;width:1.5em;height:1.5em;border:1px solid #fff;border-radius:50%;background:#063a72;color:#fff;box-shadow:0 0 0 1px #063a72;pointer-events:none;font:700 clamp(10px,1.7vw,14px)/1 sans-serif">3</span></a><figcaption>Floorplan 下拉菜单实拍。① Floorplan，② Specify Floorplan，③ Check Floorplan。</figcaption></figure>
+<ol><li>点击顶部 Floorplan 菜单。</li><li>在下拉菜单中找到 Specify Floorplan...。</li><li>点击打开 Specify Floorplan 窗口。</li></ol>
+<p>按下拉菜单实拍 <strong>①②</strong> 操作。</p>
+<h4>5.3 设置 Core 参数</h4>
+<p>打开窗口后选择 Basic 标签。本课的参数设置如下：</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-docx-l04-fields.png" data-fig="stage3-docx-l04-fields.png"><img src="/fig/stage3-docx-l04-fields.png" alt="图 3　Specify Floorplan 字段教学示意。图上使用 Word 的课堂参数。" loading="lazy" decoding="async"></a><figcaption>图 3　Specify Floorplan 字段教学示意。图上使用 Word 的课堂参数。</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/innovus-doc-16.png" data-fig="innovus-doc-16.png" data-fig-steps style="position:relative"><img src="/fig/innovus-doc-16.png" alt="Specify Floorplan 实机窗口。① Size，② Aspect Ratio 与 Ratio (H/W)，③ Core Utilization，④ Core to Die Boundary，⑤ 四个边距，⑥ Origin，⑦ Apply，⑧ OK。窗口中的数值来自另一个工程，跟做填下表的值。" loading="lazy" decoding="async"><span aria-hidden="true" style="position:absolute;left:24%;top:19.4%;transform:translate(-50%,-50%);display:grid;place-items:center;width:1.5em;height:1.5em;border:1px solid #fff;border-radius:50%;background:#063a72;color:#fff;box-shadow:0 0 0 1px #063a72;pointer-events:none;font:700 clamp(10px,1.7vw,14px)/1 sans-serif">1</span><span aria-hidden="true" style="position:absolute;left:34%;top:24.2%;transform:translate(-50%,-50%);display:grid;place-items:center;width:1.5em;height:1.5em;border:1px solid #fff;border-radius:50%;background:#063a72;color:#fff;box-shadow:0 0 0 1px #063a72;pointer-events:none;font:700 clamp(10px,1.7vw,14px)/1 sans-serif">2</span><span aria-hidden="true" style="position:absolute;left:58%;top:27.8%;transform:translate(-50%,-50%);display:grid;place-items:center;width:1.5em;height:1.5em;border:1px solid #fff;border-radius:50%;background:#063a72;color:#fff;box-shadow:0 0 0 1px #063a72;pointer-events:none;font:700 clamp(10px,1.7vw,14px)/1 sans-serif">3</span><span aria-hidden="true" style="position:absolute;left:28.4%;top:52.8%;transform:translate(-50%,-50%);display:grid;place-items:center;width:1.5em;height:1.5em;border:1px solid #fff;border-radius:50%;background:#063a72;color:#fff;box-shadow:0 0 0 1px #063a72;pointer-events:none;font:700 clamp(10px,1.7vw,14px)/1 sans-serif">4</span><span aria-hidden="true" style="position:absolute;left:41%;top:58.3%;transform:translate(-50%,-50%);display:grid;place-items:center;width:1.5em;height:1.5em;border:1px solid #fff;border-radius:50%;background:#063a72;color:#fff;box-shadow:0 0 0 1px #063a72;pointer-events:none;font:700 clamp(10px,1.7vw,14px)/1 sans-serif">5</span><span aria-hidden="true" style="position:absolute;left:45.5%;top:67.1%;transform:translate(-50%,-50%);display:grid;place-items:center;width:1.5em;height:1.5em;border:1px solid #fff;border-radius:50%;background:#063a72;color:#fff;box-shadow:0 0 0 1px #063a72;pointer-events:none;font:700 clamp(10px,1.7vw,14px)/1 sans-serif">6</span><span aria-hidden="true" style="position:absolute;left:33.2%;top:79.5%;transform:translate(-50%,-50%);display:grid;place-items:center;width:1.5em;height:1.5em;border:1px solid #fff;border-radius:50%;background:#063a72;color:#fff;box-shadow:0 0 0 1px #063a72;pointer-events:none;font:700 clamp(10px,1.7vw,14px)/1 sans-serif">7</span><span aria-hidden="true" style="position:absolute;left:22.4%;top:79.5%;transform:translate(-50%,-50%);display:grid;place-items:center;width:1.5em;height:1.5em;border:1px solid #fff;border-radius:50%;background:#063a72;color:#fff;box-shadow:0 0 0 1px #063a72;pointer-events:none;font:700 clamp(10px,1.7vw,14px)/1 sans-serif">8</span></a><figcaption>Specify Floorplan 实机窗口。① Size，② Aspect Ratio 与 Ratio (H/W)，③ Core Utilization，④ Core to Die Boundary，⑤ 四个边距，⑥ Origin，⑦ Apply，⑧ OK。窗口中的数值来自另一个工程，跟做填下表的值。</figcaption></figure>
+<p>对照实机窗口 <strong>①–⑥</strong> 依次定位控件。Word 的 <strong>Left / Bottom / Right / Top</strong> 是参数顺序，GUI 中四边字段以各自标签为准。</p>
+<div class="tbl"><table><thead><tr><th>GUI 字段</th><th>设置值</th><th>说明</th></tr></thead><tbody><tr><td>Specify By</td><td>Size</td><td>按尺寸方式指定</td></tr><tr><td>Core Size by</td><td>Aspect Ratio</td><td>通过长宽比规划</td></tr><tr><td>Ratio (H/W)</td><td>1.0</td><td>Core 高宽比</td></tr><tr><td>Core Utilization</td><td>0.65</td><td>目标利用率，填写小数</td></tr><tr><td>Core Margins by</td><td>Core to Die Boundary</td><td>以 Die 边界为参考</td></tr><tr><td>Left / Bottom / Right / Top</td><td>10 / 10 / 10 / 10 μm</td><td>四边预留值</td></tr><tr><td>Floorplan Origin at</td><td>Lower Left Corner</td><td>左下角作为原点</td></tr></tbody></table></div>
+<blockquote><p>特别注意  Core Utilization 输入 65% 时，GUI 中填写 0.65，不要填写 65。</p></blockquote>
+<h4>5.4 应用参数</h4>
+<p>在已导入的练习会话中，按表单实拍 <strong>⑦ Apply</strong> 应用参数。确认边界、尺寸和原点后，按 <strong>⑧ OK</strong>。</p>
+<ol><li>点击 Apply。</li><li>观察 Apply 后实际应用的布局尺寸变化。</li><li>确认参数无误后点击 OK。</li><li>如果发现尺寸异常，先检查输入值，不要继续进入 Placement。</li></ol>
+<h4>5.5 查看结果</h4>
+<figure class="fig-img"><a class="fig-a" href="/fig/innovus-doc-09.png" data-fig="innovus-doc-09.png" data-fig-steps style="position:relative"><img src="/fig/innovus-doc-09.png" alt="载入 leon 后的 Innovus 实拍。① 标题栏里的设计名，② Layout Window，③ All Colors 面板。" loading="lazy" decoding="async"><span aria-hidden="true" style="position:absolute;left:50%;top:2.6%;transform:translate(-50%,-50%);display:grid;place-items:center;width:1.5em;height:1.5em;border:1px solid #fff;border-radius:50%;background:#063a72;color:#fff;box-shadow:0 0 0 1px #063a72;pointer-events:none;font:700 clamp(10px,1.7vw,14px)/1 sans-serif">1</span><span aria-hidden="true" style="position:absolute;left:36%;top:53%;transform:translate(-50%,-50%);display:grid;place-items:center;width:1.5em;height:1.5em;border:1px solid #fff;border-radius:50%;background:#063a72;color:#fff;box-shadow:0 0 0 1px #063a72;pointer-events:none;font:700 clamp(10px,1.7vw,14px)/1 sans-serif">2</span><span aria-hidden="true" style="position:absolute;left:91.6%;top:22.8%;transform:translate(-50%,-50%);display:grid;place-items:center;width:1.5em;height:1.5em;border:1px solid #fff;border-radius:50%;background:#063a72;color:#fff;box-shadow:0 0 0 1px #063a72;pointer-events:none;font:700 clamp(10px,1.7vw,14px)/1 sans-serif">3</span></a><figcaption>载入 leon 后的 Innovus 实拍。① 标题栏里的设计名，② Layout Window，③ All Colors 面板。</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/innovus-doc-11.png" data-fig="innovus-doc-11.png" data-fig-steps style="position:relative"><img src="/fig/innovus-doc-11.png" alt="Floorplan 实拍局部。① 放大查看摆放行，② All Colors 的 Row 分类，③ Standard Row 的 V（可见性）。" loading="lazy" decoding="async"><span aria-hidden="true" style="position:absolute;left:38%;top:48.8%;transform:translate(-50%,-50%);display:grid;place-items:center;width:1.5em;height:1.5em;border:1px solid #fff;border-radius:50%;background:#063a72;color:#fff;box-shadow:0 0 0 1px #063a72;pointer-events:none;font:700 clamp(10px,1.7vw,14px)/1 sans-serif">1</span><span aria-hidden="true" style="position:absolute;left:85%;top:46.1%;transform:translate(-50%,-50%);display:grid;place-items:center;width:1.5em;height:1.5em;border:1px solid #fff;border-radius:50%;background:#063a72;color:#fff;box-shadow:0 0 0 1px #063a72;pointer-events:none;font:700 clamp(10px,1.7vw,14px)/1 sans-serif">2</span><span aria-hidden="true" style="position:absolute;left:94.45%;top:49.8%;transform:translate(-50%,-50%);display:grid;place-items:center;width:1.5em;height:1.5em;border:1px solid #fff;border-radius:50%;background:#063a72;color:#fff;box-shadow:0 0 0 1px #063a72;pointer-events:none;font:700 clamp(10px,1.7vw,14px)/1 sans-serif">3</span></a><figcaption>Floorplan 实拍局部。① 放大查看摆放行，② All Colors 的 Row 分类，③ Standard Row 的 V（可见性）。</figcaption></figure>
+<ol><li>点击 Layout Window，使布局窗口获得焦点。</li><li>按键盘 f，让整个设计适应窗口（Fit Design）。</li><li>观察 Die 和 Core 边界。</li><li>在右侧 All Colors 面板检查 Floorplan 和 Row 图层是否开启显示。</li></ol>
+<p>本节先重点观察 Row 和 Floorplan。实际显示颜色和图层名称可能因显示配置而略有差异。</p>
+<p>用整窗实拍 <strong>①②</strong> 核对已载入的设计并执行 Fit，用 <strong>③</strong> 在 All Colors 展开 Floorplan 和 Row。放大局部后，按摆放行实拍的 <strong>②③</strong> 检查显示开关，再看 <strong>①</strong> 处的实际行线。</p>
+<h3 id="period-4-tcl">六、Tcl 命令方式完成同样的操作</h3>
+<p>本课针对 Innovus 20.10 的传统 Legacy 命令接口。不要将 Legacy UI 命令与 Stylus Common UI 命令混合使用。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/innovus-doc-08.png" data-fig="innovus-doc-08.png" data-fig-steps style="position:relative"><img src="/fig/innovus-doc-08.png" alt="Innovus Tcl 终端实拍。① Innovus 提示符，② 输命令的位置。图中显示的是原课件的命令，跟做使用下方的 Floorplan 命令。" loading="lazy" decoding="async"><span aria-hidden="true" style="position:absolute;left:8%;top:67%;transform:translate(-50%,-50%);display:grid;place-items:center;width:1.5em;height:1.5em;border:1px solid #fff;border-radius:50%;background:#063a72;color:#fff;box-shadow:0 0 0 1px #063a72;pointer-events:none;font:700 clamp(10px,1.7vw,14px)/1 sans-serif">1</span><span aria-hidden="true" style="position:absolute;left:49%;top:70%;transform:translate(-50%,-50%);display:grid;place-items:center;width:1.5em;height:1.5em;border:1px solid #fff;border-radius:50%;background:#063a72;color:#fff;box-shadow:0 0 0 1px #063a72;pointer-events:none;font:700 clamp(10px,1.7vw,14px)/1 sans-serif">2</span></a><figcaption>Innovus Tcl 终端实拍。① Innovus 提示符，② 输命令的位置。图中显示的是原课件的命令，跟做使用下方的 Floorplan 命令。</figcaption></figure>
+<h4>6.1 创建 Floorplan</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 创建初始 Floorplan</span><span class="ln ">floorPlan \</span><span class="ln ">    -coreMarginsBy die \</span><span class="ln ">    -site &lt;LEF_SITE_NAME&gt; \</span><span class="ln ">    -r 1.0 0.65 10 10 10 10</span><span class="ln cmt"># 检查 Floorplan 利用率</span><span class="ln ">checkFPlan -reportUtil</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>参数</th><th>含义</th></tr></thead><tbody><tr><td>-coreMarginsBy die</td><td>Margin 相对于 Die 边界</td></tr><tr><td>-site</td><td>工艺 LEF 中定义的 Site 名称</td></tr><tr><td>1.0</td><td>H/W 长宽比</td></tr><tr><td>0.65</td><td>目标 Core Utilization</td></tr><tr><td>第一个 10</td><td>Left Margin</td></tr><tr><td>第二个 10</td><td>Bottom Margin</td></tr><tr><td>第三个 10</td><td>Right Margin</td></tr><tr><td>第四个 10</td><td>Top Margin</td></tr></tbody></table></div>
+<blockquote><p>命令替换  &lt;LEF_SITE_NAME&gt; 必须替换成工艺库中的真实 Site 名称，不能原样输入尖括号。</p></blockquote>
+<h4>6.2 检查 Core 坐标与利用率</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 查看 Core 坐标</span><span class="ln ">dbGet top.fplan.coreBox</span><span class="ln cmt"># 检查 Floorplan 和利用率</span><span class="ln ">checkFPlan -reportUtil</span></code></pre></div>
+<p>在 Innovus 终端执行下面的命令。若 <code>../reports/</code> 不存在，先输入 <code>file mkdir ../reports</code>。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 将检查报告写入文件</span><span class="ln ">checkFPlan -outFile ../reports/fplan_check.rpt -reportUtil</span></code></pre></div>
+<p><code>dbGet top.fplan.coreBox</code> 返回 Core 的边界坐标。先用右上角减左下角，得到实际宽和高，再与手算值比较。若有偏差，查看 Site 和制造网格对齐，并核对 <code>checkFPlan</code> 输出所采用的利用率口径。</p>
+<p>检查报告用于确认 Floorplan 状态、利用率和相关检查结果。实际报告字段以当前版本输出为准。</p>
+<h3>七、常见错误与处理</h3>
+<div class="tbl"><table><thead><tr><th>常见错误</th><th>可能后果</th><th>处理方法</th></tr></thead><tbody><tr><td>把 65 填进利用率</td><td>参数设置错误或尺寸异常</td><td>填写 0.65</td></tr><tr><td>把 Die 当成 Core</td><td>尺寸计算错误</td><td>区分外层 Die 与内部 Core</td></tr><tr><td>忽略宏单元面积</td><td>Core 可能规划过小</td><td>纳入宏单元及 Halo 规划</td></tr><tr><td>长宽比理解反了</td><td>Core 形状不符合预期</td><td>H/W = 高度 ÷ 宽度</td></tr><tr><td>Margin 设置过小</td><td>电源环或布线空间不足</td><td>结合电源、IO 和工艺规则规划</td></tr><tr><td>忽略 Site 对齐</td><td>最终尺寸可能变化</td><td>检查 Technology LEF 和制造网格</td></tr></tbody></table></div>
+<blockquote><p>重要提醒  Innovus 最终尺寸可能因 Site 和 Manufacturing Grid 对齐而发生变化。不要只看输入值，还要检查数据库中的最终尺寸。</p></blockquote>
+<h3>八、课后练习</h3>
+<p>先独立完成以下五道题，再对照各题的参考答案。</p>
+<div class="quiz"><div class="quiz-h">自测</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>标准单元面积为 10,000 μm²，目标利用率 50%，没有宏单元和 Halo，Core 面积是多少？　A. 20,000 μm²　B. 15,000 μm²　C. 5,000 μm²</div>
+  <div class="q-a"><strong>A</strong>。10,000 / 0.50 = 20,000 μm²</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>Ratio (H/W) 设置为 2，意味着什么？　A. 高度是宽度的 2 倍　B. 宽度是高度的 2 倍　C. 宽高相等</div>
+  <div class="q-a"><strong>A</strong>。H/W = 2，表示高度是宽度的 2 倍</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>Core Width = 100 μm，左右 Margin 各 10 μm，且以 Die 为参考边界，Die Width 是多少？　A. 100 μm　B. 110 μm　C. 120 μm</div>
+  <div class="q-a"><strong>C</strong>。100 + 10 + 10 = 120 μm</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>有宏单元和 Halo 时，为什么 Core Utilization 与 Cell Utilization 可能不同？　A. 两个参数的面积计算口径不同　B. 因为 Die 尺寸不同　C. 因为金属层数量不同</div>
+  <div class="q-a"><strong>A</strong>。两个利用率指标的面积计算口径不同</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>Core Utilization 输入 65% 时，GUI 应该填写什么？　A. 65　B. 0.65　C. 0.065</div>
+  <div class="q-a"><strong>B</strong>。65% 以小数形式输入为 0.65</div>
+</div></div>
+<h3>九、本课学习成果与下一课</h3>
+<ul><li>能够看懂综合面积报告并识别标准单元、宏单元面积。</li><li>能够区分 Core Utilization 与 Cell Utilization 的计算口径。</li><li>能够根据 Core 面积和 H/W 长宽比计算 Core 宽度、高度。</li><li>能够根据 Core Margin 推导 Die 尺寸。</li><li>能够在 Innovus 20.10 中通过 Specify Floorplan 设置参数。</li><li>能够使用 Legacy Tcl 命令创建并检查 Floorplan。</li></ul>
+<p><a href="#source-02">下一课 · 计算芯片尺寸和宽高比，处理异形 Die</a></p>
+<p>Word 课件还预告了 I/O Boundary、四边管脚分配、Pin Editor 和 I/O 检查。这些内容可接着查看 <a href="#source-03">I/O 端口规划</a>。</p>
+<p><a href="#floorplan-view-reference">原课件参考 · 版图视图、摆放行与端口术语</a></p>
   
 </section>
 <section class="ch" id="source-02" data-ch="source-02">
@@ -562,6 +648,53 @@
   <div class="ch-h"><span class="ch-n">13</span><h2>下一步与延伸阅读</h2><span class="ch-ai" data-ai="next"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <p>Floorplan 定稿后，下一步是 <a href="/lesson/03-06-powerplan/">PowerPlan：打电源网格</a>。</p>
 <div class="tbl"><table><thead><tr><th>主题</th><th>参考</th></tr></thead><tbody><tr><td>切角与端口清单实操</td><td><a href="/lesson/03-01a-flp-lab/">Floorplan 实操：看懂切角与端口</a></td></tr><tr><td>Memory 面积怎么算、利用率分母怎么取</td><td><a href="/lesson/03-01c-project-details/">算清 Memory 面积，看懂布局报告</a></td></tr><tr><td>从 Die Size 输入到 Kick-Off Run</td><td><a href="/lesson/03-01d-floorplan-advanced/">Floorplan 进阶</a></td></tr><tr><td>布局密度与拥塞诊断</td><td><a href="/lesson/03-01e-placement-diagnostics/">Place 诊断</a></td></tr></tbody></table></div>
+<h3 id="floorplan-view-reference">原课件参考 · 视图与基本概念</h3>
+<p>Floorplan 里有五个词天天用，但它们的关系很多人一直没理清：<strong>site、row、port、pin、terminal</strong>。这五个词搞混了，后面所有命令参数都会填错。</p>
+<h4>三种视图，看到的东西不一样</h4>
+<p><strong>Floorplan 阶段的视图</strong>和 <strong>place 之后的视图</strong>是两个东西：前者主要看宏、core 边界、端口；后者密密麻麻的标准单元行铺满，宏被单元包围。</p>
+<p>切换靠右侧面板的 V/S 两列。<strong>V（Visible）控制看得见，S（Selectable）控制选得中，两者独立。</strong> 这是排查问题的核心技巧——想看清宏之间的通道，把 Standard Row 的 V 关掉，行线消失、通道一目了然；但关掉 V 之后那些行也选不中了。只想看得清又要能选，就留 V 开、只关 S。</p>
+<div class="lesson-source"><p style="white-space:pre-wrap;overflow-wrap:anywhere">三、Floorplan</p><p style="white-space:pre-wrap;overflow-wrap:anywhere">innovus的几种视图</p></div>
+<figure class="fig-img"><a class="fig-a" href="/fig/innovus-doc-09.png" data-fig="innovus-doc-09.png"><img src="/fig/innovus-doc-09.png" alt="原文图 09 · 视图与布局规划基础" loading="lazy" decoding="async"></a><figcaption>原文图 09 · 视图与布局规划基础</figcaption></figure>
+<div class="note"><div class="note-h">这张图该看什么</div><p>顶部菜单按工序排列：Floorplan → Power → Place → ECO → Clock → Route → Timing，这就是流程顺序。左侧竖排是快捷按钮，右侧面板的 V/S 两列是工具最实用的设计。版图区颜色不是随意的：紫色通常是宏，细密横纹是标准单元摆放行，黄色小方块是引脚。左上角 <code>TU=69.9%</code> 是总利用率。</p></div>
+<h4>site：摆放的最小单位</h4>
+<p>这句话是整个布局的基础：<strong>任何标准单元的宽度，一定是 site 宽度的整数倍。</strong></p>
+<p>为什么必须这样？因为标准单元的电源轨（VDD/VSS rail）要横贯整行。如果宽度不是 site 整数倍，相邻单元的电源轨就对不上，行就连不起来。</p>
+<p><strong>实用推论</strong>：估算一行能放多少单元，用「行宽 ÷ site 宽度」得到<strong>格数</strong>，再把每个单元占的格数加起来。不是按面积除，是按格子数。</p>
+<div class="lesson-source"><p style="white-space:pre-wrap;overflow-wrap:anywhere">1）一些floorplan的概念</p><p style="white-space:pre-wrap;overflow-wrap:anywhere">site:  placement的最小单位，任何cell的宽度一定是site的整数倍</p></div>
+<figure class="fig-img"><a class="fig-a" href="/fig/innovus-doc-10.png" data-fig="innovus-doc-10.png"><img src="/fig/innovus-doc-10.png" alt="原文图 10 · 视图与布局规划基础" loading="lazy" decoding="async"></a><figcaption>原文图 10 · 视图与布局规划基础</figcaption></figure>
+<div class="note"><div class="note-h">这张图该看什么</div><p>右侧控制面板展开后的完整层级。注意 Row 分类下 Standard Row / Row Pattern / CoreSite / Macro Pattern 各有独立的 V 和 S 复选框——不是总开关。</p>
+<p>实用场景：检查宏之间通道多宽时，只关 Standard Row 的 V，通道边界立刻清楚。但关 V 后也选不中这些行了。</p></div>
+<h4>row：单元必须站在行上</h4>
+<p>行（row）是水平条带，高度正好等于标准单元高度，由 site 沿横向重复排成。</p>
+<p>原文给了一个很具体的后果链，值得逐个环节理解：</p>
+<div class="lesson-source"><p style="white-space:pre-wrap;overflow-wrap:anywhere">row： 约束cell的摆放，必须摆在row上，高度等于stdcell的高度</p><p style="white-space:pre-wrap;overflow-wrap:anywhere">如果不在row上会有什么问题？</p><p style="white-space:pre-wrap;overflow-wrap:anywhere">如果不在row上，就是没有legalize， 会导致底层color不对 ，引发basedrc问题</p><p style="white-space:pre-wrap;overflow-wrap:anywhere">dobulepattern </p><p style="white-space:pre-wrap;overflow-wrap:anywhere">解决方法：  如果数量不多，可以手动legalize,手动挪动cell到row上</p><p style="white-space:pre-wrap;overflow-wrap:anywhere">如果数量较多，用Legalize placement 自动legalize</p></div>
+<figure class="fig-img"><a class="fig-a" href="/fig/innovus-doc-11.png" data-fig="innovus-doc-11.png"><img src="/fig/innovus-doc-11.png" alt="原文图 11 · 视图与布局规划基础" loading="lazy" decoding="async"></a><figcaption>原文图 11 · 视图与布局规划基础</figcaption></figure>
+<div class="note"><div class="note-h">这张图该看什么</div><p>关闭摆放行显示后的同一设计。左侧紫色宏仍可见，中间行线已隐藏，只剩 core 边界和空白区。这就是靠关闭 V 得到的视图——对比前一张图即可建立「开关不同看到的东西完全不同」的直觉。</p></div>
+<p><strong>后果链拆解</strong>：</p>
+<ol><li><strong>不在 row 上 = 没 legalize</strong>：单元坐标不在任何一行的格点上；</li></ol>
+<ol><li><strong>底层 color 不对</strong>：20nm 以下工艺的底层金属要做双重图形（double patterning），同一层图形分成两种颜色分别曝光。单元的颜色在库设计时就与位置、朝向绑定，没对齐格点颜色映射就乱了；</li></ol>
+<ol><li><strong>base DRC 违例</strong>：颜色冲突直接表现为规则违例，版图做不出来。</li></ol>
+<p>修法两档：数量少手动挪，数量多用 <code>Legalize placement</code> 自动处理。</p>
+<div class="tip"><div class="tip-h">小技巧</div><ol><li><strong>手改坐标</strong>：为避让障碍把单元 <code>dbset</code> 到任意坐标；</li><li><strong>ECO 插单元</strong>：<code>ecoAddRepeater -loc</code> 给的坐标不在格点；</li><li><strong>导入别处的 DEF</strong>：坐标系或 site 定义不一致。</li></ol>
+<p>第三种最隐蔽——DEF 导进来看着都对，一跑 DRC 一片违例。所以导入 DEF 后必须做一次 legalize 检查。</p></div>
+<h4>port、pin、terminal：三个层次别混</h4>
+<div class="lesson-source"><p style="white-space:pre-wrap;overflow-wrap:anywhere">port:  是整个模块的端口、信号接口</p></div>
+<figure class="fig-img"><a class="fig-a" href="/fig/innovus-doc-12.png" data-fig="innovus-doc-12.png"><img src="/fig/innovus-doc-12.png" alt="原文图 12 · 视图与布局规划基础" loading="lazy" decoding="async"></a><figcaption>原文图 12 · 视图与布局规划基础</figcaption></figure>
+<div class="note"><div class="note-h">这张图该看什么</div><p>局部放大到宏边角的视图。紫色斜纹是宏，红色三角是工具标出的违例/警告标记，黄色交叉线框是选中对象的边界框。</p>
+<p>红色三角不要慌，先双击或按 <code>q</code> 查它属于哪一类标记——不同原因的标记长得一样，修法完全不同。</p></div>
+<div class="lesson-source"><p style="white-space:pre-wrap;overflow-wrap:anywhere">pin：标准单元或者mem的输入端口输出端口</p></div>
+<figure class="fig-img"><a class="fig-a" href="/fig/innovus-doc-13.png" data-fig="innovus-doc-13.png"><img src="/fig/innovus-doc-13.png" alt="原文图 13 · 视图与布局规划基础" loading="lazy" decoding="async"></a><figcaption>原文图 13 · 视图与布局规划基础</figcaption></figure>
+<div class="note"><div class="note-h">这张图该看什么</div><p>标准单元或宏的引脚在版图上的呈现（黄色小方块/细长条）。这类引脚是有物理尺寸的金属 shape，不是抽象连接点。</p></div>
+<div class="lesson-source"><p style="white-space:pre-wrap;overflow-wrap:anywhere">terminal：为了将port的逻辑连接，变成物理连接，需要创建metalshape，也就是一段金属，这就是terminal</p></div>
+<figure class="fig-img"><a class="fig-a" href="/fig/innovus-doc-14.png" data-fig="innovus-doc-14.png"><img src="/fig/innovus-doc-14.png" alt="原文图 14 · 视图与布局规划基础" loading="lazy" decoding="async"></a><figcaption>原文图 14 · 视图与布局规划基础</figcaption></figure>
+<div class="note"><div class="note-h">这张图该看什么</div><p>terminal 的实际形态——模块边界上的一段金属。它把 port 的逻辑名字变成可布线的物理对象。</p></div>
+<p>三者的关系可以这样串起来：</p>
+<div class="tbl"><table><thead><tr><th>词</th><th>是什么</th><th>在哪一层</th></tr></thead><tbody><tr><td><strong>port</strong></td><td>整个模块对外的信号接口</td><td>模块边界（顶层）</td></tr><tr><td><strong>pin</strong></td><td>标准单元或宏的输入输出脚</td><td>单元/宏边界</td></tr><tr><td><strong>terminal</strong></td><td>port 的物理实现——一段金属 shape</td><td>模块边界上的实际图形</td></tr></tbody></table></div>
+<p><strong>报错信息经常在这三个层次间跳</strong>，分清才知改哪里：</p>
+<ul><li><code>port not placed</code> → 逻辑接口没分配物理位置；</li><li><code>terminal out of boundary</code> → 物理图形超出 die 边界；</li><li><code>unconnected port</code> → 有 port 但没接线。</li></ul>
+<h4>cell density：密度高为什么会短路</h4>
+<p>原文一句话把因果讲完了，展开就是一条完整的链条：</p>
+<div class="lesson-source"><p style="white-space:pre-wrap;overflow-wrap:anywhere">cell density  单元的密度</p><p style="white-space:pre-wrap;overflow-wrap:anywhere">如果density过高，会导致什么问题？会导致routing resource（绕线的资源） 不足</p><p style="white-space:pre-wrap;overflow-wrap:anywhere">出现short</p></div>
   <div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">学完本课 · 下一课 →</button></div>
 </section></article>
 

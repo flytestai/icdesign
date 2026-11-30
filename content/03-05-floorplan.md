@@ -331,152 +331,359 @@ Core 宽约 124.03 µm，左右分别留 10 µm，Die 宽是多少？| 约 144.0
 
 [Cadence 尺寸设置](https://support1.cadence.com/public/docs/content/20453978.html) · [Cadence Floorplan 检查](https://support1.cadence.com/public/docs/content/20501916.html) · [ISA 实验的 Common UI 写法](https://github.com/Integrated-Systems-Architecture/ISA-LAB1-EXAMPLE/blob/main/implementation/innovus/README.md)
 
-[下一课 · 视图与基本概念](#source-01)
+[下一课 · Floorplan 尺寸规划与 Core Utilization 深入实战](#source-01)
 
-## 视图与基本概念：先认词，再动手 {#source-01}
+## 第 4 课时｜Floorplan 尺寸规划与 Core Utilization 深入实战 {#source-01}
 
-Floorplan 里有五个词天天用，但它们的关系很多人一直没理清：**site、row、port、pin、terminal**。这五个词搞混了，后面所有命令参数都会填错。
+第 4 / 41 课时  ·  Floorplan 第 2 / 10 课时  ·  适用界面：Cadence Innovus 20.10
 
-### 三种视图，看到的东西不一样
-
-**Floorplan 阶段的视图**和 **place 之后的视图**是两个东西：前者主要看宏、core 边界、端口；后者密密麻麻的标准单元行铺满，宏被单元包围。
-
-切换靠右侧面板的 V/S 两列。**V（Visible）控制看得见，S（Selectable）控制选得中，两者独立。** 这是排查问题的核心技巧——想看清宏之间的通道，把 Standard Row 的 V 关掉，行线消失、通道一目了然；但关掉 V 之后那些行也选不中了。只想看得清又要能选，就留 V 开、只关 S。
-
-:::source
-"三、Floorplan"
-"innovus的几种视图"
+:::fig stage3-docx-l04-overview.png | 本课知识总览。图中无宏示例复习第 03 课的尺寸关系，分母和长方形尺寸勘误见图下。
 :::
 
-:::fig innovus-doc-09.png | 原文图 09 · 视图与布局规划基础
+图中无宏对照算例的分母应为 **0.65**，原图印成了 0.55。按未取整的面积计算，`H/W = 1.5` 时 Core 约为 **101.27 × 151.91 μm**，Die 约为 **121.27 × 171.91 μm**。本课正文改用含宏和 Halo 的算例。
+
+> 本课核心任务  根据综合面积报告，计算 Core 面积、Core 宽高和 Die 尺寸；再在 Innovus 20.10 中设置并检查 Floorplan 参数。
+
+### 本课学习目标
+
+- 掌握 Core Utilization（利用率）的定义与计算。
+- 学会根据综合面积估算 Core 尺寸。
+- 理解长宽比 H/W（Aspect Ratio）的选择方法。
+- 掌握从 Core 尺寸推导 Die 尺寸的基本流程。
+- 能够通过 Innovus 20.10 设置并检查 Floorplan 关键参数。
+
+### 一、从综合报告获取面积
+
+Floorplan 不能凭感觉计算。首先要知道设计中有多少标准单元、宏单元占多少面积。前端综合完成后，通常可以通过 Genus 查看面积报告。
+
+#### 1.1 查看综合面积报告
+
+```tcl
+report_area
+# 将面积报告保存到文件
+report_area > ../reports/area.rpt
+```
+
+在综合后的 **Genus 提示符**运行上面的命令。保存前确认 `../reports/` 已存在。看报告头部的面积口径和层级，核对面积是否已含宏，避免将同一块宏面积算两次。以项目面积单位为准。 [Cadence Genus 综合示例](https://community.cadence.com/cadence_technology_forums/f/digital-implementation/55520/genus-standard-cells-to-module)
+
+实际报告内容会因综合工具版本、报告设置和设计内容而异。
+
+#### 1.2 本课教学数据
+
+| 项目 | 面积 | 说明 |
+| --- | --- | --- |
+| 标准单元面积（Std Cell） | 10,000 μm² | 综合后标准单元面积 |
+| 宏单元面积（Macro） | 2,000 μm² | 例如 SRAM、ROM 或其他硬宏 |
+| Halo 预留面积 | 500 μm² | 按宏单元周围预留区域估算 |
+| 合计 | 12,500 μm² | 本课教学计算输入 |
+
+> 注意  以上是教学数据，不是你的真实项目报告。Halo 面积通常需要结合宏单元摆放和 Halo 规划单独估算，不应误认为它一定直接出现在综合面积报告中。
+
+#### 1.3 为什么不能只看标准单元面积？
+
+实际芯片可能包含 SRAM、ROM、IP Macro 等宏单元，以及宏单元周围的 Halo 和其他物理预留区域。这些都会影响最终 Core 尺寸。
+
+### 二、深入理解 Core Utilization
+
+#### 2.1 Core Utilization 与 Cell Utilization
+
+在 Innovus 的 Specify Floorplan 窗口中，可能会看到 Core Utilization 和 Cell Utilization。设计包含宏单元和 Halo 时，要分别核对两种口径。以下公式用于估算初始 Core 尺寸。
+
+Core Utilization：
+
+Ucore = (Astd + Amacro + Ahalo) / Acore
+
+Acore = (Astd + Amacro + Ahalo) / Ucore
+
+Cell Utilization（本课采用的教学计算口径）：
+
+Acore = Astd / Ucell + Amacro + Ahalo
+
+> 项目注意  实际项目中必须以所用 Innovus 版本、流程脚本和报告字段的定义为准。不要把不同报告里的 utilization 数字当成完全相同的指标。
+
+[Cadence 尺寸与利用率说明](https://support1.cadence.com/public/docs/content/20453978.html) · [Cadence 对利用率报告口径的说明](https://community.cadence.com/cadence_technology_forums/f/digital-implementation/48060/what-is-the-meaning-of-cell-utlilization/1375439)
+
+#### 2.2 使用 Core Utilization 计算
+
+已知：标准单元面积 10,000 μm²，宏单元面积 2,000 μm²，Halo 面积 500 μm²，目标 Core Utilization 为 65%。
+
+Acore = (10,000 + 2,000 + 500) / 0.65
+
+Acore = 19,230.77 μm²
+
+#### 2.3 使用 Cell Utilization 计算
+
+Acore = 10,000 / 0.65 + 2,000 + 500
+
+Acore = 17,884.62 μm²
+
+可以看到，两种口径得到的 Core 面积不同。因此，设置利用率前必须确认所选参数及面积统计方式。
+
+### 三、Aspect Ratio：决定 Core 形状
+
+#### 3.1 长宽比的定义
+
+Innovus 中的 Ratio (H/W) 表示 Core 高度与宽度的比值：
+
+r = H / W
+
+| H/W | 形状 | 说明 |
+| --- | --- | --- |
+| 1.0 | 接近正方形 | 高度与宽度相等 |
+| 1.5 | 竖向长方形 | 高度是宽度的 1.5 倍 |
+| 0.5 | 横向长方形 | 高度是宽度的一半 |
+
+#### 3.2 根据面积反推宽度和高度
+
+已知 Core 面积 Acore 和长宽比 r：
+
+W = √(Acore / r)
+
+H = √(Acore × r)
+
+#### 3.3 方案 A：长宽比 1.0
+
+W = H = √19,230.77 = 138.68 μm
+
+#### 3.4 方案 B：长宽比 1.5
+
+W = √(19,230.77 / 1.5) = 113.23 μm
+
+H = √(19,230.77 × 1.5) ≈ 169.84 μm。用未取整的 W 乘 1.5 可得到同样结果。
+
+| 参数 | 方案 A | 方案 B |
+| --- | --- | --- |
+| H/W | 1.0 | 1.5 |
+| Core Width | 138.68 μm | 113.23 μm |
+| Core Height | 138.68 μm | 169.84 μm |
+| Core Area | 19,230.77 μm² | 19,230.77 μm² |
+
+:::fig stage3-docx-l04-sizing.png | 图 1　含宏和 Halo 的 Core 与 Die 尺寸计算示意。方案 A 为正方形，方案 B 为竖向长方形。
 :::
 
-:::note 这张图该看什么
-顶部菜单按工序排列：Floorplan → Power → Place → ECO → Clock → Route → Timing，这就是流程顺序。左侧竖排是快捷按钮，右侧面板的 V/S 两列是工具最实用的设计。版图区颜色不是随意的：紫色通常是宏，细密横纹是标准单元摆放行，黄色小方块是引脚。左上角 `TU=69.9%` 是总利用率。
+#### 3.5 实际项目如何选择长宽比？
+
+- 芯片最终封装的外形要求。
+- IO 端口分布。
+- 宏单元的位置和方向。
+- 水平、垂直方向的布线资源。
+- 上、下级模块的接口关系。
+
+长宽比应结合实际芯片结构选择，而不是一律设置为 1。
+
+### 四、Core Margin：推导 Die 尺寸
+
+#### 4.1 两种 Margin 参考边界
+
+| 选项 | 含义 |
+| --- | --- |
+| Core to IO Boundary | Core 到 IO Boundary 的距离 |
+| Core to Die Boundary | Core 到 Die Boundary 的距离 |
+
+如果设计有独立的 IO Boundary，必须按照其实际位置计算，不能把 Core-to-IO 和 Core-to-Die 两种间距混为一谈。
+
+#### 4.2 计算 Die 尺寸
+
+继续采用方案 A：Core Width = 138.68 μm，Core Height = 138.68 μm。假设 Core 到 Die 四边各预留 10 μm。
+
+Die Width = Core Width + Left Margin + Right Margin
+
+= 138.68 + 10 + 10 = 158.68 μm
+
+Die Height = Core Height + Top Margin + Bottom Margin
+
+= 138.68 + 10 + 10 = 158.68 μm
+
+> 最终尺寸  Core ≈ 138.68 μm × 138.68 μm；Die ≈ 158.68 μm × 158.68 μm。
+
+10 μm 是本课教学练习值，不是所有 40nm 项目的固定 Margin。实际 Margin 需要考虑 Power Ring、IO、ESD、布线和工艺设计规则。
+
+### 五、Innovus 20.10 GUI 实际操作
+
+#### 5.1 操作前检查
+
+开始 Floorplan 操作前，先确认设计数据库已经载入。如果软件底部仍显示 Not in Memory，说明当前会话没有设计数据库在内存中，应先完成设计导入或恢复数据库。
+
+> 操作前提  不要在空白会话中直接创建项目 Floorplan。先确认设计已成功载入，并且没有未解决的关键导入错误。
+
+右下状态和设计标题都应核对。主界面图 **④** 显示的是尚未载入的状态，载入后的设计名和版图区见第 5.5 节的实拍。
+
+#### 5.2 打开 Specify Floorplan {#period-4-gui}
+
+在 Innovus 20.10 顶部菜单栏中点击 Floorplan，然后在下拉菜单中选择 Specify Floorplan...。
+
+:::fig stage3-docx-l04-menu.png | 图 2　学习者提供的 Innovus 20.10 主界面实拍。① Floorplan，② Layout Window，③ All Colors，④ Not in Memory。
 :::
 
-### site：摆放的最小单位
-
-这句话是整个布局的基础：**任何标准单元的宽度，一定是 site 宽度的整数倍。**
-
-为什么必须这样？因为标准单元的电源轨（VDD/VSS rail）要横贯整行。如果宽度不是 site 整数倍，相邻单元的电源轨就对不上，行就连不起来。
-
-**实用推论**：估算一行能放多少单元，用「行宽 ÷ site 宽度」得到**格数**，再把每个单元占的格数加起来。不是按面积除，是按格子数。
-
-:::source
-"1）一些floorplan的概念"
-"site:  placement的最小单位，任何cell的宽度一定是site的整数倍"
+:::fig innovus-doc-22.png | Floorplan 下拉菜单实拍。① Floorplan，② Specify Floorplan，③ Check Floorplan。
+29.6,9.2
+46.6,20.1
+46.8,77.4
 :::
 
-:::fig innovus-doc-10.png | 原文图 10 · 视图与布局规划基础
+1. 点击顶部 Floorplan 菜单。
+1. 在下拉菜单中找到 Specify Floorplan...。
+1. 点击打开 Specify Floorplan 窗口。
+
+按下拉菜单实拍 **①②** 操作。
+
+#### 5.3 设置 Core 参数
+
+打开窗口后选择 Basic 标签。本课的参数设置如下：
+
+:::fig stage3-docx-l04-fields.png | 图 3　Specify Floorplan 字段教学示意。图上使用 Word 的课堂参数。
 :::
 
-:::note 这张图该看什么
-右侧控制面板展开后的完整层级。注意 Row 分类下 Standard Row / Row Pattern / CoreSite / Macro Pattern 各有独立的 V 和 S 复选框——不是总开关。
-
-实用场景：检查宏之间通道多宽时，只关 Standard Row 的 V，通道边界立刻清楚。但关 V 后也选不中这些行了。
+:::fig innovus-doc-16.png | Specify Floorplan 实机窗口。① Size，② Aspect Ratio 与 Ratio (H/W)，③ Core Utilization，④ Core to Die Boundary，⑤ 四个边距，⑥ Origin，⑦ Apply，⑧ OK。窗口中的数值来自另一个工程，跟做填下表的值。
+24,19.4
+34,24.2
+58,27.8
+28.4,52.8
+41,58.3
+45.5,67.1
+33.2,79.5
+22.4,79.5
 :::
 
-### row：单元必须站在行上
+对照实机窗口 **①–⑥** 依次定位控件。Word 的 **Left / Bottom / Right / Top** 是参数顺序，GUI 中四边字段以各自标签为准。
 
-行（row）是水平条带，高度正好等于标准单元高度，由 site 沿横向重复排成。
+| GUI 字段 | 设置值 | 说明 |
+| --- | --- | --- |
+| Specify By | Size | 按尺寸方式指定 |
+| Core Size by | Aspect Ratio | 通过长宽比规划 |
+| Ratio (H/W) | 1.0 | Core 高宽比 |
+| Core Utilization | 0.65 | 目标利用率，填写小数 |
+| Core Margins by | Core to Die Boundary | 以 Die 边界为参考 |
+| Left / Bottom / Right / Top | 10 / 10 / 10 / 10 μm | 四边预留值 |
+| Floorplan Origin at | Lower Left Corner | 左下角作为原点 |
 
-原文给了一个很具体的后果链，值得逐个环节理解：
+> 特别注意  Core Utilization 输入 65% 时，GUI 中填写 0.65，不要填写 65。
 
-:::source
-"row： 约束cell的摆放，必须摆在row上，高度等于stdcell的高度"
-"如果不在row上会有什么问题？"
-"如果不在row上，就是没有legalize， 会导致底层color不对 ，引发basedrc问题"
-"dobulepattern "
-"解决方法：  如果数量不多，可以手动legalize,手动挪动cell到row上"
-"如果数量较多，用Legalize placement 自动legalize"
+#### 5.4 应用参数
+
+在已导入的练习会话中，按表单实拍 **⑦ Apply** 应用参数。确认边界、尺寸和原点后，按 **⑧ OK**。
+
+1. 点击 Apply。
+1. 观察 Apply 后实际应用的布局尺寸变化。
+1. 确认参数无误后点击 OK。
+1. 如果发现尺寸异常，先检查输入值，不要继续进入 Placement。
+
+#### 5.5 查看结果
+
+:::fig innovus-doc-09.png | 载入 leon 后的 Innovus 实拍。① 标题栏里的设计名，② Layout Window，③ All Colors 面板。
+50,2.6
+36,53
+91.6,22.8
 :::
 
-:::fig innovus-doc-11.png | 原文图 11 · 视图与布局规划基础
+:::fig innovus-doc-11.png | Floorplan 实拍局部。① 放大查看摆放行，② All Colors 的 Row 分类，③ Standard Row 的 V（可见性）。
+38,48.8
+85,46.1
+94.45,49.8
 :::
 
-:::note 这张图该看什么
-关闭摆放行显示后的同一设计。左侧紫色宏仍可见，中间行线已隐藏，只剩 core 边界和空白区。这就是靠关闭 V 得到的视图——对比前一张图即可建立「开关不同看到的东西完全不同」的直觉。
+1. 点击 Layout Window，使布局窗口获得焦点。
+1. 按键盘 f，让整个设计适应窗口（Fit Design）。
+1. 观察 Die 和 Core 边界。
+1. 在右侧 All Colors 面板检查 Floorplan 和 Row 图层是否开启显示。
+
+本节先重点观察 Row 和 Floorplan。实际显示颜色和图层名称可能因显示配置而略有差异。
+
+用整窗实拍 **①②** 核对已载入的设计并执行 Fit，用 **③** 在 All Colors 展开 Floorplan 和 Row。放大局部后，按摆放行实拍的 **②③** 检查显示开关，再看 **①** 处的实际行线。
+
+### 六、Tcl 命令方式完成同样的操作 {#period-4-tcl}
+
+本课针对 Innovus 20.10 的传统 Legacy 命令接口。不要将 Legacy UI 命令与 Stylus Common UI 命令混合使用。
+
+:::fig innovus-doc-08.png | Innovus Tcl 终端实拍。① Innovus 提示符，② 输命令的位置。图中显示的是原课件的命令，跟做使用下方的 Floorplan 命令。
+8,67
+49,70
 :::
 
-**后果链拆解**：
+#### 6.1 创建 Floorplan
 
-1. **不在 row 上 = 没 legalize**：单元坐标不在任何一行的格点上；
+```tcl
+# 创建初始 Floorplan
+floorPlan \
+    -coreMarginsBy die \
+    -site <LEF_SITE_NAME> \
+    -r 1.0 0.65 10 10 10 10
+# 检查 Floorplan 利用率
+checkFPlan -reportUtil
+```
 
-2. **底层 color 不对**：20nm 以下工艺的底层金属要做双重图形（double patterning），同一层图形分成两种颜色分别曝光。单元的颜色在库设计时就与位置、朝向绑定，没对齐格点颜色映射就乱了；
+| 参数 | 含义 |
+| --- | --- |
+| -coreMarginsBy die | Margin 相对于 Die 边界 |
+| -site | 工艺 LEF 中定义的 Site 名称 |
+| 1.0 | H/W 长宽比 |
+| 0.65 | 目标 Core Utilization |
+| 第一个 10 | Left Margin |
+| 第二个 10 | Bottom Margin |
+| 第三个 10 | Right Margin |
+| 第四个 10 | Top Margin |
 
-3. **base DRC 违例**：颜色冲突直接表现为规则违例，版图做不出来。
+> 命令替换  <LEF_SITE_NAME> 必须替换成工艺库中的真实 Site 名称，不能原样输入尖括号。
 
-修法两档：数量少手动挪，数量多用 `Legalize placement` 自动处理。
+#### 6.2 检查 Core 坐标与利用率
 
-:::tip 「没在 row 上」的三个典型来源
-1. **手改坐标**：为避让障碍把单元 `dbset` 到任意坐标；
-2. **ECO 插单元**：`ecoAddRepeater -loc` 给的坐标不在格点；
-3. **导入别处的 DEF**：坐标系或 site 定义不一致。
+```tcl
+# 查看 Core 坐标
+dbGet top.fplan.coreBox
+# 检查 Floorplan 和利用率
+checkFPlan -reportUtil
+```
 
-第三种最隐蔽——DEF 导进来看着都对，一跑 DRC 一片违例。所以导入 DEF 后必须做一次 legalize 检查。
+在 Innovus 终端执行下面的命令。若 `../reports/` 不存在，先输入 `file mkdir ../reports`。
+
+```tcl
+# 将检查报告写入文件
+checkFPlan -outFile ../reports/fplan_check.rpt -reportUtil
+```
+
+`dbGet top.fplan.coreBox` 返回 Core 的边界坐标。先用右上角减左下角，得到实际宽和高，再与手算值比较。若有偏差，查看 Site 和制造网格对齐，并核对 `checkFPlan` 输出所采用的利用率口径。
+
+检查报告用于确认 Floorplan 状态、利用率和相关检查结果。实际报告字段以当前版本输出为准。
+
+### 七、常见错误与处理
+
+| 常见错误 | 可能后果 | 处理方法 |
+| --- | --- | --- |
+| 把 65 填进利用率 | 参数设置错误或尺寸异常 | 填写 0.65 |
+| 把 Die 当成 Core | 尺寸计算错误 | 区分外层 Die 与内部 Core |
+| 忽略宏单元面积 | Core 可能规划过小 | 纳入宏单元及 Halo 规划 |
+| 长宽比理解反了 | Core 形状不符合预期 | H/W = 高度 ÷ 宽度 |
+| Margin 设置过小 | 电源环或布线空间不足 | 结合电源、IO 和工艺规则规划 |
+| 忽略 Site 对齐 | 最终尺寸可能变化 | 检查 Technology LEF 和制造网格 |
+
+> 重要提醒  Innovus 最终尺寸可能因 Site 和 Manufacturing Grid 对齐而发生变化。不要只看输入值，还要检查数据库中的最终尺寸。
+
+### 八、课后练习
+
+先独立完成以下五道题，再对照各题的参考答案。
+
+:::quiz
+标准单元面积为 10,000 μm²，目标利用率 50%，没有宏单元和 Halo，Core 面积是多少？　A. 20,000 μm²　B. 15,000 μm²　C. 5,000 μm²| **A**。10,000 / 0.50 = 20,000 μm²
+Ratio (H/W) 设置为 2，意味着什么？　A. 高度是宽度的 2 倍　B. 宽度是高度的 2 倍　C. 宽高相等| **A**。H/W = 2，表示高度是宽度的 2 倍
+Core Width = 100 μm，左右 Margin 各 10 μm，且以 Die 为参考边界，Die Width 是多少？　A. 100 μm　B. 110 μm　C. 120 μm| **C**。100 + 10 + 10 = 120 μm
+有宏单元和 Halo 时，为什么 Core Utilization 与 Cell Utilization 可能不同？　A. 两个参数的面积计算口径不同　B. 因为 Die 尺寸不同　C. 因为金属层数量不同| **A**。两个利用率指标的面积计算口径不同
+Core Utilization 输入 65% 时，GUI 应该填写什么？　A. 65　B. 0.65　C. 0.065| **B**。65% 以小数形式输入为 0.65
 :::
 
-### port、pin、terminal：三个层次别混
+### 九、本课学习成果与下一课
 
-:::source
-"port:  是整个模块的端口、信号接口"
-:::
+- 能够看懂综合面积报告并识别标准单元、宏单元面积。
+- 能够区分 Core Utilization 与 Cell Utilization 的计算口径。
+- 能够根据 Core 面积和 H/W 长宽比计算 Core 宽度、高度。
+- 能够根据 Core Margin 推导 Die 尺寸。
+- 能够在 Innovus 20.10 中通过 Specify Floorplan 设置参数。
+- 能够使用 Legacy Tcl 命令创建并检查 Floorplan。
 
-:::fig innovus-doc-12.png | 原文图 12 · 视图与布局规划基础
-:::
+[下一课 · 计算芯片尺寸和宽高比，处理异形 Die](#source-02)
 
-:::note 这张图该看什么
-局部放大到宏边角的视图。紫色斜纹是宏，红色三角是工具标出的违例/警告标记，黄色交叉线框是选中对象的边界框。
+Word 课件还预告了 I/O Boundary、四边管脚分配、Pin Editor 和 I/O 检查。这些内容可接着查看 [I/O 端口规划](#source-03)。
 
-红色三角不要慌，先双击或按 `q` 查它属于哪一类标记——不同原因的标记长得一样，修法完全不同。
-:::
-
-:::source
-"pin：标准单元或者mem的输入端口输出端口"
-:::
-
-:::fig innovus-doc-13.png | 原文图 13 · 视图与布局规划基础
-:::
-
-:::note 这张图该看什么
-标准单元或宏的引脚在版图上的呈现（黄色小方块/细长条）。这类引脚是有物理尺寸的金属 shape，不是抽象连接点。
-:::
-
-:::source
-"terminal：为了将port的逻辑连接，变成物理连接，需要创建metalshape，也就是一段金属，这就是terminal"
-:::
-
-:::fig innovus-doc-14.png | 原文图 14 · 视图与布局规划基础
-:::
-
-:::note 这张图该看什么
-terminal 的实际形态——模块边界上的一段金属。它把 port 的逻辑名字变成可布线的物理对象。
-:::
-
-三者的关系可以这样串起来：
-
-| 词 | 是什么 | 在哪一层 |
-|---|---|---|
-| **port** | 整个模块对外的信号接口 | 模块边界（顶层） |
-| **pin** | 标准单元或宏的输入输出脚 | 单元/宏边界 |
-| **terminal** | port 的物理实现——一段金属 shape | 模块边界上的实际图形 |
-
-**报错信息经常在这三个层次间跳**，分清才知改哪里：
-
-- `port not placed` → 逻辑接口没分配物理位置；
-- `terminal out of boundary` → 物理图形超出 die 边界；
-- `unconnected port` → 有 port 但没接线。
-
-### cell density：密度高为什么会短路
-
-原文一句话把因果讲完了，展开就是一条完整的链条：
-
-:::source
-"cell density  单元的密度"
-"如果density过高，会导致什么问题？会导致routing resource（绕线的资源） 不足"
-"出现short"
-:::
+[原课件参考 · 版图视图、摆放行与端口术语](#floorplan-view-reference)
 
 ## 定义芯片尺寸与异形 Die {#source-02}
 
@@ -1455,3 +1662,148 @@ Floorplan 定稿后，下一步是 [PowerPlan：打电源网格](/lesson/03-06-p
 | Memory 面积怎么算、利用率分母怎么取 | [算清 Memory 面积，看懂布局报告](/lesson/03-01c-project-details/) |
 | 从 Die Size 输入到 Kick-Off Run | [Floorplan 进阶](/lesson/03-01d-floorplan-advanced/) |
 | 布局密度与拥塞诊断 | [Place 诊断](/lesson/03-01e-placement-diagnostics/) |
+
+### 原课件参考 · 视图与基本概念 {#floorplan-view-reference}
+
+Floorplan 里有五个词天天用，但它们的关系很多人一直没理清：**site、row、port、pin、terminal**。这五个词搞混了，后面所有命令参数都会填错。
+
+#### 三种视图，看到的东西不一样
+
+**Floorplan 阶段的视图**和 **place 之后的视图**是两个东西：前者主要看宏、core 边界、端口；后者密密麻麻的标准单元行铺满，宏被单元包围。
+
+切换靠右侧面板的 V/S 两列。**V（Visible）控制看得见，S（Selectable）控制选得中，两者独立。** 这是排查问题的核心技巧——想看清宏之间的通道，把 Standard Row 的 V 关掉，行线消失、通道一目了然；但关掉 V 之后那些行也选不中了。只想看得清又要能选，就留 V 开、只关 S。
+
+:::source
+"三、Floorplan"
+"innovus的几种视图"
+:::
+
+:::fig innovus-doc-09.png | 原文图 09 · 视图与布局规划基础
+:::
+
+:::note 这张图该看什么
+顶部菜单按工序排列：Floorplan → Power → Place → ECO → Clock → Route → Timing，这就是流程顺序。左侧竖排是快捷按钮，右侧面板的 V/S 两列是工具最实用的设计。版图区颜色不是随意的：紫色通常是宏，细密横纹是标准单元摆放行，黄色小方块是引脚。左上角 `TU=69.9%` 是总利用率。
+:::
+
+#### site：摆放的最小单位
+
+这句话是整个布局的基础：**任何标准单元的宽度，一定是 site 宽度的整数倍。**
+
+为什么必须这样？因为标准单元的电源轨（VDD/VSS rail）要横贯整行。如果宽度不是 site 整数倍，相邻单元的电源轨就对不上，行就连不起来。
+
+**实用推论**：估算一行能放多少单元，用「行宽 ÷ site 宽度」得到**格数**，再把每个单元占的格数加起来。不是按面积除，是按格子数。
+
+:::source
+"1）一些floorplan的概念"
+"site:  placement的最小单位，任何cell的宽度一定是site的整数倍"
+:::
+
+:::fig innovus-doc-10.png | 原文图 10 · 视图与布局规划基础
+:::
+
+:::note 这张图该看什么
+右侧控制面板展开后的完整层级。注意 Row 分类下 Standard Row / Row Pattern / CoreSite / Macro Pattern 各有独立的 V 和 S 复选框——不是总开关。
+
+实用场景：检查宏之间通道多宽时，只关 Standard Row 的 V，通道边界立刻清楚。但关 V 后也选不中这些行了。
+:::
+
+#### row：单元必须站在行上
+
+行（row）是水平条带，高度正好等于标准单元高度，由 site 沿横向重复排成。
+
+原文给了一个很具体的后果链，值得逐个环节理解：
+
+:::source
+"row： 约束cell的摆放，必须摆在row上，高度等于stdcell的高度"
+"如果不在row上会有什么问题？"
+"如果不在row上，就是没有legalize， 会导致底层color不对 ，引发basedrc问题"
+"dobulepattern "
+"解决方法：  如果数量不多，可以手动legalize,手动挪动cell到row上"
+"如果数量较多，用Legalize placement 自动legalize"
+:::
+
+:::fig innovus-doc-11.png | 原文图 11 · 视图与布局规划基础
+:::
+
+:::note 这张图该看什么
+关闭摆放行显示后的同一设计。左侧紫色宏仍可见，中间行线已隐藏，只剩 core 边界和空白区。这就是靠关闭 V 得到的视图——对比前一张图即可建立「开关不同看到的东西完全不同」的直觉。
+:::
+
+**后果链拆解**：
+
+1. **不在 row 上 = 没 legalize**：单元坐标不在任何一行的格点上；
+
+2. **底层 color 不对**：20nm 以下工艺的底层金属要做双重图形（double patterning），同一层图形分成两种颜色分别曝光。单元的颜色在库设计时就与位置、朝向绑定，没对齐格点颜色映射就乱了；
+
+3. **base DRC 违例**：颜色冲突直接表现为规则违例，版图做不出来。
+
+修法两档：数量少手动挪，数量多用 `Legalize placement` 自动处理。
+
+:::tip 「没在 row 上」的三个典型来源
+1. **手改坐标**：为避让障碍把单元 `dbset` 到任意坐标；
+2. **ECO 插单元**：`ecoAddRepeater -loc` 给的坐标不在格点；
+3. **导入别处的 DEF**：坐标系或 site 定义不一致。
+
+第三种最隐蔽——DEF 导进来看着都对，一跑 DRC 一片违例。所以导入 DEF 后必须做一次 legalize 检查。
+:::
+
+#### port、pin、terminal：三个层次别混
+
+:::source
+"port:  是整个模块的端口、信号接口"
+:::
+
+:::fig innovus-doc-12.png | 原文图 12 · 视图与布局规划基础
+:::
+
+:::note 这张图该看什么
+局部放大到宏边角的视图。紫色斜纹是宏，红色三角是工具标出的违例/警告标记，黄色交叉线框是选中对象的边界框。
+
+红色三角不要慌，先双击或按 `q` 查它属于哪一类标记——不同原因的标记长得一样，修法完全不同。
+:::
+
+:::source
+"pin：标准单元或者mem的输入端口输出端口"
+:::
+
+:::fig innovus-doc-13.png | 原文图 13 · 视图与布局规划基础
+:::
+
+:::note 这张图该看什么
+标准单元或宏的引脚在版图上的呈现（黄色小方块/细长条）。这类引脚是有物理尺寸的金属 shape，不是抽象连接点。
+:::
+
+:::source
+"terminal：为了将port的逻辑连接，变成物理连接，需要创建metalshape，也就是一段金属，这就是terminal"
+:::
+
+:::fig innovus-doc-14.png | 原文图 14 · 视图与布局规划基础
+:::
+
+:::note 这张图该看什么
+terminal 的实际形态——模块边界上的一段金属。它把 port 的逻辑名字变成可布线的物理对象。
+:::
+
+三者的关系可以这样串起来：
+
+| 词 | 是什么 | 在哪一层 |
+|---|---|---|
+| **port** | 整个模块对外的信号接口 | 模块边界（顶层） |
+| **pin** | 标准单元或宏的输入输出脚 | 单元/宏边界 |
+| **terminal** | port 的物理实现——一段金属 shape | 模块边界上的实际图形 |
+
+**报错信息经常在这三个层次间跳**，分清才知改哪里：
+
+- `port not placed` → 逻辑接口没分配物理位置；
+- `terminal out of boundary` → 物理图形超出 die 边界；
+- `unconnected port` → 有 port 但没接线。
+
+#### cell density：密度高为什么会短路
+
+原文一句话把因果讲完了，展开就是一条完整的链条：
+
+:::source
+"cell density  单元的密度"
+"如果density过高，会导致什么问题？会导致routing resource（绕线的资源） 不足"
+"出现short"
+:::
