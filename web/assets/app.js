@@ -161,7 +161,11 @@
     for (var i = 0; i < sections.length; i++) {
       if (sections[i].getAttribute('data-ch') === ch) { idx = i + 1; break; }
     }
-    return Math.max(10, Math.round(lessonEstMin() * 60 / 5 * idx / n));
+    /* 必须与服务端 _need_seconds 同一口径：单章课按 1/8、多章课按 1/5。
+       阶段三一课只有一章，全用 1/5 会把门槛抬到 est/5（十几分钟就 156 秒），
+       用户读完停在 100 秒上下就打不上卡。 */
+    var share = n === 1 ? 8 : 5;
+    return Math.max(10, Math.round(lessonEstMin() * 60 / share * idx / n));
   }
   function canMark(ch) { return known >= markNeed(ch); }
   function fmtSec(s) { return s >= 60 ? Math.round(s / 60 * 10) / 10 + ' 分钟' : s + ' 秒'; }
@@ -189,6 +193,40 @@
     var bar = document.getElementById('lp-bar'), txt = document.getElementById('lp-txt');
     if (bar) bar.style.width = pct + '%';
     if (txt) txt.textContent = pct === 100 ? '100% ✓' : pct + '%';
+    paintDoneState(pct, n, total);
+  }
+
+  /* 本课完成状态条：明确指出「已记录 / 还差多少时间 / 往下读就记」。
+     之前只有滚动和顶部一个小百分比，用户读完了却因为时长没到门槛
+     没打上卡，页面上没有任何说明 —— 只能以为「系统没记录」。
+     这里把状态说清楚，避免再猜。 */
+  function paintDoneState(pct, n, total) {
+    var host = document.getElementById('done-state');
+    if (!host) return;
+    var need = 0, idx = 0;
+    if (sections.length) {
+      /* 最后一章的打卡门槛 = 本课预计时长的 1/5 */
+      idx = sections.length;
+      need = markNeed(sections[sections.length - 1].getAttribute('data-ch'));
+    }
+    if (pct >= 100) {
+      host.className = 'done-state ok';
+      host.innerHTML = '<b>✓ 本课已记录</b><span>' + n + '/' + total +
+        ' 章已完成，进度已同步</span>';
+      return;
+    }
+    if (need && known < need) {
+      var left = need - known;
+      host.className = 'done-state wait';
+      host.innerHTML = '<b>本课还没记录完成（还差 ' + Math.max(1, Math.ceil(left / 60)) +
+        ' 分钟阅读时间）</b><span>本课预计 ' + lessonEstMin() +
+        ' 分钟；正常读完就会自动记上，已读 ' + fmtSec(known) + ' / ' + fmtSec(need) +
+        '。现在离开也不会丢已读时长。</span>';
+      return;
+    }
+    host.className = 'done-state read';
+    host.innerHTML = '<b>继续往下读完就自动记录</b><span>已读 ' +
+      (n ? n + '/' + total + ' 章' : '0 章') + '，读完最后一章即完成打卡</span>';
   }
 
   function queue(payload) {
@@ -370,6 +408,12 @@
           ? '⏱ ' + (known ? fmt(known) : (stopped ? '—' : ''))
           : '⏱ ' + (known ? '已记录 ' + fmt(known) + ' · ' : '') + state;
         timeEl.title = '本页累计学习时长' + (known ? '：' + fmt(known) : '') + '（' + state + '）';
+        /* 时长变了，本课完成状态条的「还差几分钟」也要跟着变 */
+        if (typeof paintDoneState === 'function') {
+          var _t = sections.length, _n = 0;
+          sections.forEach(function (s) { if (isDone(s.getAttribute('data-ch'))) _n++; });
+          paintDoneState(_t ? Math.round(_n / _t * 100) : 0, _n, _t);
+        }
       }
 
       fetch(API + '/study-time').then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
@@ -898,6 +942,19 @@
         var tr = a.closest('tr');
         if (!tr || tr.querySelector('.ml-done')) return;
         tr.classList.toggle('done', full);
+        /* 编号格与首页 .lrow.done .lno 保持一致：学完就把编号换成绿底 ✓ 小方块。
+           用 span 包一层画方块，别直接给 td 上背景 —— td 会被行高撑成一整块绿。 */
+        var no = tr.querySelector('td.ml-h');
+        if (no) {
+          if (!no.getAttribute('data-no')) {
+            no.setAttribute('data-no', no.textContent.trim());
+          }
+          if (full) {
+            no.innerHTML = '<span class="ml-yes">✓</span>';
+          } else {
+            no.textContent = no.getAttribute('data-no');
+          }
+        }
         if (full) {
           var td = tr.lastElementChild;
           if (td) td.insertAdjacentHTML('beforeend', ' <span class="ml-done">✓ 已完成</span>');

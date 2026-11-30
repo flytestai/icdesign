@@ -1061,7 +1061,16 @@ def _lesson_catalog() -> dict:
 
 
 def _need_seconds(lesson: str, chapter: str) -> Optional[int]:
-    """打卡该章所需的本课最少累计学习秒数；课程不在课表中返回 None（不校验）。"""
+    """打卡该章所需的本课最少累计学习秒数；课程不在课表中返回 None（不校验）。
+
+    口径：本课预计时长的 1/5 按章份摊。防刷分只需挡住「几秒钟扫到底」，
+    不必要求停下来干等。
+
+    单章课（阶段三一课一章）要特别处理：整课只有一章时，1/5 全压在这
+    一章上，门槛就会高达 est/5（第 5 课 est=13 → 156 秒）。而用户实际
+    是「一边读一边看界面」，读完就走，很容易停在 100 秒上下 → 明明读完
+    却打不上卡。所以单章课按 1/8 计，与多章课「读完一章」的严格程度接近。
+    """
     info = _lesson_catalog().get(lesson)
     if not info or not info["est_min"]:
         return None
@@ -1071,7 +1080,8 @@ def _need_seconds(lesson: str, chapter: str) -> Optional[int]:
     except ValueError:
         return None
     n = max(1, len(chs))
-    return max(10, round(info["est_min"] * 60 / 5 * idx / n))
+    share = 8 if n == 1 else 5                # 单章课放宽到 1/8
+    return max(10, round(info["est_min"] * 60 / share * idx / n))
 
 
 def _plan_total_seconds() -> int:

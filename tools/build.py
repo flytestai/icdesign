@@ -887,6 +887,7 @@ PAGE = HEAD + """
         {tagPills}
       </div>
     </div>
+    <div id="done-state" class="done-state read"></div>
     <article id="article" data-est-min="{estMin}">{article}</article>
 
     <section class="notes" id="notes">
