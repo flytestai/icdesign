@@ -757,62 +757,86 @@
   }
   if (sections.length) { window.addEventListener('scroll', spy, { passive: true }); spy(); }
 
-  /* ---------------- 首页目录：课程完成标识 ---------------- */
-  if (!isLesson && document.querySelector('.lrow')) {
-    (function () {
-      function paintCatalog(cat) {
-        var perStage = {};
-        (cat.lessons || []).forEach(function (L) {
-          var total = (L.chapters || []).length, n = 0;
-          (L.chapters || []).forEach(function (c) { if (done[L.id + '/' + c.id]) n++; });
-          // 前缀匹配：阶段三的课时行指向「课程 + 章锚点」（如
-          // /lesson/03-32-innovus-lesson1/#l1），用精确匹配会找不到，
-          // 导致那些课的完成状态永远不显示。
-          var row = document.querySelector('.lrow[href^="/lesson/' + L.id + '/"]');
-          if (!row) return;
-          var full = total > 0 && n === total;
-          row.classList.toggle('done', full);
-          row.classList.toggle('partial', !full && n > 0);
-          // 阶段三的课时行 lno 是课时号（01/02…），替换成 ✓ 会丢掉编号，
-          // 所以只给「按课程编号」的普通行做替换。
-          var isPeriod = row.hasAttribute('data-period');
-          var lno = row.querySelector('.lno');
-          if (lno && full && !isPeriod) {
-            lno.textContent = '✓';
-          }
-          if (full && !row.querySelector('.ldone')) {
-            var lh = row.querySelector('.lh');
-            if (lh) lh.insertAdjacentHTML('beforebegin', '<span class="ldone">✓ 已完成</span>');
-          }
-          if (!full && n > 0 && !row.querySelector('.lpart')) {
-            var lh2 = row.querySelector('.lh');
-            if (lh2) lh2.insertAdjacentHTML('beforebegin', '<span class="lpart">' + n + '/' + total + '</span>');
-          }
-          var stage = row.closest('.stage');
-          if (stage) {
-            var agg = perStage[stage.id] || (perStage[stage.id] = [0, 0, stage]);
-            agg[0] += n; agg[1] += total;
-          }
-        });
-        Object.keys(perStage).forEach(function (sid) {
-          var dn = perStage[sid][0], tt = perStage[sid][1], stage = perStage[sid][2];
-          if (!tt) return;
-          var pct = Math.round(dn / tt * 100);
-          var r = stage.querySelector('.stage-r');
-          if (!r) return;
-          var el = stage.querySelector('.stage-prog');
-          if (!el) {
-            el = document.createElement('div');
-            el.className = 'stage-prog';
-            r.insertBefore(el, r.querySelector('.lrows'));
-          }
-          el.innerHTML = '<div class="sp-bar"><i style="width:' + pct + '%"></i></div>' +
-            '<span>' + dn + '/' + tt + ' 章已完成' + (pct === 100 ? ' 🎉' : '') + '</span>';
-        });
+  /* ---------------- 目录完成标识（首页 .lrow + 导读页课时表 tr[data-period]） ----------------
+     同一个「已完成」既要画在首页课程列表上，也要画在阶段三导读的课时表上。
+     导读页那张表的每一行是 <tr data-period="N">，链接指向 /lesson/<id>/#<anchor>，
+     而之前这里只找 .lrow，导读页的课时表因此永远不显示 ✓。
+     现在按「课时行」下发一个通用绘制函数，两处共用同一套判定。 */
+  function paintDoneMarks(cat) {
+    var perStage = {};
+    (cat.lessons || []).forEach(function (L) {
+      var chs = L.chapters || [];
+      var total = chs.length, n = 0, latest = '';
+      chs.forEach(function (c) { if (done[L.id + '/' + c.id]) n++; });
+      var full = total > 0 && n === total;
+      if (full && chs.length) latest = chs[chs.length - 1].id;
+
+      /* 1) 首页课程行：/lesson/<id>/ 或 /lesson/<id>/#<anchor> 都算 */
+      var row = document.querySelector('.lrow[href^="/lesson/' + L.id + '/"]');
+      if (row) {
+        row.classList.toggle('done', full);
+        row.classList.toggle('partial', !full && n > 0);
+        var isPeriod = row.hasAttribute('data-period');
+        var lno = row.querySelector('.lno');
+        /* 阶段三课时行的 lno 是课时号（01/02…），替换成 ✓ 会丢编号，只给普通行换 */
+        if (lno && full && !isPeriod) lno.textContent = '✓';
+        if (full && !row.querySelector('.ldone')) {
+          var lh = row.querySelector('.lh');
+          if (lh) lh.insertAdjacentHTML('beforebegin', '<span class="ldone">✓ 已完成</span>');
+        }
+        if (!full && n > 0 && !row.querySelector('.lpart')) {
+          var lh2 = row.querySelector('.lh');
+          if (lh2) lh2.insertAdjacentHTML('beforebegin', '<span class="lpart">' + n + '/' + total + '</span>');
+        }
+        var stage = row.closest('.stage');
+        if (stage) {
+          var agg = perStage[stage.id] || (perStage[stage.id] = [0, 0, stage]);
+          agg[0] += n; agg[1] += total;
+        }
       }
 
+      /* 2) 导读页课时表：src 与 href 里的课程 id 都对，就按课时号的单元格打标 */
+      var cells = document.querySelectorAll(
+        '.stage3-period-table a[href^="/lesson/' + L.id + '/"]');
+      Array.prototype.forEach.call(cells, function (a) {
+        var tr = a.closest('tr');
+        if (!tr || tr.querySelector('.ml-done')) return;
+        tr.classList.toggle('done', full);
+        if (full) {
+          var td = tr.lastElementChild;
+          if (td) td.insertAdjacentHTML('beforeend', ' <span class="ml-done">✓ 已完成</span>');
+        } else if (n > 0) {
+          var td2 = tr.lastElementChild;
+          if (td2) td2.insertAdjacentHTML('beforeend', ' <span class="ml-part">' + n + '/' + total + '</span>');
+        }
+      });
+    });
+    Object.keys(perStage).forEach(function (sid) {
+      var dn = perStage[sid][0], tt = perStage[sid][1], stage = perStage[sid][2];
+      if (!tt) return;
+      var pct = Math.round(dn / tt * 100);
+      var r = stage.querySelector('.stage-r');
+      if (!r) return;
+      var el = stage.querySelector('.stage-prog');
+      if (!el) {
+        el = document.createElement('div');
+        el.className = 'stage-prog';
+        r.insertBefore(el, r.querySelector('.lrows'));
+      }
+      el.innerHTML = '<div class="sp-bar"><i style="width:' + pct + '%"></i></div>' +
+        '<span>' + dn + '/' + tt + ' 章已完成' + (pct === 100 ? ' 🎉' : '') + '</span>';
+    });
+  }
+
+  /* 导读页也是 data-page="lesson"（它本身是一节课），所以不能再用 !isLesson
+     做守卫 —— 那样导读页的课时表永远不绘制完成标识。
+     改为按「页面上有没有目录/课时表」判断，页面形态自己说明要不要画。 */
+  if (document.querySelector('.lrow') || document.querySelector('.stage3-period-table')) {
+    (function () {
       function startCatalog() {
-        fetch('/data/catalog.json').then(function (r) { return r.json(); }).then(paintCatalog).catch(function () { });
+        fetch('/data/catalog.json', { credentials: 'same-origin' })
+          .then(function (r) { return r.json(); })
+          .then(paintDoneMarks).catch(function () { });
       }
       /* 与服务器进度合并后绘制（换设备也能看到完成标识） */
       fetch(API + '/progress').then(function (r) { return r.json(); }).then(function (d) {
