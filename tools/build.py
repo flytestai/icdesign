@@ -357,7 +357,7 @@ def render_block(name, arg, body):
     if name == "tclrun":
         return render_tclsh("", "\n".join(body).strip())
     if name == "fig":
-        return render_fig(arg)
+        return render_fig(arg, body)
     if name == "mainline":
         return render_mainline()
     if name == "svg":
@@ -436,11 +436,12 @@ def mainline_html():
             '<tbody>' + "".join(rows) + '</tbody></table></div>')
 
 
-def render_fig(arg):
+def render_fig(arg, body):
     """:::fig <id> | 图注   —— 引用 web/fig/<id>，不写扩展名默认 .png
 
     早期配图全是截图，统一转成 .png；后来有插画类素材保留了 .jpg（转 png 只会更大），
-    所以这里允许显式写扩展名：:::fig chip-finfet.jpg | 图注"""
+    所以这里允许显式写扩展名：:::fig chip-finfet.jpg | 图注。
+    块内每行可用 x,y 标记一个位置，坐标以原图宽高的百分比表示。"""
     parts = [x.strip() for x in (arg or "").split("|")]
     fid = parts[0]
     cap = parts[1] if len(parts) > 1 else ""
@@ -448,8 +449,22 @@ def render_fig(arg):
     if not os.path.exists(os.path.join(WEB, "fig", name)):
         print("WARN 配图不存在: web/fig/%s （:::fig %s）" % (name, fid))
     src = "/fig/" + name
-    return (f'<figure class="fig-img"><a class="fig-a" href="{src}" data-fig="{esc(fid)}">'
-            f'<img src="{src}" alt="{esc(cap)}" loading="lazy" decoding="async"></a>'
+    pins = []
+    for number, line in enumerate(filter(str.strip, body), start=1):
+        x, y = map(float, line.split(","))
+        if not (0 <= x <= 100 and 0 <= y <= 100):
+            raise ValueError(f"截图标注超出图幅：{fid}，坐标 {line}")
+        pins.append(
+            f'<span aria-hidden="true" style="position:absolute;left:{x:g}%;top:{y:g}%;'
+            'transform:translate(-50%,-50%);display:grid;place-items:center;width:1.5em;'
+            'height:1.5em;border:1px solid #fff;border-radius:50%;background:#063a72;'
+            'color:#fff;box-shadow:0 0 0 1px #063a72;pointer-events:none;'
+            f'font:700 clamp(10px,1.7vw,14px)/1 sans-serif">{number}</span>'
+        )
+    position = ' style="position:relative"' if pins else ""
+    return (f'<figure class="fig-img"><a class="fig-a" href="{src}" data-fig="{esc(fid)}"{position}>'
+            f'<img src="{src}" alt="{esc(cap)}" loading="lazy" decoding="async">'
+            f'{"".join(pins)}</a>'
             f'<figcaption>{esc(cap)}</figcaption></figure>')
 
 
