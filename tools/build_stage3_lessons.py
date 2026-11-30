@@ -1,0 +1,208 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""把解析出的 docx JSON 转成课程 Markdown。
+
+每份文档 = 一门课 = **一个章**（只用一个 ##），文档内的十大节降为 ###。
+这样网站左侧目录里每门课只有一条，内容全在这一章里往下读。
+
+用法： python tools/build_stage3_lessons.py
+输出： content/03-3x-*.md（6 门）+ content/03-01-innovus-plan.md（导读）
+"""
+import json
+import os
+import re
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SRC = os.path.join(ROOT, ".build-docx")
+CONTENT = os.path.join(ROOT, "content")
+
+# (源 json, 课号, id, 标题, en, 章锚点)  —— 按课时顺序
+LESSONS = [
+    ("l123", "33", "03-32-innovus-lesson1", "第 1 课时｜认识 Innovus 与后端流程", "Lesson 1: Getting Started with Innovus", "l1"),
+    ("l123", "34", "03-33-innovus-lesson2", "第 2 课时｜设计导入与数据库初始化", "Lesson 2: Import Design", "l2"),
+    ("l123", "35", "03-34-innovus-lesson3", "第 3 课时｜Floorplan 基础：Die、Core、Row 与 Site", "Lesson 3: Floorplan Basics", "l3"),
+    ("l4",   "36", "03-35-innovus-lesson4", "第 4 课时｜Floorplan 尺寸规划与利用率实战", "Lesson 4: Core Utilization and Die Sizing", "l4"),
+    ("l5",   "37", "03-36-innovus-lesson5", "第 5 课时｜IO Boundary 与 IO Pin 规划", "Lesson 5: IO Boundary and Pin Planning", "l5"),
+    ("l6",   "38", "03-37-innovus-lesson6", "第 6 课时｜IO Pin 约束文件与自动化分配", "Lesson 6: IO Pin Constraints and Automation", "l6"),
+]
+
+# l123 里按 Heading1 切成 3 段
+SPLIT_H1 = ["第 1 课时", "第 2 课时", "第 3 课时"]
+
+FIG_PREFIX = {
+    "l123": "stage3-l123-%s.png",
+    "l4": "stage3-l4-%s.png",
+    "l5": "stage3-l5-%s.png",
+    "l6": "stage3-l6-%s.png",
+}
+
+
+# 文档里的页眉/套话，不能拿来当摘要
+BOILER = ("阶段三｜40nm INNOVUS 项目实操", "阶段三：40nm INNOVUS 项目实操",
+          "本课知识总览", "课时定位", "课程范围")
+
+
+def _summary(items, fallback):
+    """摘要取第一段像样的正文：跳过标题、列表和文档页眉套话。"""
+    for it in items:
+        if it["t"] != "p":
+            continue
+        s = re.sub(r"\s+", " ", it["text"]).strip()
+        if len(s) < 12:
+            continue
+        if any(b in s for b in BOILER):
+            continue
+        # 「第 N 讲：…」是文档副标题，不是内容摘要
+        if re.match(r"^第\s*[一二三四五六七八九十\d]+\s*[讲课]", s):
+            continue
+        # 「第 4 / 41 课时 · Floorplan 第 2 / 10 课时」这类元信息
+        if re.match(r"^第\s*\d+\s*/\s*\d+\s*课时", s):
+            continue
+        if "｜" in s and len(s) < 40:
+            continue
+        # 「图 1：…」是图注，不是正文
+        if re.match(r"^图\s*\d+", s):
+            continue
+        return s[:100]
+    return fallback
+
+
+def esc_table_cell(s):
+    return (s or "").replace("|", "\\|").replace("\n", " ").strip()
+
+
+def render(items):
+    """把元素序列转成 markdown 片段。"""
+    out = []
+    last_head = ""
+    for it in items:
+        t = it["t"]
+        if t in ("h1", "h2", "h3") and it.get("text"):
+            last_head = it["text"][:24]
+        if t == "h1":
+            # 章内一级就用 ###，保持「一课一章」
+            out.append("### " + it["text"])
+        elif t == "h2":
+            out.append("#### " + it["text"])
+        elif t == "h3":
+            # 渲染器只支持到 ####（h4），h3 再降级会原样输出 #####。
+            # 小标题改用加粗行，视觉上仍与上一级区分。
+            out.append("**" + it["text"] + "**")
+        elif t == "code":
+            out.append("```tcl\n" + it["text"].rstrip() + "\n```")
+        elif t == "li":
+            out.append("- " + it["text"])
+        elif t == "fig":
+            cap = (it.get("cap") or "").replace("|", "／").strip()
+            if not cap:
+                # 少数图（封面大图、附录重复图）在 Word 里没有独立图注，
+                # 用文件名和所处小节给个可辨识的描述，不写空的「课件插图」。
+                ctx = last_head or "本课"
+                cap = "%s 配图" % ctx
+            out.append(":::fig %s | %s\n:::" % (it["file"], cap))
+        elif t == "table":
+            rows = it["rows"]
+            header = rows[0]
+            body = rows[1:]
+            if len(header) < 2:
+                # 单格表在原文里是说明框，直接当段落，避免渲染成畸形表格
+                out.append(header[0] if header else "")
+                continue
+            lines = ["| " + " | ".join(esc_table_cell(c) for c in header) + " |",
+                     "|" + "|".join(["---"] * len(header)) + "|"]
+            for r in body:
+                cells = [esc_table_cell(c) for c in r]
+                if len(cells) < len(header):
+                    cells += [""] * (len(header) - len(cells))
+                lines.append("| " + " | ".join(cells[:len(header)]) + " |")
+            out.append("\n".join(lines))
+        else:
+            txt = it["text"].strip()
+            # 跳过 Word 里的页眉/元信息行：它们进了正文只会显得杂乱
+            if re.match(r"^阶段三[｜|]\s*40nm\s*INNOVUS", txt):
+                continue
+            if re.match(r"^第\s*\d+\s*/\s*\d+\s*课时", txt):
+                continue
+            if re.match(r"^第\s*[一二三四五六七八九十\d]+\s*[讲課]", txt):
+                continue
+            out.append(txt)
+    # 列表项之间用单换行，否则 markdown 会把每个 - 拆成独立段落，行距过大
+    merged, buf = [], []
+    for x in out:
+        if not x or not x.strip():
+            continue
+        if x.startswith("- "):
+            buf.append(x)
+        else:
+            if buf:
+                merged.append("\n".join(buf)); buf = []
+            merged.append(x)
+    if buf:
+        merged.append("\n".join(buf))
+    return "\n\n".join(merged)
+
+
+def split_l123(items):
+    """把前3课文档按 Heading1 里的「第 N 课时」切成 3 份。"""
+    parts = [[] for _ in range(3)]
+    cur = -1
+    for it in items:
+        if it["t"] == "h1":
+            for i, key in enumerate(SPLIT_H1):
+                if it["text"].startswith(key):
+                    cur = i
+                    break
+        if cur >= 0:
+            parts[cur].append(it)
+    return parts
+
+
+def main():
+    cache = {}
+    for name in ("l123", "l4", "l5", "l6"):
+        with open(os.path.join(SRC, name + ".json"), encoding="utf-8") as f:
+            cache[name] = json.load(f)
+
+    l123_parts = split_l123(cache["l123"])
+    for i, p in enumerate(l123_parts):
+        print("l123 第%d课时: %d 元素" % (i + 1, len(p)))
+
+    written = []
+    for idx, (src, no, lid, title, en, anchor) in enumerate(LESSONS):
+        if src == "l123":
+            items = l123_parts[idx]
+        else:
+            items = cache[src]
+        # 第一个 h1 往往就是「第 N 课时｜...」本身，和章标题重复，去掉
+        start = 0
+        if items and items[0]["t"] == "h1":
+            start = 1
+        body = render(items[start:])
+        # 单章：章标题用课时名
+        md = ["---",
+              "id: %s" % lid,
+              "no: %s" % no,
+              "stage: 3",
+              "title: %s" % title,
+              "en: %s" % en,
+              "hours: 0",
+              "tags: [Innovus, 40nm, 项目实操]",
+              "summary: %s" % _summary(items, title),
+              "---",
+              "",
+              "## %s {#%s}" % (title, anchor),
+              "",
+              body,
+              ""]
+        path = os.path.join(CONTENT, lid + ".md")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("\n".join(md))
+        n_fig = sum(1 for it in items if it["t"] == "fig")
+        written.append((lid, len(items), n_fig))
+        print("%s  %s  %d 元素  %d 图" % (no, lid, len(items), n_fig))
+
+    print("\n共写出 %d 门课" % len(written))
+
+
+if __name__ == "__main__":
+    main()

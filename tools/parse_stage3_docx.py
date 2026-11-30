@@ -1,0 +1,210 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""把阶段三的 4 个 Word 课件解析成结构化 JSON，并导出随文图片。
+
+只依赖标准库（zipfile + ElementTree），本机没有 python-docx。
+
+输出：
+  .build-docx/<name>.json   每份文档的元素序列
+  web/fig/stage3-<lesson>-NN.png   随文图片
+
+元素类型：
+  h1 / h2 / h3  标题（按 Word 的 Heading 级别）
+  p             正文段落
+  code          代码块（Word 里 CodeBlock 样式的连续段落合并）
+  li            列表项（ListBullet / ListNumber）
+  fig           图片（带 media 文件名）
+  table         表格（二维数组）
+"""
+import json
+import os
+import re
+import shutil
+import zipfile
+from xml.etree import ElementTree as ET
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.path.join(ROOT, ".build-docx")
+FIG = os.path.join(ROOT, "web", "fig")
+
+W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+
+DOCS = [
+    ("l123", r"C:\Users\Administrator\Downloads\阶段三_前3课_40nm_INNOVUS项目实操课件.docx"),
+    ("l4", r"C:\Users\Administrator\Downloads\阶段三_前4课.docx"),
+    ("l5", r"C:\Users\Administrator\Downloads\阶段三_第05课_IOBoundary与IOPin规划及管脚分布实战.docx"),
+    ("l6", r"C:\Users\Administrator\Downloads\阶段三_第06课_IOPin约束文件_PinGroup_Bus顺序与自动化分配实战.docx"),
+]
+
+
+def rels_of(z):
+    m = {}
+    try:
+        rt = ET.fromstring(z.read("word/_rels/document.xml.rels"))
+        for r in rt:
+            m[r.get("Id")] = r.get("Target")
+    except KeyError:
+        pass
+    return m
+
+
+def style_of(pn):
+    ppr = pn.find(W + "pPr")
+    if ppr is None:
+        return ""
+    ps = ppr.find(W + "pStyle")
+    return (ps.get(W + "val") or "") if ps is not None else ""
+
+
+def num_of(pn):
+    """列表层级（有序/无序由样式名区分，这里只取是否有编号）。"""
+    ppr = pn.find(W + "pPr")
+    if ppr is None:
+        return None
+    npr = ppr.find(W + "numPr")
+    return npr is not None
+
+
+def parse(path):
+    z = zipfile.ZipFile(path)
+    rels = rels_of(z)
+    root = ET.fromstring(z.read("word/document.xml"))
+    body = root.find(W + "body")
+    items = []
+
+    def add_para(pn):
+        text = "".join(x.text or "" for x in pn.iter(W + "t"))
+        imgs = []
+        for bl in pn.iter(A + "blip"):
+            rid = bl.get(R + "embed")
+            if rid and rid in rels:
+                imgs.append(rels[rid])   # 保留相对路径，如 media/image1.png
+        st = style_of(pn)
+        if imgs:
+            for im in imgs:
+                items.append({"t": "fig", "media": im, "cap": text.strip()})
+            if text.strip():
+                return
+            return
+        if not text.strip():
+            return
+        low = st.lower()
+        if low.startswith("heading"):
+            lvl = re.sub(r"\D", "", st) or "1"
+            items.append({"t": "h" + lvl, "text": text.strip()})
+        elif "code" in low:
+            items.append({"t": "code", "text": text.rstrip()})
+        elif "list" in low:
+            items.append({"t": "li", "text": text.strip()})
+        else:
+            items.append({"t": "p", "text": text.strip()})
+
+    for node in body:
+        tag = node.tag
+        if tag == W + "p":
+            add_para(node)
+        elif tag == W + "tbl":
+            rows = []
+            for tr in node.findall(W + "tr"):
+                cells = []
+                for tc in tr.findall(W + "tc"):
+                    txt = "".join(x.text or "" for x in tc.iter(W + "t")).strip()
+                    cells.append(txt)
+                if any(c for c in cells):
+                    rows.append(cells)
+            if rows:
+                items.append({"t": "table", "rows": rows})
+    return items, z
+
+
+def attach_captions(items):
+    """Word 里图片和图注是两段：图在前，紧跟一段「图 N-M …」。
+
+    把这段文字接成图片的图注，并从正文里移除，避免图注重复出现两次。
+    """
+    CAP = re.compile(r"^\s*(图|附图)\s*[A-Z]?[0-9]+([-.][0-9]+)?")
+    out = []
+    i = 0
+    while i < len(items):
+        cur = items[i]
+        out.append(dict(cur))
+        if cur["t"] == "fig":
+            # 看后面是否紧跟图注
+            j = i + 1
+            while j < len(items) and items[j]["t"] not in ("fig",):
+                cand = items[j]
+                if cand["t"] == "p" and CAP.match(cand["text"]):
+                    cap = cand["text"].strip()
+                    # 若这张图已经有 cap，就拼在后面
+                    prev = out[-1]
+                    prev["cap"] = (prev.get("cap") or "") + (" " if prev.get("cap") else "") + cap
+                    i = j          # 跳过这条图注段落
+                    break
+                if cand["t"] in ("h1", "h2", "h3", "table", "code"):
+                    break
+                j += 1
+        i += 1
+    # 第二轮：附录里「附图 A-1 ...」写在图片**前面**，这里补回去
+    for k, it in enumerate(out):
+        if it["t"] != "fig" or it.get("cap"):
+            continue
+        if k > 0 and out[k - 1]["t"] == "p" and CAP.match(out[k - 1]["text"]):
+            it["cap"] = out[k - 1]["text"].strip()
+    return out
+
+
+def merge_code(items):
+    """把连续的 CodeBlock 段落合并成一个代码块（Word 逐行存段落）。"""
+    out = []
+    for it in items:
+        if it["t"] == "code" and out and out[-1]["t"] == "code":
+            out[-1]["text"] += "\n" + it["text"]
+        else:
+            out.append(dict(it))
+    return out
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    os.makedirs(FIG, exist_ok=True)
+    manifest = {}
+    for name, path in DOCS:
+        items, z = parse(path)
+        items = merge_code(items)
+        items = attach_captions(items)
+        # 导出图片：stage3-<name>-<media 序号>.png
+        mapping = {}
+        for it in items:
+            if it["t"] != "fig":
+                continue
+            media = it["media"]
+            if media in mapping:
+                continue
+            base = os.path.basename(media)
+            dst_name = "stage3-%s-%s.png" % (name, re.sub(r"\D", "", base) or "x")
+            # rels 里的 Target 是相对 word/ 的（形如 media/image1.png），
+            # 少数文档会写成 /word/media/... 或带 ../，统一归一化。
+            mpath = media.lstrip("/")
+            if not mpath.startswith("word/"):
+                mpath = "word/" + mpath
+            mpath = mpath.replace("word/../", "")
+            data = z.read(mpath)
+            with open(os.path.join(FIG, dst_name), "wb") as f:
+                f.write(data)
+            mapping[media] = dst_name
+            it["file"] = dst_name
+        for it in items:
+            if it["t"] == "fig" and "file" not in it:
+                it["file"] = mapping[it["media"]]
+        with open(os.path.join(OUT, name + ".json"), "w", encoding="utf-8") as f:
+            json.dump(items, f, ensure_ascii=False, indent=1)
+        manifest[name] = {"items": len(items), "images": len(mapping)}
+        print(f"{name}: {len(items)} 元素, {len(mapping)} 图片")
+    json.dump(manifest, open(os.path.join(OUT, "manifest.json"), "w", encoding="utf-8"),
+              ensure_ascii=False, indent=1)
+
+
+if __name__ == "__main__":
+    main()

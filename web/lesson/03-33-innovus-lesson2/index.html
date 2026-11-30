@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 2 课时｜设计导入与数据库初始化 · 34 | IC 后端学院</title>
+<meta name="description" content="本节学习将前端综合产生的门级网表、物理库、时序库和时序约束导入 Innovus，初始化设计数据库，并确认设计能够正常加载。">
+<link rel="icon" href="/assets/logo.svg?v=eff1d2afd6a0" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/app.css?v=eff1d2afd6a0">
+</head>
+<body data-page="lesson" data-lesson="03-33-innovus-lesson2">
+<header class="top">
+  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=eff1d2afd6a0" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
+  <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/quiz/">题库</a><a href="/exam/">验收</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
+  <div class="top-right"><div class="lp"><div class="lp-bar"><i id="lp-bar"></i></div><span id="lp-txt">0%</span></div><span class="lp-time" id="lp-time" title="本课累计学习时长（重学也会累加）"></span><button class="ghost" id="btn-reset" title="清除本课学习进度（重新滚动会再次自动记录）">清除进度</button>
+<div id="userchip" class="userchip" hidden>
+  <span class="uc-ava" id="uc-ava" aria-hidden="true"></span>
+  <span class="uc-name" id="uc-name"></span>
+  <span class="uc-role" id="uc-role" hidden>管理员</span>
+  <a id="uc-admin" href="/admin" hidden>审核管理</a>
+  <button id="uc-logout" type="button">退出</button>
+</div>
+<script>
+(function(){
+  fetch('/api/auth/me').then(function(r){return r.ok?r.json():Promise.reject();}).then(function(u){
+    var el=document.getElementById('userchip');
+    if(!el)return;
+    el.hidden=false;
+    var n=u.name||'学员';
+    document.getElementById('uc-ava').textContent=n.charAt(0);
+    document.getElementById('uc-name').textContent=n;
+    if(u.role==='admin'){
+      document.getElementById('uc-admin').hidden=false;
+      document.getElementById('uc-role').hidden=false;
+    }
+    document.getElementById('uc-logout').addEventListener('click',function(){
+      fetch('/api/auth/logout',{method:'POST'}).then(function(){location.href='/login';});
+    });
+  }).catch(function(){});
+})();
+</script></div>
+</header>
+<div class="layout">
+  <aside class="toc" id="toc">
+    <div class="toc-h">本课目录<span id="toc-count"></span></div>
+    <nav id="toc-nav"></nav>
+    <div class="toc-f">
+      <a href="/">← 返回课程总览</a>
+      <a href="/quiz/">去题库练这一课</a>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="crumb"><a href="/">课程总览</a><span>/</span><a href="/#stage-3">阶段三 · Innovus 40nm 项目实操</a><span>/</span><b>第 2 课时｜设计导入与数据库初始化</b></div><div class="lesson-refbar">阶段三课表模块：Innovus 的使用（2 课时）<a href="/lesson/03-01-innovus-plan/#course-mainline">看完整课表</a></div>
+    <div class="hero">
+      <div class="hero-no">34</div>
+      <h1>第 2 课时｜设计导入与数据库初始化</h1>
+      <p class="hero-en">Lesson 2: Import Design</p>
+      <p class="hero-sum">本节学习将前端综合产生的门级网表、物理库、时序库和时序约束导入 Innovus，初始化设计数据库，并确认设计能够正常加载。</p>
+      <div class="hero-meta">
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈8 分钟</span>
+        <span class="pill">课表学时 0</span>
+        <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
+      </div>
+    </div>
+    <article id="article" data-est-min="8"><section class="ch" id="l2" data-ch="l2">
+  <div class="ch-h"><span class="ch-n">01</span><h2>第 2 课时｜设计导入与数据库初始化</h2><span class="ch-ai" data-ai="l2"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
+  <p>课时定位：阶段三：40nm INNOVUS 项目实操；Innovus 的使用（2 课时）第 2 / 2 课时。</p>
+<h4>一、本课目标与流程</h4>
+<p>本节学习将前端综合产生的门级网表、物理库、时序库和时序约束导入 Innovus，初始化设计数据库，并确认设计能够正常加载。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l123-6.png" data-fig="stage3-l123-6.png"><img src="/fig/stage3-l123-6.png" alt="图 2-1  设计导入与数据库初始化流程" loading="lazy" decoding="async"></a><figcaption>图 2-1  设计导入与数据库初始化流程</figcaption></figure>
+<h4>二、准备设计文件</h4>
+<p><strong>2.1 项目文件目录示例</strong></p>
+<p>40nm_project/├── input/│   ├── netlist/│   │   └── top.v│   ├── lef/│   │   ├── tech.lef│   │   ├── stdcells.lef│   │   └── macros.lef│   ├── lib/│   │   ├── slow.lib│   │   └── fast.lib│   └── sdc/│       └── top.sdc├── mmmc/│   └── viewDefinition.tcl├── scripts/│   └── init_design.tcl├── run/└── output/</p>
+<p>这是教学目录，实际项目目录可能不同。</p>
+<p><strong>2.2 输入文件说明</strong></p>
+<div class="tbl"><table><thead><tr><th>文件</th><th>是否需要</th><th>用途</th></tr></thead><tbody><tr><td>top.v</td><td>必须</td><td>综合后的门级网表</td></tr><tr><td>tech.lef</td><td>必须</td><td>工艺层、Via、布线规则</td></tr><tr><td>stdcells.lef</td><td>必须</td><td>标准单元物理信息</td></tr><tr><td>macros.lef</td><td>有宏时需要</td><td>SRAM、ROM 等宏单元物理信息</td></tr><tr><td>slow.lib</td><td>时序分析需要</td><td>慢角时序库</td></tr><tr><td>fast.lib</td><td>按分析要求</td><td>快角时序库</td></tr><tr><td>top.sdc</td><td>时序分析需要</td><td>时序约束</td></tr><tr><td>viewDefinition.tcl</td><td>时序分析需要</td><td>MMMC 配置</td></tr><tr><td>top.io</td><td>可选</td><td>IO 管脚排列信息</td></tr><tr><td>CPF</td><td>低功耗设计需要时</td><td>电源域配置</td></tr></tbody></table></div>
+<p>特别注意：.lib 和 .sdc 通常不是直接填写在 LEF 栏中，而是通过 MMMC 配置文件关联。MMMC 将 Library Set、RC Corner、Delay Corner、Constraint Mode 和 Analysis View 组织起来。</p>
+<h4>三、启动 Innovus 并打开 Import Design</h4>
+<p><strong>3.1 进入项目运行目录</strong></p>
+<p>cd /your/project/path/40nm_project/runpwdls</p>
+<p><strong>3.2 启动软件</strong></p>
+<p>innovus</p>
+<p>用户实际环境为 Cadence Innovus 20.10。启动命令和 UI 模式可能由实验室环境脚本封装。</p>
+<p><strong>3.3 找到 Import Design 菜单</strong></p>
+<p>常见 GUI 操作路径：File → Import Design...。点击 File 菜单，在下拉菜单中找到 Import Design...，点击后等待设计导入窗口弹出。菜单位置以 Innovus 20.10 本机实际界面为准。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l123-7.png" data-fig="stage3-l123-7.png"><img src="/fig/stage3-l123-7.png" alt="图 2-2  学习者提供的 Innovus 20.10 主界面；顶部可见 File、Floorplan、Power、Place、Clock、Route 等菜单" loading="lazy" decoding="async"></a><figcaption>图 2-2  学习者提供的 Innovus 20.10 主界面；顶部可见 File、Floorplan、Power、Place、Clock、Route 等菜单</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l123-8.png" data-fig="stage3-l123-8.png"><img src="/fig/stage3-l123-8.png" alt="图 2-3  学习者实际主界面标注：① Floorplan 菜单入口；② Layout Window；③ All Colors / 图层控制；④ Not in Memory 状态" loading="lazy" decoding="async"></a><figcaption>图 2-3  学习者实际主界面标注：① Floorplan 菜单入口；② Layout Window；③ All Colors / 图层控制；④ Not in Memory 状态</figcaption></figure>
+<p>界面状态说明：学习者提供的主界面截图底部显示 Not in Memory，表示该会话当时没有设计数据库载入内存。因此该截图用于认识菜单和界面区域，不代表设计已导入成功。</p>
+<h4>四、Design Import 窗口字段说明</h4>
+<p>以下字段图是根据本课导入步骤制作的教学字段示意图，不是实际软件截图。不同 Innovus 20.10 安装配置中的窗口布局可能略有差异。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l123-9.png" data-fig="stage3-l123-9.png"><img src="/fig/stage3-l123-9.png" alt="图 2-4  Design Import 字段位置教学示意（非真实软件截图）" loading="lazy" decoding="async"></a><figcaption>图 2-4  Design Import 字段位置教学示意（非真实软件截图）</figcaption></figure>
+<p><strong>4.1 Netlist：导入 Verilog 网表</strong></p>
+<ul><li>在 Netlist 区域选择 Verilog。</li><li>点击 Files 右侧的 ... 按钮。</li><li>找到综合输出的门级网表，例如 ../input/netlist/top.v。</li><li>确认文件路径；如果网表由多个文件组成，需要将相关 Verilog 文件全部加入，不能遗漏子模块定义。</li></ul>
+<p><strong>4.2 Top Cell：设置顶层模块</strong></p>
+<p>Top Cell 是顶层模块名称。假设 Verilog 文件中定义 module top(...)，则 Top Cell 应填写 top。它是模块名称，不一定等于文件名。</p>
+<p>module top(    input clk,    input rst_n,    input din,    output dout);// design logicendmodule</p>
+<div class="tbl"><table><thead><tr><th>选项</th><th>作用</th></tr></thead><tbody><tr><td>Auto Assign</td><td>自动识别顶层模块</td></tr><tr><td>By User</td><td>手动指定顶层模块名称</td></tr></tbody></table></div>
+<p>如果网表中只有一个顶层设计，可以选择 Auto Assign；如果有多个模块可能成为顶层，建议选择 By User 并手动填写准确名称。</p>
+<p><strong>4.3 Technology / Physical Libraries：导入 LEF</strong></p>
+<p>选择 LEF Files，点击右侧 ...，按项目实际文件添加。教学示例的导入顺序如下：</p>
+<div class="tbl"><table><thead><tr><th>顺序</th><th>文件</th><th>作用</th></tr></thead><tbody><tr><td>1</td><td>tech.lef</td><td>定义工艺层、Via、制造网格等技术信息</td></tr><tr><td>2</td><td>stdcells.lef</td><td>定义标准单元物理尺寸、Pin 和 OBS</td></tr><tr><td>3</td><td>macros.lef</td><td>有 SRAM、ROM 等宏单元时加入对应 LEF</td></tr></tbody></table></div>
+<p>导入顺序：Technology LEF 放在前面，再指定标准单元 LEF 和 Block / Macro LEF。具体文件名按项目实际库文件为准。</p>
+<p><strong>4.4 Floorplan：IO Assignment File</strong></p>
+<p>IO Assignment File 用于指定 IO 管脚排列文件，例如 ../input/constraint/top.io。它可能描述输入输出端口的位置、所在芯片边、排列顺序及部分物理约束。如果项目提供 .io 文件，可在此选择；如果没有，可以按项目流程留空，后续再进行 IO Pin Placement。不要把 SDC 文件放在这里。</p>
+<p><strong>4.5 Power：设置电源网络</strong></p>
+<div class="tbl"><table><thead><tr><th>字段</th><th>含义</th><th>教学示例</th></tr></thead><tbody><tr><td>Power Nets</td><td>电源网络</td><td>VDD</td></tr><tr><td>Ground Nets</td><td>地网络</td><td>VSS</td></tr><tr><td>CPF File</td><td>低功耗配置文件</td><td>design.cpf</td></tr></tbody></table></div>
+<p>VDD、VSS 是示例名称。实际项目可能使用 VDDC、VSSC、VDD1 等不同名称，必须与项目网表、库及电源配置保持一致。若项目没有使用 CPF，则不需要随意填写。</p>
+<p><strong>4.6 Analysis Configuration：导入 MMMC 文件</strong></p>
+<p>找到 MMMC View Definition File，填写项目提供的 MMMC 配置文件，例如 ../mmmc/viewDefinition.tcl。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l123-10.png" data-fig="stage3-l123-10.png"><img src="/fig/stage3-l123-10.png" alt="图 2-5  MMMC 配置关系示意" loading="lazy" decoding="async"></a><figcaption>图 2-5  MMMC 配置关系示意</figcaption></figure>
+<div class="tbl"><table><thead><tr><th>MMMC 对象</th><th>需要认识的内容</th></tr></thead><tbody><tr><td>Library Sets</td><td>时序库集合，例如 slow、fast</td></tr><tr><td>RC Corners</td><td>RC 寄生参数工艺角，例如 rc_best、rc_worst</td></tr><tr><td>Delay Corners</td><td>时序分析角</td></tr><tr><td>Constraint Modes</td><td>时序约束模式，例如 functional、scan</td></tr><tr><td>Analysis Views</td><td>综合分析视图，例如 setup、hold</td></tr></tbody></table></div>
+<p>检查是否成功读取 LIB、SDC、RC Corner，并确认存在有效的 Setup View 和对应的 Hold View。如果项目已经提供完整 MMMC 文件，通常不需要在 Browser 中重新创建全部配置，只需检查配置是否正确。</p>
+<h4>五、正式导入设计</h4>
+<p>回到 Design Import 窗口，确认 Verilog 文件路径、Top Cell、LEF 文件及顺序、电源与地网络名称、MMMC 配置文件均正确后，点击 OK。</p>
+<p>GUI 与 Tcl 两种入口：通过 GUI 点击 OK 会启动导入与初始化过程，不需要在同一流程里再额外执行一次 init_design。若采用 Tcl 脚本方式导入，则需要在脚本中执行 init_design。</p>
+<h4>六、导入完成后检查设计</h4>
+<p><strong>6.1 查看主界面</strong></p>
+<p>导入成功后，Design Import 窗口关闭，设计显示在 Innovus 主窗口。若设计尚未 Floorplan，Layout Window 的显示内容可能较少；不要期待已经出现完整的布局布线。</p>
+<p><strong>6.2 让设计适应窗口</strong></p>
+<ul><li>在 Layout Window 中点击，使其获得焦点。</li><li>按键盘 f，执行 Fit Design，让设计适应当前显示窗口。</li></ul>
+<p><strong>6.3 打开 Design Browser 并展开对象</strong></p>
+<p>Tools → Design Browser</p>
+<p>在 Design Browser 中查看 Ports、Nets、StdCells 等设计对象，展开节点查看对象列表。</p>
+<div class="tbl"><table><thead><tr><th>对象</th><th>含义</th></tr></thead><tbody><tr><td>Ports</td><td>设计输入输出端口</td></tr><tr><td>Nets</td><td>设计连接网络</td></tr><tr><td>StdCells</td><td>标准单元实例</td></tr></tbody></table></div>
+<h4>七、Tcl 脚本方式导入设计</h4>
+<p>实际工作中经常通过 Tcl 脚本完成重复性操作。下面是本课基础初始化脚本示例，路径、顶层名称和电源网络名称必须替换为项目实际值。</p>
+<p># =====================================# Innovus Design Initialization# 教学示例：路径需要替换为实际项目路径# =====================================# 1. 导入门级网表set init_verilog {../input/netlist/top.v}# 2. 设置顶层模块名称set init_top_cell {top}# 3. 导入 LEF（Technology LEF 在前）set init_lef_file {    ../input/lef/tech.lef    ../input/lef/stdcells.lef    ../input/lef/macros.lef}# 4. 导入 MMMC 配置set init_mmmc_file {../mmmc/viewDefinition.tcl}# 5. 设置电源和地网络set init_pwr_net {VDD}set init_gnd_net {VSS}# 6. 初始化设计数据库init_design# 7. 检查网表checkDesign -netlist# 8. 检查时序约束check_timing -verbose</p>
+<p>脚本注意事项：macros.lef 如果没有宏单元可以从 LEF 列表中去掉；VDD、VSS、top 均为示例名称。项目有 IO 文件或 CPF 时，按项目配置增加相应初始化设置。</p>
+<p><strong>7.1 执行 Tcl 脚本</strong></p>
+<p>cd ../scriptsvim init_design.tcl# 回到 run 目录cd ../runinnovus</p>
+<p>在 Innovus 命令窗口执行：</p>
+<p>source ../scripts/init_design.tcl</p>
+<p>也可以在启动时通过脚本方式执行：</p>
+<p>innovus -files ../scripts/init_design.tcl</p>
+<p>启动参数和命令行为以本机 Innovus 20.10 环境为准。</p>
+<h4>八、常见错误及解决方法</h4>
+<div class="tbl"><table><thead><tr><th>报错现象</th><th>常见原因</th><th>解决方法</th></tr></thead><tbody><tr><td>Cannot find top cell</td><td>顶层模块名称错误</td><td>检查 Top Cell</td></tr><tr><td>Cannot find LEF cell</td><td>LEF 缺少对应单元</td><td>检查标准单元库</td></tr><tr><td>Timing is not defined for cell</td><td>LIB 缺少对应时序信息</td><td>检查 LIB 与 LEF 对应关系</td></tr><tr><td>Cannot read MMMC file</td><td>MMMC 文件路径错误</td><td>检查文件路径</td></tr><tr><td>No clock defined</td><td>SDC 没有正确约束时钟</td><td>检查 MMMC 和 SDC</td></tr><tr><td>Power net not found</td><td>电源网络名称不匹配</td><td>检查 VDD / VSS 名称</td></tr><tr><td>Blackbox module</td><td>子模块定义或宏单元信息缺失</td><td>检查网表及相关库文件</td></tr></tbody></table></div>
+<p>Warning 与 Error：Warning 不等于 Error。部分纯物理单元可能没有时序信息，需要结合单元用途判断；但未解析黑盒、关键标准单元缺失、MMMC 配置失败等问题不能忽略。</p>
+<h4>九、本课实操考核</h4>
+<ul><li>□ 准备好门级 Verilog 网表。</li><li>□ 确认顶层模块 Top Cell 名称。</li><li>□ 找到 Technology LEF 和 Standard Cell LEF。</li><li>□ 确认 LEF 导入顺序。</li><li>□ 确认 VDD 和 VSS 网络名称。</li><li>□ 导入 MMMC 配置文件。</li><li>□ 通过 File → Import Design 导入设计。</li><li>□ 在 Design Browser 中查看 Ports、Nets、StdCells。</li><li>□ 执行 checkDesign -netlist。</li><li>□ 检查 init_design 的日志和警告。</li></ul>
+<h4>十、本课知识总结</h4>
+<div class="tbl"><table><thead><tr><th>命令或功能</th><th>作用</th></tr></thead><tbody><tr><td>File → Import Design</td><td>GUI 导入设计</td></tr><tr><td>set init_verilog</td><td>设置网表</td></tr><tr><td>set init_lef_file</td><td>设置物理库</td></tr><tr><td>set init_mmmc_file</td><td>设置 MMMC 文件</td></tr><tr><td>set init_top_cell</td><td>设置顶层模块</td></tr><tr><td>set init_pwr_net</td><td>设置电源网络</td></tr><tr><td>set init_gnd_net</td><td>设置地网络</td></tr><tr><td>init_design</td><td>初始化设计数据库</td></tr><tr><td>checkDesign -netlist</td><td>检查网表</td></tr><tr><td>check_timing -verbose</td><td>检查时序约束</td></tr></tbody></table></div>
+  <div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">学完本课 · 下一课 →</button></div>
+</section></article>
+
+    <section class="notes" id="notes">
+      <div class="notes-h"><h3>我的笔记</h3><span id="note-state">只存在你自己账号下，换设备可恢复</span></div>
+      <textarea id="note-box" placeholder="写下这一课你自己的话：哪个命令还没懂、哪份报告看不懂、下次要试什么。&#10;&#10;（建议不超过 8000 字）"></textarea>
+      <div class="notes-f"><button id="note-save" class="pri" type="button">保存笔记</button><span id="note-msg"></span></div>
+    </section>
+
+    <div class="lesson-end">
+      <div class="end-card">
+        <h3>本课进度已自动记录 ✓</h3>
+        <p>滚动阅读时，看完一章就自动记一章，无需手动标记。进度同步到服务器，换电脑用同一个浏览器还能接着看。</p>
+        <div class="end-nav"><a class="nav-btn" href="/lesson/03-32-innovus-lesson1/">← 上一课<i>第 1 课时｜认识 Innovus 与后端流程</i></a><a class="nav-btn next" href="/lesson/03-34-innovus-lesson3/">下一课 →<i>第 3 课时｜Floorplan 基础：Die、Core、Row 与 Site</i></a></div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="/assets/shell.js?v=eff1d2afd6a0"></script>
+<script src="/assets/tcl.js?v=eff1d2afd6a0"></script>
+<script src="/assets/app.js?v=eff1d2afd6a0"></script>
+<script src="/assets/aiwidget.js?v=eff1d2afd6a0" defer></script>
+</body>
+</html>

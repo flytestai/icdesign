@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 3 课时｜Floorplan 基础：Die、Core、Row 与 Site · 35 | IC 后端学院</title>
+<meta name="description" content="Floorplan 中文叫布局规划。可以把它理解成：在真正摆放标准单元之前，先给芯片规划好边界、主体区域和活动空间。Die 是整块土地的边界；Core 是真正用于主要物理实现的主体区域；Core Ma">
+<link rel="icon" href="/assets/logo.svg?v=eff1d2afd6a0" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/app.css?v=eff1d2afd6a0">
+</head>
+<body data-page="lesson" data-lesson="03-34-innovus-lesson3">
+<header class="top">
+  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=eff1d2afd6a0" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
+  <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/quiz/">题库</a><a href="/exam/">验收</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
+  <div class="top-right"><div class="lp"><div class="lp-bar"><i id="lp-bar"></i></div><span id="lp-txt">0%</span></div><span class="lp-time" id="lp-time" title="本课累计学习时长（重学也会累加）"></span><button class="ghost" id="btn-reset" title="清除本课学习进度（重新滚动会再次自动记录）">清除进度</button>
+<div id="userchip" class="userchip" hidden>
+  <span class="uc-ava" id="uc-ava" aria-hidden="true"></span>
+  <span class="uc-name" id="uc-name"></span>
+  <span class="uc-role" id="uc-role" hidden>管理员</span>
+  <a id="uc-admin" href="/admin" hidden>审核管理</a>
+  <button id="uc-logout" type="button">退出</button>
+</div>
+<script>
+(function(){
+  fetch('/api/auth/me').then(function(r){return r.ok?r.json():Promise.reject();}).then(function(u){
+    var el=document.getElementById('userchip');
+    if(!el)return;
+    el.hidden=false;
+    var n=u.name||'学员';
+    document.getElementById('uc-ava').textContent=n.charAt(0);
+    document.getElementById('uc-name').textContent=n;
+    if(u.role==='admin'){
+      document.getElementById('uc-admin').hidden=false;
+      document.getElementById('uc-role').hidden=false;
+    }
+    document.getElementById('uc-logout').addEventListener('click',function(){
+      fetch('/api/auth/logout',{method:'POST'}).then(function(){location.href='/login';});
+    });
+  }).catch(function(){});
+})();
+</script></div>
+</header>
+<div class="layout">
+  <aside class="toc" id="toc">
+    <div class="toc-h">本课目录<span id="toc-count"></span></div>
+    <nav id="toc-nav"></nav>
+    <div class="toc-f">
+      <a href="/">← 返回课程总览</a>
+      <a href="/quiz/">去题库练这一课</a>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="crumb"><a href="/">课程总览</a><span>/</span><a href="/#stage-3">阶段三 · Innovus 40nm 项目实操</a><span>/</span><b>第 3 课时｜Floorplan 基础：Die、Core、Row 与 Site</b></div><div class="lesson-refbar">阶段三课表模块：Floorplan（10 课时）<a href="/lesson/03-01-innovus-plan/#course-mainline">看完整课表</a></div>
+    <div class="hero">
+      <div class="hero-no">35</div>
+      <h1>第 3 课时｜Floorplan 基础：Die、Core、Row 与 Site</h1>
+      <p class="hero-en">Lesson 3: Floorplan Basics</p>
+      <p class="hero-sum">Floorplan 中文叫布局规划。可以把它理解成：在真正摆放标准单元之前，先给芯片规划好边界、主体区域和活动空间。Die 是整块土地的边界；Core 是真正用于主要物理实现的主体区域；Core Ma</p>
+      <div class="hero-meta">
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈10 分钟</span>
+        <span class="pill">课表学时 0</span>
+        <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
+      </div>
+    </div>
+    <article id="article" data-est-min="10"><section class="ch" id="l3" data-ch="l3">
+  <div class="ch-h"><span class="ch-n">01</span><h2>第 3 课时｜Floorplan 基础：Die、Core、Row 与 Site</h2><span class="ch-ai" data-ai="l3"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
+  <p>课时定位：阶段三：40nm INNOVUS 项目实操；Floorplan（布局规划）第 1 / 10 课时。</p>
+<h4>一、本课学习目标</h4>
+<ul><li>理解 Floorplan 中 Die、Core、Core Margin、Row、Site 的定义与作用。</li><li>知道它们在物理设计中的关系和布局意义。</li><li>掌握常用的 Floorplan 关键参数，例如利用率。</li><li>在 Innovus 中建立初始芯片布局并检查结果。</li></ul>
+<h4>二、Floorplan 是什么</h4>
+<p>Floorplan 中文叫布局规划。可以把它理解成：在真正摆放标准单元之前，先给芯片规划好边界、主体区域和活动空间。Die 是整块土地的边界；Core 是真正用于主要物理实现的主体区域；Core Margin 是主体区域周围预留的空间；Row 是标准单元摆放行；Site 是标准单元摆放时遵循的基本网格单位。</p>
+<p>Floorplan 不只是画一个矩形，还需要考虑芯片面积、宏单元位置、IO 位置、电源网络和后续布线空间。良好的 Floorplan 会影响芯片面积、时序、功耗和布线质量。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l123-11.png" data-fig="stage3-l123-11.png"><img src="/fig/stage3-l123-11.png" alt="图 3-1  Floorplan 第一讲原始教学总览图：Die、Core、Core Margin、Row、Site 与利用率" loading="lazy" decoding="async"></a><figcaption>图 3-1  Floorplan 第一讲原始教学总览图：Die、Core、Core Margin、Row、Site 与利用率</figcaption></figure>
+<h4>三、认识 Die、Core、Core Margin、Row、Site</h4>
+<p><strong>3.1 Die（芯片边界）</strong></p>
+<p>Die 是整个芯片的物理边界，决定芯片整体的长和宽。示例：Die Width = 144 μm，Die Height = 144 μm，则 Die Area = 144 × 144 = 20736 μm²。Die Area 不等于标准单元实际占用面积，Die 内部还包含 Core、IO、边缘预留空间等区域。</p>
+<p><strong>3.2 Core（核心区域）</strong></p>
+<p>Core 是芯片内部主要进行物理实现的区域，通常包含 Standard Cells、Hard Macros（例如 SRAM）、Placement Rows 以及其他物理设计对象。标准单元主要在 Core 内部的 Row 中进行摆放。</p>
+<p><strong>3.3 Core Margin（边缘预留空间）</strong></p>
+<p>Core Margin 是 Core 与外部边界之间预留的距离。预留空间可用于电源环、IO 相关连接、电源和信号布线，并避免 Core 过于靠近芯片边缘。Core Margin 并不意味着全部都用于 Power Ring，具体需要根据 IO、供电和布线需求规划。</p>
+<p><strong>3.4 Row（标准单元行）</strong></p>
+<p>Row 是 Core 内部用于摆放标准单元的一行一行的区域。标准单元不能随意放在任意位置，必须满足工艺库规定的摆放高度、方向和网格要求。</p>
+<p><strong>3.5 Site（摆放站点）</strong></p>
+<p>Site 是标准单元摆放所遵循的基本物理网格。一般来说，标准单元高度与 Site 高度相匹配；标准单元宽度通常是 Site 宽度的整数倍；Row 由连续的 Site 组成。Site 尺寸由工艺库 LEF 中的 SITE 定义决定。40nm 不代表所有工艺库的 Site 尺寸都相同，必须读取实际 LEF。</p>
+<div class="tbl"><table><thead><tr><th>概念</th><th>含义</th><th>主要用途</th></tr></thead><tbody><tr><td>Die</td><td>芯片整体物理边界</td><td>决定芯片总尺寸</td></tr><tr><td>I/O Boundary</td><td>IO 管脚相关边界</td><td>安排输入输出管脚</td></tr><tr><td>Core Margin</td><td>Die 与 Core 之间的预留区</td><td>为电源环、IO 走线、ESD 等留空间</td></tr><tr><td>Core</td><td>核心布局区域</td><td>放置标准单元、宏单元等主要逻辑对象</td></tr><tr><td>Row</td><td>标准单元行</td><td>在 Core 内排列标准单元</td></tr><tr><td>Site</td><td>基本摆放站点</td><td>定义标准单元摆放网格</td></tr></tbody></table></div>
+<h4>四、Core Utilization（核心利用率）</h4>
+<p><strong>4.1 利用率定义与公式</strong></p>
+<p>Core Utilization 用于衡量 Core 区域的拥挤程度。基础教学计算公式为：</p>
+<p>Utilization = 标准单元总面积 ÷ Core 面积 × 100%</p>
+<p>例如：Core 面积为 10000 μm²，标准单元总面积为 6500 μm²，则利用率为 6500 ÷ 10000 × 100% = 65%。含宏单元、Blockage 等复杂设计时，Innovus 的不同利用率指标可能有不同统计口径。</p>
+<p><strong>4.2 利用率太高或太低的影响</strong></p>
+<div class="tbl"><table><thead><tr><th>利用率情况</th><th>可能影响</th></tr></thead><tbody><tr><td>较高</td><td>单元密集、布线空间不足，可能出现拥塞，影响时序和布线收敛。</td></tr><tr><td>较低</td><td>布局空间较大，通常更容易布线，但面积可能增大，连线距离也可能变长。</td></tr></tbody></table></div>
+<p>教学时可将 60%–80% 作为讨论范围，65%–75% 作为常见初始参考范围；这些不是 40nm 工艺的强制标准。实际设计要根据宏单元数量、金属层资源、时序要求和历史项目经验调整。</p>
+<p><strong>4.3 利用率计算练习</strong></p>
+<p>假设标准单元总面积为 10000 μm²，目标利用率为 65%，Core 长宽比 H/W = 1。</p>
+<p>A_core = 10000 / 0.65 = 15384.62 um^2W = H = sqrt(15384.62) ≈ 124.03 um</p>
+<div class="tbl"><table><thead><tr><th>参数</th><th>计算结果</th></tr></thead><tbody><tr><td>Core Width</td><td>约 124.03 μm</td></tr><tr><td>Core Height</td><td>约 124.03 μm</td></tr><tr><td>Core Area</td><td>约 15384.62 μm²</td></tr><tr><td>Utilization</td><td>65%</td></tr></tbody></table></div>
+<p>如果 Core 四周各预留 10 μm，且采用相对于 Die Boundary 的间距，则 Die Width = 124.03 + 10 + 10 ≈ 144.03 μm，Die Height 也约为 144.03 μm。这是简化计算，实际 Innovus 会受到 Site、Row、制造网格等因素影响，最终尺寸可能调整。</p>
+<h4>五、Innovus GUI 实操：打开 Specify Floorplan</h4>
+<p>本课的实操目标是在 Innovus 中建立初始芯片布局，设置 Die 尺寸、Core 尺寸和利用率，并在 Layout Window 中查看结果。操作菜单以学习者提供的 Innovus 20.10 界面为准。</p>
+<p><strong>5.1 第一步：找到 Floorplan 菜单</strong></p>
+<p>在软件顶部菜单栏点击 Floorplan，在下拉菜单中找到 Specify Floorplan... 并点击。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l123-8.png" data-fig="stage3-l123-8.png"><img src="/fig/stage3-l123-8.png" alt="图 3-2  基于学习者 Innovus 20.10 主界面的标注图：顶部 Floorplan 菜单已标出" loading="lazy" decoding="async"></a><figcaption>图 3-2  基于学习者 Innovus 20.10 主界面的标注图：顶部 Floorplan 菜单已标出</figcaption></figure>
+<p>截图状态：学习者上传的主界面当时显示 Not in Memory。实际执行 Specify Floorplan 前，必须先确保设计数据库已经成功加载。</p>
+<p><strong>5.2 第二步：认识 Specify Floorplan 窗口</strong></p>
+<p>下面是根据本课字段整理的窗口示意图，用于帮助定位参数；它不是从学习者电脑截取的真实窗口截图。实际字段位置以 Innovus 20.10 本机弹窗为准。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l123-12.png" data-fig="stage3-l123-12.png"><img src="/fig/stage3-l123-12.png" alt="图 3-3  Specify Floorplan 参数字段教学示意（非真实软件截图）" loading="lazy" decoding="async"></a><figcaption>图 3-3  Specify Floorplan 参数字段教学示意（非真实软件截图）</figcaption></figure>
+<p><strong>5.3 第三步：设置 Specify By</strong></p>
+<p>找到 Specify By，通常有 Size 和 Die/IO/Core Coordinates 等选择。本课选择 Size，通过尺寸、利用率和长宽比方式生成初始布局。</p>
+<p><strong>5.4 第四步：设置 Core Size by</strong></p>
+<p>找到 Core Size by，通常可选择 Aspect Ratio 或 Dimension。本课选择 Aspect Ratio。找到 Ratio (H/W)，输入 1.0，表示 H/W = 1，初步按正方形规划 Core。</p>
+<p><strong>5.5 第五步：设置 Core Utilization</strong></p>
+<p>找到 Core Utilization，选择对应单选项并输入 0.65。注意填写 0.65，不是 65，表示 65% 的目标利用率。</p>
+<p><strong>5.6 第六步：设置 Core Margins</strong></p>
+<p>找到 Core Margins by。选项包括 Core to IO Boundary 和 Core to Die Boundary。本课教学假设为没有独立 Pad Ring 的简单 Block 设计，选择 Core to Die Boundary。四个方向分别填写 Left = 10、Right = 10、Top = 10、Bottom = 10，单位为 μm。若实际项目是带 Pad Ring 的完整芯片，不能直接照搬此选择，需要根据 IO Boundary 和 Power Ring 规划确定。</p>
+<p><strong>5.7 第七步：设置 Floorplan Origin</strong></p>
+<p>找到 Floorplan Origin at，选择 Lower Left Corner，表示以左下角作为布局坐标原点。</p>
+<p><strong>5.8 第八步：Apply 并 OK</strong></p>
+<p>本课参数汇总如下。填写完成后点击 Apply，观察参数应用后的预览；确认没有异常后点击 OK。</p>
+<div class="tbl"><table><thead><tr><th>GUI 参数</th><th>本课教学输入值</th></tr></thead><tbody><tr><td>Specify By</td><td>Size</td></tr><tr><td>Core Size by</td><td>Aspect Ratio</td></tr><tr><td>Ratio (H/W)</td><td>1.0</td></tr><tr><td>Core Utilization</td><td>0.65</td></tr><tr><td>Core Margins by</td><td>Core to Die Boundary</td></tr><tr><td>Core to Left</td><td>10</td></tr><tr><td>Core to Right</td><td>10</td></tr><tr><td>Core to Top</td><td>10</td></tr><tr><td>Core to Bottom</td><td>10</td></tr><tr><td>Floorplan Origin</td><td>Lower Left Corner</td></tr><tr><td>Unit</td><td>Micron</td></tr></tbody></table></div>
+<h4>六、查看 Floorplan 生成结果</h4>
+<p><strong>6.1 让设计适应窗口</strong></p>
+<ul><li>点击 Layout Window，使其获得焦点。</li><li>按键盘 f，执行 Fit Design，让整个设计适应窗口。</li></ul>
+<p><strong>6.2 检查 Row 是否显示</strong></p>
+<p>在右侧 Layer Control / All Colors 面板中找到 Row，确保 Row 的显示开关已打开。如果 Row 被隐藏，即使已经生成，也可能看不到。</p>
+<p><strong>6.3 检查 Die 与 Core 的相对位置</strong></p>
+<ul><li>Core 是否位于 Die 内部。</li><li>四周间距是否符合设置。</li><li>Core 是否出现异常偏移。</li><li>是否有明显的边界重叠。</li></ul>
+<p><strong>6.4 测量 Core Margin</strong></p>
+<p>在部分 Innovus 环境中可使用 Ruler 工具进行测量。课程示例快捷键：按 k 进入测量模式；按 Shift + K 清除测量标尺。不同版本的快捷键和工具栏布局可能有区别，以当前软件绑定为准。</p>
+<h4>七、使用 Tcl 命令创建 Floorplan</h4>
+<p>Innovus 常见命令接口包括 Legacy UI 和 Stylus Common UI。两套命令不能混用，必须确认当前 UI 模式。</p>
+<p><strong>7.1 Legacy UI 命令</strong></p>
+<p># 创建初始 FloorplanfloorPlan -r 1.0 0.65 10 10 10 10# 检查 Floorplan 利用率checkFPlan -reportUtil</p>
+<div class="tbl"><table><thead><tr><th>参数</th><th>含义</th></tr></thead><tbody><tr><td>1.0</td><td>长宽比 H/W</td></tr><tr><td>0.65</td><td>目标利用率</td></tr><tr><td>第一个 10</td><td>Left Margin</td></tr><tr><td>第二个 10</td><td>Bottom Margin</td></tr><tr><td>第三个 10</td><td>Right Margin</td></tr><tr><td>第四个 10</td><td>Top Margin</td></tr></tbody></table></div>
+<p><strong>7.2 Stylus Common UI 命令</strong></p>
+<p># 创建初始 Floorplancreate_floorplan -core_density_size {1.0 0.65 10 10 10 10}# 检查 Floorplan 密度check_floorplan -report_density</p>
+<p>命令版本注意：以上两段分别对应不同 Innovus 命令接口。执行前确认当前 UI 模式，并通过本机命令帮助核对参数格式。</p>
+<p><strong>7.3 保存当前设计</strong></p>
+<p>完成本课操作后建议保存数据库。</p>
+<p># Legacy UIsaveDesign ./output/floorplan_01.enc# Stylus Common UIwrite_db ./output/floorplan_01.enc</p>
+<h4>八、常见问题分析</h4>
+<div class="tbl"><table><thead><tr><th>问题</th><th>可能原因及处理</th></tr></thead><tbody><tr><td>Core 太小</td><td>利用率目标可能过高；检查标准单元面积和目标利用率。</td></tr><tr><td>Core 太大</td><td>利用率设置偏低；检查面积预算。</td></tr><tr><td>Core 偏移</td><td>检查 Origin 和边界坐标。</td></tr><tr><td>Row 没有显示</td><td>检查 Layer Control 中 Row 的可见性。</td></tr><tr><td>Margin 不符合预期</td><td>检查选择的是 Core to IO 还是 Core to Die。</td></tr><tr><td>出现 Site 相关警告</td><td>检查 Technology LEF 中 SITE 定义和网格设置。</td></tr><tr><td>点击 OK 后出现错误</td><td>检查 Innovus 日志，不能只看图形窗口。</td></tr></tbody></table></div>
+<h4>九、课后练习与知识检测</h4>
+<ul><li>□ 理解 Die 和 Core 的区别。</li><li>□ 能够解释 Core Utilization 的含义并完成计算。</li><li>□ 能够解释 Site 的作用。</li><li>□ 能够说明利用率过高可能带来的布线拥塞风险。</li><li>□ 能够在 Specify Floorplan 中设置本课参数。</li><li>□ 能够在 Layout Window 中检查 Die、Core 和 Row。</li><li>□ 能够使用当前 UI 模式对应的 Tcl 命令创建 Floorplan。</li><li>□ 能够保存当前 Floorplan 数据库。</li></ul>
+<h4>十、本课最终学习成果</h4>
+<ul><li>理解 Die、Core、Core Margin。</li><li>理解 Row、Site 的作用。</li><li>理解 Core Utilization 的计算方式。</li><li>通过 GUI 设置初始 Floorplan。</li><li>使用 Tcl 创建 Floorplan。</li><li>在 Layout Window 中检查 Die、Core 和 Row。</li><li>保存当前 Floorplan 数据库。</li></ul>
+<h3>附录｜学习者实际 Innovus 20.10 界面</h3>
+<p>以下为学习者上传的真实软件截图。后续课程应以此版本菜单与界面为准。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l123-7.png" data-fig="stage3-l123-7.png"><img src="/fig/stage3-l123-7.png" alt="附录｜学习者实际 Innovus 20.10 界 配图" loading="lazy" decoding="async"></a><figcaption>附录｜学习者实际 Innovus 20.10 界 配图</figcaption></figure>
+<p>附图 A-1  Innovus 20.10 主界面（学习者提供）</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l123-2.png" data-fig="stage3-l123-2.png"><img src="/fig/stage3-l123-2.png" alt="附录｜学习者实际 Innovus 20.10 界 配图" loading="lazy" decoding="async"></a><figcaption>附录｜学习者实际 Innovus 20.10 界 配图</figcaption></figure>
+<p>附图 A-2  About 窗口显示 version 20.10（学习者提供）</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l123-8.png" data-fig="stage3-l123-8.png"><img src="/fig/stage3-l123-8.png" alt="附录｜学习者实际 Innovus 20.10 界 配图" loading="lazy" decoding="async"></a><figcaption>附录｜学习者实际 Innovus 20.10 界 配图</figcaption></figure>
+<p>附图 A-3  Innovus 主界面标注版</p>
+<h4>本次整理的图片来源说明</h4>
+<ul><li>第 1 课原始课件总览图：来自前面课程生成的课件图片。</li><li>第 3 课 Floorplan 总览图：来自前面课程生成的课件图片。</li><li>Innovus 20.10 主界面与 About 版本截图：由学习者上传。</li><li>流程图、LEF/LIB 对比图、导入字段图、MMMC 图和 Specify Floorplan 字段图：为补充教学图片；其中软件窗口字段图均标明为教学示意，并非真实截图。</li></ul>
+  <div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">学完本课 · 下一课 →</button></div>
+</section></article>
+
+    <section class="notes" id="notes">
+      <div class="notes-h"><h3>我的笔记</h3><span id="note-state">只存在你自己账号下，换设备可恢复</span></div>
+      <textarea id="note-box" placeholder="写下这一课你自己的话：哪个命令还没懂、哪份报告看不懂、下次要试什么。&#10;&#10;（建议不超过 8000 字）"></textarea>
+      <div class="notes-f"><button id="note-save" class="pri" type="button">保存笔记</button><span id="note-msg"></span></div>
+    </section>
+
+    <div class="lesson-end">
+      <div class="end-card">
+        <h3>本课进度已自动记录 ✓</h3>
+        <p>滚动阅读时，看完一章就自动记一章，无需手动标记。进度同步到服务器，换电脑用同一个浏览器还能接着看。</p>
+        <div class="end-nav"><a class="nav-btn" href="/lesson/03-33-innovus-lesson2/">← 上一课<i>第 2 课时｜设计导入与数据库初始化</i></a><a class="nav-btn next" href="/lesson/03-35-innovus-lesson4/">下一课 →<i>第 4 课时｜Floorplan 尺寸规划与利用率实战</i></a></div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="/assets/shell.js?v=eff1d2afd6a0"></script>
+<script src="/assets/tcl.js?v=eff1d2afd6a0"></script>
+<script src="/assets/app.js?v=eff1d2afd6a0"></script>
+<script src="/assets/aiwidget.js?v=eff1d2afd6a0" defer></script>
+</body>
+</html>

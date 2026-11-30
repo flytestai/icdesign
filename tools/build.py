@@ -62,112 +62,42 @@ STAGE_SHORT = {s[0]: s[1].split("· ")[-1] for s in STAGES}
 # 上传课表的顺序，是全站唯一的学习顺序来源：首页、导读、课页上下课、
 # 「继续学习」都从这份配置派生。课程 ID、课号、锚点、进度记录一律不改。
 INNOVUS_GUIDE = "03-01-innovus-plan"      # 阶段三导读（主线起点）
+# 阶段三当前只有用户提供的 4 份 Word 课件，覆盖第 1–6 课时。
+# 每课时就是一门课、一个章，不再拆成多门并列课。
 INNOVUS_MAINLINE = (
     # (模块名, 课表课时, 主课 id 列表)
-    ("Innovus 的使用", 2, ["03-02-innovus-start"]),
-    ("Floorplan", 10, ["03-05-floorplan"]),
-    ("PowerPlan", 2, ["03-06-powerplan"]),
-    ("Placement / Setup 与 Hold", 4, ["03-07-place"]),
-    ("CTS", 14, ["03-08-cts"]),
-    ("OptCTS", 2, []),                    # 待补：独立课件核实后填在这里
-    ("Route", 4, ["03-09-route"]),
-    ("OptRoute", 1, ["03-10-optroute"]),
-    ("ChipFinish", 2, ["03-14-chipfinish-handoff"]),
+    ("Innovus 的使用", 2, ["03-32-innovus-lesson1", "03-33-innovus-lesson2"]),
+    ("Floorplan", 10, ["03-34-innovus-lesson3", "03-35-innovus-lesson4",
+                       "03-36-innovus-lesson5", "03-37-innovus-lesson6"]),
+    ("PowerPlan", 2, []),                 # 待补：课件尚未提供
+    ("Placement / Setup 与 Hold", 4, []),
+    ("CTS", 14, []),
+    ("OptCTS", 2, []),
+    ("Route", 4, []),
+    ("OptRoute", 1, []),
+    ("ChipFinish", 2, []),
 )
 # 模块下每项对应课表上的一个课时。旧资料有匹配章节时直链到该章节。
 # 无匹配课件的课时保留标题与学时，等课件上线再补链接。
+# 阶段三课时表：一个课时 = 一门课 = 一个章（用户提供的 4 份 Word 课件）。
+# 键是模块名，值是 [(课时标题, 课程 id, 章锚点)]，标题直接取课程自己的章标题。
 INNOVUS_PERIODS = {
     "Innovus 的使用": (
-        ("启动 Innovus：从打开窗口到确认选中了谁", "period-1"),
-        ("导入 40nm 工程：核对输入、验证并恢复设计", "period-2"),
+        (None, "03-32-innovus-lesson1", "l1"),
+        (None, "03-33-innovus-lesson2", "l2"),
     ),
     "Floorplan": (
-        ("Floorplan 入门：明确设计输入、目标和验收条件", "why"),
-        ("认识版图视图、Die、Core 和标准单元行", "source-01"),
-        ("计算芯片尺寸和宽高比，处理异形 Die", "source-02"),
-        ("分配 I/O 端口：层、边、间距和顺序", "source-03"),
-        ("摆放 Memory 与宏单元：方向、通道和层级", "source-04"),
-        ("插入物理单元：Tap Cell、End Cap 和 Tie Cell", "source-05"),
-        ("设置 Halo、Blockage 和布线约束", "source-06"),
-        ("导入导出 Floorplan 并检查结果", "source-07"),
-        ("诊断 Floorplan 的密度、通道和端口问题", "source-08"),
-        ("完成并验收一套 Floorplan 脚本", "source-09"),
+        (None, "03-34-innovus-lesson3", "l3"),
+        (None, "03-35-innovus-lesson4", "l4"),
+        (None, "03-36-innovus-lesson5", "l5"),
+        (None, "03-37-innovus-lesson6", "l6"),
     ),
-    "PowerPlan": (
-        ("规划供电网络：电源域、环、条带和标准单元轨", "source-01"),
-        ("生成供电网络：全局网连接、条带和特殊布线", "source-02"),
-    ),
-    "Placement / Setup 与 Hold": (
-        ("Placement：理解全局布局、合法化和详细布局", "source-01"),
-        ("选择时序分析模式：OCV、AOCV、POCV 和 CPPR", "source-02"),
-        ("运行布局并读时序报告：Setup 与 Hold", "source-03"),
-        ("验收布局：合法性、密度、拥塞和违例", "source-06"),
-    ),
-    "CTS": (
-        ("CTS 入门：从理想时钟到传播时钟", "why-tree"),
-        ("换算时钟频率、周期和时间单位", "frequency"),
-        ("比较时钟树拓扑和适用条件", "tree-shapes"),
-        ("区分时钟延迟（Latency）与偏斜（Skew）", "latency-skew"),
-        ("设置并验收时钟延迟目标", "latency-target"),
-        ("执行 CTS 前的约束、供电和布局检查", "pre-cts"),
-        ("统计时钟树 Sink 并核对覆盖范围", "sink-count"),
-        ("设置时钟线的 NDR 与布线层", "ndr"),
-        ("识别门控时钟（ICG）并检查使能路径", "icg"),
-        ("为关键时钟网设置屏蔽", "shield"),
-        ("定位并处理时钟转换时间违例", "transition"),
-        ("验收 CTS：偏斜、延迟、转换及建立保持时序", "post-check"),
-        ("诊断时钟树的常见失效模式", "failure-modes"),
-        ("实训：读 CTS 报告并写出验收结论", "lab"),
-    ),
-    "OptCTS": (
-        ("OptCTS：定位并修复时钟树后的时序热点", None),
-        ("OptCTS：复查 Setup、Hold 与时钟树质量", None),
-    ),
-    "Route": (
-        ("运行全局布线并判断拥塞", "global-route"),
-        ("运行详细布线并核查短路和开路", "short-open"),
-        ("识别和修复天线效应违例", "antenna"),
-        ("识别串扰并验证布线修复", "crosstalk"),
-    ),
-    "OptRoute": (
-        ("布线后优化：权衡时序、信号完整性与物理规则", "targets"),
-    ),
-    "ChipFinish": (
-        ("芯片收尾：层映射、填充与寄生变化复查", "stream-layer-map"),
-        ("核对签核矩阵、处理阻断项并交付", "signoff-matrix"),
-    ),
-}
-INNOVUS_UPDATED_PERIODS = {
-    ("03-02-innovus-start", "period-1"),
-    ("03-02-innovus-start", "period-2"),
-    ("03-05-floorplan", "why"),
-    ("03-05-floorplan", "source-01"),
-    ("03-05-floorplan", "source-02"),
+    "PowerPlan": (), "Placement / Setup 与 Hold": (), "CTS": (),
+    "OptCTS": (), "Route": (), "OptRoute": (), "ChipFinish": (),
 }
 # 选学参考课归属哪个模块：不进自动路线，但保留地址、进度和回主线入口。
-INNOVUS_REF_MODULE = {
-    "03-01b-innovus-flow": "Innovus 的使用",
-    "03-03-innovus-init": "Innovus 的使用",
-    "03-04-project-env": "Innovus 的使用",
-    "03-01j-dbget": "Innovus 的使用",
-    "03-01a-flp-lab": "Floorplan",
-    "03-01c-project-details": "Floorplan",
-    "03-01d-floorplan-advanced": "Floorplan",
-    "03-01k-latch-up": "PowerPlan",
-    "03-12-pg-ir-em": "PowerPlan",
-    "03-01e-placement-diagnostics": "Placement / Setup 与 Hold",
-    "03-01h-timing-noise": "Placement / Setup 与 Hold",
-    "03-01l-overflow": "Placement / Setup 与 Hold",
-    "03-01f-cts-practice": "CTS",
-    "03-01o-clock-skew": "CTS",
-    "03-01g-route-debug": "Route",
-    "03-01m-eco-commands": "OptRoute",
-    "03-01n-drv-repair": "OptRoute",
-    "03-13-mmmc-eco-lab": "OptRoute",
-    "03-11-eco": "ChipFinish",
-    "03-01i-calibre-drc": "ChipFinish",
-    "03-01p-double-patterning": "ChipFinish",
-}
+# 选学参考页：当前阶段三只有 6 门主课，没有独立参考页
+INNOVUS_REF_MODULE = {}
 INNOVUS_MODULE_MAIN = {m: ids[0] for m, _, ids in INNOVUS_MAINLINE if ids}
 
 
@@ -177,7 +107,11 @@ def _no_key(x):
 
 
 def innovus_layout(lessons):
-    """阶段三的课时清单、旧模块主课及选学资料。"""
+    """阶段三的课时清单 + 每个模块的主课与选学。
+
+    课时 = 课程（一一对应）。课时标题直接用课程自己的章标题，
+    不再维护一份独立的 41 课时硬编码表 —— 两处各写一份必然漂移。
+    """
     by_id = {L["id"]: L for L in lessons}
     mods = []
     number = 1
@@ -185,21 +119,15 @@ def innovus_layout(lessons):
         main = [i for i in ids if i in by_id]
         refs = [i for i, m in INNOVUS_REF_MODULE.items() if m == name and i in by_id]
         refs.sort(key=lambda i: _no_key(by_id[i]))
-        syllabus = INNOVUS_PERIODS[name]
-        if len(syllabus) != hours:
-            raise ValueError(f"{name} 课时标题数 {len(syllabus)} 与课表 {hours} 不符")
-        lesson_id = main[0] if main else None
-        chapters = {c["id"]: c["title"] for c in by_id.get(lesson_id, {}).get("chapters", [])}
+        syllabus = INNOVUS_PERIODS.get(name, ())
         periods = []
-        for title, chapter in syllabus:
-            available = chapter in chapters
-            updated = available and (lesson_id, chapter) in INNOVUS_UPDATED_PERIODS
-            if updated:
-                title = re.sub(r"^第\s*\d+\s*课时\s*[｜|：:]\s*", "", chapters[chapter])
-            periods.append({"no": number, "title": title,
-                            "lesson": lesson_id if available else None,
-                            "chapter": chapter if available else None,
-                            "updated": updated})
+        for _title, lid, chapter in syllabus:
+            L = by_id.get(lid)
+            if not L:
+                continue
+            title = next((c["title"] for c in L.get("chapters", []) if c["id"] == chapter), L.get("title", ""))
+            periods.append({"no": number, "title": title, "lesson": lid,
+                            "chapter": chapter, "updated": True})
             number += 1
         mods.append({"name": name, "hours": hours, "main": main, "refs": refs,
                      "periods": periods})
@@ -213,7 +141,6 @@ def innovus_layout(lessons):
     if stray and mods:
         mods[-1]["refs"].extend(stray)
     return mods
-
 
 def study_plan(lessons):
     """全站自动学习路线 + 每课上下课。
@@ -1185,15 +1112,15 @@ def innovus_home_rows(plan, by_id):
                         f'<span class="lt">{esc(period["title"])}<i>{esc(name)} · '
                         f'{innovus_period_status(period)}</i></span>'
                         f'<span class="lh">1 课时</span></{tag}>')
-        if main or refs:
-            # 原课件继续作为可见的模块入口，并保留首页按原课程统计的学习进度。
-            main_links = ''.join(f'<a class="lrow" href="/lesson/{lid}/">原课件</a>' for lid in main)
+        # 课时行已经直接指向课程本身（一课一章），不再另列一份「原课件」，
+        # 否则同一门课在首页出现两次，且「原课件」这个名字没有信息量。
+        if refs:
             ref_links = ''.join(f'<a href="/lesson/{rid}/">{esc(by_id[rid].get("title", ""))}</a>'
                                 for rid in refs)
-            resource_rows.append(f'<div class="lref"><span>{esc(name)}</span>'
-                                 f'{main_links}{ref_links}</div>')
+            resource_rows.append(f'<div class="lref"><span>{esc(name)} 选学</span>'
+                                 f'{ref_links}</div>')
     if resource_rows:
-        rows.append('<details><summary>模块原课件与选学资料</summary>'
+        rows.append('<details><summary>选学资料</summary>'
                     + ''.join(resource_rows) + '</details>')
     return ''.join(rows), total_refs
 

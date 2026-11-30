@@ -67,7 +67,9 @@ cases.append(("学完阶段一二", resolve(d)[:2],
 
 # 3) 再学完导读
 mark(d, build.INNOVUS_GUIDE)
-cases.append(("学完导读", resolve(d)[:2], ("03-02-innovus-start", ch_of["03-02-innovus-start"][0])))
+# 阶段三第一门主课：按主线配置取，避免硬编码课程 id
+_l1 = next(i for _, _, ids in build.INNOVUS_MAINLINE for i in ids)
+cases.append(("学完导读", resolve(d)[:2], (_l1, ch_of[_l1][0])))
 
 # 4) 学完阶段三主线
 for L in cat["lessons"]:
@@ -77,12 +79,22 @@ cases.append(("学完阶段三主线", resolve(d)[:2], ("04-01-icc2-plan", ch_of
 
 # 5) 刚看过参考页
 d2 = set(d)
-ref = "03-01c-project-details"
-cases.append(("3 天内看过参考页", resolve(d2, last=ref, last_age=3600)[:1], (ref,)))
+# 参考页（不在学习路线上的课）。当前阶段三只有 6 门主课，没有参考页时
+# 这两条用例跳过 —— 但代码路径仍要能正常工作，所以拿路线外任一课程验证。
+_in_route = set(cat["route"])
+ref = next((L["id"] for L in cat["lessons"]
+            if L["id"] not in _in_route and int(L.get("stage", 0)) == 3), "")
+if not ref:
+    ref = next((L["id"] for L in cat["lessons"] if L["id"] not in _in_route), "")
+if ref:
+    cases.append(("3 天内看过参考页", resolve(d2, last=ref, last_age=3600)[:1], (ref,)))
+else:
+    print("skip 当前没有参考页，跳过「参考页续学」用例")
 
 # 6) 参考页已超期
-cases.append(("参考页停留超 3 天", resolve(d2, last=ref, last_age=5 * 86400)[:1],
-              ("04-01-icc2-plan",)))
+if ref:
+    cases.append(("参考页停留超 3 天", resolve(d2, last=ref, last_age=5 * 86400)[:1],
+                  ("04-01-icc2-plan",)))
 
 fail = 0
 for name, got, want in cases:

@@ -1,0 +1,333 @@
+---
+id: 03-35-innovus-lesson4
+no: 36
+stage: 3
+title: 第 4 课时｜Floorplan 尺寸规划与利用率实战
+en: Lesson 4: Core Utilization and Die Sizing
+hours: 0
+tags: [Innovus, 40nm, 项目实操]
+summary: Floorplan 不能凭感觉计算。首先要知道设计中有多少标准单元、宏单元占多少面积。前端综合完成后，通常可以通过 Genus 查看面积报告。
+---
+
+## 第 4 课时｜Floorplan 尺寸规划与利用率实战 {#l4}
+
+:::fig stage3-l4-1.png | 本课 配图
+:::
+
+本课知识总览：Core 面积计算、长宽比、Margin 与 Die 尺寸关系
+
+本课核心任务  根据综合面积报告，计算 Core 面积、Core 宽高和 Die 尺寸；再在 Innovus 20.10 中设置并检查 Floorplan 参数。
+
+### 本课学习目标
+
+- 掌握 Core Utilization（利用率）的定义与计算。
+- 学会根据综合面积估算 Core 尺寸。
+- 理解长宽比 H/W（Aspect Ratio）的选择方法。
+- 掌握从 Core 尺寸推导 Die 尺寸的基本流程。
+- 能够通过 Innovus 20.10 设置并检查 Floorplan 关键参数。
+
+### 一、从综合报告获取面积
+
+Floorplan 不能凭感觉计算。首先要知道设计中有多少标准单元、宏单元占多少面积。前端综合完成后，通常可以通过 Genus 查看面积报告。
+
+#### 1.1 查看综合面积报告
+
+```tcl
+report_area
+# 将面积报告保存到文件
+report_area > ../reports/area.rpt
+```
+
+实际报告内容会因综合工具版本、报告设置和设计内容而异。
+
+#### 1.2 本课教学数据
+
+| 项目 | 面积 | 说明 |
+|---|---|---|
+| 标准单元面积（Std Cell） | 10,000 μm² | 综合后标准单元面积 |
+| 宏单元面积（Macro） | 2,000 μm² | 例如 SRAM、ROM 或其他硬宏 |
+| Halo 预留面积 | 500 μm² | 按宏单元周围预留区域估算 |
+| 合计 | 12,500 μm² | 本课教学计算输入 |
+
+注意  以上是教学数据，不是你的真实项目报告。Halo 面积通常需要结合宏单元摆放和 Halo 规划单独估算，不应误认为它一定直接出现在综合面积报告中。
+
+#### 1.3 为什么不能只看标准单元面积？
+
+实际芯片可能包含 SRAM、ROM、IP Macro 等宏单元，以及宏单元周围的 Halo 和其他物理预留区域。这些都会影响最终 Core 尺寸。
+
+### 二、深入理解 Core Utilization
+
+#### 2.1 Core Utilization 与 Cell Utilization
+
+在 Innovus 的 Specify Floorplan 窗口中，可能会看到 Core Utilization 和 Cell Utilization。两者不是完全相同的概念，尤其在设计包含宏单元和 Halo 时，计算口径可能不同。
+
+Core Utilization：
+
+Ucore = (Astd + Amacro + Ahalo) / Acore
+
+Acore = (Astd + Amacro + Ahalo) / Ucore
+
+Cell Utilization（本课采用的教学计算口径）：
+
+Acore = Astd / Ucell + Amacro + Ahalo
+
+项目注意  实际项目中必须以所用 Innovus 版本、流程脚本和报告字段的定义为准。不要把不同报告里的 utilization 数字当成完全相同的指标。
+
+#### 2.2 使用 Core Utilization 计算
+
+已知：标准单元面积 10,000 μm²，宏单元面积 2,000 μm²，Halo 面积 500 μm²，目标 Core Utilization 为 65%。
+
+Acore = (10,000 + 2,000 + 500) / 0.65
+
+Acore = 19,230.77 μm²
+
+#### 2.3 使用 Cell Utilization 计算
+
+Acore = 10,000 / 0.65 + 2,000 + 500
+
+Acore = 17,884.62 μm²
+
+可以看到，两种口径得到的 Core 面积不同。因此，设置利用率前必须确认所选参数及面积统计方式。
+
+### 三、Aspect Ratio：决定 Core 形状
+
+#### 3.1 长宽比的定义
+
+Innovus 中的 Ratio (H/W) 表示 Core 高度与宽度的比值：
+
+r = H / W
+
+| H/W | 形状 | 说明 |
+|---|---|---|
+| 1.0 | 接近正方形 | 高度与宽度相等 |
+| 1.5 | 竖向长方形 | 高度是宽度的 1.5 倍 |
+| 0.5 | 横向长方形 | 高度是宽度的一半 |
+
+#### 3.2 根据面积反推宽度和高度
+
+已知 Core 面积 Acore 和长宽比 r：
+
+W = √(Acore / r)
+
+H = √(Acore × r)
+
+#### 3.3 方案 A：长宽比 1.0
+
+W = H = √19,230.77 = 138.68 μm
+
+#### 3.4 方案 B：长宽比 1.5
+
+W = √(19,230.77 / 1.5) = 113.23 μm
+
+H = 1.5 × 113.23 = 169.84 μm
+
+| 参数 | 方案 A | 方案 B |
+|---|---|---|
+| H/W | 1.0 | 1.5 |
+| Core Width | 138.68 μm | 113.23 μm |
+| Core Height | 138.68 μm | 169.84 μm |
+| Core Area | 19,230.77 μm² | 19,230.77 μm² |
+
+:::fig stage3-l4-2.png | 图 1：Core 面积、长宽比和 Die 尺寸的教学计算示意图
+:::
+
+#### 3.5 实际项目如何选择长宽比？
+
+- 芯片最终封装的外形要求。
+- IO 端口分布。
+- 宏单元的位置和方向。
+- 水平、垂直方向的布线资源。
+- 上、下级模块的接口关系。
+
+长宽比应结合实际芯片结构选择，而不是一律设置为 1。
+
+### 四、Core Margin：推导 Die 尺寸
+
+#### 4.1 两种 Margin 参考边界
+
+| 选项 | 含义 |
+|---|---|
+| Core to IO Boundary | Core 到 IO Boundary 的距离 |
+| Core to Die Boundary | Core 到 Die Boundary 的距离 |
+
+如果设计有独立的 IO Boundary，必须按照其实际位置计算，不能把 Core-to-IO 和 Core-to-Die 两种间距混为一谈。
+
+#### 4.2 计算 Die 尺寸
+
+继续采用方案 A：Core Width = 138.68 μm，Core Height = 138.68 μm。假设 Core 到 Die 四边各预留 10 μm。
+
+Die Width = Core Width + Left Margin + Right Margin
+
+= 138.68 + 10 + 10 = 158.68 μm
+
+Die Height = Core Height + Top Margin + Bottom Margin
+
+= 138.68 + 10 + 10 = 158.68 μm
+
+最终尺寸  Core ≈ 138.68 μm × 138.68 μm；Die ≈ 158.68 μm × 158.68 μm。
+
+10 μm 是本课教学练习值，不是所有 40nm 项目的固定 Margin。实际 Margin 需要考虑 Power Ring、IO、ESD、布线和工艺设计规则。
+
+### 五、Innovus 20.10 GUI 实际操作
+
+#### 5.1 操作前检查
+
+开始 Floorplan 操作前，先确认设计数据库已经载入。如果软件底部仍显示 Not in Memory，说明当前会话没有设计数据库在内存中，应先完成设计导入或恢复数据库。
+
+操作前提  不要在空白会话中直接创建项目 Floorplan。先确认设计已成功载入，并且没有未解决的关键导入错误。
+
+#### 5.2 打开 Specify Floorplan
+
+在 Innovus 20.10 顶部菜单栏中点击 Floorplan，然后在下拉菜单中选择 Specify Floorplan...。
+
+:::fig stage3-l4-3.png | 图 2：用户提供的 Innovus 20.10 真实界面，已标注 Floorplan 菜单入口
+:::
+
+- 点击顶部 Floorplan 菜单。
+- 在下拉菜单中找到 Specify Floorplan...。
+- 点击打开 Specify Floorplan 窗口。
+
+#### 5.3 设置 Core 参数
+
+打开窗口后选择 Basic 标签。本课的参数设置如下：
+
+:::fig stage3-l4-4.png | 图 3：Specify Floorplan 参数字段教学示意图（非真实软件截图）
+:::
+
+| GUI 字段 | 设置值 | 说明 |
+|---|---|---|
+| Specify By | Size | 按尺寸方式指定 |
+| Core Size by | Aspect Ratio | 通过长宽比规划 |
+| Ratio (H/W) | 1.0 | Core 高宽比 |
+| Core Utilization | 0.65 | 目标利用率，填写小数 |
+| Core Margins by | Core to Die Boundary | 以 Die 边界为参考 |
+| Left / Bottom / Right / Top | 10 / 10 / 10 / 10 μm | 四边预留值 |
+| Floorplan Origin at | Lower Left Corner | 左下角作为原点 |
+
+特别注意  Core Utilization 输入 65% 时，GUI 中填写 0.65，不要填写 65。
+
+#### 5.4 应用参数
+
+- 点击 Apply。
+- 观察布局预览和尺寸变化。
+- 确认参数无误后点击 OK。
+- 如果发现尺寸异常，先检查输入值，不要继续进入 Placement。
+
+#### 5.5 查看结果
+
+- 点击 Layout Window，使布局窗口获得焦点。
+- 按键盘 f，让整个设计适应窗口（Fit Design）。
+- 观察 Die 和 Core 边界。
+- 在右侧 All Colors 面板检查 Floorplan 和 Row 图层是否开启显示。
+
+本节先重点观察 Row 和 Floorplan。实际显示颜色和图层名称可能因显示配置而略有差异。
+
+### 六、Tcl 命令方式完成同样的操作
+
+本课针对 Innovus 20.10 的传统 Legacy 命令接口。不要将 Legacy UI 命令与 Stylus Common UI 命令混合使用。
+
+#### 6.1 创建 Floorplan
+
+```tcl
+# 创建初始 Floorplan
+floorPlan \
+    -coreMarginsBy die \
+    -site <LEF_SITE_NAME> \
+    -r 1.0 0.65 10 10 10 10
+# 检查 Floorplan 利用率
+checkFPlan -reportUtil
+```
+
+| 参数 | 含义 |
+|---|---|
+| -coreMarginsBy die | Margin 相对于 Die 边界 |
+| -site | 工艺 LEF 中定义的 Site 名称 |
+| 1.0 | H/W 长宽比 |
+| 0.65 | 目标 Core Utilization |
+| 第一个 10 | Left Margin |
+| 第二个 10 | Bottom Margin |
+| 第三个 10 | Right Margin |
+| 第四个 10 | Top Margin |
+
+命令替换  <LEF_SITE_NAME> 必须替换成工艺库中的真实 Site 名称，不能原样输入尖括号。
+
+#### 6.2 检查 Core 坐标与利用率
+
+```tcl
+# 查看 Core 坐标
+dbGet top.fplan.coreBox
+# 检查 Floorplan 和利用率
+checkFPlan -reportUtil
+# 将检查报告写入文件
+checkFPlan -outFile ../reports/fplan_check.rpt -reportUtil
+```
+
+检查报告用于确认 Floorplan 状态、利用率和相关检查结果。实际报告字段以当前版本输出为准。
+
+### 七、常见错误与处理
+
+| 常见错误 | 可能后果 | 处理方法 |
+|---|---|---|
+| 把 65 填进利用率 | 参数设置错误或尺寸异常 | 填写 0.65 |
+| 把 Die 当成 Core | 尺寸计算错误 | 区分外层 Die 与内部 Core |
+| 忽略宏单元面积 | Core 可能规划过小 | 纳入宏单元及 Halo 规划 |
+| 长宽比理解反了 | Core 形状不符合预期 | H/W = 高度 ÷ 宽度 |
+| Margin 设置过小 | 电源环或布线空间不足 | 结合电源、IO 和工艺规则规划 |
+| 忽略 Site 对齐 | 最终尺寸可能变化 | 检查 Technology LEF 和制造网格 |
+
+重要提醒  Innovus 最终尺寸可能因 Site 和 Manufacturing Grid 对齐而发生变化。不要只看输入值，还要检查数据库中的最终尺寸。
+
+### 八、课后练习
+
+请先独立完成以下 5 道题，再对照文末参考答案。
+
+1. 标准单元面积为 10,000 μm²，目标利用率 50%，没有宏单元和 Halo，Core 面积是多少？
+
+A. 20,000 μm²    B. 15,000 μm²    C. 5,000 μm²
+
+我的答案：__________    计算过程 / 说明：________________________________________________
+
+2. Ratio (H/W) 设置为 2，意味着什么？
+
+A. 高度是宽度的 2 倍    B. 宽度是高度的 2 倍    C. 宽高相等
+
+我的答案：__________    计算过程 / 说明：________________________________________________
+
+3. Core Width = 100 μm，左右 Margin 各 10 μm，且以 Die 为参考边界，Die Width 是多少？
+
+A. 100 μm    B. 110 μm    C. 120 μm
+
+我的答案：__________    计算过程 / 说明：________________________________________________
+
+4. 有宏单元和 Halo 时，为什么 Core Utilization 与 Cell Utilization 可能不同？
+
+A. 两个参数的面积计算口径不同    B. 因为 Die 尺寸不同    C. 因为金属层数量不同
+
+我的答案：__________    计算过程 / 说明：________________________________________________
+
+5. Core Utilization 输入 65% 时，GUI 应该填写什么？
+
+A. 65    B. 0.65    C. 0.065
+
+我的答案：__________    计算过程 / 说明：________________________________________________
+
+#### 参考答案
+
+| 题号 | 答案 | 说明 |
+|---|---|---|
+| 1 | A | 10,000 / 0.50 = 20,000 μm² |
+| 2 | A | H/W = 2，表示高度是宽度的 2 倍 |
+| 3 | C | 100 + 10 + 10 = 120 μm |
+| 4 | A | 两个利用率指标的面积计算口径不同 |
+| 5 | B | 65% 以小数形式输入为 0.65 |
+
+### 九、本课学习成果与下一课
+
+- 能够看懂综合面积报告并识别标准单元、宏单元面积。
+- 能够区分 Core Utilization 与 Cell Utilization 的计算口径。
+- 能够根据 Core 面积和 H/W 长宽比计算 Core 宽度、高度。
+- 能够根据 Core Margin 推导 Die 尺寸。
+- 能够在 Innovus 20.10 中通过 Specify Floorplan 设置参数。
+- 能够使用 Legacy Tcl 命令创建并检查 Floorplan。
+
+下一课：Floorplan 第 3 / 10 课时  IO Boundary、IO Pin 规划与管脚分布基础。将学习 IO Boundary 与 Die Boundary 的关系、IO Pin 位置、四边分配、Pin Editor 以及 IO 检查。
