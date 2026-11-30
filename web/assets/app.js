@@ -706,14 +706,20 @@
         (cat.lessons || []).forEach(function (L) {
           var total = (L.chapters || []).length, n = 0;
           (L.chapters || []).forEach(function (c) { if (done[L.id + '/' + c.id]) n++; });
-          var row = document.querySelector('.lrow[href="/lesson/' + L.id + '/"]');
+          // 前缀匹配：阶段三的课时行指向「课程 + 章锚点」（如
+          // /lesson/03-32-innovus-lesson1/#l1），用精确匹配会找不到，
+          // 导致那些课的完成状态永远不显示。
+          var row = document.querySelector('.lrow[href^="/lesson/' + L.id + '/"]');
           if (!row) return;
           var full = total > 0 && n === total;
           row.classList.toggle('done', full);
           row.classList.toggle('partial', !full && n > 0);
+          // 阶段三的课时行 lno 是课时号（01/02…），替换成 ✓ 会丢掉编号，
+          // 所以只给「按课程编号」的普通行做替换。
+          var isPeriod = row.hasAttribute('data-period');
           var lno = row.querySelector('.lno');
-          if (lno) {
-            lno.textContent = full ? '✓' : lno.textContent;
+          if (lno && full && !isPeriod) {
+            lno.textContent = '✓';
           }
           if (full && !row.querySelector('.ldone')) {
             var lh = row.querySelector('.lh');
