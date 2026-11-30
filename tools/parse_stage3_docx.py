@@ -39,6 +39,7 @@ DOCS = [
     ("l7", r"C://Users//Administrator//Downloads//阶段三_第07课_Macro摆放基础与SRAM_ROM位置规划实战_一致版.docx"),
     ("l8", r"C://Users//Administrator//Downloads//阶段三_第08课_MacroHalo与Placement_RoutingBlockage及通道规划实战.docx"),
     ("l9", r"C://Users//Administrator//Downloads//阶段三_第09课_Powerplan基础与电源网络规划_Part1.docx"),
+    ("l10", r"C://Users//Administrator//Downloads//阶段三_第10课_Powerplan进阶_PG_Via_SpecialRoute_FollowPin与MacroPG.docx"),
 ]
 
 
