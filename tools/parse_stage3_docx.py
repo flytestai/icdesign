@@ -186,25 +186,17 @@ def merge_code(items):
 
 
 def shrink(path, max_w=900, max_bytes=420 * 1024):
-    """超大截图压到与已有配图相近的体积，避免首页/课页被一张图拖慢。
+    """【已停用】课程配图一律保留原始画质。
 
-    只对超过阈值的图动手。此类彩色示意图/截图带大量噪点，直接降 PNG
-    色深几乎压不动（实测 1536px 原图 2.3MB，缩到 900px 仍 1.1MB）；
-    量化成 256 色调色板后能降到 330KB 左右，肉眼几乎看不出差别。
-    本机没有 Pillow 时原样保留，不阻断解析。
+    早期为了省流量，对超过 420KB 的图做「缩到 900px + 量化成 256 色」。
+    实测代价太大：量化后渐变和细线出现色带，Innovus 界面截图里的
+    小字和表格线发糊，用户直接反馈「图片质量太低」。
+    课程配图是教学内容，清晰度优先于体积，所以这里改成不做任何处理。
+
+    保留函数名与签名，只把实现改成直接返回，避免调用处再改一遍；
+    将来若要恢复压缩，改这个函数即可。
     """
-    try:
-        from PIL import Image
-    except ImportError:
-        return
-    if os.path.getsize(path) <= max_bytes:
-        return
-    im = Image.open(path)
-    if im.mode not in ("RGB", "L"):
-        im = im.convert("RGB")
-    if im.width > max_w:
-        im = im.resize((max_w, round(im.height * max_w / im.width)), Image.LANCZOS)
-    im.quantize(colors=256, method=Image.MEDIANCUT).save(path, "PNG", optimize=True)
+    return
 
 
 def main():

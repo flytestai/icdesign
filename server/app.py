@@ -534,13 +534,22 @@ PRIV_HOST_RE = re.compile(
 IMG_SRC_ATTR_RE = re.compile(r'(<img\b[^>]*?\bsrc=")([^"]+)(")', re.I)
 CT_EXT = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/svg+xml": "svg"}
 
-# 图片压缩：PNG/大图 → WebP，屏幕宽上限 1400px。目标：贴图从 MB 级降到 ~100KB 级
+# 图片压缩：默认关闭，保留原始画质。
+# 课程配图（尤其 Innovus 界面截图和小字表格）一旦转 WebP + 有损压缩，
+# 小字和表格线会发糊，用户明确要求「不要压缩画质」。
+# 若将来要恢复压缩，把 COMPRESS_ENABLE 置 True 即可，下面的实现仍保留。
+COMPRESS_ENABLE = False
 MAX_IMG_W = 1400
 COMPRESS_Q = 82
 
 
 def _compress_image(data: bytes, ext: str) -> tuple:
-    """压缩图片，返回 (bytes, ext)。SVG 原样返回；压缩失败原样返回。"""
+    """默认原样返回，不做任何压缩（见 COMPRESS_ENABLE）。
+
+    保留原实现：需要时打开开关即可恢复「PNG/大图 → WebP、宽上限 1400px」。
+    """
+    if not COMPRESS_ENABLE:
+        return data, ext
     if ext == "svg" or Image is None:
         return data, ext
     try:
