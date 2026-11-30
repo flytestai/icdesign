@@ -679,104 +679,350 @@ Core Utilization 输入 65% 时，GUI 应该填写什么？　A. 65　B. 0.65　
 - 能够在 Innovus 20.10 中通过 Specify Floorplan 设置参数。
 - 能够使用 Legacy Tcl 命令创建并检查 Floorplan。
 
-[下一课 · 计算芯片尺寸和宽高比，处理异形 Die](#source-02)
-
-Word 课件还预告了 I/O Boundary、四边管脚分配、Pin Editor 和 I/O 检查。这些内容可接着查看 [I/O 端口规划](#source-03)。
+[下一课 · IO Boundary、IO Pin 规划与管脚分布基础](#source-02)
 
 [原课件参考 · 版图视图、摆放行与端口术语](#floorplan-view-reference)
 
-## 定义芯片尺寸与异形 Die {#source-02}
+## 第 5 课时｜IO Boundary、IO Pin 规划与管脚分布基础 {#source-02}
 
-这一节从「概念」进入「动手」：把 die 和 core 的边界定下来。
+第 5 / 41 课时  ·  Floorplan 第 3 / 10 课时  ·  适用软件：Cadence Innovus 20.10
 
-### 定尺寸的入口
-
-原文流程是「1、定义芯片的大小 → 页面上的操作」，即从菜单进。
-
-:::source
-"2） floorplan的流程"
-"教学版："
-"1、定义芯片的大小"
-"页面上的操作"
+:::fig stage3-docx-l05-boundaries.png | 图 1　Word 的 Block-level 边界与管脚分布示意。图上仅画部分端口，并以其他状态信号举例。本课实操以正文的 17 个端口和分边表为准。
 :::
 
-:::fig innovus-doc-15.png | 原文图 15 · 定义芯片尺寸与异形 Die
-:::
+> 本课核心任务  理解 IO Boundary 与 Die/Core 的关系，学会根据端口功能规划管脚分组和边缘位置，并通过 Innovus 20.10 的 Pin Editor / editPin 完成基本管脚摆放。
 
-:::note 这张图该看什么
-Specify Floorplan 菜单的打开路径。下拉按用途分四组：定义边界（Specify/Resize/Relative/Automatic）、辅助工具（Floorplan Toolbox/Trace Macro/Macro Timing Slack Display）、编辑（Edit Floorplan 含各类 blockage、Snap、Clear）、检查生成（Check/Generate）。
+### 本课学习目标
 
-日常最常用三个：Specify Floorplan 定尺寸、Floorplan Toolbox 摆宏、Edit Floorplan 加约束区。
-:::
+- 区分 Die Boundary、Core Boundary、IO Boundary 的作用。
+- 理解逻辑 Port 与物理 IO Pin 的区别。
+- 根据接口、总线、时钟、复位和数据方向规划管脚分布。
+- 认识 Pin Editor 中的 Pin List、Side、Layer、Spread、Spacing 等设置。
+- 能够使用 editPin 完成分边放置，并使用合法性检查命令检查结果。
 
-:::fig innovus-doc-16.png | 原文图 16 · 定义芯片尺寸与异形 Die
-:::
+### 一、为什么要做 IO Pin 规划？
 
-:::note 这张图该看什么
-这是整门课最该看懂的一张。逐项拆解：
+综合网表中的 input、output、inout 端口只是逻辑接口。进入物理设计后，必须为这些顶层端口确定物理位置、所在金属层、几何尺寸和间距，这项工作就是 IO Pin Placement（IO 管脚摆放）。
 
-**① Specify By 三选一**：Core Size by（给利用率反推 die）、Die Size by（直接给宽高，最常见）、Die/IO/Core Coordinates（直接给坐标）。本例选 Core Size by。
+#### 1.1 逻辑 Port 与物理 IO Pin
 
-**② Aspect Ratio = 0.7097**：高宽比，由封装或顶层占位决定。偏离 1 太多会让长边走线过长，时序吃亏。
+| 对象 | 属于哪一层 | 主要信息 | 例子 |
+| --- | --- | --- | --- |
+| Port（逻辑端口） | 逻辑 / 网表层 | 端口名称、方向、位宽、连接关系 | input clk; output done; |
+| IO Pin（物理管脚） | 物理设计层 | 边/坐标、金属层、Pin 形状、宽度/深度、状态 | clk 放在 LEFT，使用合法信号层 |
+| IO Pad（输入输出 Pad 单元） | 芯片级物理单元 | Pad Cell、ESD、封装焊盘等 | PAD_IN、PAD_OUT |
 
-**③ Core Utilization 0.706 vs Cell Utilization 0.513**：前者算 core 内所有占用（含宏和物理单元），后者只算标准单元。差值约 19% 就是宏占的面积。
+> 重点区分  普通 Block-level IO Pin 不等于 Full-chip IO Pad。Pin Editor 里的信号 Pin 是物理端口形状；Pad Cell 是芯片外围的实体 IO 单元。全芯片 Pad Ring 规划还涉及 ESD、封装和电源 Pad。
 
-**④ Dimension 596.79 vs Die Size 600.21**：差 3.42，正好等于上下边距 1.71 × 2。所以 Die 高 = Core 高 + 上边距 + 下边距，这个算式每次都要手工核一遍。
+#### 1.2 三种边界如何理解？
 
-**⑤ Core Margins**：Core to IO Boundary（从 IO 环内侧算）或 Core to Die Boundary（从 die 边界算）。本例选后者，左右 0、上下 1.71，不对称是为电源环留空间。
+| 边界 | 含义 | 设计时关注 |
+| --- | --- | --- |
+| Die Boundary | 芯片 / Block 的最外层物理边界 | 最终外形、芯片面积、封装限制 |
+| Core Boundary | 内部主要标准单元布局区域 | 标准单元、宏单元、Row、利用率 |
+| IO Boundary | IO 端口或 IO Pad 所在的外围边界/区域概念 | Pin 所在边、IO Ring、Pad 与 Core 的关系 |
 
-**⑥ Floorplan Origin at**：左下角或中心，影响后续所有坐标解读。以上游交接清单为准，不要凭习惯选。
-:::
+重要：不同设计类型和流程中，IO Boundary 不一定是一个独立、固定的矩形对象。Block-level 设计的信号 Pin 常沿 Block/Die 边界放置；Full-chip 设计还可能存在 IO Pad Ring、Pad Row 和独立的 IO 物理区域。不能把两种场景混为一谈。
 
-### 异形 Die：切角怎么写
+### 二、IO Pin 规划前要准备什么？
 
-现实中的芯片很少是纯矩形，经常要切掉一角。看这张图的三个要点：
+#### 2.1 获取顶层端口列表
 
-:::source
-"定义异形die（针对die区域剪切的）"
-"界面："
-:::
+首先从综合后的顶层 Verilog / 网表中确认所有顶层端口名称、方向和位宽。不要凭信号名字猜测方向。
 
-:::fig innovus-doc-17.png | 原文图 17 · 定义芯片尺寸与异形 Die
-:::
-
-:::note 这张图该看什么
-切异形的入口。①切角通常切在 core 边界上，不是 die 边界；②切口是直角台阶（rectilinear）不是斜线——制造用正交掩模；③切掉的区域不能再放东西，注意切口处没有摆放行。
-
-切角的三个常见原因：封装需要（角落有定位结构）、顶层拼接（角落让给相邻模块）、避开物理障碍（TSV、bump）。
-
-拿到切角要求后必须确认：切掉的区域里原本是否计划放宏？如果是，那些宏要重新找位置，可能连带改变通道宽度。
-:::
-
-### 命令形式：三个关键参数
-
-:::source
-"命令："
-"设置支持异型剪切：setPreference EnableRectilinearDesign 1"
-"剪切命令：addObjFPlanCutBox cell leon 0 0 20 80"
-"吐出die的命令：writeFPlanScript -fileName box.tcl -sections {boundary block pins}"
-:::
-
-:::fig innovus-doc-18.png | 原文图 18 · 定义芯片尺寸与异形 Die
-:::
-
-:::note 这张图该看什么
-floorplan.tcl 脚本内容。最能说明问题的是：GUI 里填的所有参数最终都变成一行 `floorplan` 命令——对照上一张图的对话框，`930.000000 600.210000000` 正是 Die Size 的宽高。
-
-两条 addObjFPlanCutBox 叠加，正好形成上一张图里的 L 形切角。
-
-**为什么必须脚本化**：GUI 参数只在内存，重跑凭记忆重填会有微小差异（这次 1.71、下次 1.7），所有坐标都变，此前检查报告全部作废。
-:::
-
-三行命令各有用处：
-
-```tcl
-setPreference EnableRectilinearDesign 1     ;# 前提：不开这个，切角命令被忽略
-addObjFPlanCutBox cell leon 0 0 20 80       ;# 切角本体
-writeFPlanScript -fileName box.tcl -sections {boundary block pins}  ;# 只导边界/阻挡/引脚
+```verilog
+module top (
+    input        clk,
+    input        rst_n,
+    input        start,
+    input  [3:0] addr,
+    input  [3:0] din,
+    output [3:0] dout,
+    output       done,
+    output       error
+);
+    // design logic
+endmodule
 ```
 
-`-sections` 只导三类，脚本短、可读、适合交接。
+| 端口组 | 端口 | 方向 | 数量 |
+| --- | --- | --- | --- |
+| 时钟 / 复位 / 控制 | clk、rst_n、start | Input | 3 |
+| 地址总线 | addr[3:0] | Input | 4 |
+| 输入数据总线 | din[3:0] | Input | 4 |
+| 输出数据总线 | dout[3:0] | Output | 4 |
+| 状态信号 | done、error | Output | 2 |
+| 合计 | — | — | 17 |
+
+#### 2.2 确认工艺库允许的 Pin Layer
+
+- 查看 Technology LEF 中的 routing layer 定义及方向（HORIZONTAL / VERTICAL）。
+- 确认项目约束允许哪些金属层作为 IO Pin Layer。
+- 检查 Pin Layer 与后续信号布线层、轨道方向和 Pin Access 是否兼容。
+- Pin Width、Pin Depth、Spacing 必须满足工艺规则及项目约束。
+
+> 不要照抄 M3  M3 仅是命令示例中的占位示范，不代表所有 40nm 工艺都要求 IO Pin 放在 M3。必须使用你的 PDK / LEF / 项目约束允许的层。
+
+### 三、IO Pin 应该怎样分布？
+
+#### 3.1 常见分组思路
+
+| 信号类别 | 常见规划考虑 | 注意事项 |
+| --- | --- | --- |
+| Clock / Reset | 结合时钟源、复位源和系统接口位置规划 | 不要仅凭习惯固定放在某一边 |
+| Address Bus | 同一总线尽量相邻并保持位序 | addr[0] 到 addr[3] 的顺序按项目约定 |
+| Input Data Bus | 靠近主要数据来源接口的一侧 | 避免与无关总线交错 |
+| Output Data Bus | 靠近主要接收接口的一侧 | 结合外部连接和封装 Pinout |
+| Status / Control | 按接口功能成组放置 | 避免挤占角落和电源通道 |
+
+#### 3.2 一个教学分配例子
+
+| 边 | 示例信号 | 管脚数 |
+| --- | --- | --- |
+| LEFT | `clk`、`rst_n`、`start`、`din[3:0]` | 7 |
+| TOP | `addr[3:0]` | 4 |
+| RIGHT | `dout[3:0]` | 4 |
+| BOTTOM | `done`、`error` | 2 |
+
+图 1 用于理解 Block-level 的管脚分组。上表是本课脚本的确切分配，实际工程分边要结合以下条件。
+
+- 与相邻模块 / 宏单元的物理位置和连接关系。
+- 顶层封装 Pinout、PCB 走线和系统接口约束。
+- 各边可用长度、角落预留和 Pin 密度。
+- 金属层资源、Pin Access、拥塞和后续 Route 结果。
+- 时钟、复位等关键网络的时序和噪声要求。
+
+#### 3.3 Pin Spacing 与 Bus 顺序
+
+Pin Editor 支持按起始 Pin、边中点、整条边或显式起止坐标进行分布。管脚列表顺序会影响总线或 Pin Group 的摆放顺序。
+
+| Spread 方式 | 用途 | 是否需要指定 spacing |
+| --- | --- | --- |
+| From Starting Point / START | 以某个 Pin 为锚点，按间距向一侧展开 | 通常需要 |
+| From Center / CENTER | 以边的中点为中心，按间距向两侧展开 | 需要 |
+| Across Side / SIDE | 沿整条边均匀分布 | 由工具计算 |
+| Between Points / RANGE | 在指定起点和终点之间均匀分布 | 由工具计算 |
+
+### 四、Innovus 20.10 GUI：使用 Pin Editor
+
+#### 4.1 操作前提
+
+先确认设计数据库已成功载入，并且已经完成基本 Floorplan。若右下状态仍显示 `Not in Memory`，先导入或恢复设计数据库。
+
+:::fig innovus-doc-09.png | 已载入设计的 Innovus 实拍。① 当前设计名，② Layout Window，③ All Colors。
+50,2.6
+36,53
+91.6,22.8
+:::
+
+> 本课适用 Innovus 20.10。公开的 Innovus 19.11 用户指南记录了 Edit → Pin Editor 入口，本机窗口中的字段和可选值以实际工具版本为准。
+
+#### 4.2 找到 Edit → Pin Editor {#period-5-gui}
+
+:::fig stage3-docx-l05-edit-menu.png | 学习者提供的 Innovus 20.10 主界面实拍。① 顶部 Edit 菜单，② 右下角会话状态。截图为尚未导入的状态。
+4.5,4.1
+95.7,98.7
+:::
+
+:::fig innovus-doc-19.png | Innovus 20.1 的 Edit 下拉菜单实拍。① 点击 Edit，② 选择 Pin Editor。
+13.7,12.8
+21,72.2
+:::
+
+1. 确认设计已载入（底部不再显示 Not in Memory）。
+1. 点击顶部 Edit 菜单。
+1. 在下拉菜单中选择 Pin Editor。
+1. 等待 Pin Editor 窗口打开。
+
+#### 4.3 认识 Pin Editor 的功能区域
+
+:::fig stage3-docx-l05-pin-editor-guide.png | Word 的 Pin Editor 功能区域示意。图中用示例端口解释 Pin List、Side、Layer、Spread 和 Apply。
+:::
+
+:::fig innovus-l05-pin-editor-real.png | Pin Editor 实机窗口（Auburn University 实验讲义）。① Pin Group 与位序列表，② Side/Edge，③ Layer，④ Spread Type 与下方 Spacing，⑤ Apply。图上选择的是 Between Points，跟做时按本课要求选择展开方式和项目金属层。
+29,46
+95,14
+86,16.8
+90,38.8
+34,97.4
+:::
+
+实机窗口取自 Auburn University 数字 Innovus 实验讲义第 29 页。图中选择 Between Points 时输入起止坐标。切到 From Center 后再填写项目要求的间距。 [Pin Editor Form 原图](https://www.eng.auburn.edu/~nelsovp/courses/elec5250_6250/slides/ASIC%20Layout_2%20%20Digital%20Innovus.pdf#page=29)
+
+| 功能区域 | 需要设置 / 检查的内容 |
+| --- | --- |
+| Pin List | 选择需要摆放的端口；确认 Bus 位序和端口名称 |
+| Location / Side | 选择 TOP、BOTTOM、LEFT、RIGHT 或具体 Edge |
+| Layer | 选择 PDK / 项目约束允许的信号金属层 |
+| Spread / Spacing | 选择中心分布、整边均匀分布或指定范围 |
+| Apply / Preview | 应用并观察结果，必要时调整后再确认 |
+
+#### 4.4 GUI 操作顺序
+
+先按实机窗口 **①** 选端口和顺序，按 **②③** 选边和金属层，按 **④** 设置分布方式与间距，再按 **⑤** 应用。
+
+1. 在 Pin List 中选择一组端口，例如 clk、rst_n、start。
+1. 在 Location / Side 中选择 LEFT。
+1. 在 Layer 中选择项目允许的 IO Pin Layer。
+1. 在 Spread 中选择 From Center，并输入项目允许的间距；或者选择 Spread Across Side 让工具沿边均匀分布。
+1. 点击 Apply，观察布局窗口中已应用的 Pin 位置。
+1. 按同样方式处理地址总线、数据总线和状态信号。
+1. 检查总线位序、Pin 间距、角落距离和是否有重叠。
+1. 确认无误后再关闭 Pin Editor，并保存设计数据库。
+
+:::fig innovus-doc-14.png | Innovus 版图实际端口局部。① 边缘的端口标记，② 对应的金属 Pin 形状，③ 相邻总线位。放大后逐位检查顺序、间距和金属形状。图中端口来自原工程。
+90.3,85
+90.3,24
+77,44
+:::
+
+[Save Design 实机图来源 · 数字芯片社区，腾讯云开发者社区](https://cloud.tencent.cn/developer/article/2194882)
+
+:::fig innovus-lab-file-menu.png | Innovus File 菜单实拍。① File，② Save Design。在已导入设计的会话里使用该入口。截图来源为数字芯片社区。
+10,8.8
+33,42.3
+:::
+
+### 五、Tcl 命令方式摆放 IO Pin {#period-5-tcl}
+
+Pin Editor 的主要功能可以通过 editPin 命令实现。下面以本课示例端口为例。所有命令均为 Innovus Legacy Tcl 风格示例；金属层名称和 spacing 必须按实际 PDK / 项目约束替换。
+
+#### 5.1 示例：按边分组摆放
+
+:::fig innovus-doc-08.png | Innovus Tcl 终端实拍。① 提示符，② 输入命令的位置。图片中的命令来自原工程，跟做使用本课命令。
+8,67
+49,70
+:::
+
+开始前把 `IO_PIN_LAYER` 和 `5.0` 改成练习工程允许的层与间距。脚本以四边可共用该示例层为前提。如果四边允许的层不同，就在各侧单独设 `-layer`。
+
+```tcl
+# 示例：将 M3 作为演示层。
+# 执行前必须确认 M3 是当前 PDK / 项目允许的 IO Pin Layer。
+set IO_PIN_LAYER M3
+
+# 开启 Pin 批量编辑模式
+setPinAssignMode -pinEditInBatch true
+
+# LEFT：时钟、复位、控制和输入数据
+editPin -pin {clk rst_n start din[0] din[1] din[2] din[3]} \
+    -side LEFT -layer $IO_PIN_LAYER \
+    -spreadType CENTER -spacing 5.0 -unit MICRON
+
+# TOP：地址总线
+editPin -pin {addr[0] addr[1] addr[2] addr[3]} \
+    -side TOP -layer $IO_PIN_LAYER \
+    -spreadType CENTER -spacing 5.0 -unit MICRON
+
+# RIGHT：输出数据总线
+editPin -pin {dout[0] dout[1] dout[2] dout[3]} \
+    -side RIGHT -layer $IO_PIN_LAYER \
+    -spreadType CENTER -spacing 5.0 -unit MICRON
+
+# BOTTOM：状态信号
+editPin -pin {done error} \
+    -side BOTTOM -layer $IO_PIN_LAYER \
+    -spreadType CENTER -spacing 5.0 -unit MICRON
+
+# 关闭批量编辑模式
+setPinAssignMode -pinEditInBatch false
+```
+
+> 运行前必须修改  上面 M3 和 5.0 μm 都只是教学示例。请先确认 IO_PIN_LAYER 对应真实可用层，并根据边长、Pin Width / Depth、最小间距、routing track 和 PDK 规则调整 spacing。不要直接在真实项目里盲目复制。
+
+#### 5.2 -fixedPin 的使用
+
+如果希望本次分配后固定这些 Pin 的位置，可在 editPin 命令中使用 -fixedPin 1。是否固定要看后续是否还需要自动优化；不确定时先不要固定。
+
+```tcl
+# 仅在确认需要固定位置时使用
+editPin -pin {clk rst_n} \
+    -side LEFT -layer $IO_PIN_LAYER \
+    -spreadType CENTER -spacing 5.0 \
+    -unit MICRON -fixedPin 1
+```
+
+这条命令会按 `CENTER` 重新分布 `clk` 和 `rst_n`，再固定位置。若只想调整已摆管脚的固定状态，在 Pin Editor 选择对应管脚后使用 **Update attribute** 和 **Assign Fixed Status**，应用后回读坐标。
+
+#### 5.3 合法化与检查
+
+```tcl
+# 先对 IO pins 做合法化（必要时）
+set lesson_pins {clk rst_n start addr[0] addr[1] addr[2] addr[3] din[0] din[1] din[2] din[3] dout[0] dout[1] dout[2] dout[3] done error}
+legalizePin -pin $lesson_pins
+
+# 检查当前设计的 IO Pin 合法性并输出报告
+checkPinAssignment -outFile ../reports/pinLegality.rpt
+
+# 也可以在命令窗口直接查看检查结果
+checkPinAssignment
+```
+
+报告目录不存在时，先在 Innovus 终端执行 `file mkdir ../reports`。`legalizePin` 会移动它能修正的管脚，完成后应重看分边和总线顺序。
+
+checkPinAssignment 可检查 Pin 是否落在合法 Routing Grid、是否位于允许的 Routing Layer、是否遵循用户约束，以及是否存在 Pin Width、Depth、Spacing、Overlap 等问题。legalizePin 用于修正可自动合法化的问题。
+
+> 顺序建议  先摆放 → 看图检查 → 必要时 legalizePin → 再 checkPinAssignment。若合法化移动了 Pin，重新检查它们是否仍满足你的接口分组意图。
+
+### 六、摆放完成后如何检查？
+
+| 检查项目 | 检查方法 | 合格标准 |
+| --- | --- | --- |
+| 端口完整性 | Pin Editor Pin List / 顶层端口清单 | 每个需要物理实现的顶层信号端口都有对应 Pin |
+| 分边正确 | Layout Window 查看四边 | Pin 位于规划的边或 Edge |
+| 总线顺序 | 放大查看 addr / din / dout | 位序符合项目约定，没有错序 |
+| Pin 间距 | Pin Editor / 合法性报告 | 满足 PDK 和项目约束，无 spacing violation |
+| Pin Layer | Pin Editor / Pin 属性 | 使用允许的 Routing Layer |
+| 角落与障碍物 | Layout Window 放大检查 | 避开角落预留、电源结构和禁止区域 |
+| 合法性 | checkPinAssignment 报告 | 无未解决的 Pin legality violation |
+
+#### 6.1 常见问题
+
+| 现象 | 可能原因 | 处理方向 |
+| --- | --- | --- |
+| Pin 没有显示 | 图层隐藏、设计未载入或 Pin 尚未放置 | 检查数据库状态、Layer Visibility 和 Pin List |
+| 部分 Pin 未放置 | Pin 名称不匹配、端口不存在、边上空间不足 | 核对网表端口名和可用边长 |
+| Pin 重叠 / 间距违规 | Spacing 太小或 Pin 太密集 | 增大间距、换边、重新分组 |
+| Pin Layer 不合法 | 选了不允许的层或未对齐 Track | 检查 LEF / Pin Layer 约束并合法化 |
+| Bus 顺序错乱 | Pin List 顺序不符合预期 | 调整 Pin List 顺序后重新 Spread |
+| 改完 Pin 后后续自动移动 | Pin 未设为 fixed 或后续流程重新优化 | 按流程决定是否固定，检查 placement / pin assignment 设置 |
+
+### 七、课后练习
+
+请根据本课示例完成以下任务。
+
+:::quiz
+解释 Die Boundary、Core Boundary 和 IO Boundary 的区别。| Die 是外层物理边界；Core 是主要布局区域；IO Boundary 是 IO Pin / Pad 所在外围边界或区域概念，具体取决于 Block-level 或 Full-chip 流程。
+说明逻辑 Port 与物理 IO Pin 有什么区别。| Port 是逻辑端口；IO Pin 是它在物理版图中的位置和金属几何形状。
+列出本课示例中 LEFT、TOP、RIGHT、BOTTOM 四边分别放置了哪些信号。| LEFT：clk、rst_n、start、din[3:0]；TOP：addr[3:0]；RIGHT：dout[3:0]；BOTTOM：done、error。
+为什么不能不看 PDK 就直接把 IO Pin Layer 设置为 M3？| 不同 PDK 的金属层定义、方向、可用层和项目约束不同，M3 只是示例。
+Pin Editor 中 From Center 与 Spread Across Side 有什么区别？| From Center 从边中点按指定间距展开；Spread Across Side 沿整条边均匀分布，由工具计算间距。
+editPin 完成后，使用什么命令检查 IO Pin 合法性？| 使用 checkPinAssignment 检查 Pin 合法性；必要时先 legalizePin。
+:::
+
+### 八、本课总结与下一课
+
+- 理解 IO Boundary 与 Die / Core Boundary 的关系。
+- 理解 Port、IO Pin 和 IO Pad 的区别。
+- 掌握按接口和总线分组的管脚规划思路。
+- 认识 Pin Editor 的位置、层、分布方式和间距设置。
+- 掌握 editPin、legalizePin 和 checkPinAssignment 的基础用法。
+
+Word 课件预告的后续内容为 IO Pin 约束文件、Pin Group / Bus 顺序与自动化分配实战。进一步学习 IO 文件读写、总线管脚顺序控制，以及怎样把 Pin Assignment 固化到项目流程中。
+
+[下一课 · 分配 I/O 端口：层、边、间距和顺序](#source-03)
+
+### 参考资料与适用范围
+
+[Cadence Innovus User Guide 19.11，第 270–274 页](https://qn1-next.xuetangonline.com/17315629791804.pdf#page=271) · Pin Editor、四种展开方式和管脚顺序。
+
+[Cadence Innovus User Guide 19.11，第 798–800 页](https://qn1-next.xuetangonline.com/17315629791804.pdf#page=798) · I/O Pin 分配、合法化与检查。
+
+[Cadence Community · how to move FTerms](https://community.cadence.com/cadence_technology_forums/f/digital-implementation/16370/how-to-move-fterms/661396) · `editPin` 的示例。
+
+菜单路径以 Innovus 20.10 实机图为参考。弹窗实拍取自公开实验讲义，字段位置和可选层以本机版本与项目数据为准。
+
+[原课件参考 · 定义芯片尺寸与异形 Die](#floorplan-dimensions-reference)
 
 ## 摆放端口（Port） {#source-03}
 
@@ -1807,3 +2053,96 @@ terminal 的实际形态——模块边界上的一段金属。它把 port 的�
 "如果density过高，会导致什么问题？会导致routing resource（绕线的资源） 不足"
 "出现short"
 :::
+
+### 原课件参考 · 定义芯片尺寸与异形 Die {#floorplan-dimensions-reference}
+
+这一节从「概念」进入「动手」：把 die 和 core 的边界定下来。
+
+#### 定尺寸的入口
+
+原文流程是「1、定义芯片的大小 → 页面上的操作」，即从菜单进。
+
+:::source
+"2） floorplan的流程"
+"教学版："
+"1、定义芯片的大小"
+"页面上的操作"
+:::
+
+:::fig innovus-doc-15.png | 原文图 15 · 定义芯片尺寸与异形 Die
+:::
+
+:::note 这张图该看什么
+Specify Floorplan 菜单的打开路径。下拉按用途分四组：定义边界（Specify/Resize/Relative/Automatic）、辅助工具（Floorplan Toolbox/Trace Macro/Macro Timing Slack Display）、编辑（Edit Floorplan 含各类 blockage、Snap、Clear）、检查生成（Check/Generate）。
+
+日常最常用三个：Specify Floorplan 定尺寸、Floorplan Toolbox 摆宏、Edit Floorplan 加约束区。
+:::
+
+:::fig innovus-doc-16.png | 原文图 16 · 定义芯片尺寸与异形 Die
+:::
+
+:::note 这张图该看什么
+这是整门课最该看懂的一张。逐项拆解：
+
+**① Specify By 三选一**：Core Size by（给利用率反推 die）、Die Size by（直接给宽高，最常见）、Die/IO/Core Coordinates（直接给坐标）。本例选 Core Size by。
+
+**② Aspect Ratio = 0.7097**：高宽比，由封装或顶层占位决定。偏离 1 太多会让长边走线过长，时序吃亏。
+
+**③ Core Utilization 0.706 vs Cell Utilization 0.513**：前者算 core 内所有占用（含宏和物理单元），后者只算标准单元。差值约 19% 就是宏占的面积。
+
+**④ Dimension 596.79 vs Die Size 600.21**：差 3.42，正好等于上下边距 1.71 × 2。所以 Die 高 = Core 高 + 上边距 + 下边距，这个算式每次都要手工核一遍。
+
+**⑤ Core Margins**：Core to IO Boundary（从 IO 环内侧算）或 Core to Die Boundary（从 die 边界算）。本例选后者，左右 0、上下 1.71，不对称是为电源环留空间。
+
+**⑥ Floorplan Origin at**：左下角或中心，影响后续所有坐标解读。以上游交接清单为准，不要凭习惯选。
+:::
+
+#### 异形 Die：切角怎么写
+
+现实中的芯片很少是纯矩形，经常要切掉一角。看这张图的三个要点：
+
+:::source
+"定义异形die（针对die区域剪切的）"
+"界面："
+:::
+
+:::fig innovus-doc-17.png | 原文图 17 · 定义芯片尺寸与异形 Die
+:::
+
+:::note 这张图该看什么
+切异形的入口。①切角通常切在 core 边界上，不是 die 边界；②切口是直角台阶（rectilinear）不是斜线——制造用正交掩模；③切掉的区域不能再放东西，注意切口处没有摆放行。
+
+切角的三个常见原因：封装需要（角落有定位结构）、顶层拼接（角落让给相邻模块）、避开物理障碍（TSV、bump）。
+
+拿到切角要求后必须确认：切掉的区域里原本是否计划放宏？如果是，那些宏要重新找位置，可能连带改变通道宽度。
+:::
+
+#### 命令形式：三个关键参数
+
+:::source
+"命令："
+"设置支持异型剪切：setPreference EnableRectilinearDesign 1"
+"剪切命令：addObjFPlanCutBox cell leon 0 0 20 80"
+"吐出die的命令：writeFPlanScript -fileName box.tcl -sections {boundary block pins}"
+:::
+
+:::fig innovus-doc-18.png | 原文图 18 · 定义芯片尺寸与异形 Die
+:::
+
+:::note 这张图该看什么
+floorplan.tcl 脚本内容。最能说明问题的是：GUI 里填的所有参数最终都变成一行 `floorplan` 命令——对照上一张图的对话框，`930.000000 600.210000000` 正是 Die Size 的宽高。
+
+两条 addObjFPlanCutBox 叠加，正好形成上一张图里的 L 形切角。
+
+**为什么必须脚本化**：GUI 参数只在内存，重跑凭记忆重填会有微小差异（这次 1.71、下次 1.7），所有坐标都变，此前检查报告全部作废。
+:::
+
+三行命令各有用处：
+
+```tcl
+setPreference EnableRectilinearDesign 1     ;# 前提：不开这个，切角命令被忽略
+addObjFPlanCutBox cell leon 0 0 20 80       ;# 切角本体
+writeFPlanScript -fileName box.tcl -sections {boundary block pins}  ;# 只导边界/阻挡/引脚
+```
+
+`-sections` 只导三类，脚本短、可读、适合交接。
