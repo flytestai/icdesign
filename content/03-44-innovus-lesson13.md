@@ -293,7 +293,7 @@ getPlaceMode -nonDefault
 
 #### 8.2 启动 Placement
 
-```text
+```tcl
 # 运行标准单元 Placement 与集成的 Pre-CTS 优化流程
 place_opt_design
 ```
@@ -322,7 +322,7 @@ checkPlace 用于检查 Placement 合法性；Density Map 用于查看局部密�
 
 #### 8.4 保存 Placement 结果
 
-```text
+```tcl
 # 保存完成 Placement 后的数据库
 saveDesign ../output/placement_01.enc
 ```

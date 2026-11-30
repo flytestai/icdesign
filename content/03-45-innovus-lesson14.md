@@ -251,7 +251,7 @@ createPlaceBlockage -type partial \
 
 #### 8.3 删除测试用 Density Screen
 
-```text
+```tcl
 # 删除指定测试 Blockage
 deletePlaceBlockage pb_density_hotspot
 ```

@@ -33,6 +33,7 @@ LESSONS = [
     ("l13",  "45", "03-44-innovus-lesson13", "第 13 课时｜Placement 基础：标准单元全局布局", "Lesson 13: Placement Basics and Global Placement", "l13"),
     ("l14",  "46", "03-45-innovus-lesson14", "第 14 课时｜Placement 密度、目标密度与拥塞分析", "Lesson 14: Density, Target Density and Congestion", "l14"),
     ("l15",  "47", "03-46-innovus-lesson15", "第 15 课时｜Placement 时序优化与 Setup / Hold 初步分析", "Lesson 15: Timing-driven Placement and Setup/Hold", "l15"),
+    ("l16",  "48", "03-47-innovus-lesson16", "第 16 课时｜Placement 收尾、Pre-CTS 验收与 CTS 交接", "Lesson 16: Placement Closeout and CTS Handoff", "l16"),
 ]
 
 # l123 里按 Heading1 切成 3 段
@@ -163,10 +164,57 @@ def render(items):
             # 避免目录树被当成 tcl 高亮（颜色会很花）。
             body = fix_unbalanced_quotes(it["text"].rstrip())
             lines = body.split("\n")
-            tree_like = sum(1 for l in lines if l.lstrip().startswith(("├", "└", "│")))
-            lang = "text" if tree_like or len(lines) <= 2 else "tcl"
-            if " " not in body.split("\n")[0] and len(lines) <= 2:
+            # 目录树有两种写法：Unicode 制表符（├ └ │）和纯 ASCII（|-- `-- |）。
+            # Word 原文常常是后者，只认 Unicode 会把 ASCII 目录树判成 tcl。
+            tree_like = sum(1 for l in lines
+                            if l.lstrip().startswith(("├", "└", "│", "|--", "`--", "|   "))
+                            or l.lstrip().startswith("|"))
+            first = lines[0].strip() if lines else ""
+            # 语言判定按内容特征，不要按行数猜。
+            # 早期写成 `len(lines) <= 2 → text`，把两行的 Tcl 命令
+            # （如 checkPlace / reportDensityMap）也判成纯文本，丢掉了高亮。
+            tcl_tokens = ("dbGet", "puts", "set ", "foreach", "if {", "proc ",
+                          "getPlaceMode", "getOptMode", "getAnalysisMode",
+                          "checkPlace", "checkDesign", "verifyConnectivity",
+                          "reportDensityMap", "earlyGlobalRoute", "reportCongestion",
+                          "timeDesign", "check_timing", "report_analysis_coverage",
+                          "report_timing", "report_constraint", "saveDesign",
+                          "saveNetlist", "defOut", "place_opt_design", "optDesign",
+                          "sroute", "addRing", "addStripe", "globalNetConnect",
+                          "verifyPowerVia", "verify_drc", "createPlaceBlockage",
+                          "deletePlaceBlockage", "setPlaceMode", "create_clock",
+                          "set_analysis_view", "setOptMode", "setDensityMapMode",
+                          "getFPlanMode", "setFPlanMode", "checkFPlan", "checkFPlanSpace",
+                          "saveFPlan", "loadFPlan", "writeFPlanScript", "checkPinAssignment",
+                          "report_narrow_channel", "editPowerVia", "report_timing",
+                          "getSrouteMode", "setSrouteMode", "getAddStripeMode",
+                          "setAddStripeMode", "getAddRingMode", "setAddRingMode",
+                          "create_floorplan", "editPin", "placeInstance",
+                          "setInstancePlacementStatus", "floorPlan", "addHaloToBlock",
+                          "createPlaceBlockage", "createRouteBlockage",
+                          "createPinGroup", "assignIoPins", "legalizePin",
+                          "loadIoFile", "saveIoFile", "editPin",
+                          "deleteHaloFromBlock", "createRouteBlk", "deleteRouteBlk",
+                          "setPlaceMode", "setRouteMode", "setAnalysisMode",
+                          "read_lef", "read_verilog", "read_def", "read_sdc",
+                          "checkDesign", "verifyConnectivity", "place_design",
+                          "file mkdir", "open ", "close $", "error ")
+            # LEF / 工艺片段常以注释开头，所以不能只看首行；
+            # 出现 MACRO / SIZE..BY / SYMMETRY 这类 LEF 关键字就按纯文本。
+            lef_like = any(l.strip().startswith(("MACRO ", "LAYER ", "VIARULE ", "SITE "))
+                           for l in lines) or ("SYMMETRY " in body and " ;" in body)
+            if tree_like:
+                lang = "text"                      # 目录树：纯文本，别高亮
+            elif lef_like:
+                lang = "text"                      # LEF 片段，不高亮成 Tcl
+            elif any(tok in body for tok in tcl_tokens):
+                # 命中任何 Tcl 关键字/命令 → tcl（注释以 # 开头的 Tcl 也算）
+                lang = "tcl"
+            elif first.startswith(("#", "$")) or (" " not in first and len(lines) <= 2):
+                # 没有 Tcl 特征、又像终端命令 → shell
                 lang = "shell"
+            else:
+                lang = "tcl" if len(lines) > 2 else "text"
             out.append("```%s\n%s\n```" % (lang, body))
         elif t == "li":
             out.append("- " + it["text"])
@@ -237,7 +285,7 @@ def split_l123(items):
 
 def main():
     cache = {}
-    for name in ("l123", "l4", "l5", "l6", "l7", "l8", "l9", "l10", "l11", "l12", "l13", "l14", "l15"):
+    for name in ("l123", "l4", "l5", "l6", "l7", "l8", "l9", "l10", "l11", "l12", "l13", "l14", "l15", "l16"):
         with open(os.path.join(SRC, name + ".json"), encoding="utf-8") as f:
             cache[name] = json.load(f)
 

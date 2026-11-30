@@ -95,7 +95,7 @@ addHaloToBlock 的官方示例使用四边距离、目标实例和参考方向�
 
 #### 2.5 删除 Halo
 
-```text
+```tcl
 # 删除所有 Block 的 Halo（请只在测试副本中操作）
 deleteHaloFromBlock -allBlock
 ```
@@ -150,7 +150,7 @@ createPlaceBlockage -type hard \
 
 #### 3.4 删除指定 Placement Blockage
 
-```text
+```tcl
 # 删除刚才创建的指定 Soft Blockage
 deletePlaceBlockage pb_sram_channel
 ```
@@ -186,7 +186,7 @@ createRouteBlk -name rb_sram_channel \
 
 #### 4.3 删除 Routing Blockage
 
-```text
+```tcl
 # 删除指定 Routing Blockage
 deleteRouteBlk -name rb_sram_channel
 ```

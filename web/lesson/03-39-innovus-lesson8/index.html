@@ -120,7 +120,7 @@
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 给 u_sram0 添加四边对称 5um 的 Placement Halo</span><span class="ln cmt"># 5um 仅为教学示例，实际值按项目规划决定</span><span class="ln ">addHaloToBlock {5 5 5 5} -cell {u_sram0} -ori R0</span><span class="ln cmt"># 给两个 SRAM 添加相同 Halo</span><span class="ln ">addHaloToBlock {5 5 5 5} -cell {u_sram0 u_sram1} -ori R0</span></code></pre></div>
 <p>addHaloToBlock 的官方示例使用四边距离、目标实例和参考方向。Halo 的值应结合当前 Macro Orientation 与实际设计空间确认。</p>
 <h4>2.5 删除 Halo</h4>
-<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 删除所有 Block 的 Halo（请只在测试副本中操作）</span><span class="ln ">deleteHaloFromBlock -allBlock</span></code></pre></div>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 删除所有 Block 的 Halo（请只在测试副本中操作）</span><span class="ln ">deleteHaloFromBlock -allBlock</span></code></pre></div>
 <p><strong>操作风险</strong> deleteHaloFromBlock -allBlock 会清除所有 Block Halo，不是只删除一个 SRAM 的 Halo。真实项目中执行前应先备份 Floorplan / 数据库，并确认影响范围。</p>
 <h3>三、Placement Blockage：四种类型</h3>
 <p>Placement Blockage 用来控制指定区域内哪些类型的实例可以放置。它通常在 Floorplan 阶段建立，用于保护宏间通道、预留特殊单元空间或限制局部密度。</p>
@@ -135,7 +135,7 @@
 <h4>3.3 创建 Hard Placement Blockage</h4>
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 创建 Hard Placement Blockage</span><span class="ln ">createPlaceBlockage -type hard \</span><span class="ln ">    -box {92 25 98 75} \</span><span class="ln ">    -name pb_keepout_hard</span></code></pre></div>
 <h4>3.4 删除指定 Placement Blockage</h4>
-<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 删除刚才创建的指定 Soft Blockage</span><span class="ln ">deletePlaceBlockage pb_sram_channel</span></code></pre></div>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 删除刚才创建的指定 Soft Blockage</span><span class="ln ">deletePlaceBlockage pb_sram_channel</span></code></pre></div>
 <p>创建 Placement Blockage 不会自动移动已经放好的单元。需要在后续 Placement / Legalization 流程中让工具重新处理，并检查密度和合法性。</p>
 <h3>四、Routing Blockage：控制指定金属层布线</h3>
 <p>Routing Blockage 用于限制指定区域内特定 Routing Layer 的布线。它不直接禁止 Standard Cell 放置，因此不能用 Routing Blockage 代替 Placement Blockage。</p>
@@ -146,7 +146,7 @@
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 在指定矩形区域禁止 M3、M4 信号布线</span><span class="ln cmt"># -exceptpgnet 表示不阻挡 PG 网络</span><span class="ln ">createRouteBlk -name rb_sram_channel \</span><span class="ln ">    -layer {M3 M4} \</span><span class="ln ">    -box {92 25 98 75} \</span><span class="ln ">    -exceptpgnet</span></code></pre></div>
 <p>这里的 M3、M4 和坐标均为教学示例。真实项目必须使用 Technology LEF / 项目脚本中的实际金属层名称。</p>
 <h4>4.3 删除 Routing Blockage</h4>
-<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 删除指定 Routing Blockage</span><span class="ln ">deleteRouteBlk -name rb_sram_channel</span></code></pre></div>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 删除指定 Routing Blockage</span><span class="ln ">deleteRouteBlk -name rb_sram_channel</span></code></pre></div>
 <p><strong>特别提醒</strong> 不要在没有确认 Macro Pin Access 的情况下，把 Macro 周围所有金属层都封死。LEF 中的 OBS 已经定义宏内部的布线阻挡；额外 Routing Blockage 应针对真正需要保护的区域和层。</p>
 <h3>五、宏间通道 Channel 规划</h3>
 <p>Channel 是两个 Macro 之间、Macro 与 Core 边界之间，或 Macro 与其他物理对象之间预留的布线通道。通道宽度不足时，信号线、Via、PG Straps 和 Buffer 会争夺有限资源。</p>

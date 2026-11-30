@@ -62,7 +62,7 @@ LEF 中的 MACRO 定义提供物理抽象信息。最常检查的内容包括 SI
 | OBS / LAYER / RECT | 宏内部或边界附近的布线阻挡区域 | 影响可穿越宏的金属层和可用通道 |
 | SYMMETRY | 允许的镜像 / 旋转对称性 | 决定哪些 Orientation 合法 |
 
-```tcl
+```text
 # LEF 结构示意，字段和数值为教学示例
 MACRO SRAM_1Kx32
   CLASS BLOCK ;
@@ -92,7 +92,7 @@ END SRAM_1Kx32
 
 #### 3.1 列出设计中的 Block / Macro 实例
 
-```text
+```tcl
 # Legacy UI：列出 baseClass 为 block 的实例
 dbGet [dbGet top.insts.cell.baseClass block -p2].name
 ```

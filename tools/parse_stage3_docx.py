@@ -45,6 +45,7 @@ DOCS = [
     ("l13", r"C://Users//Administrator//Downloads//阶段三_第13课_Placement基础与标准单元全局布局实战.docx"),
     ("l14", r"C://Users//Administrator//Downloads//阶段三_第14课_PlacementDensity目标密度与拥塞分析实战.docx"),
     ("l15", r"C://Users//Administrator//Downloads//阶段三_第15课_Placement时序驱动优化与Setup_Hold初步分析.docx"),
+    ("l16", r"C://Users//Administrator//Downloads//阶段三_第16课_Placement收尾与PreCTS验收_CTS交接实战.docx"),
 ]
 
 

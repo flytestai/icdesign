@@ -217,7 +217,7 @@ Pin Guide 可以指定矩形区域或边约束，也可以指定允许的金属�
 - 点击 Open / OK，等待 Innovus 读取文件。
 - 回到 Layout Window，按 f 适应窗口，检查 Pin 是否出现在预期边界。
 
-```text
+```tcl
 # 命令行加载方式（Legacy Tcl）
 loadIoFile ../input/constraint/top.io
 ```
@@ -231,7 +231,7 @@ loadIoFile ../input/constraint/top.io
 - 点击 Save。
 - 重新加载保存的文件，验证位置和顺序是否可复现。
 
-```text
+```tcl
 # 命令行保存方式（Legacy Tcl）
 saveIoFile ../output/top_io_final.io
 ```
@@ -288,7 +288,7 @@ project/
 
 assignIoPins 根据设计中的放置（placement）信息来分配或优化 I/O Pin。Cadence User Guide 指出，运行该命令前设计必须已有放置结果；它支持 rectilinear 设计、非均匀轨道和用户约束。
 
-```text
+```tcl
 # 自动分配 / 优化 IO Pin
 assignIoPins
 ```
@@ -312,7 +312,7 @@ setPlaceMode -place_global_place_io_pins false
 
 loadIoFile 会把加载的 I/O Pin placement status 自动设为 fixed。assignIoPins 默认尊重 fixed Pin，只对 placed / unplaced 状态的 Pin 进行分配。
 
-```text
+```tcl
 # 只对指定 Bus 重新优化，并允许移动 fixed Pin
 assignIoPins -pin {addr[*] data_in[*]} -moveFixedPin
 ```

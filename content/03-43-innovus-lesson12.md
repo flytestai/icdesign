@@ -284,7 +284,7 @@ saveFPlan exports/floorplan_accepted
 
 #### 8.2 导出可读 Tcl
 
-```text
+```tcl
 # 导出 Legacy Tcl 风格 Floorplan 重建脚本
 writeFPlanScript -fileName exports/floorplan_accepted.tcl -legacy
 ```
@@ -293,7 +293,7 @@ writeFPlanScript -fileName exports/floorplan_accepted.tcl -legacy
 
 #### 8.3 保存完整数据库
 
-```text
+```tcl
 # 保存完整 Innovus checkpoint
 saveDesign checkpoint/floorplan_accepted.enc
 ```
@@ -314,7 +314,7 @@ loadFPlan 会把 Floorplan 对象加载到已初始化的设计中，并可能�
 
 #### 9.1 推荐交付目录
 
-```tcl
+```text
 floorplan_handoff/
 |-- db/
 |   `-- floorplan_accepted.enc
