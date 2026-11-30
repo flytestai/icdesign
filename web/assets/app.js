@@ -10,16 +10,17 @@
   }
   var LS_UID = 'icl.uid', LS_DONE = 'icl.done', LS_QUEUE = 'icl.queue';
 
-  /* ---------------- 排行榜名次徽章（前三名专用） ----------------
-     前三名各用一套独立的视觉语言，不只是换个颜色：
-       第 1 名 金冠（皇冠 + 光芒 + 绶带），最高规格；
-       第 2 名 银盾（盾形 + 星），庄重；第 3 名 铜章（圆章 + 桂冠）。
+  /* ---------------- 排行榜名次奖杯（前三名专用） ----------------
+     三个名次用三种**不同造型**的奖杯，不是同一个杯换颜色：
+       第 1 名 金杯：宽口碗身 + 大双耳 + 杯身星 + 梯形底座，外加放射光芒；
+       第 2 名 银杯：窄口碗身 + 小耳 + 长柱 + 环纹，修长内敛；
+       第 3 名 铜杯：直身桶形 + 双箍 + 无耳，矮壮朴素。
      全部用内联 SVG，不依赖 emoji 字体 —— 不同系统上 emoji 长得不一样，
-     奖牌那种「荣誉感」会被系统字体吃掉。 */
+     「荣誉感」会被系统字体吃掉。 */
   var RANK_META = [
-    { k: 'g', name: '金冠', cls: 'rk-gold' },
-    { k: 's', name: '银盾', cls: 'rk-silver' },
-    { k: 'b', name: '铜章', cls: 'rk-bronze' }
+    { k: 'g', name: '金杯', cls: 'rk-gold' },
+    { k: 's', name: '银杯', cls: 'rk-silver' },
+    { k: 'b', name: '铜杯', cls: 'rk-bronze' }
   ];
 
   function rankBadge(rank, opts) {
@@ -28,41 +29,51 @@
     var m = RANK_META[rank - 1];
     if (!m) return '';
     var size = small ? (rank === 1 ? 24 : 21) : (rank === 1 ? 34 : 29);
-    var id = 'gr' + rank + '_' + (small ? 's' : 'l');
     var gid = 'gg' + rank + '_' + (small ? 's' : 'l');
-    var crown, shield;
+    var rid = 'gr' + rank + '_' + (small ? 's' : 'l');
+    var art = '';
     if (rank === 1) {
-      /* 金冠：三尖冠体 + 描边 + 三颗顶珠 + 绶带。
-         关键是给冠体加深色描边 —— 纯渐变在小尺寸下会糊成一坨，
-         加了描边轮廓才立得住，一眼能看出是皇冠。 */
-      crown =
-        /* 冠体：五个顶点（左右底角 + 三个尖），凹陷要够深才看得出是皇冠 */
-        '<path d="M5.4 18.6 L6.3 9.4 L9.1 13.4 L12 5.6 L14.9 13.4 L17.7 9.4 L18.6 18.6 Z" ' +
-        'fill="url(#' + gid + ')" stroke="#9c6d09" stroke-width=".9" stroke-linejoin="round"/>' +
-        /* 冠体高光：左上斜切一刀，制造金属反光 */
-        '<path d="M6.3 9.4 L9.1 13.4 L12 5.6 L10.2 12.2 Z" fill="#ffeeb8" opacity=".55"/>' +
-        /* 冠底横带 */
-        '<rect x="5.4" y="18.4" width="13.2" height="2.4" rx=".8" fill="#b8801a" ' +
-        'stroke="#9c6d09" stroke-width=".65"/>' +
-        /* 三颗顶珠 */
-        '<circle cx="12" cy="4.9" r="1.3" fill="#fffde8" stroke="#c9901a" stroke-width=".55"/>' +
-        '<circle cx="6.3" cy="8.7" r="1.05" fill="#fff8d2" stroke="#c9901a" stroke-width=".5"/>' +
-        '<circle cx="17.7" cy="8.7" r="1.05" fill="#fff8d2" stroke="#c9901a" stroke-width=".5"/>' +
-        /* 绶带：窄一点、短一点，只作收尾，不抢冠体 */
-        '<path d="M9.4 20.8 L12 23.8 L14.6 20.8 Z" fill="#b8801a" stroke="#8a5d0c" stroke-width=".55" stroke-linejoin="round"/>';
+      /* 金杯：宽口碗身 + 大双耳 + 杯身星 + 梯形底座 */
+      art =
+        '<rect x="5.3" y="4.5" width="13.4" height="1.7" rx=".55" fill="url(#' + gid + ')" stroke="#9c6d09" stroke-width=".6"/>' +
+        '<path d="M6 6.2 H18 C18 11.1 15.5 14.5 12 14.5 C8.5 14.5 6 11.1 6 6.2 Z" fill="url(#' + gid + ')" stroke="#9c6d09" stroke-width=".9" stroke-linejoin="round"/>' +
+        /* 碗身左侧高光，制造金属反光 */
+        '<path d="M8.3 6.7 C8.3 9.7 9.2 11.9 10.6 13.3 C9 12.7 7.5 10.4 7.5 7.2 Z" fill="#fff6cf" opacity=".5"/>' +
+        /* 双耳：粗一点，冠军的杯最气派 */
+        '<path d="M6.1 6.9 C3.2 7.1 3.2 11.4 6.1 11.8" fill="none" stroke="#b8801a" stroke-width="1.15" stroke-linecap="round"/>' +
+        '<path d="M17.9 6.9 C20.8 7.1 20.8 11.4 17.9 11.8" fill="none" stroke="#b8801a" stroke-width="1.15" stroke-linecap="round"/>' +
+        /* 杯身星 */
+        '<path d="M12 7.9 L12.8 9.7 L14.7 9.9 L13.3 11.2 L13.7 13 L12 12.1 L10.3 13 L10.7 11.2 L9.3 9.9 L11.2 9.7 Z" fill="#fffdf0" stroke="#c9901a" stroke-width=".3"/>' +
+        /* 杯柱 + 梯形底座 + 底沿 */
+        '<rect x="10.9" y="14.3" width="2.2" height="3.2" fill="url(#' + gid + ')" stroke="#9c6d09" stroke-width=".6"/>' +
+        '<path d="M8.2 17.4 H15.8 L16.7 20.4 H7.3 Z" fill="url(#' + gid + ')" stroke="#9c6d09" stroke-width=".8" stroke-linejoin="round"/>' +
+        '<rect x="6.6" y="20.1" width="10.8" height="2" rx=".6" fill="#b8801a" stroke="#9c6d09" stroke-width=".6"/>';
     } else if (rank === 2) {
-      /* 银盾：盾形 + 中央星，盾缘加亮边 */
-      shield = '<path d="M12 4.8 L18.4 7.6 L18.4 13.4 C18.4 17.4 15.5 20.6 12 22.2 C8.5 20.6 5.6 17.4 5.6 13.4 L5.6 7.6 Z" ' +
-               'fill="url(#' + gid + ')" stroke="#7e8fa4" stroke-width=".8" stroke-linejoin="round"/>' +
-               '<path d="M12 9.4 L13.15 12.05 L16 12.35 L13.85 14.25 L14.5 17 L12 15.55 L9.5 17 L10.15 14.25 L8 12.35 L10.85 12.05 Z" ' +
-               'fill="#fff" stroke="#9fb0c4" stroke-width=".3"/>';
+      /* 银杯：窄口碗身 + 小耳 + 长柱，明显比金杯修长 */
+      art =
+        '<rect x="6.6" y="4.9" width="10.8" height="1.45" rx=".45" fill="url(#' + gid + ')" stroke="#7e8fa4" stroke-width=".55"/>' +
+        '<path d="M7.3 6.2 H16.7 C16.7 10.9 14.5 13.9 12 13.9 C9.5 13.9 7.3 10.9 7.3 6.2 Z" fill="url(#' + gid + ')" stroke="#7e8fa4" stroke-width=".9" stroke-linejoin="round"/>' +
+        '<path d="M9.2 6.7 C9.2 9.6 9.9 11.5 11.1 12.8 C9.7 12.2 8.5 10.2 8.5 7.2 Z" fill="#ffffff" opacity=".6"/>' +
+        '<path d="M7.3 7.1 C4.9 7.3 4.9 10.9 7.3 11.2" fill="none" stroke="#8b9cb1" stroke-width="1.1" stroke-linecap="round"/>' +
+        '<path d="M16.7 7.1 C19.1 7.3 19.1 10.9 16.7 11.2" fill="none" stroke="#8b9cb1" stroke-width="1.1" stroke-linecap="round"/>' +
+        /* 用一道环纹代替星，克制一些 */
+        '<path d="M8.3 9.6 H15.7" stroke="#e6edf5" stroke-width=".75" stroke-linecap="round" opacity=".95"/>' +
+        '<rect x="11" y="13.7" width="2" height="4.3" fill="url(#' + gid + ')" stroke="#7e8fa4" stroke-width=".55"/>' +
+        '<path d="M9 17.7 H15 L15.8 20.3 H8.2 Z" fill="url(#' + gid + ')" stroke="#7e8fa4" stroke-width=".8" stroke-linejoin="round"/>' +
+        '<rect x="7.8" y="20" width="8.4" height="1.8" rx=".5" fill="#8b9cb1" stroke="#7e8fa4" stroke-width=".55"/>';
     } else {
-      /* 铜章：双环圆章 + 两侧桂冠弧 + 中心珠 */
-      shield = '<circle cx="12" cy="13" r="7.8" fill="url(#' + gid + ')" stroke="#8a5323" stroke-width=".8"/>' +
-               '<circle cx="12" cy="13" r="6.1" fill="none" stroke="#fff3e2" stroke-width=".85" opacity=".9"/>' +
-               '<path d="M9 16.8 C7.1 14.8 7.1 11.2 9 9.2" stroke="#fff3e2" stroke-width="1.05" fill="none" stroke-linecap="round"/>' +
-               '<path d="M15 16.8 C16.9 14.8 16.9 11.2 15 9.2" stroke="#fff3e2" stroke-width="1.05" fill="none" stroke-linecap="round"/>' +
-               '<circle cx="12" cy="13" r="1.9" fill="#fff3e2"/>';
+      /* 铜杯：直身桶形 + 双箍 + 无耳，矮壮，和上两款轮廓完全不同 */
+      art =
+        '<ellipse cx="12" cy="5" rx="4.6" ry="1.15" fill="url(#' + gid + ')" stroke="#8a5323" stroke-width=".7"/>' +
+        '<path d="M7.4 5 L8.2 13 C8.2 14.2 9.8 14.9 12 14.9 C14.2 14.9 15.8 14.2 15.8 13 L16.6 5 Z" fill="url(#' + gid + ')" stroke="#8a5323" stroke-width=".8" stroke-linejoin="round"/>' +
+        '<path d="M9.2 5.4 C9.2 8.1 9.5 10.7 9.9 12.8 C9.2 12 8.7 10 8.7 7.4 Z" fill="#ffe9d2" opacity=".45"/>' +
+        /* 两道箍：铜杯的标志性特征 */
+        '<path d="M7.8 7.6 H16.2" stroke="#fff3e2" stroke-width=".8" opacity=".8"/>' +
+        '<path d="M8.1 10.8 H15.9" stroke="#fff3e2" stroke-width=".8" opacity=".8"/>' +
+        /* 杯柱要留出来，否则杯子像直接坐在底座上 */
+        '<rect x="11.1" y="14.7" width="1.8" height="3.1" fill="url(#' + gid + ')" stroke="#8a5323" stroke-width=".55"/>' +
+        '<path d="M9.3 17.6 H14.7 L15.3 19.9 H8.7 Z" fill="url(#' + gid + ')" stroke="#8a5323" stroke-width=".7" stroke-linejoin="round"/>' +
+        '<rect x="8.3" y="19.6" width="7.4" height="1.7" rx=".45" fill="#a0682f" stroke="#8a5323" stroke-width=".5"/>';
     }
     var stops = rank === 1
       ? '<stop offset="0" stop-color="#ffe9a8"/><stop offset=".45" stop-color="#f7c73f"/><stop offset="1" stop-color="#c9901a"/>'
@@ -74,18 +85,17 @@
       '" xml:space="preserve"><defs><linearGradient id="' + gid + '" x1="0" y1="0" x2="1" y2="1">' +
       stops + '</linearGradient>' +
       (rank === 1
-        ? '<radialGradient id="' + id + '" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff2bf" stop-opacity=".95"/><stop offset="1" stop-color="#fff2bf" stop-opacity="0"/></radialGradient>'
+        ? '<radialGradient id="' + rid + '" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff2bf" stop-opacity=".9"/><stop offset="1" stop-color="#fff2bf" stop-opacity="0"/></radialGradient>'
         : '') +
       '</defs>' +
       (rank === 1
-        ? /* 冠军：外圈金色光晕 + 八向放射光芒，把「最高荣誉」的观感做出来 */
-          '<circle cx="12" cy="13" r="11.4" fill="url(#' + id + ')"/>' +
-          '<g stroke="#e9b63a" stroke-width=".85" stroke-linecap="round" opacity=".8">' +
-          '<path d="M12 .9 L12 2.6"/><path d="M6.1 3.2 L7.1 4.6"/><path d="M17.9 3.2 L16.9 4.6"/>' +
-          '<path d="M1.6 9.4 L3.3 9.9"/><path d="M22.4 9.4 L20.7 9.9"/>' +
-          '<path d="M1.9 17.4 L3.5 16.7"/><path d="M22.1 17.4 L20.5 16.7"/></g>'
+        ? /* 冠军独有：杯后暖光晕 + 五道放射光芒（避开杯体轮廓） */
+          '<ellipse cx="12" cy="10.5" rx="10.4" ry="10.8" fill="url(#' + rid + ')"/>' +
+          '<g stroke="#e9b63a" stroke-width=".85" stroke-linecap="round" opacity=".85">' +
+          '<path d="M12 1.1 L12 2.5"/><path d="M5.4 3.1 L6.5 4.1"/><path d="M18.6 3.1 L17.5 4.1"/>' +
+          '<path d="M2.6 9.6 L4 10"/><path d="M21.4 9.6 L20 10"/></g>'
         : '') +
-      crown + shield + '</svg>';
+      art + '</svg>';
   }
 
   function rankCell(rank, small) {
