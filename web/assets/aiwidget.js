@@ -138,14 +138,26 @@
     ".aiw-wait-t{font-size:12.5px;color:#7a8798}",
     "@keyframes aiwb{0%,60%,100%{transform:translateY(0);opacity:.5}30%{transform:translateY(-5px);opacity:1}}",
     /* ---- 输入区 ---- */
-    ".aiw-foot{flex:0 0 auto;display:flex;gap:9px;align-items:flex-end;padding:11px 13px;",
-    "border-top:1px solid #e8ebf5;background:#fff}",
-    ".aiw-foot textarea{flex:1;resize:none;height:46px;max-height:150px;overflow-y:auto;border:1.5px solid #d4daea;border-radius:12px;",
+    ".aiw-foot{flex:0 0 auto;display:flex;flex-wrap:wrap;gap:9px;align-items:flex-end;padding:11px 13px;",
+    "border-top:1px solid #e8ebf5;background:#fff;position:relative}",
+    /* 输入框上方的拖动把手：整行宽、居中一根短横线，向上拖 = 加高。
+       flex-basis:100% 让它独占一行，不挤占文本域和发送按钮。 */
+    ".aiw-inph{flex:0 0 100%;height:11px;cursor:ns-resize;display:flex;",
+    "align-items:center;justify-content:center;margin:-5px 0 1px}",
+    ".aiw-inph::before{content:'';width:38px;height:3px;border-radius:2px;",
+    "background:#d4daea;transition:background .15s}",
+    ".aiw-inph:hover::before{background:" + ACCENT + "}",
+    /* max-height 必须给足：用 JS 设的 px 高度若超过 CSS 上限会被截断。
+       之前这里写 60%，而百分比是相对 .aiw-foot 这个「内容高度自适应」
+       的容器算的，实际只有 100 多 px，拖也拖不高。给个足够大的固定上限，
+       真正的上限由 JS 的 inputMaxH()（面板 60%）控制。 */
+    ".aiw-foot textarea{flex:1;resize:none;height:76px;min-height:76px;max-height:520px;overflow-y:auto;border:1.5px solid #d4daea;border-radius:12px;",
     "padding:11px 13px;font-size:13.5px;font-family:inherit;line-height:1.5;outline:none;",
     "transition:border-color .15s,box-shadow .15s;background:#f8f9fd}",
     ".aiw-foot textarea:focus{border-color:" + ACCENT + ";background:#fff;",
     "box-shadow:0 0 0 3px rgba(91,108,255,.14)}",
-    ".aiw-send{flex:0 0 auto;width:46px;height:46px;border:none;border-radius:12px;cursor:pointer;",
+    /* 发送按钮固定在右下角，不随输入框高度拉伸（align-items:flex-end 已让它贴底） */
+    ".aiw-send{flex:0 0 auto;width:46px;height:46px;border:none;border-radius:12px;cursor:pointer;margin-bottom:1px;",
     "background:linear-gradient(135deg," + ACCENT + "," + ACCENT2 + ");color:#fff;",
     "display:flex;align-items:center;justify-content:center;transition:opacity .15s,transform .15s}",
     ".aiw-send svg{width:19px;height:19px}",
@@ -290,6 +302,9 @@
   document.body.appendChild(ball);
 
   var panel = null, bodyEl = null, inputEl = null, sendEl = null;
+  /* 输入框里按内容自动长高的函数。提到闭包作用域是因为
+   * saveSize（面板拖动结束）也要调它重新算高度。 */
+  var autoGrow = null;
   var cfgEl = null, noteEl = null, statusDot = null, statusTxt = null;
 
   function esc(t) {
@@ -525,9 +540,38 @@
 
   /* ---------------- 面板骨架 ---------------- */
   var SIZE_KEY = "aiw.size";           // 记住用户拖出来的窗口尺寸
+  var INPUT_KEY = "aiw.inph";          // 记住用户拖出来的输入框高度（像素）
 
   function clampW(w) { return Math.min(Math.max(320, w), window.innerWidth - 24); }
   function clampH(h) { return Math.min(Math.max(380, h), window.innerHeight - 110); }
+
+  /* 输入框高度：默认值 = 面板高度 × 35%，再夹在 [76, 面板×60%] 之间。
+   * 早期写死 46px，提问长一点就只能看到一两行。现在跟随面板尺寸按比例放大，
+   * 用户把窗口拉高，输入框也跟着变高；用户单独拖过把手就以手拖值为准。 */
+  var INPUT_RATIO = 0.35, INPUT_MIN = 76;
+  function inputDefaultH() {
+    var ph = panel ? (panel.offsetHeight || 0) : 0;
+    if (!ph) return INPUT_MIN;
+    return Math.max(INPUT_MIN, Math.round(ph * INPUT_RATIO));
+  }
+  function inputMaxH() {
+    var ph = panel ? (panel.offsetHeight || 0) : 0;
+    // 上限给到面板 60%，再大就把对话区压没了
+    return ph ? Math.round(ph * 0.6) : 260;
+  }
+  function savedInputH() {
+    try {
+      var v = parseInt(localStorage.getItem(INPUT_KEY) || "", 10);
+      return isNaN(v) ? 0 : v;
+    } catch (e) { return 0; }
+  }
+  /* 把输入框高度应用上去。auto=true 时同时复位内联 height，
+   * 交回 CSS 的 autoGrow（内容多时还能继续长）。 */
+  function applyInputH(h) {
+    if (!inputEl) return;
+    var v = Math.min(Math.max(INPUT_MIN, h), inputMaxH());
+    inputEl.style.height = v + "px";
+  }
 
   function applySize() {
     try {
@@ -543,6 +587,11 @@
     try {
       localStorage.setItem(SIZE_KEY, JSON.stringify({ w: panel.offsetWidth, h: panel.offsetHeight }));
     } catch (e) {}
+    /* 面板尺寸变了，用户没单独拖过输入框的话，输入框按新比例重算 */
+    if (inputEl && !savedInputH()) {
+      applyInputH(inputDefaultH());
+      if (typeof autoGrow === "function") autoGrow();
+    }
   }
 
   /* 左边缘 / 上边缘 / 左上角把手：向左上拖 = 放大（面板锚定右下角） */
@@ -623,7 +672,7 @@
             ? '<button class="aiw-qb" type="button" data-qb="qa">🤖 本课 AI 问答</button>' +
               '<button class="aiw-qb" type="button" data-qb="note">📝 课程笔记</button>' : "") +
         "</div>" +
-        '<div class="aiw-foot"><textarea id="aiw-input" placeholder="' +
+        '<div class="aiw-foot"><div class="aiw-inph" id="aiw-inph" title="拖拽调整输入框高度，双击恢复默认"></div><textarea id="aiw-input" placeholder="' +
           (IS_TOUCH ? "输入问题，点右侧按钮发送"
                     : "输入问题，点右侧「发送」按钮发送（Enter 换行）") + '"></textarea>' +
         '<button class="aiw-send" id="aiw-send" type="button" title="发送">' + SEND + "</button></div>" +
@@ -692,15 +741,76 @@
         send();
       }
     });
-    /* 输入框随内容长高（最高 150px，超过后内部滚动）。
-     * 换行不再触发发送，用户会连着敲好几行；固定 46px 高的框会把
-     * 前几行顶到看不见的地方，边写边回看很别扭。
-     * 用 scrollHeight 反推高度：先复位成 auto，否则删字时高度收不回去。 */
-    var autoGrow = function () {
+    /* 输入框随内容长高（上限见 inputMaxH，超过后内部滚动）。
+     * 换行不再触发发送，用户会连着敲好几行；固定高度会把前几行顶到
+     * 看不见的地方，边写边回看很别扭。
+     * 用 scrollHeight 反推：先复位成 auto，否则删字时高度收不回去。 */
+    autoGrow = function () {
       inputEl.style.height = "auto";
-      inputEl.style.height = Math.min(inputEl.scrollHeight, 150) + "px";
+      var need = inputEl.scrollHeight;
+      var h = Math.max(need, savedInputH() || inputDefaultH());
+      inputEl.style.height = Math.min(h, inputMaxH()) + "px";
     };
     inputEl.addEventListener("input", autoGrow);
+    /* 打开面板时按比例给个初始高度（用户手拖过就用记住的值） */
+    applyInputH(savedInputH() || inputDefaultH());
+
+    /* 拖动输入框上方把手调整高度：向上拖 = 加高。
+     * 拖到值会存进 localStorage，下次打开沿用；双击恢复默认比例。 */
+    var grip = panel.querySelector("#aiw-inph");
+    if (grip) {
+      var dragInput = function (startY) {
+        var h0 = inputEl.offsetHeight;
+        document.body.style.userSelect = "none";
+        var move = function (dy) {
+          var v = Math.min(Math.max(INPUT_MIN, h0 - dy), inputMaxH());
+          inputEl.style.height = v + "px";
+        };
+        var mm = function (e) { move(e.clientY - startY); };
+        var tm = function (e) {
+          move(e.touches[0].clientY - startY);
+          e.preventDefault();
+        };
+        var end = function () {
+          document.removeEventListener("mousemove", mm);
+          document.removeEventListener("mouseup", me);
+          document.removeEventListener("touchmove", tm);
+          document.removeEventListener("touchend", te);
+          document.body.style.userSelect = "";
+          try {
+            localStorage.setItem(INPUT_KEY, String(inputEl.offsetHeight));
+          } catch (e) {}
+          if (bodyEl) bodyEl.scrollTop = bodyEl.scrollHeight;
+        };
+        var me = end, te = end;
+        document.addEventListener("mousemove", mm);
+        document.addEventListener("mouseup", me);
+        document.addEventListener("touchmove", tm, { passive: false });
+        document.addEventListener("touchend", te);
+      };
+      grip.addEventListener("mousedown", function (e) {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        dragInput(e.clientY);
+      });
+      grip.addEventListener("touchstart", function (e) {
+        dragInput(e.touches[0].clientY);
+      }, { passive: false });
+      grip.addEventListener("dblclick", function () {
+        try { localStorage.removeItem(INPUT_KEY); } catch (e) {}
+        applyInputH(inputDefaultH());
+      });
+    }
+    /* 浏览器窗口缩放时，面板高度可能被 clampH 压小，输入框的
+     * 「按比例」基准跟着变，这里同步重算一次（手拖过的保持不动）。 */
+    if (!window.__aiwInpResize) {
+      window.__aiwInpResize = function () {
+        if (!inputEl || !panel || !panel.offsetHeight) return;
+        if (savedInputH()) return;
+        applyInputH(inputDefaultH());
+      };
+      window.addEventListener("resize", window.__aiwInpResize);
+    }
     if (!HISTORY.length && !HISTORY_LOADED) {
       bodyEl.innerHTML = '<div class="aiw-hint">正在加载本课对话记录…</div>';
       // 存下这个 Promise：外部（如「AI 讲解」）要等历史渲染完再追加消息，
@@ -1115,9 +1225,10 @@
     var q = (inputEl.value || "").trim();
     if (!q) return;
     inputEl.value = "";
-    // 清空后把自动长高的高度收回到单行，否则输入框会一直占着上一次的
-    // 多行高度，挡住对话区。
-    if (inputEl.style) inputEl.style.height = "";
+    /* 发完把高度收回基准值（手拖过就用记住的值，否则按面板比例算）。
+       不能简单 height="" —— 那样会掉回 CSS 的 76px，把用户拖出来的
+       高度也一并丢掉。 */
+    applyInputH(savedInputH() || inputDefaultH());
     askText(q);
   }
 
