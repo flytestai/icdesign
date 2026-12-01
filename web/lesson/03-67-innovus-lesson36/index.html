@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-build="d83d2ece5705">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 36 课时｜Routing 收尾与 Chip Finishing · 68 | IC 后端学院</title>
+<meta name="description" content="Detailed Route 完成，只能说明信号线已经基本铺设出来。芯片还需要满足制造密度、物理结构、连通性、工艺天线、时序和电源可靠性等要求。">
+<link rel="icon" href="/assets/logo.svg?v=d83d2ece5705" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/app.css?v=d83d2ece5705">
+<script>
+/* 旧页面自愈（内联，必须写在这里）。
+   为什么不能用 app.js：app.js 本身也可能被缓存成旧版，那样这段检测
+   根本不会执行 —— 这正是「改了看不见」反复发生的原因。
+   内联脚本随 HTML 一起走，只要 HTML 是新的就一定能跑到。
+   页面上的 data-build 是构建指纹，/api/health 返回服务端当前指纹；
+   两者不一致说明手里是旧页面 → 换 URL 重新取一次，绕开缓存层。
+   注意：HEAD 用 str.format 渲染，本段 JS 的花括号必须写成 {{ }}。 */
+(function () {
+  try {
+    var el = document.documentElement;
+    var local = el && el.getAttribute('data-build');
+    if (!local) return;
+    fetch('/api/health', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !d.build || d.build === local) return;
+        var KEY = 'icl.healed';
+        if (sessionStorage.getItem(KEY) === d.build) return;
+        sessionStorage.setItem(KEY, d.build);
+        var u = new URL(location.href);
+        u.searchParams.set('_v', d.build);
+        location.replace(u.toString());
+      })
+      .catch(function () { });
+  } catch (e) { }
+})();
+
+/* 首页/导读页的「✓ 已完成」标记（内联，同样不依赖 app.js）。
+   用户反复反馈「首页阶段三学完了还是不显示已完成」，追了几轮发现
+   服务端与 app.js 都是对的 —— 是他浏览器里的 app.js 是旧缓存，
+   旧版里根本没有绘制标记的代码。只要标记逻辑放在 app.js 里，
+   这个死循环就永远存在。
+
+   所以把最小必要逻辑内联到 HTML：读 localStorage + /api/progress，
+   给 #stage-3 等区域的课时行打 done 类和「✓ 已完成」徽章。
+   app.js 里那份仍然保留（处理导读页表格等更复杂的场景），
+   两边都执行也只是重复设置同一个 class，幂等不冲突。 */
+(function () {
+  function paint() {
+    // 课时行有 data-period，导读行没有（它是 .lrow.guide），
+    // 两者都要处理，否则导读行的 ✓ 永远画不出来。
+    var rows = document.querySelectorAll('.lrow[data-period], .lrow.guide');
+    if (!rows.length) return;
+    // ★ 只用 /api/progress（它自带 lessons 章节索引，且是 no-store）。
+    // 不要再去拉 /data/catalog.json：那个静态文件曾因缺 Cache-Control
+    // 被浏览器启发式缓存成旧版，新加的课程查不到 → 绘制直接 return →
+    // 用户看到的永远是「什么都没画」。这是三轮「修了还是不行」的真凶。
+    fetch('/api/progress', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        var done = {};
+        try { done = JSON.parse(localStorage.getItem('icl.done') || '{}'); } catch (e) { }
+        var byId = {};
+        if (d && d.lessons) {
+          Object.keys(d.lessons).forEach(function (lid) {
+            byId[lid] = { id: lid, chapters: d.lessons[lid].map(function (c) { return { id: c }; }) };
+          });
+        }
+        if (d && d.items) {
+          d.items.forEach(function (it) {
+            if (it.done) done[it.lesson + '/' + it.chapter] = 1;
+          });
+          try { localStorage.setItem('icl.done', JSON.stringify(done)); } catch (e) { }
+        }
+        apply(rows, byId, done);
+        // 接口异常时（未登录 401 等）再退回本地记录判断
+        if (!d || !d.lessons) fallback(rows, done);
+      })
+      .catch(function () {
+        var done = {};
+        try { done = JSON.parse(localStorage.getItem('icl.done') || '{}'); } catch (e) { }
+        fallback(rows, done);
+      });
+  }
+
+  /* 拿不到章节索引时的兜底：只按本地记录判断「有无已完成章节」。
+     虽然算不出 n/total，但至少能标出「学过了」，不至于一片空白。 */
+  function fallback(rows, done) {
+    var byLesson = {};
+    Object.keys(done).forEach(function (k) {
+      var i = k.indexOf('/');
+      if (i > 0) {
+        var lid = k.slice(0, i);
+        byLesson[lid] = (byLesson[lid] || 0) + 1;
+      }
+    });
+    Array.prototype.forEach.call(rows, function (row) {
+      var m = (row.getAttribute('href') || '').match(new RegExp('^/lesson/([^#/]+)'));
+      if (!m) return;
+      var n = byLesson[m[1]] || 0;
+      if (!n) return;
+      row.classList.add('partial');
+      if (!row.querySelector('.lpart')) {
+        var lh = row.querySelector('.lh');
+        if (lh) lh.insertAdjacentHTML('beforebegin', '<span class="lpart">' + n + ' 章</span>');
+      }
+    });
+  }
+
+  function apply(rows, byId, done) {
+    Array.prototype.forEach.call(rows, function (row) {
+      var href = row.getAttribute('href') || '';
+      // 用字符类避免 \/ 转义（Python 的 str.format 会对此告警）
+      var m = href.match(new RegExp('^/lesson/([^#/]+)'));
+      if (!m) return;
+      var L = byId[m[1]];
+      if (!L) return;
+      var chs = L.chapters || [];
+      if (!chs.length) return;
+      var n = 0;
+      chs.forEach(function (c) { if (done[m[1] + '/' + c.id]) n++; });
+      var full = n === chs.length;
+      row.classList.toggle('done', full);
+      row.classList.toggle('partial', !full && n > 0);
+      var lno = row.querySelector('.lno');
+      if (lno) {
+        if (!lno.getAttribute('data-n')) lno.setAttribute('data-n', lno.textContent.trim());
+        // 与 app.js 保持一致：普通课程行（非课时行）学完就把编号换成 ✓；
+        // 课时行的编号是 01/02…，要保留，完成状态靠右侧徽章表达。
+        var isPeriod = row.hasAttribute('data-period');
+        if (full && !isPeriod) {
+          lno.textContent = '✓';
+        } else if (lno.getAttribute('data-n')) {
+          lno.textContent = lno.getAttribute('data-n');
+        }
+      }
+      if (full && !row.querySelector('.ldone')) {
+        var lh = row.querySelector('.lh');
+        if (lh) lh.insertAdjacentHTML('beforebegin', '<span class="ldone">✓ 已完成</span>');
+      }
+      if (!full && n > 0 && !row.querySelector('.lpart')) {
+        var lh2 = row.querySelector('.lh');
+        if (lh2) lh2.insertAdjacentHTML('beforebegin', '<span class="lpart">' + n + '/' + chs.length + '</span>');
+      }
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', paint);
+  } else {
+    paint();
+  }
+})();
+</script>
+</head>
+<body data-page="lesson" data-lesson="03-67-innovus-lesson36">
+<header class="top">
+  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=d83d2ece5705" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
+  <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/quiz/">题库</a><a href="/exam/">验收</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
+  <div class="top-right"><div class="lp"><div class="lp-bar"><i id="lp-bar"></i></div><span id="lp-txt">0%</span></div><span class="lp-time" id="lp-time" title="本课累计学习时长（重学也会累加）"></span><button class="ghost" id="btn-reset" title="清除本课学习进度（重新滚动会再次自动记录）">清除进度</button>
+<div id="userchip" class="userchip" hidden>
+  <span class="uc-ava" id="uc-ava" aria-hidden="true"></span>
+  <span class="uc-name" id="uc-name"></span>
+  <span class="uc-role" id="uc-role" hidden>管理员</span>
+  <a id="uc-admin" href="/admin" hidden>审核管理</a>
+  <button id="uc-logout" type="button">退出</button>
+</div>
+<script>
+(function(){
+  fetch('/api/auth/me').then(function(r){return r.ok?r.json():Promise.reject();}).then(function(u){
+    var el=document.getElementById('userchip');
+    if(!el)return;
+    el.hidden=false;
+    var n=u.name||'学员';
+    document.getElementById('uc-ava').textContent=n.charAt(0);
+    document.getElementById('uc-name').textContent=n;
+    if(u.role==='admin'){
+      document.getElementById('uc-admin').hidden=false;
+      document.getElementById('uc-role').hidden=false;
+    }
+    document.getElementById('uc-logout').addEventListener('click',function(){
+      fetch('/api/auth/logout',{method:'POST'}).then(function(){location.href='/login';});
+    });
+  }).catch(function(){});
+})();
+</script></div>
+</header>
+<div class="layout">
+  <aside class="toc" id="toc">
+    <div class="toc-h">本课目录<span id="toc-count"></span></div>
+    <nav id="toc-nav"></nav>
+    <div class="toc-f">
+      <a href="/">← 返回课程总览</a>
+      <a href="/quiz/">去题库练这一课</a>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="crumb"><a href="/">课程总览</a><span>/</span><a href="/#stage-3">阶段三 · Innovus 40nm 项目实操</a><span>/</span><b>第 36 课时｜Routing 收尾与 Chip Finishing</b></div><div class="lesson-refbar">阶段三课表模块：Route（4 课时）<a href="/lesson/03-01-innovus-plan/#course-mainline">看完整课表</a></div>
+    <div class="hero">
+      <div class="hero-no">68</div>
+      <h1>第 36 课时｜Routing 收尾与 Chip Finishing</h1>
+      <p class="hero-en">Lesson 36: Routing Closeout and Chip Finishing</p>
+      <p class="hero-sum">Detailed Route 完成，只能说明信号线已经基本铺设出来。芯片还需要满足制造密度、物理结构、连通性、工艺天线、时序和电源可靠性等要求。</p>
+      <div class="hero-meta">
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈26 分钟</span>
+        <span class="pill">课表学时 1</span>
+        <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
+      </div>
+    </div>
+    <div id="done-state" class="done-state read"></div>
+    <article id="article" data-est-min="26"><section class="ch" id="l36" data-ch="l36" data-title="第 36 课时｜Routing 收尾与 Chip Finishing">
+  <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l36"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
+  <p>本课学习目标：</p>
+<ul><li>理解 Chip Finishing 为什么不是简单的“收尾”，而是会改变版图和寄生的物理实现阶段。</li><li>区分 Filler、EndCap、WellTap、Decap、Metal Fill 和 Via Fill。</li><li>理解 Metal / Cut Density 的窗口检查和工艺约束。</li><li>掌握 setViaFill / setMetalFill / addViaFill / addMetalFill 的推荐顺序。</li><li>理解 Metal Fill 对 RC / Timing 的影响，以及 post-fill trimming 的风险。</li><li>区分 Innovus 原生 DRC / Connectivity 检查与 Foundry Signoff DRC / LVS。</li><li>理解 EM / IR 分析的目的和 Voltus 等专用工具的角色。</li><li>掌握 Post-Fill Timing、RC 更新和最终验证流程。</li><li>能够导出 GDSII / OASIS、DEF、Verilog、SPEF 等交付文件。</li><li>建立最终数据库、报告、Waiver 和 Handoff Manifest 的可追溯管理习惯。</li></ul>
+<p><strong>课程定位</strong> 第三十三课学习 Global Route，第三十四课学习 Detailed Route，第三十五课学习 Post-Route Optimization。本课完成 Route 阶段最后的 Chip Finishing 与 Handoff。</p>
+<p><strong>图片真实性说明</strong> 本课使用你之前提供的真实 Innovus 20.10 主界面截图标注 Place / Route / Verify 菜单；其余八张图为原创教学示意图。AI 图片生成服务本次返回错误，不能重试，因此没有 AI 图片，也没有把原创示意图冒充真实芯片照片。</p>
+<h3>一、Chip Finishing 是什么？为什么 Route 完成还不能交付？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l36-1.png" data-fig="stage3-l36-1.png"><img src="/fig/stage3-l36-1.png" alt="图 1：从 Routed Design 到 Physical Cells、Metal Fill、Final Verification 和 Handoff。" loading="lazy" decoding="async"></a><figcaption>图 1：从 Routed Design 到 Physical Cells、Metal Fill、Final Verification 和 Handoff。</figcaption></figure>
+<p>Detailed Route 完成，只能说明信号线已经基本铺设出来。芯片还需要满足制造密度、物理结构、连通性、工艺天线、时序和电源可靠性等要求。</p>
+<p>Chip Finishing 是在已完成布线的设计基础上，检查并补齐必要的物理结构、加入金属 / Via Fill、重新评估时序和寄生，再完成验证与交付。</p>
+<div class="tbl"><table><thead><tr><th>工作</th><th>主要目标</th><th>典型结果</th></tr></thead><tbody><tr><td>Physical-only Cells</td><td>填补标准单元行间隙，满足井区 / 边界规则，按需增加 Decap</td><td>Filler / EndCap / WellTap / Decap</td></tr><tr><td>Metal / Via Fill</td><td>满足制造过程的金属层 / Cut 层密度要求</td><td>Dummy Metal / Via Fill</td></tr><tr><td>Post-Fill Analysis</td><td>重新提取寄生，检查 Fill 对 Timing 的影响</td><td>Post-Fill RC / Timing</td></tr><tr><td>Final Verification</td><td>检查 DRC、Connectivity、Antenna、Density、LVS、EM / IR</td><td>签核报告 / Waiver</td></tr><tr><td>Handoff</td><td>导出最终版图、网表、约束和报告</td><td>GDS / OASIS / DEF / Verilog / SPEF</td></tr></tbody></table></div>
+<p><strong>最重要的原则</strong> Chip Finishing 会改变物理版图，也可能改变电气寄生。任何 Fill、Trim、ECO 或重新布线之后，都要针对新的数据库重新检查。</p>
+<h3>二、Physical-only Cells：Filler、EndCap、WellTap、Decap 有什么区别？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l36-2.png" data-fig="stage3-l36-2.png"><img src="/fig/stage3-l36-2.png" alt="图 2：标准单元行中 EndCap、WellTap、Filler、Decap 的位置和功能示意。" loading="lazy" decoding="async"></a><figcaption>图 2：标准单元行中 EndCap、WellTap、Filler、Decap 的位置和功能示意。</figcaption></figure>
+<div class="tbl"><table><thead><tr><th>单元</th><th>作用</th><th>典型放置阶段 / 注意</th></tr></thead><tbody><tr><td>EndCap</td><td>放在 Site Row 两端，满足边界 / 井区 / 工艺规则；部分工艺也用于电源结构</td><td>通常在硬宏放置后、标准单元 Placement 前插入</td></tr><tr><td>WellTap</td><td>把 Well / Substrate 按工艺要求接到电源 / 地，限制井区电阻并降低闩锁风险</td><td>Floorplan 固定、Hard Block 放好后，Standard Cell Placement 前插入</td></tr><tr><td>Filler</td><td>填补 Standard Cell 行中的空隙，维持井区 / Implant 连续性并满足相关 DRC</td><td>通常 Placement 后、正式 Routing 前插入；ECO 后按 Flow 补回</td></tr><tr><td>Decap</td><td>提供局部去耦电容，帮助缓冲瞬态电流需求</td><td>按 IR / Power 分析和库的电容值放置；面积 / Leakage 会增加</td></tr></tbody></table></div>
+<h4>2.1 Filler Cell 示例</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 教学示例：cell_list 必须替换为 PDK 中真实的 Filler Cell</span><span class="ln ">addFiller -cell {FILL1 FILL2 FILL4 FILL8} -prefix FILLER</span><span class="ln cmt"># 检查是否还有 Filler Gap</span><span class="ln ">checkFiller -file reports/filler_gap.rpt</span></code></pre></div>
+<p>Filler Cell 通常没有逻辑功能，但它有正确的 Implant / Well 图形，能填补 Standard Cell 之间的空隙。</p>
+<h4>2.2 EndCap / WellTap 示例</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># EndCap 的 Cell 类型需先按工艺配置 setEndCapMode</span><span class="ln cmt"># 示例只展示插入入口</span><span class="ln ">addEndCap</span><span class="ln cmt"># WellTap：cellInterval 为同一 row 内 Tap 中心间距上限</span><span class="ln ">addWellTap -cell WELLTAP -cellInterval 30 -prefix WELLTAP</span><span class="ln cmt"># 检查 EndCap</span><span class="ln ">verifyEndCap</span><span class="ln cmt"># WellTap 检查命令 / 参数请按本机 20.10 man 核对</span><span class="ln cmt"># verifyWellTap ...</span></code></pre></div>
+<p>EndCap / WellTap 是早期 Floorplan / Placement 阶段的重要结构。如果最终发现缺失，不要简单在 Routed 数据库中随意补插；要按项目 Flow 评估放置、PG 连接和重新布线。</p>
+<h4>2.3 Decap 示例</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 定义 Decap Cell 候选及其电容值（示例值需替换）</span><span class="ln ">addDeCapCellCandidates DECAP10 10</span><span class="ln ">addDeCapCellCandidates DECAP8 5</span><span class="ln cmt"># 插入目标总电容（单位 fF，示例值）</span><span class="ln ">addDeCap 1000 -cells {DECAP10 DECAP8}</span><span class="ln cmt"># 查看指定区域 Decap</span><span class="ln cmt"># reportDeCap -area {x1 y1 x2 y2}</span></code></pre></div>
+<p><strong>Decap 的代价</strong> Decap 有助于局部电源去耦，但会占用面积并可能增加 Leakage。不能只根据“想改善 IR Drop”就盲目增加 Decap，必须结合 Power / IR 分析。</p>
+<h3>三、先分清三种 Fill：Filler Cell、Metal Fill、Via Fill</h3>
+<p>它们名字都带 Fill，但完全不是同一种东西。</p>
+<div class="tbl"><table><thead><tr><th>类型</th><th>填充对象</th><th>主要目的</th><th>是否是普通信号连接</th></tr></thead><tbody><tr><td>Filler Cell</td><td>标准单元行中的空隙</td><td>补齐 Implant / Well / Row 结构</td><td>不是普通逻辑连接</td></tr><tr><td>Metal Fill</td><td>金属层上的空白区域</td><td>满足 Metal Density / CMP 制造要求</td><td>通常是 Dummy / Floating 或按规则连接 PG</td></tr><tr><td>Via Fill</td><td>Cut / Via 层的空白区域</td><td>满足 Cut Density 要求</td><td>不能连接 Signal Net；可按规则 Floating 或连接 PG</td></tr></tbody></table></div>
+<p>把它们想象成：Filler 是补墙缝的小砖块；Metal Fill 是给金属层补均匀的金属小片；Via Fill 是补连接孔密度的小孔。</p>
+<p><strong>不要混用</strong> addFiller 不会生成 Metal Fill；addMetalFill 也不会补 Standard Cell 行的 Filler Gap。</p>
+<h3>四、Metal Density：为什么芯片金属不能只集中在有信号的地方？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l36-3.png" data-fig="stage3-l36-3.png"><img src="/fig/stage3-l36-3.png" alt="图 3：制造检查窗口中，空白区域需要加入 Dummy Metal Fill，使密度落入 Min / Max 范围。" loading="lazy" decoding="async"></a><figcaption>图 3：制造检查窗口中，空白区域需要加入 Dummy Metal Fill，使密度落入 Min / Max 范围。</figcaption></figure>
+<p>Metal Density（金属密度）是指指定检查窗口内金属面积占窗口面积的比例。制造工艺要求每层金属的密度在规定的最小值和最大值之间，以满足 CMP 平坦化等制造要求。</p>
+<p>简化计算：</p>
+<p>Metal Density = Window 内符合规则的 Metal Area / Window Area × 100%</p>
+<h4>4.1 一个简单例子</h4>
+<div class="tbl"><table><thead><tr><th>项目</th><th>数值（教学示例）</th></tr></thead><tbody><tr><td>Density Window 面积</td><td>100 × 100 = 10,000 µm²</td></tr><tr><td>窗口内原有金属面积</td><td>2,500 µm²</td></tr><tr><td>原始 Metal Density</td><td>25%</td></tr><tr><td>PDK 要求的 Min / Max</td><td>20% / 70%（仅为示例）</td></tr><tr><td>判断</td><td>25% 落在范围内，不代表其他窗口也合规</td></tr></tbody></table></div>
+<h4>4.2 为什么要看 Window / Step？</h4>
+<ul><li>Window Size 决定每次计算密度的区域大小。</li><li>Window Step 决定相邻窗口移动的步长。</li><li>窗口过大可能掩盖局部稀疏或过密区域。</li><li>窗口过小则检查结果更局部，可能增加计算量。</li><li>最终 Window / Step / Min / Max 必须由 Tech LEF、Foundry Rule Deck 和项目规则确定。</li></ul>
+<p><strong>注意</strong> 不能把某个教学示例的 20% / 70% 当成你的 40nm PDK 规则。必须查项目 Tech LEF / Foundry Fill Deck。</p>
+<h3>五、Via Fill 与 Metal Fill：推荐先后顺序</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l36-4.png" data-fig="stage3-l36-4.png"><img src="/fig/stage3-l36-4.png" alt="图 4：先设置 Via / Metal 参数，再加 Via Fill，最后加 Metal Fill。" loading="lazy" decoding="async"></a><figcaption>图 4：先设置 Via / Metal 参数，再加 Via Fill，最后加 Metal Fill。</figcaption></figure>
+<p>Cadence Innovus User Guide 19.11 给出的推荐顺序是：</p>
+<ul><li>setViaFill：设置 Cut / Via Fill 参数。</li><li>setMetalFill：设置 Metal Fill 参数。</li><li>addViaFill：先加入 Via Fill。</li><li>addMetalFill：再加入 Metal Fill。</li></ul>
+<p>推荐先加 Via Fill，是因为 Via Fill 应先利用空白区域满足 Cut Density；随后再加入其他 Metal Fill 形状。</p>
+<h4>5.1 设置 Via Fill / Metal Fill</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 仅作命令结构示例：Layer / Window / Density 必须按 PDK 替换</span><span class="ln ">setViaFill \</span><span class="ln ">    -layer {Via23} \</span><span class="ln ">    -windowSize 50 50 \</span><span class="ln ">    -windowStep 25 25 \</span><span class="ln ">    -minDensity &lt;PDK_MIN_CUT_DENSITY&gt; \</span><span class="ln ">    -maxDensity &lt;PDK_MAX_CUT_DENSITY&gt;</span><span class="ln ">setMetalFill \</span><span class="ln ">    -layer {Metal2 Metal3} \</span><span class="ln ">    -activeSpacing &lt;PDK_ACTIVE_SPACING&gt; \</span><span class="ln ">    -gapSpacing &lt;PDK_GAP_SPACING&gt; \</span><span class="ln ">    -maxWidth &lt;PDK_MAX_WIDTH&gt; \</span><span class="ln ">    -maxLength &lt;PDK_MAX_LENGTH&gt; \</span><span class="ln ">    -windowSize &lt;WINDOW_X&gt; &lt;WINDOW_Y&gt; \</span><span class="ln ">    -windowStep &lt;STEP_X&gt; &lt;STEP_Y&gt; \</span><span class="ln ">    -minDensity &lt;PDK_MIN_DENSITY&gt; \</span><span class="ln ">    -maxDensity &lt;PDK_MAX_DENSITY&gt;</span></code></pre></div>
+<h4>5.2 加 Via Fill</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 教学示例：Floating Via Fill</span><span class="ln ">addViaFill \</span><span class="ln ">    -layer {Via23} \</span><span class="ln ">    -mode floatingOnly \</span><span class="ln ">    -area {0 0 100 100}</span></code></pre></div>
+<p>Via Fill 可以按规则采用 Floating 或连接到 PG 的方式；Cadence 指南明确说明 Via Fill 不能连接 Signal Net。</p>
+<h4>5.3 加 Metal Fill</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 教学示例：区域 / Layer / PG Net 必须按项目实际值修改</span><span class="ln ">addMetalFill \</span><span class="ln ">    -layer {Metal2 Metal3} \</span><span class="ln ">    -area {0 0 100 100} \</span><span class="ln ">    -stagger on \</span><span class="ln ">    -timingAware sta \</span><span class="ln ">    -onCells \</span><span class="ln ">    -net {VDD VSS} \</span><span class="ln ">    -mesh</span></code></pre></div>
+<p>Metal Fill 可以按规则是 Floating Dummy Fill，也可以在项目允许时连接到 PG。不要把 -net {VDD VSS} 当作所有 Fill 都应连接 PG 的默认设置。</p>
+<h4>5.4 Density 检查</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 检查 Metal Density</span><span class="ln ">verifyMetalDensity -report reports/metal_density.rpt</span><span class="ln cmt"># 检查 Cut / Via Density</span><span class="ln ">verifyCutDensity \</span><span class="ln ">    -layer {Via23} \</span><span class="ln ">    -report reports/cut_density.rpt</span></code></pre></div>
+<p><strong>非常重要</strong> verifyMetalDensity 使用 default iteration name 的 Fill 参数；自定义 iteration 的设置不一定会被该命令采用。必须确认实际检查使用了项目预期的 Density / Window 设置。</p>
+<h3>六、Metal Fill 为什么会影响 Timing？怎样修复？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l36-5.png" data-fig="stage3-l36-5.png"><img src="/fig/stage3-l36-5.png" alt="图 5：Dummy Fill 靠近关键 Net 时可能增加耦合，需评估 Timing 与 Density 的平衡。" loading="lazy" decoding="async"></a><figcaption>图 5：Dummy Fill 靠近关键 Net 时可能增加耦合，需评估 Timing 与 Density 的平衡。</figcaption></figure>
+<p>Metal Fill 虽然不是逻辑信号线，但它会改变周围金属环境，可能增加关键 Net 的 Coupling Capacitance，从而影响 Net Delay / Slew。</p>
+<h4>6.1 Fill 后先重新检查 Timing</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># Metal Fill 完成后，检查 Post-Route Timing</span><span class="ln ">timeDesign -postRoute -outDir reports/postfill</span></code></pre></div>
+<h4>6.2 关键路径受到影响时</h4>
+<p>如果 Fill 后关键路径时序退化，可以评估在关键 Net 周围 Trim Metal Fill。Cadence 文档提供 <code>trimMetalFillNearNet</code> 作为一种 Timing Closure 方法。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 教学示例：阈值 / 间距 / 密度必须按项目目标设置</span><span class="ln ">setMetalFill \</span><span class="ln ">    -minDensity &lt;PDK_MIN_DENSITY&gt; \</span><span class="ln ">    -maxDensity &lt;PDK_MAX_DENSITY&gt; \</span><span class="ln ">    -preferredDensity &lt;TARGET_DENSITY&gt; \</span><span class="ln ">    -windowStep &lt;STEP_X&gt; &lt;STEP_Y&gt; \</span><span class="ln ">    -windowSize &lt;WINDOW_X&gt; &lt;WINDOW_Y&gt;</span><span class="ln ">trimMetalFillNearNet \</span><span class="ln ">    -createFillBlockage \</span><span class="ln ">    -slackThreshold &lt;CRITICAL_SLACK_THRESHOLD&gt; \</span><span class="ln ">    -spacing &lt;SAME_LAYER_SPACING&gt; \</span><span class="ln ">    -spacingAbove &lt;ABOVE_LAYER_SPACING&gt; \</span><span class="ln ">    -spacingBelow &lt;BELOW_LAYER_SPACING&gt; \</span><span class="ln ">    -minTrimDensity &lt;MIN_TRIM_DENSITY&gt;</span><span class="ln cmt"># Trim 后重新检查 Timing 与 Density</span><span class="ln ">timeDesign -postRoute -outDir reports/posttrimfill</span><span class="ln ">verifyMetalDensity -report reports/posttrim_density.rpt</span></code></pre></div>
+<p><strong>风险提示</strong> trimMetalFillNearNet 不是 DRC Signoff 检查器。Trim 后必须重新检查 DRC、Density、Timing；不能为了改善一条路径而把 Density Trim 到 Min Density 以下。</p>
+<h3>七、Innovus 原生几何检查：DRC 与 Connectivity</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l36-6.png" data-fig="stage3-l36-6.png"><img src="/fig/stage3-l36-6.png" alt="图 6：DRC、Connectivity、Density、Antenna、LVS、EM / IR 回答的是不同问题。" loading="lazy" decoding="async"></a><figcaption>图 6：DRC、Connectivity、Density、Antenna、LVS、EM / IR 回答的是不同问题。</figcaption></figure>
+<p>Final Verification 不能只看一个 DRC 数字。每项检查回答的问题不同，不能互相替代。</p>
+<div class="tbl"><table><thead><tr><th>检查</th><th>主要回答的问题</th><th>常用入口 / 命令</th></tr></thead><tbody><tr><td>Geometry / DRC</td><td>Width、Spacing、Area、Enclosure、Overlap 等几何规则是否违规？</td><td>verify_drc</td></tr><tr><td>Connectivity</td><td>是否存在 Open、Unconnected Pin、Dangling Wire、Loop、Partial Routing？</td><td>verifyConnectivity</td></tr><tr><td>Metal Density</td><td>各 Metal Layer 的窗口密度是否满足 Min / Max？</td><td>verifyMetalDensity</td></tr><tr><td>Cut Density</td><td>Via / Cut Layer 密度是否满足要求？</td><td>verifyCutDensity</td></tr><tr><td>Process Antenna</td><td>Pin 的 Antenna Ratio / Floating Metal Area 是否违规？</td><td>verifyProcessAntenna</td></tr></tbody></table></div>
+<h4>7.1 运行基本检查</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 几何 DRC</span><span class="ln ">verify_drc -report reports/final_drc.rpt</span><span class="ln cmt"># 连通性</span><span class="ln ">verifyConnectivity -type all -report reports/final_connectivity.rpt</span><span class="ln cmt"># Process Antenna</span><span class="ln ">verifyProcessAntenna</span><span class="ln cmt"># Metal Density / Cut Density</span><span class="ln ">verifyMetalDensity -report reports/final_metal_density.rpt</span><span class="ln ">verifyCutDensity -layer {Via23} -report reports/final_cut_density.rpt</span></code></pre></div>
+<p>Innovus 的 verifyConnectivity 可以检测 opens、unconnected pins、dangling wires、loops 和 partial routing。verify_drc 检查数据库所采用规则范围内的几何问题。</p>
+<p><strong>Signoff 边界</strong> Innovus 原生 verify_drc 结果不自动等于 Foundry Signoff DRC PASS。最终必须使用项目指定的 Pegasus / PVS / Calibre 等工具与 Foundry Deck。</p>
+<h3>八、Antenna 最终检查：布线后仍要确认工艺天线规则</h3>
+<p>Antenna Effect 是制造过程中金属层积累电荷，可能通过 Gate 路径损伤 Gate Oxide。第三十五课已经学习了 Layer Hop 和 Antenna Diode 修复；本课重点是最终检查和记录。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 检查 Process Antenna Violations</span><span class="ln ">verifyProcessAntenna</span><span class="ln cmt"># 如需报告文件，具体选项按 Innovus 20.10 本机 man 核对</span></code></pre></div>
+<ul><li>确认 Foundry Antenna Rule Deck / LEF Antenna Rule 已加载。</li><li>确认 Antenna Diode 是 PDK 合法单元，并正确连接 Power / Ground。</li><li>确认 Layer Hop 后的金属和 Via 仍满足 DRC。</li><li>确认最终 Fill / ECO 没有重新引入 Antenna 或 Floating Metal 问题。</li><li>记录仍未解决的违规与批准的 Waiver。</li></ul>
+<p><strong>不要混淆</strong> Antenna 检查和普通 Geometry DRC 是不同检查。verifyProcessAntenna 也会检查超过 LEF 最大 Floating Area 的未连接金属段。</p>
+<h3>九、LVS：为什么 verifyConnectivity 通过仍然不代表 LVS 通过？</h3>
+<p>LVS（Layout Versus Schematic）是把从版图提取出的器件 / 网络与参考电路网表进行比较，确认两者在连接关系和器件结构上符合要求。</p>
+<div class="tbl"><table><thead><tr><th>检查</th><th>比较对象</th><th>能证明什么</th></tr></thead><tbody><tr><td>verifyConnectivity</td><td>Innovus 数据库中的 Wire / Pin / Net 连接</td><td>数据库中的物理连接是否存在 Open / Unconnected 等问题</td></tr><tr><td>LVS</td><td>Layout Extracted Netlist 与 Source Schematic / Reference Netlist</td><td>版图提取电路是否与参考电路等价</td></tr></tbody></table></div>
+<p>因此：verifyConnectivity 通过，不代表 LVS 已通过。LVS 通常在项目指定的 Pegasus / PVS / Calibre 等物理验证工具中运行。</p>
+<h4>9.1 为 LVS 准备物理网表</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 逻辑网表</span><span class="ln ">saveNetlist final_chip.v</span><span class="ln cmt"># 用于包含物理实例 / PG 连接的 LVS 网表示例</span><span class="ln ">saveNetlist final_chip_phys.v -phys</span></code></pre></div>
+<p>不同 Flow 对物理单元、PG Pin、Tie / Well Pin、Macro、Power Domain 的网表要求不同。必须按 LVS Deck / Reference Netlist 约定选择 <code>saveNetlist</code> 选项，并由 LVS 工具读取对应的 Layout / Source。</p>
+<p><strong>交付前要问清楚</strong> LVS 团队需要的是纯逻辑 Verilog，还是带 Physical Instance / Power-Ground Connection 的物理网表？不能把一种网表盲目用于所有比较流程。</p>
+<h3>十、EM / IR：检查供电网络是否可靠</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l36-7.png" data-fig="stage3-l36-7.png"><img src="/fig/stage3-l36-7.png" alt="图 7：Power Grid 中的局部热点可能对应电压下降或电流密度过高。" loading="lazy" decoding="async"></a><figcaption>图 7：Power Grid 中的局部热点可能对应电压下降或电流密度过高。</figcaption></figure>
+<p>芯片工作时，大量标准单元同时从 VDD / VSS 网络取电。供电金属和 Via 有电阻，电流通过时会产生压降和发热。</p>
+<div class="tbl"><table><thead><tr><th>分析</th><th>全称 / 含义</th><th>主要风险</th></tr></thead><tbody><tr><td>IR Drop</td><td>供电路径电阻导致电压下降</td><td>局部电压不足，影响延迟、功能和可靠性</td></tr><tr><td>EM</td><td>Electromigration，电迁移</td><td>长期高电流密度可能导致金属空洞 / 突起，造成开路或短路</td></tr><tr><td>Static IR</td><td>稳态电流假设下的压降分析</td><td>持续供电能力不足</td></tr><tr><td>Dynamic IR</td><td>随时间变化的电流 / 活动引起的压降</td><td>瞬态电流峰值导致电压跌落</td></tr></tbody></table></div>
+<h4>10.1 Voltus 在流程中的作用</h4>
+<p>Cadence Voltus 是专门的 Power Integrity 分析 / Signoff 解决方案，覆盖全芯片 EM、IR Drop 和 Power Analysis，并与 Innovus / Tempus 集成。</p>
+<ul><li>检查 PG 网络连通性、缺失 Via、Short 和弱供电路径。</li><li>运行 Static / Dynamic IR Drop 分析。</li><li>检查 Power / Signal EM 规则和电流密度。</li><li>定位 IR Hotspot，评估 Power Grid、Via、Decap 或 PG ECO。</li><li>任何 PG / Decap / Cell ECO 后，重新检查 Timing、DRC、Connectivity 和 EM / IR。</li></ul>
+<p><strong>工具边界</strong> EM / IR Signoff 不是仅靠 Innovus 的普通 verify_drc 完成。要使用 Voltus 或项目指定的 Power Integrity 工具、Activity、Package / Power Model、Corner 和 Foundry EM Rule。</p>
+<h3>十一、Post-Fill Timing：金属填充之后必须重新提取寄生</h3>
+<p>Metal Fill 加入后，关键 Net 周围的金属环境发生变化。若不重新提取 / 更新寄生，Timing 仍可能基于 Fill 前的 RC 数据。</p>
+<ul><li>保存 Fill 前的 Routed Checkpoint 与 Timing 报告。</li><li>执行 Via Fill / Metal Fill 或加载 Signoff Fill。</li><li>确认 Fill 几何已进入当前数据库 / Extraction 输入。</li><li>按项目 Flow 重新提取 RC，确认 Fill-aware Extraction 设置。</li><li>运行 timeDesign -postRoute，比较 Fill 前后 Setup / Hold。</li><li>如果时序退化，分析 Coupling / 关键 Net，再评估 Fill Trim。</li><li>Trim 后重新检查 Density、DRC、Connectivity 和 Timing。</li></ul>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># Post-Fill Timing 检查示例</span><span class="ln ">timeDesign -postRoute -outDir reports/postfill_timing</span><span class="ln cmt"># 若有 Trim / ECO，重新提取并再次检查</span><span class="ln cmt"># extractRC</span><span class="ln cmt"># timeDesign -postRoute -outDir reports/posttrim_timing</span><span class="ln cmt"># timeDesign -postRoute -hold -outDir reports/posttrim_hold</span></code></pre></div>
+<p><strong>检查原则</strong> Post-Fill Timing 报告必须对应当前 Fill 后的数据库和寄生数据；不能拿 Fill 前的 Timing 报告当作最终结果。</p>
+<h3>十二、真实 Innovus 20.10 GUI：Physical Cell 与 Verify 菜单</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l36-8.png" data-fig="stage3-l36-8.png"><img src="/fig/stage3-l36-8.png" alt="图 8：你提供的真实 Innovus 20.10 主界面截图，标注 Place / Route / Verify 菜单；原始状态显示 Not in Memory。" loading="lazy" decoding="async"></a><figcaption>图 8：你提供的真实 Innovus 20.10 主界面截图，标注 Place / Route / Verify 菜单；原始状态显示 Not in Memory。</figcaption></figure>
+<h4>12.1 Physical Cell 操作入口</h4>
+<ul><li>启动 Innovus 20.10 并恢复项目指定的 Routed 数据库副本。</li><li>确认底部不再显示 Not in Memory。</li><li>点击 Place 菜单，找到 Physical Cell 相关入口。</li><li>根据项目 Flow 选择 Add Filler、Add End Cap、Add Well Tap 或 Check Filler。</li><li>选择正确的 PDK Cell List、Prefix、Power Domain 和区域。</li><li>先确认目标 Cell / Region，再执行插入。</li><li>插入后检查 Row Gap、EndCap / WellTap 位置、PG 连接和 DRC。</li></ul>
+<h4>12.2 Verify 菜单入口</h4>
+<ul><li>点击 Verify 菜单。</li><li>选择 Verify Geometry / Verify DRC，运行几何规则检查。</li><li>选择 Verify Connectivity，检查 Open / Unconnected / Partial Routing。</li><li>选择 Verify Process Antenna，检查工艺天线规则。</li><li>选择 Verify Metal Density / Verify Cut Density，检查密度。</li><li>打开 Violation Browser，查看 Marker 类型、Layer、坐标和 Net。</li><li>修复后重新运行相应检查并保存报告。</li></ul>
+<p>截图只展示真实主界面菜单位置，原始画布没有载入设计，因此不能用它证明任何实际 Fill / DRC / Density 结果。菜单名称和表单布局可能因 20.10 补丁和 UI 模式不同。</p>
+<h3>十三、最终交付：GDSII / OASIS、DEF、Verilog、SPEF</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l36-9.png" data-fig="stage3-l36-9.png"><img src="/fig/stage3-l36-9.png" alt="图 9：交付包包含版图、DEF、网表、寄生、约束和验证报告。" loading="lazy" decoding="async"></a><figcaption>图 9：交付包包含版图、DEF、网表、寄生、约束和验证报告。</figcaption></figure>
+<p>后端工程交付不是只给一个 GDS 文件。不同团队可能需要不同的数据：</p>
+<div class="tbl"><table><thead><tr><th>交付文件</th><th>内容 / 用途</th><th>常见命令</th></tr></thead><tbody><tr><td>GDSII / OASIS</td><td>最终版图几何，供后续物理验证 / 制造数据处理</td><td>streamOut</td></tr><tr><td>DEF</td><td>Floorplan、实例、Routing 等物理设计信息</td><td>defOut</td></tr><tr><td>Verilog Netlist</td><td>逻辑或物理网表，供 LVS / Formal / 集成</td><td>saveNetlist</td></tr><tr><td>SPEF</td><td>寄生电阻 / 电容，供 Timing / SI 分析</td><td>rcOut -spef</td></tr><tr><td>SDC / MMMC</td><td>时序约束、分析 View / Corner 设置</td><td>按项目约定导出</td></tr><tr><td>Reports / Manifest</td><td>DRC / LVS / Antenna / Density / Timing / EMIR / Waiver / 版本记录</td><td>报告归档</td></tr></tbody></table></div>
+<h4>13.1 导出 GDSII 示例</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># Map File 必须覆盖需要输出的所有 Layer / Datatype</span><span class="ln cmt"># Macro GDS 文件必须与当前库版本匹配</span><span class="ln ">streamOut final_chip.gds \</span><span class="ln ">    -mapFile project_streamout.map \</span><span class="ln ">    -units &lt;DBU_PER_MICRON&gt; \</span><span class="ln ">    -merge {macro_a.gds macro_b.gds} \</span><span class="ln ">    -reportFile reports/streamout.rpt</span></code></pre></div>
+<p><code>-units</code> 必须与接收方要求的 DBU / Micron 一致；<code>-mapFile</code> 要覆盖所有需要输出的 Metal / Via / Fill / Marker / Macro 图层。Macro GDS Merge 的顺序和 Cell Name 冲突也必须检查。</p>
+<h4>13.2 导出 DEF 与 Netlist</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 导出包含 Floorplan / Netlist / Routing 的 DEF 示例</span><span class="ln ">defOut -floorplan -netlist -routing final_chip.def</span><span class="ln cmt"># 导出逻辑网表</span><span class="ln ">saveNetlist final_chip.v</span><span class="ln cmt"># 导出物理 / PG 网表：按 LVS 团队要求选择</span><span class="ln ">saveNetlist final_chip_phys.v -phys</span></code></pre></div>
+<h4>13.3 导出 SPEF（如接收团队需要）</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 每个 RC Corner 可按项目要求导出对应 SPEF</span><span class="ln ">rcOut -spef final_chip.spef -rc_corner &lt;RC_CORNER_NAME&gt;</span></code></pre></div>
+<p><strong>交付前检查</strong> 检查 GDS Map 是否遗漏 Fill Layer；Macro GDS 是否合并正确；DEF 是否包含 Routing；SPEF / SDC 是否对应同一最终版本。导出文件必须从最终验证通过的同一个 Checkpoint 生成。</p>
+<h3>十四、完整 Tcl：Chip Finishing / Signoff 教学模板</h3>
+<p>下面模板展示阶段顺序。物理单元、Metal / Via Fill、Signoff DRC / LVS / EMIR 和 StreamOut 必须按项目 Flow 分开执行。不要把所有命令取消注释一次运行。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># =========================================================</span><span class="ln cmt"># Innovus 20.10 Legacy Tcl</span><span class="ln cmt"># Chip Finishing / Signoff Teaching Template</span><span class="ln cmt"># Verify every option with local man / project Flow.</span><span class="ln cmt"># =========================================================</span><span class="ln ">set run_id &quot;chip_finish_01&quot;</span><span class="ln ">set rpt_dir &quot;reports/$run_id&quot;</span><span class="ln ">set chk_dir &quot;checkpoints/$run_id&quot;</span><span class="ln ">file mkdir $rpt_dir</span><span class="ln ">file mkdir $chk_dir</span><span class="ln cmt"># 1. Restore / save the accepted routed candidate</span><span class="ln ">saveDesign &quot;$chk_dir/routed_before_finish.enc&quot;</span><span class="ln cmt"># 2. Physical-only cell checks</span><span class="ln cmt"># EndCap / WellTap should normally have been inserted earlier.</span><span class="ln ">verifyEndCap</span><span class="ln cmt"># verifyWellTap ... ;# check local man and project rule</span><span class="ln cmt"># Filler insertion only if the project Flow requires it here:</span><span class="ln cmt"># addFiller -cell {FILL1 FILL2 FILL4 FILL8} -prefix FILLER</span><span class="ln cmt"># checkFiller -file &quot;$rpt_dir/filler_gap.rpt&quot;</span><span class="ln cmt"># 3. Optional Decap insertion, based on Power / IR analysis</span><span class="ln cmt"># addDeCapCellCandidates DECAP10 10</span><span class="ln cmt"># addDeCap 1000 -cells {DECAP10}</span><span class="ln cmt"># reportDeCap -area {x1 y1 x2 y2}</span><span class="ln cmt"># 4. Set Via Fill / Metal Fill parameters</span><span class="ln cmt"># Replace all layers / windows / density / spacing with PDK values.</span><span class="ln cmt"># setViaFill ...</span><span class="ln cmt"># setMetalFill ...</span><span class="ln cmt"># 5. Recommended order: Via Fill before Metal Fill</span><span class="ln cmt"># addViaFill ...</span><span class="ln cmt"># addMetalFill ...</span><span class="ln cmt"># 6. Verify density / cut density</span><span class="ln ">verifyMetalDensity -report &quot;$rpt_dir/metal_density.rpt&quot;</span><span class="ln cmt"># verifyCutDensity -layer {Via23} -report &quot;$rpt_dir/cut_density.rpt&quot;</span><span class="ln cmt"># 7. Post-Fill timing</span><span class="ln ">timeDesign -postRoute -outDir &quot;$rpt_dir/postfill_timing&quot;</span><span class="ln cmt"># 8. Native checks</span><span class="ln ">verify_drc -report &quot;$rpt_dir/innovus_drc.rpt&quot;</span><span class="ln ">verifyConnectivity -type all -report &quot;$rpt_dir/connectivity.rpt&quot;</span><span class="ln ">verifyProcessAntenna</span><span class="ln cmt"># 9. External signoff checks are separate:</span><span class="ln cmt"># - Pegasus / PVS / Calibre DRC and LVS</span><span class="ln cmt"># - Voltus / approved PI tool for EM / IR</span><span class="ln cmt"># Record results and waivers in the manifest.</span><span class="ln cmt"># 10. Save final reviewed database</span><span class="ln ">saveDesign &quot;$chk_dir/final_chip_finish.enc&quot;</span><span class="ln cmt"># 11. Export from the exact final database</span><span class="ln cmt"># streamOut final_chip.gds -mapFile project_streamout.map ...</span><span class="ln cmt"># defOut -floorplan -netlist -routing final_chip.def</span><span class="ln cmt"># saveNetlist final_chip.v</span><span class="ln cmt"># rcOut -spef final_chip.spef -rc_corner &lt;RC_CORNER_NAME&gt;</span><span class="ln ">puts &quot;CHIP FINISHING REVIEW FINISHED: $run_id&quot;</span></code></pre></div>
+<p>Signoff Metal Fill 提醒 部分项目会使用 Pegasus / PVS 的 Signoff Metal Fill，而不是仅使用 Innovus Native Fill。若使用外部 Signoff Fill，需按项目流程 StreamOut、运行 Fill Deck、将 Fill 数据加载 / 合并并做 Post-Fill 验证。</p>
+<h3>十五、课后实操练习</h3>
+<p>请使用第三十五课 Post-Route Optimization 完成并验收的数据库副本练习，不要覆盖唯一的 Routed Checkpoint。</p>
+<ol><li>恢复最终 Routed 数据库，记录 Top、Run ID、Innovus 20.10 版本、SDC / MMMC 和 RC Corner。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>保存 routed_before_finish.enc，并记录 Setup / Hold / DRV 基线。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>检查 EndCap 是否已按 Floorplan / Placement Flow 插入。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>检查 WellTap 的数量、间距、Power / Ground 连接和项目规则。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>检查 Filler Cell List、Prefix、Row Gap 和多电压 Power Domain 设置。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>如需增加 Decap，先记录目标区域、目标总电容和 Power / IR 分析依据。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>查看 Tech LEF / Foundry Deck 中 Metal Density 与 Cut Density 规则。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>记录 Metal Fill 的 Window Size / Step / Min / Max Density / Spacing。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>按项目流程先配置 Via Fill，再配置 Metal Fill。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>插入 Via Fill / Metal Fill 或运行外部 Signoff Fill Flow。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>运行 verifyMetalDensity / verifyCutDensity，定位违规窗口。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>运行 Post-Fill RC Extraction / Timing，比较 Fill 前后 WNS / TNS。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>若 Timing 退化，评估 trimMetalFillNearNet，并复验 Density / DRC。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>运行 verify_drc、verifyConnectivity、verifyProcessAntenna。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>准备 LVS Source Netlist / Physical Netlist，运行项目指定的外部 LVS Deck。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>使用 Voltus 或项目指定工具运行 Static / Dynamic IR 与 EM 检查。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>记录所有 PASS / FAIL / NOT RUN / WAIVER 项目和责任人。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>从最终验证通过的同一个 Checkpoint 导出 GDS / OASIS、DEF、Verilog、SPEF 和报告。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>检查 GDS Map、Macro GDS Merge、Units、DEF Routing 和输出文件大小。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>保存最终 Checkpoint、Log、Signoff 报告、Map File、Rule Deck 版本和 Handoff Manifest。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<h4>知识检测</h4>
+<div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>参考答案要点</th></tr></thead><tbody><tr><td>1</td><td>Filler Cell 与 Metal Fill 有什么区别？</td><td>Filler Cell 填标准单元行间隙；Metal Fill 补金属层密度。</td></tr><tr><td>2</td><td>WellTap 的作用是什么？</td><td>按工艺要求把 Well / Substrate 接到电源 / 地，限制井区电阻。</td></tr><tr><td>3</td><td>Decap 能解决所有 IR Drop 吗？</td><td>不能；Decap 主要帮助瞬态去耦，不能替代 PG 网格和完整 EM / IR 分析。</td></tr><tr><td>4</td><td>Metal Density 为什么要按 Window 检查？</td><td>Foundry 对局部窗口内的金属密度设有 Min / Max 要求。</td></tr><tr><td>5</td><td>Via Fill 和 Metal Fill 的推荐顺序是什么？</td><td>setViaFill → setMetalFill → addViaFill → addMetalFill。</td></tr><tr><td>6</td><td>Via Fill 能连接 Signal Net 吗？</td><td>不能；可按规则 Floating 或连接 PG。</td></tr><tr><td>7</td><td>为什么 Metal Fill 后要重新跑 Timing？</td><td>Fill 会改变耦合环境和寄生电容，可能影响 Delay / Slew。</td></tr><tr><td>8</td><td>trimMetalFillNearNet 后还要检查什么？</td><td>Density、DRC、Timing 和相关 Connectivity。</td></tr><tr><td>9</td><td>verifyConnectivity 通过是否代表 LVS 通过？</td><td>不是；LVS 需要比较 Layout Extracted Netlist 与 Reference Netlist。</td></tr><tr><td>10</td><td>Innovus verify_drc 通过是否代表 Foundry Signoff DRC 通过？</td><td>不一定；必须使用项目指定的 Signoff 工具和 Foundry Deck。</td></tr><tr><td>11</td><td>EM 和 IR Drop 有什么区别？</td><td>IR 是供电压降；EM 是电流密度引起的金属可靠性风险。</td></tr><tr><td>12</td><td>为什么 Post-Fill 必须更新 RC？</td><td>Fill 改变金属环境，必须让寄生数据对应最终版图。</td></tr><tr><td>13</td><td>StreamOut 的 Map File 为什么重要？</td><td>它决定数据库 Layer / Datatype 如何映射到 GDS / OASIS，遗漏会导致图层未输出。</td></tr><tr><td>14</td><td>最终 Handoff 为什么必须绑定同一个 Checkpoint？</td><td>确保 GDS、DEF、Netlist、SPEF 和报告对应同一版物理设计。</td></tr></tbody></table></div>
+<h3>十六、本课总结与下一课</h3>
+<ul><li>理解 Chip Finishing 的工作范围和顺序。</li><li>区分 Filler、EndCap、WellTap、Decap、Metal Fill、Via Fill。</li><li>掌握 Metal / Cut Density 的 Window / Step / Min / Max 概念。</li><li>掌握 Via Fill 先于 Metal Fill 的推荐顺序。</li><li>理解 Metal Fill 对寄生和 Timing 的影响，以及 Trim 的复验要求。</li><li>区分 Innovus Native DRC / Connectivity 与 Foundry Signoff DRC / LVS。</li><li>理解 Antenna、EM / IR 和 Power Integrity 的签核边界。</li><li>掌握 Post-Fill RC / Timing 的重新提取和比较。</li><li>掌握 GDS / OASIS、DEF、Verilog、SPEF 的交付用途。</li><li>建立可复现、可追溯的最终 Handoff Package。</li></ul>
+<p><strong>Route 阶段完成</strong> 第 33～36 课完成后，你已经学习 Global Route、Detailed Route、Post-Route Optimization 和 Chip Finishing。接下来进入课程目录中的 OptRoute 课时，学习 Route 结果的增量优化与最终收敛。</p>
+<p><strong>下一课：第三十七讲</strong> OptRoute 实战：Post-Route ECO、Incremental Route、DRC / Timing 修复与 QoR 收敛。</p>
+<h3>参考资料与版本说明</h3>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11（July 2019），Flows—Design Implementation Flow：Chip Finishing、Filler Cells、Metal Fill，pp. 116–117。</li></ol>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11，Design Implementation Capabilities—Optimizing Metal Density：setViaFill / setMetalFill / addViaFill / addMetalFill、Density Verification，pp. 640–660。</li></ol>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11，Design Implementation Capabilities—Placing the Design：Adding Well-Tap Cells、Adding End-Cap Cells、Decoupling Capacitance，pp. 454–470。</li></ol>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11，Verification Capabilities：Verifying DRC、Connectivity、Process Antenna、Metal Density，pp. 1190–1211。</li></ol>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11，Design Implementation / Export：streamOut、GDSII / OASIS Map File、Merging GDS Files，pp. 117、213–218。</li></ol>
+<ol><li>Cadence Voltus IC Power Integrity Solution 官方产品资料：全芯片 EM、IR Drop、Power Analysis 与 Innovus / Tempus 集成。</li></ol>
+<p>版本说明：你的实际软件为 Innovus 20.10。本课命令和 GUI 主要依据公开的 Innovus 19.11 Legacy Tcl 用户指南及 Cadence 官方 Voltus 资料；不同 20.10 补丁、UI 模式、PDK / Tech LEF、Foundry Fill Deck、Quantus / Pegasus / PVS / Voltus License 和项目脚本可能存在差异。执行前请用本机 man addFiller、man addEndCap、man addWellTap、man addDeCap、man setViaFill、man setMetalFill、man addViaFill、man addMetalFill、man verifyMetalDensity、man verifyCutDensity、man streamOut、man defOut、man saveNetlist 核对。</p>
+<p>所有 Density、Window、Spacing、Cell 名称、Via Layer、Power Net、IR / EM 阈值均为教学占位符，不代表真实 40nm PDK 规则。最终 Signoff 必须遵循项目与 Foundry 的 DRC / LVS / Antenna / Density / EM / IR 规范。</p>
+  <div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">学完本课 · 下一课 →</button></div>
+</section></article>
+
+    <section class="notes" id="notes">
+      <div class="notes-h"><h3>我的笔记</h3><span id="note-state">只存在你自己账号下，换设备可恢复</span></div>
+      <textarea id="note-box" placeholder="写下这一课你自己的话：哪个命令还没懂、哪份报告看不懂、下次要试什么。&#10;&#10;（建议不超过 8000 字）"></textarea>
+      <div class="notes-f"><button id="note-save" class="pri" type="button">保存笔记</button><span id="note-msg"></span></div>
+    </section>
+
+    <div class="lesson-end">
+      <div class="end-card">
+        <h3>本课进度已自动记录 ✓</h3>
+        <p>滚动阅读时，看完一章就自动记一章，无需手动标记。进度同步到服务器，换电脑用同一个浏览器还能接着看。</p>
+        <div class="end-nav"><a class="nav-btn" href="/lesson/03-66-innovus-lesson35/">← 上一课<i>第 35 课时｜Post-Route 优化：RC 提取、SI 串扰与天线修复</i></a><a class="nav-btn next" href="/lesson/04-01-icc2-plan/">下一课 →<i>32nm ICC2 项目（课表 16 学时）</i></a></div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="/assets/shell.js?v=d83d2ece5705"></script>
+<script src="/assets/tcl.js?v=d83d2ece5705"></script>
+<script src="/assets/app.js?v=d83d2ece5705"></script>
+<script src="/assets/aiwidget.js?v=d83d2ece5705" defer></script>
+</body>
+</html>

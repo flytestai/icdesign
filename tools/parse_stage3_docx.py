@@ -65,6 +65,7 @@ DOCS = [
     ("l33", r"C://Users//Administrator//Downloads//阶段三_第33课_Routing基础与GlobalRoute实战_Track_GCell_Congestion.docx"),
     ("l34", r"C://Users//Administrator//Downloads//阶段三_第34课_DetailedRoute详细布线实战_PinAccess_Via_DRC_SearchRepair.docx"),
     ("l35", r"C://Users//Administrator//Downloads//阶段三_第35课_PostRouteOptimization_RC提取_SI串扰_天线修复_PPA收敛.docx"),
+    ("l36", r"C://Users//Administrator//Downloads//阶段三_第36课_Routing收尾与ChipFinishing_MetalFill_Density_Signoff_Handoff.docx"),
 ]
 
 
