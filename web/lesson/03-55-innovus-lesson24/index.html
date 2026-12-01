@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-build="d41b236ef6f3">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 24 课时｜Clock Tree ECO 与局部时钟树优化 · 56 | IC 后端学院</title>
+<meta name="description" content="ECO 是 Engineering Change Order，工程变更。Clock Tree ECO 指在已有时钟树基础上，针对某些时钟分支、单元或路由问题进行受控修改，">
+<link rel="icon" href="/assets/logo.svg?v=d41b236ef6f3" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/app.css?v=d41b236ef6f3">
+<script>
+/* 旧页面自愈（内联，必须写在这里）。
+   为什么不能用 app.js：app.js 本身也可能被缓存成旧版，那样这段检测
+   根本不会执行 —— 这正是「改了看不见」反复发生的原因。
+   内联脚本随 HTML 一起走，只要 HTML 是新的就一定能跑到。
+   页面上的 data-build 是构建指纹，/api/health 返回服务端当前指纹；
+   两者不一致说明手里是旧页面 → 换 URL 重新取一次，绕开缓存层。
+   注意：HEAD 用 str.format 渲染，本段 JS 的花括号必须写成 {{ }}。 */
+(function () {
+  try {
+    var el = document.documentElement;
+    var local = el && el.getAttribute('data-build');
+    if (!local) return;
+    fetch('/api/health', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !d.build || d.build === local) return;
+        var KEY = 'icl.healed';
+        if (sessionStorage.getItem(KEY) === d.build) return;
+        sessionStorage.setItem(KEY, d.build);
+        var u = new URL(location.href);
+        u.searchParams.set('_v', d.build);
+        location.replace(u.toString());
+      })
+      .catch(function () { });
+  } catch (e) { }
+})();
+
+/* 首页/导读页的「✓ 已完成」标记（内联，同样不依赖 app.js）。
+   用户反复反馈「首页阶段三学完了还是不显示已完成」，追了几轮发现
+   服务端与 app.js 都是对的 —— 是他浏览器里的 app.js 是旧缓存，
+   旧版里根本没有绘制标记的代码。只要标记逻辑放在 app.js 里，
+   这个死循环就永远存在。
+
+   所以把最小必要逻辑内联到 HTML：读 localStorage + /api/progress，
+   给 #stage-3 等区域的课时行打 done 类和「✓ 已完成」徽章。
+   app.js 里那份仍然保留（处理导读页表格等更复杂的场景），
+   两边都执行也只是重复设置同一个 class，幂等不冲突。 */
+(function () {
+  function paint() {
+    // 课时行有 data-period，导读行没有（它是 .lrow.guide），
+    // 两者都要处理，否则导读行的 ✓ 永远画不出来。
+    var rows = document.querySelectorAll('.lrow[data-period], .lrow.guide');
+    if (!rows.length) return;
+    // ★ 只用 /api/progress（它自带 lessons 章节索引，且是 no-store）。
+    // 不要再去拉 /data/catalog.json：那个静态文件曾因缺 Cache-Control
+    // 被浏览器启发式缓存成旧版，新加的课程查不到 → 绘制直接 return →
+    // 用户看到的永远是「什么都没画」。这是三轮「修了还是不行」的真凶。
+    fetch('/api/progress', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        var done = {};
+        try { done = JSON.parse(localStorage.getItem('icl.done') || '{}'); } catch (e) { }
+        var byId = {};
+        if (d && d.lessons) {
+          Object.keys(d.lessons).forEach(function (lid) {
+            byId[lid] = { id: lid, chapters: d.lessons[lid].map(function (c) { return { id: c }; }) };
+          });
+        }
+        if (d && d.items) {
+          d.items.forEach(function (it) {
+            if (it.done) done[it.lesson + '/' + it.chapter] = 1;
+          });
+          try { localStorage.setItem('icl.done', JSON.stringify(done)); } catch (e) { }
+        }
+        apply(rows, byId, done);
+        // 接口异常时（未登录 401 等）再退回本地记录判断
+        if (!d || !d.lessons) fallback(rows, done);
+      })
+      .catch(function () {
+        var done = {};
+        try { done = JSON.parse(localStorage.getItem('icl.done') || '{}'); } catch (e) { }
+        fallback(rows, done);
+      });
+  }
+
+  /* 拿不到章节索引时的兜底：只按本地记录判断「有无已完成章节」。
+     虽然算不出 n/total，但至少能标出「学过了」，不至于一片空白。 */
+  function fallback(rows, done) {
+    var byLesson = {};
+    Object.keys(done).forEach(function (k) {
+      var i = k.indexOf('/');
+      if (i > 0) {
+        var lid = k.slice(0, i);
+        byLesson[lid] = (byLesson[lid] || 0) + 1;
+      }
+    });
+    Array.prototype.forEach.call(rows, function (row) {
+      var m = (row.getAttribute('href') || '').match(new RegExp('^/lesson/([^#/]+)'));
+      if (!m) return;
+      var n = byLesson[m[1]] || 0;
+      if (!n) return;
+      row.classList.add('partial');
+      if (!row.querySelector('.lpart')) {
+        var lh = row.querySelector('.lh');
+        if (lh) lh.insertAdjacentHTML('beforebegin', '<span class="lpart">' + n + ' 章</span>');
+      }
+    });
+  }
+
+  function apply(rows, byId, done) {
+    Array.prototype.forEach.call(rows, function (row) {
+      var href = row.getAttribute('href') || '';
+      // 用字符类避免 \/ 转义（Python 的 str.format 会对此告警）
+      var m = href.match(new RegExp('^/lesson/([^#/]+)'));
+      if (!m) return;
+      var L = byId[m[1]];
+      if (!L) return;
+      var chs = L.chapters || [];
+      if (!chs.length) return;
+      var n = 0;
+      chs.forEach(function (c) { if (done[m[1] + '/' + c.id]) n++; });
+      var full = n === chs.length;
+      row.classList.toggle('done', full);
+      row.classList.toggle('partial', !full && n > 0);
+      var lno = row.querySelector('.lno');
+      if (lno) {
+        if (!lno.getAttribute('data-n')) lno.setAttribute('data-n', lno.textContent.trim());
+        // 与 app.js 保持一致：普通课程行（非课时行）学完就把编号换成 ✓；
+        // 课时行的编号是 01/02…，要保留，完成状态靠右侧徽章表达。
+        var isPeriod = row.hasAttribute('data-period');
+        if (full && !isPeriod) {
+          lno.textContent = '✓';
+        } else if (lno.getAttribute('data-n')) {
+          lno.textContent = lno.getAttribute('data-n');
+        }
+      }
+      if (full && !row.querySelector('.ldone')) {
+        var lh = row.querySelector('.lh');
+        if (lh) lh.insertAdjacentHTML('beforebegin', '<span class="ldone">✓ 已完成</span>');
+      }
+      if (!full && n > 0 && !row.querySelector('.lpart')) {
+        var lh2 = row.querySelector('.lh');
+        if (lh2) lh2.insertAdjacentHTML('beforebegin', '<span class="lpart">' + n + '/' + chs.length + '</span>');
+      }
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', paint);
+  } else {
+    paint();
+  }
+})();
+</script>
+</head>
+<body data-page="lesson" data-lesson="03-55-innovus-lesson24">
+<header class="top">
+  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=d41b236ef6f3" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
+  <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/quiz/">题库</a><a href="/exam/">验收</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
+  <div class="top-right"><div class="lp"><div class="lp-bar"><i id="lp-bar"></i></div><span id="lp-txt">0%</span></div><span class="lp-time" id="lp-time" title="本课累计学习时长（重学也会累加）"></span><button class="ghost" id="btn-reset" title="清除本课学习进度（重新滚动会再次自动记录）">清除进度</button>
+<div id="userchip" class="userchip" hidden>
+  <span class="uc-ava" id="uc-ava" aria-hidden="true"></span>
+  <span class="uc-name" id="uc-name"></span>
+  <span class="uc-role" id="uc-role" hidden>管理员</span>
+  <a id="uc-admin" href="/admin" hidden>审核管理</a>
+  <button id="uc-logout" type="button">退出</button>
+</div>
+<script>
+(function(){
+  fetch('/api/auth/me').then(function(r){return r.ok?r.json():Promise.reject();}).then(function(u){
+    var el=document.getElementById('userchip');
+    if(!el)return;
+    el.hidden=false;
+    var n=u.name||'学员';
+    document.getElementById('uc-ava').textContent=n.charAt(0);
+    document.getElementById('uc-name').textContent=n;
+    if(u.role==='admin'){
+      document.getElementById('uc-admin').hidden=false;
+      document.getElementById('uc-role').hidden=false;
+    }
+    document.getElementById('uc-logout').addEventListener('click',function(){
+      fetch('/api/auth/logout',{method:'POST'}).then(function(){location.href='/login';});
+    });
+  }).catch(function(){});
+})();
+</script></div>
+</header>
+<div class="layout">
+  <aside class="toc" id="toc">
+    <div class="toc-h">本课目录<span id="toc-count"></span></div>
+    <nav id="toc-nav"></nav>
+    <div class="toc-f">
+      <a href="/">← 返回课程总览</a>
+      <a href="/quiz/">去题库练这一课</a>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="crumb"><a href="/">课程总览</a><span>/</span><a href="/#stage-3">阶段三 · Innovus 40nm 项目实操</a><span>/</span><b>第 24 课时｜Clock Tree ECO 与局部时钟树优化</b></div><div class="lesson-refbar">阶段三课表模块：CTS（14 课时）<a href="/lesson/03-01-innovus-plan/#course-mainline">看完整课表</a></div>
+    <div class="hero">
+      <div class="hero-no">56</div>
+      <h1>第 24 课时｜Clock Tree ECO 与局部时钟树优化</h1>
+      <p class="hero-en">Lesson 24: Clock Tree ECO and Local Optimization</p>
+      <p class="hero-sum">ECO 是 Engineering Change Order，工程变更。Clock Tree ECO 指在已有时钟树基础上，针对某些时钟分支、单元或路由问题进行受控修改，</p>
+      <div class="hero-meta">
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈22 分钟</span>
+        <span class="pill">课表学时 1</span>
+        <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
+      </div>
+    </div>
+    <div id="done-state" class="done-state read"></div>
+    <article id="article" data-est-min="22"><section class="ch" id="l24" data-ch="l24" data-title="第 24 课时｜Clock Tree ECO 与局部时钟树优化">
+  <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l24"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
+  <p>本课学习目标：</p>
+<ul><li>理解 Clock Tree ECO 的作用和适用场景。</li><li>区分 Clock Tree Specification 调整与物理 Clock Repair。</li><li>学会分析局部 Skew 和 Insertion Delay 异常。</li><li>理解 Clock Buffer / Inverter 的替换和调整。</li><li>学习局部时钟树重新平衡的基本原理。</li><li>理解 Clock Tree ECO 对其他 Skew Group 的影响。</li><li>学习 ECO 前后的 Clock Tree 报告对比。</li><li>掌握局部时钟树优化后的 Setup / Hold 检查。</li><li>学习 Innovus 20.10 中的实际检查步骤。</li><li>建立 Clock Tree ECO 的安全操作流程。</li></ul>
+<p><strong>课程定位</strong> 本课不把 Clock Tree ECO 当作一条神奇的单独命令，而是学习一套受控流程：诊断、判断根因、选择配置层或物理层修复、更新布线、重新验收。</p>
+<p><strong>图片真实性说明</strong> 本课使用你提供的真实 Innovus 20.10 主界面截图标注 ECO / Clock / Timing 菜单；其余九张图为原创教学绘制示意图。AI 图片生成服务本次报错，未生成 AI 图片。没有实际 CTS 数据库 / GDS，因此不会把示意图冒充真实芯片版图。</p>
+<h3>一、什么是 Clock Tree ECO？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l24-1.png" data-fig="stage3-l24-1.png"><img src="/fig/stage3-l24-1.png" alt="图 1：用城市供水系统理解 Clock Tree ECO——只修理出问题的分支。" loading="lazy" decoding="async"></a><figcaption>图 1：用城市供水系统理解 Clock Tree ECO——只修理出问题的分支。</figcaption></figure>
+<p>ECO 是 Engineering Change Order，工程变更。Clock Tree ECO 指在已有时钟树基础上，针对某些时钟分支、单元或路由问题进行受控修改，同时尽量保留其他已经合格的时钟结构。</p>
+<p>可以把 Clock Tree 想象成城市供水管网：主干管道已经建设完成，某个小区水压异常时，工程师优先检查并调整该分支，而不是把整个城市的水管拆掉重建。</p>
+<h4>1.1 Clock Tree ECO 的目标</h4>
+<ul><li>修复局部 Clock Skew 超出项目目标的问题。</li><li>修复 Clock Net 的 Transition / Capacitance / Fanout 等 DRV。</li><li>在必要时调整已有 Clock Buffer / Inverter 的驱动能力。</li><li>在工具允许的修复流程中插入或重构局部 Buffer。</li><li>保留其他已收敛的 Clock Tree / Skew Group。</li><li>修复受影响的 Placement 和 Clock Net Routing。</li></ul>
+<h4>1.2 什么情况下考虑 Clock Tree ECO？</h4>
+<div class="tbl"><table><thead><tr><th>触发场景</th><th>先检查什么</th></tr></thead><tbody><tr><td>某个 Skew Group 的局部 Skew 超标</td><td>Source / Sink、Clock Arrival、Clock Path、View</td></tr><tr><td>Clock Net 出现 Max Transition / Cap 违规</td><td>Driver Cell、负载、线长、NDR / Route Type</td></tr><tr><td>ECO 新增或修改了时钟 Sink</td><td>Clock Tree Graph、Skew Group Sink 定义</td></tr><tr><td>Clock Gate / Generated Clock 关系变化</td><td>SDC、Clock Tree Spec、Stop / Ignore / Exclude Pin</td></tr><tr><td>详细布线后 Clock Net 出现新问题</td><td>Post-Route Clock Repair 和 ECO Routing</td></tr></tbody></table></div>
+<p><strong>核心原则</strong> 局部 ECO 的价值是减少对已合格结构的扰动；但共享上游 Buffer、共享 Sink 或重叠 Skew Group 可能使局部修改影响其他路径，所以不能只检查目标分支。</p>
+<h3>二、先诊断：局部 Skew / Insertion Delay 异常</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l24-2.png" data-fig="stage3-l24-2.png"><img src="/fig/stage3-l24-2.png" alt="图 2：对比两个 Sink 的时钟到达时间，先找出异常分支。" loading="lazy" decoding="async"></a><figcaption>图 2：对比两个 Sink 的时钟到达时间，先找出异常分支。</figcaption></figure>
+<p>不要一看到负 Slack 就直接替换 Buffer。先确定问题来自哪里。</p>
+<h4>2.1 先生成时钟树报告</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">report_ccopt_clock_trees \</span><span class="ln ">    -file reports/eco_clock_trees_before.rpt</span><span class="ln ">report_ccopt_skew_groups \</span><span class="ln ">    -file reports/eco_skew_groups_before.rpt</span></code></pre></div>
+<h4>2.2 再生成 Post-CTS Timing 报告</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">timeDesign -postCTS \</span><span class="ln ">    -outDir reports/eco_setup_before</span><span class="ln ">timeDesign -postCTS -hold \</span><span class="ln ">    -outDir reports/eco_hold_before</span></code></pre></div>
+<h4>2.3 诊断时记录哪些字段？</h4>
+<div class="tbl"><table><thead><tr><th>字段</th><th>检查目的</th></tr></thead><tbody><tr><td>Clock / Skew Group Name</td><td>确认问题属于哪一个时钟和哪个平衡组</td></tr><tr><td>Source / Sink</td><td>确认路径起点和终点正确</td></tr><tr><td>Early / Late Clock Arrival</td><td>确认最早 / 最晚到达时间及分析角</td></tr><tr><td>Insertion Delay</td><td>定位延迟主要来自 Cell 还是 Net</td></tr><tr><td>Skew</td><td>确认统计定义、正负号和目标值</td></tr><tr><td>Clock Cell / Net</td><td>找到可疑 Buffer、Inverter 和 Clock Net</td></tr><tr><td>Analysis View</td><td>确认 Mode / Corner 与报告基线一致</td></tr></tbody></table></div>
+<p><strong>不要只看一个数</strong> Skew 超标可能是 Sink 定义、约束、Cell Delay、Wire Delay 或共享时钟路径导致。先找根因，再决定是否需要 ECO。</p>
+<h3>三、Clock Tree Graph 与 Skew Group：为什么局部修改会影响其他分支？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l24-3.png" data-fig="stage3-l24-3.png"><img src="/fig/stage3-l24-3.png" alt="图 3：两个 Skew Group 可以共享一个 Sink；局部调整要检查两个组。" loading="lazy" decoding="async"></a><figcaption>图 3：两个 Skew Group 可以共享一个 Sink；局部调整要检查两个组。</figcaption></figure>
+<p>Clock Tree Graph 描述 CTS 要管理的物理时钟网络；Skew Group 则定义哪些 Source 和 Sink 需要按某个平衡约束进行比较。</p>
+<ul><li>一个 Clock Tree Graph 可以承载多个 Skew Group。</li><li>Skew Group 之间可以重叠。</li><li>多个 Skew Group 可以共享 Source 或 Sink。</li><li>某个 Sink 可能同时属于两个 Skew Group。</li></ul>
+<p>因此，修改某个共享节点附近的 Buffer，可能同时改变多个 Skew Group 的 Insertion Delay 和 Skew。</p>
+<h4>3.1 工程上要遵守的规则</h4>
+<ul><li>确认目标 Sink 属于哪些 Skew Group。</li><li>确认待调整的 Buffer 是否位于多个组共用的上游路径。</li><li>修改后重新生成所有相关 Skew Group 报告。</li><li>不要只验收被修改的那一组。</li></ul>
+<p><strong>重要结论</strong> Cadence 文档说明 Skew Group 可以重叠、共享 Source / Sink。一个组的 Ignore Pin 设置具有组范围，不会自动改变其他组的平衡定义；但共享物理节点的延迟变化仍可能影响其他组。</p>
+<h3>四、先分清：修改 Clock Tree Spec 还是修改物理时钟树？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l24-4.png" data-fig="stage3-l24-4.png"><img src="/fig/stage3-l24-4.png" alt="图 4：左边调整规格定义，右边调整真实单元和布线。两者不能混为一谈。" loading="lazy" decoding="async"></a><figcaption>图 4：左边调整规格定义，右边调整真实单元和布线。两者不能混为一谈。</figcaption></figure>
+<div class="tbl"><table><thead><tr><th>操作层级</th><th>典型命令 / 内容</th><th>是否直接改变物理设计</th></tr></thead><tbody><tr><td>Clock Tree Spec / Skew Group</td><td>modify_ccopt_skew_group、set_ccopt_property</td><td>否，只修改内存中的规格定义</td></tr><tr><td>Physical Clock Repair</td><td>Resize / Buffering / Refine Placement / ECO Route</td><td>是，会改变时钟单元或布线</td></tr></tbody></table></div>
+<p>Cadence Innovus User Guide 19.11 明确说明：create / delete / modify clock tree 和 skew group 的命令操作的是内存中的 Clock Tree Specification，本身不会修改设计，也不会执行 CTS。</p>
+<p><strong>本课最重要的区别</strong> 改了 Skew Group 定义，不等于已经把 Buffer 插入版图；运行了物理修复，也不等于 Skew Group 定义本身正确。</p>
+<h3>五、Skew Group 局部定义调整：modify_ccopt_skew_group</h3>
+<p>只有在确认 Sink / Ignore Pin 定义本身有误或发生了设计连接变更时，才考虑调整 Skew Group。不要为了让 Skew 报告变绿而随意把异常 Sink 设置为 Ignore。</p>
+<h4>5.1 将一个真实 Clock Sink 加入 Skew Group</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 教学示例：仅当确认该 Pin 应属于此 Skew Group 时执行</span><span class="ln ">modify_ccopt_skew_group \</span><span class="ln ">    -skew_group clk_sys/func \</span><span class="ln ">    -add_sinks {u_blk/u_ff0/CK}</span></code></pre></div>
+<h4>5.2 从 Skew Group 中移除一个 Sink</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 教学示例：仅当设计约束 / Clock Tree 定义确认该 Pin 不应再作为该组 Sink 时执行</span><span class="ln ">modify_ccopt_skew_group \</span><span class="ln ">    -skew_group clk_sys/func \</span><span class="ln ">    -remove_sinks {u_blk/u_ff0/CK}</span></code></pre></div>
+<h4>5.3 添加或移除 Ignore Pin</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 将指定 Pin 设为该 Skew Group 的 Ignore Pin</span><span class="ln ">modify_ccopt_skew_group \</span><span class="ln ">    -skew_group clk_sys/func \</span><span class="ln ">    -add_ignore_pins {u_clk_mux/I1}</span><span class="ln cmt"># 移除 Ignore Pin 定义</span><span class="ln ">modify_ccopt_skew_group \</span><span class="ln ">    -skew_group clk_sys/func \</span><span class="ln ">    -remove_ignore_pins {u_clk_mux/I1}</span></code></pre></div>
+<p>Ignore Pin 会让指定 Skew Group 不再考虑到达该 Pin 的延迟，也不会继续通过该 Pin 传播该组的平衡关系。其他经过同一 Pin 的 Skew Group 不会因此自动受到相同的 Ignore 设置。</p>
+<p><strong>不要把 Ignore 当作修复工具</strong> 如果一个真正需要平衡的寄存器被错误地设置为 Ignore，报告可能变好看，但时钟约束覆盖反而变差。必须有 SDC / 设计意图依据。</p>
+<h3>六、调整 Skew Target：它只改变目标，不会直接移动 Buffer</h3>
+<p>在 CCOpt 属性系统中，可以针对特定 Skew Group 设置目标属性。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 仅作语法示例：目标组名称和目标值必须来自项目 CTS 规范</span><span class="ln ">set_ccopt_property target_skew 50ps \</span><span class="ln ">    -skew_group clk_sys/func</span></code></pre></div>
+<p>这里的 50 ps 只是教学语法示例，不是 40nm 项目的统一目标。并且上一课已经学过，target_skew 的适用行为与执行模式有关；在完整 ccopt_design 模式中不能把它当作通用 Useful Skew 调节旋钮。</p>
+<p><strong>关键点</strong> 修改 target_skew 是规格目标调整，不是物理 ECO。若目标值改变，必须通过项目规定的 CCOpt / CTS 流程重新评估，并重新验收实际时钟树。</p>
+<h3>七、物理 Clock Repair：Buffer / Inverter 如何调整？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l24-5.png" data-fig="stage3-l24-5.png"><img src="/fig/stage3-l24-5.png" alt="图 5：通过受支持的 Clock Repair 流程调整目标分支的驱动能力。" loading="lazy" decoding="async"></a><figcaption>图 5：通过受支持的 Clock Repair 流程调整目标分支的驱动能力。</figcaption></figure>
+<p>物理时钟树修复可能包括：</p>
+<ul><li>调整已有 Clock Buffer / Inverter 的驱动强度。</li><li>在必要位置增加 Clock Buffer，分担负载。</li><li>重新合法化受影响的实例。</li><li>对修改后的 Clock Net 执行 ECO Routing。</li><li>更新 Timing Engine，重新计算 Clock Arrival / Skew。</li></ul>
+<h4>7.1 为什么不能直接手工换单元？</h4>
+<ul><li>CCOpt 维护 Clock Tree 的内部对象和属性。</li><li>手工替换实例可能破坏时钟树对象与数据库的一致性。</li><li>新单元可能不在 CTS 允许的 Buffer / Inverter 列表中。</li><li>新单元的输入电容、输出 Transition 和 Net Load 可能影响上游分支。</li><li>修改后原有 Clock Net Routing 可能已经不再匹配新的实例位置。</li></ul>
+<p><strong>正确做法</strong> 不要直接使用 dbSet / 手工改 instance master 来替换 Clock Buffer。应使用项目支持的 CCOpt / Clock Repair 流程，让工具同时管理 Cell、Placement、Routing 和 Timing Update。</p>
+<h3>八、clock_post_route_repair：什么时候使用？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l24-6.png" data-fig="stage3-l24-6.png"><img src="/fig/stage3-l24-6.png" alt="图 6：Clock Post-Route Repair 的修复、细化放置、ECO 布线和 Timing Update 流程。" loading="lazy" decoding="async"></a><figcaption>图 6：Clock Post-Route Repair 的修复、细化放置、ECO 布线和 Timing Update 流程。</figcaption></figure>
+<p>Innovus Stylus Common UI Text Command Reference 19.10 记录了 clock_post_route_repair 命令。该命令用于修复路由步骤后出现的 Clock Tree DRV 和 Skew 问题，可通过 Resize 或 Buffering 修复。</p>
+<h4>8.1 命令可控制的功能</h4>
+<div class="tbl"><table><thead><tr><th>选项</th><th>作用</th></tr></thead><tbody><tr><td>-enable_drv_repair</td><td>启用 / 关闭时钟 DRV 修复</td></tr><tr><td>-enable_drv_repair_by_buffering</td><td>启用 / 关闭通过加 Buffer 修复 DRV</td></tr><tr><td>-enable_skew_repair</td><td>启用 / 关闭时钟 Skew 修复</td></tr><tr><td>-enable_skew_repair_by_buffering</td><td>启用 / 关闭通过 Buffer 修复 Skew</td></tr><tr><td>-enable_refine_place</td><td>启用 / 关闭细化放置</td></tr><tr><td>-enable_routing_eco</td><td>启用 / 关闭 ECO Routing</td></tr><tr><td>-enable_timing_update</td><td>启用 / 关闭 Timing Update</td></tr></tbody></table></div>
+<h4>8.2 先查看本机命令帮助</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 先确认本机 Innovus 20.10 是否提供该命令</span><span class="ln ">man clock_post_route_repair</span><span class="ln cmt"># 查看当前命令帮助</span><span class="ln ">clock_post_route_repair -help</span></code></pre></div>
+<h4>8.3 仅在本机确认支持、且项目 Flow 要求时执行</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 以下为 19.10 Stylus Common UI 参考语法示例</span><span class="ln cmt"># 不要未经本机 man / 项目 Flow 确认就直接复制执行</span><span class="ln ">clock_post_route_repair \</span><span class="ln ">    -enable_skew_repair true \</span><span class="ln ">    -enable_drv_repair true \</span><span class="ln ">    -enable_refine_place true \</span><span class="ln ">    -enable_routing_eco true \</span><span class="ln ">    -enable_timing_update true</span></code></pre></div>
+<p><strong>非常重要：执行时机</strong> 该命令在 ccopt_design 后（仅 Clock 已布线）可以调用，但 19.10 文档指出这时它已集成在 ccopt_design 的流程中，通常没有必要重复调用。另一个适用阶段是 route_design 后、optDesign -postRoute 前，处理路由步骤后出现的 Clock DRV / Skew。不同 20.10 补丁和 UI 模式请以本机 man 为准。</p>
+<h3>九、Clock Tree Debugger：实际定位步骤</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l24-7.png" data-fig="stage3-l24-7.png"><img src="/fig/stage3-l24-7.png" alt="图 7：CTD 树状视图和 Layout View 交叉定位的概念示意，不是软件截图。" loading="lazy" decoding="async"></a><figcaption>图 7：CTD 树状视图和 Layout View 交叉定位的概念示意，不是软件截图。</figcaption></figure>
+<h4>9.1 打开 CTD</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">gui_ctd_open</span></code></pre></div>
+<h4>9.2 高亮从 Clock Root 到目标 Sink 的路径</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 教学示例：将目标 Pin 替换为真实 Clock Sink Pin</span><span class="ln ">gui_ctd_highlight \</span><span class="ln ">    -to u_blk/u_ff0/CK \</span><span class="ln ">    -index 3</span></code></pre></div>
+<p>Innovus 19.10 命令参考说明，gui_ctd_highlight 可以从 Clock Root 高亮到指定 Sink；<code>-index 3</code> 是示例绿色路径颜色。</p>
+<h4>9.3 GUI 实际操作步骤</h4>
+<ul><li>恢复已经完成 CTS 的 Post-CTS 数据库。</li><li>从 Clock 菜单打开 CCOpt Clock Tree Debugger。</li><li>在 Clock Tree Viewer 中展开目标 Clock Tree。</li><li>找到异常 Skew Group 中的最大 / 最小 Arrival Sink。</li><li>选中 Sink，使用 Highlight Clock Path 高亮从 Root 到 Sink 的完整路径。</li><li>在 Layout View 中观察该路径的 Buffer、Wire、Macro 和 Placement Blockage。</li><li>记录目标分支与共享上游分支。</li><li>对照 report_ccopt_skew_groups，判断异常来自 Cell Delay、Wire Delay 还是 Sink 定义。</li></ul>
+<p><strong>真实界面说明</strong> 本课后面的 Innovus 截图只标注了 Clock / ECO / Timing 菜单。CTD 结构图是教学示意，不冒充实际软件运行截图。</p>
+<h3>十、ECO 前后报告：必须检查目标组和其他组</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l24-8.png" data-fig="stage3-l24-8.png"><img src="/fig/stage3-l24-8.png" alt="图 8：目标 Skew Group 改善后，还要确认其他组和 Setup / Hold 没有被破坏。数值均为虚构示例。" loading="lazy" decoding="async"></a><figcaption>图 8：目标 Skew Group 改善后，还要确认其他组和 Setup / Hold 没有被破坏。数值均为虚构示例。</figcaption></figure>
+<h4>10.1 ECO 前保存报告</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">report_ccopt_clock_trees \</span><span class="ln ">    -file reports/eco_before_clock_trees.rpt</span><span class="ln ">report_ccopt_skew_groups \</span><span class="ln ">    -file reports/eco_before_skew_groups.rpt</span><span class="ln ">timeDesign -postCTS \</span><span class="ln ">    -outDir reports/eco_before_setup</span><span class="ln ">timeDesign -postCTS -hold \</span><span class="ln ">    -outDir reports/eco_before_hold</span></code></pre></div>
+<h4>10.2 ECO 后再次生成相同报告</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">report_ccopt_clock_trees \</span><span class="ln ">    -file reports/eco_after_clock_trees.rpt</span><span class="ln ">report_ccopt_skew_groups \</span><span class="ln ">    -file reports/eco_after_skew_groups.rpt</span><span class="ln ">timeDesign -postCTS \</span><span class="ln ">    -outDir reports/eco_after_setup</span><span class="ln ">timeDesign -postCTS -hold \</span><span class="ln ">    -outDir reports/eco_after_hold</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>检查项</th><th>ECO 前后比较内容</th></tr></thead><tbody><tr><td>目标 Skew Group</td><td>Skew、Max / Min Insertion Delay</td></tr><tr><td>其他 Skew Group</td><td>是否出现新 Skew 违例</td></tr><tr><td>Clock Tree</td><td>Buffer / Inverter 数量、Tree Level、Area</td></tr><tr><td>Clock DRV</td><td>Transition、Cap、Fanout 是否变化</td></tr><tr><td>Setup</td><td>WNS / TNS、关键路径</td></tr><tr><td>Hold</td><td>WNS / TNS、Hold Violation 数量</td></tr><tr><td>物理实现</td><td>新增 / 移动实例、合法化、ECO Route 结果</td></tr></tbody></table></div>
+<p><strong>验收原则</strong> 只要 Clock Tree 发生了物理修改，就必须检查所有受影响的 Clock Tree / Skew Group，并重新分析 Setup / Hold。不能只凭目标分支的 Skew 变好就判定 ECO 成功。</p>
+<h3>十一、ECO 常见失败原因</h3>
+<div class="tbl"><table><thead><tr><th>现象</th><th>可能原因</th><th>处理方向</th></tr></thead><tbody><tr><td>目标 Skew 没改善</td><td>根因不是 Buffer，而是约束 / Sink 定义 / 路由负载</td><td>回到 CTD 和报告重新诊断</td></tr><tr><td>其他 Skew Group 变差</td><td>共享上游 Buffer 或重叠 Skew Group 被影响</td><td>检查共享节点和所有相关组</td></tr><tr><td>Clock DRV 变多</td><td>新 Buffer / Resize 后上游负载或布线发生变化</td><td>检查前级 Transition / Cap 和新拓扑</td></tr><tr><td>ECO Route 失败</td><td>局部没有可用 Routing Resource 或被 Blockage 阻挡</td><td>检查层资源、PG Stripe 和局部通道</td></tr><tr><td>Refine Placement 后出现 Overlap</td><td>细化放置未能完成合法化或受阻挡影响</td><td>运行 checkPlace 并处理非法实例</td></tr><tr><td>时序报告不一致</td><td>Timing Update 未完成或报告 View 不一致</td><td>确认 timing update 和活动 MMMC Views</td></tr><tr><td>手工替换 Buffer 后 CCOpt 报错</td><td>数据库中的 Clock Tree 对象与物理实例不一致</td><td>恢复 Checkpoint，使用受支持的 Clock Repair 流程</td></tr></tbody></table></div>
+<h3>十二、真实 Innovus 20.10 GUI：菜单定位</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l24-9.png" data-fig="stage3-l24-9.png"><img src="/fig/stage3-l24-9.png" alt="图 9：你提供的真实 Innovus 20.10 主界面，标注 ECO / Clock / Timing 菜单。原始状态显示 Not in Memory。" loading="lazy" decoding="async"></a><figcaption>图 9：你提供的真实 Innovus 20.10 主界面，标注 ECO / Clock / Timing 菜单。原始状态显示 Not in Memory。</figcaption></figure>
+<h4>12.1 实际操作步骤</h4>
+<ul><li>启动 Innovus 20.10。</li><li>恢复第二十三课物理质量检查通过的 Post-CTS 数据库副本。</li><li>确认底部不再显示 Not in Memory。</li><li>点击 Clock 菜单，打开 CCOpt Clock Tree Debugger。</li><li>点击 ECO 菜单，熟悉 Optimize Design / ECO 相关入口。</li><li>点击 Timing 菜单，熟悉时序报告入口。</li><li>先运行 report_ccopt_clock_trees 和 report_ccopt_skew_groups 保存基线。</li><li>使用 CTD 选择异常 Sink 并高亮 Clock Path。</li><li>确认根因后再决定是否修改 Skew Group 定义或执行物理 Clock Repair。</li></ul>
+<p>真实截图没有载入设计，也没有展开 ECO 下拉菜单，因此这里只标注真实菜单位置，不伪造实际 ECO 对话框或 Clock Tree Repair 结果。</p>
+<h3>十三、完整 Tcl：Clock Tree ECO 诊断与验收模板</h3>
+<p>本模板先保存基线、生成报告、打开 CTD。物理修复命令留作项目确认后的可选步骤，不会自动对数据库执行危险修改。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># =========================================================</span><span class="ln cmt"># Innovus 20.10 Legacy Tcl - Clock Tree ECO Review</span><span class="ln cmt"># 教学模板：先核对本机 man / 项目 Flow</span><span class="ln cmt"># =========================================================</span><span class="ln ">set run_id &quot;clock_tree_eco_01&quot;</span><span class="ln ">set rpt_dir &quot;reports/$run_id&quot;</span><span class="ln ">set chk_dir &quot;checkpoints/$run_id&quot;</span><span class="ln ">file mkdir $rpt_dir</span><span class="ln ">file mkdir $chk_dir</span><span class="ln cmt"># 1. Save a clean pre-ECO checkpoint</span><span class="ln ">saveDesign &quot;$chk_dir/before_clock_eco.enc&quot;</span><span class="ln cmt"># 2. Baseline clock tree / skew reports</span><span class="ln ">report_ccopt_clock_trees \</span><span class="ln ">    -file &quot;$rpt_dir/clock_trees_before.rpt&quot;</span><span class="ln ">report_ccopt_skew_groups \</span><span class="ln ">    -file &quot;$rpt_dir/skew_groups_before.rpt&quot;</span><span class="ln cmt"># 3. Baseline Setup / Hold timing</span><span class="ln ">timeDesign -postCTS \</span><span class="ln ">    -outDir &quot;$rpt_dir/setup_before&quot;</span><span class="ln ">timeDesign -postCTS -hold \</span><span class="ln ">    -outDir &quot;$rpt_dir/hold_before&quot;</span><span class="ln cmt"># 4. Open Clock Tree Debugger</span><span class="ln ">gui_ctd_open</span><span class="ln cmt"># 5. Highlight the suspicious sink path</span><span class="ln cmt"># Replace with a real pin from the report.</span><span class="ln cmt"># gui_ctd_highlight -to u_blk/u_ff0/CK -index 3</span><span class="ln cmt"># 6. Optional: modify the in-memory skew group definition</span><span class="ln cmt"># ONLY if the clock sink / ignore pin definition is proven wrong.</span><span class="ln cmt"># modify_ccopt_skew_group \</span><span class="ln cmt">#     -skew_group clk_sys/func \</span><span class="ln cmt">#     -add_sinks {u_blk/u_ff0/CK}</span><span class="ln cmt"># 7. Physical clock repair is flow- and stage-dependent.</span><span class="ln cmt"># Check the local command first:</span><span class="ln cmt"># man clock_post_route_repair</span><span class="ln cmt"># Do not blindly rerun it after ccopt_design if the repair</span><span class="ln cmt"># is already integrated into the CCOpt flow.</span><span class="ln cmt">#</span><span class="ln cmt"># clock_post_route_repair \</span><span class="ln cmt">#     -enable_skew_repair true \</span><span class="ln cmt">#     -enable_drv_repair true \</span><span class="ln cmt">#     -enable_refine_place true \</span><span class="ln cmt">#     -enable_routing_eco true \</span><span class="ln cmt">#     -enable_timing_update true</span><span class="ln cmt"># 8. After the approved ECO flow, regenerate reports</span><span class="ln cmt"># report_ccopt_clock_trees \</span><span class="ln cmt">#     -file &quot;$rpt_dir/clock_trees_after.rpt&quot;</span><span class="ln cmt"># report_ccopt_skew_groups \</span><span class="ln cmt">#     -file &quot;$rpt_dir/skew_groups_after.rpt&quot;</span><span class="ln cmt"># timeDesign -postCTS -outDir &quot;$rpt_dir/setup_after&quot;</span><span class="ln cmt"># timeDesign -postCTS -hold -outDir &quot;$rpt_dir/hold_after&quot;</span><span class="ln cmt"># 9. Save only after reports have been reviewed</span><span class="ln cmt"># saveDesign &quot;$chk_dir/after_clock_eco.enc&quot;</span><span class="ln ">puts &quot;CLOCK TREE ECO REVIEW TEMPLATE FINISHED: $run_id&quot;</span></code></pre></div>
+<p><strong>重要</strong> 模板默认不会自动执行物理 ECO。先诊断，再由项目负责人批准修改；完成物理修复和布线更新后，再取消注释相应报告与保存步骤。</p>
+<h3>十四、课后实操练习</h3>
+<p>请使用第二十三课物理检查通过的 Post-CTS 数据库副本。不要覆盖唯一的 CTS 成果数据库。</p>
+<ol><li>恢复 Post-CTS 数据库，确认 Top Name、Run ID 和 Innovus 20.10 版本。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>保存 before_clock_eco.enc。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>生成 report_ccopt_clock_trees 和 report_ccopt_skew_groups 基线报告。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>运行 timeDesign -postCTS 和 timeDesign -postCTS -hold。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>打开 CCOpt Clock Tree Debugger，选取一个 Skew Group。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>找到该组中最大 / 最小 Clock Arrival 的 Sink。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>用 gui_ctd_highlight 高亮异常 Sink 的 Clock Path。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>记录该路径上的 Clock Buffer / Inverter / Net 和物理位置。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>检查目标 Sink 是否属于多个 Skew Group。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>判断问题属于 Clock Tree Spec 定义、Cell Delay、Wire Delay 还是 Clock DRV。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>如果是 Sink / Ignore Pin 定义错误，编写 modify_ccopt_skew_group 修改脚本，但先不执行。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>如果需要物理 Clock Repair，先检查本机 man clock_post_route_repair 和项目 Flow。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>在项目批准的修复分支中执行 ECO，并保存修复 Log。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>重新生成所有相关 Skew Group、Clock Tree、Setup / Hold 报告。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>比较目标组与其他组，确认没有新的 Skew / DRV / Setup / Hold 问题。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>保存 after_clock_eco.enc、报告、Log 和 CTD 关键路径截图。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<h4>知识检测</h4>
+<div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>参考答案要点</th></tr></thead><tbody><tr><td>1</td><td>Clock Tree ECO 的目的是什么？</td><td>在已有时钟树上做受控最小修改，尽量保留其他合格分支</td></tr><tr><td>2</td><td>Clock Tree Graph 与 Skew Group 有什么区别？</td><td>前者描述 CTS 管理的物理时钟网络，后者定义平衡约束</td></tr><tr><td>3</td><td>为什么局部修改可能影响其他 Skew Group？</td><td>多个 Skew Group 可以共享 Source / Sink 或上游物理节点</td></tr><tr><td>4</td><td>modify_ccopt_skew_group 会直接移动 Buffer 吗？</td><td>不会，只修改内存中的 Clock Tree Specification</td></tr><tr><td>5</td><td>Ignore Pin 的作用是什么？</td><td>指定 Skew Group 不再考虑到达该 Pin 的延迟，也不继续通过该 Pin 平衡</td></tr><tr><td>6</td><td>为什么不能直接 dbSet 修改 Clock Buffer Master？</td><td>可能破坏 CCOpt 内部对象、实例库合法性、Placement 和 Routing 一致性</td></tr><tr><td>7</td><td>clock_post_route_repair 用于什么？</td><td>修复路由步骤后 Clock Tree DRV / Skew，可通过 Resize 或 Buffering</td></tr><tr><td>8</td><td>为什么 ccopt_design 后不一定需要手工再跑 clock_post_route_repair？</td><td>该修复已集成在 CCOpt 的时钟布线后处理流程中</td></tr><tr><td>9</td><td>CTD 的 gui_ctd_highlight 用来做什么？</td><td>高亮从 Clock Root 到指定 Sink 的时钟路径</td></tr><tr><td>10</td><td>ECO 后为什么要检查所有相关 Skew Group？</td><td>共享上游节点或重叠 Skew Group 可能受到影响</td></tr><tr><td>11</td><td>ECO 后为什么要重新跑 Setup / Hold？</td><td>时钟单元、布线和 Clock Arrival 发生变化</td></tr><tr><td>12</td><td>什么情况下不应该执行物理 ECO？</td><td>根因是约束或 Sink 定义错误、尚未备份、或项目 Flow 未批准</td></tr></tbody></table></div>
+<h3>十五、本课总结与下一课</h3>
+<ul><li>理解 Clock Tree ECO 的目标是最小化修改并保留已合格结构。</li><li>能够从 Clock Tree / Skew Group 报告定位局部问题。</li><li>理解 Clock Tree Graph 与 Skew Group 的关系。</li><li>掌握 modify_ccopt_skew_group 的 Sink / Ignore Pin 调整语法。</li><li>知道 Skew Group 定义修改不等于物理 ECO。</li><li>理解 clock_post_route_repair 的作用和适用时机。</li><li>能够使用 CTD 和 gui_ctd_highlight 定位目标 Clock Path。</li><li>能够比较 ECO 前后所有相关 Skew Group、Setup、Hold 和 DRV。</li><li>建立安全的 Clock Tree ECO 备份、执行和验收流程。</li></ul>
+<p>下一课：CTS 第 9 / 14 课时 第二十五讲：多时钟域、Generated Clock 与 Clock Gating 的 CTS 处理实战。重点学习多时钟关系、Generated Clock Tree、Clock Gate Sink、Stop / Ignore / Exclude Pin、MMMC Skew Group，以及不同工作模式下的时钟树平衡。</p>
+<h3>参考资料与版本说明</h3>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11（July 2019），Design Implementation Capabilities—Clock Tree Synthesis：Manual Setup and Adjustment of the Clock Specification、Modifying Skew Groups、Skew Group Ignore Pins，pp. 503–507。</li></ol>
+<ol><li>Cadence Innovus Stylus Common UI Text Command Reference, Product Version 19.10（April 2019），Clock Tree Synthesis Commands：clock_post_route_repair，pp. 484–485。</li></ol>
+<ol><li>Cadence Innovus Stylus Common UI Text Command Reference, Product Version 19.10，Clock Tree Synthesis Commands：gui_ctd_highlight、gui_ctd_open，pp. 594–600。</li></ol>
+<ol><li>Cadence Innovus User Guide, Product Version 22.10（September 2022），Flows—Design Implementation Flow：CCOpt Clock Tree / Skew Group reporting and post-CTS flow.</li></ol>
+<ol><li>Cadence 官方培训：Innovus Clock Concurrent Optimization Technology，课程内容涵盖 CTS 配置、Clock Tree Debugger、树分析和 QoR 调优。</li></ol>
+<p>版本说明：用户实际软件为 Innovus 20.10。本课以 Legacy Tcl / CCOpt 语法解释概念，参考公开的 Innovus 19.10 / 19.11 文档。clock_post_route_repair 在 19.10 Stylus Common UI 命令参考中有记录；是否适用于当前 20.10 补丁 / UI 模式必须先运行本机 man clock_post_route_repair 确认。若本机不支持，不要照抄；遵循项目既定 CCOpt / ECO Flow。</p>
+<p>所有示例时钟名、Skew Group 名、Pin 名和数值均为教学占位符，不代表用户真实设计。正式 ECO 必须在数据库副本上执行，并遵循项目 CTS / Timing Signoff 规范。</p>
+  <div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">学完本课 · 下一课 →</button></div>
+</section></article>
+
+    <section class="notes" id="notes">
+      <div class="notes-h"><h3>我的笔记</h3><span id="note-state">只存在你自己账号下，换设备可恢复</span></div>
+      <textarea id="note-box" placeholder="写下这一课你自己的话：哪个命令还没懂、哪份报告看不懂、下次要试什么。&#10;&#10;（建议不超过 8000 字）"></textarea>
+      <div class="notes-f"><button id="note-save" class="pri" type="button">保存笔记</button><span id="note-msg"></span></div>
+    </section>
+
+    <div class="lesson-end">
+      <div class="end-card">
+        <h3>本课进度已自动记录 ✓</h3>
+        <p>滚动阅读时，看完一章就自动记一章，无需手动标记。进度同步到服务器，换电脑用同一个浏览器还能接着看。</p>
+        <div class="end-nav"><a class="nav-btn" href="/lesson/03-54-innovus-lesson23/">← 上一课<i>第 23 课时｜Post-CTS Placement 优化与拥塞分析</i></a><a class="nav-btn next" href="/lesson/04-01-icc2-plan/">下一课 →<i>32nm ICC2 项目（课表 16 学时）</i></a></div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="/assets/shell.js?v=d41b236ef6f3"></script>
+<script src="/assets/tcl.js?v=d41b236ef6f3"></script>
+<script src="/assets/app.js?v=d41b236ef6f3"></script>
+<script src="/assets/aiwidget.js?v=d41b236ef6f3" defer></script>
+</body>
+</html>

@@ -53,6 +53,7 @@ DOCS = [
     ("l21", r"C://Users//Administrator//Downloads//阶段三_第21课_PostCTS优化与Hold修复实战.docx"),
     ("l22", r"C://Users//Administrator//Downloads//阶段三_第22课_PostCTS_DRV修复与Clock_Data_Path质量检查.docx"),
     ("l23", r"C://Users//Administrator//Downloads//阶段三_第23课_PostCTS_Placement优化与拥塞分析.docx"),
+    ("l24", r"C://Users//Administrator//Downloads//阶段三_第24课_CCOpt_Clock_Tree_ECO与局部时钟树优化.docx"),
 ]
 
 
