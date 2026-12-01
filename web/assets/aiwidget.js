@@ -140,7 +140,7 @@
     /* ---- 输入区 ---- */
     ".aiw-foot{flex:0 0 auto;display:flex;gap:9px;align-items:flex-end;padding:11px 13px;",
     "border-top:1px solid #e8ebf5;background:#fff}",
-    ".aiw-foot textarea{flex:1;resize:none;height:46px;border:1.5px solid #d4daea;border-radius:12px;",
+    ".aiw-foot textarea{flex:1;resize:none;height:46px;max-height:150px;overflow-y:auto;border:1.5px solid #d4daea;border-radius:12px;",
     "padding:11px 13px;font-size:13.5px;font-family:inherit;line-height:1.5;outline:none;",
     "transition:border-color .15s,box-shadow .15s;background:#f8f9fd}",
     ".aiw-foot textarea:focus{border-color:" + ACCENT + ";background:#fff;",
@@ -624,7 +624,8 @@
               '<button class="aiw-qb" type="button" data-qb="note">📝 课程笔记</button>' : "") +
         "</div>" +
         '<div class="aiw-foot"><textarea id="aiw-input" placeholder="' +
-          (IS_TOUCH ? "输入问题，点右侧按钮发送" : "输入问题，Enter 发送 · Shift+Enter 换行") + '"></textarea>' +
+          (IS_TOUCH ? "输入问题，点右侧按钮发送"
+                    : "输入问题，点右侧「发送」按钮发送（Enter 换行）") + '"></textarea>' +
         '<button class="aiw-send" id="aiw-send" type="button" title="发送">' + SEND + "</button></div>" +
       "</div>";
     document.body.appendChild(panel);
@@ -680,9 +681,26 @@
       }).catch(function () {});
     });
     sendEl.addEventListener("click", send);
+    /* 输入框里 Enter 就是换行，只有点击右侧「发送」按钮才发出去。
+     * 早先绑过 "Enter 发送 / Shift+Enter 换行"，但提问经常要写好几行
+     * （贴一段报错、列几条现象），手一快回车就把半截问题发出去了。
+     * 现在保留 Enter 的原生换行行为，不拦截、不 preventDefault。
+     * 想快捷发送仍可用 Ctrl/⌘+Enter，属于额外便利，不影响默认操作。 */
     inputEl.addEventListener("keydown", function (e) {
-      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        send();
+      }
     });
+    /* 输入框随内容长高（最高 150px，超过后内部滚动）。
+     * 换行不再触发发送，用户会连着敲好几行；固定 46px 高的框会把
+     * 前几行顶到看不见的地方，边写边回看很别扭。
+     * 用 scrollHeight 反推高度：先复位成 auto，否则删字时高度收不回去。 */
+    var autoGrow = function () {
+      inputEl.style.height = "auto";
+      inputEl.style.height = Math.min(inputEl.scrollHeight, 150) + "px";
+    };
+    inputEl.addEventListener("input", autoGrow);
     if (!HISTORY.length && !HISTORY_LOADED) {
       bodyEl.innerHTML = '<div class="aiw-hint">正在加载本课对话记录…</div>';
       // 存下这个 Promise：外部（如「AI 讲解」）要等历史渲染完再追加消息，
@@ -1097,6 +1115,9 @@
     var q = (inputEl.value || "").trim();
     if (!q) return;
     inputEl.value = "";
+    // 清空后把自动长高的高度收回到单行，否则输入框会一直占着上一次的
+    // 多行高度，挡住对话区。
+    if (inputEl.style) inputEl.style.height = "";
     askText(q);
   }
 
