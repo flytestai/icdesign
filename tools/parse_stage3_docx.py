@@ -56,6 +56,8 @@ DOCS = [
     ("l24", r"C://Users//Administrator//Downloads//阶段三_第24课_CCOpt_Clock_Tree_ECO与局部时钟树优化.docx"),
     ("l25", r"C://Users//Administrator//Downloads//阶段三_第25课_多时钟域_GeneratedClock与ClockGating的CTS处理实战.docx"),
     ("l26", r"C://Users//Administrator//Downloads//阶段三_第26课_ClockTree报告分析_InsertionDelay_Skew_Latency与QoR评估.docx"),
+    ("l27", r"C://Users//Administrator//Downloads//阶段三_第27课_ClockTree优化_降低Skew_InsertionDelay与ClockPower.docx"),
+    ("l28", r"C://Users//Administrator//Downloads//阶段三_第28课_CTS完整验收与PostCTS时序收敛实战.docx"),
 ]
 
 

@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-build="d83d2ece5705">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 27 课时｜Clock Tree 优化：降低 Skew 与 Clock Power · 59 | IC 后端学院</title>
+<meta name="description" content="上一课我们已经学习了 Clock Tree Report。本课要把报告中的数字变成实际优化动作。">
+<link rel="icon" href="/assets/logo.svg?v=d83d2ece5705" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/app.css?v=d83d2ece5705">
+<script>
+/* 旧页面自愈（内联，必须写在这里）。
+   为什么不能用 app.js：app.js 本身也可能被缓存成旧版，那样这段检测
+   根本不会执行 —— 这正是「改了看不见」反复发生的原因。
+   内联脚本随 HTML 一起走，只要 HTML 是新的就一定能跑到。
+   页面上的 data-build 是构建指纹，/api/health 返回服务端当前指纹；
+   两者不一致说明手里是旧页面 → 换 URL 重新取一次，绕开缓存层。
+   注意：HEAD 用 str.format 渲染，本段 JS 的花括号必须写成 {{ }}。 */
+(function () {
+  try {
+    var el = document.documentElement;
+    var local = el && el.getAttribute('data-build');
+    if (!local) return;
+    fetch('/api/health', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !d.build || d.build === local) return;
+        var KEY = 'icl.healed';
+        if (sessionStorage.getItem(KEY) === d.build) return;
+        sessionStorage.setItem(KEY, d.build);
+        var u = new URL(location.href);
+        u.searchParams.set('_v', d.build);
+        location.replace(u.toString());
+      })
+      .catch(function () { });
+  } catch (e) { }
+})();
+
+/* 首页/导读页的「✓ 已完成」标记（内联，同样不依赖 app.js）。
+   用户反复反馈「首页阶段三学完了还是不显示已完成」，追了几轮发现
+   服务端与 app.js 都是对的 —— 是他浏览器里的 app.js 是旧缓存，
+   旧版里根本没有绘制标记的代码。只要标记逻辑放在 app.js 里，
+   这个死循环就永远存在。
+
+   所以把最小必要逻辑内联到 HTML：读 localStorage + /api/progress，
+   给 #stage-3 等区域的课时行打 done 类和「✓ 已完成」徽章。
+   app.js 里那份仍然保留（处理导读页表格等更复杂的场景），
+   两边都执行也只是重复设置同一个 class，幂等不冲突。 */
+(function () {
+  function paint() {
+    // 课时行有 data-period，导读行没有（它是 .lrow.guide），
+    // 两者都要处理，否则导读行的 ✓ 永远画不出来。
+    var rows = document.querySelectorAll('.lrow[data-period], .lrow.guide');
+    if (!rows.length) return;
+    // ★ 只用 /api/progress（它自带 lessons 章节索引，且是 no-store）。
+    // 不要再去拉 /data/catalog.json：那个静态文件曾因缺 Cache-Control
+    // 被浏览器启发式缓存成旧版，新加的课程查不到 → 绘制直接 return →
+    // 用户看到的永远是「什么都没画」。这是三轮「修了还是不行」的真凶。
+    fetch('/api/progress', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        var done = {};
+        try { done = JSON.parse(localStorage.getItem('icl.done') || '{}'); } catch (e) { }
+        var byId = {};
+        if (d && d.lessons) {
+          Object.keys(d.lessons).forEach(function (lid) {
+            byId[lid] = { id: lid, chapters: d.lessons[lid].map(function (c) { return { id: c }; }) };
+          });
+        }
+        if (d && d.items) {
+          d.items.forEach(function (it) {
+            if (it.done) done[it.lesson + '/' + it.chapter] = 1;
+          });
+          try { localStorage.setItem('icl.done', JSON.stringify(done)); } catch (e) { }
+        }
+        apply(rows, byId, done);
+        // 接口异常时（未登录 401 等）再退回本地记录判断
+        if (!d || !d.lessons) fallback(rows, done);
+      })
+      .catch(function () {
+        var done = {};
+        try { done = JSON.parse(localStorage.getItem('icl.done') || '{}'); } catch (e) { }
+        fallback(rows, done);
+      });
+  }
+
+  /* 拿不到章节索引时的兜底：只按本地记录判断「有无已完成章节」。
+     虽然算不出 n/total，但至少能标出「学过了」，不至于一片空白。 */
+  function fallback(rows, done) {
+    var byLesson = {};
+    Object.keys(done).forEach(function (k) {
+      var i = k.indexOf('/');
+      if (i > 0) {
+        var lid = k.slice(0, i);
+        byLesson[lid] = (byLesson[lid] || 0) + 1;
+      }
+    });
+    Array.prototype.forEach.call(rows, function (row) {
+      var m = (row.getAttribute('href') || '').match(new RegExp('^/lesson/([^#/]+)'));
+      if (!m) return;
+      var n = byLesson[m[1]] || 0;
+      if (!n) return;
+      row.classList.add('partial');
+      if (!row.querySelector('.lpart')) {
+        var lh = row.querySelector('.lh');
+        if (lh) lh.insertAdjacentHTML('beforebegin', '<span class="lpart">' + n + ' 章</span>');
+      }
+    });
+  }
+
+  function apply(rows, byId, done) {
+    Array.prototype.forEach.call(rows, function (row) {
+      var href = row.getAttribute('href') || '';
+      // 用字符类避免 \/ 转义（Python 的 str.format 会对此告警）
+      var m = href.match(new RegExp('^/lesson/([^#/]+)'));
+      if (!m) return;
+      var L = byId[m[1]];
+      if (!L) return;
+      var chs = L.chapters || [];
+      if (!chs.length) return;
+      var n = 0;
+      chs.forEach(function (c) { if (done[m[1] + '/' + c.id]) n++; });
+      var full = n === chs.length;
+      row.classList.toggle('done', full);
+      row.classList.toggle('partial', !full && n > 0);
+      var lno = row.querySelector('.lno');
+      if (lno) {
+        if (!lno.getAttribute('data-n')) lno.setAttribute('data-n', lno.textContent.trim());
+        // 与 app.js 保持一致：普通课程行（非课时行）学完就把编号换成 ✓；
+        // 课时行的编号是 01/02…，要保留，完成状态靠右侧徽章表达。
+        var isPeriod = row.hasAttribute('data-period');
+        if (full && !isPeriod) {
+          lno.textContent = '✓';
+        } else if (lno.getAttribute('data-n')) {
+          lno.textContent = lno.getAttribute('data-n');
+        }
+      }
+      if (full && !row.querySelector('.ldone')) {
+        var lh = row.querySelector('.lh');
+        if (lh) lh.insertAdjacentHTML('beforebegin', '<span class="ldone">✓ 已完成</span>');
+      }
+      if (!full && n > 0 && !row.querySelector('.lpart')) {
+        var lh2 = row.querySelector('.lh');
+        if (lh2) lh2.insertAdjacentHTML('beforebegin', '<span class="lpart">' + n + '/' + chs.length + '</span>');
+      }
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', paint);
+  } else {
+    paint();
+  }
+})();
+</script>
+</head>
+<body data-page="lesson" data-lesson="03-58-innovus-lesson27">
+<header class="top">
+  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=d83d2ece5705" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
+  <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/quiz/">题库</a><a href="/exam/">验收</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
+  <div class="top-right"><div class="lp"><div class="lp-bar"><i id="lp-bar"></i></div><span id="lp-txt">0%</span></div><span class="lp-time" id="lp-time" title="本课累计学习时长（重学也会累加）"></span><button class="ghost" id="btn-reset" title="清除本课学习进度（重新滚动会再次自动记录）">清除进度</button>
+<div id="userchip" class="userchip" hidden>
+  <span class="uc-ava" id="uc-ava" aria-hidden="true"></span>
+  <span class="uc-name" id="uc-name"></span>
+  <span class="uc-role" id="uc-role" hidden>管理员</span>
+  <a id="uc-admin" href="/admin" hidden>审核管理</a>
+  <button id="uc-logout" type="button">退出</button>
+</div>
+<script>
+(function(){
+  fetch('/api/auth/me').then(function(r){return r.ok?r.json():Promise.reject();}).then(function(u){
+    var el=document.getElementById('userchip');
+    if(!el)return;
+    el.hidden=false;
+    var n=u.name||'学员';
+    document.getElementById('uc-ava').textContent=n.charAt(0);
+    document.getElementById('uc-name').textContent=n;
+    if(u.role==='admin'){
+      document.getElementById('uc-admin').hidden=false;
+      document.getElementById('uc-role').hidden=false;
+    }
+    document.getElementById('uc-logout').addEventListener('click',function(){
+      fetch('/api/auth/logout',{method:'POST'}).then(function(){location.href='/login';});
+    });
+  }).catch(function(){});
+})();
+</script></div>
+</header>
+<div class="layout">
+  <aside class="toc" id="toc">
+    <div class="toc-h">本课目录<span id="toc-count"></span></div>
+    <nav id="toc-nav"></nav>
+    <div class="toc-f">
+      <a href="/">← 返回课程总览</a>
+      <a href="/quiz/">去题库练这一课</a>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="crumb"><a href="/">课程总览</a><span>/</span><a href="/#stage-3">阶段三 · Innovus 40nm 项目实操</a><span>/</span><b>第 27 课时｜Clock Tree 优化：降低 Skew 与 Clock Power</b></div><div class="lesson-refbar">阶段三课表模块：CTS（14 课时）<a href="/lesson/03-01-innovus-plan/#course-mainline">看完整课表</a></div>
+    <div class="hero">
+      <div class="hero-no">59</div>
+      <h1>第 27 课时｜Clock Tree 优化：降低 Skew 与 Clock Power</h1>
+      <p class="hero-en">Lesson 27: Clock Tree Optimization</p>
+      <p class="hero-sum">上一课我们已经学习了 Clock Tree Report。本课要把报告中的数字变成实际优化动作。</p>
+      <div class="hero-meta">
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈27 分钟</span>
+        <span class="pill">课表学时 1</span>
+        <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
+      </div>
+    </div>
+    <div id="done-state" class="done-state read"></div>
+    <article id="article" data-est-min="27"><section class="ch" id="l27" data-ch="l27" data-title="第 27 课时｜Clock Tree 优化：降低 Skew 与 Clock Power">
+  <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l27"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
+  <p>本课学习目标：</p>
+<ul><li>掌握 Clock Skew 的常见优化方法。</li><li>学会定位造成 Skew 过大的 Clock Branch。</li><li>理解 Clock Insertion Delay 的优化方法。</li><li>学习 Clock Buffer / Inverter 的驱动能力选择。</li><li>理解 Clock Route Type 与 NDR 对时钟树的影响。</li><li>学习 CCOpt 的 Target Skew 和 Insertion Delay 目标。</li><li>理解 Useful Skew 的优化原理。</li><li>学习 Clock Tree 动态功耗优化。</li><li>学习 Clock Buffer 数量、面积与功耗之间的平衡。</li><li>掌握优化前后的 Setup / Hold / Skew / Power 对比方法。</li></ul>
+<p><strong>课程定位</strong> 本课是 CTS 的调优课，不是让你盲目重跑 CTS。核心流程是：建立基线、定位瓶颈、选择一个优化旋钮、在独立数据库分支试验、比较全部 QoR 指标。</p>
+<p><strong>图片真实性说明</strong> 本课使用你之前提供的真实 Innovus 20.10 主界面截图标注 Clock / Timing / Place 菜单；其余十张图为原创教学绘制示意图。AI 图片生成服务本次返回错误，未能生成 AI 图片。没有真实载入的 CTS 数据库 / GDS，因此不会把示意图冒充真实芯片局部图。</p>
+<h3>一、Clock Tree 优化的三个目标</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l27-1.png" data-fig="stage3-l27-1.png"><img src="/fig/stage3-l27-1.png" alt="图 1：Skew、Insertion Delay、Clock Power 三个目标要一起评估。" loading="lazy" decoding="async"></a><figcaption>图 1：Skew、Insertion Delay、Clock Power 三个目标要一起评估。</figcaption></figure>
+<p>上一课我们已经学习了 Clock Tree Report。本课要把报告中的数字变成实际优化动作。</p>
+<div class="tbl"><table><thead><tr><th>优化目标</th><th>通俗理解</th><th>主要关注</th></tr></thead><tbody><tr><td>降低 Skew</td><td>同组寄存器收到时钟的时间差更小</td><td>Min / Max ID、Skew Group、Setup / Hold</td></tr><tr><td>控制 Insertion Delay</td><td>时钟从 Root 到 Sink 的网络延迟合理</td><td>Cell Delay、Wire Delay、Max ID</td></tr><tr><td>降低 Clock Power</td><td>减少不必要的时钟电容、缓冲和翻转能量</td><td>Buffer 数量、Wire Cap、活动率、Clock Power</td></tr></tbody></table></div>
+<p>这三个目标可能相互促进，也可能互相冲突。例如加大 Buffer 可能改善 Slew，却增加面积和功耗；更宽的 Clock Wire 可能降低电阻，却消耗更多布线资源。</p>
+<p><strong>记住</strong> 不是把 Skew、Insertion Delay 和 Buffer 数量全部降到最低，而是在满足时序、电气和物理约束的前提下，获得更好的综合 PPA。</p>
+<h3>二、优化前先诊断：不要看到数字就直接改参数</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l27-2.png" data-fig="stage3-l27-2.png"><img src="/fig/stage3-l27-2.png" alt="图 2：先找到异常分支和最差 Sink，再决定优化方向。" loading="lazy" decoding="async"></a><figcaption>图 2：先找到异常分支和最差 Sink，再决定优化方向。</figcaption></figure>
+<p>优化前必须建立同一数据库、同一 SDC / MMMC、同一报告选项的基线。否则优化前后的数据不可直接比较。</p>
+<h4>2.1 先生成基线报告</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># Clock Tree 总体统计</span><span class="ln ">report_ccopt_clock_trees \</span><span class="ln ">    -file reports/before_clock_trees.rpt</span><span class="ln cmt"># 各 Skew Group 的 Insertion Delay / Skew</span><span class="ln ">report_ccopt_skew_groups \</span><span class="ln ">    -file reports/before_skew_groups.rpt</span><span class="ln cmt"># Setup / Hold</span><span class="ln ">timeDesign -postCTS \</span><span class="ln ">    -outDir reports/before_setup</span><span class="ln ">timeDesign -postCTS -hold \</span><span class="ln ">    -outDir reports/before_hold</span></code></pre></div>
+<h4>2.2 诊断时记录哪些信息？</h4>
+<div class="tbl"><table><thead><tr><th>信息</th><th>为什么要记录</th></tr></thead><tbody><tr><td>Clock Tree / Skew Group 名称</td><td>确认问题属于哪棵树、哪一个平衡组</td></tr><tr><td>Min ID / Max ID / Skew</td><td>判断是整体偏差还是个别 Sink 异常</td></tr><tr><td>最大 / 最小 Sink Pin</td><td>定位具体异常端点</td></tr><tr><td>Cell Delay / Wire Delay</td><td>判断瓶颈主要在单元还是布线</td></tr><tr><td>Max Transition / Max Cap</td><td>确认是否存在电气负载问题</td></tr><tr><td>Setup / Hold WNS / TNS</td><td>确认时序瓶颈及优化风险</td></tr><tr><td>Area / Buffer Count / Power</td><td>确认优化代价</td></tr></tbody></table></div>
+<h4>2.3 用 CTD 找出异常路径</h4>
+<ul><li>运行 gui_ctd_open 打开 Clock Tree Debugger。</li><li>选择报告中 Skew 最大的 Skew Group。</li><li>找到 Max Insertion Delay 和 Min Insertion Delay Sink。</li><li>分别高亮两条 Root-to-Sink 路径。</li><li>比较两条路径的 Buffer 层级、Cell Delay、Wire Delay 和物理距离。</li><li>判断是局部 Buffer 问题、主干布线问题，还是 Sink / Skew Group 定义问题。</li></ul>
+<p><strong>诊断原则</strong> 先确定根因，再决定是否调整 Buffer、NDR、Target 或 Useful Skew。不要同时改多个属性，否则无法判断哪项改动真正有效。</p>
+<h3>三、降低 Clock Skew：先处理真正不平衡的分支</h3>
+<p>Skew 表示同一个 Skew Group 内不同 Sink 的时钟到达时间差。优化时要先确认比较对象正确。</p>
+<h4>3.1 常见 Skew 过大的原因</h4>
+<ul><li>某个 Sink 的 Clock Branch 过长。</li><li>某一级 Buffer 驱动能力不足，造成 Cell Delay 过大。</li><li>某个分支负载过大，导致 Slew / Cap 不理想。</li><li>Macro / Blockage 使一条时钟分支绕行。</li><li>不同 Skew Group 共享节点，平衡约束之间存在冲突。</li><li>SDC / Case Analysis / Sink 定义不正确。</li></ul>
+<h4>3.2 基本优化方向</h4>
+<div class="tbl"><table><thead><tr><th>问题</th><th>优先考虑的措施</th></tr></thead><tbody><tr><td>某一支路 Wire Delay 明显偏大</td><td>检查物理位置、Route Type、层资源和绕行</td></tr><tr><td>某一级 Cell Delay 明显偏大</td><td>检查 Buffer / Inverter 类型、驱动能力和输入 Slew</td></tr><tr><td>某个 Sink 负载异常</td><td>检查 Fanout、Pin Cap、Macro Clock Pin 模型</td></tr><tr><td>不同组互相牵制</td><td>检查共享 Source / Sink、Skew Group 目标和 Mode</td></tr></tbody></table></div>
+<p><strong>重要</strong> 不要仅为了让 Skew 数字变小而忽略真实 Sink、修改约束或放宽目标。每次 Skew 优化后都要重新检查 Setup 和 Hold。</p>
+<h3>四、降低 Insertion Delay：区分 Cell Delay 和 Wire Delay</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l27-3.png" data-fig="stage3-l27-3.png"><img src="/fig/stage3-l27-3.png" alt="图 3：Root 到 Sink 的时钟延迟由多个 Cell Delay 与 Wire RC Delay 组成。" loading="lazy" decoding="async"></a><figcaption>图 3：Root 到 Sink 的时钟延迟由多个 Cell Delay 与 Wire RC Delay 组成。</figcaption></figure>
+<p>Insertion Delay 可以理解为时钟从 Root 经过 Buffer / Inverter 和 Clock Net 到达 Sink 的网络延迟。</p>
+<h4>4.1 如果 Cell Delay 占比较大</h4>
+<ul><li>检查 Buffer / Inverter 是否驱动能力不足。</li><li>检查上一级输入 Slew 是否过慢。</li><li>检查是否存在不必要的级数。</li><li>检查单元是否来自适合当前工艺 / 电压 / 温度的库。</li></ul>
+<h4>4.2 如果 Wire Delay 占比较大</h4>
+<ul><li>检查 Clock Branch 是否绕过 Macro 或 Placement Blockage。</li><li>检查是否使用了合理的 Preferred Routing Layer。</li><li>检查主干线宽、间距、Shielding 和 Via 结构。</li><li>检查局部 Congestion 是否造成绕行。</li></ul>
+<h4>4.3 不要只看 Max ID</h4>
+<p>同时查看 Min ID、Max ID、Average ID、Skew 和具体路径。某个 Sink 的 Insertion Delay 较大，并不一定意味着整棵树都需要降低延迟。</p>
+<p><strong>经验</strong> 如果绝大多数路径都正常，只有一个 Sink 的 Wire Delay 异常，应优先做局部诊断，而不是全局放大所有 Clock Buffer。</p>
+<h3>五、Buffer / Inverter 选择：不是越大越好</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l27-4.png" data-fig="stage3-l27-4.png"><img src="/fig/stage3-l27-4.png" alt="图 4：弱驱动、合适驱动和过大驱动单元的折中示意。" loading="lazy" decoding="async"></a><figcaption>图 4：弱驱动、合适驱动和过大驱动单元的折中示意。</figcaption></figure>
+<p>CCOpt 可以使用指定的 Buffer、Inverter 和 Clock Gating Cell。建议明确配置项目允许的时钟单元范围。</p>
+<h4>5.1 配置允许使用的 Buffer</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 示例：替换成项目 Liberty 中真实的 Clock Buffer</span><span class="ln ">set_ccopt_property buffer_cells \</span><span class="ln ">    {CLKBUF_X2 CLKBUF_X4 CLKBUF_X8}</span></code></pre></div>
+<h4>5.2 配置允许使用的 Inverter</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 示例：替换成项目 Liberty 中真实的 Clock Inverter</span><span class="ln ">set_ccopt_property inverter_cells \</span><span class="ln ">    {CLKINV_X2 CLKINV_X4 CLKINV_X8}</span></code></pre></div>
+<h4>5.3 是否优先使用 Inverter？</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 仅在库表征和项目验证支持时考虑</span><span class="ln ">set_ccopt_property use_inverters true</span></code></pre></div>
+<p>Cadence 文档指出：某些低几何工艺中 Inverter 可能比 Buffer 有更低的 Insertion Delay 和功耗；但在较老工艺中，Buffer 可能更有效率。具体取决于工艺、Liberty、设计目标。</p>
+<h4>5.4 单元选择的注意事项</h4>
+<ul><li>不要只允许最大驱动单元，过大单元可能增加 EM 风险和 Clock Power。</li><li>不要把所有小驱动单元都排除，否则工具可能被迫使用更大、更耗面积和功耗的单元。</li><li>极弱单元可能对跨 Corner 变化和详细布线 Jog 更敏感。</li><li>检查 LVT / SVT / HVT 的延迟、漏电和功耗权衡。</li><li>40nm 属于成熟工艺，不要照搬先进 FinFET 工艺的 Inverter / Buffer 经验。</li></ul>
+<p><strong>40nm 特别提醒</strong> 本课不指定 CLKBUF_X2 等单元为你的真实 PDK 单元。请从实际 Liberty 中确认名称、驱动能力、输入电容、输出 Slew、功耗和可用电源域。</p>
+<h3>六、Clock Route Type 与 NDR：优化时钟主干和末端布线</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l27-5.png" data-fig="stage3-l27-5.png"><img src="/fig/stage3-l27-5.png" alt="图 5：Trunk 主干和 Leaf 末端可以使用不同 NDR / Layer / Shielding 规则。" loading="lazy" decoding="async"></a><figcaption>图 5：Trunk 主干和 Leaf 末端可以使用不同 NDR / Layer / Shielding 规则。</figcaption></figure>
+<p>CCOpt 把 Clock Net 分为 Top、Trunk、Leaf 三类。Route Type 把 NDR、Preferred Routing Layer 和 Shielding 组合在一起。</p>
+<div class="tbl"><table><thead><tr><th>Net Type</th><th>含义</th><th>常见考虑</th></tr></thead><tbody><tr><td>Trunk</td><td>树的主干分支</td><td>较宽线宽、较大间距、Shielding、较高金属层</td></tr><tr><td>Leaf</td><td>连接一个或多个 Clock Sink 的末端网络</td><td>控制 Sink Slew / Cap，同时避免过度占用资源</td></tr><tr><td>Top</td><td>超大扇出主干（需配置阈值）</td><td>按设计规模和顶层布线规划决定</td></tr></tbody></table></div>
+<h4>6.1 定义 Trunk Route Type</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 教学示例：NDR 和金属层名称必须替换为真实工艺规则</span><span class="ln ">create_route_type \</span><span class="ln ">    -name trunk_rule \</span><span class="ln ">    -non_default_rule CTS_2W2S \</span><span class="ln ">    -top_preferred_layer M7 \</span><span class="ln ">    -bottom_preferred_layer M6 \</span><span class="ln ">    -shield_net VSS</span><span class="ln cmt"># 将 Trunk Clock Nets 绑定到该 Route Type</span><span class="ln ">set_ccopt_property \</span><span class="ln ">    -net_type trunk route_type trunk_rule</span></code></pre></div>
+<h4>6.2 定义 Leaf Route Type</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 教学示例：使用另一套 NDR 和金属层</span><span class="ln ">create_route_type \</span><span class="ln ">    -name leaf_rule \</span><span class="ln ">    -non_default_rule CTS_2W1S \</span><span class="ln ">    -top_preferred_layer M5 \</span><span class="ln ">    -bottom_preferred_layer M4</span><span class="ln ">set_ccopt_property \</span><span class="ln ">    -net_type leaf route_type leaf_rule</span></code></pre></div>
+<h4>6.3 为什么 Trunk 和 Leaf 不一定使用相同规则？</h4>
+<ul><li>Trunk 通常更长，Wire RC 对延迟影响更明显。</li><li>Trunk Shielding 可以降低 Aggressor 对时钟干扰的影响。</li><li>Leaf 靠近大量 Sink，过宽线和过大间距可能占用过多局部资源。</li><li>PG Stripe、Macro Channel 和 Via Access 会限制可用金属资源。</li></ul>
+<p><strong>注意</strong> M4 / M5 / M6 / M7 和 CTS_2W2S 都是教学占位符，不代表你的 40nm 工艺层配置。NDR、Shield Net、金属层和 Via 规则必须按 PDK / PG 规划确认。</p>
+<h3>七、Target Max Transition：主干和末端可以采用不同目标</h3>
+<p>CCOpt 可以使用 target_max_trans 控制时钟网络转换时间目标。目标可以按 Net Type、Clock Tree、Power Domain 等范围配置。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 以下数值只是教学示例，不是 40nm 签核阈值</span><span class="ln cmt"># Trunk 目标 150ps</span><span class="ln ">set_ccopt_property \</span><span class="ln ">    -net_type trunk target_max_trans 150ps</span><span class="ln cmt"># Leaf 目标 100ps</span><span class="ln ">set_ccopt_property \</span><span class="ln ">    -net_type leaf target_max_trans 100ps</span></code></pre></div>
+<p>为什么有时 Trunk 可以比 Leaf 稍宽松？因为 Sink Pin 附近的 Slew 可能直接影响触发器 CK-&gt;Q 时序，而主干目标可以在满足信号完整性与电气约束的情况下，适当折中面积和功耗。</p>
+<h4>7.1 目标值设得太紧会怎样？</h4>
+<ul><li>工具可能需要插入更多 Buffer。</li><li>时钟树面积和动态功耗可能增加。</li><li>局部 Placement Density 和 Congestion 可能变差。</li><li>可能出现工具无法满足目标或需要更强驱动单元的情况。</li></ul>
+<h4>7.2 目标值设得太松会怎样？</h4>
+<ul><li>Slew 可能接近或超过库 / SDC 的限制。</li><li>Cell Delay 可能增加。</li><li>时序和信号完整性风险可能变大。</li></ul>
+<p><strong>正确原则</strong> target_max_trans 是 CTS 优化目标，不是用来覆盖 Liberty / SDC 真实限制的豁免开关。最终仍需检查所有活动 View 的 DRV。</p>
+<h3>八、Target Skew 与 Target Insertion Delay：不要盲目设得越小越好</h3>
+<p>CCOpt 支持全局和每个 Skew Group 的 Skew Target，也支持每个 Skew Group 的 Insertion Delay Target。</p>
+<h4>8.1 设置 Skew Target</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 示例：仅设置指定 Skew Group 的目标</span><span class="ln cmt"># 0.10ns 是教学数值，不是项目通用值</span><span class="ln ">set_ccopt_property \</span><span class="ln ">    -skew_group clk_core/func \</span><span class="ln ">    target_skew 0.10ns</span></code></pre></div>
+<p>全局 target_skew 作用于 Primary CTS Delay Corner；也可以按 Skew Group 和 Delay Corner 设置。完整 CCOpt 中，Skew Target 还会与 Useful Skew 约束一起影响调度。</p>
+<h4>8.2 设置 Insertion Delay Target</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 示例：按项目目标设置某组 Insertion Delay</span><span class="ln cmt"># 0.80ns 是教学占位值</span><span class="ln ">set_ccopt_property \</span><span class="ln ">    -skew_group clk_core/func \</span><span class="ln ">    target_insertion_delay 0.80ns</span></code></pre></div>
+<p>数值目标下，CTS 会尝试让最长时钟路径不超过 Target 加半个 Skew Target，最短路径不低于 Target 减半个 Skew Target。</p>
+<h4>8.3 为什么 auto 有时会帮助降低 Clock Power？</h4>
+<p>Cadence 文档说明，target_insertion_delay = auto 时，工具可以把最小 Clustered Insertion Delay 轻微提高（约 5%），以促进 Clock Tree Power Reduction。也就是说，Insertion Delay 不一定越小越好。</p>
+<p><strong>重点</strong> 不要为了追求更小 Insertion Delay 而强行把 Target 设得过低。过度追求低延迟可能导致更大 Buffer、更高功耗和更多布线资源消耗。</p>
+<h3>九、Useful Skew：让时钟到达时间帮助关键数据路径</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l27-6.png" data-fig="stage3-l27-6.png"><img src="/fig/stage3-l27-6.png" alt="图 6：适当调整 Launch / Capture Clock Arrival，可以把时间裕量转移给关键数据路径。" loading="lazy" decoding="async"></a><figcaption>图 6：适当调整 Launch / Capture Clock Arrival，可以把时间裕量转移给关键数据路径。</figcaption></figure>
+<p>传统 Global Skew Balancing 尝试让同组 Sink 的时钟到达时间尽量一致。Useful Skew 则根据数据路径的 Setup / Hold Slack，调整 Launch 和 Capture Clock Arrival，使关键路径获得更有利的时序预算。</p>
+<h4>9.1 一个简单例子</h4>
+<p>假设 F1 到 F2 的数据路径比较长，Setup Slack 为 -100 ps。</p>
+<ul><li>适当提前 Launch Clock，可能让数据更早出发。</li><li>适当延后 Capture Clock，可能让接收端获得更多 Setup 时间。</li><li>但同样的调整可能让相邻路径的 Hold 变差。</li></ul>
+<h4>9.2 设置 Useful Skew 努力等级</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 标准 Useful Skew</span><span class="ln ">setOptMode -usefulSkewCCOpt standard</span><span class="ln cmt"># 关闭 Useful Skew（仅用于对照实验或项目要求）</span><span class="ln cmt"># setOptMode -usefulSkewCCOpt none</span><span class="ln cmt"># Extreme：只在项目 Flow 支持且已评估运行时间时考虑</span><span class="ln cmt"># setOptMode -usefulSkewCCOpt extreme</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>等级</th><th>作用</th></tr></thead><tbody><tr><td>none</td><td>不允许 Useful Skew</td></tr><tr><td>standard</td><td>允许 Post-CTS 优化对时钟树网络做局部修改</td></tr><tr><td>extreme</td><td>并发优化时钟树和数据路径以改善 Setup；仅完整 ccopt_design 支持，运行时间显著增加</td></tr></tbody></table></div>
+<p>Cadence 建议使用 extreme 前先确保 Ideal Mode Timing 质量较好，并考虑 Early Clock Flow。&lt;Cite ref='turn221153view1'/&gt;</p>
+<p><strong>重要提醒</strong> Useful Skew 不是单纯把某个时钟故意延迟。所有调整都受每个 Sink 的 Delay Window、Setup / Hold、Skew Group 和 Insertion Delay 约束限制。</p>
+<h3>十、Useful Skew 的 Delay Window：为什么不能任意移动时钟？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l27-7.png" data-fig="stage3-l27-7.png"><img src="/fig/stage3-l27-7.png" alt="图 7：每个 Sink 都有允许的最小 / 最大到达时间窗口。" loading="lazy" decoding="async"></a><figcaption>图 7：每个 Sink 都有允许的最小 / 最大到达时间窗口。</figcaption></figure>
+<p>CCOpt 会根据时序需求、Skew 约束、Insertion Delay 限制和物理约束，为每个 Sink 计算 Delay Constraint Window。</p>
+<ul><li>Sink 已经接近最早到达边界时，不能再随意提前。</li><li>Sink 已经接近最晚到达边界时，不能再随意延后。</li><li>如果 Launch / Capture 两端都被窗口限制，Useful Skew 可能无法修复负 Slack。</li><li>这时需要继续优化 Data Path，或重新检查约束 / 物理实现。</li></ul>
+<p>Cadence 文档还说明，Useful Skew 只有在 Delay Window 允许时才能发生；工具通常会在数据路径优化难以继续时再利用时钟偏斜调度。</p>
+<h4>10.1 限制 Late Useful Skew 的增加量</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 默认 auto_limit_insertion_delay_factor 为 1.5</span><span class="ln cmt"># 示例：将允许的最大 Insertion Delay 增长比例收紧到 1.2</span><span class="ln ">set_ccopt_property auto_limit_insertion_delay_factor 1.2</span></code></pre></div>
+<p>默认 1.5 表示 Useful Skew 调度允许 Sink Insertion Delay 相对初始最大值增加到约 1.5 倍；设置 1.2 是更严格的教学示例。不要未经分析就修改这个限制。</p>
+<p><strong>注意</strong> 如果把 Useful Skew 限制得过紧，可能限制工具改善 Setup 的空间；如果过松，可能让某些 Sink 的 Insertion Delay 明显增加。</p>
+<h3>十一、Clock Power 优化：减少不必要的电容和缓冲</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l27-8.png" data-fig="stage3-l27-8.png"><img src="/fig/stage3-l27-8.png" alt="图 8：Clock Power 与活动因子、电容、电压和频率有关。" loading="lazy" decoding="async"></a><figcaption>图 8：Clock Power 与活动因子、电容、电压和频率有关。</figcaption></figure>
+<p>时钟网络通常具有较高的翻转活动，因此 Clock Buffer、Clock Wire 和 Sink Pin 的总电容都会影响动态功耗。</p>
+<p>简化动态功耗公式：</p>
+<p>Pdynamic ≈ α × C × V² × f</p>
+<div class="tbl"><table><thead><tr><th>符号</th><th>含义</th><th>优化思路</th></tr></thead><tbody><tr><td>α</td><td>活动因子</td><td>减少不必要的时钟翻转，合理使用 Clock Gating</td></tr><tr><td>C</td><td>总电容</td><td>控制 Buffer 数量、Wire Cap 和 Sink Load</td></tr><tr><td>V</td><td>电压</td><td>由电源域 / 工艺 / 设计目标决定</td></tr><tr><td>f</td><td>频率</td><td>高频时钟通常有更高动态功耗</td></tr></tbody></table></div>
+<h4>11.1 哪些 CTS 策略有助于降低 Clock Power？</h4>
+<ul><li>避免对有大量正 Slack 的 Sink 做不必要的全局平衡。</li><li>合理选择 Buffer / Inverter，不要一味使用最大驱动单元。</li><li>利用 Useful Skew 在不破坏时序的前提下减少不必要的 Clock Area。</li><li>合理设置 Trunk / Leaf 的 Route Type，控制电容和屏蔽资源。</li><li>在设计架构允许时使用 Clock Gating，减少不必要的时钟活动。</li></ul>
+<p>Cadence 文档指出，CCOpt Useful Skew Scheduling 可以避免对拥有过多 Slack 的 Sink 做不必要的平衡，从而降低 Clock Area 和 Clock Power。</p>
+<p><strong>不要误判</strong> Buffer 数量少不代表 Clock Power 一定低。必须结合真实电容、活动率、时钟频率、供电电压和功耗分析结果。</p>
+<h3>十二、CCOpt 调优流程：Cluster / Trial / Full</h3>
+<p>对于新的 CTS 调优实验，建议采用逐步增加优化复杂度的方法。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l27-9.png" data-fig="stage3-l27-9.png"><img src="/fig/stage3-l27-9.png" alt="图 9：从保存基线、定位问题到受控试验和 QoR 验收的流程。" loading="lazy" decoding="async"></a><figcaption>图 9：从保存基线、定位问题到受控试验和 QoR 验收的流程。</figcaption></figure>
+<div class="tbl"><table><thead><tr><th>模式</th><th>主要作用</th><th>适合场景</th></tr></thead><tbody><tr><td>cluster</td><td>按 Sink 聚类并 Buffer，满足 DRV / Transition / Cap / Length 约束；不进行完整 Skew Balancing</td><td>先检查树结构和最大 Insertion Delay 路径</td></tr><tr><td>trial</td><td>使用 Virtual Delay 做试验性平衡，评估 Skew / Insertion Delay 约束冲突</td><td>复杂时钟架构，先评估平衡结果</td></tr><tr><td>full</td><td>执行完整 CCOpt / CTS 优化与物理实现</td><td>配置验证通过后正式运行</td></tr></tbody></table></div>
+<h4>12.1 设置 Balance Mode</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 根据项目 Flow 选择模式</span><span class="ln ">set_ccopt_property balance_mode cluster</span><span class="ln cmt"># 或 trial</span><span class="ln cmt"># set_ccopt_property balance_mode trial</span><span class="ln cmt"># 或 full（默认）</span><span class="ln cmt"># set_ccopt_property balance_mode full</span></code></pre></div>
+<p>模式选择和执行命令要遵循项目 Flow。不要把 cluster / trial 的试验结果当成正式 CTS 完成结果。</p>
+<h4>12.2 推荐操作顺序</h4>
+<ul><li>在 Pre-CTS 数据库副本上保存 Checkpoint。</li><li>用 CTD Unit Delay Mode 检查树结构。</li><li>先运行 Cluster 阶段，观察最大 Insertion Delay 路径和 DRV。</li><li>对复杂设计运行 Trial，检查虚拟平衡是否有明显 Skew / Insertion Delay 冲突。</li><li>检查 CCOpt Log 中的 Warning、Timing Slack Summary 和 Worst Chain Report。</li><li>确认配置合理后运行项目批准的 Full CCOpt / CTS Flow。</li><li>生成所有 Clock Tree / Skew Group 报告。</li><li>重新检查 Setup / Hold / DRV / Area / Power / Congestion。</li></ul>
+<p><strong>非常重要</strong> 如果已经完成 CTS，不要在唯一 Post-CTS 数据库上盲目重新运行 CTS。调优试验应从正确的 Pre-CTS Checkpoint 或项目指定的可恢复分支开始。</p>
+<h3>十三、优化前后 QoR 对比：不能只看 Skew</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l27-10.png" data-fig="stage3-l27-10.png"><img src="/fig/stage3-l27-10.png" alt="图 10：优化前后多个 QoR 指标的对比示意，所有数值均为虚构教学数据。" loading="lazy" decoding="async"></a><figcaption>图 10：优化前后多个 QoR 指标的对比示意，所有数值均为虚构教学数据。</figcaption></figure>
+<div class="tbl"><table><thead><tr><th>指标</th><th>优化前</th><th>优化后</th><th>判断</th></tr></thead><tbody><tr><td>Worst Skew</td><td>120 ps</td><td>65 ps</td><td>改善</td></tr><tr><td>Max Insertion Delay</td><td>0.95 ns</td><td>0.88 ns</td><td>改善</td></tr><tr><td>Clock Buffer Count</td><td>420</td><td>390</td><td>减少</td></tr><tr><td>Clock Dynamic Power</td><td>1.00 mW</td><td>0.91 mW</td><td>改善</td></tr><tr><td>Setup WNS</td><td>+0.04 ns</td><td>+0.02 ns</td><td>变差但仍为正</td></tr><tr><td>Hold WNS</td><td>+0.03 ns</td><td>+0.01 ns</td><td>变差但仍为正</td></tr><tr><td>Max Transition Violations</td><td>0</td><td>0</td><td>保持</td></tr></tbody></table></div>
+<p>这个例子中 Skew、Insertion Delay 和 Power 都改善了，但 Setup / Hold 裕量变小了。是否接受，必须按项目的 Timing Margin 和 Signoff 目标决定。</p>
+<h4>13.1 每次优化都要检查</h4>
+<ul><li>所有目标 Skew Group 的 Skew / Min ID / Max ID。</li><li>所有活动 Corner 的 Clock DRV。</li><li>Setup WNS / TNS 和关键路径。</li><li>Hold WNS / TNS 和最差 Hold Path。</li><li>Clock Buffer / Inverter 数量和面积。</li><li>Clock Dynamic Power 和总功耗。</li><li>Congestion、Route Length 和物理可布线性。</li></ul>
+<p><strong>验收原则</strong> 如果 Skew 变好，但 Hold、Clock Power、Area 或 Congestion 超出项目预算，不能简单判定为优化成功。</p>
+<h3>十四、真实 Innovus 20.10 GUI：菜单定位</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l27-11.png" data-fig="stage3-l27-11.png"><img src="/fig/stage3-l27-11.png" alt="图 11：你提供的真实 Innovus 20.10 主界面截图，标注 Clock / Timing / Place 菜单。原始状态显示 Not in Memory。" loading="lazy" decoding="async"></a><figcaption>图 11：你提供的真实 Innovus 20.10 主界面截图，标注 Clock / Timing / Place 菜单。原始状态显示 Not in Memory。</figcaption></figure>
+<h4>14.1 实际操作步骤</h4>
+<ul><li>启动 Innovus 20.10。</li><li>恢复 CTS 优化实验使用的 Pre-CTS 数据库副本。</li><li>确认底部不再显示 Not in Memory。</li><li>点击 Clock 菜单，打开 CCOpt Clock Tree Debugger。</li><li>在 CTD 中选择目标 Clock Tree / Skew Group。</li><li>使用 Unit Delay Mode 检查树结构和分支层级。</li><li>切换 Insertion Delay Mode，检查最大 / 最小 Sink 路径。</li><li>点击 Timing 菜单，查看 Setup / Hold Timing 报告。</li><li>点击 Place 菜单，观察 Buffer / Inverter 的物理分布和拥塞情况。</li><li>在 Tcl Console 中执行项目批准的 CCOpt 配置与报告命令。</li></ul>
+<p>你提供的真实截图没有载入设计，也没有展开 Clock / Timing 下拉菜单。因此本课只标注真实菜单位置，不伪造实际 Clock Tree Debugger 或真实优化结果。</p>
+<h3>十五、完整 Tcl：Clock Tree 优化实验模板</h3>
+<p>下面模板用于 Pre-CTS 数据库副本上的受控调优。所有单元名、NDR、Layer、Skew Group 和阈值都必须替换为项目真实配置。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># =========================================================</span><span class="ln cmt"># Innovus 20.10 Legacy Tcl</span><span class="ln cmt"># CCOpt Clock Tree Optimization Experiment</span><span class="ln cmt"># 教学模板：执行前核对本机 man / 项目 Flow</span><span class="ln cmt"># =========================================================</span><span class="ln ">set run_id &quot;cts_opt_exp_01&quot;</span><span class="ln ">set rpt_dir &quot;reports/$run_id&quot;</span><span class="ln ">set chk_dir &quot;checkpoints/$run_id&quot;</span><span class="ln ">file mkdir $rpt_dir</span><span class="ln ">file mkdir $chk_dir</span><span class="ln cmt"># 1. Save the original Pre-CTS database</span><span class="ln ">saveDesign &quot;$chk_dir/preCTS_baseline.enc&quot;</span><span class="ln cmt"># 2. Optional: define Trunk / Leaf route types</span><span class="ln cmt"># Replace NDR and metal layers with the real PDK values.</span><span class="ln cmt">#</span><span class="ln cmt"># create_route_type \</span><span class="ln cmt">#     -name trunk_rule \</span><span class="ln cmt">#     -non_default_rule CTS_2W2S \</span><span class="ln cmt">#     -top_preferred_layer M7 \</span><span class="ln cmt">#     -bottom_preferred_layer M6 \</span><span class="ln cmt">#     -shield_net VSS</span><span class="ln cmt">#</span><span class="ln cmt"># set_ccopt_property route_type -net_type trunk trunk_rule</span><span class="ln cmt">#</span><span class="ln cmt"># create_route_type \</span><span class="ln cmt">#     -name leaf_rule \</span><span class="ln cmt">#     -non_default_rule CTS_2W1S \</span><span class="ln cmt">#     -top_preferred_layer M5 \</span><span class="ln cmt">#     -bottom_preferred_layer M4</span><span class="ln cmt">#</span><span class="ln cmt"># set_ccopt_property route_type -net_type leaf leaf_rule</span><span class="ln cmt"># 3. Configure legal clock cells from the Liberty library</span><span class="ln cmt"># Replace with real library cell names.</span><span class="ln ">set_ccopt_property buffer_cells \</span><span class="ln ">    {CLKBUF_X2 CLKBUF_X4 CLKBUF_X8}</span><span class="ln ">set_ccopt_property inverter_cells \</span><span class="ln ">    {CLKINV_X2 CLKINV_X4 CLKINV_X8}</span><span class="ln cmt"># 4. Optional: transition targets</span><span class="ln cmt"># These are examples only, not project signoff values.</span><span class="ln cmt"># set_ccopt_property -net_type trunk target_max_trans 150ps</span><span class="ln cmt"># set_ccopt_property -net_type leaf target_max_trans 100ps</span><span class="ln cmt"># 5. Optional: per-skew-group targets</span><span class="ln cmt"># Use project-approved values only.</span><span class="ln cmt"># set_ccopt_property -skew_group clk_core/func target_skew 0.10ns</span><span class="ln cmt"># set_ccopt_property -skew_group clk_core/func target_insertion_delay 0.80ns</span><span class="ln cmt"># 6. Useful skew effort</span><span class="ln ">setOptMode -usefulSkewCCOpt standard</span><span class="ln cmt"># 7. Choose the approved balance mode</span><span class="ln ">set_ccopt_property balance_mode full</span><span class="ln cmt"># 8. Generate Clock Tree Specification from active SDC / MMMC</span><span class="ln ">create_ccopt_clock_tree_spec</span><span class="ln cmt"># 9. Run ONE approved implementation mode</span><span class="ln cmt"># Full CCOpt:</span><span class="ln ">ccopt_design</span><span class="ln cmt"># Standalone CTS alternative (do NOT run both):</span><span class="ln cmt"># ccopt_design -cts</span><span class="ln cmt"># 10. Post-CTS reports</span><span class="ln ">report_ccopt_clock_trees \</span><span class="ln ">    -file &quot;$rpt_dir/clock_trees.rpt&quot;</span><span class="ln ">report_ccopt_skew_groups \</span><span class="ln ">    -file &quot;$rpt_dir/skew_groups.rpt&quot;</span><span class="ln ">timeDesign -postCTS \</span><span class="ln ">    -outDir &quot;$rpt_dir/setup&quot;</span><span class="ln ">timeDesign -postCTS -hold \</span><span class="ln ">    -outDir &quot;$rpt_dir/hold&quot;</span><span class="ln cmt"># 11. Save the reviewed result</span><span class="ln ">saveDesign &quot;$chk_dir/postCTS_optimized.enc&quot;</span><span class="ln ">puts &quot;CCOPT CLOCK TREE OPTIMIZATION FINISHED: $run_id&quot;</span></code></pre></div>
+<p><strong>执行安全提醒</strong> 脚本中的 NDR、Layer、Buffer 名称和目标值都是占位符。不要原样执行。先核对 PDK、Liberty、SDC、MMMC、项目 Flow，并且只在独立数据库分支中做试验。</p>
+<h3>十六、课后实操练习</h3>
+<p>请使用项目指定的 Pre-CTS 数据库副本进行调优实验，不要覆盖唯一的 CTS / Post-CTS 成果。</p>
+<ol><li>恢复 Pre-CTS 数据库，记录 Top Name、Run ID、Innovus 20.10 版本和活动 MMMC Views。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>保存 preCTS_baseline.enc。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>生成基线 Clock Tree / Skew Group / Setup / Hold 报告（如果已有 CTS 基线，使用对应报告副本）。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>选择 Skew 最大的 Skew Group，记录 Min ID、Max ID、Skew 和最差 Sink。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>用 CTD 高亮最差 Sink 的 Clock Path，分解 Cell Delay 和 Wire Delay。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>确认异常来自 Buffer / Inverter、Wire RC、Sink Load 还是 Skew Group 定义。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>检查当前 CTS 可用 Buffer / Inverter Cell 列表和 Liberty 属性。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>对照 PDK 检查 Trunk / Leaf NDR、Preferred Layer、Shield Net 和 PG Stripe 资源。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>在实验分支中只修改一项主要参数，例如 Buffer Cell List 或 Trunk Route Type。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>如果需要，按项目规范设置 target_max_trans、target_skew 或 target_insertion_delay。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>检查 Useful Skew Effort 设置，并确认 Setup / Hold 目标。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>运行项目批准的 Cluster / Trial / Full CCOpt 流程。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>重新生成 report_ccopt_clock_trees 和 report_ccopt_skew_groups。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>比较优化前后 Skew、Insertion Delay、Buffer 数量、Area、Power 和 Congestion。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>重新检查所有活动 View 的 Setup / Hold / DRV。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>保存优化数据库、完整 Log、配置脚本、报告和关键 CTD 截图。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<h4>知识检测</h4>
+<div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>参考答案要点</th></tr></thead><tbody><tr><td>1</td><td>Clock Tree 优化的三个主要目标是什么？</td><td>降低 Skew、控制 Insertion Delay、降低 Clock Power</td></tr><tr><td>2</td><td>为什么不能只看 Skew？</td><td>还要检查 Setup / Hold、DRV、Area、Power 和 Congestion</td></tr><tr><td>3</td><td>Insertion Delay 主要由哪些部分组成？</td><td>Clock Cell Delay 和 Clock Net Wire Delay</td></tr><tr><td>4</td><td>为什么 Buffer 不是越大越好？</td><td>面积、输入电容、功耗和 EM 风险可能增加</td></tr><tr><td>5</td><td>为什么 40nm 不能直接假设 Inverter 一定比 Buffer 好？</td><td>旧工艺中 Buffer 可能更有效率，需看实际库和设计目标</td></tr><tr><td>6</td><td>Trunk 和 Leaf 的 Route Type 为什么可以不同？</td><td>两者的长度、负载、Sink 资源和 SI 需求不同</td></tr><tr><td>7</td><td>target_max_trans 过紧可能造成什么问题？</td><td>插入更多 Buffer、面积和功耗增加、局部拥塞</td></tr><tr><td>8</td><td>target_insertion_delay = auto 有什么特点？</td><td>允许最小 Clustered ID 轻微上调约 5%，有助于 Clock Power Reduction</td></tr><tr><td>9</td><td>Useful Skew 的目的是什么？</td><td>利用 Launch / Capture Clock Arrival 调整数据路径时序预算</td></tr><tr><td>10</td><td>Useful Skew 为什么必须同时检查 Hold？</td><td>有利于 Setup 的时钟移动可能让其他路径 Hold 变差</td></tr><tr><td>11</td><td>Delay Window 的作用是什么？</td><td>限制每个 Sink 可以提前或延后的时钟到达范围</td></tr><tr><td>12</td><td>CCOpt 的 cluster / trial / full 有什么区别？</td><td>聚类缓冲、虚拟试验平衡、完整实现优化</td></tr><tr><td>13</td><td>为什么调优时每次只改一个主要变量？</td><td>方便判断 QoR 改善或退化的真正原因</td></tr><tr><td>14</td><td>怎样判断 Clock Tree 优化成功？</td><td>全部相关 View 的 Timing / DRV 满足项目目标，PPA 和物理资源在预算内</td></tr></tbody></table></div>
+<h3>十七、本课总结与下一课</h3>
+<ul><li>能够从报告和 CTD 定位造成 Skew 过大的分支。</li><li>能够区分 Cell Delay 和 Wire Delay 对 Insertion Delay 的贡献。</li><li>理解 Buffer / Inverter 的驱动能力、面积、功耗和跨 Corner 权衡。</li><li>掌握 Trunk / Leaf Route Type 与 NDR 的配置思路。</li><li>理解 target_max_trans、target_skew 和 target_insertion_delay 的作用。</li><li>理解 Useful Skew 和 Delay Window 的关系。</li><li>知道为什么 Insertion Delay 不是越小越好。</li><li>能够综合比较 Clock Tree 的 Timing、DRV、Area、Power 和 Congestion。</li><li>建立可复现、可回滚的 CCOpt 调优实验流程。</li></ul>
+<p>下一课：CTS 第 12 / 14 课时 第二十八讲：CTS 完整验收与 Post-CTS 时序收敛实战。重点学习如何对所有 Clock Tree、Skew Group、MMMC View、Setup / Hold、Clock DRV 和物理资源做最终检查，并形成进入 Route 阶段的交接报告。</p>
+<h3>参考资料与版本说明</h3>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11（July 2019），Design Implementation Capabilities—Clock Tree Synthesis：Overview、Configuration and Method、Route Types、Library Cells、Transition Target、Skew Target，pp. 481–496。</li></ol>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11，CCOpt Properties：route_type、target_insertion_delay、target_max_trans、target_skew，pp. 1452–1466。</li></ol>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11，Clock Tree Synthesis：Graph-Based CTS、Useful Skew、Delay Constraint Windows，pp. 497–510。</li></ol>
+<ol><li>Cadence 官方培训：Innovus Clock Concurrent Optimization Technology，课程包含 Useful Skew 与传统 Skew Balance 的比较、Route Type、CTS Cells、CTD 调试和 QoR 分析。</li></ol>
+<ol><li>Cadence Innovus Implementation System Datasheet：CCOpt 同时考虑时钟树、数据路径、OCV 和 PPA 的优化能力。</li></ol>
+<p>版本说明：用户实际软件为 Innovus 20.10。本课命令和属性主要依据公开的 Innovus 19.11 Legacy Tcl 文档；不同 20.10 补丁、项目 UI 模式、SDC / MMMC、PDK 和库文件可能存在差异，执行前请用本机 man set_ccopt_property、man get_ccopt_property、man create_route_type、man setOptMode、man ccopt_design 核对。</p>
+<p>所有 Clock Skew、Insertion Delay、Buffer 数量、Power 和 Corner 数值均为虚构教学示例，不代表用户真实设计。正式优化目标必须使用项目 CTS / Timing / PPA 预算。</p>
+  <div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">学完本课 · 下一课 →</button></div>
+</section></article>
+
+    <section class="notes" id="notes">
+      <div class="notes-h"><h3>我的笔记</h3><span id="note-state">只存在你自己账号下，换设备可恢复</span></div>
+      <textarea id="note-box" placeholder="写下这一课你自己的话：哪个命令还没懂、哪份报告看不懂、下次要试什么。&#10;&#10;（建议不超过 8000 字）"></textarea>
+      <div class="notes-f"><button id="note-save" class="pri" type="button">保存笔记</button><span id="note-msg"></span></div>
+    </section>
+
+    <div class="lesson-end">
+      <div class="end-card">
+        <h3>本课进度已自动记录 ✓</h3>
+        <p>滚动阅读时，看完一章就自动记一章，无需手动标记。进度同步到服务器，换电脑用同一个浏览器还能接着看。</p>
+        <div class="end-nav"><a class="nav-btn" href="/lesson/03-57-innovus-lesson26/">← 上一课<i>第 26 课时｜Clock Tree 报告分析与 QoR 评估</i></a><a class="nav-btn next" href="/lesson/03-59-innovus-lesson28/">下一课 →<i>第 28 课时｜CTS 完整验收与 Post-CTS 时序收敛</i></a></div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="/assets/shell.js?v=d83d2ece5705"></script>
+<script src="/assets/tcl.js?v=d83d2ece5705"></script>
+<script src="/assets/app.js?v=d83d2ece5705"></script>
+<script src="/assets/aiwidget.js?v=d83d2ece5705" defer></script>
+</body>
+</html>
