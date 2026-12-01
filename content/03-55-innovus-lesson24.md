@@ -6,7 +6,7 @@ title: 第 24 课时｜Clock Tree ECO 与局部时钟树优化
 en: Lesson 24: Clock Tree ECO and Local Optimization
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: ECO 是 Engineering Change Order，工程变更。Clock Tree ECO 指在已有时钟树基础上，针对某些时钟分支、单元或路由问题进行受控修改，
+summary: ECO 是 Engineering Change Order，工程变更。
 ---
 
 ## 第 24 课时｜Clock Tree ECO 与局部时钟树优化 {#l24}

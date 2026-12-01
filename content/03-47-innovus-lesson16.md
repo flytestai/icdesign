@@ -6,7 +6,7 @@ title: 第 16 课时｜Placement 收尾、Pre-CTS 验收与 CTS 交接
 en: Lesson 16: Placement Closeout and CTS Handoff
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: Placement 阶段结束，不是只要标准单元“看起来放满了”就可以进入 CTS。后续 CTS 会在当前标准单元和 Macro 的物理位置基础上建立时钟网络；
+summary: Placement 阶段结束，不是只要标准单元“看起来放满了”就可以进入 CTS。
 ---
 
 ## 第 16 课时｜Placement 收尾、Pre-CTS 验收与 CTS 交接 {#l16}

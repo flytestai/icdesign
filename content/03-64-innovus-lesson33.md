@@ -1,0 +1,525 @@
+---
+id: 03-64-innovus-lesson33
+no: 65
+stage: 3
+title: 第 33 课时｜Routing 基础与 Global Route 实战
+en: Lesson 33: Routing Basics and Global Route
+hours: 1
+tags: [Innovus, 40nm, 项目实操]
+summary: Routing（布线）就是根据网表中的连接关系，把需要连接的 Pin 用金属线和 Via 连起来。
+---
+
+## 第 33 课时｜Routing 基础与 Global Route 实战 {#l33}
+
+本课学习目标：
+
+- 理解芯片 Routing 的完整流程。
+- 理解 Metal Layer、Routing Track、Via 的作用。
+- 理解 GCell 和 Global Routing Grid。
+- 区分 Global Route 与 Detailed Route。
+- 理解 Routing Guide 的作用。
+- 学会查看 Congestion Map。
+- 学会判断 Horizontal / Vertical Routing Capacity。
+- 区分 Signal Net、Clock Net、Power Net。
+- 了解 Innovus 20.10 的 Global Route 操作。
+- 生成 Global Route 报告并判断是否具备进入 Detailed Route 的条件。
+
+**课程定位** 第 30～32 课完成 CTS / OptCTS。本课正式进入 Routing 阶段，先学习布线资源、全局布线和拥塞判断；下一课将深入 Detailed Route、Track Assignment、Via、DRC Search & Repair。
+
+**图片真实性说明** 本课使用你之前提供的真实 Innovus 20.10 主界面截图标注 Route 菜单、All Colors 和 Layer 面板；其余八张图为原创教学示意图。AI 图片生成工具本次返回错误，不能重试，因此没有 AI 图片，也没有使用虚构芯片照片。
+
+### 一、Routing 是什么？先看完整布线流程
+
+:::fig stage3-l33-1.png | 图 1：Routing 先规划 Net 经过哪些区域，再生成实际金属线。
+:::
+
+Routing（布线）就是根据网表中的连接关系，把需要连接的 Pin 用金属线和 Via 连起来。可以把芯片想成一座城市：Cell 是建筑物，Net 是道路，Metal Layer 是不同高度的道路，Via 是上下楼层的立交连接。
+
+| 阶段 | 主要任务 | 结果 |
+|---|---|---|
+| Placement / CTS | 确定 Cell 位置并建立 Clock Tree | 实例位置、时钟网络 |
+| Global Route | 为每条 Net 规划经过哪些 GCell | 粗略路径、Route Guide、Congestion |
+| Detailed Route | 在具体金属层和 Track 上铺设真实 Wire / Via | 实际连通的布线几何 |
+| Post-Route Check | 检查 DRC、Open Net、Timing、SI 等 | 布线质量与后续修复依据 |
+
+本课主要学习 Global Route。它不是把线真正画到具体 Track 上，而是先解决“从哪里走、哪条路资源够不够”的问题。
+
+**最重要的区别** Global Route 是路线规划；Detailed Route 才把金属线和 Via 真正落到芯片版图上。
+
+### 二、Metal Layer、Via：芯片中的立体道路
+
+:::fig stage3-l33-2.png | 图 2：不同金属层位于不同高度，通过 Via 实现上下层连接。层方向仅为教学示意。
+:::
+
+芯片不是只有一层金属线，而是由多层 Metal 构成。每一层的金属厚度、宽度、间距、优先方向和 Via 规则由工艺技术文件定义。
+
+#### 2.1 Metal Layer 的作用
+
+- 低层 Metal 通常更靠近标准单元，常用于局部互连。
+- 较高层 Metal 通常具有更长距离布线能力，可用于跨区域连接。
+- 每层通常有 Preferred Direction，例如水平或垂直，但真实方向以 Tech LEF 为准。
+- 布线层的 Width / Spacing / Pitch 直接影响可用 Track 数量和电容 / 电阻。
+
+#### 2.2 Via 是什么？
+
+Via 就像立交桥或楼梯，允许 Net 从一个 Metal Layer 跳到另一个 Metal Layer。Via 必须满足 Enclosure、Spacing、Cut Size 等工艺规则。
+
+| 对象 | 通俗理解 | 工程关注 |
+|---|---|---|
+| Metal Layer | 不同高度的道路 | 方向、宽度、间距、电阻、电容 |
+| Via | 上下层的连接孔 | Cut 数量、Enclosure、可靠性、DRC |
+| Via Stack | 连续跨越多层的连接 | 层间规则、寄生、可制造性 |
+| Preferred Direction | 道路优先行驶方向 | Tech LEF 定义，不能凭经验假定 |
+
+**注意** 示意图中的 M2 水平、M3 垂直、M4 水平只是便于理解的例子。40nm 项目的真实层方向和 Via 规则必须查工艺 LEF / Tech LEF。
+
+### 三、Routing Track：金属线实际可以走的通道
+
+:::fig stage3-l33-3.png | 图 3：Track 是金属线可以落下的位置，Track Pitch 决定通道间距。
+:::
+
+Track 可以理解为道路上的车道中心线。Router 不能随便在任意位置画线，而要遵守工艺定义的 Track Grid 和几何规则。
+
+#### 3.1 Track 数量由什么决定？
+
+- Routing Pitch：相邻 Track 的间距。
+- Metal Width：金属线宽度。
+- Metal Spacing：相邻 Net 的最小间距。
+- Routing Blockage：被 Macro、PG 或其他障碍占用的资源。
+- Via 规则：跨层连接需要合法的 Via 位置和 Enclosure。
+
+#### 3.2 Innovus 怎样生成 Track？
+
+Innovus 通常根据 Routing Pitch、Layer Width / Spacing 和 Minimum Via Width 自动生成 Track。若导入的 DEF 中 Track 定义有问题，Cadence 用户指南建议在 Global Route 前检查并使用 add_tracks 修正。
+
+```tcl
+# 仅当导入 DEF 的 Track 定义需要修正时考虑
+# 执行前先检查项目 Tech LEF / DEF 和本机命令帮助
+add_tracks
+```
+
+**工程原则** 不要把 Track 当成 GCell。Track 是实际布线可用的通道；GCell 是 Global Route 使用的粗略规划网格。
+
+### 四、GCell Grid：Global Route 为什么要把芯片切成小格子？
+
+:::fig stage3-l33-4.png | 图 4：Global Route 在 GCell 网格中规划一条 Net 的大致路径。
+:::
+
+Global Routing Cell（GCell）是全局布线使用的矩形区域。工具把设计区域划分为多个 GCell，再把每条 Signal Net 分配到一串 GCell 中。
+
+#### 4.1 GCell 和 Track 的区别
+
+| 对比 | GCell | Routing Track |
+|---|---|---|
+| 用途 | 全局路径规划和资源估算 | 实际金属线可用位置 |
+| 形态 | 较大的矩形网格 | 按 Pitch 排列的轨道 |
+| Global Route 是否使用 | 是 | 不会给每条 Net 指定精确 Track |
+| Detailed Route 是否使用 | 作为路径参考 / Guide | 用于实际布线 |
+
+#### 4.2 GCell Capacity 和 Demand
+
+可以用一个简单关系理解拥塞：
+
+Overflow ≈ max(0, Routing Demand − Available Capacity)
+
+- Capacity：该 GCell / Layer 能提供多少可用 Track 资源。
+- Demand：Global Router 希望有多少 Net 穿过这个 GCell。
+- Demand 大于 Capacity 时就会出现 Overflow。
+- Blockage、PG Stripe、Macro Channel、Layer Limit 都会改变可用 Capacity。
+
+**重要** GCell 大小不是一个所有设计都通用的固定值；它由工具和设计配置决定。不要把 GCell 数量当成金属 Track 数量。
+
+### 五、Global Route 与 Detailed Route 有什么区别？
+
+:::fig stage3-l33-5.png | 图 5：左边是 GCell 粗略路线，右边是具体 Metal Track / Via 的实际布线。
+:::
+
+| 对比 | Global Route | Detailed Route |
+|---|---|---|
+| 核心任务 | 规划经过哪些 GCell | 把 Net 真正连接到 Pin |
+| 布线精度 | 粗略路径，不指定精确 Track | 精确到 Layer / Track / Via |
+| 实际金属线 | 不生成最终详细连线 | 生成实际 Wire / Via 几何 |
+| 主要结果 | Route Guide / Congestion 信息 | 真实连接、DRC 结果 |
+| 主要问题 | 资源不足、Overflow、Hotspot | Short、Spacing、Open、Pin Access |
+
+#### 5.1 Global Route 做什么？
+
+Cadence 文档说明，Global Router 把布线区域分成 GCell，将 Signal Net 分配到 GCell；它尝试寻找经过 GCell 的较短路径，并避免一个 GCell 被分配超过其 Track Capacity 的 Net。它不会在这一阶段建立实际连接，也不会为 Net 指定 GCell 内的具体 Track。
+
+#### 5.2 Detailed Route 做什么？
+
+Detailed Router 根据 Global Route 规划铺设实际金属线，把 Pin 真正连起来，并执行 Search-and-Repair，定位和修复 Short / Spacing 等问题。
+
+**不要误判** Global Route 成功，不等于 Detailed Route 一定能通过 DRC；Global Route 主要用于判断规划路径和布线资源是否合理。
+
+### 六、Early Global Route、Global Route、Detailed Route 的区别
+
+实际项目中还会看到 Early Global Route（EGR），它与正式 Global Route 不完全相同。
+
+| 阶段 | 主要目的 | 典型使用时机 |
+|---|---|---|
+| Early Global Route | 快速估算拥塞和布线寄生，辅助 Placement / CTS / 优化 | Pre-Route 早期分析 |
+| Global Route | 正式全局布线规划，建立 GCell 路径和 Guide | 进入正式 Routing 流程 |
+| Detailed Route | 实际生成金属线 / Via，执行 Search-and-Repair | Global Route 之后 |
+
+Early Global Route 可以用于早期评估 Routing Congestion 和估算寄生；正式 Global Route 则属于 Full Routing 的第一阶段。
+
+```tcl
+# Early Global Route：早期估算（按项目 Flow 使用）
+earlyGlobalRoute
+# Global Route：正式全局布线
+globalRoute
+# Detailed Route：正式详细布线，下一课重点讲解
+# detailRoute
+```
+
+**版本提醒** 不同 Innovus Flow 会自动调用 Early Global Route；不要因为早期已经看到 Congestion Map，就误以为正式 Global Route 已经完成。
+
+### 七、Routing Guide：给 Detailed Router 的路线参考
+
+:::fig stage3-l33-6.png | 图 6：Routing Guide 表示粗略路径走廊，不是已经完成的真实金属线。
+:::
+
+Global Route 会生成全局路径规划。Detailed Router 会把这些路径作为布线参考，再结合实际 Pin Access、Track、Via 和 DRC 规则完成连接。
+
+#### 7.1 Guide 的作用
+
+- 告诉 Detailed Router Net 大致要穿过哪些 GCell / 区域。
+- 帮助工具在芯片内分配通道资源。
+- 暴露 Macro Channel 或狭窄通道上的资源不足。
+- 为后续 Detailed Route 提供路径规划依据。
+
+#### 7.2 Route Guide 与 Bus Guide 不要混淆
+
+| 名称 | 用途 |
+|---|---|
+| Global Route Guide | 全局布线阶段为具体 Net 产生的路径规划信息 |
+| Bus Guide | 用户对特定 Bus 的路径 / Layer / Pattern 约束；部分早期路由场景将其作为软约束 |
+
+**关键区别** Guide 不是最终金属线。Detailed Route 可以为满足实际布线和 DRC 规则而在局部调整。
+
+### 八、Congestion Map：判断芯片哪里发生布线拥塞
+
+:::fig stage3-l33-7.png | 图 7：拥塞图颜色表示 GCell 资源使用情况；中右区域是示意 Hotspot。
+:::
+
+Congestion（拥塞）就是某个区域需要通过的 Net 太多，而该区域能提供的 Track 资源不够。可以理解成道路太窄、车辆太多。
+
+#### 8.1 Innovus 19.11 默认颜色含义
+
+| 颜色 | 默认含义（概念） | 理解方式 |
+|---|---|---|
+| Black | 至少有约 2 条未充分使用的 Track | 资源比较充足 |
+| Blue | 约有 1 条未充分使用的 Track | 资源充足 |
+| Green | Track 基本全部使用 | 接近满载 |
+| Yellow | 约 1 条 Track Overflow | 轻度拥塞 |
+| Red | 约 2 条 Track Overflow | 出现拥塞 |
+| Magenta | 约 3 条 Track Overflow | 中度拥塞 |
+| White | 约 4 条或更多 Track Overflow | 高度拥塞 |
+
+这是 Innovus 19.11 用户指南描述的默认颜色图例；颜色可以配置，20.10 实际显示请以当前 Color Preferences 为准。
+
+#### 8.2 什么是 Hotspot？
+
+Hotspot 是局部集中出现的拥塞区域。即使整个设计的平均 Overflow 不高，一个 Macro 之间的狭窄通道也可能严重拥塞，导致 Detailed Route 很难完成。
+
+#### 8.3 Congestion Analysis Table 怎么看？
+
+- 按 Layer 横向看：每一层有多少 GCell 发生 Overflow。
+- 按 Overflow 档位看：是 1～2 条、3～4 条，还是更多额外 Track。
+- 看 % GCell OverCon：该层拥塞 GCell 的比例。
+- 看 #Total OverCon：全设计总 Overflow。
+- 再结合 GUI Congestion Map 看空间分布，判断是不是集中在某个 Macro Channel。
+
+**不要只看总百分比** Cadence 指南明确指出，没有一个适用于所有设计的固定数字能直接决定是否可布线。必须结合 Overflow 分布、严重程度和局部 Hotspot 判断。
+
+### 九、Horizontal / Vertical Congestion：为什么要分开看？
+
+不同 Metal Layer 通常有不同 Preferred Direction。Horizontal Congest 和 Vertical Congest 分别帮助你观察不同方向上的资源压力。
+
+| 现象 | 可能原因 | 优先排查 |
+|---|---|---|
+| Horizontal Congest 高 | 水平优先层资源不足、横向跨区 Net 过多 | 水平层 Capacity、Macro Channel、PG Stripe |
+| Vertical Congest 高 | 垂直优先层资源不足、纵向跨区 Net 过多 | 垂直层 Capacity、Layer Limit、Pin Access |
+| Macro 之间热点 | 通道太窄、Macro 太近、Pin 密集 | Floorplan / Macro Channel / Pin Access |
+| 某一层特别严重 | 该层被 Blockage / PG / NDR 占用 | Layer Usage、Blockage、NDR、Track |
+| 局部 Standard Cell 区域热点 | Placement Density 过高或局部跨区 Net 太多 | Density、Cell Spread、Placement Blockage |
+
+#### 9.1 常见改善方向
+
+- 回到 Placement / Floorplan 评估局部密度和 Macro Channel。
+- 检查 Bottom / Top Routing Layer 限制是否过窄。
+- 检查 PG Stripe、Routing Blockage 和 NDR 是否占用过多资源。
+- 检查 Macro Pin Access、Track Definition 和 LEF Pin Geometry。
+- 必要时调整 Net Layer Constraint、Pin Placement 或 Placement Blockage。
+- 修复后重新运行 Global Route，确认热点是否真正缓解。
+
+**工程原则** 不要只通过放宽 Congestion 估算参数来让地图变绿。必须确认真实 Routing Capacity 和 Detailed Route 结果。
+
+### 十、Signal Net、Clock Net、Power Net：布线目标不同
+
+:::fig stage3-l33-8.png | 图 8：三类网络的连接目标不同，不能用同一套布线思路。
+:::
+
+| 网络类型 | 主要作用 | 重点关注 |
+|---|---|---|
+| Signal Net | 数据、控制、复位等逻辑互连 | Connectivity、Setup / Hold、SI、DRC |
+| Clock Net | 向寄存器 / 时钟单元分发时钟 | Skew、Insertion Delay、Slew、Fanout、SI |
+| Power / Ground Net | 为单元提供电源和地 | IR Drop、EM、Via 数量、PG 连通性 |
+
+Clock Net 从电气角度仍属于信号网络，但它有专门的 CTS 结构和时序要求。Power / Ground 通常通过 Special Route 流程建立，不等同于普通 Signal Net 的 NanoRoute。
+
+Cadence 19.11 用户指南还说明，Clock Net 在路由时可被优先处理；文档示例中的默认 Clock Net Weight 为 10，普通 Net 为 2。实际 20.10 Flow 以本机设置和项目脚本为准。
+
+**本课范围** 本课主要讲普通 Signal Net 的 Global Route；Clock Net 和 Power Net 的特殊路由策略将在后续课程中进一步学习。
+
+### 十一、Global Route 之前的检查清单
+
+正式运行 Global Route 前，先确认以下条件：
+
+| 检查项 | 检查内容 | 不通过的风险 |
+|---|---|---|
+| 数据库 | 恢复正确的 Post-CTS / OptCTS Checkpoint | 在错误阶段或错误版本上路由 |
+| Placement | 实例合法、无大量 Unplaced / Overlap | Pin Access 和局部容量不足 |
+| PG | Power / Ground Special Route 已按 Flow 完成 | 可能产生 Open Net / 资源错误 |
+| Tracks | Tech LEF / DEF Track 定义正确 | Pin Access / Metal1、Metal2 DRC |
+| Layer Range | Bottom / Top Routing Layer 符合项目规划 | 路由资源不足或跨层 Via 过多 |
+| NDR / Net Attributes | 特殊 Net 的宽度、间距、Shield 约束正确 | 资源被过度占用 |
+| Timing / SDC | Post-CTS Timing 信息可用 | Timing-Driven Routing 无法按目标工作 |
+| Blockage | Macro / PG / Routing Blockage 正确 | GCell Capacity 估算不准确 |
+
+```tcl
+# 如果项目需要限制 Router 可使用的层范围
+# layer 名称和命令选项必须与实际技术文件匹配
+setNanoRouteMode -routeBottomRoutingLayer Metal2
+setNanoRouteMode -routeTopRoutingLayer Metal8
+# 检查当前 NanoRoute 设置
+# 具体查询方式按 20.10 本机命令帮助确认
+```
+
+**层范围提醒** Metal2 / Metal8 只是示例。不要在不了解 Macro Pin 所在层、PG Stripe 和可用 Via 的情况下随意限制 Routing Layer。
+
+### 十二、Innovus 20.10：执行 Global Route 的实际操作
+
+:::fig stage3-l33-9.png | 图 9：你提供的真实 Innovus 20.10 主界面截图。标注 Route 菜单、All Colors 和右侧 Layer 面板；原始状态显示 Not in Memory。
+:::
+
+#### 12.1 GUI 操作步骤
+
+- 启动 Innovus 20.10。
+- 恢复第 32 课之后项目允许进入 Routing 的数据库副本。
+- 确认设计已经载入，底部不再显示 Not in Memory。
+- 确认 Placement、CTS / OptCTS、PG 和 Track 定义满足项目 Flow。
+- 点击顶部 Route 菜单。
+- 选择 NanoRoute → Route。
+- 在 NanoRoute 表单中选择 Global Route，不选择 Detail Route。
+- 点击 OK，等待 Global Route 完成。
+- 查看 Innovus Log 中的 Congestion Analysis Table。
+- 保存当前数据库为 groute Checkpoint。
+- 打开 Congestion Map，检查 Horizontal / Vertical Congestion 和局部 Hotspot。
+
+#### 12.2 Congestion Map GUI 显示步骤
+
+- Global Route 完成后，切换主窗口的 Physical View。
+- 点击右侧 All Colors 按钮，打开 Color Preferences。
+- 选择 View Only 标签页。
+- 使 Congestion 视图可见。
+- 勾选 Horizontal Congest 和 Vertical Congest。
+- 回到 Layout View，观察颜色分布和局部热点。
+- 放大 Macro Channel、Standard Cell 高密度区域和边界区域，分析热点来源。
+
+以上菜单路径和显示步骤依据 Cadence Innovus User Guide 19.11；你的 20.10 界面可能因补丁和 UI 模式略有不同。
+
+#### 12.3 Tcl 命令方式
+
+```tcl
+# 先确认数据库和 Routing 配置正确
+# 执行正式 Global Route
+globalRoute
+# 保存 Global Route 数据库
+saveDesign groute
+```
+
+**非常重要** globalRoute 会改变当前数据库。执行前先保存独立 Checkpoint；不要在唯一的 Post-CTS 数据库上直接试验。
+
+### 十三、Global Route 结果怎么看？常见问题怎样排查？
+
+Global Route 完成后，不是只看命令是否返回成功。需要检查 Log、Congestion Analysis Table 和 GUI Congestion Map。
+
+| 现象 | 可能原因 | 优先排查 |
+|---|---|---|
+| 某一层 Overflow 特别高 | 该层 Track Capacity 不足或被 Blockage 占用 | Preferred Direction、Layer Limit、PG Stripe、NDR |
+| Macro Channel 热点 | Macro 间距太小、Pin 集中、通道太窄 | Macro Placement、Channel Width、Pin Access |
+| Horizontal Congest 高 | 水平层资源不足 | 水平层 Capacity、Net 分布、PG 资源 |
+| Vertical Congest 高 | 垂直层资源不足 | 垂直层 Capacity、Routing Layer 范围 |
+| Open Net 警告 | Track / Pin Model / PG Route / Option 冲突 | check_tracks、LEF / DEF、PG 连接 |
+| 局部 DRC 风险高 | Pin Access、Track、Blockage 或布线规则问题 | Tech LEF、Cell LEF、Macro Pin、Track 定义 |
+
+#### 13.1 Open Net 特别提醒
+
+Cadence 用户指南指出，Detailed Route 中 Pin Modeling、Routing Track、Floorplan 或 NanoRoute 参数冲突可能造成 Open Net；Global Route 阶段缺失 Power / Ground Routing 也可能造成 Open Net 警告。
+
+```tcl
+# 检查部分 Track / Pin Access 相关问题
+# 具体选项按本机 20.10 man check_tracks 确认
+check_tracks
+```
+
+#### 13.2 不要轻易用 Ctrl+C 强制停止
+
+Cadence 用户指南警告：在 Global / Detailed Route 过程中按 Ctrl+C 中断，工具会在安全点停止，但数据库只适合 Debug，不应保存后继续作为正式设计使用。
+
+**正确做法** 如果确实需要中止，按工具中断流程处理；恢复到上一个完整保存的 Checkpoint，再修改配置并重新运行。
+
+### 十四、完整 Tcl：Global Route 教学模板
+
+以下模板只执行 Global Route，不执行 Detailed Route。所有 Layer 名称和项目检查项必须替换为实际配置。
+
+```tcl
+# =========================================================
+# Innovus 20.10 Legacy Tcl
+# Global Route Teaching Template
+# Verify commands and options with local man / project flow.
+# =========================================================
+set run_id "global_route_01"
+set rpt_dir "reports/$run_id"
+set chk_dir "checkpoints/$run_id"
+file mkdir $rpt_dir
+file mkdir $chk_dir
+# 1. Save input database
+saveDesign "$chk_dir/pre_global_route.enc"
+# 2. Confirm design stage and routing inputs
+report_clocks
+report_analysis_views
+# 3. Optional: set routing layer limits only when
+# required by project routing plan.
+# Replace Metal2 / Metal8 with real technology layers.
+#
+# setNanoRouteMode -routeBottomRoutingLayer Metal2
+# setNanoRouteMode -routeTopRoutingLayer Metal8
+# 4. If imported DEF has faulty track definitions,
+# review and correct tracks before global routing.
+# add_tracks
+# 5. Run Global Route only
+globalRoute
+# 6. Save Global Route checkpoint
+saveDesign "$chk_dir/groute.enc"
+# 7. Review the Innovus log:
+# - Congestion Analysis Table
+# - Open Net warnings
+# - Layer-wise overflow
+# - Total overflow / hotspot distribution
+puts "GLOBAL ROUTE FINISHED: $run_id"
+```
+
+**本课脚本边界** 本模板不执行 detailRoute 或 routeDesign。下一课再学习 Detailed Route、Search-and-Repair、Via / Track 冲突和 DRC 收敛。
+
+### 十五、课后实操练习
+
+请使用项目指定的 Post-CTS / OptCTS 数据库副本练习，不要覆盖唯一的成果数据库。
+
+1. 恢复项目允许进入 Routing 的数据库副本，记录 Top、Run ID、Innovus 20.10 版本。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________
+
+2. 确认 Placement、CTS / OptCTS、PG 和 Track 定义已完成。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________
+
+3. 记录项目允许使用的 Bottom / Top Routing Layer。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________
+
+4. 查看 Tech LEF 中 Metal Layer 的 Preferred Direction、Pitch、Width 和 Spacing。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________
+
+5. 在 Layout View 中打开 Metal / Via 图层，观察层可见性。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________
+
+6. 解释 Metal Layer、Via、Routing Track 三者的区别。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________
+
+7. 查看 GCell Grid，解释 GCell 与 Track 的不同。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________
+
+8. 检查当前 Routing Layer Range、NDR、Blockage 和 PG Stripe。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________
+
+9. 执行 globalRoute 并保存 groute Checkpoint。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________
+
+10. 读取 Log 中的 Congestion Analysis Table。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________
+
+11. 打开 Horizontal Congest 和 Vertical Congest Map。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________
+
+12. 定位一个局部 Hotspot，记录所在区域和拥塞层。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________
+
+13. 分析热点可能来自 Macro Channel、Placement Density、PG Stripe 还是 Layer Limit。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________
+
+14. 检查 Open Net / Track 相关警告。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________
+
+15. 保存 Global Route 数据库、Log、Congestion 截图和分析结论。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________
+
+#### 知识检测
+
+| 题号 | 问题 | 参考答案要点 |
+|---|---|---|
+| 1 | Global Route 和 Detailed Route 的区别是什么？ | Global Route 规划 GCell 路径；Detailed Route 在真实 Layer / Track / Via 上完成连接。 |
+| 2 | GCell 是不是 Routing Track？ | 不是；GCell 是全局规划网格，Track 是实际布线通道。 |
+| 3 | Via 的作用是什么？ | 连接不同 Metal Layer。 |
+| 4 | 什么是 Congestion Overflow？ | Routing Demand 超过该区域可用 Routing Capacity。 |
+| 5 | 为什么全局 Congestion 低仍可能难以布线？ | 局部 Hotspot 可能集中在 Macro Channel 或狭窄通道。 |
+| 6 | Innovus 19.11 默认 Congestion Map 中 White 表示什么？ | 约四条或更多 Track Overflow，属于高拥塞。 |
+| 7 | Track 是怎样生成的？ | 工具通常根据 Routing Pitch、Layer Width / Spacing 和 Minimum Via Width 自动生成。 |
+| 8 | 导入 DEF 后 Track 定义错误可以检查什么？ | 按 Flow 检查并在必要时使用 add_tracks 修正。 |
+| 9 | 执行 Global Route 的命令是什么？ | globalRoute。 |
+| 10 | Global Route 后如何保存数据库？ | saveDesign groute 或项目指定的 Checkpoint 名称。 |
+| 11 | 怎样在 GUI 显示 Congestion Map？ | Physical View → All Colors → View Only → Congestion → Horizontal / Vertical Congest。 |
+| 12 | Global Route 成功是否代表 DRC 已通过？ | 不是；还要执行 Detailed Route 和后续 DRC / Timing 检查。 |
+
+### 十六、本课总结与下一课
+
+- 理解 Routing 的完整流程和各阶段输出。
+- 理解 Metal Layer、Via、Routing Track 的作用。
+- 区分 GCell Grid 与真实 Track。
+- 区分 Early Global Route、Global Route、Detailed Route。
+- 理解 Route Guide 的作用和边界。
+- 能够读取 Congestion Map 的默认颜色和 Overflow 信息。
+- 能够分析 Horizontal / Vertical Congestion 与局部 Hotspot。
+- 区分 Signal Net、Clock Net 和 Power / Ground Net。
+- 掌握 Innovus 20.10 Global Route 的 GUI 操作和 globalRoute 命令。
+- 能够保存 groute Checkpoint 并整理拥塞分析记录。
+
+下一课：Route 第 2 / 4 课时 第三十四讲：Detailed Route 详细布线实战——Track Assignment、Via 插入、Pin Access、Search & Repair、Short / Spacing DRC 和 Route 迭代收敛。
+
+### 参考资料与版本说明
+
+1. Cadence Innovus User Guide, Product Version 19.11（July 2019），Design Implementation Capabilities—Using the NanoRoute Router：Routing Phases、Global Routing、Detailed Routing，pp. 596–599。
+
+2. Cadence Innovus User Guide, Product Version 19.11，Using the NanoRoute Router：Run Global Routing、Checking Congestion、Using the Congestion Analysis Table、Using the Congestion Map，pp. 606–610。
+
+3. Cadence Innovus User Guide, Product Version 19.11，Using the NanoRoute Router：Adding Tracks、Specifying Routing Layers，pp. 600–601。
+
+4. Cadence Innovus User Guide, Product Version 19.11，Flows—Design Implementation Flow：Routing Command Sequence、Timing-Driven Routing、PostRoute Extraction，pp. 110–111。
+
+版本说明：用户实际软件为 Innovus 20.10。本课命令和 GUI 路径主要依据公开的 Innovus 19.11 Legacy Tcl 用户指南；不同 20.10 补丁、UI 模式、项目脚本、Tech LEF / DEF 和 PDK 可能存在差异。执行前请用本机 man globalRoute、man routeDesign、man detailRoute、man setNanoRouteMode、man add_tracks、man check_tracks 核对。
+
+所有 Metal Layer 方向、GCell 大小、Track 数量、拥塞颜色示意和 Hotspot 均为教学图示，不代表你的真实 40nm 工艺数据。正式可布线性判断必须结合项目规则、真实 Log 和实际 Detailed Route 结果。

@@ -6,7 +6,7 @@ title: 第 9 课时｜Powerplan 基础与电源网络规划
 en: Lesson 9: Powerplan Basics and PG Network
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: Powerplan（电源规划）是在物理设计中建立 VDD / VSS 供电网络的过程。它要把电源从芯片供电入口分配到 Core 内部的标准单元和 Macro，
+summary: Powerplan（电源规划）是在物理设计中建立 VDD / VSS 供电网络的过程。
 ---
 
 ## 第 9 课时｜Powerplan 基础与电源网络规划 {#l9}

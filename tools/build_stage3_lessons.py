@@ -50,6 +50,7 @@ LESSONS = [
     ("l30",  "62", "03-61-innovus-lesson30", "第 30 课时｜CTS 全流程综合实战与阶段考核", "Lesson 30: CTS End-to-End Practice and Assessment", "l30"),
     ("l31",  "63", "03-62-innovus-lesson31", "第 31 课时｜OptCTS 优化实战：时钟树与数据路径联合优化", "Lesson 31: OptCTS Optimization Practice", "l31"),
     ("l32",  "64", "03-63-innovus-lesson32", "第 32 课时｜OptCTS 高级优化：Clock Tree ECO 与 PPA 收敛", "Lesson 32: Advanced OptCTS: Clock Tree ECO and PPA", "l32"),
+    ("l33",  "65", "03-64-innovus-lesson33", "第 33 课时｜Routing 基础与 Global Route 实战", "Lesson 33: Routing Basics and Global Route", "l33"),
 ]
 
 # l123 里按 Heading1 切成 3 段
@@ -97,17 +98,21 @@ def _clip(s, n):
     """截摘要时不要切断句子。
 
     直接 s[:100] 会把「…合理的压降和可制造性。」砍成「…合理的压降和」，
-    页面上看起来像正文缺失。优先截到最后一个句末标点，其次逗号，
-    都没有才硬截并补省略号。
+    页面上看起来像正文缺失。
+
+    ★ 只用句末标点（。；！？）截断。早先还把「，、」当候选，结果第 33 课
+    的摘要变成「…Metal Layer 是不同高度的道路，」——以逗号结尾，读者会
+    以为这段话被吃掉了尾巴。宁可硬截补省略号，也不要留半句话。
     """
     if len(s) <= n:
         return s
     head = s[:n]
-    for marks in ("。", "；", "！", "？", "，", "、"):
+    for marks in ("。", "；", "！", "？"):
         k = head.rfind(marks)
-        if k >= n * 0.5:
+        if k >= n * 0.35:
             return head[:k + 1]
-    return head.rstrip("，、的和与 ") + "…"
+    # 整段没有句末标点（长句 / 分号串），硬截并明确标出省略
+    return head.rstrip("，、的和与 ；") + "…"
 
 
 def esc_table_cell(s):
@@ -266,6 +271,9 @@ def render(items):
                           "ecoAddRepeater", "ecoChangeCell", "ecoDeleteRepeater",
                           "ecoPlace", "ecoRoute", "displayBufTree",
                           "getUsefulSkewMode", "setUsefulSkewMode",
+                          # Routing（第 33 课起）
+                          "globalRoute", "detailRoute", "add_tracks", "check_tracks",
+                          "setNanoRouteMode -routeBottomRoutingLayer",
                           # OptCTS（第 31 课起）
                           "setUsefulSkewMode", "getUsefulSkewMode",
                           "optDesign -postCTS -incr", "optDesign -postCTS -hold",
@@ -375,7 +383,7 @@ def split_l123(items):
 
 def main():
     cache = {}
-    for name in ("l123", "l4", "l5", "l6", "l7", "l8", "l9", "l10", "l11", "l12", "l13", "l14", "l15", "l16", "l17", "l18", "l19", "l20", "l21", "l22", "l23", "l24", "l25", "l26", "l27", "l28", "l29", "l30", "l31", "l32"):
+    for name in ("l123", "l4", "l5", "l6", "l7", "l8", "l9", "l10", "l11", "l12", "l13", "l14", "l15", "l16", "l17", "l18", "l19", "l20", "l21", "l22", "l23", "l24", "l25", "l26", "l27", "l28", "l29", "l30", "l31", "l32", "l33"):
         with open(os.path.join(SRC, name + ".json"), encoding="utf-8") as f:
             cache[name] = json.load(f)
 

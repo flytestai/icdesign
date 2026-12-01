@@ -6,7 +6,7 @@ title: 第 5 课时｜IO Boundary 与 IO Pin 规划
 en: Lesson 5: IO Boundary and Pin Planning
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: 综合网表中的 input、output、inout 端口只是逻辑接口。进入物理设计后，必须为这些顶层端口确定物理位置、所在金属层、几何尺寸和间距，
+summary: 综合网表中的 input、output、inout 端口只是逻辑接口。进入物理设计后，必须为这些顶层端口确定物理位置、所在金属层、几何尺寸和间距，这项工作就是 IO Pin Placement（IO…
 ---
 
 ## 第 5 课时｜IO Boundary 与 IO Pin 规划 {#l5}

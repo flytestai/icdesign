@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-build="d83d2ece5705">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 33 课时｜Routing 基础与 Global Route 实战 · 65 | IC 后端学院</title>
+<meta name="description" content="Routing（布线）就是根据网表中的连接关系，把需要连接的 Pin 用金属线和 Via 连起来。">
+<link rel="icon" href="/assets/logo.svg?v=d83d2ece5705" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/app.css?v=d83d2ece5705">
+<script>
+/* 旧页面自愈（内联，必须写在这里）。
+   为什么不能用 app.js：app.js 本身也可能被缓存成旧版，那样这段检测
+   根本不会执行 —— 这正是「改了看不见」反复发生的原因。
+   内联脚本随 HTML 一起走，只要 HTML 是新的就一定能跑到。
+   页面上的 data-build 是构建指纹，/api/health 返回服务端当前指纹；
+   两者不一致说明手里是旧页面 → 换 URL 重新取一次，绕开缓存层。
+   注意：HEAD 用 str.format 渲染，本段 JS 的花括号必须写成 {{ }}。 */
+(function () {
+  try {
+    var el = document.documentElement;
+    var local = el && el.getAttribute('data-build');
+    if (!local) return;
+    fetch('/api/health', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !d.build || d.build === local) return;
+        var KEY = 'icl.healed';
+        if (sessionStorage.getItem(KEY) === d.build) return;
+        sessionStorage.setItem(KEY, d.build);
+        var u = new URL(location.href);
+        u.searchParams.set('_v', d.build);
+        location.replace(u.toString());
+      })
+      .catch(function () { });
+  } catch (e) { }
+})();
+
+/* 首页/导读页的「✓ 已完成」标记（内联，同样不依赖 app.js）。
+   用户反复反馈「首页阶段三学完了还是不显示已完成」，追了几轮发现
+   服务端与 app.js 都是对的 —— 是他浏览器里的 app.js 是旧缓存，
+   旧版里根本没有绘制标记的代码。只要标记逻辑放在 app.js 里，
+   这个死循环就永远存在。
+
+   所以把最小必要逻辑内联到 HTML：读 localStorage + /api/progress，
+   给 #stage-3 等区域的课时行打 done 类和「✓ 已完成」徽章。
+   app.js 里那份仍然保留（处理导读页表格等更复杂的场景），
+   两边都执行也只是重复设置同一个 class，幂等不冲突。 */
+(function () {
+  function paint() {
+    // 课时行有 data-period，导读行没有（它是 .lrow.guide），
+    // 两者都要处理，否则导读行的 ✓ 永远画不出来。
+    var rows = document.querySelectorAll('.lrow[data-period], .lrow.guide');
+    if (!rows.length) return;
+    // ★ 只用 /api/progress（它自带 lessons 章节索引，且是 no-store）。
+    // 不要再去拉 /data/catalog.json：那个静态文件曾因缺 Cache-Control
+    // 被浏览器启发式缓存成旧版，新加的课程查不到 → 绘制直接 return →
+    // 用户看到的永远是「什么都没画」。这是三轮「修了还是不行」的真凶。
+    fetch('/api/progress', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        var done = {};
+        try { done = JSON.parse(localStorage.getItem('icl.done') || '{}'); } catch (e) { }
+        var byId = {};
+        if (d && d.lessons) {
+          Object.keys(d.lessons).forEach(function (lid) {
+            byId[lid] = { id: lid, chapters: d.lessons[lid].map(function (c) { return { id: c }; }) };
+          });
+        }
+        if (d && d.items) {
+          d.items.forEach(function (it) {
+            if (it.done) done[it.lesson + '/' + it.chapter] = 1;
+          });
+          try { localStorage.setItem('icl.done', JSON.stringify(done)); } catch (e) { }
+        }
+        apply(rows, byId, done);
+        // 接口异常时（未登录 401 等）再退回本地记录判断
+        if (!d || !d.lessons) fallback(rows, done);
+      })
+      .catch(function () {
+        var done = {};
+        try { done = JSON.parse(localStorage.getItem('icl.done') || '{}'); } catch (e) { }
+        fallback(rows, done);
+      });
+  }
+
+  /* 拿不到章节索引时的兜底：只按本地记录判断「有无已完成章节」。
+     虽然算不出 n/total，但至少能标出「学过了」，不至于一片空白。 */
+  function fallback(rows, done) {
+    var byLesson = {};
+    Object.keys(done).forEach(function (k) {
+      var i = k.indexOf('/');
+      if (i > 0) {
+        var lid = k.slice(0, i);
+        byLesson[lid] = (byLesson[lid] || 0) + 1;
+      }
+    });
+    Array.prototype.forEach.call(rows, function (row) {
+      var m = (row.getAttribute('href') || '').match(new RegExp('^/lesson/([^#/]+)'));
+      if (!m) return;
+      var n = byLesson[m[1]] || 0;
+      if (!n) return;
+      row.classList.add('partial');
+      if (!row.querySelector('.lpart')) {
+        var lh = row.querySelector('.lh');
+        if (lh) lh.insertAdjacentHTML('beforebegin', '<span class="lpart">' + n + ' 章</span>');
+      }
+    });
+  }
+
+  function apply(rows, byId, done) {
+    Array.prototype.forEach.call(rows, function (row) {
+      var href = row.getAttribute('href') || '';
+      // 用字符类避免 \/ 转义（Python 的 str.format 会对此告警）
+      var m = href.match(new RegExp('^/lesson/([^#/]+)'));
+      if (!m) return;
+      var L = byId[m[1]];
+      if (!L) return;
+      var chs = L.chapters || [];
+      if (!chs.length) return;
+      var n = 0;
+      chs.forEach(function (c) { if (done[m[1] + '/' + c.id]) n++; });
+      var full = n === chs.length;
+      row.classList.toggle('done', full);
+      row.classList.toggle('partial', !full && n > 0);
+      var lno = row.querySelector('.lno');
+      if (lno) {
+        if (!lno.getAttribute('data-n')) lno.setAttribute('data-n', lno.textContent.trim());
+        // 与 app.js 保持一致：普通课程行（非课时行）学完就把编号换成 ✓；
+        // 课时行的编号是 01/02…，要保留，完成状态靠右侧徽章表达。
+        var isPeriod = row.hasAttribute('data-period');
+        if (full && !isPeriod) {
+          lno.textContent = '✓';
+        } else if (lno.getAttribute('data-n')) {
+          lno.textContent = lno.getAttribute('data-n');
+        }
+      }
+      if (full && !row.querySelector('.ldone')) {
+        var lh = row.querySelector('.lh');
+        if (lh) lh.insertAdjacentHTML('beforebegin', '<span class="ldone">✓ 已完成</span>');
+      }
+      if (!full && n > 0 && !row.querySelector('.lpart')) {
+        var lh2 = row.querySelector('.lh');
+        if (lh2) lh2.insertAdjacentHTML('beforebegin', '<span class="lpart">' + n + '/' + chs.length + '</span>');
+      }
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', paint);
+  } else {
+    paint();
+  }
+})();
+</script>
+</head>
+<body data-page="lesson" data-lesson="03-64-innovus-lesson33">
+<header class="top">
+  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=d83d2ece5705" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
+  <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/quiz/">题库</a><a href="/exam/">验收</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
+  <div class="top-right"><div class="lp"><div class="lp-bar"><i id="lp-bar"></i></div><span id="lp-txt">0%</span></div><span class="lp-time" id="lp-time" title="本课累计学习时长（重学也会累加）"></span><button class="ghost" id="btn-reset" title="清除本课学习进度（重新滚动会再次自动记录）">清除进度</button>
+<div id="userchip" class="userchip" hidden>
+  <span class="uc-ava" id="uc-ava" aria-hidden="true"></span>
+  <span class="uc-name" id="uc-name"></span>
+  <span class="uc-role" id="uc-role" hidden>管理员</span>
+  <a id="uc-admin" href="/admin" hidden>审核管理</a>
+  <button id="uc-logout" type="button">退出</button>
+</div>
+<script>
+(function(){
+  fetch('/api/auth/me').then(function(r){return r.ok?r.json():Promise.reject();}).then(function(u){
+    var el=document.getElementById('userchip');
+    if(!el)return;
+    el.hidden=false;
+    var n=u.name||'学员';
+    document.getElementById('uc-ava').textContent=n.charAt(0);
+    document.getElementById('uc-name').textContent=n;
+    if(u.role==='admin'){
+      document.getElementById('uc-admin').hidden=false;
+      document.getElementById('uc-role').hidden=false;
+    }
+    document.getElementById('uc-logout').addEventListener('click',function(){
+      fetch('/api/auth/logout',{method:'POST'}).then(function(){location.href='/login';});
+    });
+  }).catch(function(){});
+})();
+</script></div>
+</header>
+<div class="layout">
+  <aside class="toc" id="toc">
+    <div class="toc-h">本课目录<span id="toc-count"></span></div>
+    <nav id="toc-nav"></nav>
+    <div class="toc-f">
+      <a href="/">← 返回课程总览</a>
+      <a href="/quiz/">去题库练这一课</a>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="crumb"><a href="/">课程总览</a><span>/</span><a href="/#stage-3">阶段三 · Innovus 40nm 项目实操</a><span>/</span><b>第 33 课时｜Routing 基础与 Global Route 实战</b></div><div class="lesson-refbar">阶段三课表模块：Route（4 课时）<a href="/lesson/03-01-innovus-plan/#course-mainline">看完整课表</a></div>
+    <div class="hero">
+      <div class="hero-no">65</div>
+      <h1>第 33 课时｜Routing 基础与 Global Route 实战</h1>
+      <p class="hero-en">Lesson 33: Routing Basics and Global Route</p>
+      <p class="hero-sum">Routing（布线）就是根据网表中的连接关系，把需要连接的 Pin 用金属线和 Via 连起来。</p>
+      <div class="hero-meta">
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈20 分钟</span>
+        <span class="pill">课表学时 1</span>
+        <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
+      </div>
+    </div>
+    <div id="done-state" class="done-state read"></div>
+    <article id="article" data-est-min="20"><section class="ch" id="l33" data-ch="l33" data-title="第 33 课时｜Routing 基础与 Global Route 实战">
+  <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l33"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
+  <p>本课学习目标：</p>
+<ul><li>理解芯片 Routing 的完整流程。</li><li>理解 Metal Layer、Routing Track、Via 的作用。</li><li>理解 GCell 和 Global Routing Grid。</li><li>区分 Global Route 与 Detailed Route。</li><li>理解 Routing Guide 的作用。</li><li>学会查看 Congestion Map。</li><li>学会判断 Horizontal / Vertical Routing Capacity。</li><li>区分 Signal Net、Clock Net、Power Net。</li><li>了解 Innovus 20.10 的 Global Route 操作。</li><li>生成 Global Route 报告并判断是否具备进入 Detailed Route 的条件。</li></ul>
+<p><strong>课程定位</strong> 第 30～32 课完成 CTS / OptCTS。本课正式进入 Routing 阶段，先学习布线资源、全局布线和拥塞判断；下一课将深入 Detailed Route、Track Assignment、Via、DRC Search &amp; Repair。</p>
+<p><strong>图片真实性说明</strong> 本课使用你之前提供的真实 Innovus 20.10 主界面截图标注 Route 菜单、All Colors 和 Layer 面板；其余八张图为原创教学示意图。AI 图片生成工具本次返回错误，不能重试，因此没有 AI 图片，也没有使用虚构芯片照片。</p>
+<h3>一、Routing 是什么？先看完整布线流程</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l33-1.png" data-fig="stage3-l33-1.png"><img src="/fig/stage3-l33-1.png" alt="图 1：Routing 先规划 Net 经过哪些区域，再生成实际金属线。" loading="lazy" decoding="async"></a><figcaption>图 1：Routing 先规划 Net 经过哪些区域，再生成实际金属线。</figcaption></figure>
+<p>Routing（布线）就是根据网表中的连接关系，把需要连接的 Pin 用金属线和 Via 连起来。可以把芯片想成一座城市：Cell 是建筑物，Net 是道路，Metal Layer 是不同高度的道路，Via 是上下楼层的立交连接。</p>
+<div class="tbl"><table><thead><tr><th>阶段</th><th>主要任务</th><th>结果</th></tr></thead><tbody><tr><td>Placement / CTS</td><td>确定 Cell 位置并建立 Clock Tree</td><td>实例位置、时钟网络</td></tr><tr><td>Global Route</td><td>为每条 Net 规划经过哪些 GCell</td><td>粗略路径、Route Guide、Congestion</td></tr><tr><td>Detailed Route</td><td>在具体金属层和 Track 上铺设真实 Wire / Via</td><td>实际连通的布线几何</td></tr><tr><td>Post-Route Check</td><td>检查 DRC、Open Net、Timing、SI 等</td><td>布线质量与后续修复依据</td></tr></tbody></table></div>
+<p>本课主要学习 Global Route。它不是把线真正画到具体 Track 上，而是先解决“从哪里走、哪条路资源够不够”的问题。</p>
+<p><strong>最重要的区别</strong> Global Route 是路线规划；Detailed Route 才把金属线和 Via 真正落到芯片版图上。</p>
+<h3>二、Metal Layer、Via：芯片中的立体道路</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l33-2.png" data-fig="stage3-l33-2.png"><img src="/fig/stage3-l33-2.png" alt="图 2：不同金属层位于不同高度，通过 Via 实现上下层连接。层方向仅为教学示意。" loading="lazy" decoding="async"></a><figcaption>图 2：不同金属层位于不同高度，通过 Via 实现上下层连接。层方向仅为教学示意。</figcaption></figure>
+<p>芯片不是只有一层金属线，而是由多层 Metal 构成。每一层的金属厚度、宽度、间距、优先方向和 Via 规则由工艺技术文件定义。</p>
+<h4>2.1 Metal Layer 的作用</h4>
+<ul><li>低层 Metal 通常更靠近标准单元，常用于局部互连。</li><li>较高层 Metal 通常具有更长距离布线能力，可用于跨区域连接。</li><li>每层通常有 Preferred Direction，例如水平或垂直，但真实方向以 Tech LEF 为准。</li><li>布线层的 Width / Spacing / Pitch 直接影响可用 Track 数量和电容 / 电阻。</li></ul>
+<h4>2.2 Via 是什么？</h4>
+<p>Via 就像立交桥或楼梯，允许 Net 从一个 Metal Layer 跳到另一个 Metal Layer。Via 必须满足 Enclosure、Spacing、Cut Size 等工艺规则。</p>
+<div class="tbl"><table><thead><tr><th>对象</th><th>通俗理解</th><th>工程关注</th></tr></thead><tbody><tr><td>Metal Layer</td><td>不同高度的道路</td><td>方向、宽度、间距、电阻、电容</td></tr><tr><td>Via</td><td>上下层的连接孔</td><td>Cut 数量、Enclosure、可靠性、DRC</td></tr><tr><td>Via Stack</td><td>连续跨越多层的连接</td><td>层间规则、寄生、可制造性</td></tr><tr><td>Preferred Direction</td><td>道路优先行驶方向</td><td>Tech LEF 定义，不能凭经验假定</td></tr></tbody></table></div>
+<p><strong>注意</strong> 示意图中的 M2 水平、M3 垂直、M4 水平只是便于理解的例子。40nm 项目的真实层方向和 Via 规则必须查工艺 LEF / Tech LEF。</p>
+<h3>三、Routing Track：金属线实际可以走的通道</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l33-3.png" data-fig="stage3-l33-3.png"><img src="/fig/stage3-l33-3.png" alt="图 3：Track 是金属线可以落下的位置，Track Pitch 决定通道间距。" loading="lazy" decoding="async"></a><figcaption>图 3：Track 是金属线可以落下的位置，Track Pitch 决定通道间距。</figcaption></figure>
+<p>Track 可以理解为道路上的车道中心线。Router 不能随便在任意位置画线，而要遵守工艺定义的 Track Grid 和几何规则。</p>
+<h4>3.1 Track 数量由什么决定？</h4>
+<ul><li>Routing Pitch：相邻 Track 的间距。</li><li>Metal Width：金属线宽度。</li><li>Metal Spacing：相邻 Net 的最小间距。</li><li>Routing Blockage：被 Macro、PG 或其他障碍占用的资源。</li><li>Via 规则：跨层连接需要合法的 Via 位置和 Enclosure。</li></ul>
+<h4>3.2 Innovus 怎样生成 Track？</h4>
+<p>Innovus 通常根据 Routing Pitch、Layer Width / Spacing 和 Minimum Via Width 自动生成 Track。若导入的 DEF 中 Track 定义有问题，Cadence 用户指南建议在 Global Route 前检查并使用 add_tracks 修正。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 仅当导入 DEF 的 Track 定义需要修正时考虑</span><span class="ln cmt"># 执行前先检查项目 Tech LEF / DEF 和本机命令帮助</span><span class="ln ">add_tracks</span></code></pre></div>
+<p><strong>工程原则</strong> 不要把 Track 当成 GCell。Track 是实际布线可用的通道；GCell 是 Global Route 使用的粗略规划网格。</p>
+<h3>四、GCell Grid：Global Route 为什么要把芯片切成小格子？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l33-4.png" data-fig="stage3-l33-4.png"><img src="/fig/stage3-l33-4.png" alt="图 4：Global Route 在 GCell 网格中规划一条 Net 的大致路径。" loading="lazy" decoding="async"></a><figcaption>图 4：Global Route 在 GCell 网格中规划一条 Net 的大致路径。</figcaption></figure>
+<p>Global Routing Cell（GCell）是全局布线使用的矩形区域。工具把设计区域划分为多个 GCell，再把每条 Signal Net 分配到一串 GCell 中。</p>
+<h4>4.1 GCell 和 Track 的区别</h4>
+<div class="tbl"><table><thead><tr><th>对比</th><th>GCell</th><th>Routing Track</th></tr></thead><tbody><tr><td>用途</td><td>全局路径规划和资源估算</td><td>实际金属线可用位置</td></tr><tr><td>形态</td><td>较大的矩形网格</td><td>按 Pitch 排列的轨道</td></tr><tr><td>Global Route 是否使用</td><td>是</td><td>不会给每条 Net 指定精确 Track</td></tr><tr><td>Detailed Route 是否使用</td><td>作为路径参考 / Guide</td><td>用于实际布线</td></tr></tbody></table></div>
+<h4>4.2 GCell Capacity 和 Demand</h4>
+<p>可以用一个简单关系理解拥塞：</p>
+<p>Overflow ≈ max(0, Routing Demand − Available Capacity)</p>
+<ul><li>Capacity：该 GCell / Layer 能提供多少可用 Track 资源。</li><li>Demand：Global Router 希望有多少 Net 穿过这个 GCell。</li><li>Demand 大于 Capacity 时就会出现 Overflow。</li><li>Blockage、PG Stripe、Macro Channel、Layer Limit 都会改变可用 Capacity。</li></ul>
+<p><strong>重要</strong> GCell 大小不是一个所有设计都通用的固定值；它由工具和设计配置决定。不要把 GCell 数量当成金属 Track 数量。</p>
+<h3>五、Global Route 与 Detailed Route 有什么区别？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l33-5.png" data-fig="stage3-l33-5.png"><img src="/fig/stage3-l33-5.png" alt="图 5：左边是 GCell 粗略路线，右边是具体 Metal Track / Via 的实际布线。" loading="lazy" decoding="async"></a><figcaption>图 5：左边是 GCell 粗略路线，右边是具体 Metal Track / Via 的实际布线。</figcaption></figure>
+<div class="tbl"><table><thead><tr><th>对比</th><th>Global Route</th><th>Detailed Route</th></tr></thead><tbody><tr><td>核心任务</td><td>规划经过哪些 GCell</td><td>把 Net 真正连接到 Pin</td></tr><tr><td>布线精度</td><td>粗略路径，不指定精确 Track</td><td>精确到 Layer / Track / Via</td></tr><tr><td>实际金属线</td><td>不生成最终详细连线</td><td>生成实际 Wire / Via 几何</td></tr><tr><td>主要结果</td><td>Route Guide / Congestion 信息</td><td>真实连接、DRC 结果</td></tr><tr><td>主要问题</td><td>资源不足、Overflow、Hotspot</td><td>Short、Spacing、Open、Pin Access</td></tr></tbody></table></div>
+<h4>5.1 Global Route 做什么？</h4>
+<p>Cadence 文档说明，Global Router 把布线区域分成 GCell，将 Signal Net 分配到 GCell；它尝试寻找经过 GCell 的较短路径，并避免一个 GCell 被分配超过其 Track Capacity 的 Net。它不会在这一阶段建立实际连接，也不会为 Net 指定 GCell 内的具体 Track。</p>
+<h4>5.2 Detailed Route 做什么？</h4>
+<p>Detailed Router 根据 Global Route 规划铺设实际金属线，把 Pin 真正连起来，并执行 Search-and-Repair，定位和修复 Short / Spacing 等问题。</p>
+<p><strong>不要误判</strong> Global Route 成功，不等于 Detailed Route 一定能通过 DRC；Global Route 主要用于判断规划路径和布线资源是否合理。</p>
+<h3>六、Early Global Route、Global Route、Detailed Route 的区别</h3>
+<p>实际项目中还会看到 Early Global Route（EGR），它与正式 Global Route 不完全相同。</p>
+<div class="tbl"><table><thead><tr><th>阶段</th><th>主要目的</th><th>典型使用时机</th></tr></thead><tbody><tr><td>Early Global Route</td><td>快速估算拥塞和布线寄生，辅助 Placement / CTS / 优化</td><td>Pre-Route 早期分析</td></tr><tr><td>Global Route</td><td>正式全局布线规划，建立 GCell 路径和 Guide</td><td>进入正式 Routing 流程</td></tr><tr><td>Detailed Route</td><td>实际生成金属线 / Via，执行 Search-and-Repair</td><td>Global Route 之后</td></tr></tbody></table></div>
+<p>Early Global Route 可以用于早期评估 Routing Congestion 和估算寄生；正式 Global Route 则属于 Full Routing 的第一阶段。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># Early Global Route：早期估算（按项目 Flow 使用）</span><span class="ln ">earlyGlobalRoute</span><span class="ln cmt"># Global Route：正式全局布线</span><span class="ln ">globalRoute</span><span class="ln cmt"># Detailed Route：正式详细布线，下一课重点讲解</span><span class="ln cmt"># detailRoute</span></code></pre></div>
+<p><strong>版本提醒</strong> 不同 Innovus Flow 会自动调用 Early Global Route；不要因为早期已经看到 Congestion Map，就误以为正式 Global Route 已经完成。</p>
+<h3>七、Routing Guide：给 Detailed Router 的路线参考</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l33-6.png" data-fig="stage3-l33-6.png"><img src="/fig/stage3-l33-6.png" alt="图 6：Routing Guide 表示粗略路径走廊，不是已经完成的真实金属线。" loading="lazy" decoding="async"></a><figcaption>图 6：Routing Guide 表示粗略路径走廊，不是已经完成的真实金属线。</figcaption></figure>
+<p>Global Route 会生成全局路径规划。Detailed Router 会把这些路径作为布线参考，再结合实际 Pin Access、Track、Via 和 DRC 规则完成连接。</p>
+<h4>7.1 Guide 的作用</h4>
+<ul><li>告诉 Detailed Router Net 大致要穿过哪些 GCell / 区域。</li><li>帮助工具在芯片内分配通道资源。</li><li>暴露 Macro Channel 或狭窄通道上的资源不足。</li><li>为后续 Detailed Route 提供路径规划依据。</li></ul>
+<h4>7.2 Route Guide 与 Bus Guide 不要混淆</h4>
+<div class="tbl"><table><thead><tr><th>名称</th><th>用途</th></tr></thead><tbody><tr><td>Global Route Guide</td><td>全局布线阶段为具体 Net 产生的路径规划信息</td></tr><tr><td>Bus Guide</td><td>用户对特定 Bus 的路径 / Layer / Pattern 约束；部分早期路由场景将其作为软约束</td></tr></tbody></table></div>
+<p><strong>关键区别</strong> Guide 不是最终金属线。Detailed Route 可以为满足实际布线和 DRC 规则而在局部调整。</p>
+<h3>八、Congestion Map：判断芯片哪里发生布线拥塞</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l33-7.png" data-fig="stage3-l33-7.png"><img src="/fig/stage3-l33-7.png" alt="图 7：拥塞图颜色表示 GCell 资源使用情况；中右区域是示意 Hotspot。" loading="lazy" decoding="async"></a><figcaption>图 7：拥塞图颜色表示 GCell 资源使用情况；中右区域是示意 Hotspot。</figcaption></figure>
+<p>Congestion（拥塞）就是某个区域需要通过的 Net 太多，而该区域能提供的 Track 资源不够。可以理解成道路太窄、车辆太多。</p>
+<h4>8.1 Innovus 19.11 默认颜色含义</h4>
+<div class="tbl"><table><thead><tr><th>颜色</th><th>默认含义（概念）</th><th>理解方式</th></tr></thead><tbody><tr><td>Black</td><td>至少有约 2 条未充分使用的 Track</td><td>资源比较充足</td></tr><tr><td>Blue</td><td>约有 1 条未充分使用的 Track</td><td>资源充足</td></tr><tr><td>Green</td><td>Track 基本全部使用</td><td>接近满载</td></tr><tr><td>Yellow</td><td>约 1 条 Track Overflow</td><td>轻度拥塞</td></tr><tr><td>Red</td><td>约 2 条 Track Overflow</td><td>出现拥塞</td></tr><tr><td>Magenta</td><td>约 3 条 Track Overflow</td><td>中度拥塞</td></tr><tr><td>White</td><td>约 4 条或更多 Track Overflow</td><td>高度拥塞</td></tr></tbody></table></div>
+<p>这是 Innovus 19.11 用户指南描述的默认颜色图例；颜色可以配置，20.10 实际显示请以当前 Color Preferences 为准。</p>
+<h4>8.2 什么是 Hotspot？</h4>
+<p>Hotspot 是局部集中出现的拥塞区域。即使整个设计的平均 Overflow 不高，一个 Macro 之间的狭窄通道也可能严重拥塞，导致 Detailed Route 很难完成。</p>
+<h4>8.3 Congestion Analysis Table 怎么看？</h4>
+<ul><li>按 Layer 横向看：每一层有多少 GCell 发生 Overflow。</li><li>按 Overflow 档位看：是 1～2 条、3～4 条，还是更多额外 Track。</li><li>看 % GCell OverCon：该层拥塞 GCell 的比例。</li><li>看 #Total OverCon：全设计总 Overflow。</li><li>再结合 GUI Congestion Map 看空间分布，判断是不是集中在某个 Macro Channel。</li></ul>
+<p><strong>不要只看总百分比</strong> Cadence 指南明确指出，没有一个适用于所有设计的固定数字能直接决定是否可布线。必须结合 Overflow 分布、严重程度和局部 Hotspot 判断。</p>
+<h3>九、Horizontal / Vertical Congestion：为什么要分开看？</h3>
+<p>不同 Metal Layer 通常有不同 Preferred Direction。Horizontal Congest 和 Vertical Congest 分别帮助你观察不同方向上的资源压力。</p>
+<div class="tbl"><table><thead><tr><th>现象</th><th>可能原因</th><th>优先排查</th></tr></thead><tbody><tr><td>Horizontal Congest 高</td><td>水平优先层资源不足、横向跨区 Net 过多</td><td>水平层 Capacity、Macro Channel、PG Stripe</td></tr><tr><td>Vertical Congest 高</td><td>垂直优先层资源不足、纵向跨区 Net 过多</td><td>垂直层 Capacity、Layer Limit、Pin Access</td></tr><tr><td>Macro 之间热点</td><td>通道太窄、Macro 太近、Pin 密集</td><td>Floorplan / Macro Channel / Pin Access</td></tr><tr><td>某一层特别严重</td><td>该层被 Blockage / PG / NDR 占用</td><td>Layer Usage、Blockage、NDR、Track</td></tr><tr><td>局部 Standard Cell 区域热点</td><td>Placement Density 过高或局部跨区 Net 太多</td><td>Density、Cell Spread、Placement Blockage</td></tr></tbody></table></div>
+<h4>9.1 常见改善方向</h4>
+<ul><li>回到 Placement / Floorplan 评估局部密度和 Macro Channel。</li><li>检查 Bottom / Top Routing Layer 限制是否过窄。</li><li>检查 PG Stripe、Routing Blockage 和 NDR 是否占用过多资源。</li><li>检查 Macro Pin Access、Track Definition 和 LEF Pin Geometry。</li><li>必要时调整 Net Layer Constraint、Pin Placement 或 Placement Blockage。</li><li>修复后重新运行 Global Route，确认热点是否真正缓解。</li></ul>
+<p><strong>工程原则</strong> 不要只通过放宽 Congestion 估算参数来让地图变绿。必须确认真实 Routing Capacity 和 Detailed Route 结果。</p>
+<h3>十、Signal Net、Clock Net、Power Net：布线目标不同</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l33-8.png" data-fig="stage3-l33-8.png"><img src="/fig/stage3-l33-8.png" alt="图 8：三类网络的连接目标不同，不能用同一套布线思路。" loading="lazy" decoding="async"></a><figcaption>图 8：三类网络的连接目标不同，不能用同一套布线思路。</figcaption></figure>
+<div class="tbl"><table><thead><tr><th>网络类型</th><th>主要作用</th><th>重点关注</th></tr></thead><tbody><tr><td>Signal Net</td><td>数据、控制、复位等逻辑互连</td><td>Connectivity、Setup / Hold、SI、DRC</td></tr><tr><td>Clock Net</td><td>向寄存器 / 时钟单元分发时钟</td><td>Skew、Insertion Delay、Slew、Fanout、SI</td></tr><tr><td>Power / Ground Net</td><td>为单元提供电源和地</td><td>IR Drop、EM、Via 数量、PG 连通性</td></tr></tbody></table></div>
+<p>Clock Net 从电气角度仍属于信号网络，但它有专门的 CTS 结构和时序要求。Power / Ground 通常通过 Special Route 流程建立，不等同于普通 Signal Net 的 NanoRoute。</p>
+<p>Cadence 19.11 用户指南还说明，Clock Net 在路由时可被优先处理；文档示例中的默认 Clock Net Weight 为 10，普通 Net 为 2。实际 20.10 Flow 以本机设置和项目脚本为准。</p>
+<p><strong>本课范围</strong> 本课主要讲普通 Signal Net 的 Global Route；Clock Net 和 Power Net 的特殊路由策略将在后续课程中进一步学习。</p>
+<h3>十一、Global Route 之前的检查清单</h3>
+<p>正式运行 Global Route 前，先确认以下条件：</p>
+<div class="tbl"><table><thead><tr><th>检查项</th><th>检查内容</th><th>不通过的风险</th></tr></thead><tbody><tr><td>数据库</td><td>恢复正确的 Post-CTS / OptCTS Checkpoint</td><td>在错误阶段或错误版本上路由</td></tr><tr><td>Placement</td><td>实例合法、无大量 Unplaced / Overlap</td><td>Pin Access 和局部容量不足</td></tr><tr><td>PG</td><td>Power / Ground Special Route 已按 Flow 完成</td><td>可能产生 Open Net / 资源错误</td></tr><tr><td>Tracks</td><td>Tech LEF / DEF Track 定义正确</td><td>Pin Access / Metal1、Metal2 DRC</td></tr><tr><td>Layer Range</td><td>Bottom / Top Routing Layer 符合项目规划</td><td>路由资源不足或跨层 Via 过多</td></tr><tr><td>NDR / Net Attributes</td><td>特殊 Net 的宽度、间距、Shield 约束正确</td><td>资源被过度占用</td></tr><tr><td>Timing / SDC</td><td>Post-CTS Timing 信息可用</td><td>Timing-Driven Routing 无法按目标工作</td></tr><tr><td>Blockage</td><td>Macro / PG / Routing Blockage 正确</td><td>GCell Capacity 估算不准确</td></tr></tbody></table></div>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 如果项目需要限制 Router 可使用的层范围</span><span class="ln cmt"># layer 名称和命令选项必须与实际技术文件匹配</span><span class="ln ">setNanoRouteMode -routeBottomRoutingLayer Metal2</span><span class="ln ">setNanoRouteMode -routeTopRoutingLayer Metal8</span><span class="ln cmt"># 检查当前 NanoRoute 设置</span><span class="ln cmt"># 具体查询方式按 20.10 本机命令帮助确认</span></code></pre></div>
+<p><strong>层范围提醒</strong> Metal2 / Metal8 只是示例。不要在不了解 Macro Pin 所在层、PG Stripe 和可用 Via 的情况下随意限制 Routing Layer。</p>
+<h3>十二、Innovus 20.10：执行 Global Route 的实际操作</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l33-9.png" data-fig="stage3-l33-9.png"><img src="/fig/stage3-l33-9.png" alt="图 9：你提供的真实 Innovus 20.10 主界面截图。标注 Route 菜单、All Colors 和右侧 Layer 面板；原始状态显示 Not in Memory。" loading="lazy" decoding="async"></a><figcaption>图 9：你提供的真实 Innovus 20.10 主界面截图。标注 Route 菜单、All Colors 和右侧 Layer 面板；原始状态显示 Not in Memory。</figcaption></figure>
+<h4>12.1 GUI 操作步骤</h4>
+<ul><li>启动 Innovus 20.10。</li><li>恢复第 32 课之后项目允许进入 Routing 的数据库副本。</li><li>确认设计已经载入，底部不再显示 Not in Memory。</li><li>确认 Placement、CTS / OptCTS、PG 和 Track 定义满足项目 Flow。</li><li>点击顶部 Route 菜单。</li><li>选择 NanoRoute → Route。</li><li>在 NanoRoute 表单中选择 Global Route，不选择 Detail Route。</li><li>点击 OK，等待 Global Route 完成。</li><li>查看 Innovus Log 中的 Congestion Analysis Table。</li><li>保存当前数据库为 groute Checkpoint。</li><li>打开 Congestion Map，检查 Horizontal / Vertical Congestion 和局部 Hotspot。</li></ul>
+<h4>12.2 Congestion Map GUI 显示步骤</h4>
+<ul><li>Global Route 完成后，切换主窗口的 Physical View。</li><li>点击右侧 All Colors 按钮，打开 Color Preferences。</li><li>选择 View Only 标签页。</li><li>使 Congestion 视图可见。</li><li>勾选 Horizontal Congest 和 Vertical Congest。</li><li>回到 Layout View，观察颜色分布和局部热点。</li><li>放大 Macro Channel、Standard Cell 高密度区域和边界区域，分析热点来源。</li></ul>
+<p>以上菜单路径和显示步骤依据 Cadence Innovus User Guide 19.11；你的 20.10 界面可能因补丁和 UI 模式略有不同。</p>
+<h4>12.3 Tcl 命令方式</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 先确认数据库和 Routing 配置正确</span><span class="ln cmt"># 执行正式 Global Route</span><span class="ln ">globalRoute</span><span class="ln cmt"># 保存 Global Route 数据库</span><span class="ln ">saveDesign groute</span></code></pre></div>
+<p><strong>非常重要</strong> globalRoute 会改变当前数据库。执行前先保存独立 Checkpoint；不要在唯一的 Post-CTS 数据库上直接试验。</p>
+<h3>十三、Global Route 结果怎么看？常见问题怎样排查？</h3>
+<p>Global Route 完成后，不是只看命令是否返回成功。需要检查 Log、Congestion Analysis Table 和 GUI Congestion Map。</p>
+<div class="tbl"><table><thead><tr><th>现象</th><th>可能原因</th><th>优先排查</th></tr></thead><tbody><tr><td>某一层 Overflow 特别高</td><td>该层 Track Capacity 不足或被 Blockage 占用</td><td>Preferred Direction、Layer Limit、PG Stripe、NDR</td></tr><tr><td>Macro Channel 热点</td><td>Macro 间距太小、Pin 集中、通道太窄</td><td>Macro Placement、Channel Width、Pin Access</td></tr><tr><td>Horizontal Congest 高</td><td>水平层资源不足</td><td>水平层 Capacity、Net 分布、PG 资源</td></tr><tr><td>Vertical Congest 高</td><td>垂直层资源不足</td><td>垂直层 Capacity、Routing Layer 范围</td></tr><tr><td>Open Net 警告</td><td>Track / Pin Model / PG Route / Option 冲突</td><td>check_tracks、LEF / DEF、PG 连接</td></tr><tr><td>局部 DRC 风险高</td><td>Pin Access、Track、Blockage 或布线规则问题</td><td>Tech LEF、Cell LEF、Macro Pin、Track 定义</td></tr></tbody></table></div>
+<h4>13.1 Open Net 特别提醒</h4>
+<p>Cadence 用户指南指出，Detailed Route 中 Pin Modeling、Routing Track、Floorplan 或 NanoRoute 参数冲突可能造成 Open Net；Global Route 阶段缺失 Power / Ground Routing 也可能造成 Open Net 警告。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 检查部分 Track / Pin Access 相关问题</span><span class="ln cmt"># 具体选项按本机 20.10 man check_tracks 确认</span><span class="ln ">check_tracks</span></code></pre></div>
+<h4>13.2 不要轻易用 Ctrl+C 强制停止</h4>
+<p>Cadence 用户指南警告：在 Global / Detailed Route 过程中按 Ctrl+C 中断，工具会在安全点停止，但数据库只适合 Debug，不应保存后继续作为正式设计使用。</p>
+<p><strong>正确做法</strong> 如果确实需要中止，按工具中断流程处理；恢复到上一个完整保存的 Checkpoint，再修改配置并重新运行。</p>
+<h3>十四、完整 Tcl：Global Route 教学模板</h3>
+<p>以下模板只执行 Global Route，不执行 Detailed Route。所有 Layer 名称和项目检查项必须替换为实际配置。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># =========================================================</span><span class="ln cmt"># Innovus 20.10 Legacy Tcl</span><span class="ln cmt"># Global Route Teaching Template</span><span class="ln cmt"># Verify commands and options with local man / project flow.</span><span class="ln cmt"># =========================================================</span><span class="ln ">set run_id &quot;global_route_01&quot;</span><span class="ln ">set rpt_dir &quot;reports/$run_id&quot;</span><span class="ln ">set chk_dir &quot;checkpoints/$run_id&quot;</span><span class="ln ">file mkdir $rpt_dir</span><span class="ln ">file mkdir $chk_dir</span><span class="ln cmt"># 1. Save input database</span><span class="ln ">saveDesign &quot;$chk_dir/pre_global_route.enc&quot;</span><span class="ln cmt"># 2. Confirm design stage and routing inputs</span><span class="ln ">report_clocks</span><span class="ln ">report_analysis_views</span><span class="ln cmt"># 3. Optional: set routing layer limits only when</span><span class="ln cmt"># required by project routing plan.</span><span class="ln cmt"># Replace Metal2 / Metal8 with real technology layers.</span><span class="ln cmt">#</span><span class="ln cmt"># setNanoRouteMode -routeBottomRoutingLayer Metal2</span><span class="ln cmt"># setNanoRouteMode -routeTopRoutingLayer Metal8</span><span class="ln cmt"># 4. If imported DEF has faulty track definitions,</span><span class="ln cmt"># review and correct tracks before global routing.</span><span class="ln cmt"># add_tracks</span><span class="ln cmt"># 5. Run Global Route only</span><span class="ln ">globalRoute</span><span class="ln cmt"># 6. Save Global Route checkpoint</span><span class="ln ">saveDesign &quot;$chk_dir/groute.enc&quot;</span><span class="ln cmt"># 7. Review the Innovus log:</span><span class="ln cmt"># - Congestion Analysis Table</span><span class="ln cmt"># - Open Net warnings</span><span class="ln cmt"># - Layer-wise overflow</span><span class="ln cmt"># - Total overflow / hotspot distribution</span><span class="ln ">puts &quot;GLOBAL ROUTE FINISHED: $run_id&quot;</span></code></pre></div>
+<p><strong>本课脚本边界</strong> 本模板不执行 detailRoute 或 routeDesign。下一课再学习 Detailed Route、Search-and-Repair、Via / Track 冲突和 DRC 收敛。</p>
+<h3>十五、课后实操练习</h3>
+<p>请使用项目指定的 Post-CTS / OptCTS 数据库副本练习，不要覆盖唯一的成果数据库。</p>
+<ol><li>恢复项目允许进入 Routing 的数据库副本，记录 Top、Run ID、Innovus 20.10 版本。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>确认 Placement、CTS / OptCTS、PG 和 Track 定义已完成。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>记录项目允许使用的 Bottom / Top Routing Layer。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>查看 Tech LEF 中 Metal Layer 的 Preferred Direction、Pitch、Width 和 Spacing。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>在 Layout View 中打开 Metal / Via 图层，观察层可见性。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>解释 Metal Layer、Via、Routing Track 三者的区别。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>查看 GCell Grid，解释 GCell 与 Track 的不同。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>检查当前 Routing Layer Range、NDR、Blockage 和 PG Stripe。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>执行 globalRoute 并保存 groute Checkpoint。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>读取 Log 中的 Congestion Analysis Table。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>打开 Horizontal Congest 和 Vertical Congest Map。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>定位一个局部 Hotspot，记录所在区域和拥塞层。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>分析热点可能来自 Macro Channel、Placement Density、PG Stripe 还是 Layer Limit。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>检查 Open Net / Track 相关警告。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>保存 Global Route 数据库、Log、Congestion 截图和分析结论。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<h4>知识检测</h4>
+<div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>参考答案要点</th></tr></thead><tbody><tr><td>1</td><td>Global Route 和 Detailed Route 的区别是什么？</td><td>Global Route 规划 GCell 路径；Detailed Route 在真实 Layer / Track / Via 上完成连接。</td></tr><tr><td>2</td><td>GCell 是不是 Routing Track？</td><td>不是；GCell 是全局规划网格，Track 是实际布线通道。</td></tr><tr><td>3</td><td>Via 的作用是什么？</td><td>连接不同 Metal Layer。</td></tr><tr><td>4</td><td>什么是 Congestion Overflow？</td><td>Routing Demand 超过该区域可用 Routing Capacity。</td></tr><tr><td>5</td><td>为什么全局 Congestion 低仍可能难以布线？</td><td>局部 Hotspot 可能集中在 Macro Channel 或狭窄通道。</td></tr><tr><td>6</td><td>Innovus 19.11 默认 Congestion Map 中 White 表示什么？</td><td>约四条或更多 Track Overflow，属于高拥塞。</td></tr><tr><td>7</td><td>Track 是怎样生成的？</td><td>工具通常根据 Routing Pitch、Layer Width / Spacing 和 Minimum Via Width 自动生成。</td></tr><tr><td>8</td><td>导入 DEF 后 Track 定义错误可以检查什么？</td><td>按 Flow 检查并在必要时使用 add_tracks 修正。</td></tr><tr><td>9</td><td>执行 Global Route 的命令是什么？</td><td>globalRoute。</td></tr><tr><td>10</td><td>Global Route 后如何保存数据库？</td><td>saveDesign groute 或项目指定的 Checkpoint 名称。</td></tr><tr><td>11</td><td>怎样在 GUI 显示 Congestion Map？</td><td>Physical View → All Colors → View Only → Congestion → Horizontal / Vertical Congest。</td></tr><tr><td>12</td><td>Global Route 成功是否代表 DRC 已通过？</td><td>不是；还要执行 Detailed Route 和后续 DRC / Timing 检查。</td></tr></tbody></table></div>
+<h3>十六、本课总结与下一课</h3>
+<ul><li>理解 Routing 的完整流程和各阶段输出。</li><li>理解 Metal Layer、Via、Routing Track 的作用。</li><li>区分 GCell Grid 与真实 Track。</li><li>区分 Early Global Route、Global Route、Detailed Route。</li><li>理解 Route Guide 的作用和边界。</li><li>能够读取 Congestion Map 的默认颜色和 Overflow 信息。</li><li>能够分析 Horizontal / Vertical Congestion 与局部 Hotspot。</li><li>区分 Signal Net、Clock Net 和 Power / Ground Net。</li><li>掌握 Innovus 20.10 Global Route 的 GUI 操作和 globalRoute 命令。</li><li>能够保存 groute Checkpoint 并整理拥塞分析记录。</li></ul>
+<p>下一课：Route 第 2 / 4 课时 第三十四讲：Detailed Route 详细布线实战——Track Assignment、Via 插入、Pin Access、Search &amp; Repair、Short / Spacing DRC 和 Route 迭代收敛。</p>
+<h3>参考资料与版本说明</h3>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11（July 2019），Design Implementation Capabilities—Using the NanoRoute Router：Routing Phases、Global Routing、Detailed Routing，pp. 596–599。</li></ol>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11，Using the NanoRoute Router：Run Global Routing、Checking Congestion、Using the Congestion Analysis Table、Using the Congestion Map，pp. 606–610。</li></ol>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11，Using the NanoRoute Router：Adding Tracks、Specifying Routing Layers，pp. 600–601。</li></ol>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11，Flows—Design Implementation Flow：Routing Command Sequence、Timing-Driven Routing、PostRoute Extraction，pp. 110–111。</li></ol>
+<p>版本说明：用户实际软件为 Innovus 20.10。本课命令和 GUI 路径主要依据公开的 Innovus 19.11 Legacy Tcl 用户指南；不同 20.10 补丁、UI 模式、项目脚本、Tech LEF / DEF 和 PDK 可能存在差异。执行前请用本机 man globalRoute、man routeDesign、man detailRoute、man setNanoRouteMode、man add_tracks、man check_tracks 核对。</p>
+<p>所有 Metal Layer 方向、GCell 大小、Track 数量、拥塞颜色示意和 Hotspot 均为教学图示，不代表你的真实 40nm 工艺数据。正式可布线性判断必须结合项目规则、真实 Log 和实际 Detailed Route 结果。</p>
+  <div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">学完本课 · 下一课 →</button></div>
+</section></article>
+
+    <section class="notes" id="notes">
+      <div class="notes-h"><h3>我的笔记</h3><span id="note-state">只存在你自己账号下，换设备可恢复</span></div>
+      <textarea id="note-box" placeholder="写下这一课你自己的话：哪个命令还没懂、哪份报告看不懂、下次要试什么。&#10;&#10;（建议不超过 8000 字）"></textarea>
+      <div class="notes-f"><button id="note-save" class="pri" type="button">保存笔记</button><span id="note-msg"></span></div>
+    </section>
+
+    <div class="lesson-end">
+      <div class="end-card">
+        <h3>本课进度已自动记录 ✓</h3>
+        <p>滚动阅读时，看完一章就自动记一章，无需手动标记。进度同步到服务器，换电脑用同一个浏览器还能接着看。</p>
+        <div class="end-nav"><a class="nav-btn" href="/lesson/03-63-innovus-lesson32/">← 上一课<i>第 32 课时｜OptCTS 高级优化：Clock Tree ECO 与 PPA 收敛</i></a><a class="nav-btn next" href="/lesson/04-01-icc2-plan/">下一课 →<i>32nm ICC2 项目（课表 16 学时）</i></a></div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="/assets/shell.js?v=d83d2ece5705"></script>
+<script src="/assets/tcl.js?v=d83d2ece5705"></script>
+<script src="/assets/app.js?v=d83d2ece5705"></script>
+<script src="/assets/aiwidget.js?v=d83d2ece5705" defer></script>
+</body>
+</html>

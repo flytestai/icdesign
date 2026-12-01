@@ -84,7 +84,7 @@ INNOVUS_MAINLINE = (
                  "03-58-innovus-lesson27", "03-59-innovus-lesson28",
                  "03-60-innovus-lesson29", "03-61-innovus-lesson30"]),
     ("OptCTS", 2, ["03-62-innovus-lesson31", "03-63-innovus-lesson32"]),
-    ("Route", 4, []),
+    ("Route", 4, ["03-64-innovus-lesson33"]),
     ("OptRoute", 1, []),
     ("ChipFinish", 2, []),
 )
@@ -136,7 +136,10 @@ INNOVUS_PERIODS = {
         (None, "03-62-innovus-lesson31", "l31"),
         (None, "03-63-innovus-lesson32", "l32"),
     ),
-    "Route": (), "OptRoute": (), "ChipFinish": (),
+    "Route": (
+        (None, "03-64-innovus-lesson33", "l33"),
+    ),
+    "OptRoute": (), "ChipFinish": (),
 }
 # 选学参考课归属哪个模块：不进自动路线，但保留地址、进度和回主线入口。
 # 选学参考页：当前阶段三只有 6 门主课，没有独立参考页
