@@ -76,7 +76,7 @@ INNOVUS_MAINLINE = (
     ("PowerPlan", 2, []),                 # 待补：课件尚未提供
     ("Placement / Setup 与 Hold", 4, ["03-44-innovus-lesson13", "03-45-innovus-lesson14",
                                        "03-46-innovus-lesson15", "03-47-innovus-lesson16"]),
-    ("CTS", 14, ["03-48-innovus-lesson17"]),
+    ("CTS", 14, ["03-48-innovus-lesson17", "03-49-innovus-lesson18"]),
     ("OptCTS", 2, []),
     ("Route", 4, []),
     ("OptRoute", 1, []),
@@ -112,6 +112,7 @@ INNOVUS_PERIODS = {
     ),
     "CTS": (
         (None, "03-48-innovus-lesson17", "l17"),
+        (None, "03-49-innovus-lesson18", "l18"),
     ),
     "OptCTS": (), "Route": (), "OptRoute": (), "ChipFinish": (),
 }

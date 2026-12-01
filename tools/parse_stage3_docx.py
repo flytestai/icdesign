@@ -47,6 +47,7 @@ DOCS = [
     ("l15", r"C://Users//Administrator//Downloads//阶段三_第15课_Placement时序驱动优化与Setup_Hold初步分析.docx"),
     ("l16", r"C://Users//Administrator//Downloads//阶段三_第16课_Placement收尾与PreCTS验收_CTS交接实战.docx"),
     ("l17", r"C://Users//Administrator//Downloads//阶段三_第17课_CTS基础与时钟树结构实战.docx"),
+    ("l18", r"C://Users//Administrator//Downloads//阶段三_第18课_CTS前置条件与时钟约束检查实战.docx"),
 ]
 
 

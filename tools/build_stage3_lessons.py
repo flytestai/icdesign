@@ -35,6 +35,7 @@ LESSONS = [
     ("l15",  "47", "03-46-innovus-lesson15", "第 15 课时｜Placement 时序优化与 Setup / Hold 初步分析", "Lesson 15: Timing-driven Placement and Setup/Hold", "l15"),
     ("l16",  "48", "03-47-innovus-lesson16", "第 16 课时｜Placement 收尾、Pre-CTS 验收与 CTS 交接", "Lesson 16: Placement Closeout and CTS Handoff", "l16"),
     ("l17",  "49", "03-48-innovus-lesson17", "第 17 课时｜CTS 基础与时钟树结构", "Lesson 17: CTS Basics and Clock Tree Structure", "l17"),
+    ("l18",  "50", "03-49-innovus-lesson18", "第 18 课时｜CTS 前置条件与时钟约束检查", "Lesson 18: CTS Prerequisites and Clock Constraint Checks", "l18"),
 ]
 
 # l123 里按 Heading1 切成 3 段
@@ -197,6 +198,21 @@ def render(items):
                           "loadIoFile", "saveIoFile", "editPin",
                           # CTS / CCOpt 命令（第 17 课起）
                           "get_ccopt_property", "set_ccopt_property",
+                          # SDC / 时序约束命令（第 18 课起大量出现）
+                          "create_clock", "create_generated_clock", "report_clocks",
+                          "set_clock_uncertainty", "set_clock_latency",
+                          "set_max_transition", "set_case_analysis",
+                          "set_propagated_clock", "check_timing",
+                          "report_analysis_coverage", "report_constraint",
+                          "create_library_set", "create_constraint_mode",
+                          "create_rc_corner", "create_delay_corner",
+                          "create_analysis_view", "set_analysis_view",
+                          "get_clocks", "get_ports", "get_pins",
+                          # 注意：不要把裸 "source " 当 Tcl 特征。
+                          # shell 里也常用 source xxx.sh（如 source cadence_setup.sh），
+                          # 会把阶段一/二的 shell 块误判成 tcl。
+                          # Tcl 的 source 多用于加载 .tcl / .sdc，用更具体的形式匹配。
+                          "source reports/", "source ./", ".tcl\n", "source $",
                           "create_ccopt_clock_tree_spec", "ccopt_design",
                           "report_ccopt_clock_trees", "report_ccopt_skew_groups",
                           "gui_ctd_open", "clock_opt_design", "set_ccopt_mode",
@@ -292,7 +308,7 @@ def split_l123(items):
 
 def main():
     cache = {}
-    for name in ("l123", "l4", "l5", "l6", "l7", "l8", "l9", "l10", "l11", "l12", "l13", "l14", "l15", "l16", "l17"):
+    for name in ("l123", "l4", "l5", "l6", "l7", "l8", "l9", "l10", "l11", "l12", "l13", "l14", "l15", "l16", "l17", "l18"):
         with open(os.path.join(SRC, name + ".json"), encoding="utf-8") as f:
             cache[name] = json.load(f)
 

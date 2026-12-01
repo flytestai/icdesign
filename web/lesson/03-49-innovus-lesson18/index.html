@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-build="1f34a1729bb8">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 18 课时｜CTS 前置条件与时钟约束检查 · 50 | IC 后端学院</title>
+<meta name="description" content="CTS 不是打开数据库就直接运行 ccopt_design。正式运行前，至少要确认以下五项。">
+<link rel="icon" href="/assets/logo.svg?v=1f34a1729bb8" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/app.css?v=1f34a1729bb8">
+<script>
+/* 旧页面自愈（内联，必须写在这里）。
+   为什么不能用 app.js：app.js 本身也可能被缓存成旧版，那样这段检测
+   根本不会执行 —— 这正是「改了看不见」反复发生的原因。
+   内联脚本随 HTML 一起走，只要 HTML 是新的就一定能跑到。
+   页面上的 data-build 是构建指纹，/api/health 返回服务端当前指纹；
+   两者不一致说明手里是旧页面 → 换 URL 重新取一次，绕开缓存层。
+   注意：HEAD 用 str.format 渲染，本段 JS 的花括号必须写成 {{ }}。 */
+(function () {
+  try {
+    var el = document.documentElement;
+    var local = el && el.getAttribute('data-build');
+    if (!local) return;
+    fetch('/api/health', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !d.build || d.build === local) return;
+        var KEY = 'icl.healed';
+        if (sessionStorage.getItem(KEY) === d.build) return;
+        sessionStorage.setItem(KEY, d.build);
+        var u = new URL(location.href);
+        u.searchParams.set('_v', d.build);
+        location.replace(u.toString());
+      })
+      .catch(function () { });
+  } catch (e) { }
+})();
+
+/* 首页/导读页的「✓ 已完成」标记（内联，同样不依赖 app.js）。
+   用户反复反馈「首页阶段三学完了还是不显示已完成」，追了几轮发现
+   服务端与 app.js 都是对的 —— 是他浏览器里的 app.js 是旧缓存，
+   旧版里根本没有绘制标记的代码。只要标记逻辑放在 app.js 里，
+   这个死循环就永远存在。
+
+   所以把最小必要逻辑内联到 HTML：读 localStorage + /api/progress，
+   给 #stage-3 等区域的课时行打 done 类和「✓ 已完成」徽章。
+   app.js 里那份仍然保留（处理导读页表格等更复杂的场景），
+   两边都执行也只是重复设置同一个 class，幂等不冲突。 */
+(function () {
+  function paint() {
+    // 课时行有 data-period，导读行没有（它是 .lrow.guide），
+    // 两者都要处理，否则导读行的 ✓ 永远画不出来。
+    var rows = document.querySelectorAll('.lrow[data-period], .lrow.guide');
+    if (!rows.length) return;
+    // ★ 只用 /api/progress（它自带 lessons 章节索引，且是 no-store）。
+    // 不要再去拉 /data/catalog.json：那个静态文件曾因缺 Cache-Control
+    // 被浏览器启发式缓存成旧版，新加的课程查不到 → 绘制直接 return →
+    // 用户看到的永远是「什么都没画」。这是三轮「修了还是不行」的真凶。
+    fetch('/api/progress', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        var done = {};
+        try { done = JSON.parse(localStorage.getItem('icl.done') || '{}'); } catch (e) { }
+        var byId = {};
+        if (d && d.lessons) {
+          Object.keys(d.lessons).forEach(function (lid) {
+            byId[lid] = { id: lid, chapters: d.lessons[lid].map(function (c) { return { id: c }; }) };
+          });
+        }
+        if (d && d.items) {
+          d.items.forEach(function (it) {
+            if (it.done) done[it.lesson + '/' + it.chapter] = 1;
+          });
+          try { localStorage.setItem('icl.done', JSON.stringify(done)); } catch (e) { }
+        }
+        apply(rows, byId, done);
+        // 接口异常时（未登录 401 等）再退回本地记录判断
+        if (!d || !d.lessons) fallback(rows, done);
+      })
+      .catch(function () {
+        var done = {};
+        try { done = JSON.parse(localStorage.getItem('icl.done') || '{}'); } catch (e) { }
+        fallback(rows, done);
+      });
+  }
+
+  /* 拿不到章节索引时的兜底：只按本地记录判断「有无已完成章节」。
+     虽然算不出 n/total，但至少能标出「学过了」，不至于一片空白。 */
+  function fallback(rows, done) {
+    var byLesson = {};
+    Object.keys(done).forEach(function (k) {
+      var i = k.indexOf('/');
+      if (i > 0) {
+        var lid = k.slice(0, i);
+        byLesson[lid] = (byLesson[lid] || 0) + 1;
+      }
+    });
+    Array.prototype.forEach.call(rows, function (row) {
+      var m = (row.getAttribute('href') || '').match(new RegExp('^/lesson/([^#/]+)'));
+      if (!m) return;
+      var n = byLesson[m[1]] || 0;
+      if (!n) return;
+      row.classList.add('partial');
+      if (!row.querySelector('.lpart')) {
+        var lh = row.querySelector('.lh');
+        if (lh) lh.insertAdjacentHTML('beforebegin', '<span class="lpart">' + n + ' 章</span>');
+      }
+    });
+  }
+
+  function apply(rows, byId, done) {
+    Array.prototype.forEach.call(rows, function (row) {
+      var href = row.getAttribute('href') || '';
+      // 用字符类避免 \/ 转义（Python 的 str.format 会对此告警）
+      var m = href.match(new RegExp('^/lesson/([^#/]+)'));
+      if (!m) return;
+      var L = byId[m[1]];
+      if (!L) return;
+      var chs = L.chapters || [];
+      if (!chs.length) return;
+      var n = 0;
+      chs.forEach(function (c) { if (done[m[1] + '/' + c.id]) n++; });
+      var full = n === chs.length;
+      row.classList.toggle('done', full);
+      row.classList.toggle('partial', !full && n > 0);
+      var lno = row.querySelector('.lno');
+      if (lno) {
+        if (!lno.getAttribute('data-n')) lno.setAttribute('data-n', lno.textContent.trim());
+        // 与 app.js 保持一致：普通课程行（非课时行）学完就把编号换成 ✓；
+        // 课时行的编号是 01/02…，要保留，完成状态靠右侧徽章表达。
+        var isPeriod = row.hasAttribute('data-period');
+        if (full && !isPeriod) {
+          lno.textContent = '✓';
+        } else if (lno.getAttribute('data-n')) {
+          lno.textContent = lno.getAttribute('data-n');
+        }
+      }
+      if (full && !row.querySelector('.ldone')) {
+        var lh = row.querySelector('.lh');
+        if (lh) lh.insertAdjacentHTML('beforebegin', '<span class="ldone">✓ 已完成</span>');
+      }
+      if (!full && n > 0 && !row.querySelector('.lpart')) {
+        var lh2 = row.querySelector('.lh');
+        if (lh2) lh2.insertAdjacentHTML('beforebegin', '<span class="lpart">' + n + '/' + chs.length + '</span>');
+      }
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', paint);
+  } else {
+    paint();
+  }
+})();
+</script>
+</head>
+<body data-page="lesson" data-lesson="03-49-innovus-lesson18">
+<header class="top">
+  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=1f34a1729bb8" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
+  <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/quiz/">题库</a><a href="/exam/">验收</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
+  <div class="top-right"><div class="lp"><div class="lp-bar"><i id="lp-bar"></i></div><span id="lp-txt">0%</span></div><span class="lp-time" id="lp-time" title="本课累计学习时长（重学也会累加）"></span><button class="ghost" id="btn-reset" title="清除本课学习进度（重新滚动会再次自动记录）">清除进度</button>
+<div id="userchip" class="userchip" hidden>
+  <span class="uc-ava" id="uc-ava" aria-hidden="true"></span>
+  <span class="uc-name" id="uc-name"></span>
+  <span class="uc-role" id="uc-role" hidden>管理员</span>
+  <a id="uc-admin" href="/admin" hidden>审核管理</a>
+  <button id="uc-logout" type="button">退出</button>
+</div>
+<script>
+(function(){
+  fetch('/api/auth/me').then(function(r){return r.ok?r.json():Promise.reject();}).then(function(u){
+    var el=document.getElementById('userchip');
+    if(!el)return;
+    el.hidden=false;
+    var n=u.name||'学员';
+    document.getElementById('uc-ava').textContent=n.charAt(0);
+    document.getElementById('uc-name').textContent=n;
+    if(u.role==='admin'){
+      document.getElementById('uc-admin').hidden=false;
+      document.getElementById('uc-role').hidden=false;
+    }
+    document.getElementById('uc-logout').addEventListener('click',function(){
+      fetch('/api/auth/logout',{method:'POST'}).then(function(){location.href='/login';});
+    });
+  }).catch(function(){});
+})();
+</script></div>
+</header>
+<div class="layout">
+  <aside class="toc" id="toc">
+    <div class="toc-h">本课目录<span id="toc-count"></span></div>
+    <nav id="toc-nav"></nav>
+    <div class="toc-f">
+      <a href="/">← 返回课程总览</a>
+      <a href="/quiz/">去题库练这一课</a>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="crumb"><a href="/">课程总览</a><span>/</span><a href="/#stage-3">阶段三 · Innovus 40nm 项目实操</a><span>/</span><b>第 18 课时｜CTS 前置条件与时钟约束检查</b></div><div class="lesson-refbar">阶段三课表模块：CTS（14 课时）<a href="/lesson/03-01-innovus-plan/#course-mainline">看完整课表</a></div>
+    <div class="hero">
+      <div class="hero-no">50</div>
+      <h1>第 18 课时｜CTS 前置条件与时钟约束检查</h1>
+      <p class="hero-en">Lesson 18: CTS Prerequisites and Clock Constraint Checks</p>
+      <p class="hero-sum">CTS 不是打开数据库就直接运行 ccopt_design。正式运行前，至少要确认以下五项。</p>
+      <div class="hero-meta">
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈31 分钟</span>
+        <span class="pill">课表学时 1</span>
+        <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
+      </div>
+    </div>
+    <div id="done-state" class="done-state read"></div>
+    <article id="article" data-est-min="31"><section class="ch" id="l18" data-ch="l18" data-title="第 18 课时｜CTS 前置条件与时钟约束检查">
+  <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l18"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
+  <p>本课学习目标：</p>
+<ul><li>掌握 SDC 中 create_clock 的基本用法。</li><li>掌握 create_generated_clock 的使用场景。</li><li>学会检查 Clock Period、Waveform、Latency 和 Uncertainty。</li><li>理解 Clock Sink 的识别原则。</li><li>理解 MMMC Setup / Hold Analysis View。</li><li>学会筛选 CTS 可使用的 Clock Buffer / Inverter。</li><li>认识 Clock Gating Cell 与 CTS 的关系。</li><li>使用 Innovus 20.10 检查 CCOpt 配置。</li><li>完成 CTS 正式运行前的配置检查。</li></ul>
+<p><strong>课程定位</strong> 本课正式进入 CTS 准备工作。先确认时钟约束和 CTS 配置正确，再运行 ccopt_design。本课不执行完整 CTS。</p>
+<p><strong>图片真实性说明</strong> 本课使用你提供的真实 Innovus 20.10 主界面截图标注 Clock 菜单；其余七张为教学绘制的时序、MMMC、Sink 和配置示意图，不冒充真实芯片 GDS 或真实 CTS 结果。AI 图片生成不是本课必要素材，因此未使用 AI 图片。</p>
+<h3>一、CTS 开始前必须具备哪些条件？</h3>
+<p>CTS 不是打开数据库就直接运行 ccopt_design。正式运行前，至少要确认以下五项。</p>
+<div class="tbl"><table><thead><tr><th>检查项目</th><th>必须确认的内容</th></tr></thead><tbody><tr><td>Placement</td><td>上一阶段已完成合法性和拥塞验收</td></tr><tr><td>SDC</td><td>所有主时钟、Generated Clock 定义正确</td></tr><tr><td>MMMC</td><td>Setup / Hold 分析视图已经建立</td></tr><tr><td>Clock Cells</td><td>CTS 可用的 Buffer、Inverter、Clock Gate 已确认</td></tr><tr><td>Clock Plan</td><td>Clock Source、Sink、时钟域和目标已明确</td></tr></tbody></table></div>
+<h4>1.1 为什么要先检查 SDC？</h4>
+<p>假设设计中有两个时钟：clk_sys 是系统主时钟；clk_div2 是由分频触发器产生的二分频时钟。如果只定义 clk_sys，没有定义 clk_div2，工具就可能无法正确识别分频后的时钟域。</p>
+<ul><li>Clock Tree 的生成</li><li>Clock Sink 的识别</li><li>Skew Group 的划分</li><li>Setup / Hold 分析</li><li>CTS 后的时钟延迟计算</li></ul>
+<h4>1.2 CTS 前和 CTS 后的时钟模式</h4>
+<div class="tbl"><table><thead><tr><th>阶段</th><th>时钟模式</th><th>说明</th></tr></thead><tbody><tr><td>Pre-CTS</td><td>Ideal Clock</td><td>时钟网络尚未建立，通常使用理想时钟模型</td></tr><tr><td>Post-CTS</td><td>Propagated Clock</td><td>已经建立实际时钟树，分析会考虑 Buffer 和 Clock Wire 的传播延迟</td></tr></tbody></table></div>
+<p><strong>重要原则</strong> CTS 前通常保持项目要求的 Ideal Clock 分析模式。CTS 完成后，再使用实际传播时钟进行分析。</p>
+<h3>二、SDC 主时钟：create_clock</h3>
+<p>create_clock 是整个 CTS 流程的基础命令之一。它告诉工具时钟从哪里进入、时钟名称、周期、上升沿和下降沿。</p>
+<h4>2.1 主时钟定义示例</h4>
+<p>假设设计中有一个外部输入时钟：Clock Port = clk_sys；Clock Period = 2 ns；Frequency = 500 MHz；Duty Cycle = 50%。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 创建主时钟</span><span class="ln ">create_clock \</span><span class="ln ">    -name clk_sys \</span><span class="ln ">    -period 2.0 \</span><span class="ln ">    -waveform {0.0 1.0} \</span><span class="ln ">    [get_ports clk_sys]</span></code></pre></div>
+<h4>2.2 每个参数是什么意思？</h4>
+<div class="tbl"><table><thead><tr><th>参数</th><th>含义</th></tr></thead><tbody><tr><td>-name clk_sys</td><td>时钟名称</td></tr><tr><td>-period 2.0</td><td>时钟周期为 2 ns</td></tr><tr><td>-waveform {0.0 1.0}</td><td>上升沿 0 ns，下降沿 1 ns</td></tr><tr><td>[get_ports clk_sys]</td><td>指定时钟输入端口</td></tr></tbody></table></div>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l18-1.png" data-fig="stage3-l18-1.png"><img src="/fig/stage3-l18-1.png" alt="图 1：500 MHz 主时钟波形教学示意，周期 2 ns，占空比 50%。" loading="lazy" decoding="async"></a><figcaption>图 1：500 MHz 主时钟波形教学示意，周期 2 ns，占空比 50%。</figcaption></figure>
+<p>频率计算：</p>
+<p>f = 1 / T = 1 / 2 ns = 500 MHz</p>
+<h4>2.3 CTS 还需要关注哪些时钟约束？</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 设置时钟不确定性（教学示例）</span><span class="ln ">set_clock_uncertainty -setup 0.05 [get_clocks clk_sys]</span><span class="ln ">set_clock_uncertainty -hold  0.02 [get_clocks clk_sys]</span><span class="ln cmt"># 设置时钟最大转换时间（教学示例）</span><span class="ln ">set_max_transition 0.10 [get_clocks clk_sys]</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>约束</th><th>作用</th></tr></thead><tbody><tr><td>set_clock_uncertainty</td><td>影响时序预算</td></tr><tr><td>set_max_transition</td><td>限制时钟网络转换时间</td></tr><tr><td>set_clock_latency</td><td>描述时钟到达时间假设</td></tr></tbody></table></div>
+<p><strong>数值提醒</strong> 以上数值只是演示，不能直接当成 40nm PDK 的实际约束。CTS 会根据活动 SDC 提取最大转换时间和时钟网络延迟目标。</p>
+<h3>三、Generated Clock：派生时钟</h3>
+<p>在实际芯片中，时钟并不一定全部来自外部输入端口。有些时钟通过分频器、PLL、时钟选择器、Clock Gate 或其他时钟逻辑电路产生。这些时钟通常需要使用 create_generated_clock 定义。</p>
+<h4>3.1 为什么需要 Generated Clock？</h4>
+<p>假设设计中有一个二分频电路，主时钟周期 2 ns，经过二分频后，派生时钟周期为 4 ns。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l18-2.png" data-fig="stage3-l18-2.png"><img src="/fig/stage3-l18-2.png" alt="图 2：主时钟经过分频触发器产生 Generated Clock 的结构示意图。" loading="lazy" decoding="async"></a><figcaption>图 2：主时钟经过分频触发器产生 Generated Clock 的结构示意图。</figcaption></figure>
+<div class="tbl"><table><thead><tr><th>时钟</th><th>周期</th><th>频率</th></tr></thead><tbody><tr><td>clk_sys</td><td>2 ns</td><td>500 MHz</td></tr><tr><td>clk_div2</td><td>4 ns</td><td>250 MHz</td></tr></tbody></table></div>
+<h4>3.2 Generated Clock 的 SDC 写法</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 先定义主时钟</span><span class="ln ">create_clock \</span><span class="ln ">    -name clk_sys \</span><span class="ln ">    -period 2.0 \</span><span class="ln ">    [get_ports clk_sys]</span><span class="ln cmt"># 再定义二分频时钟</span><span class="ln ">create_generated_clock \</span><span class="ln ">    -name clk_div2 \</span><span class="ln ">    -source [get_pins u_div/CK] \</span><span class="ln ">    -master_clock [get_clocks clk_sys] \</span><span class="ln ">    -divide_by 2 \</span><span class="ln ">    [get_pins u_div/Q]</span></code></pre></div>
+<h4>3.3 参数解释</h4>
+<div class="tbl"><table><thead><tr><th>参数</th><th>含义</th></tr></thead><tbody><tr><td>-name clk_div2</td><td>新时钟名称</td></tr><tr><td>-source</td><td>派生时钟的源时钟 Pin</td></tr><tr><td>-master_clock</td><td>指定主时钟</td></tr><tr><td>-divide_by 2</td><td>二分频</td></tr><tr><td>get_pins u_div/Q</td><td>Generated Clock 所在的输出 Pin</td></tr></tbody></table></div>
+<p>如果多个时钟定义在同一个 Pin 上，可能还需要使用 -add 和明确的 -master_clock，不能简单覆盖已有时钟定义。</p>
+<h4>3.4 一个非常重要的 CTS 知识点</h4>
+<p>CCOpt 需要识别哪个时钟是主时钟、哪个时钟是分频产生的时钟、分频器输入属于哪棵时钟树、分频器输出是否产生另一棵时钟树，以及哪些 Sink 应该被平衡。</p>
+<p><strong>重要</strong> 如果没有正确识别顺序逻辑分频器输出的 Generated Clock，CTS 可能把分频器当成普通 Sink，而不是正确识别它的时钟生成关系。组合逻辑 MUX 输出也不一定要单独定义为 Generated Clock，必须结合实际时钟路径和模式约束判断。</p>
+<h3>四、SDC 时钟约束检查实战</h3>
+<p>定义主时钟和派生时钟后，还需要检查整个设计的时钟定义是否完整。</p>
+<h4>4.1 查看当前时钟列表</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 查看当前设计所有时钟</span><span class="ln ">report_clocks</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>报告字段</th><th>需要确认</th></tr></thead><tbody><tr><td>Clock Name</td><td>时钟名称是否正确</td></tr><tr><td>Source</td><td>时钟源是否正确</td></tr><tr><td>Period</td><td>周期是否正确</td></tr><tr><td>Lead / Trail</td><td>上升沿和下降沿是否正确</td></tr><tr><td>Generated</td><td>是否为派生时钟</td></tr><tr><td>Propagated</td><td>当前是否处于传播时钟模式</td></tr></tbody></table></div>
+<h4>4.2 检查时钟定义和异常</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 检查时钟相关约束问题</span><span class="ln ">check_timing -type clocks -verbose</span></code></pre></div>
+<p>该命令用于检查时钟相关问题，具体支持的检查类型和选项需要以 Innovus 20.10 本机帮助为准。重点关注：</p>
+<ul><li>是否有未定义的主时钟。</li><li>是否有缺少 Master Clock 的 Generated Clock。</li><li>是否有错误的时钟源。</li><li>是否有意外的 Propagated Clock。</li><li>是否存在没有解释的 Clock Crossing。</li><li>是否存在不合理的 Clock Latency。</li></ul>
+<h4>4.3 检查时钟传播模式</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 查看当前时钟传播模式</span><span class="ln ">getAnalysisMode -clockPropagation</span></code></pre></div>
+<p><strong>不要盲目修改</strong> CTS 前通常应保持项目要求的 Ideal Clock 分析模式。不要为了消除某个时钟警告，直接对全部时钟执行 set_propagated_clock。</p>
+<h4>4.4 Clock MUX 与多模式时钟</h4>
+<p>假设芯片有两个时钟：clk_func 功能时钟；clk_scan 扫描测试时钟。两者通过 MUX 选择。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 功能模式示例</span><span class="ln ">set_case_analysis 0 [get_ports scan_mode]</span><span class="ln cmt"># 扫描模式示例</span><span class="ln ">set_case_analysis 1 [get_ports scan_mode]</span></code></pre></div>
+<p>实际 scan_mode 端口名称、MUX 结构和 Case Analysis 必须根据网表和测试模式确定，不能直接照抄。</p>
+<h3>五、MMMC：CTS 为什么需要多模式多角分析？</h3>
+<p>MMMC 是 Multi-Mode Multi-Corner。它解决同一个设计有多种工作模式，并且需要在多个工艺、电压、温度和互连条件下分析的问题。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l18-3.png" data-fig="stage3-l18-3.png"><img src="/fig/stage3-l18-3.png" alt="图 3：Constraint Mode、Delay Corner 与 Analysis View 的关系示意图。" loading="lazy" decoding="async"></a><figcaption>图 3：Constraint Mode、Delay Corner 与 Analysis View 的关系示意图。</figcaption></figure>
+<div class="tbl"><table><thead><tr><th>对象</th><th>作用</th></tr></thead><tbody><tr><td>Library Set</td><td>指定时序库</td></tr><tr><td>Constraint Mode</td><td>指定 SDC 约束文件</td></tr><tr><td>Delay Corner</td><td>指定时序库和 RC Corner 的组合</td></tr><tr><td>Analysis View</td><td>将 Constraint Mode 与 Delay Corner 组合成分析视图</td></tr></tbody></table></div>
+<h4>5.1 MMMC 视图示例</h4>
+<div class="tbl"><table><thead><tr><th>Analysis View</th><th>约束模式</th><th>延迟角</th></tr></thead><tbody><tr><td>func_setup</td><td>func_mode</td><td>slow_rcmax</td></tr><tr><td>func_hold</td><td>func_mode</td><td>fast_rcmin</td></tr><tr><td>scan_setup</td><td>scan_mode</td><td>slow_rcmax</td></tr><tr><td>scan_hold</td><td>scan_mode</td><td>fast_rcmin</td></tr></tbody></table></div>
+<h4>5.2 MMMC Tcl 结构示例</h4>
+<p>下面是教学模板，库文件路径和 Corner 名称需要替换为项目实际配置。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 1. 创建 Library Set</span><span class="ln ">create_library_set -name lib_slow -timing {&lt;SLOW_LIB_FILES&gt;}</span><span class="ln ">create_library_set -name lib_fast -timing {&lt;FAST_LIB_FILES&gt;}</span><span class="ln cmt"># 2. 创建 Constraint Mode</span><span class="ln ">create_constraint_mode -name func_mode \</span><span class="ln ">    -sdc_files {functional.sdc}</span><span class="ln cmt"># 3. 创建 RC Corner</span><span class="ln ">create_rc_corner -name rc_worst \</span><span class="ln ">    -cap_table {&lt;RCMAX_CAP_TABLE&gt;}</span><span class="ln ">create_rc_corner -name rc_best \</span><span class="ln ">    -cap_table {&lt;RCMIN_CAP_TABLE&gt;}</span><span class="ln cmt"># 4. 创建 Delay Corner</span><span class="ln ">create_delay_corner -name dc_setup \</span><span class="ln ">    -library_set lib_slow -rc_corner rc_worst</span><span class="ln ">create_delay_corner -name dc_hold \</span><span class="ln ">    -library_set lib_fast -rc_corner rc_best</span><span class="ln cmt"># 5. 创建 Analysis View</span><span class="ln ">create_analysis_view -name func_setup \</span><span class="ln ">    -constraint_mode func_mode -delay_corner dc_setup</span><span class="ln ">create_analysis_view -name func_hold \</span><span class="ln ">    -constraint_mode func_mode -delay_corner dc_hold</span><span class="ln cmt"># 6. 激活 Setup / Hold View</span><span class="ln ">set_analysis_view -setup {func_setup} -hold {func_hold}</span></code></pre></div>
+<p><strong>Corner 提醒</strong> 以上 Corner 组合只是教学示例。正式项目应使用经过确认的 Library、Operating Condition、RC Corner 和 derate 配置。</p>
+<h4>5.3 CTS 应该使用多少个 View？</h4>
+<div class="tbl"><table><thead><tr><th>阶段 / 目标</th><th>View 覆盖建议</th></tr></thead><tbody><tr><td>Early CTS</td><td>可以先用有限的 Setup View 做可行性评估</td></tr><tr><td>稳健时钟树实现</td><td>需要足够的 RC Corner 检查 DRV</td></tr><tr><td>Setup 优化</td><td>使用主要 Setup View</td></tr><tr><td>Hold 修复</td><td>需要主要 Hold View</td></tr><tr><td>最终 DRV 检查</td><td>根据项目要求覆盖必要 Corner</td></tr></tbody></table></div>
+<p>Cadence 建议根据设计成熟度确定活动 View，正式实现通常需要覆盖多个 Setup 和 Hold 条件。</p>
+<h3>六、Clock Sink 识别：哪些 Pin 需要 CTS？</h3>
+<p>Clock Sink 是时钟树需要到达的终端时钟 Pin。常见对象包括 DFF 的 CK Pin、Latch 的 CLK Pin、SRAM / ROM 的 Clock Pin，以及特殊时钟结构中的其他时钟端点。</p>
+<h4>6.1 普通触发器</h4>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">clk_sys</span><span class="ln ">   |</span><span class="ln ">   +---- u_reg0/CK</span><span class="ln ">   |</span><span class="ln ">   +---- u_reg1/CK</span><span class="ln ">   |</span><span class="ln ">   +---- u_reg2/CK</span></code></pre></div>
+<p>普通触发器的 Clock Pin 通常由 CCOpt 自动识别。</p>
+<h4>6.2 分频器</h4>
+<p>如果一个触发器既接收主时钟，又通过 Q 输出产生派生时钟，就必须正确识别输入和输出之间的时钟关系。否则可能导致分频器被错误识别为普通 Sink、时钟树在错误位置停止或生成的时钟树结构不符合预期。</p>
+<h4>6.3 Sink Type 六种类型</h4>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l18-4.png" data-fig="stage3-l18-4.png"><img src="/fig/stage3-l18-4.png" alt="图 4：CCOpt Sink Type 分类示意图。" loading="lazy" decoding="async"></a><figcaption>图 4：CCOpt Sink Type 分类示意图。</figcaption></figure>
+<div class="tbl"><table><thead><tr><th>Sink Type</th><th>含义</th></tr></thead><tbody><tr><td>auto</td><td>CCOpt 自动判断，默认类型</td></tr><tr><td>through</td><td>穿过该 Pin 继续追踪时钟树</td></tr><tr><td>stop</td><td>在该 Pin 停止向下追踪</td></tr><tr><td>ignore</td><td>停止追踪且不平衡该 Pin 的插入延迟</td></tr><tr><td>min</td><td>保持该 Pin 的最小插入延迟</td></tr><tr><td>exclude</td><td>从 Clock Tree 中排除</td></tr></tbody></table></div>
+<h4>6.4 查看 Clock Sink</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 创建 Clock Tree Specification 后</span><span class="ln ">get_ccopt_clock_trees *</span><span class="ln ">get_ccopt_clock_tree_sinks</span><span class="ln ">get_ccopt_skew_groups *</span></code></pre></div>
+<h4>6.5 特殊 Pin 设置示例</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 仅为教学示例</span><span class="ln ">set_ccopt_property sink_type ignore \</span><span class="ln ">    -pin {u_clkmux/I1}</span></code></pre></div>
+<p><strong>特别重要</strong> sink_type 必须在 create_ccopt_clock_tree_spec 之前确定。不要为了让 Sink 数量看起来正确，就随意把普通寄存器 Clock Pin 设置为 ignore 或 exclude。</p>
+<h3>七、CTS Buffer / Inverter 单元选择</h3>
+<p>CTS 不是任意找一个 BUF 或 INV 就可以使用。必须从 40nm PDK 的 Liberty 和 LEF 中筛选符合时钟树要求的单元。</p>
+<div class="tbl"><table><thead><tr><th>单元类别</th><th>CCOpt 属性</th><th>作用</th></tr></thead><tbody><tr><td>Clock Buffer</td><td>buffer_cells</td><td>时钟缓冲和驱动</td></tr><tr><td>Clock Inverter</td><td>inverter_cells</td><td>时钟反相及驱动</td></tr><tr><td>Clock Gating Cell</td><td>clock_gating_cells</td><td>时钟门控结构</td></tr><tr><td>Delay Cell</td><td>delay_cells</td><td>特定时钟延迟调整场景</td></tr></tbody></table></div>
+<h4>7.1 为什么不能使用任意普通 Buffer？</h4>
+<ul><li>Rise / Fall 延迟不平衡。</li><li>驱动能力不满足时钟负载要求。</li><li>最大 Capacitance 不满足时钟频率要求。</li><li>单元高度不符合物理放置限制。</li><li>缺少完整的时序模型。</li><li>LEF 和 Liberty 信息不一致。</li><li>在部分 MMMC View 中不可用。</li></ul>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l18-5.png" data-fig="stage3-l18-5.png"><img src="/fig/stage3-l18-5.png" alt="图 5：CTS 单元从候选列表到 CCOpt Filtering 的筛选流程。" loading="lazy" decoding="async"></a><figcaption>图 5：CTS 单元从候选列表到 CCOpt Filtering 的筛选流程。</figcaption></figure>
+<h4>7.2 配置 Buffer / Inverter</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 示例名称必须替换为真实 PDK 单元</span><span class="ln ">set_ccopt_property buffer_cells {</span><span class="ln ">    &lt;CLKBUF_X2&gt;</span><span class="ln ">    &lt;CLKBUF_X4&gt;</span><span class="ln ">    &lt;CLKBUF_X8&gt;</span><span class="ln ">}</span><span class="ln ">set_ccopt_property inverter_cells {</span><span class="ln ">    &lt;CLKINV_X2&gt;</span><span class="ln ">    &lt;CLKINV_X4&gt;</span><span class="ln ">}</span></code></pre></div>
+<p>尖括号表示需要替换的占位符，不是实际单元名。</p>
+<h4>7.3 查看当前 CTS 单元配置</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">get_ccopt_property buffer_cells</span><span class="ln ">get_ccopt_property inverter_cells</span><span class="ln ">get_ccopt_property clock_gating_cells</span></code></pre></div>
+<h4>7.4 检查为什么单元被过滤</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">report_ccopt_cell_filtering_reasons \</span><span class="ln ">    -cell_type buffer \</span><span class="ln ">    -file reports/cts_buffer_filter.rpt</span><span class="ln ">report_ccopt_cell_filtering_reasons \</span><span class="ln ">    -cell_type inverter \</span><span class="ln ">    -file reports/cts_inverter_filter.rpt</span><span class="ln ">report_ccopt_cell_filtering_reasons \</span><span class="ln ">    -cell_type clock_gate \</span><span class="ln ">    -file reports/cts_clock_gate_filter.rpt</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>过滤原因</th><th>说明</th></tr></thead><tbody><tr><td>Unbalanced Rise/Fall</td><td>上升和下降延迟不平衡</td></tr><tr><td>Too Tall</td><td>单元高度超过允许范围</td></tr><tr><td>Wrong Power Context</td><td>电源域不匹配</td></tr><tr><td>Not Available in All Views</td><td>某些分析视图没有对应库</td></tr><tr><td>Weak Max Cap</td><td>驱动电容能力不足</td></tr><tr><td>Library Trimming</td><td>库优化时被移除</td></tr><tr><td>Library Mismatch</td><td>LEF / Liberty 数据不匹配</td></tr></tbody></table></div>
+<p><strong>实际工程建议</strong> 不要只看 set_ccopt_property 有没有成功执行。一定要检查最终有多少候选单元真正通过 CCOpt 的筛选。</p>
+<h3>八、Clock Gating Cell：时钟门控单元检查</h3>
+<p>Clock Gating 是低功耗设计中的重要技术。它通过控制时钟是否传递到某个模块，减少模块不需要工作时的时钟翻转。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l18-6.png" data-fig="stage3-l18-6.png"><img src="/fig/stage3-l18-6.png" alt="图 6：ICG 控制时钟是否传递到下游模块的结构示意图。" loading="lazy" decoding="async"></a><figcaption>图 6：ICG 控制时钟是否传递到下游模块的结构示意图。</figcaption></figure>
+<h4>8.1 CTS 为什么需要知道 Clock Gate？</h4>
+<p>Clock Gate 不只是一个普通逻辑单元。它具有时钟输入 Pin、Enable 输入 Pin、门控后的时钟输出 Pin 和特定的时序检查要求。CTS 需要正确识别门控结构，才能正确建立上下游时钟关系。</p>
+<h4>8.2 配置 Clock Gating Cell</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 示例：替换成实际 PDK 中合法的 ICG 单元</span><span class="ln ">set_ccopt_property clock_gating_cells {</span><span class="ln ">    &lt;ICG_X1&gt;</span><span class="ln ">    &lt;ICG_X2&gt;</span><span class="ln ">    &lt;ICG_X4&gt;</span><span class="ln ">}</span></code></pre></div>
+<h4>8.3 检查 Clock Gate</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">report_ccopt_cell_filtering_reasons \</span><span class="ln ">    -cell_type clock_gate \</span><span class="ln ">    -file reports/cts_clock_gate_filter.rpt</span></code></pre></div>
+<ul><li>是否存在合法的 Clock Gating Cell。</li><li>是否有正确的 Liberty 时序弧。</li><li>是否具备项目要求的 Test Enable 结构。</li><li>是否满足电源域要求。</li><li>是否在所有必要 MMMC View 中可用。</li></ul>
+<p><strong>门控单元提醒</strong> 不是所有带有 CLK、EN 引脚的逻辑单元都能当作合法 ICG 使用。</p>
+<h3>九、CCOpt 配置检查：正式 CTS 前最后一步</h3>
+<p>完成 SDC、MMMC、Clock Sink、Buffer / Inverter 和 Clock Gating Cell 检查后，开始生成 CCOpt Clock Tree Specification。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l18-7.png" data-fig="stage3-l18-7.png"><img src="/fig/stage3-l18-7.png" alt="图 7：CTS Preflight 配置顺序。" loading="lazy" decoding="async"></a><figcaption>图 7：CTS Preflight 配置顺序。</figcaption></figure>
+<h4>9.1 设置 CTS 最大转换时间</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 教学示例，不代表项目推荐值</span><span class="ln ">set_ccopt_property target_max_trans 100ps</span></code></pre></div>
+<h4>9.2 设置 Skew Target</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 教学示例，不代表项目推荐值</span><span class="ln ">set_ccopt_property target_skew 50ps</span></code></pre></div>
+<p>这两个数值不能直接照搬，必须结合时钟周期、目标频率、工艺库、Clock Buffer 能力、RC Corner 和项目 CTS 规范。</p>
+<p><strong>模式提醒</strong> ccopt_design 和 ccopt_design -cts 的优化模式有所不同，target_skew 的使用也要结合当前模式和 Skew Group 配置判断。</p>
+<h4>9.3 生成 Clock Tree Specification</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 生成 CCOpt Clock Tree Specification</span><span class="ln ">create_ccopt_clock_tree_spec \</span><span class="ln ">    -file reports/ccopt_spec.tcl</span></code></pre></div>
+<p>如果使用 -file 输出 Tcl Spec，按照对应流程将其加载一次：</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">source reports/ccopt_spec.tcl</span></code></pre></div>
+<p><strong>注意</strong> 生成 Spec 和执行 Spec 是两个不同动作。不要反复 source 同一个已经加载的 Spec。</p>
+<h4>9.4 检查生成了哪些 Clock Tree</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 查看所有 Clock Tree</span><span class="ln ">get_ccopt_clock_trees *</span><span class="ln cmt"># 查看所有 Skew Groups</span><span class="ln ">get_ccopt_skew_groups *</span><span class="ln cmt"># 查看 Clock Tree Sinks</span><span class="ln ">get_ccopt_clock_tree_sinks</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>检查内容</th><th>预期结果</th></tr></thead><tbody><tr><td>Clock Tree</td><td>计划中的每个时钟都有对应树</td></tr><tr><td>Generated Clock Tree</td><td>分频时钟关系正确</td></tr><tr><td>Skew Group</td><td>每个模式下的平衡分组正确</td></tr><tr><td>Sink 数量</td><td>与设计 Clock Plan 相符</td></tr><tr><td>Ignore Pin</td><td>每个例外都有明确理由</td></tr><tr><td>Clock Gate</td><td>上下游时钟关系正确</td></tr></tbody></table></div>
+<h3>十、Innovus 20.10 GUI：实际界面操作</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l18-8.png" data-fig="stage3-l18-8.png"><img src="/fig/stage3-l18-8.png" alt="图 8：用户提供的真实 Innovus 20.10 主界面，标注 Clock、Timing 和 Verify 菜单。原始状态为 Not in Memory。" loading="lazy" decoding="async"></a><figcaption>图 8：用户提供的真实 Innovus 20.10 主界面，标注 Clock、Timing 和 Verify 菜单。原始状态为 Not in Memory。</figcaption></figure>
+<h4>10.1 找到 Clock 菜单</h4>
+<ul><li>打开 Innovus 20.10。</li><li>恢复第十六课交付的 Placement 数据库。</li><li>确认底部不再显示 Not in Memory。</li><li>找到顶部 Clock 菜单。</li><li>点击 Clock，查看 CTS / CCOpt 相关入口。</li><li>记录 Clock Tree Debugger 的位置，当前先不运行 CTS。</li></ul>
+<h4>10.2 找到 MMMC Browser</h4>
+<p>在顶部菜单中查找：Timing → MMMC Browser。这里可以查看和管理 Library Set、Constraint Mode、Delay Corner 和 Analysis View。Innovus 20.10 的具体布局可能略有差异。</p>
+<h4>10.3 检查右侧 Net 显示</h4>
+<ul><li>在右侧 All Colors 面板展开 Net。</li><li>查看当前 Net 显示类别。</li><li>载入设计后，根据可用显示选项筛选 Clock 网络。</li><li>关闭不需要的普通信号网络显示。</li><li>后续 CTS 完成后，观察时钟树分支。</li></ul>
+<p><strong>真实界面限制</strong> 原始截图没有载入设计，因此不能在当前截图中展示真实 Clock Net 或 CTS 结果。</p>
+<h3>十一、完整 Tcl 实战：CTS Preflight 检查</h3>
+<p>下面把本课知识整理成一个实际操作顺序。本脚本只进行 CTS 前置检查和 Clock Tree Specification 准备，不执行 ccopt_design。</p>
+<h4>11.1 第一步：检查时钟</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 查看时钟定义</span><span class="ln ">report_clocks</span><span class="ln cmt"># 检查时钟相关约束</span><span class="ln ">check_timing -type clocks -verbose</span><span class="ln cmt"># 查看时钟传播模式</span><span class="ln ">getAnalysisMode -clockPropagation</span></code></pre></div>
+<p>如果本机 20.10 的 check_timing 不支持上述检查类型，使用本机帮助中支持的时钟检查选项。</p>
+<h4>11.2 第二步：检查 MMMC</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 查看当前活动分析视图</span><span class="ln ">getAnalysisMode</span></code></pre></div>
+<p>还需要检查 MMMC Browser 中的 Setup View、Hold View、Library Set、Constraint Mode 和 Delay Corner。</p>
+<h4>11.3 第三步：配置 CTS 单元</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 使用真实 PDK 单元替换占位符</span><span class="ln ">set_ccopt_property buffer_cells {</span><span class="ln ">    &lt;CLKBUF_X2&gt;</span><span class="ln ">    &lt;CLKBUF_X4&gt;</span><span class="ln ">}</span><span class="ln ">set_ccopt_property inverter_cells {</span><span class="ln ">    &lt;CLKINV_X2&gt;</span><span class="ln ">    &lt;CLKINV_X4&gt;</span><span class="ln ">}</span><span class="ln ">set_ccopt_property clock_gating_cells {</span><span class="ln ">    &lt;ICG_X1&gt;</span><span class="ln ">    &lt;ICG_X2&gt;</span><span class="ln ">}</span></code></pre></div>
+<h4>11.4 第四步：检查单元筛选结果</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">report_ccopt_cell_filtering_reasons \</span><span class="ln ">    -cell_type buffer \</span><span class="ln ">    -file reports/buffer_filter.rpt</span><span class="ln ">report_ccopt_cell_filtering_reasons \</span><span class="ln ">    -cell_type inverter \</span><span class="ln ">    -file reports/inverter_filter.rpt</span><span class="ln ">report_ccopt_cell_filtering_reasons \</span><span class="ln ">    -cell_type clock_gate \</span><span class="ln ">    -file reports/clock_gate_filter.rpt</span></code></pre></div>
+<h4>11.5 第五步：生成 Clock Tree Spec</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">create_ccopt_clock_tree_spec \</span><span class="ln ">    -file reports/ccopt_spec.tcl</span><span class="ln ">source reports/ccopt_spec.tcl</span></code></pre></div>
+<h4>11.6 第六步：检查时钟树和 Sink</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">get_ccopt_clock_trees *</span><span class="ln ">get_ccopt_skew_groups *</span><span class="ln ">get_ccopt_clock_tree_sinks</span><span class="ln ">get_ccopt_property buffer_cells</span><span class="ln ">get_ccopt_property inverter_cells</span><span class="ln ">get_ccopt_property clock_gating_cells</span></code></pre></div>
+<p><strong>执行注意</strong> 命令选项必须用本机 Innovus 20.10 help / man 核对。命令执行成功只表示语法和流程执行到该处，不代表时钟约束和 CTS 配置一定正确。</p>
+<h3>十二、CTS 前最常见的错误与排查</h3>
+<div class="tbl"><table><thead><tr><th>错误现象</th><th>可能原因</th><th>处理方法</th></tr></thead><tbody><tr><td>找不到主时钟</td><td>SDC 没有正确加载</td><td>检查 create_clock 和约束模式</td></tr><tr><td>Generated Clock 没有识别</td><td>缺少 Source 或 Master Clock</td><td>检查 create_generated_clock</td></tr><tr><td>分频触发器被当成普通 Sink</td><td>Generated Clock 关系不完整</td><td>检查分频器输出时钟定义</td></tr><tr><td>Clock Sink 数量异常</td><td>时钟追踪路径错误或 Sink Type 不正确</td><td>检查时钟图和特殊 Pin</td></tr><tr><td>CTS 没有可用 Buffer</td><td>候选单元不合法或被过滤</td><td>查看 Filtering Reasons</td></tr><tr><td>Inverter 全部被过滤</td><td>Rise / Fall 或库视图问题</td><td>检查 Liberty 和 MMMC</td></tr><tr><td>ICG 无法使用</td><td>缺少合法门控单元或 Test Enable 不符合要求</td><td>检查 Clock Gate 库模型</td></tr><tr><td>Skew Group 数量异常</td><td>多模式 SDC 或时钟例外配置错误</td><td>对照 Clock Plan 和 Spec</td></tr><tr><td>某些 Clock Pin 被 Ignore</td><td>特殊 Pin 设置或模式识别不正确</td><td>检查 sink_type 和生成的 Spec</td></tr><tr><td>CCOpt Spec 重复加载报错</td><td>已存在 Clock Tree 定义</td><td>检查当前配置，不要重复 source</td></tr></tbody></table></div>
+<h4>12.1 CCOpt Spec 生成时机</h4>
+<p>正确顺序：</p>
+<ul><li>完成 SDC。</li><li>完成 MMMC。</li><li>确认 Clock Sink 特殊 Pin。</li><li>配置 Buffer / Inverter / ICG。</li><li>配置时钟目标和 Route Type。</li><li>生成 CCOpt Spec。</li><li>加载 Spec。</li><li>检查 Clock Tree 和 Skew Group。</li></ul>
+<p><strong>官方建议</strong> 如果在生成 Spec 之后才修改重要的 Sink Type，原有 Spec 就可能不再符合最新配置，需要重新生成和复查。不要随意手工修改生成的 Spec 文件。</p>
+<h3>十三、课后实操练习</h3>
+<p>本课请先使用第十六课交付的 Placement 数据库，不要直接运行完整 CTS。</p>
+<ol><li>恢复 Placement accepted.enc，确认 Top Name 和数据库状态。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>打开真实 Innovus 20.10 的 Clock 菜单，记录菜单入口。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>在 SDC 中找到主时钟 create_clock，记录 Clock Name、Period、Waveform。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>找到设计中的分频器，检查是否存在对应 create_generated_clock。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>运行 report_clocks，检查主时钟和派生时钟是否完整。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>检查 MMMC Browser，记录所有活动 Setup / Hold View。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>从 40nm Liberty / LEF 中找出候选 Clock Buffer 和 Clock Inverter。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>确认是否存在合法的 Clock Gating Cell，并检查 Test Enable 相关要求。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>运行 report_ccopt_cell_filtering_reasons，分析候选单元过滤原因。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>完成 Clock Sink 特殊 Pin 检查，确认是否需要调整 sink_type。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>生成 ccopt_spec.tcl 并检查 Clock Tree 和 Skew Group。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>整理 CTS 配置检查报告，暂不运行 ccopt_design。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<h4>知识检测</h4>
+<div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>参考答案要点</th></tr></thead><tbody><tr><td>1</td><td>create_clock 的作用是什么？</td><td>定义主时钟的源、周期和波形</td></tr><tr><td>2</td><td>create_generated_clock 的作用是什么？</td><td>定义由主时钟派生出来的新时钟</td></tr><tr><td>3</td><td>为什么分频器输出需要 Generated Clock？</td><td>让工具正确识别分频关系和时钟生成路径</td></tr><tr><td>4</td><td>MMMC 的四个核心对象是什么？</td><td>Library Set、Constraint Mode、Delay Corner、Analysis View</td></tr><tr><td>5</td><td>为什么 CTS 前通常使用 Ideal Clock？</td><td>真实时钟树尚未建立</td></tr><tr><td>6</td><td>普通 DFF 的 CK Pin 通常属于哪种 Sink Type？</td><td>通常由 CCOpt 自动识别，默认 auto</td></tr><tr><td>7</td><td>Through 与 Ignore 有什么区别？</td><td>Through 继续追踪时钟树；Ignore 不继续追踪且不平衡该 Pin</td></tr><tr><td>8</td><td>为什么 Buffer 需要同时检查 LEF 和 Liberty？</td><td>必须同时具备合法物理信息和有效时序模型</td></tr><tr><td>9</td><td>report_ccopt_cell_filtering_reasons 有什么作用？</td><td>查看候选 CTS 单元被过滤的原因</td></tr><tr><td>10</td><td>为什么不能随意修改 sink_type？</td><td>会改变时钟树追踪边界和 Sink 平衡关系</td></tr><tr><td>11</td><td>create_ccopt_clock_tree_spec 的作用是什么？</td><td>根据活动时序约束生成时钟树规范</td></tr><tr><td>12</td><td>生成 Spec 后是否应该直接运行 ccopt_design？</td><td>不是，应先检查 Tree、Skew Group、Sink 和 Cell 配置</td></tr></tbody></table></div>
+<h3>十四、本课总结与下一课</h3>
+<ul><li>独立阅读并理解 SDC 中的主时钟定义。</li><li>正确理解 Generated Clock 和主时钟的关系。</li><li>检查 Clock Period、Waveform、Latency 和 Uncertainty。</li><li>理解 MMMC 的四个核心对象。</li><li>理解 Clock Sink 和六种 Sink Type。</li><li>根据 Liberty / LEF 筛选 CTS Buffer、Inverter 和 ICG。</li><li>使用 report_ccopt_cell_filtering_reasons 排查单元过滤问题。</li><li>生成并检查 ccopt_spec.tcl。</li><li>知道 CTS 正式运行前需要完成哪些配置。</li></ul>
+<p>下一课：CTS 第 3 / 14 课时 第十九讲：CCOpt Clock Tree Specification 与 CTS 参数配置实战。重点学习 Clock Tree Specification 文件结构、Buffer / Inverter 配置、Leaf / Trunk / Top Route Type、NDR、Shielding、Routing Layer、Target Max Transition 和 Target Skew。</p>
+<h3>参考资料与版本说明</h3>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11（July 2019），Design Implementation Capabilities—Clock Tree Synthesis：CTS Configuration、Automatic Clock Tree Specification Creation、Sink Types、Cell Filtering Reasons、MMMC and Clock Tree Specification。</li></ol>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11，MMMC：create_library_set、create_constraint_mode、create_rc_corner、create_delay_corner、create_analysis_view、set_analysis_view。</li></ol>
+<ol><li>Cadence Innovus User Guide, Product Version 22.10，Flows—Design Implementation Flow：CCOpt / CCOpt-CTS configuration、create_ccopt_clock_tree_spec、ccopt_design。</li></ol>
+<ol><li>pdVerse，Innovus Clock Tree Synthesis Readiness（2026-10-05）：CTS preflight、Clock Definition、Sink Type、Cell Filtering、Spec Validation。用于补充流程检查思路，具体命令仍以本机帮助为准。</li></ol>
+<p>说明：用户实际软件为 Innovus 20.10。本课命令采用 Legacy Tcl 风格，公开可核对的详细示例主要来自 Innovus 19.11 / 22.10 文档。20.10 补丁、许可证和项目脚本可能存在差异，执行前请在本机用 help / man 核对。所有 Clock Period、Uncertainty、Transition、Skew、Buffer 名称和 Corner 均为教学示例或占位符，必须以当前 40nm PDK 和项目 CTS 规范为准。</p>
+  <div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">学完本课 · 下一课 →</button></div>
+</section></article>
+
+    <section class="notes" id="notes">
+      <div class="notes-h"><h3>我的笔记</h3><span id="note-state">只存在你自己账号下，换设备可恢复</span></div>
+      <textarea id="note-box" placeholder="写下这一课你自己的话：哪个命令还没懂、哪份报告看不懂、下次要试什么。&#10;&#10;（建议不超过 8000 字）"></textarea>
+      <div class="notes-f"><button id="note-save" class="pri" type="button">保存笔记</button><span id="note-msg"></span></div>
+    </section>
+
+    <div class="lesson-end">
+      <div class="end-card">
+        <h3>本课进度已自动记录 ✓</h3>
+        <p>滚动阅读时，看完一章就自动记一章，无需手动标记。进度同步到服务器，换电脑用同一个浏览器还能接着看。</p>
+        <div class="end-nav"><a class="nav-btn" href="/lesson/03-48-innovus-lesson17/">← 上一课<i>第 17 课时｜CTS 基础与时钟树结构</i></a><a class="nav-btn next" href="/lesson/04-01-icc2-plan/">下一课 →<i>32nm ICC2 项目（课表 16 学时）</i></a></div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="/assets/shell.js?v=1f34a1729bb8"></script>
+<script src="/assets/tcl.js?v=1f34a1729bb8"></script>
+<script src="/assets/app.js?v=1f34a1729bb8"></script>
+<script src="/assets/aiwidget.js?v=1f34a1729bb8" defer></script>
+</body>
+</html>
