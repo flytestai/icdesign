@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-build="d83d2ece5705">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 30 课时｜CTS 全流程综合实战与阶段考核 · 62 | IC 后端学院</title>
+<meta name="description" content="CTS 可以理解成给芯片的每个寄存器安装一套可靠的时钟配送系统。时钟从 Root 出发，经过 Buffer / Inverter / Clock Gate，最后到达各个 Sink。">
+<link rel="icon" href="/assets/logo.svg?v=d83d2ece5705" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/app.css?v=d83d2ece5705">
+<script>
+/* 旧页面自愈（内联，必须写在这里）。
+   为什么不能用 app.js：app.js 本身也可能被缓存成旧版，那样这段检测
+   根本不会执行 —— 这正是「改了看不见」反复发生的原因。
+   内联脚本随 HTML 一起走，只要 HTML 是新的就一定能跑到。
+   页面上的 data-build 是构建指纹，/api/health 返回服务端当前指纹；
+   两者不一致说明手里是旧页面 → 换 URL 重新取一次，绕开缓存层。
+   注意：HEAD 用 str.format 渲染，本段 JS 的花括号必须写成 {{ }}。 */
+(function () {
+  try {
+    var el = document.documentElement;
+    var local = el && el.getAttribute('data-build');
+    if (!local) return;
+    fetch('/api/health', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !d.build || d.build === local) return;
+        var KEY = 'icl.healed';
+        if (sessionStorage.getItem(KEY) === d.build) return;
+        sessionStorage.setItem(KEY, d.build);
+        var u = new URL(location.href);
+        u.searchParams.set('_v', d.build);
+        location.replace(u.toString());
+      })
+      .catch(function () { });
+  } catch (e) { }
+})();
+
+/* 首页/导读页的「✓ 已完成」标记（内联，同样不依赖 app.js）。
+   用户反复反馈「首页阶段三学完了还是不显示已完成」，追了几轮发现
+   服务端与 app.js 都是对的 —— 是他浏览器里的 app.js 是旧缓存，
+   旧版里根本没有绘制标记的代码。只要标记逻辑放在 app.js 里，
+   这个死循环就永远存在。
+
+   所以把最小必要逻辑内联到 HTML：读 localStorage + /api/progress，
+   给 #stage-3 等区域的课时行打 done 类和「✓ 已完成」徽章。
+   app.js 里那份仍然保留（处理导读页表格等更复杂的场景），
+   两边都执行也只是重复设置同一个 class，幂等不冲突。 */
+(function () {
+  function paint() {
+    // 课时行有 data-period，导读行没有（它是 .lrow.guide），
+    // 两者都要处理，否则导读行的 ✓ 永远画不出来。
+    var rows = document.querySelectorAll('.lrow[data-period], .lrow.guide');
+    if (!rows.length) return;
+    // ★ 只用 /api/progress（它自带 lessons 章节索引，且是 no-store）。
+    // 不要再去拉 /data/catalog.json：那个静态文件曾因缺 Cache-Control
+    // 被浏览器启发式缓存成旧版，新加的课程查不到 → 绘制直接 return →
+    // 用户看到的永远是「什么都没画」。这是三轮「修了还是不行」的真凶。
+    fetch('/api/progress', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        var done = {};
+        try { done = JSON.parse(localStorage.getItem('icl.done') || '{}'); } catch (e) { }
+        var byId = {};
+        if (d && d.lessons) {
+          Object.keys(d.lessons).forEach(function (lid) {
+            byId[lid] = { id: lid, chapters: d.lessons[lid].map(function (c) { return { id: c }; }) };
+          });
+        }
+        if (d && d.items) {
+          d.items.forEach(function (it) {
+            if (it.done) done[it.lesson + '/' + it.chapter] = 1;
+          });
+          try { localStorage.setItem('icl.done', JSON.stringify(done)); } catch (e) { }
+        }
+        apply(rows, byId, done);
+        // 接口异常时（未登录 401 等）再退回本地记录判断
+        if (!d || !d.lessons) fallback(rows, done);
+      })
+      .catch(function () {
+        var done = {};
+        try { done = JSON.parse(localStorage.getItem('icl.done') || '{}'); } catch (e) { }
+        fallback(rows, done);
+      });
+  }
+
+  /* 拿不到章节索引时的兜底：只按本地记录判断「有无已完成章节」。
+     虽然算不出 n/total，但至少能标出「学过了」，不至于一片空白。 */
+  function fallback(rows, done) {
+    var byLesson = {};
+    Object.keys(done).forEach(function (k) {
+      var i = k.indexOf('/');
+      if (i > 0) {
+        var lid = k.slice(0, i);
+        byLesson[lid] = (byLesson[lid] || 0) + 1;
+      }
+    });
+    Array.prototype.forEach.call(rows, function (row) {
+      var m = (row.getAttribute('href') || '').match(new RegExp('^/lesson/([^#/]+)'));
+      if (!m) return;
+      var n = byLesson[m[1]] || 0;
+      if (!n) return;
+      row.classList.add('partial');
+      if (!row.querySelector('.lpart')) {
+        var lh = row.querySelector('.lh');
+        if (lh) lh.insertAdjacentHTML('beforebegin', '<span class="lpart">' + n + ' 章</span>');
+      }
+    });
+  }
+
+  function apply(rows, byId, done) {
+    Array.prototype.forEach.call(rows, function (row) {
+      var href = row.getAttribute('href') || '';
+      // 用字符类避免 \/ 转义（Python 的 str.format 会对此告警）
+      var m = href.match(new RegExp('^/lesson/([^#/]+)'));
+      if (!m) return;
+      var L = byId[m[1]];
+      if (!L) return;
+      var chs = L.chapters || [];
+      if (!chs.length) return;
+      var n = 0;
+      chs.forEach(function (c) { if (done[m[1] + '/' + c.id]) n++; });
+      var full = n === chs.length;
+      row.classList.toggle('done', full);
+      row.classList.toggle('partial', !full && n > 0);
+      var lno = row.querySelector('.lno');
+      if (lno) {
+        if (!lno.getAttribute('data-n')) lno.setAttribute('data-n', lno.textContent.trim());
+        // 与 app.js 保持一致：普通课程行（非课时行）学完就把编号换成 ✓；
+        // 课时行的编号是 01/02…，要保留，完成状态靠右侧徽章表达。
+        var isPeriod = row.hasAttribute('data-period');
+        if (full && !isPeriod) {
+          lno.textContent = '✓';
+        } else if (lno.getAttribute('data-n')) {
+          lno.textContent = lno.getAttribute('data-n');
+        }
+      }
+      if (full && !row.querySelector('.ldone')) {
+        var lh = row.querySelector('.lh');
+        if (lh) lh.insertAdjacentHTML('beforebegin', '<span class="ldone">✓ 已完成</span>');
+      }
+      if (!full && n > 0 && !row.querySelector('.lpart')) {
+        var lh2 = row.querySelector('.lh');
+        if (lh2) lh2.insertAdjacentHTML('beforebegin', '<span class="lpart">' + n + '/' + chs.length + '</span>');
+      }
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', paint);
+  } else {
+    paint();
+  }
+})();
+</script>
+</head>
+<body data-page="lesson" data-lesson="03-61-innovus-lesson30">
+<header class="top">
+  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=d83d2ece5705" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
+  <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/quiz/">题库</a><a href="/exam/">验收</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
+  <div class="top-right"><div class="lp"><div class="lp-bar"><i id="lp-bar"></i></div><span id="lp-txt">0%</span></div><span class="lp-time" id="lp-time" title="本课累计学习时长（重学也会累加）"></span><button class="ghost" id="btn-reset" title="清除本课学习进度（重新滚动会再次自动记录）">清除进度</button>
+<div id="userchip" class="userchip" hidden>
+  <span class="uc-ava" id="uc-ava" aria-hidden="true"></span>
+  <span class="uc-name" id="uc-name"></span>
+  <span class="uc-role" id="uc-role" hidden>管理员</span>
+  <a id="uc-admin" href="/admin" hidden>审核管理</a>
+  <button id="uc-logout" type="button">退出</button>
+</div>
+<script>
+(function(){
+  fetch('/api/auth/me').then(function(r){return r.ok?r.json():Promise.reject();}).then(function(u){
+    var el=document.getElementById('userchip');
+    if(!el)return;
+    el.hidden=false;
+    var n=u.name||'学员';
+    document.getElementById('uc-ava').textContent=n.charAt(0);
+    document.getElementById('uc-name').textContent=n;
+    if(u.role==='admin'){
+      document.getElementById('uc-admin').hidden=false;
+      document.getElementById('uc-role').hidden=false;
+    }
+    document.getElementById('uc-logout').addEventListener('click',function(){
+      fetch('/api/auth/logout',{method:'POST'}).then(function(){location.href='/login';});
+    });
+  }).catch(function(){});
+})();
+</script></div>
+</header>
+<div class="layout">
+  <aside class="toc" id="toc">
+    <div class="toc-h">本课目录<span id="toc-count"></span></div>
+    <nav id="toc-nav"></nav>
+    <div class="toc-f">
+      <a href="/">← 返回课程总览</a>
+      <a href="/quiz/">去题库练这一课</a>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="crumb"><a href="/">课程总览</a><span>/</span><a href="/#stage-3">阶段三 · Innovus 40nm 项目实操</a><span>/</span><b>第 30 课时｜CTS 全流程综合实战与阶段考核</b></div><div class="lesson-refbar">阶段三课表模块：CTS（14 课时）<a href="/lesson/03-01-innovus-plan/#course-mainline">看完整课表</a></div>
+    <div class="hero">
+      <div class="hero-no">62</div>
+      <h1>第 30 课时｜CTS 全流程综合实战与阶段考核</h1>
+      <p class="hero-en">Lesson 30: CTS End-to-End Practice and Assessment</p>
+      <p class="hero-sum">CTS 可以理解成给芯片的每个寄存器安装一套可靠的时钟配送系统。时钟从 Root 出发，经过 Buffer / Inverter / Clock Gate，最后到达各个 Sink。</p>
+      <div class="hero-meta">
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈26 分钟</span>
+        <span class="pill">课表学时 1</span>
+        <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
+      </div>
+    </div>
+    <div id="done-state" class="done-state read"></div>
+    <article id="article" data-est-min="26"><section class="ch" id="l30" data-ch="l30" data-title="第 30 课时｜CTS 全流程综合实战与阶段考核">
+  <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l30"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
+  <p>本课学习目标：</p>
+<ul><li>检查 Pre-CTS 数据库和 MMMC 约束。</li><li>检查 Primary Clock、Generated Clock 和 Clock Gating。</li><li>配置 CCOpt Clock Tree。</li><li>配置合法的 Clock Buffer / Inverter。</li><li>生成 Clock Tree Specification。</li><li>执行 CCOpt / CTS。</li><li>分析 Clock Tree 和 Skew Group。</li><li>修复 Post-CTS Setup / Hold。</li><li>检查 Clock DRV。</li><li>完成所有 MMMC View 验收。</li><li>评估 CTS QoR。</li><li>保存最终数据库并完成 Route Handoff。</li></ul>
+<p><strong>课程定位</strong> 本课把第 17～29 课的 CTS 知识串成一个完整项目流程。重点不是背命令，而是知道每个阶段的输入、动作、输出、验收条件和失败后的回退位置。</p>
+<p><strong>图片真实性说明</strong> 本课使用你之前提供的真实 Innovus 20.10 主界面截图标注 Clock / Timing / Place 菜单；其余九张图为原创教学绘制示意图。AI 图片生成服务本次发生错误，无法生成 AI 图片，因此不会把示意图冒充 AI 作品或真实芯片照片。</p>
+<h3>一、CTS 全流程：先看完整路线图</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l30-1.png" data-fig="stage3-l30-1.png"><img src="/fig/stage3-l30-1.png" alt="图 1：从 Pre-CTS 数据库到 Route Handoff 的六个阶段。" loading="lazy" decoding="async"></a><figcaption>图 1：从 Pre-CTS 数据库到 Route Handoff 的六个阶段。</figcaption></figure>
+<p>CTS 可以理解成给芯片的每个寄存器安装一套可靠的时钟配送系统。时钟从 Root 出发，经过 Buffer / Inverter / Clock Gate，最后到达各个 Sink。</p>
+<div class="tbl"><table><thead><tr><th>阶段</th><th>主要任务</th><th>输出证据</th></tr></thead><tbody><tr><td>Pre-CTS 检查</td><td>数据库、SDC、MMMC、库和物理资源确认</td><td>Pre-CTS Checkpoint / 基线报告</td></tr><tr><td>CCOpt 配置</td><td>NDR、Route Type、CTS Cells、Transition / Skew Target</td><td>CCOpt 配置脚本</td></tr><tr><td>Clock Tree Spec</td><td>从活动时序约束生成 Clock Tree / Skew Group</td><td>CCOpt Spec / Spec 检查记录</td></tr><tr><td>执行 CTS</td><td>Cluster / Trial / Full，正式建立并优化时钟树</td><td>CCOpt Log / Post-CTS DB</td></tr><tr><td>Post-CTS 验收</td><td>Setup / Hold / DRV / MMMC / QoR</td><td>Timing / Clock Tree / DRV 报告</td></tr><tr><td>Route Handoff</td><td>归档数据库、约束、脚本、报告和问题清单</td><td>可复现交接包</td></tr></tbody></table></div>
+<p><strong>流程原则</strong> 任何阶段出现关键输入错误，都应该回到对应阶段修正；不要通过放宽时序约束或隐藏违例来制造“通过”的结果。</p>
+<h3>二、建立本课模拟项目：先统一设计条件</h3>
+<p>为了让综合实战有一个统一背景，本课使用下面这组教学假设。它不是你的真实设计数据，也不是 40nm PDK 的签核标准。</p>
+<div class="tbl"><table><thead><tr><th>项目对象</th><th>教学示例</th><th>说明</th></tr></thead><tbody><tr><td>Top Module</td><td>demo_top</td><td>示例顶层名称</td></tr><tr><td>Primary Clock</td><td>clk_sys，Period = 10 ns</td><td>100 MHz 主时钟</td></tr><tr><td>Generated Clock</td><td>gclk_div2，Divide by 2</td><td>50 MHz 分频时钟，周期 20 ns</td></tr><tr><td>功能模式</td><td>func</td><td>正常功能时钟关系</td></tr><tr><td>测试模式</td><td>scan</td><td>Scan / Test 时钟关系</td></tr><tr><td>Setup Views</td><td>func_ss_rcmax、scan_ss_rcmax</td><td>示例慢角 Setup Views</td></tr><tr><td>Hold Views</td><td>func_ff_rcmin、scan_ff_rcmin</td><td>示例快角 Hold Views</td></tr><tr><td>Clock Sink 数量</td><td>约 1,024 个寄存器时钟端</td><td>仅用于演示报告核对</td></tr><tr><td>工艺 / 软件</td><td>40nm / Innovus 20.10</td><td>实际库和补丁版本以项目为准</td></tr></tbody></table></div>
+<p><strong>示例数据边界</strong> 本课的 Clock 名称、View 名称、Sink 数量、NDR、Cell 名称和目标值都是教学占位符。执行时必须替换为你的项目真实对象。</p>
+<h3>三、第一阶段：Pre-CTS 数据库检查</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l30-2.png" data-fig="stage3-l30-2.png"><img src="/fig/stage3-l30-2.png" alt="图 2：Pre-CTS 的五类输入检查：数据库、SDC、MMMC、库和物理资源。" loading="lazy" decoding="async"></a><figcaption>图 2：Pre-CTS 的五类输入检查：数据库、SDC、MMMC、库和物理资源。</figcaption></figure>
+<p>CTS 的质量首先取决于输入数据。如果 Clock 没有定义、Generated Clock 关系错误、活动 View 不完整，后面再怎么调 Buffer 都不能得到正确结果。</p>
+<h4>3.1 检查数据库状态</h4>
+<ul><li>确认当前数据库是 Placement / Pre-CTS 阶段的正确 Checkpoint。</li><li>确认 Top Module、网表、实例层级和电源域正确。</li><li>确认 Placement 已完成，没有大量 Unplaced / Overlap 实例。</li><li>确认当前 Run ID、SDC 版本、MMMC 版本和库版本可以追溯。</li><li>先另存一个 Pre-CTS 原始副本，后续试验不覆盖它。</li></ul>
+<h4>3.2 检查时钟约束</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 查看当前时钟定义</span><span class="ln ">report_clocks</span><span class="ln cmt"># 查看活动 MMMC Analysis Views</span><span class="ln ">report_analysis_views</span><span class="ln cmt"># 查看时序检查覆盖</span><span class="ln ">report_analysis_coverage</span></code></pre></div>
+<h4>3.3 检查时钟关系</h4>
+<ul><li>Primary Clock 的 Period、Waveform、Source Pin / Port 是否正确。</li><li>Generated Clock 是否有正确的 Master Clock、Source Pin、Divide / Multiply 和 Waveform。</li><li>Mux 的 Case Analysis 是否按 func / scan / test Mode 正确设置。</li><li>ICG 的 CLK / GCLK 传播和 EN Gating Check 是否有正确的库模型与约束。</li><li>是否存在未约束的时钟输入或不应传播的时钟路径。</li></ul>
+<h4>3.4 检查库和物理资源</h4>
+<ul><li>CTS Buffer / Inverter / ICG 单元在 Liberty 中存在且可用。</li><li>对应 LEF 物理尺寸、Site、Pin Shape 与库版本一致。</li><li>项目的 dont_use / dont_touch 规则没有意外排除全部可用 CTS 单元。</li><li>PG Stripe、Macro Blockage、Routing Track 和金属层资源满足时钟布线要求。</li><li>NDR 和 Shield Net 名称来自项目真实工艺配置。</li></ul>
+<p><strong>Pre-CTS Gate</strong> 如果时钟约束、库模型或物理资源没有通过检查，先修正输入，不要直接执行正式 CTS。</p>
+<h3>四、第二阶段：配置 CCOpt</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l30-3.png" data-fig="stage3-l30-3.png"><img src="/fig/stage3-l30-3.png" alt="图 3：CCOpt 配置的四个组成部分：Route Type、CTS Cells、Targets、MMMC / Mode。" loading="lazy" decoding="async"></a><figcaption>图 3：CCOpt 配置的四个组成部分：Route Type、CTS Cells、Targets、MMMC / Mode。</figcaption></figure>
+<p>CCOpt 配置决定工具可以使用哪些时钟单元、怎样布线、需要满足什么电气目标，以及在哪些活动时序视图下建立时钟树。</p>
+<h4>4.1 配置 Route Type</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 教学示例：NDR / Layer / Shield Net 必须替换成真实 PDK 规则</span><span class="ln ">create_route_type \</span><span class="ln ">    -name leaf_rule \</span><span class="ln ">    -non_default_rule CTS_2W1S \</span><span class="ln ">    -top_preferred_layer M5 \</span><span class="ln ">    -bottom_preferred_layer M4</span><span class="ln ">create_route_type \</span><span class="ln ">    -name trunk_rule \</span><span class="ln ">    -non_default_rule CTS_2W2S \</span><span class="ln ">    -top_preferred_layer M7 \</span><span class="ln ">    -bottom_preferred_layer M6 \</span><span class="ln ">    -shield_net VSS</span><span class="ln cmt"># 将 Route Type 绑定到对应时钟网络类型</span><span class="ln ">set_ccopt_property -net_type leaf route_type leaf_rule</span><span class="ln ">set_ccopt_property -net_type trunk route_type trunk_rule</span></code></pre></div>
+<p>如果项目使用 Top Net，还需要按项目规模配置 Top Route Type 和 routing_top_min_fanout；不能只定义 Route Type 却不设置 Top Net 选择条件。</p>
+<h4>4.2 配置 CTS Buffer / Inverter / ICG</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 教学示例：名称替换为项目 Liberty 中真实单元</span><span class="ln ">set_ccopt_property buffer_cells \</span><span class="ln ">    {CLKBUF_X2 CLKBUF_X4 CLKBUF_X8}</span><span class="ln ">set_ccopt_property inverter_cells \</span><span class="ln ">    {CLKINV_X2 CLKINV_X4 CLKINV_X8}</span><span class="ln ">set_ccopt_property clock_gating_cells \</span><span class="ln ">    {ICG_X1 ICG_X2 ICG_X4}</span><span class="ln cmt"># 仅在项目库和 Flow 允许时使用 Inverter</span><span class="ln cmt"># set_ccopt_property use_inverters true</span></code></pre></div>
+<h4>4.3 配置目标</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 示例值仅用于讲解，不是 40nm 通用签核阈值</span><span class="ln ">set_ccopt_property target_max_trans 150ps</span><span class="ln cmt"># target_skew 主要用于 CCOpt-CTS 的 Global Skew Balancing</span><span class="ln cmt"># 完整 CCOpt 会按 Useful Skew / Timing 约束调度</span><span class="ln cmt"># set_ccopt_property target_skew 80ps</span></code></pre></div>
+<h4>4.4 配置 Post-CTS Timing Views</h4>
+<p>Cadence 推荐在运行 CCOpt 前加载适用的 Post-CTS Timing Constraints，但时钟仍保持 Ideal Mode；工具在 CCOpt 过程中会切换到 Propagated Clock 并更新 Source Latency。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 示例：加载 Post-CTS SDC，但 SDC 中不要提前 set_propagated_clock</span><span class="ln ">update_constraint_mode \</span><span class="ln ">    -name func \</span><span class="ln ">    -sdc_files func_postcts_no_prop_clock.sdc</span><span class="ln ">update_constraint_mode \</span><span class="ln ">    -name scan \</span><span class="ln ">    -sdc_files scan_postcts_no_prop_clock.sdc</span><span class="ln cmt"># 声明用于 CTS / CCOpt 的活动 Setup / Hold Views</span><span class="ln ">set_analysis_view \</span><span class="ln ">    -setup {func_max_setup scan_max_setup} \</span><span class="ln ">    -hold  {func_min_hold scan_min_hold}</span></code></pre></div>
+<p><strong>重要区别</strong> CCOpt-CTS 的 target_skew 用于全局 Skew Balancing；完整 CCOpt 会同时优化时钟和数据路径，不能把 target_skew 当成完整 CCOpt 的唯一时序目标。</p>
+<h3>五、第三阶段：生成并检查 Clock Tree Specification</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l30-4.png" data-fig="stage3-l30-4.png"><img src="/fig/stage3-l30-4.png" alt="图 4：create_ccopt_clock_tree_spec 根据活动时序图生成 Clock Tree / Skew Group。" loading="lazy" decoding="async"></a><figcaption>图 4：create_ccopt_clock_tree_spec 根据活动时序图生成 Clock Tree / Skew Group。</figcaption></figure>
+<p>Clock Tree Specification（简称 Spec）是 CTS 的施工图。它描述工具从哪里开始追踪时钟、哪些 Pin 是 Sink、哪些分支需要平衡，以及各组的约束。</p>
+<h4>5.1 推荐自动生成</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 根据活动 Setup / Hold Views 和 SDC 生成 Spec</span><span class="ln ">create_ccopt_clock_tree_spec</span></code></pre></div>
+<p>如果需要把 Spec 写到文件供检查，可以使用：</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">create_ccopt_clock_tree_spec -file ccopt.spec</span><span class="ln cmt"># 如果采用文件方式，生成后再加载该 Spec</span><span class="ln ">source ccopt.spec</span></code></pre></div>
+<h4>5.2 检查 Spec 的内容</h4>
+<ul><li>Clock Tree Source 是否对应正确 Primary Clock / Generated Clock。</li><li>每个 Skew Group 的 Source / Sink 是否合理。</li><li>活动 Mode 下的 Mux 分支是否正确。</li><li>ICG、Divider、Macro Clock Pin 是否被正确识别。</li><li>Stop / Ignore / Exclude Pin 是否符合设计意图。</li><li>Target Max Transition、Route Type 和其他物理属性是否合理。</li></ul>
+<h4>5.3 不要随意手工重写自动 Spec</h4>
+<p>Cadence 推荐优先调整 SDC、CCOpt Property、Sink Pin Type，或在必要时修改 Skew Group；一般不建议直接编辑自动生成的 Spec 文件，因为这可能导致 CTS 和 STA 使用不一致的时钟传播模型。</p>
+<p><strong>Spec 验收</strong> 自动生成不代表绝对正确。先检查 Clock Tree Graph 和 Skew Group，再进入 Cluster / Trial / Full。</p>
+<h3>六、第四阶段：Cluster → Trial → Full，逐步建立时钟树</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l30-5.png" data-fig="stage3-l30-5.png"><img src="/fig/stage3-l30-5.png" alt="图 5：先做 Cluster 结构与 DRV，再用 Trial 虚拟平衡，最后执行 Full。" loading="lazy" decoding="async"></a><figcaption>图 5：先做 Cluster 结构与 DRV，再用 Trial 虚拟平衡，最后执行 Full。</figcaption></figure>
+<h4>6.1 Cluster：先检查结构</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 在可恢复的 Pre-CTS 数据库副本中执行</span><span class="ln ">set_ccopt_property balance_mode cluster</span><span class="ln ">ccopt_design</span></code></pre></div>
+<p>Cluster 阶段会按 Sink 聚类并插入 Buffer，以满足 DRV / Transition / Cap / Length 等约束，但不进行完整 Skew Balancing。重点检查最大 Insertion Delay 路径和 Floorplan 是否造成绕行。</p>
+<h4>6.2 Trial：检查平衡可行性</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 复杂时钟架构可考虑 Trial Mode</span><span class="ln ">set_ccopt_property balance_mode trial</span><span class="ln ">ccopt_design</span></code></pre></div>
+<p>Trial 使用 Virtual Delay 进行试验性平衡。复杂的 Mux、多个 Skew Group 共享时钟节点、Power Domain 或多模式架构，可能在 Trial 阶段暴露约束冲突。</p>
+<h4>6.3 Full：正式运行</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 正式完整 CCOpt</span><span class="ln ">set_ccopt_property balance_mode full</span><span class="ln ">ccopt_design</span></code></pre></div>
+<p>如果项目明确采用独立 CTS 流程，则选择：</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 独立 CCOpt-CTS（与完整 CCOpt 二选一）</span><span class="ln ">ccopt_design -cts</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>命令</th><th>主要含义</th><th>后续流程</th></tr></thead><tbody><tr><td>ccopt_design</td><td>完整 CCOpt，时钟树与数据路径并发优化</td><td>通常不需要额外 Post-CTS Setup Optimization；仍需检查 Hold / DRV</td></tr><tr><td>ccopt_design -cts</td><td>独立 CTS / Global Skew Balancing</td><td>按项目 Flow 继续 optDesign -postCTS / Hold / DRV</td></tr></tbody></table></div>
+<p><strong>绝对不要</strong> 不要在同一数据库中先跑完整 ccopt_design，再无目的地接着跑 ccopt_design -cts。两种流程应按项目架构选择一种。</p>
+<h3>七、第五阶段：Post-CTS 报告和 Clock Tree Debugger</h3>
+<p>CTS 运行结束后，不要只看 Log 最后一行。要生成报告，确认 Clock Tree、Skew Group、Insertion Delay、Transition 和 Timing 结果。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># Post-CTS Timing，展开所有相关 View</span><span class="ln ">timeDesign -postCTS -expandedViews \</span><span class="ln ">    -outDir reports/postcts_timing</span><span class="ln cmt"># Clock Tree 统计</span><span class="ln ">report_ccopt_clock_trees \</span><span class="ln ">    -file reports/clock_trees.rpt</span><span class="ln cmt"># Skew Group / Insertion Delay</span><span class="ln ">report_ccopt_skew_groups \</span><span class="ln ">    -file reports/skew_groups.rpt</span><span class="ln cmt"># 当前 Worst Chain（CCOpt 完成后的当前结果）</span><span class="ln ">report_ccopt_worst_chain \</span><span class="ln ">    -file reports/worst_chain_current.rpt</span><span class="ln cmt"># 打开 Clock Tree Debugger</span><span class="ln ">gui_ctd_open</span></code></pre></div>
+<h4>7.1 CTD 实际检查</h4>
+<ul><li>在 Clock 菜单打开 CCOpt Clock Tree Debugger。</li><li>选择目标 Clock Tree / Skew Group。</li><li>检查树的 Root、Buffer 层级和 Sink 覆盖。</li><li>选择 Min / Max Insertion Delay Sink。</li><li>高亮对应 Root-to-Sink Clock Path。</li><li>与 Placement View 交叉定位，检查 Macro、Blockage 和拥塞。</li><li>将异常路径与 report_ccopt_skew_groups 的 Min / Max Path 对照。</li></ul>
+<h4>7.2 报告重点</h4>
+<div class="tbl"><table><thead><tr><th>报告</th><th>重点检查</th></tr></thead><tbody><tr><td>Clock Tree Report</td><td>Tree 数量、Sink 数量、Buffer / Inverter、Transition Violations、Area</td></tr><tr><td>Skew Group Report</td><td>Min / Max / Avg Insertion Delay、Skew、Target、最差 Sink</td></tr><tr><td>Worst Chain</td><td>相邻寄存器链 Slack、Constraint Window、Chosen Window、Useful Skew 限制</td></tr><tr><td>Post-CTS Timing</td><td>WNS / TNS、Setup / Hold、Clock Path、Data Path</td></tr></tbody></table></div>
+<h3>八、第六阶段：Post-CTS Setup / Hold / DRV 修复</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l30-6.png" data-fig="stage3-l30-6.png"><img src="/fig/stage3-l30-6.png" alt="图 6：Setup 关注数据太晚，Hold 关注数据太早；修复后要双向复验。" loading="lazy" decoding="async"></a><figcaption>图 6：Setup 关注数据太晚，Hold 关注数据太早；修复后要双向复验。</figcaption></figure>
+<h4>8.1 Setup 检查</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">timeDesign -postCTS \</span><span class="ln ">    -outDir reports/postcts_setup_before</span></code></pre></div>
+<p>如果采用完整 CCOpt，额外的 Post-CTS Setup Optimization 通常不需要，因为 CCOpt 已经把 Post-CTS 风格的数据路径优化结合进来。若采用 CCOpt-CTS，则根据项目 Flow 和报告结果评估：</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 仅用于 CCOpt-CTS / 项目要求的 Post-CTS Setup 修复</span><span class="ln ">optDesign -postCTS \</span><span class="ln ">    -outDir reports/postcts_setup_fix</span></code></pre></div>
+<h4>8.2 Hold 检查和修复</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">timeDesign -postCTS -hold \</span><span class="ln ">    -outDir reports/postcts_hold_before</span><span class="ln cmt"># 只有确认需要 Hold Fix 后才执行</span><span class="ln ">optDesign -postCTS -hold \</span><span class="ln ">    -holdVioData reports/hold_vio_data.rpt</span><span class="ln cmt"># 修复后重跑 Setup 和 Hold</span><span class="ln ">timeDesign -postCTS \</span><span class="ln ">    -outDir reports/postcts_setup_after_hold</span><span class="ln ">timeDesign -postCTS -hold \</span><span class="ln ">    -outDir reports/postcts_hold_after</span></code></pre></div>
+<h4>8.3 DRV 修复</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 只修 DRV</span><span class="ln ">optDesign -postCTS -drv \</span><span class="ln ">    -outDir reports/postcts_drv_fix</span></code></pre></div>
+<p>默认 optDesign 不修 Fanout Violations；若项目要求修复 Fanout，应按 Flow 在相应优化阶段之前启用：</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">setOptMode -fixFanoutLoad true</span></code></pre></div>
+<p><strong>复验规则</strong> 任何 Hold Fix、DRV Fix 或物理 ECO 后，都要重新检查 Setup / Hold / DRV，并确认 Clock Tree / Skew Group 没有出现新的问题。</p>
+<h3>九、第七阶段：MMMC 和电气规则最终验收</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l30-7.png" data-fig="stage3-l30-7.png"><img src="/fig/stage3-l30-7.png" alt="图 7：Clock DRV 与 MMMC View 是两类不同检查，必须分别完成。" loading="lazy" decoding="async"></a><figcaption>图 7：Clock DRV 与 MMMC View 是两类不同检查，必须分别完成。</figcaption></figure>
+<h4>9.1 MMMC View 覆盖</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">report_analysis_views</span><span class="ln ">report_analysis_coverage</span><span class="ln ">report_clocks</span></code></pre></div>
+<p>对项目规定的所有活动 Setup / Hold View 分别记录 WNS / TNS / Violating Paths。不能只检查一个 Typical View，也不能把不同 Corner 的 Min / Max 延迟混在一起。</p>
+<h4>9.2 Clock DRV</h4>
+<div class="tbl"><table><thead><tr><th>检查项</th><th>含义</th><th>验收方式</th></tr></thead><tbody><tr><td>Max Transition</td><td>时钟边沿转换时间</td><td>检查活动 RC / PVT Corner 的违规与 Waiver</td></tr><tr><td>Max Capacitance</td><td>时钟网络总负载电容</td><td>检查 Wire Cap + Sink Pin Cap</td></tr><tr><td>Max Fanout</td><td>一个 Driver 驱动的负载数量</td><td>检查扇出限制和 Fanout 修复记录</td></tr><tr><td>Clock Tree Area</td><td>时钟树单元面积</td><td>对照项目 PPA 预算</td></tr><tr><td>Clock Power</td><td>时钟网络功耗</td><td>使用项目批准的功耗分析流程</td></tr></tbody></table></div>
+<h4>9.3 其他专项检查</h4>
+<ul><li>Generated Clock / Divider 的 Master Clock / Source Pin / Waveform 正确。</li><li>ICG 的 CLK / EN / GCLK 连接正确，EN 端 Gating Setup / Hold 有检查。</li><li>Stop / Ignore / Exclude Pin 与设计意图一致。</li><li>Scan / Test / Functional Mode 的 Mux 选择和 Case Analysis 正确。</li><li>没有意外 Unconstrained Path 或未解释的 Waived Violation。</li></ul>
+<p><strong>没有通用阈值</strong> Skew、Insertion Delay、Transition、Capacitance、Area、Power 的通过标准必须来自项目 CTS / Timing / PPA 规范，而不是照搬教学数字。</p>
+<h3>十、第八阶段：物理合法性与 Route 准备</h3>
+<p>CTS 验收通过不代表芯片已经完成布线。进入 Route 前，还要确认 Placement、PG 和局部布线资源满足项目要求。</p>
+<ul><li>运行 checkPlace，确认 Clock Buffer / Hold Buffer 等实例放置合法。</li><li>检查 Unplaced / Overlap / Off-grid 等 Placement 问题。</li><li>确认 Power Ring / Stripe / Followpin / PG Via 状态符合项目要求。</li><li>复核 Macro Channel、Placement Blockage、Clock NDR 和 Routing Layer 资源。</li><li>如果 Hold Fix 或 ECO 改变了实例位置，需要重新检查 Density / Congestion。</li><li>确认后续 routeDesign 的输入数据库和时序约束版本正确。</li></ul>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 检查 Placement 合法性</span><span class="ln ">checkPlace</span></code></pre></div>
+<p><strong>阶段边界</strong> Post-CTS 验收通过只是允许进入 Routing 阶段。Detailed Route 后仍需完成寄生提取、SI、DRC、LVS 和最终 Timing Signoff。</p>
+<h3>十一、CTS QoR Scorecard：怎样证明本次 CTS 做得好？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l30-8.png" data-fig="stage3-l30-8.png"><img src="/fig/stage3-l30-8.png" alt="图 8：CTS 需要从结构、Skew、时序、电气、PPA 和物理资源多维评估。" loading="lazy" decoding="async"></a><figcaption>图 8：CTS 需要从结构、Skew、时序、电气、PPA 和物理资源多维评估。</figcaption></figure>
+<div class="tbl"><table><thead><tr><th>维度</th><th>必须记录的指标</th><th>通过依据</th></tr></thead><tbody><tr><td>Clock Tree</td><td>Tree 数量、Sink 数量、Buffer / Inverter、特殊 Pin</td><td>与网表和架构预期一致</td></tr><tr><td>Skew / ID</td><td>Min / Max / Avg ID、Skew、Target</td><td>满足项目目标，异常路径已解释</td></tr><tr><td>Setup / Hold</td><td>各 View 的 WNS / TNS / Violating Paths</td><td>符合阶段 Timing 目标</td></tr><tr><td>DRV</td><td>Transition / Cap / Fanout</td><td>无未解释违规或有批准 Waiver</td></tr><tr><td>Area / Power</td><td>Clock Cell Area、Clock Power、Buffer 数量</td><td>符合 PPA 预算</td></tr><tr><td>Physical</td><td>Placement Legal、Density、Congestion</td><td>满足 Route 阶段输入条件</td></tr></tbody></table></div>
+<p>不能只看某一个数字。例如 Skew 从 120 ps 降到 60 ps，但 Clock Power 增加 20%，或者 Hold WNS 变差到不满足项目目标，这不能直接判定为优化成功。</p>
+<p><strong>阶段考核结论</strong> CTS 的“通过”是多维条件同时满足，不是单条命令返回成功，也不是单个 Skew 数字变小。</p>
+<h3>十二、真实 Innovus 20.10 GUI：实际菜单和操作顺序</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l30-9.png" data-fig="stage3-l30-9.png"><img src="/fig/stage3-l30-9.png" alt="图 9：你提供的真实 Innovus 20.10 主界面截图，仅标注 Clock / Timing / Place 菜单。原始界面显示 Not in Memory。" loading="lazy" decoding="async"></a><figcaption>图 9：你提供的真实 Innovus 20.10 主界面截图，仅标注 Clock / Timing / Place 菜单。原始界面显示 Not in Memory。</figcaption></figure>
+<h4>12.1 GUI 实际操作</h4>
+<ul><li>启动 Innovus 20.10。</li><li>恢复正确的 Pre-CTS 或 Post-CTS 数据库副本。</li><li>确认底部不再显示 Not in Memory。</li><li>点击 Clock 菜单，选择 CCOpt Clock Tree Debugger。</li><li>选择目标 Clock Tree，查看树结构和 Insertion Delay Scale。</li><li>选择最大 / 最小 Insertion Delay Sink，执行 Path Highlight。</li><li>点击 Timing 菜单，查看时序报告和活动 Analysis View。</li><li>点击 Place 菜单，在 Layout View 中定位 Buffer、Sink、Macro 和 Blockage。</li><li>在 Tcl Console 中执行报告命令，保存到本次 Run ID 对应目录。</li><li>保存最终数据库和完整 Log。</li></ul>
+<p>真实截图没有载入设计，也没有展开 CTD 或 Timing 下拉菜单，因此这里只标注真实菜单位置，不伪造运行中的 Clock Tree / Timing 报告或真实芯片版图。</p>
+<h3>十三、完整 Tcl：CTS 综合实战模板</h3>
+<p>下面脚本采用 Legacy Tcl 示例结构，演示完整 CCOpt 主流程。所有 SDC、View、NDR、Layer、Cell 名称和目标值必须替换为项目真实配置。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># =========================================================</span><span class="ln cmt"># Innovus 20.10 Legacy Tcl</span><span class="ln cmt"># CTS Final Practical - Full CCOpt Example</span><span class="ln cmt"># Teaching template only. Verify with local man / project flow.</span><span class="ln cmt"># =========================================================</span><span class="ln ">set run_id &quot;cts_final_practical_01&quot;</span><span class="ln ">set rpt_dir &quot;reports/$run_id&quot;</span><span class="ln ">set chk_dir &quot;checkpoints/$run_id&quot;</span><span class="ln ">file mkdir $rpt_dir</span><span class="ln ">file mkdir $chk_dir</span><span class="ln cmt"># 1. Save original Pre-CTS checkpoint</span><span class="ln ">saveDesign &quot;$chk_dir/preCTS_original.enc&quot;</span><span class="ln cmt"># 2. Check clocks and active views</span><span class="ln ">report_clocks</span><span class="ln ">report_analysis_views</span><span class="ln ">report_analysis_coverage</span><span class="ln cmt"># 3. Load Post-CTS SDC constraints.</span><span class="ln cmt"># Do NOT set propagated clocks in these SDC files before CCOpt.</span><span class="ln ">update_constraint_mode \</span><span class="ln ">    -name func \</span><span class="ln ">    -sdc_files func_postcts_no_prop_clock.sdc</span><span class="ln ">update_constraint_mode \</span><span class="ln ">    -name scan \</span><span class="ln ">    -sdc_files scan_postcts_no_prop_clock.sdc</span><span class="ln cmt"># 4. Activate project-approved Setup / Hold views</span><span class="ln ">set_analysis_view \</span><span class="ln ">    -setup {func_max_setup scan_max_setup} \</span><span class="ln ">    -hold  {func_min_hold scan_min_hold}</span><span class="ln cmt"># 5. Define route types using real PDK rules</span><span class="ln cmt"># Replace NDR / Layer / Shield Net names.</span><span class="ln ">create_route_type \</span><span class="ln ">    -name leaf_rule \</span><span class="ln ">    -non_default_rule CTS_2W1S \</span><span class="ln ">    -top_preferred_layer M5 \</span><span class="ln ">    -bottom_preferred_layer M4</span><span class="ln ">create_route_type \</span><span class="ln ">    -name trunk_rule \</span><span class="ln ">    -non_default_rule CTS_2W2S \</span><span class="ln ">    -top_preferred_layer M7 \</span><span class="ln ">    -bottom_preferred_layer M6 \</span><span class="ln ">    -shield_net VSS</span><span class="ln ">set_ccopt_property -net_type leaf route_type leaf_rule</span><span class="ln ">set_ccopt_property -net_type trunk route_type trunk_rule</span><span class="ln cmt"># 6. Define legal CTS cells from the actual Liberty library</span><span class="ln ">set_ccopt_property buffer_cells \</span><span class="ln ">    {CLKBUF_X2 CLKBUF_X4 CLKBUF_X8}</span><span class="ln ">set_ccopt_property inverter_cells \</span><span class="ln ">    {CLKINV_X2 CLKINV_X4 CLKINV_X8}</span><span class="ln ">set_ccopt_property clock_gating_cells \</span><span class="ln ">    {ICG_X1 ICG_X2 ICG_X4}</span><span class="ln cmt"># Optional only if validated for the project:</span><span class="ln cmt"># set_ccopt_property use_inverters true</span><span class="ln cmt"># 7. Set project-approved targets</span><span class="ln cmt"># Example only; not universal 40nm signoff values.</span><span class="ln ">set_ccopt_property target_max_trans 150ps</span><span class="ln cmt"># target_skew is primarily for CCOpt-CTS global skew balancing.</span><span class="ln cmt"># set_ccopt_property target_skew 80ps</span><span class="ln cmt"># 8. Generate Clock Tree Specification</span><span class="ln ">create_ccopt_clock_tree_spec</span><span class="ln cmt"># Optional: write the spec to a file for inspection instead.</span><span class="ln cmt"># create_ccopt_clock_tree_spec -file ccopt.spec</span><span class="ln cmt"># source ccopt.spec</span><span class="ln cmt"># 9. Run ONE selected flow:</span><span class="ln cmt"># Full CCOpt:</span><span class="ln ">ccopt_design</span><span class="ln cmt"># Alternative: standalone CTS only (do not run both)</span><span class="ln cmt"># ccopt_design -cts</span><span class="ln cmt"># 10. Post-CTS reports</span><span class="ln ">timeDesign -postCTS -expandedViews \</span><span class="ln ">    -outDir &quot;$rpt_dir/postcts_timing&quot;</span><span class="ln ">report_ccopt_clock_trees \</span><span class="ln ">    -file &quot;$rpt_dir/clock_trees.rpt&quot;</span><span class="ln ">report_ccopt_skew_groups \</span><span class="ln ">    -file &quot;$rpt_dir/skew_groups.rpt&quot;</span><span class="ln ">report_ccopt_worst_chain \</span><span class="ln ">    -file &quot;$rpt_dir/worst_chain_current.rpt&quot;</span><span class="ln cmt"># 11. Hold analysis</span><span class="ln ">timeDesign -postCTS -hold \</span><span class="ln ">    -outDir &quot;$rpt_dir/postcts_hold&quot;</span><span class="ln cmt"># 12. Optional Hold Fix only if required by project flow</span><span class="ln cmt"># optDesign -postCTS -hold \</span><span class="ln cmt">#     -holdVioData &quot;$rpt_dir/hold_vio_data.rpt&quot;</span><span class="ln cmt"># 13. Optional DRV repair only if required</span><span class="ln cmt"># optDesign -postCTS -drv \</span><span class="ln cmt">#     -outDir &quot;$rpt_dir/postcts_drv_fix&quot;</span><span class="ln cmt"># 14. Re-run reports after any physical optimization</span><span class="ln cmt"># timeDesign -postCTS -expandedViews \</span><span class="ln cmt">#     -outDir &quot;$rpt_dir/postcts_timing_after&quot;</span><span class="ln cmt"># timeDesign -postCTS -hold \</span><span class="ln cmt">#     -outDir &quot;$rpt_dir/postcts_hold_after&quot;</span><span class="ln cmt"># report_ccopt_clock_trees \</span><span class="ln cmt">#     -file &quot;$rpt_dir/clock_trees_after.rpt&quot;</span><span class="ln cmt"># report_ccopt_skew_groups \</span><span class="ln cmt">#     -file &quot;$rpt_dir/skew_groups_after.rpt&quot;</span><span class="ln cmt"># 15. Placement legality and final database</span><span class="ln ">checkPlace</span><span class="ln ">saveDesign &quot;$chk_dir/postCTS_reviewed.enc&quot;</span><span class="ln ">puts &quot;CTS FINAL PRACTICAL FINISHED: $run_id&quot;</span></code></pre></div>
+<p><strong>脚本边界</strong> 该模板是教学骨架，不是可直接投产的完整项目脚本。若采用 ccopt_design -cts，后续按项目 Flow 执行 optDesign -postCTS；若采用完整 ccopt_design，额外 Setup 优化通常不需要，但 Hold / DRV 报告与必要修复仍需评估。</p>
+<h3>十四、最终 Route Handoff：交付给下一阶段什么？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l30-10.png" data-fig="stage3-l30-10.png"><img src="/fig/stage3-l30-10.png" alt="图 10：Route Handoff 必须交付数据库、约束、报告、Log 和问题清单。" loading="lazy" decoding="async"></a><figcaption>图 10：Route Handoff 必须交付数据库、约束、报告、Log 和问题清单。</figcaption></figure>
+<div class="tbl"><table><thead><tr><th>交付项目</th><th>必须包含的内容</th></tr></thead><tbody><tr><td>数据库</td><td>最终 Post-CTS Checkpoint、Top Name、Run ID</td></tr><tr><td>约束</td><td>Post-CTS SDC、MMMC Config、活动 Setup / Hold Views</td></tr><tr><td>Clock Tree</td><td>Clock Tree Report、Skew Group Report、CTD 关键截图</td></tr><tr><td>Timing</td><td>Setup / Hold WNS、TNS、Violating Paths、关键路径</td></tr><tr><td>DRV / Physical</td><td>Transition / Cap / Fanout、checkPlace、Congestion / PG 状态</td></tr><tr><td>脚本 / Log</td><td>CCOpt 配置脚本、执行脚本、完整 Innovus Log</td></tr><tr><td>Issue / Waiver</td><td>未解决问题、Waiver、责任人、Route 阶段处理计划</td></tr></tbody></table></div>
+<p>交接文件必须能追溯到同一个 Run ID、数据库版本和同一套 SDC / MMMC。否则 Route 工程师可能无法复现 CTS 结果。</p>
+<p><strong>交接结论建议</strong> 使用“通过 / 有条件通过 / 不通过”三种状态。所有有条件通过项必须写明原因、影响范围、责任人和下一阶段关闭条件。</p>
+<h3>十五、CTS 阶段综合考核（100 分）</h3>
+<p>请先独立完成题目，再查看后面的参考答案。考试对象是已经学习完 CTS 第 17～30 课的学员。</p>
+<div class="tbl"><table><thead><tr><th>模块</th><th>考核内容</th><th>分值</th></tr></thead><tbody><tr><td>A</td><td>Pre-CTS 输入与 MMMC 检查</td><td>15 分</td></tr><tr><td>B</td><td>CCOpt 配置与 Clock Tree Spec</td><td>20 分</td></tr><tr><td>C</td><td>CTS 执行与 CTD Debug</td><td>15 分</td></tr><tr><td>D</td><td>Post-CTS Setup / Hold / DRV</td><td>20 分</td></tr><tr><td>E</td><td>MMMC / QoR / Route Handoff</td><td>20 分</td></tr><tr><td>F</td><td>工程规范与可复现性</td><td>10 分</td></tr></tbody></table></div>
+<h4>15.1 理论题</h4>
+<div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>分值</th></tr></thead><tbody><tr><td>1</td><td>CCOpt 和 CCOpt-CTS 的主要区别是什么？</td><td>5</td></tr><tr><td>2</td><td>为什么 create_ccopt_clock_tree_spec 应该基于活动 Setup / Hold Views 生成？</td><td>5</td></tr><tr><td>3</td><td>为什么 CCOpt 前不应提前 set_propagated_clock？</td><td>5</td></tr><tr><td>4</td><td>Cluster、Trial、Full 三种模式分别用于什么？</td><td>5</td></tr><tr><td>5</td><td>为什么完整 ccopt_design 后通常不需要额外 Post-CTS Setup Optimization？</td><td>5</td></tr><tr><td>6</td><td>为什么 Hold Fix 后必须重新检查 Setup？</td><td>5</td></tr><tr><td>7</td><td>Clock DRV 和 Skew 是不是同一类检查？请说明。</td><td>5</td></tr><tr><td>8</td><td>为什么单一 MMMC View 通过不代表整个 CTS 通过？</td><td>5</td></tr></tbody></table></div>
+<h4>15.2 实操题</h4>
+<ul><li>在 Pre-CTS 数据库副本中检查 Clock、Analysis Views 和 Timing Coverage。（10 分）</li><li>配置 Leaf / Trunk Route Type、CTS Buffer / Inverter / ICG 和 Max Transition。（10 分）</li><li>生成 CCOpt Spec，解释其中 Clock Tree / Skew Group 的来源。（10 分）</li><li>选择 CCOpt 或 CCOpt-CTS 并执行，说明为什么选择该流程。（10 分）</li><li>生成 Clock Tree / Skew Group / Setup / Hold 报告，并定位一个最差 Sink。（10 分）</li><li>检查 Clock DRV 和所有活动 MMMC View。（10 分）</li><li>保存最终数据库、脚本、Log 和 Route Handoff 报告。（10 分）</li></ul>
+<h4>15.3 工程判断题</h4>
+<p>假设一次 CTS 结果如下（全部为教学虚构数据）：</p>
+<div class="tbl"><table><thead><tr><th>指标</th><th>结果</th><th>项目目标</th></tr></thead><tbody><tr><td>Worst Skew</td><td>65 ps</td><td>≤ 80 ps</td></tr><tr><td>Max Insertion Delay</td><td>0.92 ns</td><td>≤ 1.00 ns</td></tr><tr><td>Setup WNS</td><td>+0.03 ns</td><td>≥ 0</td></tr><tr><td>Hold WNS</td><td>-0.02 ns</td><td>≥ 0</td></tr><tr><td>Max Transition Violation</td><td>1 条</td><td>0 条或批准 Waiver</td></tr><tr><td>Clock Buffer Area</td><td>超预算 3%</td><td>不得超预算</td></tr></tbody></table></div>
+<p>问题：这次 CTS 能否直接交接给 Route？请说明至少三个原因，并给出下一步处理计划。</p>
+<h3>十六、综合考核参考答案</h3>
+<div class="tbl"><table><thead><tr><th>题号</th><th>参考答案要点</th></tr></thead><tbody><tr><td>1</td><td>ccopt_design -cts 执行独立 CTS / Global Skew Balancing；ccopt_design 执行完整 CCOpt，同时优化时钟树和数据路径。</td></tr><tr><td>2</td><td>自动 Spec 会读取活动时序图和活动 Setup / Hold Views，形成与约束一致的 Clock Tree / Skew Group。</td></tr><tr><td>3</td><td>CCOpt 需要在时钟仍为 Ideal Mode 的条件下应用 Post-CTS Timing Constraints；运行过程中由工具切换 Propagated Clock 并更新 Source Latency。</td></tr><tr><td>4</td><td>Cluster 做结构聚类和 DRV Buffering；Trial 用 Virtual Delay 评估平衡可行性；Full 执行完整优化。</td></tr><tr><td>5</td><td>完整 CCOpt 已经包含 Post-CTS 风格的数据路径优化；额外 Setup 优化通常不需要，但仍要检查 Setup / Hold / DRV。</td></tr><tr><td>6</td><td>Hold Fix 可能插入 Delay Buffer 或调整单元，增加数据路径延迟，从而影响 Setup。</td></tr><tr><td>7</td><td>DRV 检查 Transition / Cap / Fanout 等电气规则；Skew 检查同一 Skew Group 的时钟到达偏差。</td></tr><tr><td>8</td><td>不同 Mode / Corner 的时钟、RC、PVT、Case Analysis 和路径条件不同，必须检查全部项目要求的活动 View。</td></tr></tbody></table></div>
+<h4>16.1 工程判断题答案</h4>
+<p>不能直接交接。</p>
+<ul><li>Hold WNS = -0.02 ns，仍有 Hold 违例，需要按项目 Flow 分析和修复。</li><li>存在 1 条 Max Transition Violation，需要定位并修复或取得正式 Waiver。</li><li>Clock Buffer Area 超预算 3%，需要评估是否可接受，或重新优化面积 / 功耗。</li><li>虽然 Skew、Insertion Delay 和 Setup WNS 达到示例目标，但不能抵消其他未通过项。</li><li>修复后必须重新运行 Setup / Hold / DRV、Clock Tree / Skew Group 报告，并检查全部活动 MMMC View。</li></ul>
+<p><strong>评分建议</strong> 90–100：具备独立执行 CTS 的基础能力；80–89：流程基本掌握，需要加强 Debug；60–79：命令和验收概念仍需巩固；低于 60：建议回看第 17～29 课并重新完成实操。</p>
+<h3>十七、本课总结：CTS 阶段完成</h3>
+<ul><li>能够检查 Pre-CTS 数据库、时钟约束、MMMC、库和物理资源。</li><li>能够配置 CCOpt Route Type、CTS Cells 和 Targets。</li><li>能够生成并检查 Clock Tree Specification。</li><li>理解 Cluster / Trial / Full 的差异和使用时机。</li><li>能够选择 CCOpt 或 CCOpt-CTS，并理解后续优化差异。</li><li>能够生成 Clock Tree / Skew Group / Timing 报告并使用 CTD。</li><li>能够检查 Post-CTS Setup / Hold / DRV。</li><li>能够完成 MMMC 覆盖、QoR 评估和 Route Handoff。</li><li>能够保存可复现的数据库、脚本、Log 和交接资料。</li></ul>
+<p><strong>CTS 阶段完成</strong> 第 17～30 课完成后，你已经学习了 CTS 理论、CCOpt 配置、Clock Tree 建立、Skew / Insertion Delay 分析、优化、验收和故障排查。真正掌握还需要在项目数据库上完成练习。</p>
+<p>下一课：OptCTS 第 1 / 2 课时 第三十一讲：OptCTS 优化实战——CTS 后时钟树与数据路径联合优化。重点学习 Post-CTS 优化策略、Setup / Hold / DRV 的协同处理、Useful Skew、时钟树 ECO 和优化前后 PPA 对比。</p>
+<h3>参考资料与版本说明</h3>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11（July 2019），Clock Tree Synthesis：CCOpt and CCOpt-CTS Configuration Steps、Quick Start Example、Method、Clock Tree Specification，pp. 483–496。</li></ol>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11，Flows—Design Implementation Flow：Running CCOpt-CTS or CCOpt、Reporting after CCOpt-CTS or CCOpt，pp. 104–106。</li></ol>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11，Optimizing Timing：Performing PostCTS Optimization、Hold Fix、DRV Fix，pp. 556–558。</li></ol>
+<ol><li>Cadence Innovus User Guide, Product Version 22.10（September 2022），Flows—Design Implementation Flow：CCOpt / CCOpt-CTS、PostCTS Optimization，pp. 114–116。</li></ol>
+<ol><li>Cadence 官方课程：Innovus Clock Concurrent Optimization Technology for Clock Tree Synthesis，课程涵盖 CCOpt 设置、CTD Debug、QoR 分析、Trial / Cluster Mode 和 H-Tree。</li></ol>
+<p>版本说明：用户实际软件为 Innovus 20.10。本课命令主要依据公开的 Innovus 19.11 Legacy Tcl 用户指南，并用 22.10 指南和 Cadence 官方课程交叉核对。不同 20.10 补丁、UI 模式、项目脚本、SDC / MMMC、PDK 和 Liberty 可能存在差异。执行前请用本机 man create_ccopt_clock_tree_spec、man set_ccopt_property、man ccopt_design、man optDesign、man timeDesign 核对。</p>
+<p>所有 Clock / View / Cell / NDR 名称、时序数值、Sink 数量和 PPA 结果均为教学示例，不代表用户真实设计。正式 CTS 目标和 Route Handoff 条件必须遵循项目规范。</p>
+  <div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">学完本课 · 下一课 →</button></div>
+</section></article>
+
+    <section class="notes" id="notes">
+      <div class="notes-h"><h3>我的笔记</h3><span id="note-state">只存在你自己账号下，换设备可恢复</span></div>
+      <textarea id="note-box" placeholder="写下这一课你自己的话：哪个命令还没懂、哪份报告看不懂、下次要试什么。&#10;&#10;（建议不超过 8000 字）"></textarea>
+      <div class="notes-f"><button id="note-save" class="pri" type="button">保存笔记</button><span id="note-msg"></span></div>
+    </section>
+
+    <div class="lesson-end">
+      <div class="end-card">
+        <h3>本课进度已自动记录 ✓</h3>
+        <p>滚动阅读时，看完一章就自动记一章，无需手动标记。进度同步到服务器，换电脑用同一个浏览器还能接着看。</p>
+        <div class="end-nav"><a class="nav-btn" href="/lesson/03-60-innovus-lesson29/">← 上一课<i>第 29 课时｜CTS 异常综合排查实战</i></a><a class="nav-btn next" href="/lesson/04-01-icc2-plan/">下一课 →<i>32nm ICC2 项目（课表 16 学时）</i></a></div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="/assets/shell.js?v=d83d2ece5705"></script>
+<script src="/assets/tcl.js?v=d83d2ece5705"></script>
+<script src="/assets/app.js?v=d83d2ece5705"></script>
+<script src="/assets/aiwidget.js?v=d83d2ece5705" defer></script>
+</body>
+</html>

@@ -59,6 +59,7 @@ DOCS = [
     ("l27", r"C://Users//Administrator//Downloads//阶段三_第27课_ClockTree优化_降低Skew_InsertionDelay与ClockPower.docx"),
     ("l28", r"C://Users//Administrator//Downloads//阶段三_第28课_CTS完整验收与PostCTS时序收敛实战.docx"),
     ("l29", r"C://Users//Administrator//Downloads//阶段三_第29课_CTS异常综合排查实战_ClockTree_SetupHold_DRV_MMMC.docx"),
+    ("l30", r"C://Users//Administrator//Downloads//阶段三_第30课_CTS全流程综合实战与阶段考核_PreCTS到RouteHandoff.docx"),
 ]
 
 
