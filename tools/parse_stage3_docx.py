@@ -63,6 +63,7 @@ DOCS = [
     ("l31", r"C://Users//Administrator//Downloads//阶段三_第31课_OptCTS优化实战_PostCTS时钟树与数据路径联合优化.docx"),
     ("l32", r"C://Users//Administrator//Downloads//阶段三_第32课_OptCTS高级优化_ClockTreeECO_UsefulSkew与PPA收敛.docx"),
     ("l33", r"C://Users//Administrator//Downloads//阶段三_第33课_Routing基础与GlobalRoute实战_Track_GCell_Congestion.docx"),
+    ("l34", r"C://Users//Administrator//Downloads//阶段三_第34课_DetailedRoute详细布线实战_PinAccess_Via_DRC_SearchRepair.docx"),
 ]
 
 

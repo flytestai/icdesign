@@ -51,6 +51,7 @@ LESSONS = [
     ("l31",  "63", "03-62-innovus-lesson31", "第 31 课时｜OptCTS 优化实战：时钟树与数据路径联合优化", "Lesson 31: OptCTS Optimization Practice", "l31"),
     ("l32",  "64", "03-63-innovus-lesson32", "第 32 课时｜OptCTS 高级优化：Clock Tree ECO 与 PPA 收敛", "Lesson 32: Advanced OptCTS: Clock Tree ECO and PPA", "l32"),
     ("l33",  "65", "03-64-innovus-lesson33", "第 33 课时｜Routing 基础与 Global Route 实战", "Lesson 33: Routing Basics and Global Route", "l33"),
+    ("l34",  "66", "03-65-innovus-lesson34", "第 34 课时｜Detailed Route 详细布线实战", "Lesson 34: Detailed Routing in Practice", "l34"),
 ]
 
 # l123 里按 Heading1 切成 3 段
@@ -383,7 +384,7 @@ def split_l123(items):
 
 def main():
     cache = {}
-    for name in ("l123", "l4", "l5", "l6", "l7", "l8", "l9", "l10", "l11", "l12", "l13", "l14", "l15", "l16", "l17", "l18", "l19", "l20", "l21", "l22", "l23", "l24", "l25", "l26", "l27", "l28", "l29", "l30", "l31", "l32", "l33"):
+    for name in ("l123", "l4", "l5", "l6", "l7", "l8", "l9", "l10", "l11", "l12", "l13", "l14", "l15", "l16", "l17", "l18", "l19", "l20", "l21", "l22", "l23", "l24", "l25", "l26", "l27", "l28", "l29", "l30", "l31", "l32", "l33", "l34"):
         with open(os.path.join(SRC, name + ".json"), encoding="utf-8") as f:
             cache[name] = json.load(f)
 
