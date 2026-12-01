@@ -49,6 +49,7 @@ LESSONS = [
     ("l29",  "61", "03-60-innovus-lesson29", "第 29 课时｜CTS 异常综合排查实战", "Lesson 29: CTS Debugging Practice", "l29"),
     ("l30",  "62", "03-61-innovus-lesson30", "第 30 课时｜CTS 全流程综合实战与阶段考核", "Lesson 30: CTS End-to-End Practice and Assessment", "l30"),
     ("l31",  "63", "03-62-innovus-lesson31", "第 31 课时｜OptCTS 优化实战：时钟树与数据路径联合优化", "Lesson 31: OptCTS Optimization Practice", "l31"),
+    ("l32",  "64", "03-63-innovus-lesson32", "第 32 课时｜OptCTS 高级优化：Clock Tree ECO 与 PPA 收敛", "Lesson 32: Advanced OptCTS: Clock Tree ECO and PPA", "l32"),
 ]
 
 # l123 里按 Heading1 切成 3 段
@@ -261,6 +262,10 @@ def render(items):
                           "set_ccopt_property target_skew",
                           # CTS 排查（第 29 课起）
                           "report_ccopt_worst_chain", "report_ccopt_trial",
+                          # Interactive ECO（第 32 课起）
+                          "ecoAddRepeater", "ecoChangeCell", "ecoDeleteRepeater",
+                          "ecoPlace", "ecoRoute", "displayBufTree",
+                          "getUsefulSkewMode", "setUsefulSkewMode",
                           # OptCTS（第 31 课起）
                           "setUsefulSkewMode", "getUsefulSkewMode",
                           "optDesign -postCTS -incr", "optDesign -postCTS -hold",
@@ -370,7 +375,7 @@ def split_l123(items):
 
 def main():
     cache = {}
-    for name in ("l123", "l4", "l5", "l6", "l7", "l8", "l9", "l10", "l11", "l12", "l13", "l14", "l15", "l16", "l17", "l18", "l19", "l20", "l21", "l22", "l23", "l24", "l25", "l26", "l27", "l28", "l29", "l30", "l31"):
+    for name in ("l123", "l4", "l5", "l6", "l7", "l8", "l9", "l10", "l11", "l12", "l13", "l14", "l15", "l16", "l17", "l18", "l19", "l20", "l21", "l22", "l23", "l24", "l25", "l26", "l27", "l28", "l29", "l30", "l31", "l32"):
         with open(os.path.join(SRC, name + ".json"), encoding="utf-8") as f:
             cache[name] = json.load(f)
 
