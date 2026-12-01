@@ -34,6 +34,7 @@ LESSONS = [
     ("l14",  "46", "03-45-innovus-lesson14", "第 14 课时｜Placement 密度、目标密度与拥塞分析", "Lesson 14: Density, Target Density and Congestion", "l14"),
     ("l15",  "47", "03-46-innovus-lesson15", "第 15 课时｜Placement 时序优化与 Setup / Hold 初步分析", "Lesson 15: Timing-driven Placement and Setup/Hold", "l15"),
     ("l16",  "48", "03-47-innovus-lesson16", "第 16 课时｜Placement 收尾、Pre-CTS 验收与 CTS 交接", "Lesson 16: Placement Closeout and CTS Handoff", "l16"),
+    ("l17",  "49", "03-48-innovus-lesson17", "第 17 课时｜CTS 基础与时钟树结构", "Lesson 17: CTS Basics and Clock Tree Structure", "l17"),
 ]
 
 # l123 里按 Heading1 切成 3 段
@@ -194,6 +195,12 @@ def render(items):
                           "createPlaceBlockage", "createRouteBlockage",
                           "createPinGroup", "assignIoPins", "legalizePin",
                           "loadIoFile", "saveIoFile", "editPin",
+                          # CTS / CCOpt 命令（第 17 课起）
+                          "get_ccopt_property", "set_ccopt_property",
+                          "create_ccopt_clock_tree_spec", "ccopt_design",
+                          "report_ccopt_clock_trees", "report_ccopt_skew_groups",
+                          "gui_ctd_open", "clock_opt_design", "set_ccopt_mode",
+                          "get_ccopt_clock_trees", "ccopt_check_and_flatten_illegal_boundaries",
                           "deleteHaloFromBlock", "createRouteBlk", "deleteRouteBlk",
                           "setPlaceMode", "setRouteMode", "setAnalysisMode",
                           "read_lef", "read_verilog", "read_def", "read_sdc",
@@ -285,7 +292,7 @@ def split_l123(items):
 
 def main():
     cache = {}
-    for name in ("l123", "l4", "l5", "l6", "l7", "l8", "l9", "l10", "l11", "l12", "l13", "l14", "l15", "l16"):
+    for name in ("l123", "l4", "l5", "l6", "l7", "l8", "l9", "l10", "l11", "l12", "l13", "l14", "l15", "l16", "l17"):
         with open(os.path.join(SRC, name + ".json"), encoding="utf-8") as f:
             cache[name] = json.load(f)
 

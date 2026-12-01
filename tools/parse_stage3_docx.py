@@ -46,6 +46,7 @@ DOCS = [
     ("l14", r"C://Users//Administrator//Downloads//阶段三_第14课_PlacementDensity目标密度与拥塞分析实战.docx"),
     ("l15", r"C://Users//Administrator//Downloads//阶段三_第15课_Placement时序驱动优化与Setup_Hold初步分析.docx"),
     ("l16", r"C://Users//Administrator//Downloads//阶段三_第16课_Placement收尾与PreCTS验收_CTS交接实战.docx"),
+    ("l17", r"C://Users//Administrator//Downloads//阶段三_第17课_CTS基础与时钟树结构实战.docx"),
 ]
 
 
@@ -75,6 +76,50 @@ def num_of(pn):
         return None
     npr = ppr.find(W + "numPr")
     return npr is not None
+
+
+# 代码行的视觉特征：浅色底纹 + 等宽字体。
+# 有些 Word 文档（第 17 课）不套 CodeBlock 样式，而是手工给命令段落
+# 加浅蓝底纹（EEF3F8）+ Consolas 字体。只按样式名判断会把这些命令
+# 全部当成普通正文，混在讲解里，读起来完全分不清哪些是要敲的命令。
+MONO_FONTS = ("consolas", "courier new", "monaco", "menlo", "source code",
+              "dejavu sans mono", "lucida console", "cascadia")
+
+
+def is_code_like(pn) -> bool:
+    """段落是否看起来像代码：几乎整段都用等宽字体，或带浅色底纹。
+
+    要求「几乎整段」用等宽字体，是因为正文里偶尔会插一个等宽的单词
+    （如函数名），那种不应该整段变成代码块。
+    """
+    runs = [r for r in pn.iter(W + "r")]
+    if not runs:
+        return False
+    mono_chars = total_chars = 0
+    for r in runs:
+        txt = "".join(t.text or "" for t in r.iter(W + "t"))
+        if not txt:
+            continue
+        total_chars += len(txt.strip())
+        rpr = r.find(W + "rPr")
+        font = ""
+        if rpr is not None:
+            rf = rpr.find(W + "rFonts")
+            if rf is not None:
+                font = (rf.get(W + "ascii") or rf.get(W + "hAnsi") or "").lower()
+        if font and any(m in font for m in MONO_FONTS):
+            mono_chars += len(txt.strip())
+    if total_chars and mono_chars / total_chars >= 0.8:
+        return True
+    # 退一步看底纹：浅色背景（非纯白）也按代码处理
+    ppr = pn.find(W + "pPr")
+    if ppr is not None:
+        shd = ppr.find(W + "shd")
+        if shd is not None:
+            fill = (shd.get(W + "fill") or "").upper()
+            if fill and fill not in ("AUTO", "FFFFFF", "NONE"):
+                return True
+    return False
 
 
 def parse(path):
@@ -108,6 +153,11 @@ def parse(path):
             items.append({"t": "code", "text": text.rstrip()})
         elif "list" in low:
             items.append({"t": "li", "text": text.strip()})
+        elif is_code_like(pn):
+            # 没套 CodeBlock 样式、但视觉上是代码的段落（第 17 课那种
+            # 手工加底纹 + Consolas 的写法）。统一按 code 收，后面
+            # merge_code 会把连续的行合成一个块。
+            items.append({"t": "code", "text": text.rstrip()})
         else:
             items.append({"t": "p", "text": text.strip()})
 
