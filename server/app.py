@@ -165,6 +165,17 @@ def init_db():
             batch_id TEXT NOT NULL,
             ts INTEGER NOT NULL DEFAULT 0,
             PRIMARY KEY(user_id, batch_id)) WITHOUT ROWID""")
+        # 按天累计的学习时长。study_time 只有「累计总数 + 最后更新时间」，
+        # 无法反推某一天学了多少：同一门课昨天 1000s、今天 500s，表里只有
+        # 1500s 和今天的 ts。排行榜要显示「当日：XX小时XX分钟」，就必须
+        # 有按日聚合的地方。day 用本地日期 YYYY-MM-DD（学生看的是自己的日子，
+        # 不是 UTC 日期）。
+        c.execute("""CREATE TABLE IF NOT EXISTS study_time_day(
+            user_id INTEGER NOT NULL,
+            day TEXT NOT NULL,
+            seconds INTEGER NOT NULL DEFAULT 0,
+            updated_at INTEGER NOT NULL,
+            PRIMARY KEY(user_id, day)) WITHOUT ROWID""")
         c.execute("""CREATE TABLE IF NOT EXISTS user_uids(
             user_id INTEGER NOT NULL,
             uid TEXT NOT NULL,
@@ -986,6 +997,14 @@ def study_time_add(r: StudyTimeIn, request: Request):
                 "ON CONFLICT(user_id,lesson) DO UPDATE SET seconds=seconds+excluded.seconds, "
                 "updated_at=excluded.updated_at",
                 (user_id, lesson, added, now))
+            # 同时按「本地日期」记一份日累计，供排行榜显示当日学习时长。
+            # 用本地时区而不是 UTC：学生看到的是自己当天的学习量。
+            day = time.strftime("%Y-%m-%d", time.localtime(now))
+            c.execute(
+                "INSERT INTO study_time_day(user_id,day,seconds,updated_at) VALUES(?,?,?,?) "
+                "ON CONFLICT(user_id,day) DO UPDATE SET seconds=seconds+excluded.seconds, "
+                "updated_at=excluded.updated_at",
+                (user_id, day, added, now))
             # 章级计时（防刷分校验依据）：只接受本课的章，单章单次上限同 2 小时
             for ch, s in (r.by_chapter or {}).items():
                 if not (KEY_RE.match(ch) and isinstance(s, int) and s > 0):
@@ -1029,20 +1048,25 @@ def leaderboard(request: Request):
         raise HTTPException(401, "not logged in")
     study_pages = _study_pages()
     slots = ",".join("?" for _ in study_pages)
+    today = time.strftime("%Y-%m-%d", time.localtime())
     with closing(db()) as c:
         ranked = c.execute(f"""
-            SELECT u.id, u.name, u.role, COALESCE(t.seconds, 0) AS seconds
+            SELECT u.id, u.name, u.role, COALESCE(t.seconds, 0) AS seconds,
+                   COALESCE(d.seconds, 0) AS today_seconds
             FROM users u LEFT JOIN (
                 SELECT user_id, SUM(seconds) AS seconds FROM study_time
                 WHERE lesson IN ({slots}) GROUP BY user_id
             ) t ON t.user_id = u.id
+            LEFT JOIN study_time_day d
+                ON d.user_id = u.id AND d.day = ?
             WHERE u.status = 'approved' OR u.role = 'admin'
             ORDER BY seconds DESC, u.name, u.id
-        """, study_pages).fetchall()
+        """, (*study_pages, today)).fetchall()
     rows = [{"name": row["name"], "role": row["role"], "seconds": row["seconds"],
+             "today_seconds": row["today_seconds"],
              "rank": rank, "is_me": row["id"] == u["id"]}
             for rank, row in enumerate(ranked, 1)]
-    return {"rows": rows, "me": u["name"]}
+    return {"rows": rows, "me": u["name"], "today": today}
 
 
 _EST_CACHE: Dict[str, dict] = {}

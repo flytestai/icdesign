@@ -583,6 +583,15 @@
       var h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
       return h ? h + ' 小时' + (m ? ' ' + m + ' 分钟' : '') : m + ' 分钟';
     }
+    /* 当日学习时长：单独一行灰色小字，显示在累计时长下面。
+       不足 1 小时只显示分钟（「当日：35 分钟」），够 1 小时才带小时
+       （「当日：2 小时 15 分钟」）。0 秒也照常显示「当日：0 分钟」，
+       否则有人没学、有人学了，上下行高不一致，榜单看着会跳。 */
+    function fmtToday(seconds) {
+      var s = Math.max(0, Math.floor(Number(seconds) || 0));
+      var h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+      return '当日：' + (h ? h + ' 小时' + (m ? ' ' + m + ' 分钟' : '') : m + ' 分钟');
+    }
     var loading = false, loaded = false;
     var pending = null;                     // 首屏 app.js 尚未就绪时暂存数据
     function render(rows) {
@@ -598,7 +607,8 @@
           '<span class="c-rk">' + cell + '</span>' +
           '<span class="c-nm">' + esc(r.name) + (r.is_me ? '<b class="lb-you">我</b>' : '') +
           (r.role === 'admin' ? '<i class="lb-adm">管理员</i>' : '') + trophy + '</span>' +
-          '<span class="c-tm">' + fmtTime(r.seconds) + '</span>' +
+          '<span class="c-tm">' + fmtTime(r.seconds) +
+          '<i class="lb-today">' + fmtToday(r.today_seconds) + '</i></span>' +
           '</div>';
       }).join('');
     }
