@@ -49,6 +49,7 @@ DOCS = [
     ("l17", r"C://Users//Administrator//Downloads//阶段三_第17课_CTS基础与时钟树结构实战.docx"),
     ("l18", r"C://Users//Administrator//Downloads//阶段三_第18课_CTS前置条件与时钟约束检查实战.docx"),
     ("l19", r"C://Users//Administrator//Downloads//阶段三_第19课_CCOpt_Spec与CTS参数配置实战.docx"),
+    ("l20", r"C://Users//Administrator//Downloads//阶段三_第20课_Innovus正式运行CTS与结果初步分析.docx"),
 ]
 
 
@@ -201,7 +202,12 @@ def attach_captions(items):
 
     把这段文字接成图片的图注，并从正文里移除，避免图注重复出现两次。
     """
-    CAP = re.compile(r"^\s*(图|附图)\s*[A-Z]?[0-9]+([-.][0-9]+)?")
+    # 图注格式有好几种，实测遇到过的：
+    #   图 1：xxx        图 1-2：xxx     图 A-1：xxx     附图 A-1 xxx
+    # 早先的正则写的是 [A-Z]?[0-9]+，要求字母紧跟数字，
+    # 于是「图 A-1：（附录图）」整条匹配不上 → 图注丢失，正文里还留着孤零零一行。
+    CAP = re.compile(r"^\s*(图|附图)\s*(?:[A-Z]\s*[-–—]?\s*)?[0-9]+(?:[-–—.][0-9]+)?")
+
     out = []
     i = 0
     while i < len(items):

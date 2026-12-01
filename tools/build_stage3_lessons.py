@@ -37,6 +37,7 @@ LESSONS = [
     ("l17",  "49", "03-48-innovus-lesson17", "第 17 课时｜CTS 基础与时钟树结构", "Lesson 17: CTS Basics and Clock Tree Structure", "l17"),
     ("l18",  "50", "03-49-innovus-lesson18", "第 18 课时｜CTS 前置条件与时钟约束检查", "Lesson 18: CTS Prerequisites and Clock Constraint Checks", "l18"),
     ("l19",  "51", "03-50-innovus-lesson19", "第 19 课时｜CCOpt Spec 与 CTS 参数配置", "Lesson 19: CCOpt Spec and CTS Parameter Configuration", "l19"),
+    ("l20",  "52", "03-51-innovus-lesson20", "第 20 课时｜正式运行 CTS 与结果初步分析", "Lesson 20: Running CTS and Initial Result Analysis", "l20"),
 ]
 
 # l123 里按 Heading1 切成 3 段
@@ -211,8 +212,10 @@ def render(items):
                           # NDR / Route Type / NanoRoute（第 19 课起）
                           "add_ndr", "create_route_type", "setNanoRouteMode",
                           "getNanoRouteMode", "setRouteMode", "getRouteMode",
+                          "check_design", "update_constraint_mode",
+                          "update_io_latency", "optDesign", "routeDesign",
                           "delete_ndr", "addRoutingRule", "setAttribute",
-                          "routeDesign", "set_ccopt_property route_type",
+                          "set_ccopt_property route_type",
                           "ccopt_design -check_prerequisites",
                           "get_clocks", "get_ports", "get_pins",
                           # 注意：不要把裸 "source " 当 Tcl 特征。
@@ -315,7 +318,7 @@ def split_l123(items):
 
 def main():
     cache = {}
-    for name in ("l123", "l4", "l5", "l6", "l7", "l8", "l9", "l10", "l11", "l12", "l13", "l14", "l15", "l16", "l17", "l18", "l19"):
+    for name in ("l123", "l4", "l5", "l6", "l7", "l8", "l9", "l10", "l11", "l12", "l13", "l14", "l15", "l16", "l17", "l18", "l19", "l20"):
         with open(os.path.join(SRC, name + ".json"), encoding="utf-8") as f:
             cache[name] = json.load(f)
 

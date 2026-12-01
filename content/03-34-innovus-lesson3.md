@@ -261,20 +261,14 @@ write_db ./output/floorplan_01.enc
 
 以下为学习者上传的真实软件截图。后续课程应以此版本菜单与界面为准。
 
-:::fig stage3-l123-7.png | 附录｜学习者实际 Innovus 20.10 界 配图
+:::fig stage3-l123-7.png | 附图 A-1  Innovus 20.10 主界面（学习者提供）
 :::
 
-附图 A-1  Innovus 20.10 主界面（学习者提供）
-
-:::fig stage3-l123-2.png | 附录｜学习者实际 Innovus 20.10 界 配图
+:::fig stage3-l123-2.png | 附图 A-2  About 窗口显示 version 20.10（学习者提供）
 :::
 
-附图 A-2  About 窗口显示 version 20.10（学习者提供）
-
-:::fig stage3-l123-8.png | 附录｜学习者实际 Innovus 20.10 界 配图
+:::fig stage3-l123-8.png | 附图 A-3  Innovus 主界面标注版
 :::
-
-附图 A-3  Innovus 主界面标注版
 
 #### 本次整理的图片来源说明
 
