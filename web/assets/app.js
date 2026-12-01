@@ -378,6 +378,16 @@
     return h ? h + ' 小时' + (m ? ' ' + m + ' 分钟' : '') : m + ' 分钟';
   }
 
+  /* 当日学习时长：跟在累计时长下面的一行灰色小字。
+     不足 1 小时只显示分钟（「当日：35 分钟」），够 1 小时才带小时。
+     0 秒也照常显示「当日：0 分钟」，否则有人有、有人没有，
+     行高不一致，榜单看着会跳。 */
+  function formatTodayStudy(seconds) {
+    var s = Math.max(0, Math.floor(Number(seconds) || 0));
+    var h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+    return '当日：' + (h ? h + ' 小时' + (m ? ' ' + m + ' 分钟' : '') : m + ' 分钟');
+  }
+
   /* ============================================================
      学习时长：只在「本页在前台」且「真的在学」时累计。
 
@@ -1092,7 +1102,8 @@
             '" href="/leaderboard/">' +
             '<span class="h-rk">' + rk + '</span>' +
             '<span class="h-nm">' + esc2(r.name) + (r.is_me ? '<b class="h-you">我</b>' : '') + '</span>' +
-            '<span class="h-tm">' + formatStudyTime(r.seconds) + '</span></a>';
+            '<span class="h-tm">' + formatStudyTime(r.seconds) +
+            '<i class="h-td">' + formatTodayStudy(r.today_seconds) + '</i></span></a>';
         }).join('');
         var mine = rows.filter(function (r) { return r.is_me; })[0];
         if (mine && me) {
