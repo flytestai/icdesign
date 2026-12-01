@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-build="d83d2ece5705">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 26 课时｜Clock Tree 报告分析与 QoR 评估 · 58 | IC 后端学院</title>
+<meta name="description" content="这四个指标不能混为一谈。例如，一棵树的 Sink Arrival 都是 1.2 ns 左右，Latency 看起来比较大，但如果不同 Sink 之间只差 20 ps，那么 Skew 仍然很小。">
+<link rel="icon" href="/assets/logo.svg?v=d83d2ece5705" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/app.css?v=d83d2ece5705">
+<script>
+/* 旧页面自愈（内联，必须写在这里）。
+   为什么不能用 app.js：app.js 本身也可能被缓存成旧版，那样这段检测
+   根本不会执行 —— 这正是「改了看不见」反复发生的原因。
+   内联脚本随 HTML 一起走，只要 HTML 是新的就一定能跑到。
+   页面上的 data-build 是构建指纹，/api/health 返回服务端当前指纹；
+   两者不一致说明手里是旧页面 → 换 URL 重新取一次，绕开缓存层。
+   注意：HEAD 用 str.format 渲染，本段 JS 的花括号必须写成 {{ }}。 */
+(function () {
+  try {
+    var el = document.documentElement;
+    var local = el && el.getAttribute('data-build');
+    if (!local) return;
+    fetch('/api/health', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !d.build || d.build === local) return;
+        var KEY = 'icl.healed';
+        if (sessionStorage.getItem(KEY) === d.build) return;
+        sessionStorage.setItem(KEY, d.build);
+        var u = new URL(location.href);
+        u.searchParams.set('_v', d.build);
+        location.replace(u.toString());
+      })
+      .catch(function () { });
+  } catch (e) { }
+})();
+
+/* 首页/导读页的「✓ 已完成」标记（内联，同样不依赖 app.js）。
+   用户反复反馈「首页阶段三学完了还是不显示已完成」，追了几轮发现
+   服务端与 app.js 都是对的 —— 是他浏览器里的 app.js 是旧缓存，
+   旧版里根本没有绘制标记的代码。只要标记逻辑放在 app.js 里，
+   这个死循环就永远存在。
+
+   所以把最小必要逻辑内联到 HTML：读 localStorage + /api/progress，
+   给 #stage-3 等区域的课时行打 done 类和「✓ 已完成」徽章。
+   app.js 里那份仍然保留（处理导读页表格等更复杂的场景），
+   两边都执行也只是重复设置同一个 class，幂等不冲突。 */
+(function () {
+  function paint() {
+    // 课时行有 data-period，导读行没有（它是 .lrow.guide），
+    // 两者都要处理，否则导读行的 ✓ 永远画不出来。
+    var rows = document.querySelectorAll('.lrow[data-period], .lrow.guide');
+    if (!rows.length) return;
+    // ★ 只用 /api/progress（它自带 lessons 章节索引，且是 no-store）。
+    // 不要再去拉 /data/catalog.json：那个静态文件曾因缺 Cache-Control
+    // 被浏览器启发式缓存成旧版，新加的课程查不到 → 绘制直接 return →
+    // 用户看到的永远是「什么都没画」。这是三轮「修了还是不行」的真凶。
+    fetch('/api/progress', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        var done = {};
+        try { done = JSON.parse(localStorage.getItem('icl.done') || '{}'); } catch (e) { }
+        var byId = {};
+        if (d && d.lessons) {
+          Object.keys(d.lessons).forEach(function (lid) {
+            byId[lid] = { id: lid, chapters: d.lessons[lid].map(function (c) { return { id: c }; }) };
+          });
+        }
+        if (d && d.items) {
+          d.items.forEach(function (it) {
+            if (it.done) done[it.lesson + '/' + it.chapter] = 1;
+          });
+          try { localStorage.setItem('icl.done', JSON.stringify(done)); } catch (e) { }
+        }
+        apply(rows, byId, done);
+        // 接口异常时（未登录 401 等）再退回本地记录判断
+        if (!d || !d.lessons) fallback(rows, done);
+      })
+      .catch(function () {
+        var done = {};
+        try { done = JSON.parse(localStorage.getItem('icl.done') || '{}'); } catch (e) { }
+        fallback(rows, done);
+      });
+  }
+
+  /* 拿不到章节索引时的兜底：只按本地记录判断「有无已完成章节」。
+     虽然算不出 n/total，但至少能标出「学过了」，不至于一片空白。 */
+  function fallback(rows, done) {
+    var byLesson = {};
+    Object.keys(done).forEach(function (k) {
+      var i = k.indexOf('/');
+      if (i > 0) {
+        var lid = k.slice(0, i);
+        byLesson[lid] = (byLesson[lid] || 0) + 1;
+      }
+    });
+    Array.prototype.forEach.call(rows, function (row) {
+      var m = (row.getAttribute('href') || '').match(new RegExp('^/lesson/([^#/]+)'));
+      if (!m) return;
+      var n = byLesson[m[1]] || 0;
+      if (!n) return;
+      row.classList.add('partial');
+      if (!row.querySelector('.lpart')) {
+        var lh = row.querySelector('.lh');
+        if (lh) lh.insertAdjacentHTML('beforebegin', '<span class="lpart">' + n + ' 章</span>');
+      }
+    });
+  }
+
+  function apply(rows, byId, done) {
+    Array.prototype.forEach.call(rows, function (row) {
+      var href = row.getAttribute('href') || '';
+      // 用字符类避免 \/ 转义（Python 的 str.format 会对此告警）
+      var m = href.match(new RegExp('^/lesson/([^#/]+)'));
+      if (!m) return;
+      var L = byId[m[1]];
+      if (!L) return;
+      var chs = L.chapters || [];
+      if (!chs.length) return;
+      var n = 0;
+      chs.forEach(function (c) { if (done[m[1] + '/' + c.id]) n++; });
+      var full = n === chs.length;
+      row.classList.toggle('done', full);
+      row.classList.toggle('partial', !full && n > 0);
+      var lno = row.querySelector('.lno');
+      if (lno) {
+        if (!lno.getAttribute('data-n')) lno.setAttribute('data-n', lno.textContent.trim());
+        // 与 app.js 保持一致：普通课程行（非课时行）学完就把编号换成 ✓；
+        // 课时行的编号是 01/02…，要保留，完成状态靠右侧徽章表达。
+        var isPeriod = row.hasAttribute('data-period');
+        if (full && !isPeriod) {
+          lno.textContent = '✓';
+        } else if (lno.getAttribute('data-n')) {
+          lno.textContent = lno.getAttribute('data-n');
+        }
+      }
+      if (full && !row.querySelector('.ldone')) {
+        var lh = row.querySelector('.lh');
+        if (lh) lh.insertAdjacentHTML('beforebegin', '<span class="ldone">✓ 已完成</span>');
+      }
+      if (!full && n > 0 && !row.querySelector('.lpart')) {
+        var lh2 = row.querySelector('.lh');
+        if (lh2) lh2.insertAdjacentHTML('beforebegin', '<span class="lpart">' + n + '/' + chs.length + '</span>');
+      }
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', paint);
+  } else {
+    paint();
+  }
+})();
+</script>
+</head>
+<body data-page="lesson" data-lesson="03-57-innovus-lesson26">
+<header class="top">
+  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=d83d2ece5705" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
+  <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/quiz/">题库</a><a href="/exam/">验收</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
+  <div class="top-right"><div class="lp"><div class="lp-bar"><i id="lp-bar"></i></div><span id="lp-txt">0%</span></div><span class="lp-time" id="lp-time" title="本课累计学习时长（重学也会累加）"></span><button class="ghost" id="btn-reset" title="清除本课学习进度（重新滚动会再次自动记录）">清除进度</button>
+<div id="userchip" class="userchip" hidden>
+  <span class="uc-ava" id="uc-ava" aria-hidden="true"></span>
+  <span class="uc-name" id="uc-name"></span>
+  <span class="uc-role" id="uc-role" hidden>管理员</span>
+  <a id="uc-admin" href="/admin" hidden>审核管理</a>
+  <button id="uc-logout" type="button">退出</button>
+</div>
+<script>
+(function(){
+  fetch('/api/auth/me').then(function(r){return r.ok?r.json():Promise.reject();}).then(function(u){
+    var el=document.getElementById('userchip');
+    if(!el)return;
+    el.hidden=false;
+    var n=u.name||'学员';
+    document.getElementById('uc-ava').textContent=n.charAt(0);
+    document.getElementById('uc-name').textContent=n;
+    if(u.role==='admin'){
+      document.getElementById('uc-admin').hidden=false;
+      document.getElementById('uc-role').hidden=false;
+    }
+    document.getElementById('uc-logout').addEventListener('click',function(){
+      fetch('/api/auth/logout',{method:'POST'}).then(function(){location.href='/login';});
+    });
+  }).catch(function(){});
+})();
+</script></div>
+</header>
+<div class="layout">
+  <aside class="toc" id="toc">
+    <div class="toc-h">本课目录<span id="toc-count"></span></div>
+    <nav id="toc-nav"></nav>
+    <div class="toc-f">
+      <a href="/">← 返回课程总览</a>
+      <a href="/quiz/">去题库练这一课</a>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="crumb"><a href="/">课程总览</a><span>/</span><a href="/#stage-3">阶段三 · Innovus 40nm 项目实操</a><span>/</span><b>第 26 课时｜Clock Tree 报告分析与 QoR 评估</b></div><div class="lesson-refbar">阶段三课表模块：CTS（14 课时）<a href="/lesson/03-01-innovus-plan/#course-mainline">看完整课表</a></div>
+    <div class="hero">
+      <div class="hero-no">58</div>
+      <h1>第 26 课时｜Clock Tree 报告分析与 QoR 评估</h1>
+      <p class="hero-en">Lesson 26: Clock Tree Report Analysis and QoR</p>
+      <p class="hero-sum">这四个指标不能混为一谈。例如，一棵树的 Sink Arrival 都是 1.2 ns 左右，Latency 看起来比较大，但如果不同 Sink 之间只差 20 ps，那么 Skew 仍然很小。</p>
+      <div class="hero-meta">
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈20 分钟</span>
+        <span class="pill">课表学时 1</span>
+        <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
+      </div>
+    </div>
+    <div id="done-state" class="done-state read"></div>
+    <article id="article" data-est-min="20"><section class="ch" id="l26" data-ch="l26" data-title="第 26 课时｜Clock Tree 报告分析与 QoR 评估">
+  <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l26"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
+  <p>本课学习目标：</p>
+<ul><li>学会读取 Clock Tree Report。</li><li>理解 Clock Latency 和 Insertion Delay。</li><li>理解 Clock Skew 的计算方法。</li><li>区分 Source Latency、Network Latency 和 Clock Arrival Time。</li><li>学会分析 Clock Buffer / Inverter 数量。</li><li>学会分析 Clock Tree Level。</li><li>理解 Clock Tree 面积与功耗之间的关系。</li><li>学习不同 PVT / RC Corner 下的时钟延迟比较。</li><li>掌握 CTS QoR（Quality of Results）评估。</li><li>建立判断 CTS 是否收敛的完整验收标准。</li></ul>
+<p><strong>课程定位</strong> 本课重点不是重新跑 CTS，而是读懂 CTS 结果：时钟树结构是否合理、延迟是否可接受、Skew 是否达到目标、各 Corner 是否一致，以及面积 / 功耗是否符合预算。</p>
+<p><strong>图片真实性说明</strong> 本课使用你提供的真实 Innovus 20.10 主界面截图标注 Clock / Timing 菜单；其余十张图为原创教学绘制示意图。AI 图片生成服务本次返回错误，未能生成 AI 图片。没有真实载入的设计数据库或 GDS，因此不把示意图冒充真实芯片版图。</p>
+<h3>一、先认识四个核心指标</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l26-1.png" data-fig="stage3-l26-1.png"><img src="/fig/stage3-l26-1.png" alt="图 1：Source Latency + Network / Insertion Delay 构成 Sink 的时钟到达时间示意。" loading="lazy" decoding="async"></a><figcaption>图 1：Source Latency + Network / Insertion Delay 构成 Sink 的时钟到达时间示意。</figcaption></figure>
+<div class="tbl"><table><thead><tr><th>指标</th><th>通俗理解</th><th>实际含义</th></tr></thead><tbody><tr><td>Latency</td><td>时钟走到寄存器花了多久</td><td>时钟到达延迟</td></tr><tr><td>Insertion Delay</td><td>从时钟树起点到 Sink 花了多久</td><td>时钟树网络插入延迟</td></tr><tr><td>Skew</td><td>两个寄存器收到时钟的时间差</td><td>时钟到达时间差</td></tr><tr><td>Tree Level</td><td>时钟经过多少层级</td><td>时钟树的结构深度</td></tr></tbody></table></div>
+<p>这四个指标不能混为一谈。例如，一棵树的 Sink Arrival 都是 1.2 ns 左右，Latency 看起来比较大，但如果不同 Sink 之间只差 20 ps，那么 Skew 仍然很小。</p>
+<p><strong>记忆口诀</strong> Latency 看绝对到达时间；Skew 看不同 Sink 之间的相对差值；Insertion Delay 看时钟树网络本身的延迟。</p>
+<h3>二、Source Latency、Network Latency 与 Clock Arrival</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l26-2.png" data-fig="stage3-l26-2.png"><img src="/fig/stage3-l26-2.png" alt="图 2：Source Latency Update 前后，平均 Clock Arrival 保持一致的教学示意。" loading="lazy" decoding="async"></a><figcaption>图 2：Source Latency Update 前后，平均 Clock Arrival 保持一致的教学示意。</figcaption></figure>
+<p>在理想时钟分析中，时钟延迟可以由 SDC 中的 Source Latency 和 Network Latency 描述。</p>
+<p>简化理解：</p>
+<p>Clock Arrival ≈ Source Latency + Network Latency</p>
+<p>例如：Source Latency 为 0.40 ns，Network Latency 为 0.85 ns，则简化 Clock Arrival 为 1.25 ns。</p>
+<h4>2.1 Source Latency 是什么？</h4>
+<p>Source Latency 表示从时钟定义点到时钟源 / 时钟树根部之间的延迟，具体边界取决于 SDC 的时钟定义点。</p>
+<h4>2.2 Network Latency 是什么？</h4>
+<p>Network Latency 表示从时钟定义点经过时钟网络到达 Sink 的网络延迟。Pre-CTS 理想时钟模式下，它可能由 SDC 假设；Post-CTS 传播时钟模式下，工具会根据实际时钟路径计算。</p>
+<h4>2.3 Insertion Delay 与 Network Latency 的关系</h4>
+<p>在常见 CTS 报告语境中，Insertion Delay 主要描述时钟树根部到 Sink 的网络延迟。它通常对应 Network Latency 的物理实现部分，但报告边界、Clock Root 定义和 Source Latency 设置必须一起看。</p>
+<p><strong>不要重复相加</strong> 如果 Post-CTS Timing 已经使用 Propagated Clock，不能再把报告里的 Clock Arrival 与 Insertion Delay 随意相加，否则可能重复计算时钟网络延迟。</p>
+<h3>三、Source Latency Update：为什么 CTS 后会自动调整 Source Latency？</h3>
+<p>Cadence 的 Source Latency Update 用于确保 CTS 后时钟切换到 Propagated Mode 时，I/O Timing 和跨时钟 Timing 与理想时钟模式保持一致。</p>
+<ul><li>CTS 前：使用理想时钟模型，Source Latency / Network Latency 可能来自 SDC。</li><li>CTS 后：时钟树已经真实建立，时钟网络延迟由实际 Clock Path 传播计算。</li><li>为了保持时序模型连续，CCOpt 会更新 Clock Root Pin 的 Source Latency。</li><li>目标是让每个 Clock 的平均 Clock Arrival 在 CTS 前后保持一致。</li></ul>
+<p>Cadence 用户指南举例：CTS 前 Source Latency = 1 ns、Network Latency = 3 ns，平均到达时间为 4 ns。若实际 CTS Insertion Delay 变为 3.5 ns，工具可把 Root Pin Source Latency 更新为 0.5 ns，使平均到达时间仍为 4 ns。</p>
+<p><strong>操作注意</strong> CCOpt 会自动执行 Source Latency Update。不要在 ccopt_design 后随意手工重复 set_clock_latency -source 或 update_io_latency。</p>
+<h3>四、Clock Skew：如何计算和理解？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l26-3.png" data-fig="stage3-l26-3.png"><img src="/fig/stage3-l26-3.png" alt="图 3：两个 Sink 的时钟到达时间相差 70 ps。数值为教学示例。" loading="lazy" decoding="async"></a><figcaption>图 3：两个 Sink 的时钟到达时间相差 70 ps。数值为教学示例。</figcaption></figure>
+<p>Clock Skew 表示同一个 Skew Group 内不同 Sink 的时钟到达时间差。</p>
+<p>简化 Global Skew = Max Insertion Delay − Min Insertion Delay</p>
+<p>例如：Sink A = 0.24 ns，Sink B = 0.31 ns。</p>
+<p>Skew = 0.31 ns − 0.24 ns = 0.07 ns = 70 ps</p>
+<h4>4.1 Skew 越小越好吗？</h4>
+<p>通常较小的 Skew 有利于时序，但不能脱离 Setup / Hold、Useful Skew、Clock Gating 和其他约束单独追求最小 Skew。CCOpt 可能利用允许的时钟延迟窗口进行 Useful Skew 调度，以改善关键数据路径。</p>
+<h4>4.2 不同分析条件不能混在一起</h4>
+<ul><li>同一 Skew Group 内比较。</li><li>同一 Delay Corner 内比较。</li><li>确认 Early / Late、Setup / Hold 的分析条件。</li><li>确认同一时钟边沿和相同统计口径。</li><li>不要把一个 Corner 的最大值和另一个 Corner 的最小值直接相减。</li></ul>
+<p><strong>特别提醒</strong> OCV / AOCV / CPPR 下，单一的 Late Skew 数字不一定直接等于实际 Setup / Hold 风险。必须结合 timing path 报告。</p>
+<h3>五、report_ccopt_skew_groups：读取 Skew Group 报告</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l26-4.png" data-fig="stage3-l26-4.png"><img src="/fig/stage3-l26-4.png" alt="图 4：Skew Group Summary 的字段位置示意，全部数字均为虚构教学数据。" loading="lazy" decoding="async"></a><figcaption>图 4：Skew Group Summary 的字段位置示意，全部数字均为虚构教学数据。</figcaption></figure>
+<p>Cadence Innovus User Guide 19.11 说明，report_ccopt_skew_groups 会生成所有定义的 Skew Group 汇总，包括各 Delay Corner 的 Insertion Delay，以及每组最大 / 最小 Insertion Delay 路径。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 生成所有 Skew Group 报告</span><span class="ln ">report_ccopt_skew_groups \</span><span class="ln ">    -file reports/ccopt_skew_groups.rpt</span><span class="ln cmt"># 额外生成 Insertion Delay Histogram</span><span class="ln ">report_ccopt_skew_groups \</span><span class="ln ">    -histograms \</span><span class="ln ">    -file reports/ccopt_skew_groups_hist.rpt</span><span class="ln cmt"># 只查看摘要（若本机 20.10 支持该选项）</span><span class="ln ">report_ccopt_skew_groups \</span><span class="ln ">    -summary \</span><span class="ln ">    -file reports/ccopt_skew_groups_summary.rpt</span></code></pre></div>
+<h4>5.1 报告中重点看哪些字段？</h4>
+<div class="tbl"><table><thead><tr><th>字段</th><th>含义</th><th>检查重点</th></tr></thead><tbody><tr><td>Active Sinks</td><td>当前组有效 Sink 数量</td><td>是否漏掉或多出 Sink</td></tr><tr><td>Min ID</td><td>最小 Insertion Delay</td><td>最早到达的 Sink</td></tr><tr><td>Max ID</td><td>最大 Insertion Delay</td><td>最晚到达的 Sink</td></tr><tr><td>Avg ID</td><td>平均 Insertion Delay</td><td>整体延迟水平</td></tr><tr><td>Skew</td><td>组内时钟偏差</td><td>是否达到目标</td></tr><tr><td>Target Skew</td><td>目标 Skew</td><td>是否有 * 标记未满足</td></tr></tbody></table></div>
+<p>Cadence 报告中的星号 * 表示相应的 Insertion Delay Target 或 Skew Target 未满足。报告还会列出 Min / Max 路径 ID 和对应 Sink Pin。</p>
+<p><strong>报告语义</strong> report_ccopt_skew_groups 使用 CCOpt-CTS 引擎相同的时序模型；若要查看 STA Timing Clock 的报告，应结合 report_clock_timing / timeDesign 报告，而不是把两类报告混为一谈。</p>
+<h3>六、report_ccopt_clock_trees：检查时钟树统计</h3>
+<p>该命令用于查看每棵 Clock Tree 以及全部 Clock Tree 的统计信息，包含 Transition Violations。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 基本 Clock Tree 统计</span><span class="ln ">report_ccopt_clock_trees \</span><span class="ln ">    -file reports/clock_trees.rpt</span><span class="ln cmt"># 增加统计直方图和特殊 Pin 列表</span><span class="ln ">report_ccopt_clock_trees \</span><span class="ln ">    -histograms \</span><span class="ln ">    -list_special_pins \</span><span class="ln ">    -file reports/clock_trees_detail.rpt</span></code></pre></div>
+<ul><li>检查每棵 Clock Tree 的统计信息。</li><li>检查所有 Clock Tree 的汇总信息。</li><li>检查 Transition 违规情况。</li><li>结合报告中的 Area / Cell Statistics 评估时钟树开销。</li><li>使用特殊 Pin 列表检查 Stop / Ignore Pin 是否符合预期。</li></ul>
+<p><strong>不要只看总计</strong> 总 Buffer 数量正常，不代表每棵 Clock Tree 都正常。需要按 Clock Tree / Skew Group 分别检查。</p>
+<h3>七、report_ccopt_clock_tree_structure：分析树层级和单元</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l26-5.png" data-fig="stage3-l26-5.png"><img src="/fig/stage3-l26-5.png" alt="图 5：从 Root 到 Leaf 的 Clock Tree Level 示意。" loading="lazy" decoding="async"></a><figcaption>图 5：从 Root 到 Leaf 的 Clock Tree Level 示意。</figcaption></figure>
+<p>Clock Tree Structure 报告用于查看时钟网络的结构。Cadence 19.11 文档中的示例包含 Total FF 和 Max Level 字段。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 查看指定 Clock Tree 的结构</span><span class="ln ">report_ccopt_clock_tree_structure \</span><span class="ln ">    -clock_trees {clk_core} \</span><span class="ln ">    -file reports/clock_tree_structure.rpt</span><span class="ln cmt"># 更新时序信息并显示 Sink</span><span class="ln ">report_ccopt_clock_tree_structure \</span><span class="ln ">    -clock_trees {clk_core} \</span><span class="ln ">    -update_timing \</span><span class="ln ">    -show_sinks \</span><span class="ln ">    -file reports/clock_tree_structure_timing.rpt</span></code></pre></div>
+<h4>7.1 Max Level 是什么？</h4>
+<p>Max Level 表示从 Clock Tree Root 到最深分支的结构层级深度。它不等于整个时钟树的 Buffer 总数量。</p>
+<h4>7.2 结构报告可以看什么？</h4>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l26-6.png" data-fig="stage3-l26-6.png"><img src="/fig/stage3-l26-6.png" alt="图 6：Clock Tree Structure 报告格式示意。并非真实 Innovus 报告。" loading="lazy" decoding="async"></a><figcaption>图 6：Clock Tree Structure 报告格式示意。并非真实 Innovus 报告。</figcaption></figure>
+<div class="tbl"><table><thead><tr><th>字段</th><th>作用</th></tr></thead><tbody><tr><td>Total FF</td><td>报告中统计的寄存器 Sink 数量</td></tr><tr><td>Max Level</td><td>最大树层级深度</td></tr><tr><td>Cell / Lib Cell</td><td>各层使用的单元类型</td></tr><tr><td>Slew</td><td>时钟边沿转换时间</td></tr><tr><td>Wire Cap</td><td>网络布线电容</td></tr><tr><td>Load Cap</td><td>下游负载电容</td></tr><tr><td>Location</td><td>单元物理坐标</td></tr></tbody></table></div>
+<p>使用 -update_timing 时，报告可增加 Pin Slew、Capacitance 和物理坐标等详细时序信息。使用 -show_sinks 时可以展开每个 Sink 的 Skew Group Latency。</p>
+<p><strong>层级判断</strong> Tree Level 多不一定就是坏设计；还要结合 Sink 数量、Fanout、线长、Cell Delay、Wire Delay 和物理区域判断。</p>
+<h3>八、Insertion Delay Histogram：看整体延迟分布</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l26-7.png" data-fig="stage3-l26-7.png"><img src="/fig/stage3-l26-7.png" alt="图 7：Insertion Delay Histogram 的教学示意。" loading="lazy" decoding="async"></a><figcaption>图 7：Insertion Delay Histogram 的教学示意。</figcaption></figure>
+<p>只看最差一个 Sink 不够。一个 Skew Group 可能只有一两个异常 Sink，也可能有大量 Sink 分布很分散。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 生成 Insertion Delay Histogram</span><span class="ln ">report_ccopt_skew_groups \</span><span class="ln ">    -histograms \</span><span class="ln ">    -file reports/skew_group_histogram.rpt</span></code></pre></div>
+<p>直方图可以帮助判断：</p>
+<ul><li>Sink 延迟是否集中在某个区间。</li><li>是否有少量极早或极晚的异常 Sink。</li><li>是否存在两个明显不同的 Sink 群体。</li><li>不同 Delay Corner 下分布是否明显变化。</li></ul>
+<p><strong>注意</strong> Histogram 是整体分布分析工具，不能替代最差路径、Max / Min Insertion Delay 和 Skew Target 检查。</p>
+<h3>九、report_ccopt_pin_insertion_delays：查看 Sink 插入延迟分布</h3>
+<p>Cadence 19.11 用户指南说明，该命令报告 Clock Tree Sink 的 Pin Insertion Delay 分布，可用于定位过大 Skew 或大量异常插入延迟。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 默认分析 CCOpt Primary Half Corner</span><span class="ln ">report_ccopt_pin_insertion_delays \</span><span class="ln ">    -file reports/pin_insertion_delays.rpt</span><span class="ln cmt"># 指定 Delay Corner / Setup / Late</span><span class="ln ">report_ccopt_pin_insertion_delays \</span><span class="ln ">    -delay_corner slow_max \</span><span class="ln ">    -check_type setup \</span><span class="ln ">    -delay_type late \</span><span class="ln ">    -file reports/pin_insertion_slow_setup_late.rpt</span><span class="ln cmt"># 只检查指定 Skew Group（名称替换为真实对象）</span><span class="ln ">report_ccopt_pin_insertion_delays \</span><span class="ln ">    -skew_groups {clk_core/func} \</span><span class="ln ">    -file reports/clk_core_pin_delays.rpt</span></code></pre></div>
+<p>该报告默认分析 CCOpt Primary Half Corner。可以通过 -delay_corner、-check_type 和 -delay_type 选择其他 half corner。</p>
+<p><strong>正负号注意</strong> 该命令输出的 CCOpt Pin Insertion Delay 中，正值表示产生 Advance，负值表示产生 Delay。不要把这里的正负号直接当成普通 STA Clock Arrival 的正负号。</p>
+<h3>十、Clock Tree Debugger：图形化分析时钟树</h3>
+<p>CCOpt Clock Tree Debugger 可以交互式查看和调试时钟树，并显示 Insertion Delay Scale。它支持路径高亮，以及与 Placement View 交叉定位。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 打开 Clock Tree Debugger</span><span class="ln ">gui_ctd_open</span></code></pre></div>
+<ul><li>恢复 CTS 完成后的数据库。</li><li>从顶部 Clock 菜单选择 CCOpt Clock Tree Debugger。</li><li>在 Clock Tree Graph 中选择目标 Clock Tree / Skew Group。</li><li>查看树状结构和 Insertion Delay Scale。</li><li>选中最大或最小 Insertion Delay Sink。</li><li>高亮对应 Clock Path。</li><li>在 Layout View 中交叉定位 Buffer、Macro 和 Sink。</li><li>对照报告判断异常来自 Cell Delay、Wire Delay 还是 Clock Tree 结构。</li></ul>
+<p><strong>GUI 说明</strong> 你提供的真实截图没有载入设计，因此本课只标注 Clock / Timing 菜单；不会伪造实际 CTD 窗口。</p>
+<h3>十一、Clock Buffer 数量、Tree Area 与 Power</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l26-8.png" data-fig="stage3-l26-8.png"><img src="/fig/stage3-l26-8.png" alt="图 8：Buffer 数量与面积 / 功耗之间的关系示意。" loading="lazy" decoding="async"></a><figcaption>图 8：Buffer 数量与面积 / 功耗之间的关系示意。</figcaption></figure>
+<p>Clock Tree Buffer / Inverter 的数量会影响时钟树面积、动态功耗和布线负担。</p>
+<div class="tbl"><table><thead><tr><th>情况</th><th>可能收益</th><th>潜在代价</th></tr></thead><tbody><tr><td>Buffer 太少</td><td>面积可能较小</td><td>Fanout、Slew、Cap 或 Wire Delay 可能变大</td></tr><tr><td>Buffer 合理</td><td>驱动和负载相对平衡</td><td>通常是 PPA 折中</td></tr><tr><td>Buffer 过多</td><td>局部驱动和负载可能改善</td><td>面积、功耗、拥塞和时钟负载增加</td></tr></tbody></table></div>
+<h4>11.1 面积怎么判断？</h4>
+<p>先使用 report_ccopt_clock_trees 检查 Clock Tree 统计和面积相关信息，再结合实例数量、单元类型和设计预算判断。</p>
+<h4>11.2 功耗怎么判断？</h4>
+<p>不能单凭 Buffer 数量推算实际 Clock Power。动态功耗与电容、电压、频率和活动因子有关：</p>
+<p>P_dynamic ≈ α × C × V² × f</p>
+<p>Clock Network 的活动因子通常较高，但最终功耗必须使用项目认可的功耗分析流程、正确的活动率和寄生数据。</p>
+<p><strong>工程原则</strong> CTS QoR 不是单纯追求 Buffer 最少、Area 最小或 Skew 最小，而是满足时序与电气约束后，在面积、功耗和布线资源之间取得合理折中。</p>
+<h3>十二、不同 PVT / RC Corner：同一棵时钟树为什么延迟不同？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l26-9.png" data-fig="stage3-l26-9.png"><img src="/fig/stage3-l26-9.png" alt="图 9：SS / TT / FF 与 RCmax / RCtyp / RCmin 的教学比较。" loading="lazy" decoding="async"></a><figcaption>图 9：SS / TT / FF 与 RCmax / RCtyp / RCmin 的教学比较。</figcaption></figure>
+<p>时钟网络的延迟不仅取决于拓扑，也受到 PVT 和 RC Corner 影响。</p>
+<div class="tbl"><table><thead><tr><th>条件</th><th>主要含义</th><th>常见影响</th></tr></thead><tbody><tr><td>SS / Slow</td><td>慢工艺条件</td><td>Cell Delay 通常较大</td></tr><tr><td>FF / Fast</td><td>快工艺条件</td><td>Cell Delay 通常较小</td></tr><tr><td>RCmax</td><td>较大的互连 RC</td><td>Wire Delay 可能较大</td></tr><tr><td>RCmin</td><td>较小的互连 RC</td><td>Wire Delay 可能较小</td></tr><tr><td>TT / Typical</td><td>典型工艺条件</td><td>用于典型条件分析</td></tr></tbody></table></div>
+<h4>12.1 多 Corner 报告要注意什么？</h4>
+<ul><li>确认所有报告来自相同的设计数据库版本。</li><li>确认 Delay Corner / RC Corner 与项目 MMMC 配置一致。</li><li>分别检查 Early / Late 半角。</li><li>Setup 与 Hold 不能使用同一个延迟方向简单替代。</li><li>不要只看 CCOpt Primary Half Corner 就认为所有 Corner 都通过。</li></ul>
+<p>report_ccopt_skew_groups 的报告按 Delay Corner 给出 Early / Late 的 Min / Max Insertion Delay；可以用来观察不同 Corner 的变化。</p>
+<p><strong>Corner 结论</strong> 同一 Clock Tree 在不同 PVT / RC 条件下的 Latency、Skew 和 Slew 都可能不同，正式验收必须覆盖项目要求的全部相关分析角。</p>
+<h3>十三、CTS QoR：怎样判断时钟树真正收敛？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l26-10.png" data-fig="stage3-l26-10.png"><img src="/fig/stage3-l26-10.png" alt="图 10：CTS QoR 的六类验收维度。" loading="lazy" decoding="async"></a><figcaption>图 10：CTS QoR 的六类验收维度。</figcaption></figure>
+<p>QoR 是 Quality of Results。判断 CTS 是否收敛，不能只看 ccopt_design 是否正常结束，也不能只看某一项 Skew。</p>
+<div class="tbl"><table><thead><tr><th>验收维度</th><th>检查内容</th><th>验收依据</th></tr></thead><tbody><tr><td>Skew / Insertion Delay</td><td>所有相关 Skew Group 的 Min / Max / Avg ID 和 Skew</td><td>项目目标值</td></tr><tr><td>Clock DRV</td><td>Max Transition、Max Cap、Fanout 等</td><td>项目电气约束</td></tr><tr><td>Tree Structure</td><td>Sink 覆盖、Tree Level、Cell Type、分支结构</td><td>设计架构与 CTS 目标</td></tr><tr><td>Area / Power</td><td>Buffer / Inverter 数量、Clock Area、Clock Power</td><td>PPA 预算</td></tr><tr><td>MMMC Corners</td><td>所有 Mode / Corner 的 Early / Late 结果</td><td>项目 Signoff 视图</td></tr><tr><td>Setup / Hold</td><td>Post-CTS WNS / TNS 和关键路径</td><td>项目 Timing 目标</td></tr></tbody></table></div>
+<h4>13.1 CTS 收敛检查清单</h4>
+<ul><li>所有目标 Clock Tree 都已建立，Sink 覆盖完整。</li><li>没有未解释的 Clock Transition / Cap / Fanout 违规。</li><li>所有需要平衡的 Skew Group 达到项目目标，未达标项有明确原因和处理计划。</li><li>最大 Insertion Delay 没有超过项目约束。</li><li>Clock Tree Level、Buffer 数量和面积处于合理范围。</li><li>所有要求的 PVT / RC Corner 都已检查。</li><li>Post-CTS Setup / Hold 结果满足项目阶段要求。</li><li>数据库、Log、Clock Tree Report、Skew Group Report 均已保存。</li></ul>
+<p><strong>没有通用阈值</strong> Skew 目标、Insertion Delay 上限、Clock Area 和 Buffer 数量都依赖项目架构、频率、PDK、库和物理约束。本课不把虚构示例数值当成 40nm 项目的签核标准。</p>
+<h3>十四、真实 Innovus 20.10 GUI：菜单定位</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l26-11.png" data-fig="stage3-l26-11.png"><img src="/fig/stage3-l26-11.png" alt="图 11：你提供的真实 Innovus 20.10 主界面，标注 Clock / Timing 菜单。原始状态显示 Not in Memory。" loading="lazy" decoding="async"></a><figcaption>图 11：你提供的真实 Innovus 20.10 主界面，标注 Clock / Timing 菜单。原始状态显示 Not in Memory。</figcaption></figure>
+<h4>14.1 实际操作步骤</h4>
+<ul><li>启动 Innovus 20.10。</li><li>恢复第二十五课 Multi-Clock CTS 检查完成的数据库副本。</li><li>确认底部不再显示 Not in Memory。</li><li>点击 Clock 菜单，选择 CCOpt Clock Tree Debugger。</li><li>查看 Clock Tree Graph 和 Insertion Delay Scale。</li><li>点击 Timing 菜单，查找 Timing Report 相关入口。</li><li>在 Tcl Console 运行 report_ccopt_clock_trees，保存统计报告。</li><li>运行 report_ccopt_skew_groups，检查每个 Skew Group 的延迟和偏差。</li><li>运行 report_ccopt_clock_tree_structure，检查层级、Cell、Slew 和 Cap。</li><li>运行 timeDesign -postCTS，检查 Setup / Hold Timing。</li></ul>
+<p>真实截图没有载入设计，也没有展开 CTD 或 Timing 报告窗口，因此只标注真实菜单位置，不伪造运行中的 Clock Tree 报告。</p>
+<h3>十五、完整 Tcl：CTS 报告与 QoR 验收模板</h3>
+<p>下面模板只生成报告和保存数据库，不会执行新的 CTS 或修改时钟树。请先恢复 CTS 完成后的数据库副本。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># =========================================================</span><span class="ln cmt"># Innovus 20.10 Legacy Tcl</span><span class="ln cmt"># Clock Tree Report / QoR Review</span><span class="ln cmt"># 教学模板：具体选项以本机 man / help 为准</span><span class="ln cmt"># =========================================================</span><span class="ln ">set run_id &quot;cts_qor_review_01&quot;</span><span class="ln ">set rpt_dir &quot;reports/$run_id&quot;</span><span class="ln ">set chk_dir &quot;checkpoints/$run_id&quot;</span><span class="ln ">file mkdir $rpt_dir</span><span class="ln ">file mkdir $chk_dir</span><span class="ln cmt"># 1. Save the reviewed CTS database</span><span class="ln ">saveDesign &quot;$chk_dir/before_cts_qor_review.enc&quot;</span><span class="ln cmt"># 2. Post-CTS timing</span><span class="ln ">timeDesign -postCTS \</span><span class="ln ">    -outDir &quot;$rpt_dir/postcts_timing&quot;</span><span class="ln cmt"># 3. Clock tree statistics</span><span class="ln ">report_ccopt_clock_trees \</span><span class="ln ">    -file &quot;$rpt_dir/clock_trees.rpt&quot;</span><span class="ln cmt"># Optional: histograms and special pins</span><span class="ln ">report_ccopt_clock_trees \</span><span class="ln ">    -histograms \</span><span class="ln ">    -list_special_pins \</span><span class="ln ">    -file &quot;$rpt_dir/clock_trees_detail.rpt&quot;</span><span class="ln cmt"># 4. Skew groups and insertion delay</span><span class="ln ">report_ccopt_skew_groups \</span><span class="ln ">    -file &quot;$rpt_dir/skew_groups.rpt&quot;</span><span class="ln ">report_ccopt_skew_groups \</span><span class="ln ">    -histograms \</span><span class="ln ">    -file &quot;$rpt_dir/skew_groups_hist.rpt&quot;</span><span class="ln cmt"># 5. Detailed clock tree structure</span><span class="ln cmt"># Replace clk_core with an actual clock tree name.</span><span class="ln ">report_ccopt_clock_tree_structure \</span><span class="ln ">    -clock_trees {clk_core} \</span><span class="ln ">    -update_timing \</span><span class="ln ">    -show_sinks \</span><span class="ln ">    -file &quot;$rpt_dir/clock_tree_structure.rpt&quot;</span><span class="ln cmt"># 6. Pin insertion delay distribution</span><span class="ln ">report_ccopt_pin_insertion_delays \</span><span class="ln ">    -file &quot;$rpt_dir/pin_insertion_delays.rpt&quot;</span><span class="ln cmt"># 7. Open the Clock Tree Debugger for visual review</span><span class="ln ">gui_ctd_open</span><span class="ln cmt"># 8. Save the report-reviewed database</span><span class="ln ">saveDesign &quot;$chk_dir/after_cts_qor_review.enc&quot;</span><span class="ln ">puts &quot;CTS QOR REVIEW FINISHED: $run_id&quot;</span></code></pre></div>
+<p><strong>命令说明</strong> report_ccopt_clock_tree_structure 的 -update_timing / -show_sinks、report_ccopt_clock_trees 的 -histograms / -list_special_pins，以及 report_ccopt_skew_groups 的 -histograms，均参考 Innovus 19.11 文档。实际执行前请用 Innovus 20.10 本机 man 核对。</p>
+<h3>十六、课后实操练习</h3>
+<p>请使用第二十五课 Multi-Clock CTS 完成后的数据库副本，不要覆盖唯一的 CTS 成果数据库。</p>
+<ol><li>恢复 Post-CTS 数据库，记录 Top Name、Run ID、Innovus 20.10 版本。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>保存 before_cts_qor_review.enc。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>运行 timeDesign -postCTS，保存 Post-CTS Timing 报告。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>运行 report_ccopt_clock_trees，记录每棵 Clock Tree 的统计信息。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>运行 report_ccopt_skew_groups，记录所有 Skew Group 的 Sink 数量、Min ID、Max ID、Avg ID 和 Skew。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>找出 Skew 最大的一个 Skew Group，记录其最大 / 最小 Insertion Delay Sink。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>运行 report_ccopt_clock_tree_structure，记录 Total FF 和 Max Level。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>使用 -update_timing / -show_sinks 查看指定 Clock Tree 的 Cell、Slew、Cap 和 Sink 信息。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>运行 report_ccopt_pin_insertion_delays，查看 Sink Insertion Delay 的分布。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>打开 gui_ctd_open，选择最大 / 最小 Insertion Delay Sink，观察树路径。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>对比至少两个 Delay Corner 的 Early / Late Insertion Delay。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>记录 Clock Buffer / Inverter 数量、Tree Level 和 Clock Area 统计。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>使用项目认可的 Power Analysis 流程检查 Clock Network Power。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>复查 Post-CTS Setup / Hold WNS / TNS 和 DRV。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>按项目目标判断 CTS QoR 是否通过，未通过项写出根因和下一步处理计划。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>保存 after_cts_qor_review.enc、所有报告、Log 和关键 CTD 截图。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<h4>知识检测</h4>
+<div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>参考答案要点</th></tr></thead><tbody><tr><td>1</td><td>Latency 和 Skew 有什么区别？</td><td>Latency 看绝对到达延迟；Skew 看不同 Sink 之间的到达时间差</td></tr><tr><td>2</td><td>Insertion Delay 通常描述什么？</td><td>Clock Tree Root 到 Sink 的网络插入延迟</td></tr><tr><td>3</td><td>Source Latency 和 Network Latency 有什么区别？</td><td>前者是时钟定义点到源 / Root 的延迟；后者是时钟网络延迟</td></tr><tr><td>4</td><td>Source Latency Update 的作用是什么？</td><td>保持 CTS 前后每个 Clock 的平均 Arrival Time 一致，维持 I/O 和跨时钟 Timing 一致</td></tr><tr><td>5</td><td>简单 Global Skew 怎么计算？</td><td>Max Insertion Delay − Min Insertion Delay</td></tr><tr><td>6</td><td>为什么不能把不同 Corner 的 Min / Max 混在一起计算 Skew？</td><td>分析条件和延迟模型不同，必须按相同 Corner / Early / Late 口径比较</td></tr><tr><td>7</td><td>report_ccopt_skew_groups 能看到什么？</td><td>Skew Group Sink 数量、Min / Max / Avg Insertion Delay、Skew 和路径</td></tr><tr><td>8</td><td>report_ccopt_clock_trees 用来做什么？</td><td>查看每棵 Clock Tree 和全部 Clock Tree 的统计信息，包括 Transition Violations</td></tr><tr><td>9</td><td>report_ccopt_clock_tree_structure 能看到什么？</td><td>Total FF、Max Level、Cell、Slew、Cap、Location 等结构信息</td></tr><tr><td>10</td><td>为什么 Max Level 不等于 Buffer 总数量？</td><td>Level 表示树的深度，Buffer 数量是整棵树所有相关单元的总计</td></tr><tr><td>11</td><td>为什么 Buffer 越多不一定越好？</td><td>面积、功耗、时钟负载和拥塞可能增加</td></tr><tr><td>12</td><td>为什么只看一个 Corner 不够？</td><td>不同 PVT / RC 下 Cell / Wire Delay 不同，必须覆盖项目要求的全部 View</td></tr><tr><td>13</td><td>CTS QoR 需要检查哪些方面？</td><td>Skew / ID、DRV、Tree Structure、Area / Power、MMMC Corners、Setup / Hold</td></tr><tr><td>14</td><td>为什么 ccopt_design 执行成功不代表 CTS 完全收敛？</td><td>仍需检查目标是否满足、违规、物理质量和所有时序视图</td></tr></tbody></table></div>
+<h3>十七、本课总结与下一课</h3>
+<ul><li>能够区分 Clock Latency、Insertion Delay、Clock Arrival 和 Clock Skew。</li><li>理解 Source Latency Update 的目的。</li><li>能够读取 report_ccopt_skew_groups 的 Min / Max / Avg ID 和 Skew。</li><li>能够读取 report_ccopt_clock_trees 的统计信息。</li><li>能够通过 report_ccopt_clock_tree_structure 分析 Total FF、Max Level、Cell、Slew 和 Cap。</li><li>能够使用 Histogram 分析 Insertion Delay 分布。</li><li>能够通过 CTD 查看树结构和 Insertion Delay Scale。</li><li>能够比较不同 PVT / RC Corner 的时钟延迟。</li><li>能够从时序、电气、结构、面积、功耗和 MMMC 视图综合评估 CTS QoR。</li></ul>
+<p>下一课：CTS 第 11 / 14 课时 第二十七讲：Clock Tree 优化实战——降低 Skew、Insertion Delay 与 Clock Power。重点学习如何从报告定位问题，选择 Buffer / Inverter、Clock Route Type、目标约束和 Useful Skew 调整策略，并验证优化前后的 PPA 变化。</p>
+<h3>参考资料与版本说明</h3>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11（July 2019），Design Implementation Capabilities—Clock Tree Synthesis：Reporting after CCOpt、Skew Groups、Clock Trees、Clock Tree Network Structure，pp. 487、513–516。</li></ol>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11，Clock Tree Synthesis—Source Latency Update，pp. 532–533。</li></ol>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11，Analysis Capabilities—Timing Analysis：Calculating Clock Latency，pp. 1098–1099。</li></ol>
+<ol><li>Cadence Innovus User Guide, Product Version 22.10（September 2022），Flows—Design Implementation Flow：Reporting after CCOpt-CTS or CCOpt，p. 116。</li></ol>
+<ol><li>Cadence 官方培训：Innovus Clock Concurrent Optimization Technology，课程内容包含 CCOpt Debug、QoR Analysis、Clock Tree Debugger 和 PPA 评估。</li></ol>
+<p>版本说明：用户实际软件为 Innovus 20.10。本课命令主要依据公开的 Innovus 19.11 Legacy Tcl 文档；22.10 文档用于交叉核对流程原则。不同 20.10 补丁、项目脚本、SDC / MMMC 配置和 PDK 可能存在差异，执行前请用本机 man report_ccopt_clock_trees、man report_ccopt_skew_groups、man report_ccopt_clock_tree_structure、man report_ccopt_pin_insertion_delays、man timeDesign 核对。</p>
+<p>所有 Clock Arrival、Insertion Delay、Skew、Buffer 数量和 Corner 数值均为虚构教学示例，不代表用户真实设计。正式 CTS 验收标准必须采用项目 CTS / Timing / PPA 预算。</p>
+  <div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">学完本课 · 下一课 →</button></div>
+</section></article>
+
+    <section class="notes" id="notes">
+      <div class="notes-h"><h3>我的笔记</h3><span id="note-state">只存在你自己账号下，换设备可恢复</span></div>
+      <textarea id="note-box" placeholder="写下这一课你自己的话：哪个命令还没懂、哪份报告看不懂、下次要试什么。&#10;&#10;（建议不超过 8000 字）"></textarea>
+      <div class="notes-f"><button id="note-save" class="pri" type="button">保存笔记</button><span id="note-msg"></span></div>
+    </section>
+
+    <div class="lesson-end">
+      <div class="end-card">
+        <h3>本课进度已自动记录 ✓</h3>
+        <p>滚动阅读时，看完一章就自动记一章，无需手动标记。进度同步到服务器，换电脑用同一个浏览器还能接着看。</p>
+        <div class="end-nav"><a class="nav-btn" href="/lesson/03-56-innovus-lesson25/">← 上一课<i>第 25 课时｜多时钟域、Generated Clock 与 Clock Gating</i></a><a class="nav-btn next" href="/lesson/04-01-icc2-plan/">下一课 →<i>32nm ICC2 项目（课表 16 学时）</i></a></div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="/assets/shell.js?v=d83d2ece5705"></script>
+<script src="/assets/tcl.js?v=d83d2ece5705"></script>
+<script src="/assets/app.js?v=d83d2ece5705"></script>
+<script src="/assets/aiwidget.js?v=d83d2ece5705" defer></script>
+</body>
+</html>

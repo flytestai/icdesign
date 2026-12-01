@@ -43,6 +43,7 @@ LESSONS = [
     ("l23",  "55", "03-54-innovus-lesson23", "第 23 课时｜Post-CTS Placement 优化与拥塞分析", "Lesson 23: Post-CTS Placement and Congestion Analysis", "l23"),
     ("l24",  "56", "03-55-innovus-lesson24", "第 24 课时｜Clock Tree ECO 与局部时钟树优化", "Lesson 24: Clock Tree ECO and Local Optimization", "l24"),
     ("l25",  "57", "03-56-innovus-lesson25", "第 25 课时｜多时钟域、Generated Clock 与 Clock Gating", "Lesson 25: Multi-Clock, Generated Clock and Gating", "l25"),
+    ("l26",  "58", "03-57-innovus-lesson26", "第 26 课时｜Clock Tree 报告分析与 QoR 评估", "Lesson 26: Clock Tree Report Analysis and QoR", "l26"),
 ]
 
 # l123 里按 Heading1 切成 3 段
@@ -246,6 +247,9 @@ def render(items):
                           "source reports/", "source ./", ".tcl\n", "source $",
                           "create_ccopt_clock_tree_spec", "ccopt_design",
                           "report_ccopt_clock_trees", "report_ccopt_skew_groups",
+                          # CTS 报告深度分析（第 26 课起）
+                          "report_ccopt_clock_tree_structure",
+                          "report_ccopt_pin_insertion_delays",
                           "gui_ctd_open", "clock_opt_design", "set_ccopt_mode",
                           "get_ccopt_clock_trees", "ccopt_check_and_flatten_illegal_boundaries",
                           "deleteHaloFromBlock", "createRouteBlk", "deleteRouteBlk",
@@ -352,7 +356,7 @@ def split_l123(items):
 
 def main():
     cache = {}
-    for name in ("l123", "l4", "l5", "l6", "l7", "l8", "l9", "l10", "l11", "l12", "l13", "l14", "l15", "l16", "l17", "l18", "l19", "l20", "l21", "l22", "l23", "l24", "l25"):
+    for name in ("l123", "l4", "l5", "l6", "l7", "l8", "l9", "l10", "l11", "l12", "l13", "l14", "l15", "l16", "l17", "l18", "l19", "l20", "l21", "l22", "l23", "l24", "l25", "l26"):
         with open(os.path.join(SRC, name + ".json"), encoding="utf-8") as f:
             cache[name] = json.load(f)
 

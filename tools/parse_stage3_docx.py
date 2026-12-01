@@ -55,6 +55,7 @@ DOCS = [
     ("l23", r"C://Users//Administrator//Downloads//阶段三_第23课_PostCTS_Placement优化与拥塞分析.docx"),
     ("l24", r"C://Users//Administrator//Downloads//阶段三_第24课_CCOpt_Clock_Tree_ECO与局部时钟树优化.docx"),
     ("l25", r"C://Users//Administrator//Downloads//阶段三_第25课_多时钟域_GeneratedClock与ClockGating的CTS处理实战.docx"),
+    ("l26", r"C://Users//Administrator//Downloads//阶段三_第26课_ClockTree报告分析_InsertionDelay_Skew_Latency与QoR评估.docx"),
 ]
 
 
