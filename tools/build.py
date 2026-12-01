@@ -77,7 +77,8 @@ INNOVUS_MAINLINE = (
     ("Placement / Setup 与 Hold", 4, ["03-44-innovus-lesson13", "03-45-innovus-lesson14",
                                        "03-46-innovus-lesson15", "03-47-innovus-lesson16"]),
     ("CTS", 14, ["03-48-innovus-lesson17", "03-49-innovus-lesson18",
-                 "03-50-innovus-lesson19", "03-51-innovus-lesson20"]),
+                 "03-50-innovus-lesson19", "03-51-innovus-lesson20",
+                 "03-52-innovus-lesson21"]),
     ("OptCTS", 2, []),
     ("Route", 4, []),
     ("OptRoute", 1, []),
@@ -116,6 +117,7 @@ INNOVUS_PERIODS = {
         (None, "03-49-innovus-lesson18", "l18"),
         (None, "03-50-innovus-lesson19", "l19"),
         (None, "03-51-innovus-lesson20", "l20"),
+        (None, "03-52-innovus-lesson21", "l21"),
     ),
     "OptCTS": (), "Route": (), "OptRoute": (), "ChipFinish": (),
 }

@@ -38,6 +38,7 @@ LESSONS = [
     ("l18",  "50", "03-49-innovus-lesson18", "第 18 课时｜CTS 前置条件与时钟约束检查", "Lesson 18: CTS Prerequisites and Clock Constraint Checks", "l18"),
     ("l19",  "51", "03-50-innovus-lesson19", "第 19 课时｜CCOpt Spec 与 CTS 参数配置", "Lesson 19: CCOpt Spec and CTS Parameter Configuration", "l19"),
     ("l20",  "52", "03-51-innovus-lesson20", "第 20 课时｜正式运行 CTS 与结果初步分析", "Lesson 20: Running CTS and Initial Result Analysis", "l20"),
+    ("l21",  "53", "03-52-innovus-lesson21", "第 21 课时｜Post-CTS 优化与 Hold 修复", "Lesson 21: Post-CTS Optimization and Hold Fixing", "l21"),
 ]
 
 # l123 里按 Heading1 切成 3 段
@@ -213,6 +214,10 @@ def render(items):
                           "add_ndr", "create_route_type", "setNanoRouteMode",
                           "getNanoRouteMode", "setRouteMode", "getRouteMode",
                           "check_design", "update_constraint_mode",
+                          # Post-CTS 优化 / Hold 修复相关（第 21 课起）
+                          "deleteAllCellPad", "setOptMode", "getOptMode",
+                          "deleteAllCellPadding", "setCellPad", "report_timing -early",
+                          "optDesign -postCTS", "timeDesign -postCTS",
                           "update_io_latency", "optDesign", "routeDesign",
                           "delete_ndr", "addRoutingRule", "setAttribute",
                           "set_ccopt_property route_type",
@@ -318,7 +323,7 @@ def split_l123(items):
 
 def main():
     cache = {}
-    for name in ("l123", "l4", "l5", "l6", "l7", "l8", "l9", "l10", "l11", "l12", "l13", "l14", "l15", "l16", "l17", "l18", "l19", "l20"):
+    for name in ("l123", "l4", "l5", "l6", "l7", "l8", "l9", "l10", "l11", "l12", "l13", "l14", "l15", "l16", "l17", "l18", "l19", "l20", "l21"):
         with open(os.path.join(SRC, name + ".json"), encoding="utf-8") as f:
             cache[name] = json.load(f)
 

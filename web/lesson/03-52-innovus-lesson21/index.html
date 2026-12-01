@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-build="ba325856e97d">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 21 课时｜Post-CTS 优化与 Hold 修复 · 53 | IC 后端学院</title>
+<meta name="description" content="上一课 CTS 已经建立了真实时钟树。现在时钟不再是理想的同一时刻到达所有寄存器，而是每个 Clock Sink 都有自己的实际 Arrival Time。">
+<link rel="icon" href="/assets/logo.svg?v=ba325856e97d" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/app.css?v=ba325856e97d">
+<script>
+/* 旧页面自愈（内联，必须写在这里）。
+   为什么不能用 app.js：app.js 本身也可能被缓存成旧版，那样这段检测
+   根本不会执行 —— 这正是「改了看不见」反复发生的原因。
+   内联脚本随 HTML 一起走，只要 HTML 是新的就一定能跑到。
+   页面上的 data-build 是构建指纹，/api/health 返回服务端当前指纹；
+   两者不一致说明手里是旧页面 → 换 URL 重新取一次，绕开缓存层。
+   注意：HEAD 用 str.format 渲染，本段 JS 的花括号必须写成 {{ }}。 */
+(function () {
+  try {
+    var el = document.documentElement;
+    var local = el && el.getAttribute('data-build');
+    if (!local) return;
+    fetch('/api/health', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !d.build || d.build === local) return;
+        var KEY = 'icl.healed';
+        if (sessionStorage.getItem(KEY) === d.build) return;
+        sessionStorage.setItem(KEY, d.build);
+        var u = new URL(location.href);
+        u.searchParams.set('_v', d.build);
+        location.replace(u.toString());
+      })
+      .catch(function () { });
+  } catch (e) { }
+})();
+
+/* 首页/导读页的「✓ 已完成」标记（内联，同样不依赖 app.js）。
+   用户反复反馈「首页阶段三学完了还是不显示已完成」，追了几轮发现
+   服务端与 app.js 都是对的 —— 是他浏览器里的 app.js 是旧缓存，
+   旧版里根本没有绘制标记的代码。只要标记逻辑放在 app.js 里，
+   这个死循环就永远存在。
+
+   所以把最小必要逻辑内联到 HTML：读 localStorage + /api/progress，
+   给 #stage-3 等区域的课时行打 done 类和「✓ 已完成」徽章。
+   app.js 里那份仍然保留（处理导读页表格等更复杂的场景），
+   两边都执行也只是重复设置同一个 class，幂等不冲突。 */
+(function () {
+  function paint() {
+    // 课时行有 data-period，导读行没有（它是 .lrow.guide），
+    // 两者都要处理，否则导读行的 ✓ 永远画不出来。
+    var rows = document.querySelectorAll('.lrow[data-period], .lrow.guide');
+    if (!rows.length) return;
+    // ★ 只用 /api/progress（它自带 lessons 章节索引，且是 no-store）。
+    // 不要再去拉 /data/catalog.json：那个静态文件曾因缺 Cache-Control
+    // 被浏览器启发式缓存成旧版，新加的课程查不到 → 绘制直接 return →
+    // 用户看到的永远是「什么都没画」。这是三轮「修了还是不行」的真凶。
+    fetch('/api/progress', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        var done = {};
+        try { done = JSON.parse(localStorage.getItem('icl.done') || '{}'); } catch (e) { }
+        var byId = {};
+        if (d && d.lessons) {
+          Object.keys(d.lessons).forEach(function (lid) {
+            byId[lid] = { id: lid, chapters: d.lessons[lid].map(function (c) { return { id: c }; }) };
+          });
+        }
+        if (d && d.items) {
+          d.items.forEach(function (it) {
+            if (it.done) done[it.lesson + '/' + it.chapter] = 1;
+          });
+          try { localStorage.setItem('icl.done', JSON.stringify(done)); } catch (e) { }
+        }
+        apply(rows, byId, done);
+        // 接口异常时（未登录 401 等）再退回本地记录判断
+        if (!d || !d.lessons) fallback(rows, done);
+      })
+      .catch(function () {
+        var done = {};
+        try { done = JSON.parse(localStorage.getItem('icl.done') || '{}'); } catch (e) { }
+        fallback(rows, done);
+      });
+  }
+
+  /* 拿不到章节索引时的兜底：只按本地记录判断「有无已完成章节」。
+     虽然算不出 n/total，但至少能标出「学过了」，不至于一片空白。 */
+  function fallback(rows, done) {
+    var byLesson = {};
+    Object.keys(done).forEach(function (k) {
+      var i = k.indexOf('/');
+      if (i > 0) {
+        var lid = k.slice(0, i);
+        byLesson[lid] = (byLesson[lid] || 0) + 1;
+      }
+    });
+    Array.prototype.forEach.call(rows, function (row) {
+      var m = (row.getAttribute('href') || '').match(new RegExp('^/lesson/([^#/]+)'));
+      if (!m) return;
+      var n = byLesson[m[1]] || 0;
+      if (!n) return;
+      row.classList.add('partial');
+      if (!row.querySelector('.lpart')) {
+        var lh = row.querySelector('.lh');
+        if (lh) lh.insertAdjacentHTML('beforebegin', '<span class="lpart">' + n + ' 章</span>');
+      }
+    });
+  }
+
+  function apply(rows, byId, done) {
+    Array.prototype.forEach.call(rows, function (row) {
+      var href = row.getAttribute('href') || '';
+      // 用字符类避免 \/ 转义（Python 的 str.format 会对此告警）
+      var m = href.match(new RegExp('^/lesson/([^#/]+)'));
+      if (!m) return;
+      var L = byId[m[1]];
+      if (!L) return;
+      var chs = L.chapters || [];
+      if (!chs.length) return;
+      var n = 0;
+      chs.forEach(function (c) { if (done[m[1] + '/' + c.id]) n++; });
+      var full = n === chs.length;
+      row.classList.toggle('done', full);
+      row.classList.toggle('partial', !full && n > 0);
+      var lno = row.querySelector('.lno');
+      if (lno) {
+        if (!lno.getAttribute('data-n')) lno.setAttribute('data-n', lno.textContent.trim());
+        // 与 app.js 保持一致：普通课程行（非课时行）学完就把编号换成 ✓；
+        // 课时行的编号是 01/02…，要保留，完成状态靠右侧徽章表达。
+        var isPeriod = row.hasAttribute('data-period');
+        if (full && !isPeriod) {
+          lno.textContent = '✓';
+        } else if (lno.getAttribute('data-n')) {
+          lno.textContent = lno.getAttribute('data-n');
+        }
+      }
+      if (full && !row.querySelector('.ldone')) {
+        var lh = row.querySelector('.lh');
+        if (lh) lh.insertAdjacentHTML('beforebegin', '<span class="ldone">✓ 已完成</span>');
+      }
+      if (!full && n > 0 && !row.querySelector('.lpart')) {
+        var lh2 = row.querySelector('.lh');
+        if (lh2) lh2.insertAdjacentHTML('beforebegin', '<span class="lpart">' + n + '/' + chs.length + '</span>');
+      }
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', paint);
+  } else {
+    paint();
+  }
+})();
+</script>
+</head>
+<body data-page="lesson" data-lesson="03-52-innovus-lesson21">
+<header class="top">
+  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=ba325856e97d" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
+  <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/quiz/">题库</a><a href="/exam/">验收</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
+  <div class="top-right"><div class="lp"><div class="lp-bar"><i id="lp-bar"></i></div><span id="lp-txt">0%</span></div><span class="lp-time" id="lp-time" title="本课累计学习时长（重学也会累加）"></span><button class="ghost" id="btn-reset" title="清除本课学习进度（重新滚动会再次自动记录）">清除进度</button>
+<div id="userchip" class="userchip" hidden>
+  <span class="uc-ava" id="uc-ava" aria-hidden="true"></span>
+  <span class="uc-name" id="uc-name"></span>
+  <span class="uc-role" id="uc-role" hidden>管理员</span>
+  <a id="uc-admin" href="/admin" hidden>审核管理</a>
+  <button id="uc-logout" type="button">退出</button>
+</div>
+<script>
+(function(){
+  fetch('/api/auth/me').then(function(r){return r.ok?r.json():Promise.reject();}).then(function(u){
+    var el=document.getElementById('userchip');
+    if(!el)return;
+    el.hidden=false;
+    var n=u.name||'学员';
+    document.getElementById('uc-ava').textContent=n.charAt(0);
+    document.getElementById('uc-name').textContent=n;
+    if(u.role==='admin'){
+      document.getElementById('uc-admin').hidden=false;
+      document.getElementById('uc-role').hidden=false;
+    }
+    document.getElementById('uc-logout').addEventListener('click',function(){
+      fetch('/api/auth/logout',{method:'POST'}).then(function(){location.href='/login';});
+    });
+  }).catch(function(){});
+})();
+</script></div>
+</header>
+<div class="layout">
+  <aside class="toc" id="toc">
+    <div class="toc-h">本课目录<span id="toc-count"></span></div>
+    <nav id="toc-nav"></nav>
+    <div class="toc-f">
+      <a href="/">← 返回课程总览</a>
+      <a href="/quiz/">去题库练这一课</a>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="crumb"><a href="/">课程总览</a><span>/</span><a href="/#stage-3">阶段三 · Innovus 40nm 项目实操</a><span>/</span><b>第 21 课时｜Post-CTS 优化与 Hold 修复</b></div><div class="lesson-refbar">阶段三课表模块：CTS（14 课时）<a href="/lesson/03-01-innovus-plan/#course-mainline">看完整课表</a></div>
+    <div class="hero">
+      <div class="hero-no">53</div>
+      <h1>第 21 课时｜Post-CTS 优化与 Hold 修复</h1>
+      <p class="hero-en">Lesson 21: Post-CTS Optimization and Hold Fixing</p>
+      <p class="hero-sum">上一课 CTS 已经建立了真实时钟树。现在时钟不再是理想的同一时刻到达所有寄存器，而是每个 Clock Sink 都有自己的实际 Arrival Time。</p>
+      <div class="hero-meta">
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈22 分钟</span>
+        <span class="pill">课表学时 1</span>
+        <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
+      </div>
+    </div>
+    <div id="done-state" class="done-state read"></div>
+    <article id="article" data-est-min="22"><section class="ch" id="l21" data-ch="l21" data-title="第 21 课时｜Post-CTS 优化与 Hold 修复">
+  <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l21"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
+  <p>本课学习目标：</p>
+<ul><li>理解 CTS 后 Setup / Hold 为什么会发生变化。</li><li>掌握 Setup 与 Hold 的基本计算关系。</li><li>理解 Clock Skew 对 Setup / Hold 的影响。</li><li>学习 Hold Violation 的产生原因。</li><li>理解 Hold Buffer 和 Delay Cell 的作用。</li><li>学习 optDesign -postCTS 与 Hold 修复流程。</li><li>理解 Hold 修复为什么可能影响 Setup。</li><li>学习 Post-CTS DRV 检查。</li><li>掌握修复前后 WNS、TNS、Violation 数量的对比。</li><li>建立一套 Post-CTS 优化和验收流程。</li></ul>
+<p><strong>课程定位</strong> 本课从 CTS 结果分析进入 Post-CTS 优化。重点是 Hold 修复，同时保护 Setup、DRV、面积和功耗。</p>
+<p><strong>图片真实性说明</strong> 本课使用你提供的真实 Innovus 20.10 主界面截图标注 Clock / Timing 菜单；其余九张图为原创教学绘制示意图，不冒充 AI 图片或真实芯片 GDS。AI 图片生成服务本次返回错误，未生成 AI 图片。</p>
+<h3>一、为什么 CTS 后还要做 Post-CTS Optimization？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l21-1.png" data-fig="stage3-l21-1.png"><img src="/fig/stage3-l21-1.png" alt="图 1：用赛车和等待区理解 Hold——数据不能太早改变。" loading="lazy" decoding="async"></a><figcaption>图 1：用赛车和等待区理解 Hold——数据不能太早改变。</figcaption></figure>
+<p>上一课 CTS 已经建立了真实时钟树。现在时钟不再是理想的同一时刻到达所有寄存器，而是每个 Clock Sink 都有自己的实际 Arrival Time。</p>
+<div class="tbl"><table><thead><tr><th>优化类别</th><th>要解决的问题</th><th>主要命令</th></tr></thead><tbody><tr><td>Setup Optimization</td><td>数据路径最大延迟太大，数据太晚到</td><td>optDesign -postCTS</td></tr><tr><td>Hold Optimization</td><td>数据路径最小延迟太小，数据太早变化</td><td>optDesign -postCTS -hold</td></tr><tr><td>DRV Optimization</td><td>Max Transition / Max Cap / Fanout 等违规</td><td>optDesign -postCTS -drv</td></tr></tbody></table></div>
+<p>Hold 修复的直观理解：如果数据像一辆车一样太快到达终点，而接收端的保持窗口还没有结束，就需要在数据路径上增加受控延迟。</p>
+<p><strong>本课核心</strong> Hold 修复不是让所有路径越慢越好，而是在满足 Hold 的同时，尽量不损害 Setup，并控制面积、功耗和拥塞。</p>
+<h3>二、Setup 与 Hold：数据到达时间窗口</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l21-2.png" data-fig="stage3-l21-2.png"><img src="/fig/stage3-l21-2.png" alt="图 2：Setup 窗口在捕获沿之前，Hold 窗口在捕获沿之后。" loading="lazy" decoding="async"></a><figcaption>图 2：Setup 窗口在捕获沿之前，Hold 窗口在捕获沿之后。</figcaption></figure>
+<div class="tbl"><table><thead><tr><th>检查</th><th>要求</th><th>容易理解的说法</th></tr></thead><tbody><tr><td>Setup</td><td>数据必须在捕获时钟沿之前足够早地稳定</td><td>不能太晚到</td></tr><tr><td>Hold</td><td>数据必须在捕获时钟沿之后继续稳定一段时间</td><td>不能太早变化</td></tr></tbody></table></div>
+<h4>2.1 Setup 的简化关系</h4>
+<p>对于同一周期的寄存器到寄存器路径，可用下面的简化关系理解：</p>
+<p>Launch Clock Late + Data Path Late ≤ Capture Clock Early + Period − Setup Time</p>
+<p>Setup Slack = Capture Clock Early + Period − Setup Time − Launch Clock Late − Data Path Late</p>
+<h4>2.2 Hold 的简化关系</h4>
+<p>Hold 检查比较早到达的数据与较晚到达的捕获时钟：</p>
+<p>Launch Clock Early + Data Path Early ≥ Capture Clock Late + Hold Time</p>
+<p>Hold Slack = Launch Clock Early + Data Path Early − Capture Clock Late − Hold Time</p>
+<p><strong>公式适用范围</strong> 以上是帮助理解的简化单周期公式。真实 Innovus STA 还会考虑 early / late library、OCV / AOCV、CPPR、Clock Uncertainty、时钟关系和多周期约束。</p>
+<h3>三、Clock Skew 为什么会造成 Hold Violation？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l21-3.png" data-fig="stage3-l21-3.png"><img src="/fig/stage3-l21-3.png" alt="图 3：捕获时钟晚到 120 ps 的简化示例。" loading="lazy" decoding="async"></a><figcaption>图 3：捕获时钟晚到 120 ps 的简化示例。</figcaption></figure>
+<p>本课沿用上一课的符号约定：</p>
+<p>Skew = Capture Clock Arrival − Launch Clock Arrival</p>
+<div class="tbl"><table><thead><tr><th>Skew 情况</th><th>Setup 常见影响</th><th>Hold 常见影响</th></tr></thead><tbody><tr><td>Capture Clock 较晚（正 Skew）</td><td>通常有利于 Setup</td><td>通常不利于 Hold</td></tr><tr><td>Capture Clock 较早（负 Skew）</td><td>通常不利于 Setup</td><td>通常有利于 Hold</td></tr></tbody></table></div>
+<p>原因：Hold 检查使用 Launch Clock Early 和 Capture Clock Late。Capture Clock 越晚，右侧的 Hold Required Time 越大，数据路径就需要提供更多最小延迟。</p>
+<p><strong>记忆方法</strong> 捕获时钟晚到，Setup 可能更宽松，但 Hold 可能更严格。不要只看 Skew 的正负号，要先确认报告采用的定义。</p>
+<h3>四、Hold Violation 是怎样产生的？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l21-4.png" data-fig="stage3-l21-4.png"><img src="/fig/stage3-l21-4.png" alt="图 4：Hold Path Report 需要同时观察早到数据和晚到捕获时钟。" loading="lazy" decoding="async"></a><figcaption>图 4：Hold Path Report 需要同时观察早到数据和晚到捕获时钟。</figcaption></figure>
+<ul><li>数据路径逻辑级数太少，最小数据延迟很小。</li><li>快速 PVT / RC 条件使数据路径过快。</li><li>CTS 后 Capture Clock 比 Launch Clock 晚到，形成不利于 Hold 的 Skew。</li><li>Clock Uncertainty 设置过大或不合理。</li><li>Setup / Hold 约束不一致，特别是 Multicycle Path。</li><li>OCV / AOCV、CPPR 或时钟传播模式没有按项目要求设置。</li></ul>
+<h4>4.1 看 Hold 报告时重点找什么？</h4>
+<div class="tbl"><table><thead><tr><th>报告字段</th><th>含义</th><th>检查重点</th></tr></thead><tbody><tr><td>Startpoint / Endpoint</td><td>数据路径起点和终点</td><td>是否为预期的寄存器到寄存器路径</td></tr><tr><td>Analysis View / Path Group</td><td>当前分析视图和路径组</td><td>是否为正确的 Hold View</td></tr><tr><td>Data Early Path</td><td>数据最小延迟路径</td><td>是否逻辑级数太少或过短</td></tr><tr><td>Launch Clock Early</td><td>发射时钟早到路径</td><td>是否使用正确的早到时钟延迟</td></tr><tr><td>Capture Clock Late</td><td>捕获时钟晚到路径</td><td>是否有不利 Skew</td></tr><tr><td>Hold Requirement / Slack</td><td>Hold 要求和剩余裕量</td><td>负 Slack 的大小及根因</td></tr></tbody></table></div>
+<h4>4.2 命令行查看 Hold Timing</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 查看 Post-CTS Hold 报告</span><span class="ln ">timeDesign -postCTS -hold \</span><span class="ln ">    -outDir reports/postCTS_hold_before</span><span class="ln cmt"># 在 OCV 分析模式下，-early 用于观察 Hold 早到路径</span><span class="ln cmt"># -late 用于观察 Setup 晚到路径</span><span class="ln ">report_timing -early</span></code></pre></div>
+<p>report_timing -early / -late 的使用要结合当前分析模式和本机命令帮助；实际项目中优先保存完整 timeDesign 报告。</p>
+<h3>五、Hold 修复：插入 Buffer / Delay Cell</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l21-5.png" data-fig="stage3-l21-5.png"><img src="/fig/stage3-l21-5.png" alt="图 5：在数据路径上插入 Buffer / Delay Cell，增加最小数据延迟。" loading="lazy" decoding="async"></a><figcaption>图 5：在数据路径上插入 Buffer / Delay Cell，增加最小数据延迟。</figcaption></figure>
+<p>Hold 修复的主要思路是增加数据路径的最小延迟。工具可以在合适的位置插入 Buffer / Delay Cell，也可以对现有单元进行 Resize。</p>
+<div class="tbl"><table><thead><tr><th>修复方式</th><th>作用</th><th>注意事项</th></tr></thead><tbody><tr><td>插入 Buffer</td><td>增加数据路径延迟</td><td>要确认驱动能力、Transition 和 Cap</td></tr><tr><td>插入 Delay Cell</td><td>提供更可控的延迟</td><td>必须有合法 Liberty / LEF 和可用单元</td></tr><tr><td>Cell Resize</td><td>通过更换驱动强度调整延迟</td><td>可能同时影响 Setup、功耗和面积</td></tr><tr><td>公共节点修复</td><td>在多个端点共享的公共点插入 Buffer</td><td>可减少重复插入的单元数量</td></tr></tbody></table></div>
+<p>Cadence 文档说明，Hold Optimization 会插入单元并执行 Resize，以修复 Hold，同时尽量减小对 Setup 的影响；工具还会尝试在多个违例端点的公共位置插入 Buffer，以减少新增单元数量。</p>
+<p><strong>一定要分清</strong> 本课讲的 Hold Buffer 通常位于数据路径；它不是上一课 CTS 中用于驱动时钟网络的 Clock Buffer。</p>
+<h3>六、Delay Cell 与 Buffer 如何选择？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l21-6.png" data-fig="stage3-l21-6.png"><img src="/fig/stage3-l21-6.png" alt="图 6：Delay Cell、合适 Buffer 和过弱 Buffer 的概念对比。" loading="lazy" decoding="async"></a><figcaption>图 6：Delay Cell、合适 Buffer 和过弱 Buffer 的概念对比。</figcaption></figure>
+<p>Hold 修复需要的不是“越弱越慢越好”的 Buffer。Cadence 建议确保 Delay Cell 可以被使用，并避免使用过弱的 Buffer，因为它们更容易受到布线绕行和 Signal Integrity 的影响。</p>
+<div class="tbl"><table><thead><tr><th>检查项</th><th>为什么重要</th></tr></thead><tbody><tr><td>Liberty 时序模型</td><td>确认 min / max delay、Rise / Fall 弧完整</td></tr><tr><td>LEF 物理信息</td><td>确认单元可放置、Site / Pin / Power 信息正确</td></tr><tr><td>Dont Use / Dont Touch</td><td>确认候选单元没有被项目限制</td></tr><tr><td>活动 MMMC Views</td><td>确认所有必要 View 都有对应时序模型</td></tr><tr><td>Power Domain / Vt</td><td>确认电源域和 Vt 使用策略符合项目要求</td></tr><tr><td>Transition / Cap</td><td>确认插入后不会产生新的 DRV</td></tr></tbody></table></div>
+<p><strong>Multi-Vt 设计提醒</strong> Cadence 建议在 Hold Fixing 前完成项目要求的 Leakage Optimization（例如通过 optDesign 或 optPower），因为 Leakage Reduction 可能改善 Hold Timing。不要在没有项目 Flow 依据时自行改变 Vt 策略。</p>
+<h3>七、Hold 修复为什么可能影响 Setup？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l21-7.png" data-fig="stage3-l21-7.png"><img src="/fig/stage3-l21-7.png" alt="图 7：Hold 改善与 Setup 退化之间的权衡。" loading="lazy" decoding="async"></a><figcaption>图 7：Hold 改善与 Setup 退化之间的权衡。</figcaption></figure>
+<p>Hold 修复增加数据路径延迟。最小延迟增加有助于 Hold，但最大延迟也可能增加，因此 Setup Slack 可能减少。</p>
+<div class="tbl"><table><thead><tr><th>项目</th><th>Hold 修复后可能发生的变化</th></tr></thead><tbody><tr><td>Hold WNS / TNS</td><td>通常改善，负值绝对值减少</td></tr><tr><td>Hold Violating Paths</td><td>数量通常减少</td></tr><tr><td>Setup WNS</td><td>优化器会尽量保护，但仍需复查</td></tr><tr><td>Setup TNS</td><td>默认情况下可能变差</td></tr><tr><td>Area / Power</td><td>插入 Buffer / Delay Cell 后可能增加</td></tr><tr><td>Congestion</td><td>新增单元可能增加局部密度和布线压力</td></tr></tbody></table></div>
+<h4>7.1 控制 Setup TNS 是否允许退化</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 默认 Hold Fixing 允许 Setup TNS 退化，但不应把 Setup WNS</span><span class="ln cmt"># 降到原始值或 Setup Target Slack 以下</span><span class="ln cmt"># 若项目不允许 Setup TNS 退化，可设置：</span><span class="ln ">setOptMode -fixHoldAllowSetupTnsDegrade false</span></code></pre></div>
+<p>如果关闭 Setup TNS 退化，工具可能无法修复所有 Hold 违例。应根据项目时序预算和负责人要求决定，不能为了报告好看而随意关闭或打开。</p>
+<h4>7.2 只对特定 Path Group 做 Hold Fixing</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 教学示例：排除经项目批准不参与本轮 Hold Fixing 的 Path Group</span><span class="ln ">setOptMode -ignorePathGroupsForHold {groupA groupB}</span></code></pre></div>
+<p><strong>不要用排除来掩盖问题</strong> 被排除的 Path Group 仍然需要有明确的项目依据、责任人和 Waiver 记录。</p>
+<h3>八、正式 Hold Fixing 前必须检查的条件</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l21-8.png" data-fig="stage3-l21-8.png"><img src="/fig/stage3-l21-8.png" alt="图 8：先报告、定位、修复、复查，再保存验收证据。" loading="lazy" decoding="async"></a><figcaption>图 8：先报告、定位、修复、复查，再保存验收证据。</figcaption></figure>
+<div class="tbl"><table><thead><tr><th>检查项目</th><th>为什么要检查</th><th>常见风险</th></tr></thead><tbody><tr><td>Hold Uncertainty</td><td>必须使用真实合理的约束值</td><td>过大可能导致成千上万个 Buffer 被插入</td></tr><tr><td>Delay Cell 可用性</td><td>确保优化器有合适的延迟单元可选</td><td>候选单元被 Dont Use 或库过滤</td></tr><tr><td>Buffer 驱动能力</td><td>避免过弱 Buffer 对绕线和 SI 过于敏感</td><td>新 DRV 或 Post-Route 延迟不稳定</td></tr><tr><td>Setup / Hold 约束一致性</td><td>尤其检查 Multicycle Path</td><td>错误的 Hold 检查导致过修复</td></tr><tr><td>Clock Skew</td><td>Hold 需要好的时钟树</td><td>不利的 Capture Late Skew 增加修复量</td></tr><tr><td>Cell Padding</td><td>Post-CTS Hold Fix 前必须按流程移除 Padding</td><td>合法化空间不足或命令不符合流程</td></tr><tr><td>Multi-Vt Leakage Optimization</td><td>项目有要求时先完成 Leakage 优化</td><td>Hold 修复效率受影响</td></tr></tbody></table></div>
+<p>Cadence 19.11 用户指南明确提醒：Placement 阶段可用 Cell Padding 为后续优化预留空间，但 Post-CTS Hold Fix 前必须移除 Cell Padding。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 删除所有 Cell Padding 的示例命令</span><span class="ln cmt"># 仅当项目 Flow 确认当前数据库仍有 Padding 且要求移除时执行</span><span class="ln ">deleteAllCellPad</span></code></pre></div>
+<p><strong>先检查再删除</strong> 不要在不清楚项目 Placement / Padding 策略时直接执行 deleteAllCellPad。先查看当前数据库状态和项目 Flow。</p>
+<h3>九、Innovus 20.10：Post-CTS Hold Fixing 命令实战</h3>
+<h4>9.1 第一步：修复前生成 Hold 报告</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">timeDesign -postCTS -hold \</span><span class="ln ">    -outDir reports/postCTS_hold_before</span></code></pre></div>
+<h4>9.2 第二步：执行 Hold Optimization</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">optDesign -postCTS -hold \</span><span class="ln ">    -outDir reports/postCTS_hold_opt</span></code></pre></div>
+<p>该命令执行 Post-CTS Hold 修复，工具会插入单元和进行 Resize，以修复 Hold，同时尽量减少对 Setup 的影响。</p>
+<h4>9.3 第三步：修复后重新生成 Hold 报告</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">timeDesign -postCTS -hold \</span><span class="ln ">    -outDir reports/postCTS_hold_after</span></code></pre></div>
+<h4>9.4 第四步：重新检查 Setup</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">timeDesign -postCTS \</span><span class="ln ">    -outDir reports/postCTS_setup_after</span></code></pre></div>
+<h4>9.5 第五步：只修复 DRV（如果仍有 DRV）</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 仅当项目报告确认仍有 DRV 需要修复时</span><span class="ln ">optDesign -postCTS -drv \</span><span class="ln ">    -outDir reports/postCTS_drv_fix</span></code></pre></div>
+<h4>9.6 输出剩余 Hold 违例原因</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 生成剩余 Hold 违例的详细诊断数据</span><span class="ln ">optDesign -postCTS -hold \</span><span class="ln ">    -holdVioData reports/postCTS_hold_remaining.txt</span></code></pre></div>
+<p>HoldVioData 用于分析剩余违例及未能 Buffer 的原因。请保留该文件和 innovus.logv。</p>
+<p><strong>命令版本说明</strong> 以上使用 Innovus 19.11 Legacy Tcl 命令作为 Innovus 20.10 的参考。不同补丁和项目脚本可能有差异，执行前用本机 man optDesign、man timeDesign、man setOptMode 核对。</p>
+<h3>十、Hold Target Slack：什么时候使用负目标？</h3>
+<p>如果 CTS 后 Hold 违例数量非常多，项目可能先集中修复较严重的违例，而把少量轻微违例留到 Post-Route 处理。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># Innovus 19.11 Legacy Tcl 示例</span><span class="ln cmt"># -0.2 表示 -200 ps 的 Hold Target Slack</span><span class="ln ">setOptMode -holdTargetSlack -0.2</span></code></pre></div>
+<p>Cadence 用户指南给出的示例是 -200 ps，用来把 Post-CTS Hold Fix 的重点放在较大的违例上，之后再由 Post-Route Hold Fix 处理剩余问题。</p>
+<p><strong>不要照抄 -200ps</strong> 该数值不是通用推荐值。实际 Hold Target Slack 必须由项目 CTS / Timing Closure 负责人确定，并结合剩余 Hold 预算、Post-Route 修复能力和 Signoff 要求。</p>
+<h3>十一、修复前后如何比较报告？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l21-9.png" data-fig="stage3-l21-9.png"><img src="/fig/stage3-l21-9.png" alt="图 9：Hold / Setup 指标对比示意。图中所有数字均为虚构教学数据。" loading="lazy" decoding="async"></a><figcaption>图 9：Hold / Setup 指标对比示意。图中所有数字均为虚构教学数据。</figcaption></figure>
+<div class="tbl"><table><thead><tr><th>指标</th><th>优化前（示例）</th><th>优化后（示例）</th><th>观察重点</th></tr></thead><tbody><tr><td>Hold WNS</td><td>-0.180 ns</td><td>-0.015 ns</td><td>最差 Hold Slack 是否改善</td></tr><tr><td>Hold TNS</td><td>-12.4 ns</td><td>-0.42 ns</td><td>整体 Hold 负 Slack 是否减少</td></tr><tr><td>Violating Paths</td><td>1840</td><td>36</td><td>违例路径数量是否下降</td></tr><tr><td>Setup WNS</td><td>+0.065 ns</td><td>+0.052 ns</td><td>最差 Setup 是否仍满足目标</td></tr><tr><td>Setup TNS</td><td>-0.30 ns</td><td>-0.45 ns</td><td>是否出现 Setup TNS 退化</td></tr></tbody></table></div>
+<p>这组数据仅用于学习报告对比方法，不能作为任何 40nm 项目的通过标准。</p>
+<h4>11.1 检查报告的完整性</h4>
+<ul><li>确认优化前后使用相同的 Top、SDC、MMMC View 和 RC Corner。</li><li>确认报告时间戳对应当前数据库，不要混用旧报告。</li><li>分别比较 Setup / Hold 的 WNS、TNS 和 Violating Paths。</li><li>检查新增 Buffer / Delay Cell 数量和面积变化。</li><li>检查 Transition、Capacitance、Fanout 等 DRV。</li><li>记录未修复路径和 HoldVioData 的 Failed Reason。</li><li>确认剩余违例是否按项目要求进入 Post-Route 处理。</li></ul>
+<h3>十二、GUI：Innovus 20.10 菜单定位</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l21-10.png" data-fig="stage3-l21-10.png"><img src="/fig/stage3-l21-10.png" alt="图 10：你提供的真实 Innovus 20.10 主界面，标注 Timing / Clock 菜单。原始状态显示 Not in Memory。" loading="lazy" decoding="async"></a><figcaption>图 10：你提供的真实 Innovus 20.10 主界面，标注 Timing / Clock 菜单。原始状态显示 Not in Memory。</figcaption></figure>
+<h4>12.1 实际界面操作步骤</h4>
+<ul><li>启动 Innovus 20.10。</li><li>恢复第二十课 CTS 完成并保存的 Post-CTS 数据库副本。</li><li>确认底部不再显示 Not in Memory。</li><li>点击顶部 Timing 菜单，查找 Timing Report / Timing Debug 相关入口。</li><li>点击顶部 Clock 菜单，查找 CCOpt Clock Tree Debugger。</li><li>在 Tcl Console 中运行 timeDesign -postCTS -hold，生成 Hold 报告。</li><li>在报告中选择最差 Hold Path，记录 Startpoint、Endpoint、View、Path Group 和 Slack。</li><li>完成 Hold Fix 后重新生成报告，比较修复前后结果。</li></ul>
+<p>你提供的真实截图没有载入设计，也没有打开 Timing Report 对话框。因此本课只标注真实菜单位置，不伪造真实报告窗口或 Hold 修复结果。</p>
+<p><strong>真实界面限制</strong> 实际 Timing Report / Debug 窗口的布局和可用菜单以你本机 Innovus 20.10 补丁、许可证和项目环境为准。</p>
+<h3>十三、常见 Hold Fix 失败原因与排查</h3>
+<div class="tbl"><table><thead><tr><th>失败原因 / 现象</th><th>含义</th><th>处理方向</th></tr></thead><tbody><tr><td>NoLegalLoc</td><td>找不到合法位置插入 Buffer / Delay Cell</td><td>检查局部密度、Padding、Placement Blockage 和可用空间</td></tr><tr><td>NoCellSelected</td><td>没有选到可用单元，可能受 Dont Use / Dont Touch 限制</td><td>检查库、Dont Use、候选 Delay Cell</td></tr><tr><td>HoldSlackDegraded</td><td>某个 Resize / 插入操作反而使 Hold Slack 变差</td><td>检查路径拓扑和单元变化</td></tr><tr><td>TooBigToFixByResize</td><td>仅靠 Resize 无法修复较大的 Hold 违例</td><td>检查是否需要插入 Delay Cell / Buffer</td></tr><tr><td>LocalSetupWNSDegradation</td><td>候选修复会损害相连路径的 Setup WNS</td><td>检查 Setup 余量和共享节点</td></tr><tr><td>SetupTNSDegradation</td><td>候选修复会让 Setup TNS 变差</td><td>评估 TNS 是否允许退化</td></tr><tr><td>NetDrvFailed</td><td>修复会导致 Transition / Cap 等 DRV 退化</td><td>检查 Buffer 驱动能力和负载</td></tr><tr><td>IPO ignored</td><td>违例网络被标记为 IPO / 不可优化</td><td>检查 Dont Touch / Preserve / 网络约束</td></tr></tbody></table></div>
+<p>Innovus Log 中会列出未能 Buffer 的网络及原因分类。HoldVioData 也可帮助定位未修复路径的失败原因。</p>
+<h4>13.1 处理顺序</h4>
+<ul><li>先确认 Hold 约束、View、Clock Skew 和 CPPR 正确。</li><li>检查候选 Delay Cell / Buffer 是否可用。</li><li>检查局部放置空间和是否存在 Dont Touch / IPO 限制。</li><li>检查是否因 Setup WNS / TNS 保护而拒绝某些修复。</li><li>检查是否由 DRV 或 SI 风险导致插入单元被拒绝。</li><li>修复根因后，从当前合法 Checkpoint 继续优化，并重新跑完整报告。</li></ul>
+<h3>十四、完整 Tcl：Post-CTS Hold Fix 与报告模板</h3>
+<p>以下模板用于说明流程顺序。请先备份当前 Post-CTS 数据库，并按项目 Flow 决定是否需要执行 optDesign -postCTS Setup / DRV 优化。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># =========================================================</span><span class="ln cmt"># Innovus 20.10 Legacy Tcl - PostCTS Hold Optimization</span><span class="ln cmt"># 教学模板：替换目录、Run ID、Views 和项目选项</span><span class="ln cmt"># =========================================================</span><span class="ln ">set run_id &quot;postcts_hold_01&quot;</span><span class="ln ">set rpt_dir &quot;reports/$run_id&quot;</span><span class="ln ">set chk_dir &quot;checkpoints/$run_id&quot;</span><span class="ln ">file mkdir $rpt_dir</span><span class="ln ">file mkdir $chk_dir</span><span class="ln cmt"># 1. Save the current Post-CTS checkpoint</span><span class="ln ">saveDesign &quot;$chk_dir/before_hold_fix.enc&quot;</span><span class="ln cmt"># 2. Check Post-CTS Setup / Hold timing before optimization</span><span class="ln ">timeDesign -postCTS \</span><span class="ln ">    -outDir &quot;$rpt_dir/setup_before&quot;</span><span class="ln ">timeDesign -postCTS -hold \</span><span class="ln ">    -outDir &quot;$rpt_dir/hold_before&quot;</span><span class="ln cmt"># 3. Optional: protect Setup TNS if required by project policy</span><span class="ln cmt"># This may leave some Hold violations unfixed.</span><span class="ln cmt"># setOptMode -fixHoldAllowSetupTnsDegrade false</span><span class="ln cmt"># 4. Run Post-CTS Hold optimization</span><span class="ln ">optDesign -postCTS -hold \</span><span class="ln ">    -outDir &quot;$rpt_dir/hold_opt&quot;</span><span class="ln cmt"># 5. Re-run Hold timing after optimization</span><span class="ln ">timeDesign -postCTS -hold \</span><span class="ln ">    -outDir &quot;$rpt_dir/hold_after&quot;</span><span class="ln cmt"># 6. Re-check Setup timing after Hold fixing</span><span class="ln ">timeDesign -postCTS \</span><span class="ln ">    -outDir &quot;$rpt_dir/setup_after&quot;</span><span class="ln cmt"># 7. Optional: detailed data for remaining Hold violations</span><span class="ln ">optDesign -postCTS -hold \</span><span class="ln ">    -holdVioData &quot;$rpt_dir/hold_remaining.txt&quot;</span><span class="ln cmt"># 8. Optional: fix remaining DRVs only if reports require it</span><span class="ln cmt"># optDesign -postCTS -drv -outDir &quot;$rpt_dir/drv_fix&quot;</span><span class="ln cmt"># 9. Save the reviewed Post-CTS database</span><span class="ln ">saveDesign &quot;$chk_dir/after_hold_fix.enc&quot;</span><span class="ln ">puts &quot;POST-CTS HOLD REVIEW FINISHED: $run_id&quot;</span></code></pre></div>
+<p><strong>完整 CCOpt 流程提醒</strong> 如果第二十课选择完整 ccopt_design，额外的 Post-CTS Setup 优化通常不是必需的；但仍应检查 Hold，并按项目流程执行 optDesign -postCTS -hold。</p>
+<h3>十五、Post-CTS Hold Fix 课后实操练习</h3>
+<p>请在第二十课保存的 Post-CTS 数据库副本上操作。不要直接覆盖唯一的 CTS 成果数据库。</p>
+<ol><li>恢复第二十课 Post-CTS Checkpoint，确认 Top Name、Run ID 和数据库状态。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>保存 before_hold_fix.enc，记录当前数据库版本。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>确认活动 Hold View、RC Corner、OCV / AOCV、CPPR 和 Clock Propagation 设置正确。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>运行 timeDesign -postCTS -hold，保存优化前 Hold 报告。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>选取一条最差 Hold Path，记录 Startpoint、Endpoint、Data Early、Launch Early、Capture Late 和 Hold Slack。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>检查该路径是否为短数据路径，是否存在不利 Capture Late Skew。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>确认 Delay Cell / Buffer 候选单元在 Liberty / LEF 和活动 MMMC Views 中可用。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>确认 Hold Uncertainty 合理，Setup / Hold Multicycle 约束一致。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>按项目 Flow 执行 optDesign -postCTS -hold。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>重新运行 timeDesign -postCTS -hold 和 timeDesign -postCTS。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>比较 Hold WNS / TNS / Violating Paths，以及 Setup WNS / TNS。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>检查新增 Buffer / Delay Cell 数量、面积和 Transition / Cap DRV。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>保存 after_hold_fix.enc、报告、HoldVioData 和 Innovus Log。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<h4>知识检测</h4>
+<div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>参考答案要点</th></tr></thead><tbody><tr><td>1</td><td>Setup 和 Hold 分别检查什么？</td><td>Setup 防止数据太晚到；Hold 防止数据太早变化</td></tr><tr><td>2</td><td>为什么 CTS 后 Hold 可能恶化？</td><td>真实 Clock Skew / Propagated Clock 进入分析，Capture Clock 可能晚到</td></tr><tr><td>3</td><td>正 Skew 对 Hold 的常见影响是什么？</td><td>Capture Clock 晚到，通常使 Hold 更难满足</td></tr><tr><td>4</td><td>Hold 检查比较哪两条路径？</td><td>Launch Clock Early + Data Early 与 Capture Clock Late + Hold Requirement</td></tr><tr><td>5</td><td>Hold Buffer 通常插在哪条路径？</td><td>数据路径，而不是 CTS 时钟树路径</td></tr><tr><td>6</td><td>为什么 Hold 修复可能损害 Setup？</td><td>增加数据路径延迟会提高最大数据延迟</td></tr><tr><td>7</td><td>optDesign -postCTS -hold 的作用是什么？</td><td>执行 Post-CTS Hold Optimization</td></tr><tr><td>8</td><td>timeDesign -postCTS -hold 的作用是什么？</td><td>报告 Post-CTS Hold Timing，不执行修复</td></tr><tr><td>9</td><td>为什么 Hold Uncertainty 不能设置过大？</td><td>过大会导致大量不必要 Buffer 插入</td></tr><tr><td>10</td><td>为什么 Post-CTS Hold Fix 前要按流程移除 Cell Padding？</td><td>Cadence 19.11 指南明确要求 Post-CTS Hold Fix 前移除 Padding</td></tr><tr><td>11</td><td>Hold Fix 后为什么还要重新跑 Setup？</td><td>确认数据路径增加延迟后 Setup 仍满足项目目标</td></tr><tr><td>12</td><td>为什么 Post-CTS 不一定要求 Hold Slack 全部为 0？</td><td>大量违例可先修严重路径，少量剩余按项目 Flow 在 Post-Route 继续处理</td></tr></tbody></table></div>
+<h3>十六、本课总结与下一课</h3>
+<ul><li>理解 Setup 与 Hold 的时间窗口和简化计算关系。</li><li>理解 CTS 后真实 Clock Skew 对 Hold 的影响。</li><li>能够从 Hold Path Report 中定位 Early Data 和 Late Capture Clock。</li><li>理解 Hold Buffer / Delay Cell 与 Clock Buffer 的区别。</li><li>掌握 optDesign -postCTS -hold 和 timeDesign -postCTS -hold。</li><li>理解 Hold 修复对 Setup、面积、功耗和拥塞的影响。</li><li>知道如何通过 HoldVioData 和 Innovus Log 排查剩余违例。</li><li>能够比较优化前后的 Hold WNS / TNS、Setup WNS / TNS 和 DRV。</li></ul>
+<p>下一课：CTS 第 6 / 14 课时 第二十二讲：Post-CTS DRV 修复与 Clock / Data Path 质量检查。重点学习 Max Transition、Max Capacitance、Max Fanout、Buffer Sizing、DRV 报告、Clock Tree 与数据路径的交互，以及进入 Detailed Routing 前的验收。</p>
+<h3>参考资料与版本说明</h3>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11（July 2019），Flows—Design Implementation Flow：PostCTS Optimization、Hold Optimization，pp. 108–109。</li></ol>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11，Design Implementation Capabilities—Optimizing Timing：HoldVioData、Failed Reason、Path Group Hold Fixing，pp. 556–557。</li></ol>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11，Analysis Capabilities—Timing Analysis：Hold Check in Single Timing Analysis Mode / OCV Mode，pp. 1103–1110。</li></ol>
+<ol><li>Cadence Innovus User Guide, Product Version 22.10（September 2022），Flows—Design Implementation Flow：PostCTS Optimization、Hold Optimization，pp. 116–120。</li></ol>
+<p>版本说明：用户实际软件为 Innovus 20.10。本课命令采用 Legacy Tcl 风格，主要依据 Innovus 19.11 文档；22.10 文档用于交叉核对流程原则。不同 20.10 补丁、项目脚本和 PDK 可能存在差异，执行前请用本机 man optDesign、man timeDesign、man setOptMode 核对。</p>
+<p>所有 Hold / Setup Slack、Violation 数量、Buffer 数量和延迟数值均为虚构教学示例，不代表用户实际设计。正式通过标准必须使用项目 Timing / CTS 预算。</p>
+  <div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">学完本课 · 下一课 →</button></div>
+</section></article>
+
+    <section class="notes" id="notes">
+      <div class="notes-h"><h3>我的笔记</h3><span id="note-state">只存在你自己账号下，换设备可恢复</span></div>
+      <textarea id="note-box" placeholder="写下这一课你自己的话：哪个命令还没懂、哪份报告看不懂、下次要试什么。&#10;&#10;（建议不超过 8000 字）"></textarea>
+      <div class="notes-f"><button id="note-save" class="pri" type="button">保存笔记</button><span id="note-msg"></span></div>
+    </section>
+
+    <div class="lesson-end">
+      <div class="end-card">
+        <h3>本课进度已自动记录 ✓</h3>
+        <p>滚动阅读时，看完一章就自动记一章，无需手动标记。进度同步到服务器，换电脑用同一个浏览器还能接着看。</p>
+        <div class="end-nav"><a class="nav-btn" href="/lesson/03-51-innovus-lesson20/">← 上一课<i>第 20 课时｜正式运行 CTS 与结果初步分析</i></a><a class="nav-btn next" href="/lesson/04-01-icc2-plan/">下一课 →<i>32nm ICC2 项目（课表 16 学时）</i></a></div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="/assets/shell.js?v=ba325856e97d"></script>
+<script src="/assets/tcl.js?v=ba325856e97d"></script>
+<script src="/assets/app.js?v=ba325856e97d"></script>
+<script src="/assets/aiwidget.js?v=ba325856e97d" defer></script>
+</body>
+</html>
