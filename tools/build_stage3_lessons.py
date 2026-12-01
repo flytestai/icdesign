@@ -36,6 +36,7 @@ LESSONS = [
     ("l16",  "48", "03-47-innovus-lesson16", "第 16 课时｜Placement 收尾、Pre-CTS 验收与 CTS 交接", "Lesson 16: Placement Closeout and CTS Handoff", "l16"),
     ("l17",  "49", "03-48-innovus-lesson17", "第 17 课时｜CTS 基础与时钟树结构", "Lesson 17: CTS Basics and Clock Tree Structure", "l17"),
     ("l18",  "50", "03-49-innovus-lesson18", "第 18 课时｜CTS 前置条件与时钟约束检查", "Lesson 18: CTS Prerequisites and Clock Constraint Checks", "l18"),
+    ("l19",  "51", "03-50-innovus-lesson19", "第 19 课时｜CCOpt Spec 与 CTS 参数配置", "Lesson 19: CCOpt Spec and CTS Parameter Configuration", "l19"),
 ]
 
 # l123 里按 Heading1 切成 3 段
@@ -207,6 +208,12 @@ def render(items):
                           "create_library_set", "create_constraint_mode",
                           "create_rc_corner", "create_delay_corner",
                           "create_analysis_view", "set_analysis_view",
+                          # NDR / Route Type / NanoRoute（第 19 课起）
+                          "add_ndr", "create_route_type", "setNanoRouteMode",
+                          "getNanoRouteMode", "setRouteMode", "getRouteMode",
+                          "delete_ndr", "addRoutingRule", "setAttribute",
+                          "routeDesign", "set_ccopt_property route_type",
+                          "ccopt_design -check_prerequisites",
                           "get_clocks", "get_ports", "get_pins",
                           # 注意：不要把裸 "source " 当 Tcl 特征。
                           # shell 里也常用 source xxx.sh（如 source cadence_setup.sh），
@@ -308,7 +315,7 @@ def split_l123(items):
 
 def main():
     cache = {}
-    for name in ("l123", "l4", "l5", "l6", "l7", "l8", "l9", "l10", "l11", "l12", "l13", "l14", "l15", "l16", "l17", "l18"):
+    for name in ("l123", "l4", "l5", "l6", "l7", "l8", "l9", "l10", "l11", "l12", "l13", "l14", "l15", "l16", "l17", "l18", "l19"):
         with open(os.path.join(SRC, name + ".json"), encoding="utf-8") as f:
             cache[name] = json.load(f)
 

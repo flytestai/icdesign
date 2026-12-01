@@ -1,0 +1,581 @@
+---
+id: 03-50-innovus-lesson19
+no: 51
+stage: 3
+title: 第 19 课时｜CCOpt Spec 与 CTS 参数配置
+en: Lesson 19: CCOpt Spec and CTS Parameter Configuration
+hours: 1
+tags: [Innovus, 40nm, 项目实操]
+summary: 上一课我们已经用 create_ccopt_clock_tree_spec 生成过 CCOpt Spec。
+---
+
+## 第 19 课时｜CCOpt Spec 与 CTS 参数配置 {#l19}
+
+本课学习目标：
+
+- 理解 CCOpt Clock Tree Specification 和 Route Type 的关系。
+- 掌握 NDR 的双倍线宽、双倍间距和 Via 生成概念。
+- 配置 Leaf / Trunk / Top 三类 Clock Route Type。
+- 理解 Preferred Routing Layer 是偏好范围而不是绝对硬限制。
+- 理解 VSS Shielding 的作用、资源代价和检查方式。
+- 区分 target_max_trans 与 target_skew 的作用。
+- 生成、加载、检查 CCOpt Spec。
+- 完成一份可审阅的 CTS 配置 Tcl 模板。
+
+**课程定位** 本课重点是配置，不直接运行完整 CTS。真实 PDK 的 NDR、金属层、VSS 网名、Buffer 名称和时序目标必须由你的项目资料确认。
+
+**图片真实性说明** 本课使用你提供的真实 Innovus 20.10 主界面截图标注 Clock / Route / Timing 菜单；其余七张图为原创教学绘制示意图。没有真实设计 GDS / 已布线时钟树数据可供展示，本课不把示意图冒充真实芯片局部图。AI 图片生成服务本次报错，因此未生成 AI 图片。
+
+### 一、CCOpt Clock Tree Specification 是什么？
+
+上一课我们已经用 create_ccopt_clock_tree_spec 生成过 CCOpt Spec。本课进一步学习：Spec 中的时钟树要按照什么规则布线，以及 CTS 允许使用哪些 Routing Rule。
+
+CCOpt 的配置主要由两部分组成：
+
+| 配置部分 | 主要内容 | 作用 |
+|---|---|---|
+| Clock Tree Specification | Clock Tree、Generated Clock Tree、Skew Group、Source / Sink 关系 | 描述要构建哪些时钟树、平衡哪些 Sink |
+| CCOpt Properties / Route Types | NDR、Preferred Layer、Shield Net、Buffer / Inverter、Transition / Skew 目标 | 定义时钟树如何构建和布线 |
+
+一个 Route Type 将 NDR、Preferred Routing Layer 和 Shielding 等路由属性绑定在一起；再通过 set_ccopt_property route_type 把它分配给 Leaf、Trunk 或 Top 时钟网络。
+
+:::fig stage3-l19-1.png | 图 1：NDR → Route Type → net_type 绑定 → CCOpt Spec → 前置检查。
+:::
+
+**核心概念** 定义 NDR 不等于它已经用于 Clock Net；创建 Route Type 不等于它已经分配给 Leaf / Trunk / Top。每一步都必须完成。
+
+### 二、NDR：Non-Default Rule 非默认布线规则
+
+默认 Routing Rule 使用工艺 LEF 中定义的默认线宽、线间距和 Via 规则。NDR 是针对特定网络设置不同于默认规则的布线约束。
+
+#### 2.1 为什么 Clock Net 常使用 NDR？
+
+- 增加线宽可降低单位长度电阻，有利于降低时钟主干的 RC 延迟。
+- 增加线间距可降低相邻网络之间的耦合电容和串扰影响。
+- 配合多切 Via / 更宽 Via 结构，可降低连接处电阻。
+- 对时钟主干进行屏蔽，可减少邻近 aggressor 对时钟到达时间的扰动。
+
+:::fig stage3-l19-2.png | 图 2：Default、2W1S、2W2S 的线宽和间距概念对比；非比例尺示意。
+:::
+
+| 规则名称示例 | Width | Spacing | 典型用途 |
+|---|---|---|---|
+| Default | 1× | 1× | 普通信号网络 |
+| CTS_2W1S | 2× | 1× | Leaf Clock Net 的宽线示例 |
+| CTS_2W2S | 2× | 2× | Trunk / Top Clock Net 的宽线宽间距示例 |
+
+**重要提醒** 2W1S / 2W2S 只是规则命名示例，不是 Innovus 内置规则，也不是所有 40nm PDK 的固定推荐。实际线宽和间距必须依据工艺设计规则、金属层资源和项目布线预算。
+
+### 三、在 Innovus 中创建 NDR
+
+如果 PDK 的 Technology LEF 已经定义好 CTS NDR，可以直接使用现有规则；如果项目流程要求在 Innovus 中创建 NDR，可以使用 add_ndr。
+
+#### 3.1 先检查是否已有 NDR
+
+```tcl
+# 查看数据库中的 NDR / Routing Rule 名称
+dbGet head.rules.name
+```
+
+若已经存在合适的规则，不要重复创建同名 NDR。若数据库中没有所需规则，再按工艺层名创建。
+
+#### 3.2 创建双倍线宽规则 CTS_2W1S
+
+```tcl
+# 教学示例：M4 到 M5 双倍线宽，默认间距
+# M4:M5 必须替换为本项目真实 Routing Layer 名称
+add_ndr -name CTS_2W1S \
+    -width_multiplier {M4:M5 2} \
+    -generate_via
+```
+
+#### 3.3 创建双倍线宽、双倍间距规则 CTS_2W2S
+
+```tcl
+# 教学示例：M5 到 M7 双倍线宽 + 双倍间距
+add_ndr -name CTS_2W2S \
+    -width_multiplier {M5:M7 2} \
+    -spacing_multiplier {M5:M7 2} \
+    -generate_via
+```
+
+| 参数 | 含义 |
+|---|---|
+| -name | NDR 名称 |
+| -width_multiplier | 指定层范围内的线宽倍数 |
+| -spacing_multiplier | 指定层范围内的线间距倍数 |
+| -generate_via | 自动生成适配非默认线宽的 Via |
+
+为什么要 -generate_via？ 线宽改变后，默认 Via 可能不再适合新的线宽。Innovus 19.10 Text Command Reference 建议宽线 NDR 使用自动 Via 生成，以获得更合适的连接结果。
+
+#### 3.4 NDR 是 Soft 还是 Hard？
+
+NanoRoute 默认把 NDR spacing 当作 Soft 约束：有布线资源时尽量遵守；如果局部过于拥塞，可能为了完成布线而不完全遵守 NDR。
+
+可以用 setNanoRouteMode -routeStrictlyHonorNonDefaultRule true 强制严格遵守 NDR，但这可能造成更多绕线、拥塞或无法完成布线，不建议初学者全局盲目打开。
+
+```tcl
+# 仅了解该选项；不要在当前项目中未经评估就启用
+# setNanoRouteMode -routeStrictlyHonorNonDefaultRule true
+```
+
+### 四、Create Route Type：把 NDR、金属层和 Shielding 组合起来
+
+create_route_type 创建一个 Route Type 对象。Route Type 可以绑定：
+
+- Non-Default Rule（NDR）
+- Bottom / Top Preferred Routing Layer
+- Shield Net（例如项目实际 VSS）
+- Preferred Routing Layer Effort
+
+#### 4.1 创建 Leaf Route Type
+
+```tcl
+create_route_type -name cts_leaf_rt \
+    -non_default_rule CTS_2W1S \
+    -bottom_preferred_layer M4 \
+    -top_preferred_layer M5
+```
+
+#### 4.2 创建 Trunk Route Type
+
+```tcl
+create_route_type -name cts_trunk_rt \
+    -non_default_rule CTS_2W2S \
+    -bottom_preferred_layer M5 \
+    -top_preferred_layer M7 \
+    -shield_net VSS
+```
+
+#### 4.3 创建 Top Route Type
+
+```tcl
+create_route_type -name cts_top_rt \
+    -non_default_rule CTS_2W2S \
+    -bottom_preferred_layer M6 \
+    -top_preferred_layer M8 \
+    -shield_net VSS
+```
+
+以上 M4 / M5 / M6 / M7 / M8、VSS 和 NDR 名称全部是教学占位示例，不能直接复制到你的项目。
+
+| Route Type 参数 | 含义 | 工程检查 |
+|---|---|---|
+| -name | Route Type 对象名 | 名称必须唯一、便于追溯 |
+| -non_default_rule | 绑定已存在的 NDR | 确认 NDR 名称存在且层范围有效 |
+| -bottom_preferred_layer | 偏好使用的最低 Routing Layer | 确认层名在 Technology LEF 中存在 |
+| -top_preferred_layer | 偏好使用的最高 Routing Layer | 确认没有超出项目可用信号层范围 |
+| -shield_net | 指定屏蔽用的 Special Net | 确认 VSS / VDD 是项目真实 PG 网 |
+
+Preferred Layer 是 Soft Limit Innovus Text Command Reference 19.10 说明 bottom_preferred_layer 是 soft limit：必要时 NanoRoute 仍可能使用更低层以完成布线。top / bottom preferred layer 是偏好范围，不应理解成绝对硬性禁用范围。
+
+### 五、Preferred Routing Layer：为什么 Clock 要选择中高层？
+
+:::fig stage3-l19-3.png | 图 3：金属层、优选布线范围和水平 / 垂直方向示意图；不代表任何特定 40nm 工艺栈。
+:::
+
+Clock Trunk 通常需要较长距离分配。若完全使用低层金属，可能受到标准单元局部布线、Pin Access 和较高电阻的影响。
+
+Cadence Innovus User Guide 19.11 对时钟布线的建议包括：Trunk 使用双倍线宽、双倍间距和 Shielding，并在 PG 网格允许的情况下优先使用中高层；Leaf 通常使用双倍线宽并优先考虑中间层。
+
+| 网络类型 | 层选择思路 | 主要考虑 |
+|---|---|---|
+| Leaf | 偏好中间层，靠近 Sink | Pin Access、局部拥塞、短距离连接 |
+| Trunk | 偏好中高层 | 降低长距离主干电阻、串扰和插入延迟 |
+| Top | 按超大扇出主干和 PG 资源决定 | 主干长度、Via 数量、PG Stripe 冲突 |
+
+#### 5.1 Preferred Routing Layer Effort
+
+```tcl
+# 示例：让 Router 更严格地遵守 Route Type 的层偏好
+# 先核对本机 man create_route_type
+create_route_type -name cts_trunk_rt \
+    -non_default_rule CTS_2W2S \
+    -bottom_preferred_layer M5 \
+    -top_preferred_layer M7 \
+    -preferred_routing_layer_effort medium
+```
+
+根据 Innovus 19.10 Text Command Reference：low 更灵活；medium / high 会更严格遵守 Preferred Layer 范围。越严格不代表结果一定越好，若 PG Stripe 或局部通道阻挡了目标层，可能增加绕线和拥塞。
+
+### 六、Clock Net Shielding：时钟屏蔽
+
+:::fig stage3-l19-4.png | 图 4：Clock Trunk 两侧使用 VSS Shield 的俯视概念图；不是实际芯片布线结果。
+:::
+
+Shielding 是在敏感时钟网络附近布置电源 / 地线，降低相邻 aggressor 信号对时钟网络的耦合影响。
+
+#### 6.1 为什么 Trunk 特别需要 Shielding？
+
+- Trunk 通常承载大量 Sink 的上游时钟分配。
+- 主干延迟变化可能同时影响大量寄存器路径。
+- 相邻网络切换会通过耦合电容影响 Clock Transition 和 Arrival Time。
+- 屏蔽可以改善抗串扰能力，但需要额外金属轨道和 Via 资源。
+
+#### 6.2 在 Route Type 中配置 Shield Net
+
+```tcl
+# VSS 必须是当前设计中真实存在且已连接的 Special PG Net
+create_route_type -name cts_trunk_rt \
+    -non_default_rule CTS_2W2S \
+    -bottom_preferred_layer M5 \
+    -top_preferred_layer M7 \
+    -shield_net VSS \
+    -shield_side both_side
+```
+
+Innovus 19.10 的 create_route_type 命令参考包含 -shield_side {one_side | both_side}。如果你的 Innovus 20.10 补丁版本不支持该选项，以本机 man create_route_type 为准。
+
+#### 6.3 Shielding 的代价
+
+| 收益 | 代价 / 风险 |
+|---|---|
+| 降低耦合干扰 | 占用额外 Routing Track |
+| 改善 Clock Trunk 的 SI 稳定性 | 可能增加局部拥塞 |
+| 保护关键时钟网络 | 需要 VSS / VDD Shield 具有良好连接 |
+| 降低部分时序波动 | Shield Via / Tap 不足可能导致屏蔽不完整 |
+
+**特别提醒** 不要把普通信号网名误当作 Shield Net。-shield_net 应使用项目真实可用的 Special Power / Ground Net，并确认电源网格、Via 和 tapping 条件。
+
+### 七、Leaf / Trunk / Top：把 Route Type 分配给正确的网络
+
+:::fig stage3-l19-5.png | 图 5：Leaf / Trunk / Top 时钟网络和下游 Sink Fanout 的概念图。
+:::
+
+CCOpt 将时钟树网络按结构划分为 Leaf、Trunk 和可选的 Top。Leaf 是直接连接一个或多个 Clock Sink 的网络；Trunk 默认是非 Leaf 的时钟树网络；Top 需要配置 routing_top_min_fanout 才会启用。
+
+#### 7.1 分配 Leaf / Trunk Route Type
+
+```tcl
+# 将 Route Type 绑定到对应的时钟网络类型
+set_ccopt_property route_type -net_type leaf cts_leaf_rt
+set_ccopt_property route_type -net_type trunk cts_trunk_rt
+```
+
+#### 7.2 启用 Top Route Type
+
+```tcl
+# 只有在项目确实需要 Top Net 时才设置
+# 数值是教学占位符，不是通用推荐阈值
+set_ccopt_property routing_top_min_fanout <TOP_FANOUT_THRESHOLD>
+# 绑定 Top Route Type
+set_ccopt_property route_type -net_type top cts_top_rt
+```
+
+如果没有设置 routing_top_min_fanout，Top Route Type 即使已经定义，也不会被用于 Top Net，因为此时工具不会按该阈值分类出 Top Net。
+
+#### 7.3 Macro Clock Pin 的 Fanout Count
+
+默认每个 Clock Sink 按 1 个 Sink 计数。对 SRAM / ROM 等 Macro Clock Pin，若希望它在 Top Net Fanout 判断中代表 Macro 内部大量寄存器，可以根据项目模型调整 routing_top_fanout_count。
+
+```tcl
+# 教学示例：让某个 Macro Clock Pin 在 Top Net 判断中计为 1000 个 Sink
+# 必须先确认 pin 名称和 Macro 时钟模型
+set_ccopt_property -pin u_mem0/CLK \
+    routing_top_fanout_count 1000
+```
+
+不要随意提高 Macro Fanout 只有当 Macro 内部确实包含需要按一定权重折算的时钟负载，并且项目时钟模型认可这种计数时，才设置该属性。
+
+### 八、target_max_trans：时钟最大转换时间目标
+
+:::fig stage3-l19-6.png | 图 6：target_max_trans 与 target_skew 的作用区别。
+:::
+
+target_max_trans 是 CCOpt CTS 用于约束时钟网络最大 Slew / Transition 的目标。它与时钟网络的驱动能力、Buffer 选择、线长和负载有关。
+
+#### 8.1 设置全局 Transition Target
+
+```tcl
+# 示例值 100ps 仅用于展示命令语法
+set_ccopt_property target_max_trans 100ps
+```
+
+#### 8.2 对不同 Net Type 分别设置
+
+```tcl
+# 示例：Leaf / Trunk 可以设置不同的目标
+set_ccopt_property target_max_trans 100ps -net_type leaf
+set_ccopt_property target_max_trans 120ps -net_type trunk
+```
+
+以上数值只是演示。实际 target_max_trans 必须结合 Liberty 最大转换时间、SDC、时钟频率、Buffer 库能力和项目 CTS 预算确定。
+
+#### 8.3 查看当前属性
+
+```tcl
+get_ccopt_property target_max_trans
+get_ccopt_property -help target_max_trans
+```
+
+**别把它当成最终 DRV 报告** target_max_trans 是 CTS 算法目标，不等于 CTS 之后所有 Clock Net 已经通过 Max Transition Signoff。真正结果仍需在 CTS 完成后查看 Clock Tree 报告和时序 / DRV 检查。
+
+### 九、target_skew：必须区分 CCOpt 与 CCOpt-CTS
+
+这是本课非常重要的版本 / 模式知识点。
+
+| 执行模式 | target_skew 的作用 |
+|---|---|
+| ccopt_design -cts | 执行 CTS / Global Skew Balancing 时使用 target_skew 目标 |
+| ccopt_design | 执行完整 Clock Concurrent Optimization；Innovus 19.10 / 19.11 指南说明该模式会忽略 target_skew 属性 |
+
+#### 9.1 仅在 CCOpt-CTS 模式设置 Skew Target
+
+```tcl
+# 示例：仅用于 ccopt_design -cts 模式
+# 50ps 不是项目默认目标
+set_ccopt_property target_skew 50ps
+# 后续执行独立 CTS 时才使用该目标
+# ccopt_design -cts
+```
+
+#### 9.2 对指定 Skew Group 设置
+
+```tcl
+# 教学示例：Skew Group 名称必须来自实际 Spec
+set_ccopt_property target_skew 50ps \
+    -skew_group <SKEW_GROUP_NAME>
+```
+
+在完整 CCOpt 模式下，时序优化还会结合数据路径和 Useful Skew 调度；不能简单认为设置 target_skew 就能把所有 Sink 强制平衡到该值。
+
+**核心结论** target_max_trans 和 target_skew 不是同一种指标：前者约束单个时钟网络的最大边沿转换时间；后者约束不同 Sink 之间的时钟到达差异，并且在 ccopt_design 与 ccopt_design -cts 两种模式中的行为不同。
+
+### 十、生成和检查 CCOpt Clock Tree Specification
+
+:::fig stage3-l19-7.png | 图 7：CCOpt Spec 文件片段示意图；不是 Innovus 实际运行生成的文件。
+:::
+
+在完成 Route Type、NDR、Clock Cells、Transition / Skew 设置和时钟约束之后，生成 Clock Tree Specification。
+
+```tcl
+# 输出 Spec 文件供审阅
+create_ccopt_clock_tree_spec -file reports/ccopt.spec
+# 查看文件内容，确认 Clock Tree / Skew Group / Properties
+# 在确认无误后加载一次
+source reports/ccopt.spec
+```
+
+create_ccopt_clock_tree_spec -file 只把 Spec 写到文件；source 才会把该 Tcl Spec 加载到当前 Innovus Session。不要重复 source 已加载的 Spec。
+
+#### 10.1 Spec 中通常包含什么？
+
+| 内容 | 检查重点 |
+|---|---|
+| Clock Tree | 每个主时钟 / Generated Clock 的树定义是否正确 |
+| Skew Group | 每个活动模式中的平衡组是否符合 Clock Plan |
+| Source / Sink | 时钟源、Sink 和特殊 Pin 是否正确 |
+| Route Type | Leaf / Trunk / Top 是否绑定了预期 Route Type |
+| Cell Properties | Buffer / Inverter / Clock Gate 列表是否符合项目要求 |
+| Timing Targets | Transition / Skew 等目标是否与执行模式一致 |
+
+#### 10.2 查询加载后的配置
+
+```tcl
+# 查询当前 Route Type 绑定
+get_ccopt_property route_type -net_type leaf
+get_ccopt_property route_type -net_type trunk
+get_ccopt_property route_type -net_type top
+# 查询当前 Transition Target
+get_ccopt_property target_max_trans
+# 查看 Clock Trees / Skew Groups
+get_ccopt_clock_trees *
+get_ccopt_skew_groups *
+```
+
+**不要手工乱改生成文件** 优先通过 set_ccopt_property、create_route_type、sink_type 等命令调整配置，再重新生成 Spec。不要为了让文件看起来整齐而直接删除自动生成的 Clock Tree / Skew Group 行。
+
+### 十一、完整 CTS 参数配置 Tcl 模板
+
+以下模板把本课内容整合起来。请在 Placement 候选数据库的副本中执行；先核对本机 help / man 和真实 PDK。模板只生成和检查配置，不运行 ccopt_design。
+
+```tcl
+# =========================================================
+# Innovus 20.10 Legacy Tcl - CTS Route / CCOpt Config
+# 教学模板：请替换所有占位符和 PDK 专用参数
+# =========================================================
+# 0. Check existing NDRs / tech layer names
+dbGet head.rules.name
+# 1. Create NDRs only if they do not already exist
+# M4:M5 / M5:M7 are examples only
+add_ndr -name CTS_2W1S \
+    -width_multiplier {M4:M5 2} \
+    -generate_via
+add_ndr -name CTS_2W2S \
+    -width_multiplier {M5:M7 2} \
+    -spacing_multiplier {M5:M7 2} \
+    -generate_via
+# 2. Create route types
+create_route_type -name cts_leaf_rt \
+    -non_default_rule CTS_2W1S \
+    -bottom_preferred_layer M4 \
+    -top_preferred_layer M5
+create_route_type -name cts_trunk_rt \
+    -non_default_rule CTS_2W2S \
+    -bottom_preferred_layer M5 \
+    -top_preferred_layer M7 \
+    -shield_net VSS
+# Optional top route type: use only if project needs it
+create_route_type -name cts_top_rt \
+    -non_default_rule CTS_2W2S \
+    -bottom_preferred_layer M6 \
+    -top_preferred_layer M8 \
+    -shield_net VSS
+# 3. Bind route types
+set_ccopt_property route_type -net_type leaf cts_leaf_rt
+set_ccopt_property route_type -net_type trunk cts_trunk_rt
+# Top is active only when a threshold is set
+# set_ccopt_property routing_top_min_fanout <TOP_FANOUT_THRESHOLD>
+# set_ccopt_property route_type -net_type top cts_top_rt
+# 4. Set CTS cell lists (replace with real library cells)
+set_ccopt_property buffer_cells {<CLKBUF_LIST>}
+set_ccopt_property inverter_cells {<CLKINV_LIST>}
+set_ccopt_property clock_gating_cells {<ICG_LIST>}
+# 5. Set target max transition (example only)
+set_ccopt_property target_max_trans <TARGET_MAX_TRANS>
+# target_skew is for ccopt_design -cts mode.
+# Do not assume it controls full ccopt_design.
+# set_ccopt_property target_skew <TARGET_SKEW>
+# 6. Create and load the clock tree specification
+create_ccopt_clock_tree_spec -file reports/ccopt.spec
+source reports/ccopt.spec
+# 7. Query the loaded route type and clock tree configuration
+get_ccopt_property route_type -net_type leaf
+get_ccopt_property route_type -net_type trunk
+get_ccopt_property target_max_trans
+get_ccopt_clock_trees *
+get_ccopt_skew_groups *
+# 8. Run prerequisite check only - DOES NOT RUN CTS
+ccopt_design -check_prerequisites
+```
+
+**模板执行注意** 如果 NDR 已在 LEF 中定义，不要重复 add_ndr。VSS、M4/M5/M7/M8、Buffer 名称和目标值都必须替换成真实项目值。Top Route Type 不需要时，整段保持注释。
+
+### 十二、配置后常见错误与排查
+
+| 错误现象 | 常见原因 | 排查方法 |
+|---|---|---|
+| NDR 名称不存在 | LEF 未定义，或 add_ndr 没有成功 | dbGet head.rules.name / 检查 add_ndr 日志 |
+| Route Type 创建失败 | NDR、Layer 名称或参数不合法 | man create_route_type，核对 Technology LEF |
+| Route Type 没有生效 | 只创建对象，没有绑定 net_type | 查询 get_ccopt_property route_type -net_type leaf/trunk |
+| Top Route Type 未被使用 | 没有设置 routing_top_min_fanout | 确认是否真的需要 Top，再设置阈值 |
+| VSS Shield 无法使用 | VSS 不存在、不是有效 Special Net 或资源不足 | 检查 PG 网络连接、Power Grid 和 Shield 规则 |
+| Preferred Layer 仍有越界 | Preferred Layer 是 Soft Limit，或 effort 较低 | 核对 route type 和 preferred routing layer effort |
+| NDR 后拥塞增加 | 线宽 / 间距消耗更多轨道 | 检查局部 Congestion，减少不必要的 2W2S 范围 |
+| target_skew 设置后无变化 | 执行的是完整 ccopt_design 模式 | 确认是 ccopt_design -cts 还是完整 CCOpt |
+| Transition 仍然超限 | 目标过松、库约束更紧、负载或线长过大 | 查看 CTS Buffer、Slew、Cap 和实际 Post-CTS 报告 |
+| Spec 重复加载报错 | 已存在 Clock Tree / Skew Group 定义 | 检查当前 Session，避免重复 source |
+
+### 十三、GUI：Innovus 20.10 菜单定位与操作步骤
+
+:::fig stage3-l19-8.png | 图 8：用户提供的真实 Innovus 20.10 主界面截图，标注 Clock / Route / Timing 菜单。原始会话显示 Not in Memory。
+:::
+
+#### 13.1 实际界面操作步骤
+
+- 启动 Innovus 20.10。
+- 恢复第十六课验收通过的 Placement 数据库副本。
+- 确认底部不再显示 Not in Memory。
+- 点击顶部 Clock 菜单，查看 CCOpt / Clock Tree Debugger 相关入口。
+- 点击顶部 Route 菜单，熟悉后续 Clock Routing / NanoRoute 入口。
+- 点击 Timing 菜单，确认时序报告和 MMMC Browser 入口。
+- 在当前课时不运行 ccopt_design；先通过 Tcl 完成 Route Type 和 Spec 配置。
+
+你提供的截图只显示主菜单栏，没有载入设计或展开下拉菜单。因此本课只标注真实菜单入口，不伪造实际 Route Type 表单、Clock Tree Spec 对话框或真实时钟布线窗口。
+
+### 十四、课后实操练习
+
+请使用第十六课验收通过的 Placement 数据库副本。先完成 NDR / Route Type / Spec 配置，不运行完整 CTS。
+
+1. 恢复 Placement 数据库，记录 Top Name、Run ID 和 Innovus 版本。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+2. 运行 dbGet head.rules.name，确认当前数据库是否已有 CTS NDR。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+3. 查看真实 Technology LEF，记录可用于 Clock Leaf / Trunk 的金属层名称。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+4. 根据项目金属层计划，建立一条 Leaf NDR 和一条 Trunk NDR。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+5. 创建 cts_leaf_rt 和 cts_trunk_rt Route Type。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+6. 如果项目确实需要 Top Net，再确定 routing_top_min_fanout 阈值并创建 cts_top_rt。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+7. 确认 VSS / VDD 是真实 Special PG Net，并判断 Trunk 是否需要 Shielding。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+8. 分别绑定 Leaf / Trunk / Top Route Type。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+9. 查看 target_max_trans 和 target_skew 的帮助，记录它们适用的执行模式。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+10. 生成 reports/ccopt.spec 并审阅 Clock Tree / Skew Group / Route Type 配置。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+11. 运行 ccopt_design -check_prerequisites，记录所有 Warning / Error。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+12. 保存 CTS Config Tcl、CCOpt Spec、Prerequisite Report 和 Innovus Log。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________________
+
+#### 知识检测
+
+| 题号 | 问题 | 参考答案要点 |
+|---|---|---|
+| 1 | NDR 是什么？ | Non-Default Rule，针对特定网络使用不同于默认规则的线宽 / 间距 / Via 规则 |
+| 2 | 2W1S 表示什么？ | 双倍线宽、默认间距的教学命名示例 |
+| 3 | 为什么宽线 NDR 建议考虑 -generate_via？ | 线宽改变后默认 Via 可能不适配，自动生成 Via 可改善连接 |
+| 4 | create_route_type 的作用是什么？ | 把 NDR、Preferred Layer 和 Shielding 组合成路由属性对象 |
+| 5 | 为什么定义 Route Type 后还要 set_ccopt_property route_type？ | 必须把 Route Type 绑定到 Leaf / Trunk / Top 网络类型 |
+| 6 | Top Net 什么时候启用？ | 设置 routing_top_min_fanout 后，满足 transitive sink fanout 阈值的 Trunk Net 才分类为 Top |
+| 7 | Preferred Layer 是硬限制吗？ | 不是，通常是 Soft Limit，必要时 Router 可能越界 |
+| 8 | Shielding 的主要收益和代价是什么？ | 降低耦合干扰；代价是占用额外金属和 Via 资源 |
+| 9 | target_max_trans 控制什么？ | CTS 允许的时钟网络最大 Slew / Transition 目标 |
+| 10 | target_skew 对完整 ccopt_design 是否生效？ | Innovus Legacy 文档说明完整 ccopt_design 会忽略该属性；用于 ccopt_design -cts |
+| 11 | create_ccopt_clock_tree_spec -file 后还需要什么？ | 检查文件并 source 一次，才会把 Tcl Spec 加载到当前 Session |
+| 12 | 为什么本课不直接运行 ccopt_design？ | 真实 PDK NDR、Layer、Shield、Buffer 和时序目标尚需项目确认 |
+
+### 十五、本课总结与下一课
+
+- 理解 CCOpt Spec、Route Type 和 NDR 的关系。
+- 能够创建 2W1S / 2W2S 教学 NDR，并知道何时复用 LEF 中已有规则。
+- 能够创建 Leaf / Trunk / Top Route Type。
+- 理解 Preferred Routing Layer 是软偏好范围。
+- 理解 VSS Shielding 的收益、资源代价和 PG 连接要求。
+- 能够按 net_type 将 Route Type 分配给 Leaf / Trunk / Top。
+- 区分 target_max_trans 和 target_skew 的功能及执行模式。
+- 能够生成、加载、检查 CCOpt Spec。
+- 能够运行 ccopt_design -check_prerequisites 而不启动 CTS。
+
+下一课：CTS 第 4 / 14 课时 第二十讲：Innovus 20.10 正式运行 CTS（ccopt_design -cts / ccopt_design）与结果初步分析。学习运行前备份、执行模式选择、CTS 进度日志、Clock Buffer 插入结果、Clock Tree / Skew Group 报告和 Post-CTS Timing。
+
+### 参考资料与版本说明
+
+1. Cadence Innovus User Guide, Product Version 19.11（July 2019），Clock Tree Synthesis：Configuring CCOpt-CTS or CCOpt、Quick Start Example、Route Types、Routing Rule Recommendations、target_max_trans / target_skew。
+
+2. Cadence Innovus Text Command Reference, Product Version 19.10（April 2019），Clock Tree Synthesis Commands：create_route_type、set_ccopt_property；Floorplan Commands：add_ndr。
+
+3. Cadence Innovus User Guide, Product Version 22.10（September 2022），Flows—Design Implementation Flow：NDR / Route Type、target_max_trans、target_skew、CCOpt / CCOpt-CTS 执行模式。
+
+4. 版本核对：用户使用 Innovus 20.10。本课优先使用 Innovus 19.10 / 19.11 Legacy Tcl 语法作为参考；不同 20.10 补丁、工艺库和项目脚本可能存在差异，执行前请在本机运行 man add_ndr、man create_route_type、man set_ccopt_property、man create_ccopt_clock_tree_spec 和 man ccopt_design 核对。
+
+5. 所有 M4 / M5 / M7 / M8、VSS、CTS_2W1S、CTS_2W2S、100ps、50ps 和 Top Fanout 阈值均为教学示例或占位符，不是 40nm PDK 的统一规则。
+
+说明：公开的 Cadence Innovus User Guide 19.11 对 Trunk 推荐双倍线宽、双倍间距和 Shielding；Leaf 推荐双倍线宽并优先中间层。实际项目必须结合 PG Pattern、Metal Stack、Congestion 和 Foundry DRC 规则调整。

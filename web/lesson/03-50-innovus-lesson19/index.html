@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-build="ba325856e97d">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 19 课时｜CCOpt Spec 与 CTS 参数配置 · 51 | IC 后端学院</title>
+<meta name="description" content="上一课我们已经用 create_ccopt_clock_tree_spec 生成过 CCOpt Spec。">
+<link rel="icon" href="/assets/logo.svg?v=ba325856e97d" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/app.css?v=ba325856e97d">
+<script>
+/* 旧页面自愈（内联，必须写在这里）。
+   为什么不能用 app.js：app.js 本身也可能被缓存成旧版，那样这段检测
+   根本不会执行 —— 这正是「改了看不见」反复发生的原因。
+   内联脚本随 HTML 一起走，只要 HTML 是新的就一定能跑到。
+   页面上的 data-build 是构建指纹，/api/health 返回服务端当前指纹；
+   两者不一致说明手里是旧页面 → 换 URL 重新取一次，绕开缓存层。
+   注意：HEAD 用 str.format 渲染，本段 JS 的花括号必须写成 {{ }}。 */
+(function () {
+  try {
+    var el = document.documentElement;
+    var local = el && el.getAttribute('data-build');
+    if (!local) return;
+    fetch('/api/health', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !d.build || d.build === local) return;
+        var KEY = 'icl.healed';
+        if (sessionStorage.getItem(KEY) === d.build) return;
+        sessionStorage.setItem(KEY, d.build);
+        var u = new URL(location.href);
+        u.searchParams.set('_v', d.build);
+        location.replace(u.toString());
+      })
+      .catch(function () { });
+  } catch (e) { }
+})();
+
+/* 首页/导读页的「✓ 已完成」标记（内联，同样不依赖 app.js）。
+   用户反复反馈「首页阶段三学完了还是不显示已完成」，追了几轮发现
+   服务端与 app.js 都是对的 —— 是他浏览器里的 app.js 是旧缓存，
+   旧版里根本没有绘制标记的代码。只要标记逻辑放在 app.js 里，
+   这个死循环就永远存在。
+
+   所以把最小必要逻辑内联到 HTML：读 localStorage + /api/progress，
+   给 #stage-3 等区域的课时行打 done 类和「✓ 已完成」徽章。
+   app.js 里那份仍然保留（处理导读页表格等更复杂的场景），
+   两边都执行也只是重复设置同一个 class，幂等不冲突。 */
+(function () {
+  function paint() {
+    // 课时行有 data-period，导读行没有（它是 .lrow.guide），
+    // 两者都要处理，否则导读行的 ✓ 永远画不出来。
+    var rows = document.querySelectorAll('.lrow[data-period], .lrow.guide');
+    if (!rows.length) return;
+    // ★ 只用 /api/progress（它自带 lessons 章节索引，且是 no-store）。
+    // 不要再去拉 /data/catalog.json：那个静态文件曾因缺 Cache-Control
+    // 被浏览器启发式缓存成旧版，新加的课程查不到 → 绘制直接 return →
+    // 用户看到的永远是「什么都没画」。这是三轮「修了还是不行」的真凶。
+    fetch('/api/progress', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        var done = {};
+        try { done = JSON.parse(localStorage.getItem('icl.done') || '{}'); } catch (e) { }
+        var byId = {};
+        if (d && d.lessons) {
+          Object.keys(d.lessons).forEach(function (lid) {
+            byId[lid] = { id: lid, chapters: d.lessons[lid].map(function (c) { return { id: c }; }) };
+          });
+        }
+        if (d && d.items) {
+          d.items.forEach(function (it) {
+            if (it.done) done[it.lesson + '/' + it.chapter] = 1;
+          });
+          try { localStorage.setItem('icl.done', JSON.stringify(done)); } catch (e) { }
+        }
+        apply(rows, byId, done);
+        // 接口异常时（未登录 401 等）再退回本地记录判断
+        if (!d || !d.lessons) fallback(rows, done);
+      })
+      .catch(function () {
+        var done = {};
+        try { done = JSON.parse(localStorage.getItem('icl.done') || '{}'); } catch (e) { }
+        fallback(rows, done);
+      });
+  }
+
+  /* 拿不到章节索引时的兜底：只按本地记录判断「有无已完成章节」。
+     虽然算不出 n/total，但至少能标出「学过了」，不至于一片空白。 */
+  function fallback(rows, done) {
+    var byLesson = {};
+    Object.keys(done).forEach(function (k) {
+      var i = k.indexOf('/');
+      if (i > 0) {
+        var lid = k.slice(0, i);
+        byLesson[lid] = (byLesson[lid] || 0) + 1;
+      }
+    });
+    Array.prototype.forEach.call(rows, function (row) {
+      var m = (row.getAttribute('href') || '').match(new RegExp('^/lesson/([^#/]+)'));
+      if (!m) return;
+      var n = byLesson[m[1]] || 0;
+      if (!n) return;
+      row.classList.add('partial');
+      if (!row.querySelector('.lpart')) {
+        var lh = row.querySelector('.lh');
+        if (lh) lh.insertAdjacentHTML('beforebegin', '<span class="lpart">' + n + ' 章</span>');
+      }
+    });
+  }
+
+  function apply(rows, byId, done) {
+    Array.prototype.forEach.call(rows, function (row) {
+      var href = row.getAttribute('href') || '';
+      // 用字符类避免 \/ 转义（Python 的 str.format 会对此告警）
+      var m = href.match(new RegExp('^/lesson/([^#/]+)'));
+      if (!m) return;
+      var L = byId[m[1]];
+      if (!L) return;
+      var chs = L.chapters || [];
+      if (!chs.length) return;
+      var n = 0;
+      chs.forEach(function (c) { if (done[m[1] + '/' + c.id]) n++; });
+      var full = n === chs.length;
+      row.classList.toggle('done', full);
+      row.classList.toggle('partial', !full && n > 0);
+      var lno = row.querySelector('.lno');
+      if (lno) {
+        if (!lno.getAttribute('data-n')) lno.setAttribute('data-n', lno.textContent.trim());
+        // 与 app.js 保持一致：普通课程行（非课时行）学完就把编号换成 ✓；
+        // 课时行的编号是 01/02…，要保留，完成状态靠右侧徽章表达。
+        var isPeriod = row.hasAttribute('data-period');
+        if (full && !isPeriod) {
+          lno.textContent = '✓';
+        } else if (lno.getAttribute('data-n')) {
+          lno.textContent = lno.getAttribute('data-n');
+        }
+      }
+      if (full && !row.querySelector('.ldone')) {
+        var lh = row.querySelector('.lh');
+        if (lh) lh.insertAdjacentHTML('beforebegin', '<span class="ldone">✓ 已完成</span>');
+      }
+      if (!full && n > 0 && !row.querySelector('.lpart')) {
+        var lh2 = row.querySelector('.lh');
+        if (lh2) lh2.insertAdjacentHTML('beforebegin', '<span class="lpart">' + n + '/' + chs.length + '</span>');
+      }
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', paint);
+  } else {
+    paint();
+  }
+})();
+</script>
+</head>
+<body data-page="lesson" data-lesson="03-50-innovus-lesson19">
+<header class="top">
+  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=ba325856e97d" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
+  <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/quiz/">题库</a><a href="/exam/">验收</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
+  <div class="top-right"><div class="lp"><div class="lp-bar"><i id="lp-bar"></i></div><span id="lp-txt">0%</span></div><span class="lp-time" id="lp-time" title="本课累计学习时长（重学也会累加）"></span><button class="ghost" id="btn-reset" title="清除本课学习进度（重新滚动会再次自动记录）">清除进度</button>
+<div id="userchip" class="userchip" hidden>
+  <span class="uc-ava" id="uc-ava" aria-hidden="true"></span>
+  <span class="uc-name" id="uc-name"></span>
+  <span class="uc-role" id="uc-role" hidden>管理员</span>
+  <a id="uc-admin" href="/admin" hidden>审核管理</a>
+  <button id="uc-logout" type="button">退出</button>
+</div>
+<script>
+(function(){
+  fetch('/api/auth/me').then(function(r){return r.ok?r.json():Promise.reject();}).then(function(u){
+    var el=document.getElementById('userchip');
+    if(!el)return;
+    el.hidden=false;
+    var n=u.name||'学员';
+    document.getElementById('uc-ava').textContent=n.charAt(0);
+    document.getElementById('uc-name').textContent=n;
+    if(u.role==='admin'){
+      document.getElementById('uc-admin').hidden=false;
+      document.getElementById('uc-role').hidden=false;
+    }
+    document.getElementById('uc-logout').addEventListener('click',function(){
+      fetch('/api/auth/logout',{method:'POST'}).then(function(){location.href='/login';});
+    });
+  }).catch(function(){});
+})();
+</script></div>
+</header>
+<div class="layout">
+  <aside class="toc" id="toc">
+    <div class="toc-h">本课目录<span id="toc-count"></span></div>
+    <nav id="toc-nav"></nav>
+    <div class="toc-f">
+      <a href="/">← 返回课程总览</a>
+      <a href="/quiz/">去题库练这一课</a>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="crumb"><a href="/">课程总览</a><span>/</span><a href="/#stage-3">阶段三 · Innovus 40nm 项目实操</a><span>/</span><b>第 19 课时｜CCOpt Spec 与 CTS 参数配置</b></div><div class="lesson-refbar">阶段三课表模块：CTS（14 课时）<a href="/lesson/03-01-innovus-plan/#course-mainline">看完整课表</a></div>
+    <div class="hero">
+      <div class="hero-no">51</div>
+      <h1>第 19 课时｜CCOpt Spec 与 CTS 参数配置</h1>
+      <p class="hero-en">Lesson 19: CCOpt Spec and CTS Parameter Configuration</p>
+      <p class="hero-sum">上一课我们已经用 create_ccopt_clock_tree_spec 生成过 CCOpt Spec。</p>
+      <div class="hero-meta">
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈26 分钟</span>
+        <span class="pill">课表学时 1</span>
+        <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
+      </div>
+    </div>
+    <div id="done-state" class="done-state read"></div>
+    <article id="article" data-est-min="26"><section class="ch" id="l19" data-ch="l19" data-title="第 19 课时｜CCOpt Spec 与 CTS 参数配置">
+  <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l19"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
+  <p>本课学习目标：</p>
+<ul><li>理解 CCOpt Clock Tree Specification 和 Route Type 的关系。</li><li>掌握 NDR 的双倍线宽、双倍间距和 Via 生成概念。</li><li>配置 Leaf / Trunk / Top 三类 Clock Route Type。</li><li>理解 Preferred Routing Layer 是偏好范围而不是绝对硬限制。</li><li>理解 VSS Shielding 的作用、资源代价和检查方式。</li><li>区分 target_max_trans 与 target_skew 的作用。</li><li>生成、加载、检查 CCOpt Spec。</li><li>完成一份可审阅的 CTS 配置 Tcl 模板。</li></ul>
+<p><strong>课程定位</strong> 本课重点是配置，不直接运行完整 CTS。真实 PDK 的 NDR、金属层、VSS 网名、Buffer 名称和时序目标必须由你的项目资料确认。</p>
+<p><strong>图片真实性说明</strong> 本课使用你提供的真实 Innovus 20.10 主界面截图标注 Clock / Route / Timing 菜单；其余七张图为原创教学绘制示意图。没有真实设计 GDS / 已布线时钟树数据可供展示，本课不把示意图冒充真实芯片局部图。AI 图片生成服务本次报错，因此未生成 AI 图片。</p>
+<h3>一、CCOpt Clock Tree Specification 是什么？</h3>
+<p>上一课我们已经用 create_ccopt_clock_tree_spec 生成过 CCOpt Spec。本课进一步学习：Spec 中的时钟树要按照什么规则布线，以及 CTS 允许使用哪些 Routing Rule。</p>
+<p>CCOpt 的配置主要由两部分组成：</p>
+<div class="tbl"><table><thead><tr><th>配置部分</th><th>主要内容</th><th>作用</th></tr></thead><tbody><tr><td>Clock Tree Specification</td><td>Clock Tree、Generated Clock Tree、Skew Group、Source / Sink 关系</td><td>描述要构建哪些时钟树、平衡哪些 Sink</td></tr><tr><td>CCOpt Properties / Route Types</td><td>NDR、Preferred Layer、Shield Net、Buffer / Inverter、Transition / Skew 目标</td><td>定义时钟树如何构建和布线</td></tr></tbody></table></div>
+<p>一个 Route Type 将 NDR、Preferred Routing Layer 和 Shielding 等路由属性绑定在一起；再通过 set_ccopt_property route_type 把它分配给 Leaf、Trunk 或 Top 时钟网络。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l19-1.png" data-fig="stage3-l19-1.png"><img src="/fig/stage3-l19-1.png" alt="图 1：NDR → Route Type → net_type 绑定 → CCOpt Spec → 前置检查。" loading="lazy" decoding="async"></a><figcaption>图 1：NDR → Route Type → net_type 绑定 → CCOpt Spec → 前置检查。</figcaption></figure>
+<p><strong>核心概念</strong> 定义 NDR 不等于它已经用于 Clock Net；创建 Route Type 不等于它已经分配给 Leaf / Trunk / Top。每一步都必须完成。</p>
+<h3>二、NDR：Non-Default Rule 非默认布线规则</h3>
+<p>默认 Routing Rule 使用工艺 LEF 中定义的默认线宽、线间距和 Via 规则。NDR 是针对特定网络设置不同于默认规则的布线约束。</p>
+<h4>2.1 为什么 Clock Net 常使用 NDR？</h4>
+<ul><li>增加线宽可降低单位长度电阻，有利于降低时钟主干的 RC 延迟。</li><li>增加线间距可降低相邻网络之间的耦合电容和串扰影响。</li><li>配合多切 Via / 更宽 Via 结构，可降低连接处电阻。</li><li>对时钟主干进行屏蔽，可减少邻近 aggressor 对时钟到达时间的扰动。</li></ul>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l19-2.png" data-fig="stage3-l19-2.png"><img src="/fig/stage3-l19-2.png" alt="图 2：Default、2W1S、2W2S 的线宽和间距概念对比；非比例尺示意。" loading="lazy" decoding="async"></a><figcaption>图 2：Default、2W1S、2W2S 的线宽和间距概念对比；非比例尺示意。</figcaption></figure>
+<div class="tbl"><table><thead><tr><th>规则名称示例</th><th>Width</th><th>Spacing</th><th>典型用途</th></tr></thead><tbody><tr><td>Default</td><td>1×</td><td>1×</td><td>普通信号网络</td></tr><tr><td>CTS_2W1S</td><td>2×</td><td>1×</td><td>Leaf Clock Net 的宽线示例</td></tr><tr><td>CTS_2W2S</td><td>2×</td><td>2×</td><td>Trunk / Top Clock Net 的宽线宽间距示例</td></tr></tbody></table></div>
+<p><strong>重要提醒</strong> 2W1S / 2W2S 只是规则命名示例，不是 Innovus 内置规则，也不是所有 40nm PDK 的固定推荐。实际线宽和间距必须依据工艺设计规则、金属层资源和项目布线预算。</p>
+<h3>三、在 Innovus 中创建 NDR</h3>
+<p>如果 PDK 的 Technology LEF 已经定义好 CTS NDR，可以直接使用现有规则；如果项目流程要求在 Innovus 中创建 NDR，可以使用 add_ndr。</p>
+<h4>3.1 先检查是否已有 NDR</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 查看数据库中的 NDR / Routing Rule 名称</span><span class="ln ">dbGet head.rules.name</span></code></pre></div>
+<p>若已经存在合适的规则，不要重复创建同名 NDR。若数据库中没有所需规则，再按工艺层名创建。</p>
+<h4>3.2 创建双倍线宽规则 CTS_2W1S</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 教学示例：M4 到 M5 双倍线宽，默认间距</span><span class="ln cmt"># M4:M5 必须替换为本项目真实 Routing Layer 名称</span><span class="ln ">add_ndr -name CTS_2W1S \</span><span class="ln ">    -width_multiplier {M4:M5 2} \</span><span class="ln ">    -generate_via</span></code></pre></div>
+<h4>3.3 创建双倍线宽、双倍间距规则 CTS_2W2S</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 教学示例：M5 到 M7 双倍线宽 + 双倍间距</span><span class="ln ">add_ndr -name CTS_2W2S \</span><span class="ln ">    -width_multiplier {M5:M7 2} \</span><span class="ln ">    -spacing_multiplier {M5:M7 2} \</span><span class="ln ">    -generate_via</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>参数</th><th>含义</th></tr></thead><tbody><tr><td>-name</td><td>NDR 名称</td></tr><tr><td>-width_multiplier</td><td>指定层范围内的线宽倍数</td></tr><tr><td>-spacing_multiplier</td><td>指定层范围内的线间距倍数</td></tr><tr><td>-generate_via</td><td>自动生成适配非默认线宽的 Via</td></tr></tbody></table></div>
+<p>为什么要 -generate_via？ 线宽改变后，默认 Via 可能不再适合新的线宽。Innovus 19.10 Text Command Reference 建议宽线 NDR 使用自动 Via 生成，以获得更合适的连接结果。</p>
+<h4>3.4 NDR 是 Soft 还是 Hard？</h4>
+<p>NanoRoute 默认把 NDR spacing 当作 Soft 约束：有布线资源时尽量遵守；如果局部过于拥塞，可能为了完成布线而不完全遵守 NDR。</p>
+<p>可以用 setNanoRouteMode -routeStrictlyHonorNonDefaultRule true 强制严格遵守 NDR，但这可能造成更多绕线、拥塞或无法完成布线，不建议初学者全局盲目打开。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 仅了解该选项；不要在当前项目中未经评估就启用</span><span class="ln cmt"># setNanoRouteMode -routeStrictlyHonorNonDefaultRule true</span></code></pre></div>
+<h3>四、Create Route Type：把 NDR、金属层和 Shielding 组合起来</h3>
+<p>create_route_type 创建一个 Route Type 对象。Route Type 可以绑定：</p>
+<ul><li>Non-Default Rule（NDR）</li><li>Bottom / Top Preferred Routing Layer</li><li>Shield Net（例如项目实际 VSS）</li><li>Preferred Routing Layer Effort</li></ul>
+<h4>4.1 创建 Leaf Route Type</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">create_route_type -name cts_leaf_rt \</span><span class="ln ">    -non_default_rule CTS_2W1S \</span><span class="ln ">    -bottom_preferred_layer M4 \</span><span class="ln ">    -top_preferred_layer M5</span></code></pre></div>
+<h4>4.2 创建 Trunk Route Type</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">create_route_type -name cts_trunk_rt \</span><span class="ln ">    -non_default_rule CTS_2W2S \</span><span class="ln ">    -bottom_preferred_layer M5 \</span><span class="ln ">    -top_preferred_layer M7 \</span><span class="ln ">    -shield_net VSS</span></code></pre></div>
+<h4>4.3 创建 Top Route Type</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">create_route_type -name cts_top_rt \</span><span class="ln ">    -non_default_rule CTS_2W2S \</span><span class="ln ">    -bottom_preferred_layer M6 \</span><span class="ln ">    -top_preferred_layer M8 \</span><span class="ln ">    -shield_net VSS</span></code></pre></div>
+<p>以上 M4 / M5 / M6 / M7 / M8、VSS 和 NDR 名称全部是教学占位示例，不能直接复制到你的项目。</p>
+<div class="tbl"><table><thead><tr><th>Route Type 参数</th><th>含义</th><th>工程检查</th></tr></thead><tbody><tr><td>-name</td><td>Route Type 对象名</td><td>名称必须唯一、便于追溯</td></tr><tr><td>-non_default_rule</td><td>绑定已存在的 NDR</td><td>确认 NDR 名称存在且层范围有效</td></tr><tr><td>-bottom_preferred_layer</td><td>偏好使用的最低 Routing Layer</td><td>确认层名在 Technology LEF 中存在</td></tr><tr><td>-top_preferred_layer</td><td>偏好使用的最高 Routing Layer</td><td>确认没有超出项目可用信号层范围</td></tr><tr><td>-shield_net</td><td>指定屏蔽用的 Special Net</td><td>确认 VSS / VDD 是项目真实 PG 网</td></tr></tbody></table></div>
+<p>Preferred Layer 是 Soft Limit Innovus Text Command Reference 19.10 说明 bottom_preferred_layer 是 soft limit：必要时 NanoRoute 仍可能使用更低层以完成布线。top / bottom preferred layer 是偏好范围，不应理解成绝对硬性禁用范围。</p>
+<h3>五、Preferred Routing Layer：为什么 Clock 要选择中高层？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l19-3.png" data-fig="stage3-l19-3.png"><img src="/fig/stage3-l19-3.png" alt="图 3：金属层、优选布线范围和水平 / 垂直方向示意图；不代表任何特定 40nm 工艺栈。" loading="lazy" decoding="async"></a><figcaption>图 3：金属层、优选布线范围和水平 / 垂直方向示意图；不代表任何特定 40nm 工艺栈。</figcaption></figure>
+<p>Clock Trunk 通常需要较长距离分配。若完全使用低层金属，可能受到标准单元局部布线、Pin Access 和较高电阻的影响。</p>
+<p>Cadence Innovus User Guide 19.11 对时钟布线的建议包括：Trunk 使用双倍线宽、双倍间距和 Shielding，并在 PG 网格允许的情况下优先使用中高层；Leaf 通常使用双倍线宽并优先考虑中间层。</p>
+<div class="tbl"><table><thead><tr><th>网络类型</th><th>层选择思路</th><th>主要考虑</th></tr></thead><tbody><tr><td>Leaf</td><td>偏好中间层，靠近 Sink</td><td>Pin Access、局部拥塞、短距离连接</td></tr><tr><td>Trunk</td><td>偏好中高层</td><td>降低长距离主干电阻、串扰和插入延迟</td></tr><tr><td>Top</td><td>按超大扇出主干和 PG 资源决定</td><td>主干长度、Via 数量、PG Stripe 冲突</td></tr></tbody></table></div>
+<h4>5.1 Preferred Routing Layer Effort</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 示例：让 Router 更严格地遵守 Route Type 的层偏好</span><span class="ln cmt"># 先核对本机 man create_route_type</span><span class="ln ">create_route_type -name cts_trunk_rt \</span><span class="ln ">    -non_default_rule CTS_2W2S \</span><span class="ln ">    -bottom_preferred_layer M5 \</span><span class="ln ">    -top_preferred_layer M7 \</span><span class="ln ">    -preferred_routing_layer_effort medium</span></code></pre></div>
+<p>根据 Innovus 19.10 Text Command Reference：low 更灵活；medium / high 会更严格遵守 Preferred Layer 范围。越严格不代表结果一定越好，若 PG Stripe 或局部通道阻挡了目标层，可能增加绕线和拥塞。</p>
+<h3>六、Clock Net Shielding：时钟屏蔽</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l19-4.png" data-fig="stage3-l19-4.png"><img src="/fig/stage3-l19-4.png" alt="图 4：Clock Trunk 两侧使用 VSS Shield 的俯视概念图；不是实际芯片布线结果。" loading="lazy" decoding="async"></a><figcaption>图 4：Clock Trunk 两侧使用 VSS Shield 的俯视概念图；不是实际芯片布线结果。</figcaption></figure>
+<p>Shielding 是在敏感时钟网络附近布置电源 / 地线，降低相邻 aggressor 信号对时钟网络的耦合影响。</p>
+<h4>6.1 为什么 Trunk 特别需要 Shielding？</h4>
+<ul><li>Trunk 通常承载大量 Sink 的上游时钟分配。</li><li>主干延迟变化可能同时影响大量寄存器路径。</li><li>相邻网络切换会通过耦合电容影响 Clock Transition 和 Arrival Time。</li><li>屏蔽可以改善抗串扰能力，但需要额外金属轨道和 Via 资源。</li></ul>
+<h4>6.2 在 Route Type 中配置 Shield Net</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># VSS 必须是当前设计中真实存在且已连接的 Special PG Net</span><span class="ln ">create_route_type -name cts_trunk_rt \</span><span class="ln ">    -non_default_rule CTS_2W2S \</span><span class="ln ">    -bottom_preferred_layer M5 \</span><span class="ln ">    -top_preferred_layer M7 \</span><span class="ln ">    -shield_net VSS \</span><span class="ln ">    -shield_side both_side</span></code></pre></div>
+<p>Innovus 19.10 的 create_route_type 命令参考包含 -shield_side {one_side | both_side}。如果你的 Innovus 20.10 补丁版本不支持该选项，以本机 man create_route_type 为准。</p>
+<h4>6.3 Shielding 的代价</h4>
+<div class="tbl"><table><thead><tr><th>收益</th><th>代价 / 风险</th></tr></thead><tbody><tr><td>降低耦合干扰</td><td>占用额外 Routing Track</td></tr><tr><td>改善 Clock Trunk 的 SI 稳定性</td><td>可能增加局部拥塞</td></tr><tr><td>保护关键时钟网络</td><td>需要 VSS / VDD Shield 具有良好连接</td></tr><tr><td>降低部分时序波动</td><td>Shield Via / Tap 不足可能导致屏蔽不完整</td></tr></tbody></table></div>
+<p><strong>特别提醒</strong> 不要把普通信号网名误当作 Shield Net。-shield_net 应使用项目真实可用的 Special Power / Ground Net，并确认电源网格、Via 和 tapping 条件。</p>
+<h3>七、Leaf / Trunk / Top：把 Route Type 分配给正确的网络</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l19-5.png" data-fig="stage3-l19-5.png"><img src="/fig/stage3-l19-5.png" alt="图 5：Leaf / Trunk / Top 时钟网络和下游 Sink Fanout 的概念图。" loading="lazy" decoding="async"></a><figcaption>图 5：Leaf / Trunk / Top 时钟网络和下游 Sink Fanout 的概念图。</figcaption></figure>
+<p>CCOpt 将时钟树网络按结构划分为 Leaf、Trunk 和可选的 Top。Leaf 是直接连接一个或多个 Clock Sink 的网络；Trunk 默认是非 Leaf 的时钟树网络；Top 需要配置 routing_top_min_fanout 才会启用。</p>
+<h4>7.1 分配 Leaf / Trunk Route Type</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 将 Route Type 绑定到对应的时钟网络类型</span><span class="ln ">set_ccopt_property route_type -net_type leaf cts_leaf_rt</span><span class="ln ">set_ccopt_property route_type -net_type trunk cts_trunk_rt</span></code></pre></div>
+<h4>7.2 启用 Top Route Type</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 只有在项目确实需要 Top Net 时才设置</span><span class="ln cmt"># 数值是教学占位符，不是通用推荐阈值</span><span class="ln ">set_ccopt_property routing_top_min_fanout &lt;TOP_FANOUT_THRESHOLD&gt;</span><span class="ln cmt"># 绑定 Top Route Type</span><span class="ln ">set_ccopt_property route_type -net_type top cts_top_rt</span></code></pre></div>
+<p>如果没有设置 routing_top_min_fanout，Top Route Type 即使已经定义，也不会被用于 Top Net，因为此时工具不会按该阈值分类出 Top Net。</p>
+<h4>7.3 Macro Clock Pin 的 Fanout Count</h4>
+<p>默认每个 Clock Sink 按 1 个 Sink 计数。对 SRAM / ROM 等 Macro Clock Pin，若希望它在 Top Net Fanout 判断中代表 Macro 内部大量寄存器，可以根据项目模型调整 routing_top_fanout_count。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 教学示例：让某个 Macro Clock Pin 在 Top Net 判断中计为 1000 个 Sink</span><span class="ln cmt"># 必须先确认 pin 名称和 Macro 时钟模型</span><span class="ln ">set_ccopt_property -pin u_mem0/CLK \</span><span class="ln ">    routing_top_fanout_count 1000</span></code></pre></div>
+<p>不要随意提高 Macro Fanout 只有当 Macro 内部确实包含需要按一定权重折算的时钟负载，并且项目时钟模型认可这种计数时，才设置该属性。</p>
+<h3>八、target_max_trans：时钟最大转换时间目标</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l19-6.png" data-fig="stage3-l19-6.png"><img src="/fig/stage3-l19-6.png" alt="图 6：target_max_trans 与 target_skew 的作用区别。" loading="lazy" decoding="async"></a><figcaption>图 6：target_max_trans 与 target_skew 的作用区别。</figcaption></figure>
+<p>target_max_trans 是 CCOpt CTS 用于约束时钟网络最大 Slew / Transition 的目标。它与时钟网络的驱动能力、Buffer 选择、线长和负载有关。</p>
+<h4>8.1 设置全局 Transition Target</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 示例值 100ps 仅用于展示命令语法</span><span class="ln ">set_ccopt_property target_max_trans 100ps</span></code></pre></div>
+<h4>8.2 对不同 Net Type 分别设置</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 示例：Leaf / Trunk 可以设置不同的目标</span><span class="ln ">set_ccopt_property target_max_trans 100ps -net_type leaf</span><span class="ln ">set_ccopt_property target_max_trans 120ps -net_type trunk</span></code></pre></div>
+<p>以上数值只是演示。实际 target_max_trans 必须结合 Liberty 最大转换时间、SDC、时钟频率、Buffer 库能力和项目 CTS 预算确定。</p>
+<h4>8.3 查看当前属性</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">get_ccopt_property target_max_trans</span><span class="ln ">get_ccopt_property -help target_max_trans</span></code></pre></div>
+<p><strong>别把它当成最终 DRV 报告</strong> target_max_trans 是 CTS 算法目标，不等于 CTS 之后所有 Clock Net 已经通过 Max Transition Signoff。真正结果仍需在 CTS 完成后查看 Clock Tree 报告和时序 / DRV 检查。</p>
+<h3>九、target_skew：必须区分 CCOpt 与 CCOpt-CTS</h3>
+<p>这是本课非常重要的版本 / 模式知识点。</p>
+<div class="tbl"><table><thead><tr><th>执行模式</th><th>target_skew 的作用</th></tr></thead><tbody><tr><td>ccopt_design -cts</td><td>执行 CTS / Global Skew Balancing 时使用 target_skew 目标</td></tr><tr><td>ccopt_design</td><td>执行完整 Clock Concurrent Optimization；Innovus 19.10 / 19.11 指南说明该模式会忽略 target_skew 属性</td></tr></tbody></table></div>
+<h4>9.1 仅在 CCOpt-CTS 模式设置 Skew Target</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 示例：仅用于 ccopt_design -cts 模式</span><span class="ln cmt"># 50ps 不是项目默认目标</span><span class="ln ">set_ccopt_property target_skew 50ps</span><span class="ln cmt"># 后续执行独立 CTS 时才使用该目标</span><span class="ln cmt"># ccopt_design -cts</span></code></pre></div>
+<h4>9.2 对指定 Skew Group 设置</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 教学示例：Skew Group 名称必须来自实际 Spec</span><span class="ln ">set_ccopt_property target_skew 50ps \</span><span class="ln ">    -skew_group &lt;SKEW_GROUP_NAME&gt;</span></code></pre></div>
+<p>在完整 CCOpt 模式下，时序优化还会结合数据路径和 Useful Skew 调度；不能简单认为设置 target_skew 就能把所有 Sink 强制平衡到该值。</p>
+<p><strong>核心结论</strong> target_max_trans 和 target_skew 不是同一种指标：前者约束单个时钟网络的最大边沿转换时间；后者约束不同 Sink 之间的时钟到达差异，并且在 ccopt_design 与 ccopt_design -cts 两种模式中的行为不同。</p>
+<h3>十、生成和检查 CCOpt Clock Tree Specification</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l19-7.png" data-fig="stage3-l19-7.png"><img src="/fig/stage3-l19-7.png" alt="图 7：CCOpt Spec 文件片段示意图；不是 Innovus 实际运行生成的文件。" loading="lazy" decoding="async"></a><figcaption>图 7：CCOpt Spec 文件片段示意图；不是 Innovus 实际运行生成的文件。</figcaption></figure>
+<p>在完成 Route Type、NDR、Clock Cells、Transition / Skew 设置和时钟约束之后，生成 Clock Tree Specification。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 输出 Spec 文件供审阅</span><span class="ln ">create_ccopt_clock_tree_spec -file reports/ccopt.spec</span><span class="ln cmt"># 查看文件内容，确认 Clock Tree / Skew Group / Properties</span><span class="ln cmt"># 在确认无误后加载一次</span><span class="ln ">source reports/ccopt.spec</span></code></pre></div>
+<p>create_ccopt_clock_tree_spec -file 只把 Spec 写到文件；source 才会把该 Tcl Spec 加载到当前 Innovus Session。不要重复 source 已加载的 Spec。</p>
+<h4>10.1 Spec 中通常包含什么？</h4>
+<div class="tbl"><table><thead><tr><th>内容</th><th>检查重点</th></tr></thead><tbody><tr><td>Clock Tree</td><td>每个主时钟 / Generated Clock 的树定义是否正确</td></tr><tr><td>Skew Group</td><td>每个活动模式中的平衡组是否符合 Clock Plan</td></tr><tr><td>Source / Sink</td><td>时钟源、Sink 和特殊 Pin 是否正确</td></tr><tr><td>Route Type</td><td>Leaf / Trunk / Top 是否绑定了预期 Route Type</td></tr><tr><td>Cell Properties</td><td>Buffer / Inverter / Clock Gate 列表是否符合项目要求</td></tr><tr><td>Timing Targets</td><td>Transition / Skew 等目标是否与执行模式一致</td></tr></tbody></table></div>
+<h4>10.2 查询加载后的配置</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 查询当前 Route Type 绑定</span><span class="ln ">get_ccopt_property route_type -net_type leaf</span><span class="ln ">get_ccopt_property route_type -net_type trunk</span><span class="ln ">get_ccopt_property route_type -net_type top</span><span class="ln cmt"># 查询当前 Transition Target</span><span class="ln ">get_ccopt_property target_max_trans</span><span class="ln cmt"># 查看 Clock Trees / Skew Groups</span><span class="ln ">get_ccopt_clock_trees *</span><span class="ln ">get_ccopt_skew_groups *</span></code></pre></div>
+<p><strong>不要手工乱改生成文件</strong> 优先通过 set_ccopt_property、create_route_type、sink_type 等命令调整配置，再重新生成 Spec。不要为了让文件看起来整齐而直接删除自动生成的 Clock Tree / Skew Group 行。</p>
+<h3>十一、完整 CTS 参数配置 Tcl 模板</h3>
+<p>以下模板把本课内容整合起来。请在 Placement 候选数据库的副本中执行；先核对本机 help / man 和真实 PDK。模板只生成和检查配置，不运行 ccopt_design。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># =========================================================</span><span class="ln cmt"># Innovus 20.10 Legacy Tcl - CTS Route / CCOpt Config</span><span class="ln cmt"># 教学模板：请替换所有占位符和 PDK 专用参数</span><span class="ln cmt"># =========================================================</span><span class="ln cmt"># 0. Check existing NDRs / tech layer names</span><span class="ln ">dbGet head.rules.name</span><span class="ln cmt"># 1. Create NDRs only if they do not already exist</span><span class="ln cmt"># M4:M5 / M5:M7 are examples only</span><span class="ln ">add_ndr -name CTS_2W1S \</span><span class="ln ">    -width_multiplier {M4:M5 2} \</span><span class="ln ">    -generate_via</span><span class="ln ">add_ndr -name CTS_2W2S \</span><span class="ln ">    -width_multiplier {M5:M7 2} \</span><span class="ln ">    -spacing_multiplier {M5:M7 2} \</span><span class="ln ">    -generate_via</span><span class="ln cmt"># 2. Create route types</span><span class="ln ">create_route_type -name cts_leaf_rt \</span><span class="ln ">    -non_default_rule CTS_2W1S \</span><span class="ln ">    -bottom_preferred_layer M4 \</span><span class="ln ">    -top_preferred_layer M5</span><span class="ln ">create_route_type -name cts_trunk_rt \</span><span class="ln ">    -non_default_rule CTS_2W2S \</span><span class="ln ">    -bottom_preferred_layer M5 \</span><span class="ln ">    -top_preferred_layer M7 \</span><span class="ln ">    -shield_net VSS</span><span class="ln cmt"># Optional top route type: use only if project needs it</span><span class="ln ">create_route_type -name cts_top_rt \</span><span class="ln ">    -non_default_rule CTS_2W2S \</span><span class="ln ">    -bottom_preferred_layer M6 \</span><span class="ln ">    -top_preferred_layer M8 \</span><span class="ln ">    -shield_net VSS</span><span class="ln cmt"># 3. Bind route types</span><span class="ln ">set_ccopt_property route_type -net_type leaf cts_leaf_rt</span><span class="ln ">set_ccopt_property route_type -net_type trunk cts_trunk_rt</span><span class="ln cmt"># Top is active only when a threshold is set</span><span class="ln cmt"># set_ccopt_property routing_top_min_fanout &lt;TOP_FANOUT_THRESHOLD&gt;</span><span class="ln cmt"># set_ccopt_property route_type -net_type top cts_top_rt</span><span class="ln cmt"># 4. Set CTS cell lists (replace with real library cells)</span><span class="ln ">set_ccopt_property buffer_cells {&lt;CLKBUF_LIST&gt;}</span><span class="ln ">set_ccopt_property inverter_cells {&lt;CLKINV_LIST&gt;}</span><span class="ln ">set_ccopt_property clock_gating_cells {&lt;ICG_LIST&gt;}</span><span class="ln cmt"># 5. Set target max transition (example only)</span><span class="ln ">set_ccopt_property target_max_trans &lt;TARGET_MAX_TRANS&gt;</span><span class="ln cmt"># target_skew is for ccopt_design -cts mode.</span><span class="ln cmt"># Do not assume it controls full ccopt_design.</span><span class="ln cmt"># set_ccopt_property target_skew &lt;TARGET_SKEW&gt;</span><span class="ln cmt"># 6. Create and load the clock tree specification</span><span class="ln ">create_ccopt_clock_tree_spec -file reports/ccopt.spec</span><span class="ln ">source reports/ccopt.spec</span><span class="ln cmt"># 7. Query the loaded route type and clock tree configuration</span><span class="ln ">get_ccopt_property route_type -net_type leaf</span><span class="ln ">get_ccopt_property route_type -net_type trunk</span><span class="ln ">get_ccopt_property target_max_trans</span><span class="ln ">get_ccopt_clock_trees *</span><span class="ln ">get_ccopt_skew_groups *</span><span class="ln cmt"># 8. Run prerequisite check only - DOES NOT RUN CTS</span><span class="ln ">ccopt_design -check_prerequisites</span></code></pre></div>
+<p><strong>模板执行注意</strong> 如果 NDR 已在 LEF 中定义，不要重复 add_ndr。VSS、M4/M5/M7/M8、Buffer 名称和目标值都必须替换成真实项目值。Top Route Type 不需要时，整段保持注释。</p>
+<h3>十二、配置后常见错误与排查</h3>
+<div class="tbl"><table><thead><tr><th>错误现象</th><th>常见原因</th><th>排查方法</th></tr></thead><tbody><tr><td>NDR 名称不存在</td><td>LEF 未定义，或 add_ndr 没有成功</td><td>dbGet head.rules.name / 检查 add_ndr 日志</td></tr><tr><td>Route Type 创建失败</td><td>NDR、Layer 名称或参数不合法</td><td>man create_route_type，核对 Technology LEF</td></tr><tr><td>Route Type 没有生效</td><td>只创建对象，没有绑定 net_type</td><td>查询 get_ccopt_property route_type -net_type leaf/trunk</td></tr><tr><td>Top Route Type 未被使用</td><td>没有设置 routing_top_min_fanout</td><td>确认是否真的需要 Top，再设置阈值</td></tr><tr><td>VSS Shield 无法使用</td><td>VSS 不存在、不是有效 Special Net 或资源不足</td><td>检查 PG 网络连接、Power Grid 和 Shield 规则</td></tr><tr><td>Preferred Layer 仍有越界</td><td>Preferred Layer 是 Soft Limit，或 effort 较低</td><td>核对 route type 和 preferred routing layer effort</td></tr><tr><td>NDR 后拥塞增加</td><td>线宽 / 间距消耗更多轨道</td><td>检查局部 Congestion，减少不必要的 2W2S 范围</td></tr><tr><td>target_skew 设置后无变化</td><td>执行的是完整 ccopt_design 模式</td><td>确认是 ccopt_design -cts 还是完整 CCOpt</td></tr><tr><td>Transition 仍然超限</td><td>目标过松、库约束更紧、负载或线长过大</td><td>查看 CTS Buffer、Slew、Cap 和实际 Post-CTS 报告</td></tr><tr><td>Spec 重复加载报错</td><td>已存在 Clock Tree / Skew Group 定义</td><td>检查当前 Session，避免重复 source</td></tr></tbody></table></div>
+<h3>十三、GUI：Innovus 20.10 菜单定位与操作步骤</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l19-8.png" data-fig="stage3-l19-8.png"><img src="/fig/stage3-l19-8.png" alt="图 8：用户提供的真实 Innovus 20.10 主界面截图，标注 Clock / Route / Timing 菜单。原始会话显示 Not in Memory。" loading="lazy" decoding="async"></a><figcaption>图 8：用户提供的真实 Innovus 20.10 主界面截图，标注 Clock / Route / Timing 菜单。原始会话显示 Not in Memory。</figcaption></figure>
+<h4>13.1 实际界面操作步骤</h4>
+<ul><li>启动 Innovus 20.10。</li><li>恢复第十六课验收通过的 Placement 数据库副本。</li><li>确认底部不再显示 Not in Memory。</li><li>点击顶部 Clock 菜单，查看 CCOpt / Clock Tree Debugger 相关入口。</li><li>点击顶部 Route 菜单，熟悉后续 Clock Routing / NanoRoute 入口。</li><li>点击 Timing 菜单，确认时序报告和 MMMC Browser 入口。</li><li>在当前课时不运行 ccopt_design；先通过 Tcl 完成 Route Type 和 Spec 配置。</li></ul>
+<p>你提供的截图只显示主菜单栏，没有载入设计或展开下拉菜单。因此本课只标注真实菜单入口，不伪造实际 Route Type 表单、Clock Tree Spec 对话框或真实时钟布线窗口。</p>
+<h3>十四、课后实操练习</h3>
+<p>请使用第十六课验收通过的 Placement 数据库副本。先完成 NDR / Route Type / Spec 配置，不运行完整 CTS。</p>
+<ol><li>恢复 Placement 数据库，记录 Top Name、Run ID 和 Innovus 版本。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>运行 dbGet head.rules.name，确认当前数据库是否已有 CTS NDR。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>查看真实 Technology LEF，记录可用于 Clock Leaf / Trunk 的金属层名称。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>根据项目金属层计划，建立一条 Leaf NDR 和一条 Trunk NDR。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>创建 cts_leaf_rt 和 cts_trunk_rt Route Type。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>如果项目确实需要 Top Net，再确定 routing_top_min_fanout 阈值并创建 cts_top_rt。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>确认 VSS / VDD 是真实 Special PG Net，并判断 Trunk 是否需要 Shielding。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>分别绑定 Leaf / Trunk / Top Route Type。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>查看 target_max_trans 和 target_skew 的帮助，记录它们适用的执行模式。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>生成 reports/ccopt.spec 并审阅 Clock Tree / Skew Group / Route Type 配置。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>运行 ccopt_design -check_prerequisites，记录所有 Warning / Error。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>保存 CTS Config Tcl、CCOpt Spec、Prerequisite Report 和 Innovus Log。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<h4>知识检测</h4>
+<div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>参考答案要点</th></tr></thead><tbody><tr><td>1</td><td>NDR 是什么？</td><td>Non-Default Rule，针对特定网络使用不同于默认规则的线宽 / 间距 / Via 规则</td></tr><tr><td>2</td><td>2W1S 表示什么？</td><td>双倍线宽、默认间距的教学命名示例</td></tr><tr><td>3</td><td>为什么宽线 NDR 建议考虑 -generate_via？</td><td>线宽改变后默认 Via 可能不适配，自动生成 Via 可改善连接</td></tr><tr><td>4</td><td>create_route_type 的作用是什么？</td><td>把 NDR、Preferred Layer 和 Shielding 组合成路由属性对象</td></tr><tr><td>5</td><td>为什么定义 Route Type 后还要 set_ccopt_property route_type？</td><td>必须把 Route Type 绑定到 Leaf / Trunk / Top 网络类型</td></tr><tr><td>6</td><td>Top Net 什么时候启用？</td><td>设置 routing_top_min_fanout 后，满足 transitive sink fanout 阈值的 Trunk Net 才分类为 Top</td></tr><tr><td>7</td><td>Preferred Layer 是硬限制吗？</td><td>不是，通常是 Soft Limit，必要时 Router 可能越界</td></tr><tr><td>8</td><td>Shielding 的主要收益和代价是什么？</td><td>降低耦合干扰；代价是占用额外金属和 Via 资源</td></tr><tr><td>9</td><td>target_max_trans 控制什么？</td><td>CTS 允许的时钟网络最大 Slew / Transition 目标</td></tr><tr><td>10</td><td>target_skew 对完整 ccopt_design 是否生效？</td><td>Innovus Legacy 文档说明完整 ccopt_design 会忽略该属性；用于 ccopt_design -cts</td></tr><tr><td>11</td><td>create_ccopt_clock_tree_spec -file 后还需要什么？</td><td>检查文件并 source 一次，才会把 Tcl Spec 加载到当前 Session</td></tr><tr><td>12</td><td>为什么本课不直接运行 ccopt_design？</td><td>真实 PDK NDR、Layer、Shield、Buffer 和时序目标尚需项目确认</td></tr></tbody></table></div>
+<h3>十五、本课总结与下一课</h3>
+<ul><li>理解 CCOpt Spec、Route Type 和 NDR 的关系。</li><li>能够创建 2W1S / 2W2S 教学 NDR，并知道何时复用 LEF 中已有规则。</li><li>能够创建 Leaf / Trunk / Top Route Type。</li><li>理解 Preferred Routing Layer 是软偏好范围。</li><li>理解 VSS Shielding 的收益、资源代价和 PG 连接要求。</li><li>能够按 net_type 将 Route Type 分配给 Leaf / Trunk / Top。</li><li>区分 target_max_trans 和 target_skew 的功能及执行模式。</li><li>能够生成、加载、检查 CCOpt Spec。</li><li>能够运行 ccopt_design -check_prerequisites 而不启动 CTS。</li></ul>
+<p>下一课：CTS 第 4 / 14 课时 第二十讲：Innovus 20.10 正式运行 CTS（ccopt_design -cts / ccopt_design）与结果初步分析。学习运行前备份、执行模式选择、CTS 进度日志、Clock Buffer 插入结果、Clock Tree / Skew Group 报告和 Post-CTS Timing。</p>
+<h3>参考资料与版本说明</h3>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11（July 2019），Clock Tree Synthesis：Configuring CCOpt-CTS or CCOpt、Quick Start Example、Route Types、Routing Rule Recommendations、target_max_trans / target_skew。</li></ol>
+<ol><li>Cadence Innovus Text Command Reference, Product Version 19.10（April 2019），Clock Tree Synthesis Commands：create_route_type、set_ccopt_property；Floorplan Commands：add_ndr。</li></ol>
+<ol><li>Cadence Innovus User Guide, Product Version 22.10（September 2022），Flows—Design Implementation Flow：NDR / Route Type、target_max_trans、target_skew、CCOpt / CCOpt-CTS 执行模式。</li></ol>
+<ol><li>版本核对：用户使用 Innovus 20.10。本课优先使用 Innovus 19.10 / 19.11 Legacy Tcl 语法作为参考；不同 20.10 补丁、工艺库和项目脚本可能存在差异，执行前请在本机运行 man add_ndr、man create_route_type、man set_ccopt_property、man create_ccopt_clock_tree_spec 和 man ccopt_design 核对。</li></ol>
+<ol><li>所有 M4 / M5 / M7 / M8、VSS、CTS_2W1S、CTS_2W2S、100ps、50ps 和 Top Fanout 阈值均为教学示例或占位符，不是 40nm PDK 的统一规则。</li></ol>
+<p>说明：公开的 Cadence Innovus User Guide 19.11 对 Trunk 推荐双倍线宽、双倍间距和 Shielding；Leaf 推荐双倍线宽并优先中间层。实际项目必须结合 PG Pattern、Metal Stack、Congestion 和 Foundry DRC 规则调整。</p>
+  <div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">学完本课 · 下一课 →</button></div>
+</section></article>
+
+    <section class="notes" id="notes">
+      <div class="notes-h"><h3>我的笔记</h3><span id="note-state">只存在你自己账号下，换设备可恢复</span></div>
+      <textarea id="note-box" placeholder="写下这一课你自己的话：哪个命令还没懂、哪份报告看不懂、下次要试什么。&#10;&#10;（建议不超过 8000 字）"></textarea>
+      <div class="notes-f"><button id="note-save" class="pri" type="button">保存笔记</button><span id="note-msg"></span></div>
+    </section>
+
+    <div class="lesson-end">
+      <div class="end-card">
+        <h3>本课进度已自动记录 ✓</h3>
+        <p>滚动阅读时，看完一章就自动记一章，无需手动标记。进度同步到服务器，换电脑用同一个浏览器还能接着看。</p>
+        <div class="end-nav"><a class="nav-btn" href="/lesson/03-49-innovus-lesson18/">← 上一课<i>第 18 课时｜CTS 前置条件与时钟约束检查</i></a><a class="nav-btn next" href="/lesson/04-01-icc2-plan/">下一课 →<i>32nm ICC2 项目（课表 16 学时）</i></a></div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="/assets/shell.js?v=ba325856e97d"></script>
+<script src="/assets/tcl.js?v=ba325856e97d"></script>
+<script src="/assets/app.js?v=ba325856e97d"></script>
+<script src="/assets/aiwidget.js?v=ba325856e97d" defer></script>
+</body>
+</html>
