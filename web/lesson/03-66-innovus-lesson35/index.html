@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-build="d83d2ece5705">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 35 课时｜Post-Route 优化：RC 提取、SI 串扰与天线修复 · 67 | IC 后端学院</title>
+<meta name="description" content="Detailed Route 完成以后，芯片中的 Signal Net 已经有真实的金属线和 Via。但这时仍不能直接认为时序已经满足。">
+<link rel="icon" href="/assets/logo.svg?v=d83d2ece5705" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/app.css?v=d83d2ece5705">
+<script>
+/* 旧页面自愈（内联，必须写在这里）。
+   为什么不能用 app.js：app.js 本身也可能被缓存成旧版，那样这段检测
+   根本不会执行 —— 这正是「改了看不见」反复发生的原因。
+   内联脚本随 HTML 一起走，只要 HTML 是新的就一定能跑到。
+   页面上的 data-build 是构建指纹，/api/health 返回服务端当前指纹；
+   两者不一致说明手里是旧页面 → 换 URL 重新取一次，绕开缓存层。
+   注意：HEAD 用 str.format 渲染，本段 JS 的花括号必须写成 {{ }}。 */
+(function () {
+  try {
+    var el = document.documentElement;
+    var local = el && el.getAttribute('data-build');
+    if (!local) return;
+    fetch('/api/health', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !d.build || d.build === local) return;
+        var KEY = 'icl.healed';
+        if (sessionStorage.getItem(KEY) === d.build) return;
+        sessionStorage.setItem(KEY, d.build);
+        var u = new URL(location.href);
+        u.searchParams.set('_v', d.build);
+        location.replace(u.toString());
+      })
+      .catch(function () { });
+  } catch (e) { }
+})();
+
+/* 首页/导读页的「✓ 已完成」标记（内联，同样不依赖 app.js）。
+   用户反复反馈「首页阶段三学完了还是不显示已完成」，追了几轮发现
+   服务端与 app.js 都是对的 —— 是他浏览器里的 app.js 是旧缓存，
+   旧版里根本没有绘制标记的代码。只要标记逻辑放在 app.js 里，
+   这个死循环就永远存在。
+
+   所以把最小必要逻辑内联到 HTML：读 localStorage + /api/progress，
+   给 #stage-3 等区域的课时行打 done 类和「✓ 已完成」徽章。
+   app.js 里那份仍然保留（处理导读页表格等更复杂的场景），
+   两边都执行也只是重复设置同一个 class，幂等不冲突。 */
+(function () {
+  function paint() {
+    // 课时行有 data-period，导读行没有（它是 .lrow.guide），
+    // 两者都要处理，否则导读行的 ✓ 永远画不出来。
+    var rows = document.querySelectorAll('.lrow[data-period], .lrow.guide');
+    if (!rows.length) return;
+    // ★ 只用 /api/progress（它自带 lessons 章节索引，且是 no-store）。
+    // 不要再去拉 /data/catalog.json：那个静态文件曾因缺 Cache-Control
+    // 被浏览器启发式缓存成旧版，新加的课程查不到 → 绘制直接 return →
+    // 用户看到的永远是「什么都没画」。这是三轮「修了还是不行」的真凶。
+    fetch('/api/progress', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        var done = {};
+        try { done = JSON.parse(localStorage.getItem('icl.done') || '{}'); } catch (e) { }
+        var byId = {};
+        if (d && d.lessons) {
+          Object.keys(d.lessons).forEach(function (lid) {
+            byId[lid] = { id: lid, chapters: d.lessons[lid].map(function (c) { return { id: c }; }) };
+          });
+        }
+        if (d && d.items) {
+          d.items.forEach(function (it) {
+            if (it.done) done[it.lesson + '/' + it.chapter] = 1;
+          });
+          try { localStorage.setItem('icl.done', JSON.stringify(done)); } catch (e) { }
+        }
+        apply(rows, byId, done);
+        // 接口异常时（未登录 401 等）再退回本地记录判断
+        if (!d || !d.lessons) fallback(rows, done);
+      })
+      .catch(function () {
+        var done = {};
+        try { done = JSON.parse(localStorage.getItem('icl.done') || '{}'); } catch (e) { }
+        fallback(rows, done);
+      });
+  }
+
+  /* 拿不到章节索引时的兜底：只按本地记录判断「有无已完成章节」。
+     虽然算不出 n/total，但至少能标出「学过了」，不至于一片空白。 */
+  function fallback(rows, done) {
+    var byLesson = {};
+    Object.keys(done).forEach(function (k) {
+      var i = k.indexOf('/');
+      if (i > 0) {
+        var lid = k.slice(0, i);
+        byLesson[lid] = (byLesson[lid] || 0) + 1;
+      }
+    });
+    Array.prototype.forEach.call(rows, function (row) {
+      var m = (row.getAttribute('href') || '').match(new RegExp('^/lesson/([^#/]+)'));
+      if (!m) return;
+      var n = byLesson[m[1]] || 0;
+      if (!n) return;
+      row.classList.add('partial');
+      if (!row.querySelector('.lpart')) {
+        var lh = row.querySelector('.lh');
+        if (lh) lh.insertAdjacentHTML('beforebegin', '<span class="lpart">' + n + ' 章</span>');
+      }
+    });
+  }
+
+  function apply(rows, byId, done) {
+    Array.prototype.forEach.call(rows, function (row) {
+      var href = row.getAttribute('href') || '';
+      // 用字符类避免 \/ 转义（Python 的 str.format 会对此告警）
+      var m = href.match(new RegExp('^/lesson/([^#/]+)'));
+      if (!m) return;
+      var L = byId[m[1]];
+      if (!L) return;
+      var chs = L.chapters || [];
+      if (!chs.length) return;
+      var n = 0;
+      chs.forEach(function (c) { if (done[m[1] + '/' + c.id]) n++; });
+      var full = n === chs.length;
+      row.classList.toggle('done', full);
+      row.classList.toggle('partial', !full && n > 0);
+      var lno = row.querySelector('.lno');
+      if (lno) {
+        if (!lno.getAttribute('data-n')) lno.setAttribute('data-n', lno.textContent.trim());
+        // 与 app.js 保持一致：普通课程行（非课时行）学完就把编号换成 ✓；
+        // 课时行的编号是 01/02…，要保留，完成状态靠右侧徽章表达。
+        var isPeriod = row.hasAttribute('data-period');
+        if (full && !isPeriod) {
+          lno.textContent = '✓';
+        } else if (lno.getAttribute('data-n')) {
+          lno.textContent = lno.getAttribute('data-n');
+        }
+      }
+      if (full && !row.querySelector('.ldone')) {
+        var lh = row.querySelector('.lh');
+        if (lh) lh.insertAdjacentHTML('beforebegin', '<span class="ldone">✓ 已完成</span>');
+      }
+      if (!full && n > 0 && !row.querySelector('.lpart')) {
+        var lh2 = row.querySelector('.lh');
+        if (lh2) lh2.insertAdjacentHTML('beforebegin', '<span class="lpart">' + n + '/' + chs.length + '</span>');
+      }
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', paint);
+  } else {
+    paint();
+  }
+})();
+</script>
+</head>
+<body data-page="lesson" data-lesson="03-66-innovus-lesson35">
+<header class="top">
+  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=d83d2ece5705" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
+  <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/quiz/">题库</a><a href="/exam/">验收</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
+  <div class="top-right"><div class="lp"><div class="lp-bar"><i id="lp-bar"></i></div><span id="lp-txt">0%</span></div><span class="lp-time" id="lp-time" title="本课累计学习时长（重学也会累加）"></span><button class="ghost" id="btn-reset" title="清除本课学习进度（重新滚动会再次自动记录）">清除进度</button>
+<div id="userchip" class="userchip" hidden>
+  <span class="uc-ava" id="uc-ava" aria-hidden="true"></span>
+  <span class="uc-name" id="uc-name"></span>
+  <span class="uc-role" id="uc-role" hidden>管理员</span>
+  <a id="uc-admin" href="/admin" hidden>审核管理</a>
+  <button id="uc-logout" type="button">退出</button>
+</div>
+<script>
+(function(){
+  fetch('/api/auth/me').then(function(r){return r.ok?r.json():Promise.reject();}).then(function(u){
+    var el=document.getElementById('userchip');
+    if(!el)return;
+    el.hidden=false;
+    var n=u.name||'学员';
+    document.getElementById('uc-ava').textContent=n.charAt(0);
+    document.getElementById('uc-name').textContent=n;
+    if(u.role==='admin'){
+      document.getElementById('uc-admin').hidden=false;
+      document.getElementById('uc-role').hidden=false;
+    }
+    document.getElementById('uc-logout').addEventListener('click',function(){
+      fetch('/api/auth/logout',{method:'POST'}).then(function(){location.href='/login';});
+    });
+  }).catch(function(){});
+})();
+</script></div>
+</header>
+<div class="layout">
+  <aside class="toc" id="toc">
+    <div class="toc-h">本课目录<span id="toc-count"></span></div>
+    <nav id="toc-nav"></nav>
+    <div class="toc-f">
+      <a href="/">← 返回课程总览</a>
+      <a href="/quiz/">去题库练这一课</a>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="crumb"><a href="/">课程总览</a><span>/</span><a href="/#stage-3">阶段三 · Innovus 40nm 项目实操</a><span>/</span><b>第 35 课时｜Post-Route 优化：RC 提取、SI 串扰与天线修复</b></div><div class="lesson-refbar">阶段三课表模块：Route（4 课时）<a href="/lesson/03-01-innovus-plan/#course-mainline">看完整课表</a></div>
+    <div class="hero">
+      <div class="hero-no">67</div>
+      <h1>第 35 课时｜Post-Route 优化：RC 提取、SI 串扰与天线修复</h1>
+      <p class="hero-en">Lesson 35: Post-Route Optimization</p>
+      <p class="hero-sum">Detailed Route 完成以后，芯片中的 Signal Net 已经有真实的金属线和 Via。但这时仍不能直接认为时序已经满足。</p>
+      <div class="hero-meta">
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈25 分钟</span>
+        <span class="pill">课表学时 1</span>
+        <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
+      </div>
+    </div>
+    <div id="done-state" class="done-state read"></div>
+    <article id="article" data-est-min="25"><section class="ch" id="l35" data-ch="l35" data-title="第 35 课时｜Post-Route 优化：RC 提取、SI 串扰与天线修复">
+  <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l35"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
+  <p>本课学习目标：</p>
+<ul><li>理解 Post-Route 阶段为什么必须使用真实 Routed Wire / Via 做 RC Extraction。</li><li>理解 R、Ground Cap、Coupling Cap 与延迟的关系。</li><li>掌握 Post-Route RC Extraction 的 engine / effortLevel 选择。</li><li>理解 Crosstalk 中 Aggressor、Victim、Delta Delay 和 Glitch。</li><li>了解 Timing-Driven / SI-Driven Routing 对关键网络的影响。</li><li>理解 Process Antenna Effect，并掌握 Layer Hop / Antenna Diode 修复思路。</li><li>掌握 Multi-Cut Via、Via Swap、Wire Spreading 的作用和前置条件。</li><li>掌握 optDesign -postRoute 的 Setup / Hold / DRV 优化。</li><li>能够进行 Post-Route 前后 Timing / QoR 比较与问题定位。</li><li>建立可回滚、可追溯的 Post-Route 优化流程。</li></ul>
+<p><strong>课程定位</strong> 第三十三课学习 Global Route，第三十四课学习 Detailed Route。本课进入 Post-Route Optimization，重点使用真实布线寄生进行 RC / SI / Timing 分析，并修复剩余问题。</p>
+<p><strong>图片真实性说明</strong> 本课使用你之前提供的真实 Innovus 20.10 主界面截图标注 Route / Timing 菜单；其余八张图为原创教学示意图。AI 图片生成服务本次调用失败，不能重试，因此本课没有 AI 图片，也没有将示意图冒充真实芯片照片。</p>
+<h3>一、Post-Route Optimization 是什么？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l35-1.png" data-fig="stage3-l35-1.png"><img src="/fig/stage3-l35-1.png" alt="图 1：真实布线完成后，依次进行寄生提取、SI / Timing 分析、优化和签核准备。" loading="lazy" decoding="async"></a><figcaption>图 1：真实布线完成后，依次进行寄生提取、SI / Timing 分析、优化和签核准备。</figcaption></figure>
+<p>Detailed Route 完成以后，芯片中的 Signal Net 已经有真实的金属线和 Via。但这时仍不能直接认为时序已经满足。</p>
+<p>因为实际金属线会带来电阻、电容、耦合电容和串扰。Post-Route 阶段需要基于真实布线结果重新提取 RC，重新计算 Timing，再修复剩余 Setup / Hold / DRV / SI 问题。</p>
+<div class="tbl"><table><thead><tr><th>阶段</th><th>主要工作</th><th>关键输出</th></tr></thead><tbody><tr><td>Detailed Route</td><td>完成 Wire / Via 真实布线</td><td>Routed Database</td></tr><tr><td>Post-Route RC Extraction</td><td>提取 Routed Wire 的 R / C / Coupling C</td><td>RC Parasitics / SPEF / Extraction Data</td></tr><tr><td>SI / Timing Analysis</td><td>计算 Setup / Hold、串扰增量延迟和 Glitch</td><td>Post-Route Timing / SI Reports</td></tr><tr><td>Post-Route Optimization</td><td>修复 Setup / Hold / DRV / SI / Antenna 等问题</td><td>优化后 Routed Database</td></tr><tr><td>Signoff Prep</td><td>复验 DRC / LVS / Antenna / PPA / MMMC</td><td>Signoff 交付资料</td></tr></tbody></table></div>
+<p><strong>关键概念</strong> Post-Route 的优化应该是精细、定向的。Cadence 指南特别提醒：此时不要做不必要的拓扑改变，因为修复一条路径可能制造其他路径的新问题。</p>
+<h3>二、RC Extraction：把真实金属线变成 R / C 模型</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l35-2.png" data-fig="stage3-l35-2.png"><img src="/fig/stage3-l35-2.png" alt="图 2：真实 Wire 会形成串联电阻、对地电容和相邻 Net 之间的耦合电容。" loading="lazy" decoding="async"></a><figcaption>图 2：真实 Wire 会形成串联电阻、对地电容和相邻 Net 之间的耦合电容。</figcaption></figure>
+<p>RC Extraction（寄生参数提取）就是把实际布线的几何形状转换成电阻和电容模型，供 Timing Engine 计算路径延迟。</p>
+<h4>2.1 R、C、Coupling C 分别是什么？</h4>
+<div class="tbl"><table><thead><tr><th>寄生参数</th><th>通俗理解</th><th>对电路的影响</th></tr></thead><tbody><tr><td>R（Resistance）</td><td>道路本身有阻力</td><td>增加信号传播延迟，影响 Slew</td></tr><tr><td>Ground Cap（对地电容）</td><td>金属线对周围环境形成的电容</td><td>增加负载，影响 Driver Delay / Net Delay</td></tr><tr><td>Coupling Cap（耦合电容）</td><td>两条相邻金属线之间的电容</td><td>相邻 Net 的切换会影响 Victim 延迟和波形</td></tr></tbody></table></div>
+<h4>2.2 Pre-Route 与 Post-Route Extraction 的区别</h4>
+<div class="tbl"><table><thead><tr><th>模式</th><th>提取依据</th><th>特点</th></tr></thead><tbody><tr><td>Pre-Route</td><td>周围布线密度 / 估算线长</td><td>速度快；不报告真实 Coupling</td></tr><tr><td>Post-Route</td><td>真实 Routed Wire 与邻线距离</td><td>详细测量；能够报告 Coupling</td></tr></tbody></table></div>
+<p>Cadence Innovus User Guide 19.11 说明：Post-Route Extraction 在 Detailed Route 之后使用真实线形和周围金属距离进行更详细测量，并报告 Coupling。</p>
+<h4>2.3 什么时候运行 RC Extraction？</h4>
+<ul><li>Detailed Route 完成后，建立 Post-Route Timing 基线时。</li><li>每次 Post-Route ECO / Wire / Via 修改后，重新提取受影响的寄生。</li><li>使用新的 RC Corner 或 Signoff SPEF 前，确认提取配置与分析配置一致。</li><li>Metal Fill、Via Swap、Wire Spreading 等操作可能改变寄生，需要重新评估 Timing。</li></ul>
+<p><strong>核心原则</strong> Pre-Route 的估算线长不等于真实 Routed Wire。Post-Route 时序变化大，不一定是工具错误，也可能是实际线长、负载和耦合与早期估算不同。</p>
+<h3>三、Post-Route Extraction 的 Engine / EffortLevel 怎么选？</h3>
+<p>Innovus 通过 setExtractRCMode 选择 Post-Route Extraction Engine 和 Effort Level。</p>
+<div class="tbl"><table><thead><tr><th>EffortLevel</th><th>Engine / 模式</th><th>特点 / 适用场景</th></tr></thead><tbody><tr><td>low</td><td>Native Detailed Extraction</td><td>速度快，适合快速分析；精度低于更高等级</td></tr><tr><td>medium</td><td>TQuantus</td><td>性能和精度折中；有 Quantus Techfile 时，65nm 及以下节点常作为默认选择；不需要 Quantus QRC License</td></tr><tr><td>high</td><td>IQuantus</td><td>精度高于 TQuantus；Cadence 推荐用于 ECO 后提取；需要 Quantus QRC License</td></tr><tr><td>signoff</td><td>Standalone Quantus</td><td>最高精度的 Signoff Extraction；需要 Quantus QRC License，运行时间可能更长</td></tr></tbody></table></div>
+<p>对 40nm 设计，medium / TQuantus 可能是实现阶段常见选择，但必须看你的 Quantus Techfile、License、项目 Signoff Flow 和 20.10 补丁。不能仅凭工艺节点决定。</p>
+<h4>3.1 配置 Post-Route Extraction</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 教学示例：选择 Post-Route RC Extraction</span><span class="ln cmt"># medium / high / signoff 按项目授权与精度要求选择</span><span class="ln ">setExtractRCMode \</span><span class="ln ">    -engine postRoute \</span><span class="ln ">    -effortLevel medium \</span><span class="ln ">    -coupled true</span><span class="ln cmt"># 执行 RC Extraction</span><span class="ln ">extractRC</span></code></pre></div>
+<h4>3.2 为什么要启用 Coupled Capacitance？</h4>
+<p>如果只考虑对地电容，邻近 Net 的切换影响可能没有被正确纳入 SI 分析。需要在项目 SI / Extraction Flow 中保留 Coupling Capacitance，并确保 Timing Delay Calculator 采用对应 SI-aware 模式。</p>
+<h4>3.3 RC Extraction 的质量控制</h4>
+<ul><li>RC Corner 名称与 MMMC View 对应。</li><li>Techfile / Cap Table / RC Scaling 与项目签核数据一致。</li><li>确认 Coupling Capacitance 是否提取并用于 SI 分析。</li><li>使用同一套 SDC / MMMC 对比 Pre-Route 与 Post-Route Timing。</li><li>第三方 SPEF / Quantus 与 Innovus Native Extraction 要做相关性校准。</li></ul>
+<p><strong>版本说明</strong> 上述 Engine / EffortLevel 说明依据 Innovus 19.11 用户指南。Innovus 20.10 的本机选项、许可证和可用 Engine 可能不同，执行前用 man setExtractRCMode / man extractRC 核对。</p>
+<h3>四、Crosstalk：为什么旁边的线会影响自己的信号？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l35-3.png" data-fig="stage3-l35-3.png"><img src="/fig/stage3-l35-3.png" alt="图 3：Aggressor 是干扰线，Victim 是受害线；耦合电容会改变 Victim 的延迟和波形。" loading="lazy" decoding="async"></a><figcaption>图 3：Aggressor 是干扰线，Victim 是受害线；耦合电容会改变 Victim 的延迟和波形。</figcaption></figure>
+<p>Crosstalk（串扰）是相邻金属线之间通过 Coupling Capacitance 产生的相互影响。</p>
+<h4>4.1 Aggressor 和 Victim</h4>
+<div class="tbl"><table><thead><tr><th>术语</th><th>含义</th><th>理解方式</th></tr></thead><tbody><tr><td>Aggressor</td><td>正在切换、对邻线产生影响的网络</td><td>干扰者</td></tr><tr><td>Victim</td><td>受到邻线耦合影响的网络</td><td>受害者</td></tr><tr><td>Coupling Cap</td><td>两条 Net 之间的耦合电容</td><td>信号互相影响的通道</td></tr><tr><td>Delta Delay</td><td>串扰造成的增量延迟</td><td>比不考虑串扰时多出的 / 减少的延迟</td></tr><tr><td>Glitch</td><td>邻线耦合产生的非预期波形脉冲</td><td>本来不该出现的小尖峰</td></tr></tbody></table></div>
+<h4>4.2 同向切换与反向切换</h4>
+<ul><li>当 Aggressor 与 Victim 同时同向切换时，可能减小 Victim 的有效延迟（负 Delta Delay）。</li><li>当 Aggressor 与 Victim 反向切换时，可能增加 Victim 的有效延迟（正 Delta Delay）。</li><li>不同切换窗口、路径和波形条件下，可能产生 Glitch 或额外噪声。</li><li>长并行走线、较小间距和较慢 Slew 通常会加重耦合影响。</li></ul>
+<p>Cadence 指南说明：相邻 Net 的寄生耦合会引起增量延迟变化，甚至在邻线切换时在 Victim 上形成 Glitch。</p>
+<p><strong>简单记忆</strong> Aggressor 像隔壁的人突然推了你一下，Victim 的到达时间和波形就可能改变。</p>
+<h3>五、SI / Timing-Driven Routing：布线时就减少串扰</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l35-4.png" data-fig="stage3-l35-4.png"><img src="/fig/stage3-l35-4.png" alt="图 4：关键 Net 可以优先、尽量减少绕行、增加间距，并选择合适 Routing Layer。" loading="lazy" decoding="async"></a><figcaption>图 4：关键 Net 可以优先、尽量减少绕行、增加间距，并选择合适 Routing Layer。</figcaption></figure>
+<p>NanoRoute 的 SMART Routing 会把 Timing-Driven 与 SI-Driven Routing 结合起来，优先考虑关键路径和噪声敏感网络。</p>
+<h4>5.1 常见的串扰预防措施</h4>
+<ul><li>增加关键 Net 与邻线之间的 Wire Spacing。</li><li>尽量减少关键 Net 的长距离平行走线。</li><li>为关键 Net 选择合适的 Routing Layer，降低 Coupling 和 Resistance。</li><li>必要时用 VSS / VDD Shielding 保护噪声敏感网络。</li><li>先修复严重 Transition Violations，因为慢 Slew 更容易受到快速 Aggressor 的影响。</li><li>避免在严重拥塞区域强行追求极短路径，防止制造更多 DRC 和拥塞。</li></ul>
+<h4>5.2 Timing-Driven / SI-Driven Routing 示例</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 教学示例：在项目允许的 NanoRoute Flow 中启用</span><span class="ln ">setNanoRouteMode -routeWithTimingDriven true</span><span class="ln ">setNanoRouteMode -routeWithSiDriven true</span><span class="ln cmt"># 完整 routeDesign 在已加载 Timing 信息时，</span><span class="ln cmt"># 会自动启用 Timing-Driven；本机设置仍需核对</span><span class="ln ">routeDesign</span></code></pre></div>
+<p>Cadence 用户指南说明，<code>routeDesign</code> 在已加载 Timing 信息时会自动启用 Timing-Driven Routing；SMART Routing 默认同时使用 Timing / SI Driven。其他分阶段 Router 命令是否自动启用，需按本机设置确认。</p>
+<h4>5.3 Congestion 与 Timing-Driven Effort 的权衡</h4>
+<div class="tbl"><table><thead><tr><th>设计情况</th><th>建议方向</th><th>原因</th></tr></thead><tbody><tr><td>拥塞严重</td><td>Timing-Driven Effort 适当降低</td><td>避免关键线强行走短路径造成通道拥堵</td></tr><tr><td>拥塞不严重、SI 问题突出</td><td>可尝试较高 Timing-Driven Effort</td><td>有资源优先安排关键线和 SI 约束</td></tr><tr><td>增加 Effort 后 Timing Violations 激增</td><td>降低 Effort 并重新评估</td><td>过度限制绕行可能制造 DRC / Congestion</td></tr></tbody></table></div>
+<p><strong>重要</strong> Timing-Driven Routing 不是“所有关键线都走最短路径”。它需要同时考虑 Timing、SI、Congestion 和 DRC。</p>
+<h3>六、Process Antenna Effect：为什么长金属线可能伤害 MOS Gate？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l35-5.png" data-fig="stage3-l35-5.png"><img src="/fig/stage3-l35-5.png" alt="图 5：制造过程中长金属线可能积累电荷，Antenna Diode 为电荷提供放电通路。" loading="lazy" decoding="async"></a><figcaption>图 5：制造过程中长金属线可能积累电荷，Antenna Diode 为电荷提供放电通路。</figcaption></figure>
+<p>Antenna Effect（天线效应）是制造过程中的工艺问题。金属层在加工过程中可能积累电荷，如果这些电荷通过连接到薄 Gate Oxide 的路径释放，就可能损伤 MOS Gate。</p>
+<h4>6.1 为什么长金属线会增加风险？</h4>
+<ul><li>制造过程中，尚未完成所有层连接时，长金属线可能像天线一样收集电荷。</li><li>连接到 Gate 的金属面积越大，工艺规则计算的 Antenna Ratio 可能越高。</li><li>不同 Metal / Cut Layer 可能有不同 Antenna Rule。</li><li>是否违规由 Foundry 的 LEF / Tech LEF Antenna Rule 和 Signoff Deck 决定。</li></ul>
+<h4>6.2 常见修复方式</h4>
+<div class="tbl"><table><thead><tr><th>方法</th><th>做法</th><th>说明</th></tr></thead><tbody><tr><td>Layer Hop / Antenna Stapling</td><td>把部分长线切换到其他 Metal Layer</td><td>改变 Gate 看到的有效暴露面积</td></tr><tr><td>Wire Shortening / Reroute</td><td>缩短违规线段或重新布线</td><td>减少违规金属面积</td></tr><tr><td>Antenna Diode</td><td>在靠近 Gate 的位置插入二极管</td><td>提供电荷放电路径</td></tr><tr><td>Preplaced Diode</td><td>使用预先放置的 Diode Cell</td><td>利用已有物理资源</td></tr></tbody></table></div>
+<h4>6.3 Innovus Antenna Repair 示例</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 教学示例：必须替换为项目合法的 Antenna Diode Cell</span><span class="ln ">setNanoRouteMode -drouteFixAntenna true</span><span class="ln ">setNanoRouteMode -routeAntennaCellName &quot;ANTENNA&quot;</span><span class="ln ">setNanoRouteMode -routeInsertAntennaDiode true</span><span class="ln cmt"># 在项目指定的 Antenna Repair / Routing 阶段执行</span><span class="ln cmt"># globalDetailRoute</span><span class="ln cmt"># 如果插入了 Antenna Diode，</span><span class="ln cmt"># 按项目 Power / Ground Pin 映射执行 globalNetConnect</span></code></pre></div>
+<p>Cadence 用户指南说明，Router 可以在 Search &amp; Repair 阶段并行修复部分 Antenna 违规；在 DRC 清理后，Postroute Optimization 还可通过换层、插入 Diode 或删除并重布违规 Net 来修复剩余问题。插入 Diode 后要确保其 Power / Ground Pin 正确连接。</p>
+<h4>6.4 检查 Antenna</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 检查 Process Antenna Violations</span><span class="ln ">verifyProcessAntenna</span></code></pre></div>
+<p><strong>非常重要</strong> 不要随意把示例单元名 ANTENNA 用到真实设计。必须使用 PDK 提供、Site 合法、Pin / PG 连接规则正确的 Diode Cell，并按 Foundry Antenna Deck 验收。</p>
+<h3>七、Via / Wire Optimization：优化连接可靠性与串扰</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l35-6.png" data-fig="stage3-l35-6.png"><img src="/fig/stage3-l35-6.png" alt="图 6：Multi-Cut Via 增加连接冗余；Wire Spreading 拉开并行线，减少耦合。" loading="lazy" decoding="async"></a><figcaption>图 6：Multi-Cut Via 增加连接冗余；Wire Spreading 拉开并行线，减少耦合。</figcaption></figure>
+<h4>7.1 Multi-Cut Via 与 Post-Route Via Swap</h4>
+<p>Multi-Cut Via 可以增加连接冗余和制造可靠性；Post-Route Via Optimization 可以在完全布线的设计中，将 Single-Cut Via 替换为 Multi-Cut Via 或 Fat Via。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># Post-Route Via Swap 示例</span><span class="ln cmt"># 设计必须已经完整 Global + Detailed Routed 且 DRC-clean</span><span class="ln ">setNanoRouteMode -droutePostRouteSwapVia multiCut</span><span class="ln ">routeDesign -viaOpt</span></code></pre></div>
+<p>Cadence 用户指南要求：设计必须完成 Global / Detailed Route、没有 DRC 违规，并且 LEF 中有合法的 Double-Cut / Fat Via 定义。若删除或修改了 Wire，必须先重新布线再做 Via Swap。</p>
+<h4>7.2 Wire Spreading</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 单独执行 Post-Route Wire Spreading 的示例</span><span class="ln cmt"># 先保存数据库并确认项目允许该优化</span><span class="ln ">setNanoRouteMode -routeWithTimingDriven false</span><span class="ln ">setNanoRouteMode -droutePostRouteSpreadWire true</span><span class="ln ">routeDesign -wireOpt</span><span class="ln ">setNanoRouteMode -droutePostRouteSpreadWire false</span></code></pre></div>
+<p>Wire Spreading 可以拉开相邻 Net 的间距，降低 SI / Crosstalk 影响，但可能增加 Wire Length、占用 Routing Resource 或影响其他路径。执行后必须重新提取 RC 和复查 Timing。</p>
+<h4>7.3 Wire / Via 优化的代价</h4>
+<div class="tbl"><table><thead><tr><th>操作</th><th>潜在收益</th><th>可能代价</th></tr></thead><tbody><tr><td>Multi-Cut Via</td><td>连接冗余、可靠性提升</td><td>占用面积、可能增加局部拥塞</td></tr><tr><td>Via Count Reduction</td><td>减少 Via 数量和部分寄生</td><td>可能降低连接冗余，需满足项目目标</td></tr><tr><td>Wire Spreading</td><td>降低耦合电容和串扰</td><td>线长增加、资源占用增加</td></tr><tr><td>Wire Widening</td><td>降低电阻、改善 EM</td><td>占用更多 Track，可能增加邻线间距压力</td></tr></tbody></table></div>
+<p><strong>优化原则</strong> 不要把 Via 数量最少或 Wire 最短当作唯一目标。必须同时考虑 Timing、SI、DRC、EM、制造良率和项目约束。</p>
+<h3>八、Post-Route Setup / Hold：使用真实 RC 修复剩余时序</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l35-7.png" data-fig="stage3-l35-7.png"><img src="/fig/stage3-l35-7.png" alt="图 7：Post-Route 时序分析使用真实 Routed Data Path 和寄生模型。" loading="lazy" decoding="async"></a><figcaption>图 7：Post-Route 时序分析使用真实 Routed Data Path 和寄生模型。</figcaption></figure>
+<p>布线后，真实线长、Via、负载、耦合和 Slew 都进入 Timing 计算。Pre-Route 满足 Setup / Hold，不代表 Post-Route 仍然满足。</p>
+<h4>8.1 建立 Post-Route Timing 基线</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 非 SI 基线：用于与 Pre-Route 结果对照</span><span class="ln ">setDelayCalMode -SIAware false</span><span class="ln ">timeDesign -postRoute \</span><span class="ln ">    -outDir reports/postroute_setup_base</span><span class="ln ">timeDesign -postRoute -hold \</span><span class="ln ">    -outDir reports/postroute_hold_base</span></code></pre></div>
+<p>Cadence 指南建议先用非 SI Timing 对比 Pre-Route / Post-Route。如果时序变化明显，检查 RC Extraction 与 Signoff 提取器是否相关，以及同一条路径的布线拓扑和负载变化。</p>
+<h4>8.2 启用 SI-Aware Timing</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># SI-Aware Timing 示例</span><span class="ln ">setAnalysisMode -analysisType onChipVariation -cppr both</span><span class="ln ">setDelayCalMode -SIAware true</span><span class="ln ">timeDesign -postRoute \</span><span class="ln ">    -outDir reports/postroute_si_setup</span><span class="ln ">timeDesign -postRoute -hold \</span><span class="ln ">    -outDir reports/postroute_si_hold</span></code></pre></div>
+<p>SI Analysis 需要对应 Corner 的 ECSM / CCS Noise Model 或 cdB Library；并应在 OCV Mode 下考虑 Clock Pushout / Pullin 和 CPPR。</p>
+<h4>8.3 Setup / Hold 优化</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># Post-Route Setup Optimization</span><span class="ln ">optDesign -postRoute</span><span class="ln cmt"># Post-Route Hold Optimization</span><span class="ln ">optDesign -postRoute -hold</span><span class="ln cmt"># 也可以合并执行 Setup + Hold</span><span class="ln cmt"># 用于减少运行时间</span><span class="ln cmt"># optDesign -postRoute -setup -hold</span></code></pre></div>
+<p>Cadence 指南说明，<code>optDesign -postRoute</code> 会在优化开始时修复 Transition Violations；随后按项目 Flow 进行 Setup / Hold 优化。</p>
+<h4>8.4 DRV / SI Slew 修复</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 如果项目需要修复 SI Slew，先启用 SI-Aware Delay</span><span class="ln ">setDelayCalMode -SIAware true</span><span class="ln ">setOptMode -fixSISlew true</span><span class="ln cmt"># Post-Route Optimization</span><span class="ln ">optDesign -postRoute</span></code></pre></div>
+<p>默认 <code>optDesign</code> 不修复 Fanout Violations；如果项目需要 Fanout 修复，必须按 Flow 在相关优化阶段之前设置 <code>setOptMode -fixFanoutLoad true</code>。</p>
+<p><strong>复验规则</strong> 每次 Post-Route Setup / Hold / DRV / SI 修复后，都要重新提取或更新寄生、重新运行 Setup / Hold Timing，并检查其他 MMMC Views。</p>
+<h3>九、Post-Route 优化为什么必须少改拓扑？</h3>
+<p>在 Post-Route 阶段，Timing Violations 的来源主要包括：</p>
+<ul><li>Pre-Route 估算的布线拓扑不准确，实际布线发生 Congestion Detour。</li><li>真实寄生参数中的 Coupling / SI 引入增量延迟。</li><li>真实 Slew、Load 和 Via / Wire 结构与早期估算不同。</li></ul>
+<p>Cadence 指南提醒：在这个阶段尽量不要引入不必要的拓扑改变。修复一个问题可能导致其他问题，反复改动会出现连锁效应，使最终时序和 DRC 难以收敛。</p>
+<div class="tbl"><table><thead><tr><th>推荐做法</th><th>不推荐做法</th></tr></thead><tbody><tr><td>定位具体路径和具体 Net</td><td>不看报告就全局改变大量 Buffer</td></tr><tr><td>先修最差路径和明确 DRV</td><td>一次同时改变多类优化参数</td></tr><tr><td>使用 ECO / Incremental 优化</td><td>无原因反复重跑完整 Routing</td></tr><tr><td>每次修改后更新 RC 和 Timing</td><td>只看 optDesign 返回成功</td></tr><tr><td>保留前后 Checkpoint</td><td>覆盖唯一的 DRC-clean 数据库</td></tr></tbody></table></div>
+<p><strong>工程经验</strong> Post-Route 阶段的目标不是重新设计整棵互连网络，而是在最少的拓扑改变下修复真实布线带来的剩余问题。</p>
+<h3>十、Post-Route 实际操作闭环：每轮都要重新提取和复验</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l35-8.png" data-fig="stage3-l35-8.png"><img src="/fig/stage3-l35-8.png" alt="图 8：保存基线、提取 RC、分析 SI / Timing、定向修复、重新提取、签核复验。" loading="lazy" decoding="async"></a><figcaption>图 8：保存基线、提取 RC、分析 SI / Timing、定向修复、重新提取、签核复验。</figcaption></figure>
+<ul><li>恢复第三十四课 Detailed Route 完成并保存的数据库副本。</li><li>确认 Global / Detailed Route 已完成，记录 Top、Run ID、SDC、MMMC、RC Corner 和软件版本。</li><li>保存 Post-Route 优化前 Checkpoint。</li><li>配置 Post-Route RC Extraction Engine / EffortLevel / Coupled Cap。</li><li>运行 extractRC，生成真实 Routed Parasitics。</li><li>运行 Post-Route Setup / Hold Timing 基线。</li><li>在需要时启用 OCV / CPPR / SI-Aware Timing，分析 Crosstalk。</li><li>定位 Setup、Hold、DRV、SI、Antenna、Via / Wire 问题。</li><li>每次只选择一个主要优化目标，执行对应 Post-Route 优化。</li><li>完成 ECO Route / Via / Wire 修复后重新提取 RC。</li><li>重新运行 Setup / Hold / DRV / SI 和相关 DRC / Connectivity 检查。</li><li>比较优化前后 WNS / TNS、Hold、Delta Delay、Area、Power、Wire / Via。</li><li>保存最终 Post-Route 数据库、脚本、Log、报告和 Waiver。</li></ul>
+<p><strong>流程纪律</strong> 每次 ECO 后都要重新提取或更新寄生，再做 Timing。不能拿 ECO 前的 RC 结果当成 ECO 后的最终时序结果。</p>
+<h3>十一、真实 Innovus 20.10 GUI：Post-Route 菜单定位与操作</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l35-9.png" data-fig="stage3-l35-9.png"><img src="/fig/stage3-l35-9.png" alt="图 9：使用你之前提供的真实 Innovus 20.10 主界面截图标注 Route / Timing 菜单。原始状态显示 Not in Memory。" loading="lazy" decoding="async"></a><figcaption>图 9：使用你之前提供的真实 Innovus 20.10 主界面截图标注 Route / Timing 菜单。原始状态显示 Not in Memory。</figcaption></figure>
+<h4>11.1 GUI 操作步骤</h4>
+<ul><li>启动 Innovus 20.10。</li><li>恢复第三十四课完成 Detailed Route 的数据库副本。</li><li>确认设计已载入，底部不再显示 Not in Memory。</li><li>点击 Route 菜单，进入项目指定的 NanoRoute / Route 操作入口。</li><li>确认当前数据库是完整 Detailed Route 状态，不要重复执行完整 Routing。</li><li>在 Tcl Console 中执行 setExtractRCMode 与 extractRC。</li><li>点击 Timing 菜单，打开 Timing Report / Global Timing Debug 相关入口。</li><li>生成 Post-Route Setup / Hold 报告，定位最差 Startpoint / Endpoint。</li><li>如果怀疑 SI，启用 SI-Aware Timing 并查看 Crosstalk / Noise 相关报告。</li><li>根据问题类型执行 optDesign -postRoute、-hold、Via / Wire Optimization 或 Antenna Repair。</li><li>优化后重新提取 RC、重新 Timing，并保存新的 Checkpoint。</li></ul>
+<p>真实截图没有载入设计，也没有展开 Post-Route Timing / RC Extraction / SI 窗口，因此本图只标注真实主界面菜单，不伪造运行中的真实报告或芯片版图。</p>
+<h3>十二、完整 Tcl：Post-Route Optimization 教学模板</h3>
+<p>本模板演示 Post-Route 基线、RC Extraction、SI / Timing 分析、Setup / Hold 优化和复验。Via / Wire / Antenna 优化命令单独列出，不默认全部执行。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># =========================================================</span><span class="ln cmt"># Innovus 20.10 Legacy Tcl</span><span class="ln cmt"># Post-Route Optimization Teaching Template</span><span class="ln cmt"># Verify every option with local man and project flow.</span><span class="ln cmt"># =========================================================</span><span class="ln ">set run_id &quot;postroute_opt_01&quot;</span><span class="ln ">set rpt_dir &quot;reports/$run_id&quot;</span><span class="ln ">set chk_dir &quot;checkpoints/$run_id&quot;</span><span class="ln ">file mkdir $rpt_dir</span><span class="ln ">file mkdir $chk_dir</span><span class="ln cmt"># 1. Save routed baseline</span><span class="ln ">saveDesign &quot;$chk_dir/postroute_before_opt.enc&quot;</span><span class="ln cmt"># 2. Post-Route RC Extraction</span><span class="ln cmt"># Choose effort according to project tools / licenses / signoff flow.</span><span class="ln ">setExtractRCMode \</span><span class="ln ">    -engine postRoute \</span><span class="ln ">    -effortLevel medium \</span><span class="ln ">    -coupled true</span><span class="ln ">extractRC</span><span class="ln cmt"># 3. Base timing comparison (non-SI)</span><span class="ln ">setDelayCalMode -SIAware false</span><span class="ln ">timeDesign -postRoute \</span><span class="ln ">    -outDir &quot;$rpt_dir/setup_base&quot;</span><span class="ln ">timeDesign -postRoute -hold \</span><span class="ln ">    -outDir &quot;$rpt_dir/hold_base&quot;</span><span class="ln cmt"># 4. SI-aware timing (when noise libraries / MMMC are ready)</span><span class="ln ">setAnalysisMode -analysisType onChipVariation -cppr both</span><span class="ln ">setDelayCalMode -SIAware true</span><span class="ln ">timeDesign -postRoute \</span><span class="ln ">    -outDir &quot;$rpt_dir/setup_si&quot;</span><span class="ln ">timeDesign -postRoute -hold \</span><span class="ln ">    -outDir &quot;$rpt_dir/hold_si&quot;</span><span class="ln cmt"># 5. Select ONE required optimization action.</span><span class="ln cmt"># Setup / DRV optimization:</span><span class="ln cmt"># optDesign -postRoute</span><span class="ln cmt"># Hold optimization:</span><span class="ln cmt"># optDesign -postRoute -hold</span><span class="ln cmt"># Combined Setup + Hold:</span><span class="ln cmt"># optDesign -postRoute -setup -hold</span><span class="ln cmt"># Optional SI slew repair:</span><span class="ln cmt"># setOptMode -fixSISlew true</span><span class="ln cmt"># optDesign -postRoute</span><span class="ln cmt"># Optional Fanout repair if required by project:</span><span class="ln cmt"># setOptMode -fixFanoutLoad true</span><span class="ln cmt"># 6. Re-extract after physical ECO / route changes</span><span class="ln ">extractRC</span><span class="ln cmt"># 7. Re-run timing</span><span class="ln ">timeDesign -postRoute \</span><span class="ln ">    -outDir &quot;$rpt_dir/setup_after&quot;</span><span class="ln ">timeDesign -postRoute -hold \</span><span class="ln ">    -outDir &quot;$rpt_dir/hold_after&quot;</span><span class="ln cmt"># 8. Verification (project-approved signoff checks)</span><span class="ln ">verify_drc -limit 1000000</span><span class="ln ">verifyConnectivity</span><span class="ln ">verifyProcessAntenna</span><span class="ln cmt"># 9. Save reviewed result</span><span class="ln ">saveDesign &quot;$chk_dir/postroute_after_opt.enc&quot;</span><span class="ln ">puts &quot;POSTROUTE OPTIMIZATION REVIEW FINISHED: $run_id&quot;</span></code></pre></div>
+<h4>12.1 可选：Antenna Repair</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 仅在项目 Flow 指定的 Antenna Repair 阶段执行</span><span class="ln cmt"># ANTENNA 必须替换为 PDK 合法 Diode Cell 名称</span><span class="ln ">setNanoRouteMode -drouteFixAntenna true</span><span class="ln ">setNanoRouteMode -routeAntennaCellName &quot;ANTENNA&quot;</span><span class="ln ">setNanoRouteMode -routeInsertAntennaDiode true</span><span class="ln cmt"># 在项目指定的 Routing / Repair Flow 中执行</span><span class="ln cmt"># globalDetailRoute</span><span class="ln cmt"># 连接新增 Antenna Diode 的 PG Pin</span><span class="ln cmt"># globalNetConnect 的参数按项目 Power / Ground Pin Mapping 设置</span><span class="ln ">verifyProcessAntenna</span></code></pre></div>
+<h4>12.2 可选：Post-Route Via Optimization</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 仅当设计完全 Global + Detailed Routed 且 DRC-clean</span><span class="ln cmt"># 并且 Tech LEF / LEF 中有合法 Multi-Cut / Fat Via 时执行</span><span class="ln ">setNanoRouteMode -droutePostRouteSwapVia multiCut</span><span class="ln ">routeDesign -viaOpt</span><span class="ln cmt"># Via Optimization 后重新提取 RC 和 Timing</span><span class="ln ">extractRC</span><span class="ln ">timeDesign -postRoute</span><span class="ln ">timeDesign -postRoute -hold</span></code></pre></div>
+<h4>12.3 可选：Post-Route Wire Spreading</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 先保存 Checkpoint，并确认项目允许该优化</span><span class="ln cmt"># Wire Spreading 可能增加线长 / 占用资源</span><span class="ln ">setNanoRouteMode -routeWithTimingDriven false</span><span class="ln ">setNanoRouteMode -droutePostRouteSpreadWire true</span><span class="ln ">routeDesign -wireOpt</span><span class="ln ">setNanoRouteMode -droutePostRouteSpreadWire false</span><span class="ln cmt"># 修改后重新提取 RC 和 Timing</span><span class="ln ">extractRC</span><span class="ln ">timeDesign -postRoute</span><span class="ln ">timeDesign -postRoute -hold</span></code></pre></div>
+<p><strong>命令边界</strong> 本课使用 Innovus 19.11 Legacy Tcl 用户指南中的命令名称和流程示例。你的 20.10 补丁、License、MMMC、PDK、Quantus Techfile 和项目 Flow 可能不同。不要把可选命令全部取消注释一次执行。</p>
+<h3>十三、课后实操练习</h3>
+<p>请使用第三十四课保存的 Detailed Route 数据库副本练习，不要覆盖唯一的 DRC-clean 成果。</p>
+<ol><li>恢复 Detailed Route 数据库，记录 Top、Run ID、Innovus 20.10 版本。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>保存 postroute_before_opt.enc。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>检查 DRC / Connectivity / Antenna 基线。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>配置 Post-Route RC Extraction Engine 和 EffortLevel。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>运行 extractRC，记录使用的 RC Corner / Techfile / Coupled Cap 设置。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>运行 timeDesign -postRoute，记录 Setup WNS / TNS。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>运行 timeDesign -postRoute -hold，记录 Hold WNS / TNS。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>用非 SI Timing 结果对比 Pre-Route / Post-Route 的变化。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>启用 SI-Aware Timing，检查 SI 对关键路径的影响。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>定位一条有较大 Crosstalk Delta Delay 的路径或 Net。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>检查 Aggressor / Victim、长并行线、Slew 和 Coupling Cap。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>评估是否需要 Timing-Driven / SI-Driven Routing 或 Shield / Wire Spreading。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>检查 Process Antenna Violations，评估 Layer Hop / Diode Repair。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>确认 DRC-clean 后，评估 Multi-Cut Via / Via Swap。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>选择一条 Setup 负裕量路径，执行一次 Post-Route Setup Optimization。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>选择一条 Hold 负裕量路径，执行一次 Post-Route Hold Optimization。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>每次物理 ECO 后重新提取 RC 并复查 Setup / Hold / SI / DRV。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>比较优化前后 WNS / TNS、Delta Delay、Area、Power、Wire / Via 数量。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>保存最终数据库、Log、RC 配置、Timing / SI / DRC 报告和结论。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<h4>知识检测</h4>
+<div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>参考答案要点</th></tr></thead><tbody><tr><td>1</td><td>为什么 Post-Route 必须重新做 RC Extraction？</td><td>真实 Routed Wire / Via 和邻线耦合与 Pre-Route 估算不同。</td></tr><tr><td>2</td><td>Post-Route Extraction 与 Pre-Route Extraction 有什么区别？</td><td>Post-Route 基于真实 Routed Geometry，并报告 Coupling；Pre-Route 主要是快速估算。</td></tr><tr><td>3</td><td>low / medium / high / signoff 分别对应什么 Engine？</td><td>Native Detailed / TQuantus / IQuantus / Standalone Quantus。</td></tr><tr><td>4</td><td>Aggressor 和 Victim 分别是什么？</td><td>Aggressor 是干扰者；Victim 是受到耦合影响的网络。</td></tr><tr><td>5</td><td>反向切换为什么可能使 Victim 变慢？</td><td>相邻 Net 的耦合可能增加 Victim 的增量延迟。</td></tr><tr><td>6</td><td>Timing-Driven / SI-Driven Routing 的目的是什么？</td><td>优先考虑关键路径、间距、层选择和耦合，降低 Timing / SI 风险。</td></tr><tr><td>7</td><td>Antenna Effect 是什么？</td><td>制造过程中长金属线积累电荷，可能损伤 Gate Oxide。</td></tr><tr><td>8</td><td>Antenna Repair 的常见方法是什么？</td><td>Layer Hop、缩短金属线、插入 Antenna Diode。</td></tr><tr><td>9</td><td>Post-Route Via Swap 的前提是什么？</td><td>完整 Global / Detailed Routed、DRC-clean，且有合法 Multi-Cut / Fat Via。</td></tr><tr><td>10</td><td>Wire Spreading 可能有什么副作用？</td><td>增加 Wire Length、占用 Routing Resource，必须重新提取 RC。</td></tr><tr><td>11</td><td>optDesign -postRoute 和 -hold 分别做什么？</td><td>Post-Route Setup / DRV 优化；Post-Route Hold 优化。</td></tr><tr><td>12</td><td>为什么每次 ECO 后都要重新提取 RC？</td><td>Wire / Via / Buffer / Cell 修改会改变真实寄生，旧 RC 不再代表新数据库。</td></tr><tr><td>13</td><td>为什么 Post-Route 不应该频繁做大规模拓扑改变？</td><td>可能出现连锁时序和 DRC 变化，导致难以收敛。</td></tr><tr><td>14</td><td>最终 Post-Route 至少需要复验什么？</td><td>RC、Setup / Hold、SI、DRV、DRC、Connectivity、Antenna、MMMC 和 PPA。</td></tr></tbody></table></div>
+<h3>十四、本课总结与下一课</h3>
+<ul><li>理解 Post-Route 阶段与真实 Routed Parasitics 的关系。</li><li>掌握 setExtractRCMode / extractRC 的基本用法和 Engine / EffortLevel 选择。</li><li>理解 R、Ground Cap、Coupling Cap 和 RC Delay。</li><li>理解 Crosstalk 中 Aggressor / Victim / Delta Delay / Glitch。</li><li>掌握 Timing-Driven / SI-Driven Routing 的目标和拥塞权衡。</li><li>理解 Process Antenna Effect 与 Layer Hop / Diode Repair。</li><li>掌握 Multi-Cut Via、Post-Route Via Swap 和 Wire Spreading 的使用条件。</li><li>掌握 optDesign -postRoute / -hold 的 Setup / Hold 优化。</li><li>能够进行 Post-Route RC / SI / Timing / DRC 的闭环复验。</li><li>建立可回滚、可追溯的 Post-Route Optimization 流程。</li></ul>
+<p>下一课：Route 第 4 / 4 课时 第三十六讲：Routing 收尾与 Chip Finishing——Metal Fill、Density、Filler / Decap、DRC / LVS / Antenna / EM / IR Drop 检查，以及最终 Route Handoff。</p>
+<h3>参考资料与版本说明</h3>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11（July 2019），Flows—Design Implementation Flow：PostRoute Extraction、Checking Timing、PostRoute Optimization、SI Preparation、PostRoute Optimization Command Sequences，pp. 111–114。</li></ol>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11，Using the NanoRoute Router：Routing Command Sequence、Timing-Driven Routing、Postroute Via Optimization、Wire Spreading、Crosstalk Prevention，pp. 110–111、615–617、626–627。</li></ol>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11，Using the NanoRoute Router：Repairing Process Antenna Violations、Antenna Options，pp. 632–634。</li></ol>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11，Optimizing Timing：PostRoute Setup / Hold、SI Slew、PostRoute Optimization，pp. 560–561、568–570。</li></ol>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11，Verification Capabilities：Verifying DRC、Connectivity、Process Antennas，pp. 1193–1206。</li></ol>
+<p>版本说明：用户实际软件为 Innovus 20.10。本课命令和流程主要依据公开的 Innovus 19.11 Legacy Tcl 用户指南；不同 20.10 补丁、UI 模式、Quantus / QRC License、Techfile、MMMC、PDK 和项目脚本可能存在差异。执行前请用本机 man setExtractRCMode、man extractRC、man timeDesign、man optDesign、man setDelayCalMode、man setAnalysisMode、man setNanoRouteMode、man routeDesign、man verifyProcessAntenna 核对。</p>
+<p>所有 RC 数值、Net 名称、Antenna Diode 名称、Via 规则、SI 数据和 QoR 结果均为教学示例，不代表用户真实 40nm 项目。最终签核必须遵循项目与 Foundry 的 RC / SI / DRC / LVS / Antenna / EM 规范。</p>
+  <div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">学完本课 · 下一课 →</button></div>
+</section></article>
+
+    <section class="notes" id="notes">
+      <div class="notes-h"><h3>我的笔记</h3><span id="note-state">只存在你自己账号下，换设备可恢复</span></div>
+      <textarea id="note-box" placeholder="写下这一课你自己的话：哪个命令还没懂、哪份报告看不懂、下次要试什么。&#10;&#10;（建议不超过 8000 字）"></textarea>
+      <div class="notes-f"><button id="note-save" class="pri" type="button">保存笔记</button><span id="note-msg"></span></div>
+    </section>
+
+    <div class="lesson-end">
+      <div class="end-card">
+        <h3>本课进度已自动记录 ✓</h3>
+        <p>滚动阅读时，看完一章就自动记一章，无需手动标记。进度同步到服务器，换电脑用同一个浏览器还能接着看。</p>
+        <div class="end-nav"><a class="nav-btn" href="/lesson/03-65-innovus-lesson34/">← 上一课<i>第 34 课时｜Detailed Route 详细布线实战</i></a><a class="nav-btn next" href="/lesson/04-01-icc2-plan/">下一课 →<i>32nm ICC2 项目（课表 16 学时）</i></a></div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="/assets/shell.js?v=d83d2ece5705"></script>
+<script src="/assets/tcl.js?v=d83d2ece5705"></script>
+<script src="/assets/app.js?v=d83d2ece5705"></script>
+<script src="/assets/aiwidget.js?v=d83d2ece5705" defer></script>
+</body>
+</html>
