@@ -1,0 +1,556 @@
+---
+id: 03-68-innovus-lesson37
+no: 69
+stage: 3
+title: 第 37 课时｜OptRoute 实战：Post-Route ECO 与增量布线
+en: Lesson 37: OptRoute Practice
+hours: 1
+tags: [Innovus, 40nm, 项目实操]
+summary: 前面 Route 阶段主要完成 Global Route、Detailed Route 和 Post-Route 检查。
+---
+
+## 第 37 课时｜OptRoute 实战：Post-Route ECO 与增量布线 {#l37}
+
+本课学习目标：
+
+- 理解 OptRoute 是布线后的优化阶段，而不是一个可以不加区分地执行的单一命令。
+- 区分 optDesign -postRoute、ecoRoute、globalDetailRoute 和完整 routeDesign 的作用。
+- 掌握 Post-Route ECO 前保存数据库、Timing / DRC 基线的方法。
+- 理解 Incremental Route 如何只处理修改、未连通或有违规的 Net。
+- 掌握 Setup / Hold / DRV 的定向优化方法。
+- 学会根据 DRC Marker 定位 Net、Layer、坐标和局部修复范围。
+- 理解 ECO 后为什么必须重新提取 RC、重新分析 Timing。
+- 学会对比 WNS / TNS、Hold、DRC、Open Net、Area、Power 和 Wire Length。
+- 建立可回滚、可复现的 OptRoute 收敛流程。
+
+**课程定位** 根据课程目录，OptRoute 为 1 个课时。本课承接第 33～36 课的 Global Route、Detailed Route、Post-Route Optimization 和 Chip Finishing，重点练习布线完成后的增量优化。
+
+**图片真实性说明** 本课使用你此前提供的真实 Innovus 20.10 主界面截图标注 Route / Timing / Verify 菜单；另外使用 8 张原创彩色教学示意图。AI 图片生成服务本次返回错误，不能重试，因此没有 AI 图片，也没有把原创示意图冒充真实芯片照片。
+
+### 一、OptRoute 是什么？先理解它和 Route 的区别
+
+:::fig stage3-l37-1.png | 图 1：OptRoute 先保存基线，再定位问题，执行局部优化和增量布线，最后重新检查。
+:::
+
+前面 Route 阶段主要完成 Global Route、Detailed Route 和 Post-Route 检查。OptRoute 则针对已经布线的设计，处理剩余的 Setup / Hold / DRV / DRC / Open Net 等问题。
+
+| 阶段 | 主要目标 | 常见动作 |
+|---|---|---|
+| Route | 把 Net 连接起来 | Global Route、Detailed Route、Track / Via 选择 |
+| Post-Route Analysis | 找出真实布线后的问题 | RC Extraction、Timing、SI、DRC、Connectivity |
+| OptRoute | 以较小扰动修复剩余问题 | Cell Sizing、Buffer、Wire Cut、ECO Route、局部重布线 |
+| Final Re-check | 确认修复没有引入新问题 | RC / Timing / DRC / Connectivity / QoR |
+
+#### 1.1 OptRoute 不是一个固定的单独命令
+
+在本课程中，OptRoute 是一个阶段名称。Innovus 20.10 Legacy Tcl Flow 中，通常会组合使用以下命令：
+
+| 命令 | 主要作用 | 使用场景 |
+|---|---|---|
+| optDesign -postRoute | Post-Route Setup / DRV 优化，内部会执行 ECO Routing | 时序或 DRV 问题 |
+| optDesign -postRoute -hold | Post-Route Hold 优化 | Hold 违例 |
+| ecoRoute | 增量 / 最终 ECO Routing，修复未连通或有违规的 Net | 局部网络不完整或有 DRC |
+| setNanoRouteMode -routeWithEco true + globalDetailRoute | 启用 ECO Routing 后执行 Global + Detailed Route | ECO Flow 中的增量布线入口 |
+| routeDesign | 完整 Routing Flow 入口 | 不要在已有完整 Route 的数据库上无判断地重跑 |
+
+**版本提醒** 本课按 Innovus 20.10 Legacy Tcl 的思路讲解。较新版本可能出现 route_opt_design 等新 Flow 命令；不要把新版本命令直接照搬到 20.10。先用本机 help / man 核对。
+
+### 二、OptRoute 开始前：保存基线，不能直接在唯一数据库上试
+
+OptRoute 会修改实例、Buffer、Wire、Via 和寄生图。开始之前必须有一个可以恢复的基线。
+
+#### 2.1 保存数据库
+
+```tcl
+set run_id "optroute_01"
+file mkdir checkpoints/$run_id
+file mkdir reports/$run_id
+# 保存优化前数据库
+saveDesign checkpoints/$run_id/before_optroute.enc
+# 可选：导出优化前 DEF / Netlist 作为对比
+defOut -floorplan -netlist -routing \
+    checkpoints/$run_id/before_optroute.def
+saveNetlist checkpoints/$run_id/before_optroute.v
+```
+
+#### 2.2 生成优化前报告
+
+```tcl
+# Setup
+timeDesign -postRoute \
+    -outDir reports/optroute_01/setup_before
+# Hold
+timeDesign -postRoute -hold \
+    -outDir reports/optroute_01/hold_before
+# Connectivity
+verifyConnectivity -type all \
+    -report reports/optroute_01/connectivity_before.rpt
+# DRC
+verify_drc -report reports/optroute_01/drc_before.rpt
+```
+
+#### 2.3 必须记录的基线指标
+
+| 指标 | 记录内容 |
+|---|---|
+| Setup | WNS / TNS / Violating Endpoints / Worst Path |
+| Hold | WNS / TNS / Violating Endpoints / Worst Path |
+| DRV | Max Transition / Max Capacitance / Fanout |
+| Routing | DRC Count / Open Nets / Wire Length / Via Count |
+| Physical | Cell Area / Buffer Count / Congestion |
+| Power / SI | Dynamic / Leakage Power、SI Delta Delay、Glitch |
+| 版本 | Top、SDC、MMMC、RC Corner、PDK、Innovus Build |
+
+**操作纪律** 保存点必须来自已经完成 Detailed Route 的数据库。不要在唯一的 droute / chip finishing 成果上直接试验。
+
+### 三、optDesign -postRoute：优化器内部到底做了什么？
+
+:::fig stage3-l37-2.png | 图 2：Post-Route 优化会分析真实 RC、修复违规、执行 ECO Routing，再检查结果。
+:::
+
+Cadence Innovus 19.11 用户指南说明，Post-Route Optimization 会进行 RC Extraction 和 Delay Calculation，调用 NanoRoute 执行 ECO Routing。如果 ECO Routing 后的 Timing 比预期差，工具还会自动调用增量优化，尝试恢复 Setup / DRV。
+
+#### 3.1 常见优化动作
+
+- Cell Sizing：把驱动能力不合适的单元换成合适尺寸。
+- Buffer Insertion：拆分大负载、改善 Transition 或修复时序。
+- Wire Cut：切开长 Net，在合适位置插入 Buffer。
+- Local ECO Routing：把被修改的 Net 重新连接。
+- DRV Fixing：修复 Transition / Capacitance 等设计规则问题。
+- SI / Glitch 优化：在相应设置启用时，处理串扰相关问题。
+
+#### 3.2 Post-Route Setup / Hold 命令
+
+```tcl
+# Setup / DRV 优化
+optDesign -postRoute
+# Hold 优化
+optDesign -postRoute -hold
+# Setup + Hold 合并执行
+optDesign -postRoute -setup -hold
+```
+
+Cadence 指南指出，`optDesign -postRoute` 会先处理 Setup / DRV 等问题；`-hold` 用于 Hold 修复。Setup 和 Hold 也可以合并运行以减少运行时间。
+
+**关键提醒** Post-Route 优化尽量不要引入不必要的拓扑改变。修复一条路径可能造成其他路径新的违例，因此每轮都要检查整体 QoR。
+
+### 四、Incremental Route：只重新布线受影响的 Net
+
+:::fig stage3-l37-3.png | 图 3：Full Route 影响范围大；Incremental Route 重点处理修改、Open 或违规网络。
+:::
+
+Incremental Route（增量布线）是 OptRoute 的核心概念之一。它尽量保留未受影响的既有布线，只处理修改过、未完成连接或存在违规的网络。
+
+#### 4.1 与完整 Route 的区别
+
+| 对比 | Full Route | Incremental Route |
+|---|---|---|
+| 处理范围 | 可能重新处理大量 Net | 重点处理修改 / 不完整 / 有违规的 Net |
+| 对原布线扰动 | 可能较大 | 尽量保留无关布线 |
+| 运行时间 | 通常较长 | 局部问题时通常较短 |
+| 适用场景 | 初次布线或需要完整重跑 | ECO、Open / Short、局部 DRC 修复 |
+| 风险 | 大范围拥塞 / 时序变化 | 局部修改仍可能影响邻近 Net |
+
+#### 4.2 Incremental Route 的 Tcl 入口
+
+```tcl
+# 方式 A：ECO Routing Mode + Global / Detailed Route
+setNanoRouteMode -routeWithEco true
+globalDetailRoute
+# 方式 B：直接使用 ECO Route
+ecoRoute
+```
+
+Cadence 19.11 用户指南说明，`setNanoRouteMode -routeWithEco true` 后执行 `globalDetailRoute`，NanoRoute 会自动检测 Open / Short，并增量布线不完整或有违规的 Net；也可以使用 `ecoRoute` 执行 Incremental / Final Routing。
+
+**不要混用** 以上是两种可选入口，不要在同一个数据库上不加判断地重复执行两套完整布线流程。
+
+### 五、ECO Route 实战：处理 Open Net / Short / 修改过的 Net
+
+假设一个已经完成 Route 的设计中，有一条 Net 因为 Cell ECO 或 Buffer 修改出现 Open，或者局部出现 Short / DRC。此时不应直接全芯片重布线。
+
+#### 5.1 GUI / Tcl 操作顺序
+
+- 恢复已保存的 Routed Checkpoint，另存为 ECO 工作副本。
+- 在 Layout View 中定位 Open / Short / DRC Marker。
+- 记录 Net Name、Layer、坐标、Violation Type 和相关 Pin。
+- 确认是逻辑连接变化、Cell 位置变化，还是纯粹的局部 Wire 问题。
+- 如果有新增 / 未放置 Cell，先按 Flow 执行 ecoPlace / 合法化。
+- 执行 ecoRoute，或使用 routeWithEco + globalDetailRoute。
+- 检查 Log 中的 Open / Short 修复结果。
+- 重新运行 verifyConnectivity 和 verify_drc。
+- 重新提取 RC 并复查 Setup / Hold。
+
+#### 5.2 ECO Routing Tcl 示例
+
+```tcl
+# 保存 ECO 前状态
+saveDesign checkpoints/optroute_01/before_eco_route.enc
+# 如果是 ECO Flow 中的增量布线
+setNanoRouteMode -routeWithEco true
+globalDetailRoute
+# 或者使用单独的 ECO Route 命令
+# ecoRoute
+# 检查连接和 DRC
+verifyConnectivity -type all
+verify_drc
+```
+
+**重要** `ecoRoute` 不是用来代替逻辑 ECO 的。若修改了 Verilog / Netlist，应先按项目的 ecoDesign / loadECO 流程更新网表、完成 ECO Placement，再进行 ECO Routing。
+
+### 六、DRC 定向修复：看懂 Marker，再决定修哪一条线
+
+:::fig stage3-l37-4.png | 图 4：根据 Marker 定位局部冲突，拆开受影响的线并重新连接。
+:::
+
+DRC 修复不能只看 Total Count。必须先定位违规点，再判断是短路、间距、Via Enclosure、Min Area、Notch，还是其他规则。
+
+#### 6.1 Marker 必须记录什么？
+
+| 字段 | 含义 | 用途 |
+|---|---|---|
+| Violation Type | Short / Spacing / Enclosure / Min Area 等 | 决定修复策略 |
+| Layer | 违规发生在哪个 Metal / Via Layer | 判断层资源和工艺规则 |
+| Net A / Net B | 涉及哪些 Net | 判断是否影响关键路径 |
+| Coordinate | 违规位置坐标 | 在 Layout View 精确定位 |
+| Rule Name | Foundry / Tech LEF 规则名称 | 确认最小宽度 / 间距等约束 |
+
+#### 6.2 修复策略
+
+- Short：检查两条 Net 是否发生错误连接，局部 Rip-up / Reroute。
+- Spacing：调整局部走线、Layer 或 Via 位置。
+- Via Enclosure：更换合法 Via 或调整周围 Metal Shape。
+- Min Area / Notch：修正局部金属几何形状。
+- Open：检查 Pin Access、Track、Blockage、Net Connectivity。
+
+#### 6.3 修复后验证
+
+```tcl
+# DRC
+verify_drc -report reports/optroute_01/drc_after_eco.rpt
+# Connectivity
+verifyConnectivity -type all \
+    -report reports/optroute_01/connectivity_after_eco.rpt
+# Timing
+timeDesign -postRoute \
+    -outDir reports/optroute_01/timing_after_eco
+```
+
+**原则** 不要为了减少 DRC Marker 而无差别删除或重布所有 Net。每次只处理已定位的问题，并检查邻近网络是否受到影响。
+
+### 七、Timing 定向修复：Setup / Hold 不能只顾一边
+
+:::fig stage3-l37-5.png | 图 5：Setup 要防止数据太晚，Hold 要防止数据太早。
+:::
+
+OptRoute 中最重要的优化目标之一是 Post-Route Timing Closure。由于真实 RC、SI 和 ECO Routing 会改变路径延迟，必须在 MMMC 下同时检查 Setup / Hold。
+
+#### 7.1 Setup 修复
+
+- 先用 Timing Report / GTD 找到 Worst Startpoint / Endpoint。
+- 分解 Cell Delay 和 Net Delay，确认问题来自逻辑级数、驱动能力还是布线。
+- 评估 Cell Upsize、Buffer、Wire Cut、局部 Reroute。
+- 修复后确认 Hold 没有出现新的负裕量。
+
+#### 7.2 Hold 修复
+
+- 确认最短路径的 Launch / Capture Clock 和 Data Path。
+- 评估是否需要插入 Delay Buffer 或调整局部布线。
+- 检查 Hold Buffer 是否增加面积、功耗和局部拥塞。
+- 修复后确认 Setup WNS / TNS 没有不可接受的退化。
+
+#### 7.3 命令示例
+
+```tcl
+# Setup / DRV
+optDesign -postRoute
+# Hold
+optDesign -postRoute -hold
+# 合并 Setup + Hold
+# optDesign -postRoute -setup -hold
+# 优化后重新分析
+timeDesign -postRoute \
+    -outDir reports/optroute_01/setup_after
+timeDesign -postRoute -hold \
+    -outDir reports/optroute_01/hold_after
+```
+
+Cadence 指南指出，Post-Route Hold 修复会在完整 Setup Timing Graph 下进行 Setup-aware Hold Fixing，并支持 Buffer Insertion、Wire / RC Cutting、Legal Location Search 和 Cell Resizing。
+
+**不要只追 Setup WNS** Hold 修复可能消耗 Setup 裕量；Setup 修复也可能改变 Hold。必须在所有活动 MMMC Views 中复验。
+
+### 八、常见优化动作：Cell Sizing、Buffer、Wire Cut、局部重布线
+
+:::fig stage3-l37-6.png | 图 6：不同物理优化动作的示意。
+:::
+
+| 动作 | 适用场景 | 潜在代价 |
+|---|---|---|
+| Cell Sizing | Driver 太弱、Cell Delay 过大或 Transition 不满足 | 面积、输入电容和功耗增加 |
+| Buffer Insertion | Fanout / Net Load 过大，或需要改善 Slew | 新增面积、额外延迟、功耗和拥塞 |
+| Wire Cut + Buffer | 长 Net / 大 RC 需要分段驱动 | 布线改变、Buffer 位置和负载变化 |
+| Local Reroute | 局部 DRC、拥塞绕行或关键线过长 | 可能影响邻近 Net、SI 和寄生 |
+| Cell Swapping | 多 VT 设计的最后几条路径需要安全换单元 | 可选单元受 Liberty / LEF / Constraint 限制 |
+
+#### 8.1 多 VT 设计的 Cell-Swapping-only 选项
+
+```tcl
+# 仅适用于符合条件的多 VT Library
+# Legacy Tcl 示例
+setOptMode -allowOnlyCellSwapping true
+optDesign -postRoute
+```
+
+Cadence 19.11 指南指出，拥塞设计中最后几条路径可能被 ECO Routing 绕行；对于多 VT Library，可以尝试 LEF-Safe Cell Swapping-only 优化。但这不是所有设计都适用的通用方案。
+
+**选择动作的顺序** 先定位是 Cell Delay 还是 Net Delay，再选择 Cell Sizing、Buffer、Wire Cut 或 Reroute。不要一开始就同时改多类参数。
+
+### 九、OptRoute 的完整闭环：ECO 后重新提取 RC 与 Timing
+
+:::fig stage3-l37-7.png | 图 7：根据 Timing、DRC、Congestion 根因选择最小扰动修复，并在失败时回滚。
+:::
+
+- 恢复已完成 Post-Route / Chip Finishing 的基线数据库。
+- 保存独立 Checkpoint，记录当前所有活动 MMMC Views。
+- 运行 Setup / Hold / DRC / Connectivity 基线报告。
+- 定位一个明确的关键问题：Setup、Hold、DRV、Short、Spacing 或 Open Net。
+- 选择一个最小范围的物理变换：Cell Swap / Buffer / Wire Cut / ECO Route。
+- 执行优化或 Incremental Route。
+- 重新提取 RC，确保寄生数据对应当前数据库。
+- 重新运行 Setup / Hold / SI / DRV / DRC / Connectivity。
+- 比较优化前后的 WNS / TNS、Hold、DRC、Open Net、Area、Power 和 Wire Length。
+- 如果结果变差，恢复上一版 Checkpoint，重新定位根因。
+- 只有所有相关检查都满足项目要求，才保存为新的 OptRoute Checkpoint。
+
+```tcl
+# 示例闭环（命令需按项目 Flow 拆分执行）
+saveDesign checkpoints/optroute_01/before_opt.enc
+timeDesign -postRoute -outDir reports/optroute_01/setup_before
+timeDesign -postRoute -hold -outDir reports/optroute_01/hold_before
+# 选择一种优化动作
+optDesign -postRoute
+# 或 optDesign -postRoute -hold
+# 或 ecoRoute
+# 修改后更新 RC / Timing
+extractRC
+timeDesign -postRoute -outDir reports/optroute_01/setup_after
+timeDesign -postRoute -hold -outDir reports/optroute_01/hold_after
+verify_drc
+verifyConnectivity -type all
+saveDesign checkpoints/optroute_01/after_opt.enc
+```
+
+**数据库纪律** 每次 ECO 都要保存前后版本。若工具运行中断或结果不可信，恢复到最后一个完整 Checkpoint，不要继续使用不完整数据库。
+
+### 十、QoR 对比：优化后怎样判断真正变好了？
+
+:::fig stage3-l37-8.png | 图 8：教学虚构数据示例；综合判断 Timing、DRC、面积和线长。
+:::
+
+OptRoute 不能只看 WNS。必须同时比较 Setup、Hold、DRC、Open Net、面积、功耗和布线资源。
+
+| 指标 | 优化前 | 优化后 | 判断 |
+|---|---|---|---|
+| Setup WNS | +0.01 ns | +0.04 ns | 改善 |
+| Hold WNS | +0.03 ns | +0.02 ns | 裕量变小 |
+| DRC Violations | 12 | 2 | 改善 |
+| Open Nets | 1 | 0 | 改善 |
+| Cell Area | 1.00x | 1.02x | 略增 |
+| Signal Wire Length | 1.00x | 1.01x | 略增 |
+
+以上数据全部为教学虚构示例，不是你的真实项目结果。
+
+#### 10.1 OptRoute 验收原则
+
+- 目标问题确实被修复，而不是只从一个报告中消失。
+- Setup / Hold 在所有活动 MMMC Views 中满足项目目标。
+- 没有新增 Open Net / Short / 不可接受 DRC。
+- Transition / Cap / Fanout 等 DRV 满足项目要求。
+- 面积、功耗、Wire Length 和 Congestion 在预算内。
+- 修改后的 RC / Timing 报告来自同一个最新数据库。
+- 数据库、Log、命令脚本和报告可以追溯。
+
+**验收原则** 如果 Setup 改善但 Hold 变成负值，或者 DRC 清零但面积 / 功耗超预算，就不能直接判定 OptRoute 成功。
+
+### 十一、真实 Innovus 20.10 GUI：Route / Timing / Verify 菜单定位
+
+:::fig stage3-l37-9.png | 图 9：使用你之前提供的真实 Innovus 20.10 主界面截图标注 Route、Timing、Verify。原始画布显示 Not in Memory。
+:::
+
+#### 11.1 实际操作步骤
+
+- 启动 Innovus 20.10。
+- 恢复第三十六课保存的最终 Routed / Chip Finishing 数据库副本。
+- 确认设计已载入，底部不再显示 Not in Memory。
+- 保存一个新的 OptRoute 工作 Checkpoint。
+- 在 Layout View 中选中目标 Net / Instance，或通过 Timing Report / GTD 定位关键路径。
+- 点击 Timing 菜单，生成 Post-Route Setup / Hold 报告。
+- 点击 Route 菜单，进入 NanoRoute / Route 相关入口；具体 ECO Routing 通过 Tcl Console 执行。
+- 在 Tcl Console 中执行项目确认过的 `optDesign -postRoute` 或 `ecoRoute`。
+- 点击 Verify 菜单，运行 DRC / Connectivity 等检查。
+- 保存新的数据库，并导出前后 QoR 报告。
+
+你提供的真实截图没有载入设计，也没有展开 NanoRoute / Timing / Verify 表单。本图只标注真实菜单位置，不伪造正在运行的 ECO 窗口或芯片版图。
+
+### 十二、完整 Tcl：OptRoute 教学模板
+
+本模板以 Post-Route 优化和 Incremental Route 为主。修改动作默认分开执行；不要把所有命令一次性取消注释。
+
+```tcl
+# =========================================================
+# Innovus 20.10 Legacy Tcl
+# OptRoute / Incremental Route Teaching Template
+# Verify all commands with local man and project flow.
+# =========================================================
+set run_id "optroute_01"
+set rpt_dir "reports/$run_id"
+set chk_dir "checkpoints/$run_id"
+file mkdir $rpt_dir
+file mkdir $chk_dir
+# 1. Save baseline
+saveDesign "$chk_dir/before_optroute.enc"
+# 2. Baseline timing / physical checks
+timeDesign -postRoute \
+    -outDir "$rpt_dir/setup_before"
+timeDesign -postRoute -hold \
+    -outDir "$rpt_dir/hold_before"
+verify_drc -report "$rpt_dir/drc_before.rpt"
+verifyConnectivity -type all \
+    -report "$rpt_dir/connectivity_before.rpt"
+# 3. Choose ONE optimization action.
+# A. Post-Route setup / DRV optimization
+# optDesign -postRoute
+# B. Post-Route hold optimization
+# optDesign -postRoute -hold
+# C. Combined setup + hold
+# optDesign -postRoute -setup -hold
+# D. Incremental ECO route
+# ecoRoute
+# E. Alternative ECO route mode
+# setNanoRouteMode -routeWithEco true
+# globalDetailRoute
+# 4. Update RC after physical changes
+extractRC
+# 5. Re-run timing
+timeDesign -postRoute \
+    -outDir "$rpt_dir/setup_after"
+timeDesign -postRoute -hold \
+    -outDir "$rpt_dir/hold_after"
+# 6. Verify
+verify_drc -report "$rpt_dir/drc_after.rpt"
+verifyConnectivity -type all \
+    -report "$rpt_dir/connectivity_after.rpt"
+# 7. Save reviewed result
+saveDesign "$chk_dir/after_optroute.enc"
+puts "OPTROUTE REVIEW FINISHED: $run_id"
+```
+
+**命令边界** `optDesign -postRoute` 本身会进行 RC / Delay 分析并调用 NanoRoute 做 ECO Routing；独立 `ecoRoute` 适合单独执行增量布线。若执行了物理修改，再按项目 Flow 更新寄生并复验。不要在同一数据库中盲目重复完整 Route。
+
+### 十三、课后实操练习
+
+请使用第三十六课保存的最终 Routed 数据库副本练习，不要覆盖唯一的 Chip Finishing 成果。
+
+1. 恢复最终 Routed 数据库，记录 Top、Run ID、Innovus 20.10 Build、SDC / MMMC 和 RC Corner。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________
+
+2. 保存 before_optroute.enc。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________
+
+3. 运行 Setup / Hold / DRC / Connectivity 基线报告。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________
+
+4. 在 Timing Report / GTD 中定位一条 Setup 或 Hold 问题路径。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________
+
+5. 记录 Startpoint、Endpoint、Path Group、Cell Delay、Net Delay 和 Slack。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________
+
+6. 如果是 DRC 问题，记录 Marker Type、Layer、Net、坐标和 Rule Name。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________
+
+7. 判断问题属于 Cell Delay、Net Delay、SI、Open Net、Short 还是 Spacing。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________
+
+8. 选择一个最小范围的修复动作，不要一次修改多类对象。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________
+
+9. 在独立副本上执行 optDesign -postRoute 或 optDesign -postRoute -hold。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________
+
+10. 如果只需要增量布线，评估 ecoRoute 或 routeWithEco + globalDetailRoute。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________
+
+11. 修复后重新提取 RC 并运行 Setup / Hold Timing。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________
+
+12. 运行 verify_drc 和 verifyConnectivity，记录修复前后数量。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________
+
+13. 比较 WNS / TNS、Hold、DRC、Open Net、Area、Power、Wire Length 和 Via Count。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________
+
+14. 如果 QoR 变差，恢复上一版 Checkpoint 并记录原因。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________
+
+15. 保存最终数据库、命令脚本、Log、Timing / DRC / Connectivity 报告和 QoR 对比表。
+
+完成情况：□ 已完成   □ 未完成    备注：________________________________________
+
+#### 知识检测
+
+| 题号 | 问题 | 参考答案要点 |
+|---|---|---|
+| 1 | OptRoute 是一个固定的单一命令吗？ | 不是；它是布线后优化阶段，通常由 optDesign -postRoute、ecoRoute 等组成。 |
+| 2 | optDesign -postRoute 主要做什么？ | Post-Route Setup / DRV 优化，执行 RC / Delay 分析并调用 NanoRoute 做 ECO Routing。 |
+| 3 | optDesign -postRoute -hold 用于什么？ | Post-Route Hold 修复。 |
+| 4 | Incremental Route 和 Full Route 的区别是什么？ | Incremental Route 尽量只处理修改、不完整或违规 Net；Full Route 处理范围更大。 |
+| 5 | ecoRoute 的作用是什么？ | 执行 Incremental / Final ECO Routing，自动处理不完整或有违规的网络。 |
+| 6 | setNanoRouteMode -routeWithEco true 后可执行什么？ | globalDetailRoute，执行 ECO 模式的增量布线。 |
+| 7 | 为什么 ECO 前必须保存 Checkpoint？ | 便于回滚、比较和保证唯一成果不被破坏。 |
+| 8 | 为什么不能只看 Setup WNS？ | 还要检查 Hold、DRV、DRC、Open Net、Area、Power 和 Congestion。 |
+| 9 | DRC Marker 需要记录哪些信息？ | Violation Type、Layer、Net、Coordinate、Rule Name。 |
+| 10 | Post-Route 优化后为什么要重新提取 RC？ | 物理 Wire / Via / Buffer 变化会改变寄生，旧 RC 不代表新数据库。 |
+| 11 | 什么时候不应该重跑完整 routeDesign？ | 已有完整布线且只需局部 ECO 时，应评估 Incremental Route，避免不必要的大范围扰动。 |
+| 12 | 什么样的结果才算 OptRoute 收敛？ | 目标问题修复，所有活动 Views 满足要求，无新增不可接受 DRC / Open，PPA 在预算内且结果可追溯。 |
+
+### 十四、本课总结与阶段进度
+
+- 理解 OptRoute 是布线后的优化阶段，不是单一命令。
+- 掌握 Post-Route Setup / Hold / DRV 优化命令。
+- 理解 optDesign -postRoute 内部的 RC、Delay 和 ECO Routing 行为。
+- 掌握 ecoRoute 与 routeWithEco + globalDetailRoute 的增量布线入口。
+- 能够根据 DRC Marker 定位局部问题并选择最小扰动修复。
+- 能够同时检查 Setup / Hold、DRV、DRC、Open Net 和 QoR。
+- 建立 ECO 前后 Checkpoint、报告和回滚流程。
+- 能够对比优化前后的 WNS / TNS、面积、功耗、线长和违规数量。
+
+**OptRoute 课时完成** 第 37 课 OptRoute（1 课时）完成。接下来按照课程目录进入 ChipFinish 的后续实操内容；前面第 36 课已先行讲解了 Chip Finishing 的主要概念，本课之后将继续结合真实数据库做最终收敛与交付练习。
+
+### 参考资料与版本说明
+
+1. Cadence Innovus User Guide, Product Version 19.11（July 2019），Design Implementation Capabilities—Optimizing Timing：Performing PostRoute Optimization、PostRoute Setup / Hold、GigaOpt PostRoute Use Model，pp. 559–561。
+
+2. Cadence Innovus User Guide, Product Version 19.11，ECOs and Interactive Design Editing—ECO Flows：Incremental Placement、Incremental / Final Route、ecoRoute，pp. 1282–1284。
+
+3. Cadence Innovus User Guide, Product Version 19.11，Flows—Design Implementation Flow：PostRoute Optimization Command Sequences、PostRoute Debug，pp. 113–115。
+
+4. Cadence Innovus User Guide, Product Version 19.11，Using the NanoRoute Router：globalDetailRoute、ecoRoute、Incremental Routing。
+
+版本说明：用户实际软件为 Innovus 20.10。本课命令和 GUI 主要依据公开的 Innovus 19.11 Legacy Tcl 用户指南；不同 20.10 补丁、UI 模式、NanoRoute 设置、PDK、MMMC 和项目 Flow 可能存在差异。执行前请用本机 man optDesign、man ecoRoute、man globalDetailRoute、man setNanoRouteMode、man timeDesign、man verify_drc、man verifyConnectivity 核对。
+
+所有 Net / Cell 名称、时序数据、DRC 数量和 QoR 数据均为教学示例，不代表真实 40nm 项目结果。Post-Route ECO 必须在可恢复数据库副本上执行，并遵循项目 Timing / Physical ECO / Signoff 规范。

@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-build="d83d2ece5705">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 37 课时｜OptRoute 实战：Post-Route ECO 与增量布线 · 69 | IC 后端学院</title>
+<meta name="description" content="前面 Route 阶段主要完成 Global Route、Detailed Route 和 Post-Route 检查。">
+<link rel="icon" href="/assets/logo.svg?v=d83d2ece5705" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/app.css?v=d83d2ece5705">
+<script>
+/* 旧页面自愈（内联，必须写在这里）。
+   为什么不能用 app.js：app.js 本身也可能被缓存成旧版，那样这段检测
+   根本不会执行 —— 这正是「改了看不见」反复发生的原因。
+   内联脚本随 HTML 一起走，只要 HTML 是新的就一定能跑到。
+   页面上的 data-build 是构建指纹，/api/health 返回服务端当前指纹；
+   两者不一致说明手里是旧页面 → 换 URL 重新取一次，绕开缓存层。
+   注意：HEAD 用 str.format 渲染，本段 JS 的花括号必须写成 {{ }}。 */
+(function () {
+  try {
+    var el = document.documentElement;
+    var local = el && el.getAttribute('data-build');
+    if (!local) return;
+    fetch('/api/health', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !d.build || d.build === local) return;
+        var KEY = 'icl.healed';
+        if (sessionStorage.getItem(KEY) === d.build) return;
+        sessionStorage.setItem(KEY, d.build);
+        var u = new URL(location.href);
+        u.searchParams.set('_v', d.build);
+        location.replace(u.toString());
+      })
+      .catch(function () { });
+  } catch (e) { }
+})();
+
+/* 首页/导读页的「✓ 已完成」标记（内联，同样不依赖 app.js）。
+   用户反复反馈「首页阶段三学完了还是不显示已完成」，追了几轮发现
+   服务端与 app.js 都是对的 —— 是他浏览器里的 app.js 是旧缓存，
+   旧版里根本没有绘制标记的代码。只要标记逻辑放在 app.js 里，
+   这个死循环就永远存在。
+
+   所以把最小必要逻辑内联到 HTML：读 localStorage + /api/progress，
+   给 #stage-3 等区域的课时行打 done 类和「✓ 已完成」徽章。
+   app.js 里那份仍然保留（处理导读页表格等更复杂的场景），
+   两边都执行也只是重复设置同一个 class，幂等不冲突。 */
+(function () {
+  function paint() {
+    // 课时行有 data-period，导读行没有（它是 .lrow.guide），
+    // 两者都要处理，否则导读行的 ✓ 永远画不出来。
+    var rows = document.querySelectorAll('.lrow[data-period], .lrow.guide');
+    if (!rows.length) return;
+    // ★ 只用 /api/progress（它自带 lessons 章节索引，且是 no-store）。
+    // 不要再去拉 /data/catalog.json：那个静态文件曾因缺 Cache-Control
+    // 被浏览器启发式缓存成旧版，新加的课程查不到 → 绘制直接 return →
+    // 用户看到的永远是「什么都没画」。这是三轮「修了还是不行」的真凶。
+    fetch('/api/progress', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        var done = {};
+        try { done = JSON.parse(localStorage.getItem('icl.done') || '{}'); } catch (e) { }
+        var byId = {};
+        if (d && d.lessons) {
+          Object.keys(d.lessons).forEach(function (lid) {
+            byId[lid] = { id: lid, chapters: d.lessons[lid].map(function (c) { return { id: c }; }) };
+          });
+        }
+        if (d && d.items) {
+          d.items.forEach(function (it) {
+            if (it.done) done[it.lesson + '/' + it.chapter] = 1;
+          });
+          try { localStorage.setItem('icl.done', JSON.stringify(done)); } catch (e) { }
+        }
+        apply(rows, byId, done);
+        // 接口异常时（未登录 401 等）再退回本地记录判断
+        if (!d || !d.lessons) fallback(rows, done);
+      })
+      .catch(function () {
+        var done = {};
+        try { done = JSON.parse(localStorage.getItem('icl.done') || '{}'); } catch (e) { }
+        fallback(rows, done);
+      });
+  }
+
+  /* 拿不到章节索引时的兜底：只按本地记录判断「有无已完成章节」。
+     虽然算不出 n/total，但至少能标出「学过了」，不至于一片空白。 */
+  function fallback(rows, done) {
+    var byLesson = {};
+    Object.keys(done).forEach(function (k) {
+      var i = k.indexOf('/');
+      if (i > 0) {
+        var lid = k.slice(0, i);
+        byLesson[lid] = (byLesson[lid] || 0) + 1;
+      }
+    });
+    Array.prototype.forEach.call(rows, function (row) {
+      var m = (row.getAttribute('href') || '').match(new RegExp('^/lesson/([^#/]+)'));
+      if (!m) return;
+      var n = byLesson[m[1]] || 0;
+      if (!n) return;
+      row.classList.add('partial');
+      if (!row.querySelector('.lpart')) {
+        var lh = row.querySelector('.lh');
+        if (lh) lh.insertAdjacentHTML('beforebegin', '<span class="lpart">' + n + ' 章</span>');
+      }
+    });
+  }
+
+  function apply(rows, byId, done) {
+    Array.prototype.forEach.call(rows, function (row) {
+      var href = row.getAttribute('href') || '';
+      // 用字符类避免 \/ 转义（Python 的 str.format 会对此告警）
+      var m = href.match(new RegExp('^/lesson/([^#/]+)'));
+      if (!m) return;
+      var L = byId[m[1]];
+      if (!L) return;
+      var chs = L.chapters || [];
+      if (!chs.length) return;
+      var n = 0;
+      chs.forEach(function (c) { if (done[m[1] + '/' + c.id]) n++; });
+      var full = n === chs.length;
+      row.classList.toggle('done', full);
+      row.classList.toggle('partial', !full && n > 0);
+      var lno = row.querySelector('.lno');
+      if (lno) {
+        if (!lno.getAttribute('data-n')) lno.setAttribute('data-n', lno.textContent.trim());
+        // 与 app.js 保持一致：普通课程行（非课时行）学完就把编号换成 ✓；
+        // 课时行的编号是 01/02…，要保留，完成状态靠右侧徽章表达。
+        var isPeriod = row.hasAttribute('data-period');
+        if (full && !isPeriod) {
+          lno.textContent = '✓';
+        } else if (lno.getAttribute('data-n')) {
+          lno.textContent = lno.getAttribute('data-n');
+        }
+      }
+      if (full && !row.querySelector('.ldone')) {
+        var lh = row.querySelector('.lh');
+        if (lh) lh.insertAdjacentHTML('beforebegin', '<span class="ldone">✓ 已完成</span>');
+      }
+      if (!full && n > 0 && !row.querySelector('.lpart')) {
+        var lh2 = row.querySelector('.lh');
+        if (lh2) lh2.insertAdjacentHTML('beforebegin', '<span class="lpart">' + n + '/' + chs.length + '</span>');
+      }
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', paint);
+  } else {
+    paint();
+  }
+})();
+</script>
+</head>
+<body data-page="lesson" data-lesson="03-68-innovus-lesson37">
+<header class="top">
+  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=d83d2ece5705" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
+  <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/quiz/">题库</a><a href="/exam/">验收</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
+  <div class="top-right"><div class="lp"><div class="lp-bar"><i id="lp-bar"></i></div><span id="lp-txt">0%</span></div><span class="lp-time" id="lp-time" title="本课累计学习时长（重学也会累加）"></span><button class="ghost" id="btn-reset" title="清除本课学习进度（重新滚动会再次自动记录）">清除进度</button>
+<div id="userchip" class="userchip" hidden>
+  <span class="uc-ava" id="uc-ava" aria-hidden="true"></span>
+  <span class="uc-name" id="uc-name"></span>
+  <span class="uc-role" id="uc-role" hidden>管理员</span>
+  <a id="uc-admin" href="/admin" hidden>审核管理</a>
+  <button id="uc-logout" type="button">退出</button>
+</div>
+<script>
+(function(){
+  fetch('/api/auth/me').then(function(r){return r.ok?r.json():Promise.reject();}).then(function(u){
+    var el=document.getElementById('userchip');
+    if(!el)return;
+    el.hidden=false;
+    var n=u.name||'学员';
+    document.getElementById('uc-ava').textContent=n.charAt(0);
+    document.getElementById('uc-name').textContent=n;
+    if(u.role==='admin'){
+      document.getElementById('uc-admin').hidden=false;
+      document.getElementById('uc-role').hidden=false;
+    }
+    document.getElementById('uc-logout').addEventListener('click',function(){
+      fetch('/api/auth/logout',{method:'POST'}).then(function(){location.href='/login';});
+    });
+  }).catch(function(){});
+})();
+</script></div>
+</header>
+<div class="layout">
+  <aside class="toc" id="toc">
+    <div class="toc-h">本课目录<span id="toc-count"></span></div>
+    <nav id="toc-nav"></nav>
+    <div class="toc-f">
+      <a href="/">← 返回课程总览</a>
+      <a href="/quiz/">去题库练这一课</a>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="crumb"><a href="/">课程总览</a><span>/</span><a href="/#stage-3">阶段三 · Innovus 40nm 项目实操</a><span>/</span><b>第 37 课时｜OptRoute 实战：Post-Route ECO 与增量布线</b></div><div class="lesson-refbar">阶段三课表模块：OptRoute（1 课时）<a href="/lesson/03-01-innovus-plan/#course-mainline">看完整课表</a></div>
+    <div class="hero">
+      <div class="hero-no">69</div>
+      <h1>第 37 课时｜OptRoute 实战：Post-Route ECO 与增量布线</h1>
+      <p class="hero-en">Lesson 37: OptRoute Practice</p>
+      <p class="hero-sum">前面 Route 阶段主要完成 Global Route、Detailed Route 和 Post-Route 检查。</p>
+      <div class="hero-meta">
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈21 分钟</span>
+        <span class="pill">课表学时 1</span>
+        <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
+      </div>
+    </div>
+    <div id="done-state" class="done-state read"></div>
+    <article id="article" data-est-min="21"><section class="ch" id="l37" data-ch="l37" data-title="第 37 课时｜OptRoute 实战：Post-Route ECO 与增量布线">
+  <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l37"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
+  <p>本课学习目标：</p>
+<ul><li>理解 OptRoute 是布线后的优化阶段，而不是一个可以不加区分地执行的单一命令。</li><li>区分 optDesign -postRoute、ecoRoute、globalDetailRoute 和完整 routeDesign 的作用。</li><li>掌握 Post-Route ECO 前保存数据库、Timing / DRC 基线的方法。</li><li>理解 Incremental Route 如何只处理修改、未连通或有违规的 Net。</li><li>掌握 Setup / Hold / DRV 的定向优化方法。</li><li>学会根据 DRC Marker 定位 Net、Layer、坐标和局部修复范围。</li><li>理解 ECO 后为什么必须重新提取 RC、重新分析 Timing。</li><li>学会对比 WNS / TNS、Hold、DRC、Open Net、Area、Power 和 Wire Length。</li><li>建立可回滚、可复现的 OptRoute 收敛流程。</li></ul>
+<p><strong>课程定位</strong> 根据课程目录，OptRoute 为 1 个课时。本课承接第 33～36 课的 Global Route、Detailed Route、Post-Route Optimization 和 Chip Finishing，重点练习布线完成后的增量优化。</p>
+<p><strong>图片真实性说明</strong> 本课使用你此前提供的真实 Innovus 20.10 主界面截图标注 Route / Timing / Verify 菜单；另外使用 8 张原创彩色教学示意图。AI 图片生成服务本次返回错误，不能重试，因此没有 AI 图片，也没有把原创示意图冒充真实芯片照片。</p>
+<h3>一、OptRoute 是什么？先理解它和 Route 的区别</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l37-1.png" data-fig="stage3-l37-1.png"><img src="/fig/stage3-l37-1.png" alt="图 1：OptRoute 先保存基线，再定位问题，执行局部优化和增量布线，最后重新检查。" loading="lazy" decoding="async"></a><figcaption>图 1：OptRoute 先保存基线，再定位问题，执行局部优化和增量布线，最后重新检查。</figcaption></figure>
+<p>前面 Route 阶段主要完成 Global Route、Detailed Route 和 Post-Route 检查。OptRoute 则针对已经布线的设计，处理剩余的 Setup / Hold / DRV / DRC / Open Net 等问题。</p>
+<div class="tbl"><table><thead><tr><th>阶段</th><th>主要目标</th><th>常见动作</th></tr></thead><tbody><tr><td>Route</td><td>把 Net 连接起来</td><td>Global Route、Detailed Route、Track / Via 选择</td></tr><tr><td>Post-Route Analysis</td><td>找出真实布线后的问题</td><td>RC Extraction、Timing、SI、DRC、Connectivity</td></tr><tr><td>OptRoute</td><td>以较小扰动修复剩余问题</td><td>Cell Sizing、Buffer、Wire Cut、ECO Route、局部重布线</td></tr><tr><td>Final Re-check</td><td>确认修复没有引入新问题</td><td>RC / Timing / DRC / Connectivity / QoR</td></tr></tbody></table></div>
+<h4>1.1 OptRoute 不是一个固定的单独命令</h4>
+<p>在本课程中，OptRoute 是一个阶段名称。Innovus 20.10 Legacy Tcl Flow 中，通常会组合使用以下命令：</p>
+<div class="tbl"><table><thead><tr><th>命令</th><th>主要作用</th><th>使用场景</th></tr></thead><tbody><tr><td>optDesign -postRoute</td><td>Post-Route Setup / DRV 优化，内部会执行 ECO Routing</td><td>时序或 DRV 问题</td></tr><tr><td>optDesign -postRoute -hold</td><td>Post-Route Hold 优化</td><td>Hold 违例</td></tr><tr><td>ecoRoute</td><td>增量 / 最终 ECO Routing，修复未连通或有违规的 Net</td><td>局部网络不完整或有 DRC</td></tr><tr><td>setNanoRouteMode -routeWithEco true + globalDetailRoute</td><td>启用 ECO Routing 后执行 Global + Detailed Route</td><td>ECO Flow 中的增量布线入口</td></tr><tr><td>routeDesign</td><td>完整 Routing Flow 入口</td><td>不要在已有完整 Route 的数据库上无判断地重跑</td></tr></tbody></table></div>
+<p><strong>版本提醒</strong> 本课按 Innovus 20.10 Legacy Tcl 的思路讲解。较新版本可能出现 route_opt_design 等新 Flow 命令；不要把新版本命令直接照搬到 20.10。先用本机 help / man 核对。</p>
+<h3>二、OptRoute 开始前：保存基线，不能直接在唯一数据库上试</h3>
+<p>OptRoute 会修改实例、Buffer、Wire、Via 和寄生图。开始之前必须有一个可以恢复的基线。</p>
+<h4>2.1 保存数据库</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">set run_id &quot;optroute_01&quot;</span><span class="ln ">file mkdir checkpoints/$run_id</span><span class="ln ">file mkdir reports/$run_id</span><span class="ln cmt"># 保存优化前数据库</span><span class="ln ">saveDesign checkpoints/$run_id/before_optroute.enc</span><span class="ln cmt"># 可选：导出优化前 DEF / Netlist 作为对比</span><span class="ln ">defOut -floorplan -netlist -routing \</span><span class="ln ">    checkpoints/$run_id/before_optroute.def</span><span class="ln ">saveNetlist checkpoints/$run_id/before_optroute.v</span></code></pre></div>
+<h4>2.2 生成优化前报告</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># Setup</span><span class="ln ">timeDesign -postRoute \</span><span class="ln ">    -outDir reports/optroute_01/setup_before</span><span class="ln cmt"># Hold</span><span class="ln ">timeDesign -postRoute -hold \</span><span class="ln ">    -outDir reports/optroute_01/hold_before</span><span class="ln cmt"># Connectivity</span><span class="ln ">verifyConnectivity -type all \</span><span class="ln ">    -report reports/optroute_01/connectivity_before.rpt</span><span class="ln cmt"># DRC</span><span class="ln ">verify_drc -report reports/optroute_01/drc_before.rpt</span></code></pre></div>
+<h4>2.3 必须记录的基线指标</h4>
+<div class="tbl"><table><thead><tr><th>指标</th><th>记录内容</th></tr></thead><tbody><tr><td>Setup</td><td>WNS / TNS / Violating Endpoints / Worst Path</td></tr><tr><td>Hold</td><td>WNS / TNS / Violating Endpoints / Worst Path</td></tr><tr><td>DRV</td><td>Max Transition / Max Capacitance / Fanout</td></tr><tr><td>Routing</td><td>DRC Count / Open Nets / Wire Length / Via Count</td></tr><tr><td>Physical</td><td>Cell Area / Buffer Count / Congestion</td></tr><tr><td>Power / SI</td><td>Dynamic / Leakage Power、SI Delta Delay、Glitch</td></tr><tr><td>版本</td><td>Top、SDC、MMMC、RC Corner、PDK、Innovus Build</td></tr></tbody></table></div>
+<p><strong>操作纪律</strong> 保存点必须来自已经完成 Detailed Route 的数据库。不要在唯一的 droute / chip finishing 成果上直接试验。</p>
+<h3>三、optDesign -postRoute：优化器内部到底做了什么？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l37-2.png" data-fig="stage3-l37-2.png"><img src="/fig/stage3-l37-2.png" alt="图 2：Post-Route 优化会分析真实 RC、修复违规、执行 ECO Routing，再检查结果。" loading="lazy" decoding="async"></a><figcaption>图 2：Post-Route 优化会分析真实 RC、修复违规、执行 ECO Routing，再检查结果。</figcaption></figure>
+<p>Cadence Innovus 19.11 用户指南说明，Post-Route Optimization 会进行 RC Extraction 和 Delay Calculation，调用 NanoRoute 执行 ECO Routing。如果 ECO Routing 后的 Timing 比预期差，工具还会自动调用增量优化，尝试恢复 Setup / DRV。</p>
+<h4>3.1 常见优化动作</h4>
+<ul><li>Cell Sizing：把驱动能力不合适的单元换成合适尺寸。</li><li>Buffer Insertion：拆分大负载、改善 Transition 或修复时序。</li><li>Wire Cut：切开长 Net，在合适位置插入 Buffer。</li><li>Local ECO Routing：把被修改的 Net 重新连接。</li><li>DRV Fixing：修复 Transition / Capacitance 等设计规则问题。</li><li>SI / Glitch 优化：在相应设置启用时，处理串扰相关问题。</li></ul>
+<h4>3.2 Post-Route Setup / Hold 命令</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># Setup / DRV 优化</span><span class="ln ">optDesign -postRoute</span><span class="ln cmt"># Hold 优化</span><span class="ln ">optDesign -postRoute -hold</span><span class="ln cmt"># Setup + Hold 合并执行</span><span class="ln ">optDesign -postRoute -setup -hold</span></code></pre></div>
+<p>Cadence 指南指出，<code>optDesign -postRoute</code> 会先处理 Setup / DRV 等问题；<code>-hold</code> 用于 Hold 修复。Setup 和 Hold 也可以合并运行以减少运行时间。</p>
+<p><strong>关键提醒</strong> Post-Route 优化尽量不要引入不必要的拓扑改变。修复一条路径可能造成其他路径新的违例，因此每轮都要检查整体 QoR。</p>
+<h3>四、Incremental Route：只重新布线受影响的 Net</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l37-3.png" data-fig="stage3-l37-3.png"><img src="/fig/stage3-l37-3.png" alt="图 3：Full Route 影响范围大；Incremental Route 重点处理修改、Open 或违规网络。" loading="lazy" decoding="async"></a><figcaption>图 3：Full Route 影响范围大；Incremental Route 重点处理修改、Open 或违规网络。</figcaption></figure>
+<p>Incremental Route（增量布线）是 OptRoute 的核心概念之一。它尽量保留未受影响的既有布线，只处理修改过、未完成连接或存在违规的网络。</p>
+<h4>4.1 与完整 Route 的区别</h4>
+<div class="tbl"><table><thead><tr><th>对比</th><th>Full Route</th><th>Incremental Route</th></tr></thead><tbody><tr><td>处理范围</td><td>可能重新处理大量 Net</td><td>重点处理修改 / 不完整 / 有违规的 Net</td></tr><tr><td>对原布线扰动</td><td>可能较大</td><td>尽量保留无关布线</td></tr><tr><td>运行时间</td><td>通常较长</td><td>局部问题时通常较短</td></tr><tr><td>适用场景</td><td>初次布线或需要完整重跑</td><td>ECO、Open / Short、局部 DRC 修复</td></tr><tr><td>风险</td><td>大范围拥塞 / 时序变化</td><td>局部修改仍可能影响邻近 Net</td></tr></tbody></table></div>
+<h4>4.2 Incremental Route 的 Tcl 入口</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 方式 A：ECO Routing Mode + Global / Detailed Route</span><span class="ln ">setNanoRouteMode -routeWithEco true</span><span class="ln ">globalDetailRoute</span><span class="ln cmt"># 方式 B：直接使用 ECO Route</span><span class="ln ">ecoRoute</span></code></pre></div>
+<p>Cadence 19.11 用户指南说明，<code>setNanoRouteMode -routeWithEco true</code> 后执行 <code>globalDetailRoute</code>，NanoRoute 会自动检测 Open / Short，并增量布线不完整或有违规的 Net；也可以使用 <code>ecoRoute</code> 执行 Incremental / Final Routing。</p>
+<p><strong>不要混用</strong> 以上是两种可选入口，不要在同一个数据库上不加判断地重复执行两套完整布线流程。</p>
+<h3>五、ECO Route 实战：处理 Open Net / Short / 修改过的 Net</h3>
+<p>假设一个已经完成 Route 的设计中，有一条 Net 因为 Cell ECO 或 Buffer 修改出现 Open，或者局部出现 Short / DRC。此时不应直接全芯片重布线。</p>
+<h4>5.1 GUI / Tcl 操作顺序</h4>
+<ul><li>恢复已保存的 Routed Checkpoint，另存为 ECO 工作副本。</li><li>在 Layout View 中定位 Open / Short / DRC Marker。</li><li>记录 Net Name、Layer、坐标、Violation Type 和相关 Pin。</li><li>确认是逻辑连接变化、Cell 位置变化，还是纯粹的局部 Wire 问题。</li><li>如果有新增 / 未放置 Cell，先按 Flow 执行 ecoPlace / 合法化。</li><li>执行 ecoRoute，或使用 routeWithEco + globalDetailRoute。</li><li>检查 Log 中的 Open / Short 修复结果。</li><li>重新运行 verifyConnectivity 和 verify_drc。</li><li>重新提取 RC 并复查 Setup / Hold。</li></ul>
+<h4>5.2 ECO Routing Tcl 示例</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 保存 ECO 前状态</span><span class="ln ">saveDesign checkpoints/optroute_01/before_eco_route.enc</span><span class="ln cmt"># 如果是 ECO Flow 中的增量布线</span><span class="ln ">setNanoRouteMode -routeWithEco true</span><span class="ln ">globalDetailRoute</span><span class="ln cmt"># 或者使用单独的 ECO Route 命令</span><span class="ln cmt"># ecoRoute</span><span class="ln cmt"># 检查连接和 DRC</span><span class="ln ">verifyConnectivity -type all</span><span class="ln ">verify_drc</span></code></pre></div>
+<p><strong>重要</strong> <code>ecoRoute</code> 不是用来代替逻辑 ECO 的。若修改了 Verilog / Netlist，应先按项目的 ecoDesign / loadECO 流程更新网表、完成 ECO Placement，再进行 ECO Routing。</p>
+<h3>六、DRC 定向修复：看懂 Marker，再决定修哪一条线</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l37-4.png" data-fig="stage3-l37-4.png"><img src="/fig/stage3-l37-4.png" alt="图 4：根据 Marker 定位局部冲突，拆开受影响的线并重新连接。" loading="lazy" decoding="async"></a><figcaption>图 4：根据 Marker 定位局部冲突，拆开受影响的线并重新连接。</figcaption></figure>
+<p>DRC 修复不能只看 Total Count。必须先定位违规点，再判断是短路、间距、Via Enclosure、Min Area、Notch，还是其他规则。</p>
+<h4>6.1 Marker 必须记录什么？</h4>
+<div class="tbl"><table><thead><tr><th>字段</th><th>含义</th><th>用途</th></tr></thead><tbody><tr><td>Violation Type</td><td>Short / Spacing / Enclosure / Min Area 等</td><td>决定修复策略</td></tr><tr><td>Layer</td><td>违规发生在哪个 Metal / Via Layer</td><td>判断层资源和工艺规则</td></tr><tr><td>Net A / Net B</td><td>涉及哪些 Net</td><td>判断是否影响关键路径</td></tr><tr><td>Coordinate</td><td>违规位置坐标</td><td>在 Layout View 精确定位</td></tr><tr><td>Rule Name</td><td>Foundry / Tech LEF 规则名称</td><td>确认最小宽度 / 间距等约束</td></tr></tbody></table></div>
+<h4>6.2 修复策略</h4>
+<ul><li>Short：检查两条 Net 是否发生错误连接，局部 Rip-up / Reroute。</li><li>Spacing：调整局部走线、Layer 或 Via 位置。</li><li>Via Enclosure：更换合法 Via 或调整周围 Metal Shape。</li><li>Min Area / Notch：修正局部金属几何形状。</li><li>Open：检查 Pin Access、Track、Blockage、Net Connectivity。</li></ul>
+<h4>6.3 修复后验证</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># DRC</span><span class="ln ">verify_drc -report reports/optroute_01/drc_after_eco.rpt</span><span class="ln cmt"># Connectivity</span><span class="ln ">verifyConnectivity -type all \</span><span class="ln ">    -report reports/optroute_01/connectivity_after_eco.rpt</span><span class="ln cmt"># Timing</span><span class="ln ">timeDesign -postRoute \</span><span class="ln ">    -outDir reports/optroute_01/timing_after_eco</span></code></pre></div>
+<p><strong>原则</strong> 不要为了减少 DRC Marker 而无差别删除或重布所有 Net。每次只处理已定位的问题，并检查邻近网络是否受到影响。</p>
+<h3>七、Timing 定向修复：Setup / Hold 不能只顾一边</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l37-5.png" data-fig="stage3-l37-5.png"><img src="/fig/stage3-l37-5.png" alt="图 5：Setup 要防止数据太晚，Hold 要防止数据太早。" loading="lazy" decoding="async"></a><figcaption>图 5：Setup 要防止数据太晚，Hold 要防止数据太早。</figcaption></figure>
+<p>OptRoute 中最重要的优化目标之一是 Post-Route Timing Closure。由于真实 RC、SI 和 ECO Routing 会改变路径延迟，必须在 MMMC 下同时检查 Setup / Hold。</p>
+<h4>7.1 Setup 修复</h4>
+<ul><li>先用 Timing Report / GTD 找到 Worst Startpoint / Endpoint。</li><li>分解 Cell Delay 和 Net Delay，确认问题来自逻辑级数、驱动能力还是布线。</li><li>评估 Cell Upsize、Buffer、Wire Cut、局部 Reroute。</li><li>修复后确认 Hold 没有出现新的负裕量。</li></ul>
+<h4>7.2 Hold 修复</h4>
+<ul><li>确认最短路径的 Launch / Capture Clock 和 Data Path。</li><li>评估是否需要插入 Delay Buffer 或调整局部布线。</li><li>检查 Hold Buffer 是否增加面积、功耗和局部拥塞。</li><li>修复后确认 Setup WNS / TNS 没有不可接受的退化。</li></ul>
+<h4>7.3 命令示例</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># Setup / DRV</span><span class="ln ">optDesign -postRoute</span><span class="ln cmt"># Hold</span><span class="ln ">optDesign -postRoute -hold</span><span class="ln cmt"># 合并 Setup + Hold</span><span class="ln cmt"># optDesign -postRoute -setup -hold</span><span class="ln cmt"># 优化后重新分析</span><span class="ln ">timeDesign -postRoute \</span><span class="ln ">    -outDir reports/optroute_01/setup_after</span><span class="ln ">timeDesign -postRoute -hold \</span><span class="ln ">    -outDir reports/optroute_01/hold_after</span></code></pre></div>
+<p>Cadence 指南指出，Post-Route Hold 修复会在完整 Setup Timing Graph 下进行 Setup-aware Hold Fixing，并支持 Buffer Insertion、Wire / RC Cutting、Legal Location Search 和 Cell Resizing。</p>
+<p><strong>不要只追 Setup WNS</strong> Hold 修复可能消耗 Setup 裕量；Setup 修复也可能改变 Hold。必须在所有活动 MMMC Views 中复验。</p>
+<h3>八、常见优化动作：Cell Sizing、Buffer、Wire Cut、局部重布线</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l37-6.png" data-fig="stage3-l37-6.png"><img src="/fig/stage3-l37-6.png" alt="图 6：不同物理优化动作的示意。" loading="lazy" decoding="async"></a><figcaption>图 6：不同物理优化动作的示意。</figcaption></figure>
+<div class="tbl"><table><thead><tr><th>动作</th><th>适用场景</th><th>潜在代价</th></tr></thead><tbody><tr><td>Cell Sizing</td><td>Driver 太弱、Cell Delay 过大或 Transition 不满足</td><td>面积、输入电容和功耗增加</td></tr><tr><td>Buffer Insertion</td><td>Fanout / Net Load 过大，或需要改善 Slew</td><td>新增面积、额外延迟、功耗和拥塞</td></tr><tr><td>Wire Cut + Buffer</td><td>长 Net / 大 RC 需要分段驱动</td><td>布线改变、Buffer 位置和负载变化</td></tr><tr><td>Local Reroute</td><td>局部 DRC、拥塞绕行或关键线过长</td><td>可能影响邻近 Net、SI 和寄生</td></tr><tr><td>Cell Swapping</td><td>多 VT 设计的最后几条路径需要安全换单元</td><td>可选单元受 Liberty / LEF / Constraint 限制</td></tr></tbody></table></div>
+<h4>8.1 多 VT 设计的 Cell-Swapping-only 选项</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 仅适用于符合条件的多 VT Library</span><span class="ln cmt"># Legacy Tcl 示例</span><span class="ln ">setOptMode -allowOnlyCellSwapping true</span><span class="ln ">optDesign -postRoute</span></code></pre></div>
+<p>Cadence 19.11 指南指出，拥塞设计中最后几条路径可能被 ECO Routing 绕行；对于多 VT Library，可以尝试 LEF-Safe Cell Swapping-only 优化。但这不是所有设计都适用的通用方案。</p>
+<p><strong>选择动作的顺序</strong> 先定位是 Cell Delay 还是 Net Delay，再选择 Cell Sizing、Buffer、Wire Cut 或 Reroute。不要一开始就同时改多类参数。</p>
+<h3>九、OptRoute 的完整闭环：ECO 后重新提取 RC 与 Timing</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l37-7.png" data-fig="stage3-l37-7.png"><img src="/fig/stage3-l37-7.png" alt="图 7：根据 Timing、DRC、Congestion 根因选择最小扰动修复，并在失败时回滚。" loading="lazy" decoding="async"></a><figcaption>图 7：根据 Timing、DRC、Congestion 根因选择最小扰动修复，并在失败时回滚。</figcaption></figure>
+<ul><li>恢复已完成 Post-Route / Chip Finishing 的基线数据库。</li><li>保存独立 Checkpoint，记录当前所有活动 MMMC Views。</li><li>运行 Setup / Hold / DRC / Connectivity 基线报告。</li><li>定位一个明确的关键问题：Setup、Hold、DRV、Short、Spacing 或 Open Net。</li><li>选择一个最小范围的物理变换：Cell Swap / Buffer / Wire Cut / ECO Route。</li><li>执行优化或 Incremental Route。</li><li>重新提取 RC，确保寄生数据对应当前数据库。</li><li>重新运行 Setup / Hold / SI / DRV / DRC / Connectivity。</li><li>比较优化前后的 WNS / TNS、Hold、DRC、Open Net、Area、Power 和 Wire Length。</li><li>如果结果变差，恢复上一版 Checkpoint，重新定位根因。</li><li>只有所有相关检查都满足项目要求，才保存为新的 OptRoute Checkpoint。</li></ul>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 示例闭环（命令需按项目 Flow 拆分执行）</span><span class="ln ">saveDesign checkpoints/optroute_01/before_opt.enc</span><span class="ln ">timeDesign -postRoute -outDir reports/optroute_01/setup_before</span><span class="ln ">timeDesign -postRoute -hold -outDir reports/optroute_01/hold_before</span><span class="ln cmt"># 选择一种优化动作</span><span class="ln ">optDesign -postRoute</span><span class="ln cmt"># 或 optDesign -postRoute -hold</span><span class="ln cmt"># 或 ecoRoute</span><span class="ln cmt"># 修改后更新 RC / Timing</span><span class="ln ">extractRC</span><span class="ln ">timeDesign -postRoute -outDir reports/optroute_01/setup_after</span><span class="ln ">timeDesign -postRoute -hold -outDir reports/optroute_01/hold_after</span><span class="ln ">verify_drc</span><span class="ln ">verifyConnectivity -type all</span><span class="ln ">saveDesign checkpoints/optroute_01/after_opt.enc</span></code></pre></div>
+<p><strong>数据库纪律</strong> 每次 ECO 都要保存前后版本。若工具运行中断或结果不可信，恢复到最后一个完整 Checkpoint，不要继续使用不完整数据库。</p>
+<h3>十、QoR 对比：优化后怎样判断真正变好了？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l37-8.png" data-fig="stage3-l37-8.png"><img src="/fig/stage3-l37-8.png" alt="图 8：教学虚构数据示例；综合判断 Timing、DRC、面积和线长。" loading="lazy" decoding="async"></a><figcaption>图 8：教学虚构数据示例；综合判断 Timing、DRC、面积和线长。</figcaption></figure>
+<p>OptRoute 不能只看 WNS。必须同时比较 Setup、Hold、DRC、Open Net、面积、功耗和布线资源。</p>
+<div class="tbl"><table><thead><tr><th>指标</th><th>优化前</th><th>优化后</th><th>判断</th></tr></thead><tbody><tr><td>Setup WNS</td><td>+0.01 ns</td><td>+0.04 ns</td><td>改善</td></tr><tr><td>Hold WNS</td><td>+0.03 ns</td><td>+0.02 ns</td><td>裕量变小</td></tr><tr><td>DRC Violations</td><td>12</td><td>2</td><td>改善</td></tr><tr><td>Open Nets</td><td>1</td><td>0</td><td>改善</td></tr><tr><td>Cell Area</td><td>1.00x</td><td>1.02x</td><td>略增</td></tr><tr><td>Signal Wire Length</td><td>1.00x</td><td>1.01x</td><td>略增</td></tr></tbody></table></div>
+<p>以上数据全部为教学虚构示例，不是你的真实项目结果。</p>
+<h4>10.1 OptRoute 验收原则</h4>
+<ul><li>目标问题确实被修复，而不是只从一个报告中消失。</li><li>Setup / Hold 在所有活动 MMMC Views 中满足项目目标。</li><li>没有新增 Open Net / Short / 不可接受 DRC。</li><li>Transition / Cap / Fanout 等 DRV 满足项目要求。</li><li>面积、功耗、Wire Length 和 Congestion 在预算内。</li><li>修改后的 RC / Timing 报告来自同一个最新数据库。</li><li>数据库、Log、命令脚本和报告可以追溯。</li></ul>
+<p><strong>验收原则</strong> 如果 Setup 改善但 Hold 变成负值，或者 DRC 清零但面积 / 功耗超预算，就不能直接判定 OptRoute 成功。</p>
+<h3>十一、真实 Innovus 20.10 GUI：Route / Timing / Verify 菜单定位</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l37-9.png" data-fig="stage3-l37-9.png"><img src="/fig/stage3-l37-9.png" alt="图 9：使用你之前提供的真实 Innovus 20.10 主界面截图标注 Route、Timing、Verify。原始画布显示 Not in Memory。" loading="lazy" decoding="async"></a><figcaption>图 9：使用你之前提供的真实 Innovus 20.10 主界面截图标注 Route、Timing、Verify。原始画布显示 Not in Memory。</figcaption></figure>
+<h4>11.1 实际操作步骤</h4>
+<ul><li>启动 Innovus 20.10。</li><li>恢复第三十六课保存的最终 Routed / Chip Finishing 数据库副本。</li><li>确认设计已载入，底部不再显示 Not in Memory。</li><li>保存一个新的 OptRoute 工作 Checkpoint。</li><li>在 Layout View 中选中目标 Net / Instance，或通过 Timing Report / GTD 定位关键路径。</li><li>点击 Timing 菜单，生成 Post-Route Setup / Hold 报告。</li><li>点击 Route 菜单，进入 NanoRoute / Route 相关入口；具体 ECO Routing 通过 Tcl Console 执行。</li><li>在 Tcl Console 中执行项目确认过的 <code>optDesign -postRoute</code> 或 <code>ecoRoute</code>。</li><li>点击 Verify 菜单，运行 DRC / Connectivity 等检查。</li><li>保存新的数据库，并导出前后 QoR 报告。</li></ul>
+<p>你提供的真实截图没有载入设计，也没有展开 NanoRoute / Timing / Verify 表单。本图只标注真实菜单位置，不伪造正在运行的 ECO 窗口或芯片版图。</p>
+<h3>十二、完整 Tcl：OptRoute 教学模板</h3>
+<p>本模板以 Post-Route 优化和 Incremental Route 为主。修改动作默认分开执行；不要把所有命令一次性取消注释。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># =========================================================</span><span class="ln cmt"># Innovus 20.10 Legacy Tcl</span><span class="ln cmt"># OptRoute / Incremental Route Teaching Template</span><span class="ln cmt"># Verify all commands with local man and project flow.</span><span class="ln cmt"># =========================================================</span><span class="ln ">set run_id &quot;optroute_01&quot;</span><span class="ln ">set rpt_dir &quot;reports/$run_id&quot;</span><span class="ln ">set chk_dir &quot;checkpoints/$run_id&quot;</span><span class="ln ">file mkdir $rpt_dir</span><span class="ln ">file mkdir $chk_dir</span><span class="ln cmt"># 1. Save baseline</span><span class="ln ">saveDesign &quot;$chk_dir/before_optroute.enc&quot;</span><span class="ln cmt"># 2. Baseline timing / physical checks</span><span class="ln ">timeDesign -postRoute \</span><span class="ln ">    -outDir &quot;$rpt_dir/setup_before&quot;</span><span class="ln ">timeDesign -postRoute -hold \</span><span class="ln ">    -outDir &quot;$rpt_dir/hold_before&quot;</span><span class="ln ">verify_drc -report &quot;$rpt_dir/drc_before.rpt&quot;</span><span class="ln ">verifyConnectivity -type all \</span><span class="ln ">    -report &quot;$rpt_dir/connectivity_before.rpt&quot;</span><span class="ln cmt"># 3. Choose ONE optimization action.</span><span class="ln cmt"># A. Post-Route setup / DRV optimization</span><span class="ln cmt"># optDesign -postRoute</span><span class="ln cmt"># B. Post-Route hold optimization</span><span class="ln cmt"># optDesign -postRoute -hold</span><span class="ln cmt"># C. Combined setup + hold</span><span class="ln cmt"># optDesign -postRoute -setup -hold</span><span class="ln cmt"># D. Incremental ECO route</span><span class="ln cmt"># ecoRoute</span><span class="ln cmt"># E. Alternative ECO route mode</span><span class="ln cmt"># setNanoRouteMode -routeWithEco true</span><span class="ln cmt"># globalDetailRoute</span><span class="ln cmt"># 4. Update RC after physical changes</span><span class="ln ">extractRC</span><span class="ln cmt"># 5. Re-run timing</span><span class="ln ">timeDesign -postRoute \</span><span class="ln ">    -outDir &quot;$rpt_dir/setup_after&quot;</span><span class="ln ">timeDesign -postRoute -hold \</span><span class="ln ">    -outDir &quot;$rpt_dir/hold_after&quot;</span><span class="ln cmt"># 6. Verify</span><span class="ln ">verify_drc -report &quot;$rpt_dir/drc_after.rpt&quot;</span><span class="ln ">verifyConnectivity -type all \</span><span class="ln ">    -report &quot;$rpt_dir/connectivity_after.rpt&quot;</span><span class="ln cmt"># 7. Save reviewed result</span><span class="ln ">saveDesign &quot;$chk_dir/after_optroute.enc&quot;</span><span class="ln ">puts &quot;OPTROUTE REVIEW FINISHED: $run_id&quot;</span></code></pre></div>
+<p><strong>命令边界</strong> <code>optDesign -postRoute</code> 本身会进行 RC / Delay 分析并调用 NanoRoute 做 ECO Routing；独立 <code>ecoRoute</code> 适合单独执行增量布线。若执行了物理修改，再按项目 Flow 更新寄生并复验。不要在同一数据库中盲目重复完整 Route。</p>
+<h3>十三、课后实操练习</h3>
+<p>请使用第三十六课保存的最终 Routed 数据库副本练习，不要覆盖唯一的 Chip Finishing 成果。</p>
+<ol><li>恢复最终 Routed 数据库，记录 Top、Run ID、Innovus 20.10 Build、SDC / MMMC 和 RC Corner。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>保存 before_optroute.enc。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>运行 Setup / Hold / DRC / Connectivity 基线报告。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>在 Timing Report / GTD 中定位一条 Setup 或 Hold 问题路径。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>记录 Startpoint、Endpoint、Path Group、Cell Delay、Net Delay 和 Slack。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>如果是 DRC 问题，记录 Marker Type、Layer、Net、坐标和 Rule Name。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>判断问题属于 Cell Delay、Net Delay、SI、Open Net、Short 还是 Spacing。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>选择一个最小范围的修复动作，不要一次修改多类对象。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>在独立副本上执行 optDesign -postRoute 或 optDesign -postRoute -hold。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>如果只需要增量布线，评估 ecoRoute 或 routeWithEco + globalDetailRoute。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>修复后重新提取 RC 并运行 Setup / Hold Timing。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>运行 verify_drc 和 verifyConnectivity，记录修复前后数量。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>比较 WNS / TNS、Hold、DRC、Open Net、Area、Power、Wire Length 和 Via Count。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>如果 QoR 变差，恢复上一版 Checkpoint 并记录原因。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>保存最终数据库、命令脚本、Log、Timing / DRC / Connectivity 报告和 QoR 对比表。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<h4>知识检测</h4>
+<div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>参考答案要点</th></tr></thead><tbody><tr><td>1</td><td>OptRoute 是一个固定的单一命令吗？</td><td>不是；它是布线后优化阶段，通常由 optDesign -postRoute、ecoRoute 等组成。</td></tr><tr><td>2</td><td>optDesign -postRoute 主要做什么？</td><td>Post-Route Setup / DRV 优化，执行 RC / Delay 分析并调用 NanoRoute 做 ECO Routing。</td></tr><tr><td>3</td><td>optDesign -postRoute -hold 用于什么？</td><td>Post-Route Hold 修复。</td></tr><tr><td>4</td><td>Incremental Route 和 Full Route 的区别是什么？</td><td>Incremental Route 尽量只处理修改、不完整或违规 Net；Full Route 处理范围更大。</td></tr><tr><td>5</td><td>ecoRoute 的作用是什么？</td><td>执行 Incremental / Final ECO Routing，自动处理不完整或有违规的网络。</td></tr><tr><td>6</td><td>setNanoRouteMode -routeWithEco true 后可执行什么？</td><td>globalDetailRoute，执行 ECO 模式的增量布线。</td></tr><tr><td>7</td><td>为什么 ECO 前必须保存 Checkpoint？</td><td>便于回滚、比较和保证唯一成果不被破坏。</td></tr><tr><td>8</td><td>为什么不能只看 Setup WNS？</td><td>还要检查 Hold、DRV、DRC、Open Net、Area、Power 和 Congestion。</td></tr><tr><td>9</td><td>DRC Marker 需要记录哪些信息？</td><td>Violation Type、Layer、Net、Coordinate、Rule Name。</td></tr><tr><td>10</td><td>Post-Route 优化后为什么要重新提取 RC？</td><td>物理 Wire / Via / Buffer 变化会改变寄生，旧 RC 不代表新数据库。</td></tr><tr><td>11</td><td>什么时候不应该重跑完整 routeDesign？</td><td>已有完整布线且只需局部 ECO 时，应评估 Incremental Route，避免不必要的大范围扰动。</td></tr><tr><td>12</td><td>什么样的结果才算 OptRoute 收敛？</td><td>目标问题修复，所有活动 Views 满足要求，无新增不可接受 DRC / Open，PPA 在预算内且结果可追溯。</td></tr></tbody></table></div>
+<h3>十四、本课总结与阶段进度</h3>
+<ul><li>理解 OptRoute 是布线后的优化阶段，不是单一命令。</li><li>掌握 Post-Route Setup / Hold / DRV 优化命令。</li><li>理解 optDesign -postRoute 内部的 RC、Delay 和 ECO Routing 行为。</li><li>掌握 ecoRoute 与 routeWithEco + globalDetailRoute 的增量布线入口。</li><li>能够根据 DRC Marker 定位局部问题并选择最小扰动修复。</li><li>能够同时检查 Setup / Hold、DRV、DRC、Open Net 和 QoR。</li><li>建立 ECO 前后 Checkpoint、报告和回滚流程。</li><li>能够对比优化前后的 WNS / TNS、面积、功耗、线长和违规数量。</li></ul>
+<p><strong>OptRoute 课时完成</strong> 第 37 课 OptRoute（1 课时）完成。接下来按照课程目录进入 ChipFinish 的后续实操内容；前面第 36 课已先行讲解了 Chip Finishing 的主要概念，本课之后将继续结合真实数据库做最终收敛与交付练习。</p>
+<h3>参考资料与版本说明</h3>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11（July 2019），Design Implementation Capabilities—Optimizing Timing：Performing PostRoute Optimization、PostRoute Setup / Hold、GigaOpt PostRoute Use Model，pp. 559–561。</li></ol>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11，ECOs and Interactive Design Editing—ECO Flows：Incremental Placement、Incremental / Final Route、ecoRoute，pp. 1282–1284。</li></ol>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11，Flows—Design Implementation Flow：PostRoute Optimization Command Sequences、PostRoute Debug，pp. 113–115。</li></ol>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11，Using the NanoRoute Router：globalDetailRoute、ecoRoute、Incremental Routing。</li></ol>
+<p>版本说明：用户实际软件为 Innovus 20.10。本课命令和 GUI 主要依据公开的 Innovus 19.11 Legacy Tcl 用户指南；不同 20.10 补丁、UI 模式、NanoRoute 设置、PDK、MMMC 和项目 Flow 可能存在差异。执行前请用本机 man optDesign、man ecoRoute、man globalDetailRoute、man setNanoRouteMode、man timeDesign、man verify_drc、man verifyConnectivity 核对。</p>
+<p>所有 Net / Cell 名称、时序数据、DRC 数量和 QoR 数据均为教学示例，不代表真实 40nm 项目结果。Post-Route ECO 必须在可恢复数据库副本上执行，并遵循项目 Timing / Physical ECO / Signoff 规范。</p>
+  <div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">学完本课 · 下一课 →</button></div>
+</section></article>
+
+    <section class="notes" id="notes">
+      <div class="notes-h"><h3>我的笔记</h3><span id="note-state">只存在你自己账号下，换设备可恢复</span></div>
+      <textarea id="note-box" placeholder="写下这一课你自己的话：哪个命令还没懂、哪份报告看不懂、下次要试什么。&#10;&#10;（建议不超过 8000 字）"></textarea>
+      <div class="notes-f"><button id="note-save" class="pri" type="button">保存笔记</button><span id="note-msg"></span></div>
+    </section>
+
+    <div class="lesson-end">
+      <div class="end-card">
+        <h3>本课进度已自动记录 ✓</h3>
+        <p>滚动阅读时，看完一章就自动记一章，无需手动标记。进度同步到服务器，换电脑用同一个浏览器还能接着看。</p>
+        <div class="end-nav"><a class="nav-btn" href="/lesson/03-67-innovus-lesson36/">← 上一课<i>第 36 课时｜Routing 收尾与 Chip Finishing</i></a><a class="nav-btn next" href="/lesson/04-01-icc2-plan/">下一课 →<i>32nm ICC2 项目（课表 16 学时）</i></a></div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="/assets/shell.js?v=d83d2ece5705"></script>
+<script src="/assets/tcl.js?v=d83d2ece5705"></script>
+<script src="/assets/app.js?v=d83d2ece5705"></script>
+<script src="/assets/aiwidget.js?v=d83d2ece5705" defer></script>
+</body>
+</html>
