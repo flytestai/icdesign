@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-build="d41b236ef6f3">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 22 课时｜Post-CTS DRV 修复与时钟/数据路径质量 · 54 | IC 后端学院</title>
+<meta name="description" content="DRV 全称 Design Rule Violation，中文叫设计规则违例。本课重点学习三种常见电气约束。">
+<link rel="icon" href="/assets/logo.svg?v=d41b236ef6f3" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/app.css?v=d41b236ef6f3">
+<script>
+/* 旧页面自愈（内联，必须写在这里）。
+   为什么不能用 app.js：app.js 本身也可能被缓存成旧版，那样这段检测
+   根本不会执行 —— 这正是「改了看不见」反复发生的原因。
+   内联脚本随 HTML 一起走，只要 HTML 是新的就一定能跑到。
+   页面上的 data-build 是构建指纹，/api/health 返回服务端当前指纹；
+   两者不一致说明手里是旧页面 → 换 URL 重新取一次，绕开缓存层。
+   注意：HEAD 用 str.format 渲染，本段 JS 的花括号必须写成 {{ }}。 */
+(function () {
+  try {
+    var el = document.documentElement;
+    var local = el && el.getAttribute('data-build');
+    if (!local) return;
+    fetch('/api/health', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !d.build || d.build === local) return;
+        var KEY = 'icl.healed';
+        if (sessionStorage.getItem(KEY) === d.build) return;
+        sessionStorage.setItem(KEY, d.build);
+        var u = new URL(location.href);
+        u.searchParams.set('_v', d.build);
+        location.replace(u.toString());
+      })
+      .catch(function () { });
+  } catch (e) { }
+})();
+
+/* 首页/导读页的「✓ 已完成」标记（内联，同样不依赖 app.js）。
+   用户反复反馈「首页阶段三学完了还是不显示已完成」，追了几轮发现
+   服务端与 app.js 都是对的 —— 是他浏览器里的 app.js 是旧缓存，
+   旧版里根本没有绘制标记的代码。只要标记逻辑放在 app.js 里，
+   这个死循环就永远存在。
+
+   所以把最小必要逻辑内联到 HTML：读 localStorage + /api/progress，
+   给 #stage-3 等区域的课时行打 done 类和「✓ 已完成」徽章。
+   app.js 里那份仍然保留（处理导读页表格等更复杂的场景），
+   两边都执行也只是重复设置同一个 class，幂等不冲突。 */
+(function () {
+  function paint() {
+    // 课时行有 data-period，导读行没有（它是 .lrow.guide），
+    // 两者都要处理，否则导读行的 ✓ 永远画不出来。
+    var rows = document.querySelectorAll('.lrow[data-period], .lrow.guide');
+    if (!rows.length) return;
+    // ★ 只用 /api/progress（它自带 lessons 章节索引，且是 no-store）。
+    // 不要再去拉 /data/catalog.json：那个静态文件曾因缺 Cache-Control
+    // 被浏览器启发式缓存成旧版，新加的课程查不到 → 绘制直接 return →
+    // 用户看到的永远是「什么都没画」。这是三轮「修了还是不行」的真凶。
+    fetch('/api/progress', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        var done = {};
+        try { done = JSON.parse(localStorage.getItem('icl.done') || '{}'); } catch (e) { }
+        var byId = {};
+        if (d && d.lessons) {
+          Object.keys(d.lessons).forEach(function (lid) {
+            byId[lid] = { id: lid, chapters: d.lessons[lid].map(function (c) { return { id: c }; }) };
+          });
+        }
+        if (d && d.items) {
+          d.items.forEach(function (it) {
+            if (it.done) done[it.lesson + '/' + it.chapter] = 1;
+          });
+          try { localStorage.setItem('icl.done', JSON.stringify(done)); } catch (e) { }
+        }
+        apply(rows, byId, done);
+        // 接口异常时（未登录 401 等）再退回本地记录判断
+        if (!d || !d.lessons) fallback(rows, done);
+      })
+      .catch(function () {
+        var done = {};
+        try { done = JSON.parse(localStorage.getItem('icl.done') || '{}'); } catch (e) { }
+        fallback(rows, done);
+      });
+  }
+
+  /* 拿不到章节索引时的兜底：只按本地记录判断「有无已完成章节」。
+     虽然算不出 n/total，但至少能标出「学过了」，不至于一片空白。 */
+  function fallback(rows, done) {
+    var byLesson = {};
+    Object.keys(done).forEach(function (k) {
+      var i = k.indexOf('/');
+      if (i > 0) {
+        var lid = k.slice(0, i);
+        byLesson[lid] = (byLesson[lid] || 0) + 1;
+      }
+    });
+    Array.prototype.forEach.call(rows, function (row) {
+      var m = (row.getAttribute('href') || '').match(new RegExp('^/lesson/([^#/]+)'));
+      if (!m) return;
+      var n = byLesson[m[1]] || 0;
+      if (!n) return;
+      row.classList.add('partial');
+      if (!row.querySelector('.lpart')) {
+        var lh = row.querySelector('.lh');
+        if (lh) lh.insertAdjacentHTML('beforebegin', '<span class="lpart">' + n + ' 章</span>');
+      }
+    });
+  }
+
+  function apply(rows, byId, done) {
+    Array.prototype.forEach.call(rows, function (row) {
+      var href = row.getAttribute('href') || '';
+      // 用字符类避免 \/ 转义（Python 的 str.format 会对此告警）
+      var m = href.match(new RegExp('^/lesson/([^#/]+)'));
+      if (!m) return;
+      var L = byId[m[1]];
+      if (!L) return;
+      var chs = L.chapters || [];
+      if (!chs.length) return;
+      var n = 0;
+      chs.forEach(function (c) { if (done[m[1] + '/' + c.id]) n++; });
+      var full = n === chs.length;
+      row.classList.toggle('done', full);
+      row.classList.toggle('partial', !full && n > 0);
+      var lno = row.querySelector('.lno');
+      if (lno) {
+        if (!lno.getAttribute('data-n')) lno.setAttribute('data-n', lno.textContent.trim());
+        // 与 app.js 保持一致：普通课程行（非课时行）学完就把编号换成 ✓；
+        // 课时行的编号是 01/02…，要保留，完成状态靠右侧徽章表达。
+        var isPeriod = row.hasAttribute('data-period');
+        if (full && !isPeriod) {
+          lno.textContent = '✓';
+        } else if (lno.getAttribute('data-n')) {
+          lno.textContent = lno.getAttribute('data-n');
+        }
+      }
+      if (full && !row.querySelector('.ldone')) {
+        var lh = row.querySelector('.lh');
+        if (lh) lh.insertAdjacentHTML('beforebegin', '<span class="ldone">✓ 已完成</span>');
+      }
+      if (!full && n > 0 && !row.querySelector('.lpart')) {
+        var lh2 = row.querySelector('.lh');
+        if (lh2) lh2.insertAdjacentHTML('beforebegin', '<span class="lpart">' + n + '/' + chs.length + '</span>');
+      }
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', paint);
+  } else {
+    paint();
+  }
+})();
+</script>
+</head>
+<body data-page="lesson" data-lesson="03-53-innovus-lesson22">
+<header class="top">
+  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=d41b236ef6f3" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
+  <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/quiz/">题库</a><a href="/exam/">验收</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
+  <div class="top-right"><div class="lp"><div class="lp-bar"><i id="lp-bar"></i></div><span id="lp-txt">0%</span></div><span class="lp-time" id="lp-time" title="本课累计学习时长（重学也会累加）"></span><button class="ghost" id="btn-reset" title="清除本课学习进度（重新滚动会再次自动记录）">清除进度</button>
+<div id="userchip" class="userchip" hidden>
+  <span class="uc-ava" id="uc-ava" aria-hidden="true"></span>
+  <span class="uc-name" id="uc-name"></span>
+  <span class="uc-role" id="uc-role" hidden>管理员</span>
+  <a id="uc-admin" href="/admin" hidden>审核管理</a>
+  <button id="uc-logout" type="button">退出</button>
+</div>
+<script>
+(function(){
+  fetch('/api/auth/me').then(function(r){return r.ok?r.json():Promise.reject();}).then(function(u){
+    var el=document.getElementById('userchip');
+    if(!el)return;
+    el.hidden=false;
+    var n=u.name||'学员';
+    document.getElementById('uc-ava').textContent=n.charAt(0);
+    document.getElementById('uc-name').textContent=n;
+    if(u.role==='admin'){
+      document.getElementById('uc-admin').hidden=false;
+      document.getElementById('uc-role').hidden=false;
+    }
+    document.getElementById('uc-logout').addEventListener('click',function(){
+      fetch('/api/auth/logout',{method:'POST'}).then(function(){location.href='/login';});
+    });
+  }).catch(function(){});
+})();
+</script></div>
+</header>
+<div class="layout">
+  <aside class="toc" id="toc">
+    <div class="toc-h">本课目录<span id="toc-count"></span></div>
+    <nav id="toc-nav"></nav>
+    <div class="toc-f">
+      <a href="/">← 返回课程总览</a>
+      <a href="/quiz/">去题库练这一课</a>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="crumb"><a href="/">课程总览</a><span>/</span><a href="/#stage-3">阶段三 · Innovus 40nm 项目实操</a><span>/</span><b>第 22 课时｜Post-CTS DRV 修复与时钟/数据路径质量</b></div><div class="lesson-refbar">阶段三课表模块：CTS（14 课时）<a href="/lesson/03-01-innovus-plan/#course-mainline">看完整课表</a></div>
+    <div class="hero">
+      <div class="hero-no">54</div>
+      <h1>第 22 课时｜Post-CTS DRV 修复与时钟/数据路径质量</h1>
+      <p class="hero-en">Lesson 22: Post-CTS DRV Fixing and Path Quality</p>
+      <p class="hero-sum">DRV 全称 Design Rule Violation，中文叫设计规则违例。本课重点学习三种常见电气约束。</p>
+      <div class="hero-meta">
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈21 分钟</span>
+        <span class="pill">课表学时 1</span>
+        <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
+      </div>
+    </div>
+    <div id="done-state" class="done-state read"></div>
+    <article id="article" data-est-min="21"><section class="ch" id="l22" data-ch="l22" data-title="第 22 课时｜Post-CTS DRV 修复与时钟/数据路径质量">
+  <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l22"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
+  <p>本课学习目标：</p>
+<ul><li>理解 DRV 的定义及其对芯片可靠性的影响。</li><li>掌握 Max Transition 的原理和检查方法。</li><li>掌握 Max Capacitance 的原理和检查方法。</li><li>掌握 Max Fanout 的原理和检查方法。</li><li>理解 Clock Net 和 Data Net 的 DRV 差异。</li><li>学会 Buffer Sizing 和 Buffer Insertion。</li><li>使用 Innovus 20.10 检查 DRV 报告。</li><li>学习 optDesign -postCTS -drv。</li><li>检查 DRV 修复对 Setup / Hold 的影响。</li><li>完成进入 Detailed Routing 前的质量验收。</li></ul>
+<p><strong>课程定位</strong> 本课聚焦 Post-CTS 电气 DRV 检查和修复。所有阈值必须来自实际 Liberty / SDC / 项目约束，不使用虚构数值作为签核标准。</p>
+<p><strong>图片真实性说明</strong> 本课使用你提供的真实 Innovus 20.10 主界面截图标注 Timing / Clock 菜单；其余九张图为原创教学绘制示意图。AI 图片生成服务本次返回错误，未生成 AI 图片；没有真实 CTS 数据库或 GDS，因此不把示意图冒充真实芯片局部图。</p>
+<h3>一、什么是 DRV？为什么 CTS 后必须检查？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l22-1.png" data-fig="stage3-l22-1.png"><img src="/fig/stage3-l22-1.png" alt="图 1：Max Transition、Max Capacitance、Max Fanout 三类电气规则的儿童化示意图。" loading="lazy" decoding="async"></a><figcaption>图 1：Max Transition、Max Capacitance、Max Fanout 三类电气规则的儿童化示意图。</figcaption></figure>
+<p>DRV 全称 Design Rule Violation，中文叫设计规则违例。本课重点学习三种常见电气约束。</p>
+<div class="tbl"><table><thead><tr><th>类型</th><th>中文</th><th>检查什么</th></tr></thead><tbody><tr><td>Max Transition</td><td>最大信号转换时间</td><td>信号边沿是否太慢</td></tr><tr><td>Max Capacitance</td><td>最大电容</td><td>驱动端负载电容是否超限</td></tr><tr><td>Max Fanout</td><td>最大扇出</td><td>输出端负载是否超过允许范围</td></tr></tbody></table></div>
+<h4>1.1 DRV 和 DRC 有什么区别？</h4>
+<ul><li>DRV：主要检查电气约束，例如 Transition、Capacitance、Fanout。</li><li>DRC：主要检查物理几何规则，例如金属间距、线宽、Via、短路和天线效应。</li></ul>
+<p><strong>必须记住</strong> Post-CTS DRV 全部通过，不代表 Detailed Routing 的 DRC 已经全部通过。两者必须分阶段验收。</p>
+<h4>1.2 DRV 修复的整体思路</h4>
+<ul><li>找到违反约束的 Net 或 Pin。</li><li>查看实际值和允许值。</li><li>判断是 Driver 太弱、负载太大，还是 Fanout 太多。</li><li>选择 Resize、Buffer Insertion 或其他适当修复方式。</li><li>重新运行时序和 DRV 报告。</li><li>确认 Setup、Hold 没有因为 DRV 修复而恶化。</li></ul>
+<h3>二、Max Transition：最大信号转换时间</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l22-2.png" data-fig="stage3-l22-2.png"><img src="/fig/stage3-l22-2.png" alt="图 2：快边沿与慢边沿对比；慢边沿可能违反 Max Transition。" loading="lazy" decoding="async"></a><figcaption>图 2：快边沿与慢边沿对比；慢边沿可能违反 Max Transition。</figcaption></figure>
+<p>Transition 就是信号从低电平变成高电平，或者从高电平变成低电平所经历的转换时间。</p>
+<div class="tbl"><table><thead><tr><th>情况</th><th>特点</th><th>结果</th></tr></thead><tbody><tr><td>边沿很快</td><td>Transition 较小</td><td>通常更容易满足最大转换时间</td></tr><tr><td>边沿很慢</td><td>Transition 较大</td><td>可能违反 Max Transition，增加延迟和不确定性</td></tr></tbody></table></div>
+<h4>2.1 为什么 Transition 会超限？</h4>
+<ul><li>驱动 Buffer 太弱。</li><li>网络连接的负载太多。</li><li>网络线长太长。</li><li>Wire Capacitance 太大。</li><li>上一级输入 Transition 本身就比较慢。</li><li>驱动单元选择不合理。</li></ul>
+<h4>2.2 如何检查 Max Transition？</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 查看所有 Max Transition 违例</span><span class="ln ">report_constraint \</span><span class="ln ">    -drv_violation_type max_transition \</span><span class="ln ">    -all_violators</span></code></pre></div>
+<p>重点关注发生违例的 Pin、所属 Net、实际 Transition、最大允许值、违例程度和当前 Analysis View。</p>
+<h4>2.3 Transition 修复方法</h4>
+<div class="tbl"><table><thead><tr><th>方法</th><th>作用</th></tr></thead><tbody><tr><td>Buffer Upsize</td><td>增强驱动能力</td></tr><tr><td>Buffer Insertion</td><td>将大负载分成多个小负载</td></tr><tr><td>减少 Fanout</td><td>减轻单个 Driver 的负担</td></tr><tr><td>优化网络结构</td><td>缩短过长的网络</td></tr><tr><td>更换合适单元</td><td>使用满足库约束的驱动单元</td></tr></tbody></table></div>
+<p><strong>约束不能随意改</strong> 不能随意降低 set_max_transition 的约束值来掩盖实际违例，也不能随意放宽约束让报告变绿。必须遵循项目 SDC 和 Liberty 的真实要求。</p>
+<h3>三、Max Capacitance：最大电容</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l22-3.png" data-fig="stage3-l22-3.png"><img src="/fig/stage3-l22-3.png" alt="图 3：Driver 输出端看到的 Pin Capacitance 与 Wire Capacitance。" loading="lazy" decoding="async"></a><figcaption>图 3：Driver 输出端看到的 Pin Capacitance 与 Wire Capacitance。</figcaption></figure>
+<p>把一个 Buffer 的输出想象成一台水泵，它需要推动后面的负载。负载越多、线路越长，驱动端看到的总电容通常越大。</p>
+<p>简化理解：</p>
+<p>C_total = C_pin + C_wire</p>
+<ul><li>C_pin：下游单元输入 Pin 的电容总和。</li><li>C_wire：网络布线产生的寄生电容。</li></ul>
+<p>实际寄生提取和时序分析还可能涉及耦合电容及有效电容模型。</p>
+<h4>3.1 教学计算示例</h4>
+<p>假设某个 Buffer 的输出允许最大电容为 0.08 pF，实际连接后的负载为 0.10 pF。</p>
+<p>0.10 pF &gt; 0.08 pF，因此发生 Max Cap Violation。</p>
+<p><strong>数值提醒</strong> 0.08 pF 只是教学示例，不是你的 40nm PDK 实际参数。</p>
+<h4>3.2 如何检查 Max Capacitance？</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 查看所有最大电容违例</span><span class="ln ">report_constraint \</span><span class="ln ">    -drv_violation_type max_capacitance \</span><span class="ln ">    -all_violators</span></code></pre></div>
+<p>重点关注违例 Pin、所属 Net、实际电容、最大允许电容、违例程度和当前 Analysis View。</p>
+<h4>3.3 Max Cap 修复方法</h4>
+<ul><li>增强 Driver 驱动能力。</li><li>插入 Buffer，分担负载。</li><li>减少不合理的单点高负载。</li><li>优化网络拓扑和布线长度。</li><li>检查是否有不合理的负载建模。</li></ul>
+<p><strong>前后级联动</strong> 增大 Driver 可能会增加前一级的输入电容，所以修复当前 Net 后，还必须检查前一级 Net 是否产生新的 DRV。</p>
+<h3>四、Max Fanout：最大扇出</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l22-4.png" data-fig="stage3-l22-4.png"><img src="/fig/stage3-l22-4.png" alt="图 4：一个 Driver 直连太多 Sink，与 Buffer Tree 分担负载的对比。" loading="lazy" decoding="async"></a><figcaption>图 4：一个 Driver 直连太多 Sink，与 Buffer Tree 分担负载的对比。</figcaption></figure>
+<p>Fanout 表示一个驱动端需要驱动的负载数量或负载权重。Fanout 太大时，一个单元可能无法稳定驱动所有下游负载。</p>
+<h4>4.1 Fanout 太大的典型例子</h4>
+<ul><li>一个 Reset 信号连接大量寄存器。</li><li>一个 Enable 信号控制很多模块。</li><li>Test Mode / Scan Enable 信号连接大量单元。</li><li>某些控制信号跨越很大的物理范围。</li></ul>
+<h4>4.2 如何检查 Max Fanout？</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 查看所有 Max Fanout 违例</span><span class="ln ">report_constraint \</span><span class="ln ">    -drv_violation_type max_fanout \</span><span class="ln ">    -all_violators</span></code></pre></div>
+<p>Fanout 规则可能采用负载权重，不一定等于肉眼看到的 Pin 数量。需要结合库模型、SDC 和报告字段理解。</p>
+<h4>4.3 Fanout 修复方法</h4>
+<ul><li>在合适位置插入 Buffer Tree。</li><li>将一个大 Fanout Net 分成多个局部支路。</li><li>根据驱动能力和物理位置选择 Buffer。</li><li>重新检查每一级 Buffer 的 Max Transition 和 Max Cap。</li></ul>
+<p><strong>Innovus 特别注意</strong> Cadence Innovus 19.11 用户指南说明：optDesign 默认不修复 Fanout 违例，需要提前打开 setOptMode -fixFanoutLoad true。</p>
+<h3>五、Clock Net 与 Data Net：两类网络不能混淆</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l22-5.png" data-fig="stage3-l22-5.png"><img src="/fig/stage3-l22-5.png" alt="图 5：Clock Path 由 CCOpt / CTS 管理，Data Path 由 Post-CTS 优化流程处理。" loading="lazy" decoding="async"></a><figcaption>图 5：Clock Path 由 CCOpt / CTS 管理，Data Path 由 Post-CTS 优化流程处理。</figcaption></figure>
+<div class="tbl"><table><thead><tr><th>对象</th><th>主要管理流程</th><th>遇到 DRV 时的处理思路</th></tr></thead><tbody><tr><td>Clock Net</td><td>CCOpt / CTS Clock Tree</td><td>先检查 Clock Tree、Sink、Clock Cell、Route Type 和时钟目标</td></tr><tr><td>Data Net</td><td>Post-CTS optDesign</td><td>根据 DRV 类型检查 Driver、Load、Fanout 和数据路径</td></tr></tbody></table></div>
+<p>如果违例对象是 Clock Net，不要简单地把它当作普通 Data Net 处理。先确认它属于哪棵 Clock Tree，再检查 CCOpt 配置和时钟树结果。</p>
+<p>如果违例对象是普通 Data Net，可以按项目流程使用 optDesign -postCTS -drv 修复。</p>
+<p><strong>操作原则</strong> 先识别对象类型，再选择优化流程。不要在 Clock Net 上随意手工插入普通 Buffer，避免破坏时钟树平衡和 CCOpt 数据库。</p>
+<h3>六、DRV 报告：如何读懂违例结果？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l22-6.png" data-fig="stage3-l22-6.png"><img src="/fig/stage3-l22-6.png" alt="图 6：DRV 报告格式教学示意，数值均为虚构数据。" loading="lazy" decoding="async"></a><figcaption>图 6：DRV 报告格式教学示意，数值均为虚构数据。</figcaption></figure>
+<p>DRV 报告的任务是告诉你：哪个约束被违反、哪些 Net / Pin 违反、违反多少、当前使用哪个 Analysis View。</p>
+<h4>6.1 分别生成三类报告</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># Max Transition</span><span class="ln ">report_constraint \</span><span class="ln ">    -drv_violation_type max_transition \</span><span class="ln ">    -all_violators</span><span class="ln cmt"># Max Capacitance</span><span class="ln ">report_constraint \</span><span class="ln ">    -drv_violation_type max_capacitance \</span><span class="ln ">    -all_violators</span><span class="ln cmt"># Max Fanout</span><span class="ln ">report_constraint \</span><span class="ln ">    -drv_violation_type max_fanout \</span><span class="ln ">    -all_violators</span></code></pre></div>
+<p>不同 Innovus 20.10 补丁和项目环境可能存在选项差异，执行前用本机 help report_constraint 核对。</p>
+<h4>6.2 从 optDesign Summary 观察 DRV</h4>
+<p>Innovus optDesign 的最终 Summary 会列出 Max Cap、Max Transition、Max Fanout 等违例数量，并可将报告写入 -outDir 指定目录。</p>
+<div class="tbl"><table><thead><tr><th>Summary 字段</th><th>检查内容</th></tr></thead><tbody><tr><td>max_cap</td><td>最大电容违例数量和最差违例程度</td></tr><tr><td>max_tran</td><td>最大转换时间违例数量和最差违例程度</td></tr><tr><td>max_fanout</td><td>最大扇出违例数量和最差违例程度</td></tr><tr><td>WNS / TNS</td><td>DRV 修复后 Setup / Hold 是否受影响</td></tr><tr><td>Density / Overflow</td><td>是否因为新增单元造成局部拥塞</td></tr></tbody></table></div>
+<p><strong>不要把空报告当通过</strong> 确认当前设计已加载、活动 View 正确、报告覆盖范围完整，并确认命令真正执行了相应检查。</p>
+<h3>七、Buffer Sizing：为什么要选择合适驱动能力？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l22-7.png" data-fig="stage3-l22-7.png"><img src="/fig/stage3-l22-7.png" alt="图 7：弱 Buffer 与合适驱动 Buffer 的对比。" loading="lazy" decoding="async"></a><figcaption>图 7：弱 Buffer 与合适驱动 Buffer 的对比。</figcaption></figure>
+<p>当 Driver 太弱时，输出端的转换时间可能变长。工具可以通过 Cell Resize 将单元换成更合适的驱动强度。</p>
+<div class="tbl"><table><thead><tr><th>调整方式</th><th>收益</th><th>代价</th></tr></thead><tbody><tr><td>BUF_X1 → BUF_X2</td><td>增强驱动能力，可能改善 Transition / Cap</td><td>面积、功耗、前级输入电容增加</td></tr><tr><td>BUF_X2 → BUF_X4</td><td>可驱动更大负载</td><td>可能产生不必要的面积和功耗</td></tr><tr><td>插入额外 Buffer</td><td>分担负载、缩短单级驱动范围</td><td>增加单元、布线和局部拥塞</td></tr></tbody></table></div>
+<h4>7.1 为什么不能一味选择最大 Buffer？</h4>
+<ul><li>更大的 Buffer 通常具有更大的输入电容，会增加前一级负载。</li><li>单元面积增加，可能使局部 Placement Density 变高。</li><li>动态功耗可能增加。</li><li>新增 Buffer 可能改变数据路径延迟和 Setup / Hold。</li><li>过强驱动不一定是最小面积或最小功耗的实现。</li></ul>
+<p><strong>正确原则</strong> 选择满足电气约束、时序约束和项目功耗 / 面积预算的最小合适驱动能力，而不是无条件选择最大驱动单元。</p>
+<h3>八、Post-CTS DRV 修复流程</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l22-8.png" data-fig="stage3-l22-8.png"><img src="/fig/stage3-l22-8.png" alt="图 8：备份、报告、定位、修复、复查和验收的闭环。" loading="lazy" decoding="async"></a><figcaption>图 8：备份、报告、定位、修复、复查和验收的闭环。</figcaption></figure>
+<ul><li>备份当前 Post-CTS 数据库。</li><li>生成 Max Transition / Max Cap / Max Fanout 报告。</li><li>识别违例对象是 Clock Net 还是 Data Net。</li><li>分析 Driver、Load、Wire、Fanout 和物理位置。</li><li>执行项目批准的 DRV 修复命令。</li><li>重新运行 Setup / Hold / DRV 报告。</li><li>确认面积、功耗和局部拥塞没有超出项目预算。</li><li>保存修复后的数据库和报告。</li></ul>
+<h3>九、Innovus 20.10：optDesign -postCTS -drv</h3>
+<p>Cadence Innovus User Guide 19.11 明确列出以下命令用于只修复 DRV：</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 只修复 Post-CTS DRV</span><span class="ln ">optDesign -postCTS -drv \</span><span class="ln ">    -outDir reports/postCTS_drv_fix</span></code></pre></div>
+<p>这与下面的命令不同：</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># Post-CTS 综合优化：包含 DRV、Setup / Hold 等优化</span><span class="ln ">optDesign -postCTS</span></code></pre></div>
+<p>如果当前只想进行 DRV 修复，应明确使用 -drv，避免无意中启动更广泛的时序优化。</p>
+<p><strong>Fanout 提醒</strong> 默认 optDesign 不修复 Fanout。若项目 Flow 需要 Fanout 修复，必须按要求提前设置 setOptMode -fixFanoutLoad true。</p>
+<h3>十、Max Fanout 修复的特殊配置</h3>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 开启 Fanout Load 修复</span><span class="ln cmt"># 必须在 optDesign 运行之前设置</span><span class="ln ">setOptMode -fixFanoutLoad true</span><span class="ln cmt"># 然后按项目阶段运行优化</span><span class="ln ">optDesign -postCTS -drv \</span><span class="ln ">    -outDir reports/postCTS_drv_fanout</span></code></pre></div>
+<p>Cadence 19.11 用户指南建议从第一次 optDesign -preCTS 开始，一直到最后一次 optDesign -postRoute 之前保持该模式设置。</p>
+<p><strong>本课实际操作提醒</strong> 如果之前没有打开 Fanout 修复选项，不要假设现在设置后就自动补齐所有历史阶段的优化。先核对项目 Flow 和当前数据库状态，再决定是否进行增量修复。</p>
+<h3>十一、DRV 修复后：重新检查 Setup / Hold</h3>
+<p>DRV 修复会改变 Buffer、Cell Size、Net Topology 和负载，因此必须重新进行时序分析。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 修复前 Setup</span><span class="ln ">timeDesign -postCTS \</span><span class="ln ">    -outDir reports/postCTS_setup_before_drv</span><span class="ln cmt"># 修复前 Hold</span><span class="ln ">timeDesign -postCTS -hold \</span><span class="ln ">    -outDir reports/postCTS_hold_before_drv</span><span class="ln cmt"># 执行 DRV 修复</span><span class="ln ">optDesign -postCTS -drv \</span><span class="ln ">    -outDir reports/postCTS_drv_fix</span><span class="ln cmt"># 修复后 Setup</span><span class="ln ">timeDesign -postCTS \</span><span class="ln ">    -outDir reports/postCTS_setup_after_drv</span><span class="ln cmt"># 修复后 Hold</span><span class="ln ">timeDesign -postCTS -hold \</span><span class="ln ">    -outDir reports/postCTS_hold_after_drv</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>检查项目</th><th>修复前后都要确认</th></tr></thead><tbody><tr><td>Setup WNS / TNS</td><td>是否因 Driver Resize / Buffer Insertion 变差</td></tr><tr><td>Hold WNS / TNS</td><td>是否因数据路径变化产生新的 Hold 违例</td></tr><tr><td>Max Transition</td><td>是否全部满足项目电气约束</td></tr><tr><td>Max Capacitance</td><td>是否全部满足项目电气约束</td></tr><tr><td>Max Fanout</td><td>是否全部满足项目电气约束</td></tr><tr><td>Area / Density</td><td>新增单元是否导致面积和拥塞超预算</td></tr></tbody></table></div>
+<h3>十二、GUI：Innovus 20.10 菜单定位</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l22-9.png" data-fig="stage3-l22-9.png"><img src="/fig/stage3-l22-9.png" alt="图 9：你提供的真实 Innovus 20.10 主界面，标注 Timing / Clock 菜单。原始状态显示 Not in Memory。" loading="lazy" decoding="async"></a><figcaption>图 9：你提供的真实 Innovus 20.10 主界面，标注 Timing / Clock 菜单。原始状态显示 Not in Memory。</figcaption></figure>
+<h4>12.1 实际操作步骤</h4>
+<ul><li>启动 Innovus 20.10。</li><li>恢复第二十课 CTS 完成并保存的 Post-CTS 数据库，或使用当前 Post-CTS 修复分支。</li><li>确认底部不再显示 Not in Memory。</li><li>点击顶部 Timing 菜单，查找 Timing / Constraint 报告入口。</li><li>点击 Clock 菜单，查找 Clock Tree 相关检查入口。</li><li>在 Tcl Console 中运行 report_constraint，分别检查三类 DRV。</li><li>运行 optDesign -postCTS -drv 前先保存 Checkpoint。</li><li>修复后重新生成 DRV 和 Timing 报告。</li></ul>
+<p>你提供的真实截图没有载入设计，也没有展开 Timing 下拉菜单。因此本课只标注真实菜单位置，不伪造实际报告窗口或真实修复结果。</p>
+<h3>十三、常见 DRV 修复问题与排查</h3>
+<div class="tbl"><table><thead><tr><th>现象</th><th>可能原因</th><th>处理方向</th></tr></thead><tbody><tr><td>Max Transition 仍超限</td><td>Driver 太弱、负载太大、Wire 太长</td><td>检查 Driver、Load、Net Length、Buffer Sizing</td></tr><tr><td>Max Cap 修复后又出现新的 Max Tran</td><td>Driver 变大或网络拓扑改变</td><td>重新检查前一级和当前级的负载</td></tr><tr><td>Max Fanout 没有减少</td><td>未打开 fixFanoutLoad，或对象受限制</td><td>核对 setOptMode -fixFanoutLoad true</td></tr><tr><td>Buffer 插入失败</td><td>局部没有合法位置或实例受 Dont Touch 保护</td><td>检查 Placement Density、Blockage 和 Dont Touch</td></tr><tr><td>DRV 修复后 Setup 变差</td><td>Resize / Buffer 改变数据路径延迟</td><td>重新分析关键 Setup Path</td></tr><tr><td>DRV 修复后 Hold 变差</td><td>数据路径最小延迟或 Clock / Data 关系变化</td><td>重新运行 Post-CTS Hold 分析</td></tr><tr><td>Clock Net 仍有 DRV</td><td>时钟树本身的约束、Cell 或 Route Type 问题</td><td>用 CCOpt / Clock Tree 专项流程定位</td></tr><tr><td>DRV 清零但 DRC 仍有违例</td><td>电气检查通过不等于几何布线通过</td><td>进入 Detailed Route 后做 DRC / Antenna 检查</td></tr></tbody></table></div>
+<p><strong>重要区别</strong> Post-CTS DRV 优化不是 Detailed Routing 的几何 DRC 修复。短路、Spacing、Via Enclosure、Antenna 等问题需要在相应布线和验证阶段处理。</p>
+<h3>十四、完整 Tcl：Post-CTS DRV 检查与修复模板</h3>
+<p>下面是教学模板。建议在 Post-CTS 数据库副本上执行，并替换 Run ID、目录和项目 Flow 设置。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># =========================================================</span><span class="ln cmt"># Innovus 20.10 Legacy Tcl - PostCTS DRV Check / Fix</span><span class="ln cmt"># 教学模板：所有命令需在本机 help / man 核对</span><span class="ln cmt"># =========================================================</span><span class="ln ">set run_id &quot;postcts_drv_01&quot;</span><span class="ln ">set rpt_dir &quot;reports/$run_id&quot;</span><span class="ln ">set chk_dir &quot;checkpoints/$run_id&quot;</span><span class="ln ">file mkdir $rpt_dir</span><span class="ln ">file mkdir $chk_dir</span><span class="ln cmt"># 1. Save a clean checkpoint</span><span class="ln ">saveDesign &quot;$chk_dir/before_drv_fix.enc&quot;</span><span class="ln cmt"># 2. Timing baseline</span><span class="ln ">timeDesign -postCTS \</span><span class="ln ">    -outDir &quot;$rpt_dir/setup_before&quot;</span><span class="ln ">timeDesign -postCTS -hold \</span><span class="ln ">    -outDir &quot;$rpt_dir/hold_before&quot;</span><span class="ln cmt"># 3. Report DRV violations separately</span><span class="ln ">report_constraint \</span><span class="ln ">    -drv_violation_type max_transition \</span><span class="ln ">    -all_violators</span><span class="ln ">report_constraint \</span><span class="ln ">    -drv_violation_type max_capacitance \</span><span class="ln ">    -all_violators</span><span class="ln ">report_constraint \</span><span class="ln ">    -drv_violation_type max_fanout \</span><span class="ln ">    -all_violators</span><span class="ln cmt"># 4. Fanout repair mode</span><span class="ln cmt"># Enable according to the project flow before optDesign.</span><span class="ln ">setOptMode -fixFanoutLoad true</span><span class="ln cmt"># 5. Repair only DRVs</span><span class="ln ">optDesign -postCTS -drv \</span><span class="ln ">    -outDir &quot;$rpt_dir/drv_fix&quot;</span><span class="ln cmt"># 6. Re-run DRV reports</span><span class="ln ">report_constraint \</span><span class="ln ">    -drv_violation_type max_transition \</span><span class="ln ">    -all_violators</span><span class="ln ">report_constraint \</span><span class="ln ">    -drv_violation_type max_capacitance \</span><span class="ln ">    -all_violators</span><span class="ln ">report_constraint \</span><span class="ln ">    -drv_violation_type max_fanout \</span><span class="ln ">    -all_violators</span><span class="ln cmt"># 7. Re-check timing after repair</span><span class="ln ">timeDesign -postCTS \</span><span class="ln ">    -outDir &quot;$rpt_dir/setup_after&quot;</span><span class="ln ">timeDesign -postCTS -hold \</span><span class="ln ">    -outDir &quot;$rpt_dir/hold_after&quot;</span><span class="ln cmt"># 8. Save reviewed database</span><span class="ln ">saveDesign &quot;$chk_dir/after_drv_fix.enc&quot;</span><span class="ln ">puts &quot;POST-CTS DRV REVIEW FINISHED: $run_id&quot;</span></code></pre></div>
+<p><strong>Clock Net 特别说明</strong> 如果报告中的违例属于 Clock Net，先通过 Clock Tree / CCOpt 专项报告定位，不要直接把普通 Data Net 的修复方法照搬到时钟树。</p>
+<h3>十五、进入 Detailed Routing 前的质量验收</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l22-10.png" data-fig="stage3-l22-10.png"><img src="/fig/stage3-l22-10.png" alt="图 10：Post-CTS 电气 DRV 和 Detailed Routing 几何 DRC 是两道不同检查。" loading="lazy" decoding="async"></a><figcaption>图 10：Post-CTS 电气 DRV 和 Detailed Routing 几何 DRC 是两道不同检查。</figcaption></figure>
+<div class="tbl"><table><thead><tr><th>验收项目</th><th>需要提供的证据</th></tr></thead><tbody><tr><td>Max Transition</td><td>全部活动 View 的 DRV 报告</td></tr><tr><td>Max Capacitance</td><td>全部活动 View 的 DRV 报告</td></tr><tr><td>Max Fanout</td><td>Fanout 报告及修复模式记录</td></tr><tr><td>Setup Timing</td><td>Post-CTS Setup 报告</td></tr><tr><td>Hold Timing</td><td>Post-CTS Hold 报告</td></tr><tr><td>Clock Tree</td><td>Clock Tree / Skew Group 报告</td></tr><tr><td>Placement / Density</td><td>合法化、密度和拥塞报告</td></tr><tr><td>Database / Log</td><td>修复后的 Checkpoint、Run ID 和 Innovus Log</td></tr></tbody></table></div>
+<p><strong>验收原则</strong> 本课只建立进入 Detailed Routing 前的 Post-CTS 电气质量检查方法。具体 DRV 允许值、剩余违例 Waiver 和是否允许进入下一阶段，必须按项目规范决定。</p>
+<h3>十六、课后实操练习</h3>
+<p>请使用第二十一课 Hold 修复完成后的 Post-CTS 数据库副本，不要覆盖唯一的 CTS / Hold 修复成果。</p>
+<ol><li>恢复 Post-CTS 数据库，记录 Top Name、Run ID、Innovus 版本。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>保存 before_drv_fix.enc。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>运行 timeDesign -postCTS，保存 Setup 和 DRV 基线报告。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>分别运行 Max Transition、Max Capacitance、Max Fanout 报告。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>挑选一条 Max Transition 违例，记录 Net、Driver、实际 Transition 和最大允许值。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>挑选一条 Max Cap 违例，记录 Driver Pin、总电容和最大允许电容。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>挑选一条 Max Fanout 违例，记录输出 Pin、Fanout 负载和下游 Sink。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>确认每条违例属于 Clock Net 还是 Data Net。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>检查项目是否已打开 setOptMode -fixFanoutLoad true。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>按项目 Flow 执行 optDesign -postCTS -drv。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>重新运行三类 DRV 报告。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>重新运行 Setup / Hold Timing。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>比较优化前后 WNS、TNS、DRV 数量、面积、密度和新增 Buffer 数量。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>保存 after_drv_fix.enc、报告、Log 和关键违例截图。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<h4>知识检测</h4>
+<div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>参考答案要点</th></tr></thead><tbody><tr><td>1</td><td>DRV 是什么？</td><td>Design Rule Violation，设计规则违例</td></tr><tr><td>2</td><td>Max Transition 检查什么？</td><td>信号边沿转换时间是否超过最大允许值</td></tr><tr><td>3</td><td>Max Capacitance 检查什么？</td><td>驱动端看到的总负载电容是否超限</td></tr><tr><td>4</td><td>Max Fanout 检查什么？</td><td>输出端负载数量或权重是否超过限制</td></tr><tr><td>5</td><td>DRV 与 DRC 有什么区别？</td><td>DRV 是电气约束；DRC 是物理几何规则</td></tr><tr><td>6</td><td>为什么 Max Cap 修复后还要检查前一级？</td><td>更大 Driver 可能增加前一级输入电容</td></tr><tr><td>7</td><td>optDesign -postCTS -drv 的作用是什么？</td><td>只执行 Post-CTS DRV 修复</td></tr><tr><td>8</td><td>为什么默认 optDesign 不一定修 Fanout？</td><td>需要提前设置 setOptMode -fixFanoutLoad true</td></tr><tr><td>9</td><td>Clock Net 有 DRV 时应该怎么处理？</td><td>先使用 CCOpt / Clock Tree 专项流程定位，不盲目当作普通 Data Net</td></tr><tr><td>10</td><td>DRV 修复后为什么要重新跑 Setup / Hold？</td><td>Buffer / Resize 会改变延迟和负载</td></tr><tr><td>11</td><td>DRV 清零是否代表 DRC 清零？</td><td>不是；Detailed Routing 仍要做几何 DRC 检查</td></tr><tr><td>12</td><td>进入 Detailed Routing 前需要保存什么？</td><td>Post-CTS 数据库、DRV / Timing 报告、Run ID 和 Log</td></tr></tbody></table></div>
+<h3>十七、本课总结与下一课</h3>
+<ul><li>理解 Max Transition、Max Capacitance、Max Fanout 三类 DRV。</li><li>知道电气 DRV 与几何 DRC 的区别。</li><li>能够分别生成三类 DRV 违例报告。</li><li>能够区分 Clock Net 与 Data Net 的修复流程。</li><li>理解 Buffer Sizing、Buffer Insertion 和 Fanout Buffer Tree。</li><li>掌握 optDesign -postCTS -drv 的作用。</li><li>知道 setOptMode -fixFanoutLoad true 的重要性。</li><li>能够比较 DRV 修复前后的 Setup / Hold / Area / Density。</li><li>完成进入 Detailed Routing 前的 Post-CTS 质量验收。</li></ul>
+<p>下一课：CTS 第 7 / 14 课时 第二十三讲：Post-CTS Placement 优化、拥塞改善与时钟树物理质量分析。重点学习 Buffer 插入后的局部密度、合法化、拥塞热点、Clock Tree 与 Macro / Placement 的关系，以及如何为 Detailed Routing 预留物理资源。</p>
+<h3>参考资料与版本说明</h3>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11（July 2019），Design Implementation Capabilities—Optimizing Timing：Performing PostCTS Optimization，pp. 556–557。该章节说明 optDesign -postCTS、optDesign -postCTS -drv，以及默认不修复 Fanout、需要 setOptMode -fixFanoutLoad true。</li></ol>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11，Design Implementation Capabilities—Optimizing Timing：Results / DRV Summary，pp. 547–548。该章节说明 optDesign Summary 中的 max_cap、max_tran、max_fanout 违例数量和报告文件。</li></ol>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11，Design Implementation Capabilities—Using the NanoRoute Router：Detailed Routing，p. 596。该章节说明 Detailed Routing 的 Search-and-Repair 以及短路 / 间距等物理问题。</li></ol>
+<ol><li>Innovus Placement Qualification Checks, pdVerse（2026-10-05）：DRV / Fanout 报告命令和 Post-CTS / Post-Route 资格检查。用于补充报告语法参考；命令选项仍以 Innovus 20.10 本机 help 为准。</li></ol>
+<p>版本说明：用户实际软件为 Innovus 20.10。本课命令采用 Legacy Tcl 风格，主要依据公开的 Innovus 19.11 文档。不同 20.10 补丁、项目脚本、SDC 和 PDK 可能存在差异，执行前请使用本机 man optDesign、man report_constraint、man setOptMode、man timeDesign 核对。</p>
+<p>所有 Transition、Capacitance、Fanout 数值、报告示例和修复结果均为教学示意或虚构数据，不代表用户实际设计。正式通过标准必须使用项目 SDC、Liberty 和 Timing / CTS 预算。</p>
+  <div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">学完本课 · 下一课 →</button></div>
+</section></article>
+
+    <section class="notes" id="notes">
+      <div class="notes-h"><h3>我的笔记</h3><span id="note-state">只存在你自己账号下，换设备可恢复</span></div>
+      <textarea id="note-box" placeholder="写下这一课你自己的话：哪个命令还没懂、哪份报告看不懂、下次要试什么。&#10;&#10;（建议不超过 8000 字）"></textarea>
+      <div class="notes-f"><button id="note-save" class="pri" type="button">保存笔记</button><span id="note-msg"></span></div>
+    </section>
+
+    <div class="lesson-end">
+      <div class="end-card">
+        <h3>本课进度已自动记录 ✓</h3>
+        <p>滚动阅读时，看完一章就自动记一章，无需手动标记。进度同步到服务器，换电脑用同一个浏览器还能接着看。</p>
+        <div class="end-nav"><a class="nav-btn" href="/lesson/03-52-innovus-lesson21/">← 上一课<i>第 21 课时｜Post-CTS 优化与 Hold 修复</i></a><a class="nav-btn next" href="/lesson/04-01-icc2-plan/">下一课 →<i>32nm ICC2 项目（课表 16 学时）</i></a></div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="/assets/shell.js?v=d41b236ef6f3"></script>
+<script src="/assets/tcl.js?v=d41b236ef6f3"></script>
+<script src="/assets/app.js?v=d41b236ef6f3"></script>
+<script src="/assets/aiwidget.js?v=d41b236ef6f3" defer></script>
+</body>
+</html>

@@ -51,6 +51,7 @@ DOCS = [
     ("l19", r"C://Users//Administrator//Downloads//阶段三_第19课_CCOpt_Spec与CTS参数配置实战.docx"),
     ("l20", r"C://Users//Administrator//Downloads//阶段三_第20课_Innovus正式运行CTS与结果初步分析.docx"),
     ("l21", r"C://Users//Administrator//Downloads//阶段三_第21课_PostCTS优化与Hold修复实战.docx"),
+    ("l22", r"C://Users//Administrator//Downloads//阶段三_第22课_PostCTS_DRV修复与Clock_Data_Path质量检查.docx"),
 ]
 
 

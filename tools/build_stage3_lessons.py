@@ -39,6 +39,7 @@ LESSONS = [
     ("l19",  "51", "03-50-innovus-lesson19", "第 19 课时｜CCOpt Spec 与 CTS 参数配置", "Lesson 19: CCOpt Spec and CTS Parameter Configuration", "l19"),
     ("l20",  "52", "03-51-innovus-lesson20", "第 20 课时｜正式运行 CTS 与结果初步分析", "Lesson 20: Running CTS and Initial Result Analysis", "l20"),
     ("l21",  "53", "03-52-innovus-lesson21", "第 21 课时｜Post-CTS 优化与 Hold 修复", "Lesson 21: Post-CTS Optimization and Hold Fixing", "l21"),
+    ("l22",  "54", "03-53-innovus-lesson22", "第 22 课时｜Post-CTS DRV 修复与时钟/数据路径质量", "Lesson 22: Post-CTS DRV Fixing and Path Quality", "l22"),
 ]
 
 # l123 里按 Heading1 切成 3 段
@@ -323,7 +324,7 @@ def split_l123(items):
 
 def main():
     cache = {}
-    for name in ("l123", "l4", "l5", "l6", "l7", "l8", "l9", "l10", "l11", "l12", "l13", "l14", "l15", "l16", "l17", "l18", "l19", "l20", "l21"):
+    for name in ("l123", "l4", "l5", "l6", "l7", "l8", "l9", "l10", "l11", "l12", "l13", "l14", "l15", "l16", "l17", "l18", "l19", "l20", "l21", "l22"):
         with open(os.path.join(SRC, name + ".json"), encoding="utf-8") as f:
             cache[name] = json.load(f)
 
