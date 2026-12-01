@@ -48,10 +48,10 @@ def find_chrome():
 def all_figures():
     """收集全部图形定义。返回 [(id, w, h, html, caption)]"""
     import importlib
-    from figs import gui, layout, diagram, report, sdc, wave, flow, term, extra
+    from figs import gui, layout, diagram, report, sdc, wave, flow, term, extra, powerplan, dfm, signoff
 
     figs = []
-    for mod in (flow, gui, layout, report, sdc, wave, diagram, term, extra):
+    for mod in (flow, gui, layout, report, sdc, wave, diagram, term, extra, powerplan, dfm, signoff):
         importlib.reload(mod)
         figs.extend(mod.FIGS)
     seen = set()

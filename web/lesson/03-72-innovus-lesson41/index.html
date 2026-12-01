@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-build="d83d2ece5705">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 41 课时｜流片交付与 Signoff 汇总 · 73 | IC 后端学院</title>
+<meta name="description" content="后端最后一步不是导出一个 GDS，而是交出一套「别人敢拿去做掩模」的数据。本课讲 Signoff 各项怎么汇总成一张表、交付包怎么校验、评审会怎么过，以及阶段三全流程的收尾。">
+<link rel="icon" href="/assets/logo.svg?v=d83d2ece5705" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/app.css?v=d83d2ece5705">
+<script>
+/* 旧页面自愈（内联，必须写在这里）。
+   为什么不能用 app.js：app.js 本身也可能被缓存成旧版，那样这段检测
+   根本不会执行 —— 这正是「改了看不见」反复发生的原因。
+   内联脚本随 HTML 一起走，只要 HTML 是新的就一定能跑到。
+   页面上的 data-build 是构建指纹，/api/health 返回服务端当前指纹；
+   两者不一致说明手里是旧页面 → 换 URL 重新取一次，绕开缓存层。
+   注意：HEAD 用 str.format 渲染，本段 JS 的花括号必须写成 {{ }}。 */
+(function () {
+  try {
+    var el = document.documentElement;
+    var local = el && el.getAttribute('data-build');
+    if (!local) return;
+    fetch('/api/health', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !d.build || d.build === local) return;
+        var KEY = 'icl.healed';
+        if (sessionStorage.getItem(KEY) === d.build) return;
+        sessionStorage.setItem(KEY, d.build);
+        var u = new URL(location.href);
+        u.searchParams.set('_v', d.build);
+        location.replace(u.toString());
+      })
+      .catch(function () { });
+  } catch (e) { }
+})();
+
+/* 首页/导读页的「✓ 已完成」标记（内联，同样不依赖 app.js）。
+   用户反复反馈「首页阶段三学完了还是不显示已完成」，追了几轮发现
+   服务端与 app.js 都是对的 —— 是他浏览器里的 app.js 是旧缓存，
+   旧版里根本没有绘制标记的代码。只要标记逻辑放在 app.js 里，
+   这个死循环就永远存在。
+
+   所以把最小必要逻辑内联到 HTML：读 localStorage + /api/progress，
+   给 #stage-3 等区域的课时行打 done 类和「✓ 已完成」徽章。
+   app.js 里那份仍然保留（处理导读页表格等更复杂的场景），
+   两边都执行也只是重复设置同一个 class，幂等不冲突。 */
+(function () {
+  function paint() {
+    // 课时行有 data-period，导读行没有（它是 .lrow.guide），
+    // 两者都要处理，否则导读行的 ✓ 永远画不出来。
+    var rows = document.querySelectorAll('.lrow[data-period], .lrow.guide');
+    if (!rows.length) return;
+    // ★ 只用 /api/progress（它自带 lessons 章节索引，且是 no-store）。
+    // 不要再去拉 /data/catalog.json：那个静态文件曾因缺 Cache-Control
+    // 被浏览器启发式缓存成旧版，新加的课程查不到 → 绘制直接 return →
+    // 用户看到的永远是「什么都没画」。这是三轮「修了还是不行」的真凶。
+    fetch('/api/progress', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        var done = {};
+        try { done = JSON.parse(localStorage.getItem('icl.done') || '{}'); } catch (e) { }
+        var byId = {};
+        if (d && d.lessons) {
+          Object.keys(d.lessons).forEach(function (lid) {
+            byId[lid] = { id: lid, chapters: d.lessons[lid].map(function (c) { return { id: c }; }) };
+          });
+        }
+        if (d && d.items) {
+          d.items.forEach(function (it) {
+            if (it.done) done[it.lesson + '/' + it.chapter] = 1;
+          });
+          try { localStorage.setItem('icl.done', JSON.stringify(done)); } catch (e) { }
+        }
+        apply(rows, byId, done);
+        // 接口异常时（未登录 401 等）再退回本地记录判断
+        if (!d || !d.lessons) fallback(rows, done);
+      })
+      .catch(function () {
+        var done = {};
+        try { done = JSON.parse(localStorage.getItem('icl.done') || '{}'); } catch (e) { }
+        fallback(rows, done);
+      });
+  }
+
+  /* 拿不到章节索引时的兜底：只按本地记录判断「有无已完成章节」。
+     虽然算不出 n/total，但至少能标出「学过了」，不至于一片空白。 */
+  function fallback(rows, done) {
+    var byLesson = {};
+    Object.keys(done).forEach(function (k) {
+      var i = k.indexOf('/');
+      if (i > 0) {
+        var lid = k.slice(0, i);
+        byLesson[lid] = (byLesson[lid] || 0) + 1;
+      }
+    });
+    Array.prototype.forEach.call(rows, function (row) {
+      var m = (row.getAttribute('href') || '').match(new RegExp('^/lesson/([^#/]+)'));
+      if (!m) return;
+      var n = byLesson[m[1]] || 0;
+      if (!n) return;
+      row.classList.add('partial');
+      if (!row.querySelector('.lpart')) {
+        var lh = row.querySelector('.lh');
+        if (lh) lh.insertAdjacentHTML('beforebegin', '<span class="lpart">' + n + ' 章</span>');
+      }
+    });
+  }
+
+  function apply(rows, byId, done) {
+    Array.prototype.forEach.call(rows, function (row) {
+      var href = row.getAttribute('href') || '';
+      // 用字符类避免 \/ 转义（Python 的 str.format 会对此告警）
+      var m = href.match(new RegExp('^/lesson/([^#/]+)'));
+      if (!m) return;
+      var L = byId[m[1]];
+      if (!L) return;
+      var chs = L.chapters || [];
+      if (!chs.length) return;
+      var n = 0;
+      chs.forEach(function (c) { if (done[m[1] + '/' + c.id]) n++; });
+      var full = n === chs.length;
+      row.classList.toggle('done', full);
+      row.classList.toggle('partial', !full && n > 0);
+      var lno = row.querySelector('.lno');
+      if (lno) {
+        if (!lno.getAttribute('data-n')) lno.setAttribute('data-n', lno.textContent.trim());
+        // 与 app.js 保持一致：普通课程行（非课时行）学完就把编号换成 ✓；
+        // 课时行的编号是 01/02…，要保留，完成状态靠右侧徽章表达。
+        var isPeriod = row.hasAttribute('data-period');
+        if (full && !isPeriod) {
+          lno.textContent = '✓';
+        } else if (lno.getAttribute('data-n')) {
+          lno.textContent = lno.getAttribute('data-n');
+        }
+      }
+      if (full && !row.querySelector('.ldone')) {
+        var lh = row.querySelector('.lh');
+        if (lh) lh.insertAdjacentHTML('beforebegin', '<span class="ldone">✓ 已完成</span>');
+      }
+      if (!full && n > 0 && !row.querySelector('.lpart')) {
+        var lh2 = row.querySelector('.lh');
+        if (lh2) lh2.insertAdjacentHTML('beforebegin', '<span class="lpart">' + n + '/' + chs.length + '</span>');
+      }
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', paint);
+  } else {
+    paint();
+  }
+})();
+</script>
+</head>
+<body data-page="lesson" data-lesson="03-72-innovus-lesson41">
+<header class="top">
+  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=d83d2ece5705" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
+  <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/quiz/">题库</a><a href="/exam/">验收</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
+  <div class="top-right"><div class="lp"><div class="lp-bar"><i id="lp-bar"></i></div><span id="lp-txt">0%</span></div><span class="lp-time" id="lp-time" title="本课累计学习时长（重学也会累加）"></span><button class="ghost" id="btn-reset" title="清除本课学习进度（重新滚动会再次自动记录）">清除进度</button>
+<div id="userchip" class="userchip" hidden>
+  <span class="uc-ava" id="uc-ava" aria-hidden="true"></span>
+  <span class="uc-name" id="uc-name"></span>
+  <span class="uc-role" id="uc-role" hidden>管理员</span>
+  <a id="uc-admin" href="/admin" hidden>审核管理</a>
+  <button id="uc-logout" type="button">退出</button>
+</div>
+<script>
+(function(){
+  fetch('/api/auth/me').then(function(r){return r.ok?r.json():Promise.reject();}).then(function(u){
+    var el=document.getElementById('userchip');
+    if(!el)return;
+    el.hidden=false;
+    var n=u.name||'学员';
+    document.getElementById('uc-ava').textContent=n.charAt(0);
+    document.getElementById('uc-name').textContent=n;
+    if(u.role==='admin'){
+      document.getElementById('uc-admin').hidden=false;
+      document.getElementById('uc-role').hidden=false;
+    }
+    document.getElementById('uc-logout').addEventListener('click',function(){
+      fetch('/api/auth/logout',{method:'POST'}).then(function(){location.href='/login';});
+    });
+  }).catch(function(){});
+})();
+</script></div>
+</header>
+<div class="layout">
+  <aside class="toc" id="toc">
+    <div class="toc-h">本课目录<span id="toc-count"></span></div>
+    <nav id="toc-nav"></nav>
+    <div class="toc-f">
+      <a href="/">← 返回课程总览</a>
+      <a href="/quiz/">去题库练这一课</a>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="crumb"><a href="/">课程总览</a><span>/</span><a href="/#stage-3">阶段三 · Innovus 40nm 项目实操</a><span>/</span><b>第 41 课时｜流片交付与 Signoff 汇总</b></div><div class="lesson-refbar">阶段三课表模块：ChipFinish（2 课时）<a href="/lesson/03-01-innovus-plan/#course-mainline">看完整课表</a></div>
+    <div class="hero">
+      <div class="hero-no">73</div>
+      <h1>第 41 课时｜流片交付与 Signoff 汇总</h1>
+      <p class="hero-en">Lesson 41: Tapeout Delivery and Signoff Summary</p>
+      <p class="hero-sum">后端最后一步不是导出一个 GDS，而是交出一套「别人敢拿去做掩模」的数据。本课讲 Signoff 各项怎么汇总成一张表、交付包怎么校验、评审会怎么过，以及阶段三全流程的收尾。</p>
+      <div class="hero-meta">
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈23 分钟</span>
+        <span class="pill">课表学时 1</span>
+        <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
+      </div>
+    </div>
+    <div id="done-state" class="done-state read"></div>
+    <article id="article" data-est-min="23"><section class="ch" id="l41" data-ch="l41" data-title="第 41 课时｜流片交付与 Signoff 汇总">
+  <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l41"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
+  <p>从「我这版跑完了」到「这版可以送去流片」之间，隔着的是一整套证据</p>
+<p>本课学习目标：</p>
+<ul><li>理解 Signoff 与&quot;跑完了&quot;的区别：Signoff 是<strong>证据齐全</strong>，不是<strong>没有报错</strong>。</li><li>掌握 Signoff 汇总表的构成：哪几项、各自判据、谁签。</li><li>理解「数据一致性」为什么是交付环节最大的风险。</li><li>掌握交付包的清单结构，以及每一项怎么校验。</li><li>理解 Waiver（豁免）的正确用法与滥用后果。</li><li>知道交付评审会要准备什么、会被问什么。</li><li>建立版本管理习惯：什么该进库、什么该归档。</li><li>完成阶段三全流程回顾，把 41 个课时串成一条线。</li></ul>
+<p><strong>课程定位</strong> 第 40 课时讲完了 DFM，技术动作已经全部结束。本课是阶段三的最后一课，讲的是<strong>工程收尾</strong>——把散落在各处的检查结果收拢成一份可交付、可追溯、可评审的成果。这部分在培训里常被跳过，但在真实项目里，它决定了你的工作能不能被接手。</p>
+<p><strong>数值说明</strong> 本课的时序、面积、违例数量都是教学示例。真实判据必须来自项目 Signoff 规范与设计规格书，不同项目差异很大。</p>
+<h3>一、Signoff 不是「没有报错」</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/so-levels.png" data-fig="so-levels.png"><img src="/fig/so-levels.png" alt="图 1：Signoff 的四个层次。大多数人的理解停在第 1 层（没报错），但真正的交付要求第 3、4 层——报告能追溯、责任有人担。" loading="lazy" decoding="async"></a><figcaption>图 1：Signoff 的四个层次。大多数人的理解停在第 1 层（没报错），但真正的交付要求第 3、4 层——报告能追溯、责任有人担。</figcaption></figure>
+<p>很多人对 Signoff 的理解是&quot;所有检查都 PASS&quot;。这个理解不完整，而且危险。</p>
+<div class="tbl"><table><thead><tr><th>层面</th><th>含义</th><th>只做到这一层的后果</th></tr></thead><tbody><tr><td>检查通过</td><td>各项工具都跑了，没有 ERROR</td><td>不知道跑了哪个版本、哪个 corner</td></tr><tr><td>证据齐全</td><td>每项都有报告、有版本、有时间戳</td><td>别人无法复核，等于没做</td></tr><tr><td>可追溯</td><td>报告与数据库版本一一对应</td><td>出问题查不出是哪一版引入的</td></tr><tr><td>有人签</td><td>责任人明确</td><td>出了问题找不到人，也无人担责</td></tr></tbody></table></div>
+<p><strong>核心观念</strong> Signoff 的本质是<strong>一份承诺</strong>：我确认这版数据满足这些条件，如果流片失败，我能拿出证据说明当时检查过什么。<strong>&quot;没有报错&quot;只是必要条件，不是充分条件。</strong></p>
+<h4>1.1 最常见的交付事故</h4>
+<figure class="fig-img"><a class="fig-a" href="/fig/so-mismatch.png" data-fig="so-mismatch.png"><img src="/fig/so-mismatch.png" alt="图 2：数据不一致是怎么发生的。上半是一个真实感很强的失败案例（报告盯 v12、交付用 v13），下半是五种典型的不一致。" loading="lazy" decoding="async"></a><figcaption>图 2：数据不一致是怎么发生的。上半是一个真实感很强的失败案例（报告盯 v12、交付用 v13），下半是五种典型的不一致。</figcaption></figure>
+<p>不是技术问题，是<strong>数据不一致</strong>。</p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">情况：DRC 报告是全绿的，但报告是对 v12 跑的，</span><span class="ln ">      交付的 GDS 是 v13 导出的（改了 3 根线）。</span><span class="ln ">结果：v13 的那 3 根线有没有 DRC 问题？没人知道。</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>不一致类型</th><th>怎么发生</th><th>后果</th></tr></thead><tbody><tr><td>报告与数据库版本不符</td><td>改完没重跑，或跑在旧 checkpoint 上</td><td>报告失效，等于没检查</td></tr><tr><td>网表与版图不符</td><td>改了网表没重新 LVS</td><td>LVS 通过但实际短路</td></tr><tr><td>SPEF 与版图不符</td><td>改完布线没重提取</td><td>时序结果不可信</td></tr><tr><td>SDC 与 RTL 不符</td><td>约束漏更新</td><td>时序&quot;通过&quot;但功能错</td></tr><tr><td>GDS 与 DEF 不符</td><td>分别导出，中间有改动</td><td>交付物互相矛盾</td></tr></tbody></table></div>
+<p><strong>工程判断</strong> 交付前必须做一次<strong>版本对齐检查</strong>：所有报告的生成时间、所依据的数据库版本、交付文件的导出时间，必须落在同一个版本上。这一条比任何单项检查都重要。</p>
+<h3>二、Signoff 汇总表：一张纸说清所有事</h3>
+<p>这是本课最核心的产物。项目越大，这张表越重要。</p>
+<h4>2.1 表格结构</h4>
+<figure class="fig-img"><a class="fig-a" href="/fig/so-summary.png" data-fig="so-summary.png"><img src="/fig/so-summary.png" alt="图 3：Signoff 汇总表填好的样子。第三列每一项都写清了 corner、deck 版本、具体阈值，而不是「通过」两个字。底部强调状态要用四值。" loading="lazy" decoding="async"></a><figcaption>图 3：Signoff 汇总表填好的样子。第三列每一项都写清了 corner、deck 版本、具体阈值，而不是「通过」两个字。底部强调状态要用四值。</figcaption></figure>
+<div class="tbl"><table><thead><tr><th>序号</th><th>Signoff 项</th><th>判据</th><th>结果</th><th>报告文件</th><th>责任人</th><th>状态</th></tr></thead><tbody><tr><td>1</td><td>Setup 时序</td><td>WNS ≥ 0，TNS = 0</td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>2</td><td>Hold 时序</td><td>WNS ≥ 0（全 corner）</td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>3</td><td>DRC</td><td>0 违例（官方 deck）</td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>4</td><td>LVS</td><td>全绿，无短路/开路</td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>5</td><td>Antenna</td><td>全部低于阈值</td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>6</td><td>金属密度</td><td>每窗口在 Min/Max 内</td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>7</td><td>IR Drop</td><td>静态/动态均达标</td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>8</td><td>EM</td><td>金属与 Via 均达标</td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>9</td><td>最大转换/电容</td><td>无 DRV 违例</td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>10</td><td>面积</td><td>不超过规格</td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>11</td><td>功耗</td><td>不超过预算</td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>12</td><td>数据一致性</td><td>报告与交付同一版本</td><td>—</td><td>—</td><td>—</td><td>—</td></tr></tbody></table></div>
+<h4>2.2 每一项的判据要写清「哪个 corner」</h4>
+<p>这是最容易含糊的地方。</p>
+<div class="tbl"><table><thead><tr><th>项</th><th>含糊的写法</th><th>正确的写法</th></tr></thead><tbody><tr><td>Setup</td><td>&quot;时序通过&quot;</td><td>&quot;SS/0.99V/125C 与 SS/1.08V/-40C 两 corner，WNS ≥ 0&quot;</td></tr><tr><td>Hold</td><td>&quot;hold 修好了&quot;</td><td>&quot;FF/1.21V/-40C 与 FF/1.10V/125C 两 corner，WNS ≥ 0&quot;</td></tr><tr><td>DRC</td><td>&quot;DRC 干净&quot;</td><td>&quot;Calibre 2023.4 + PDK v1.8 deck，0 违例&quot;</td></tr><tr><td>IR</td><td>&quot;IR 没问题&quot;</td><td>&quot;Static 3.5% / Dynamic 6.2%，限值 5% / 8%&quot;</td></tr></tbody></table></div>
+<p><strong>为什么必须写清</strong> 只写&quot;通过&quot;，三个月后没人知道当时是哪个 corner、哪个 deck、阈值多少。<strong>这些信息不写下来就等于丢失了。</strong></p>
+<h4>2.3 状态列的四值</h4>
+<p>不要用&quot;通过/不通过&quot;两值，用四值：</p>
+<div class="tbl"><table><thead><tr><th>状态</th><th>含义</th><th>能不能流片</th></tr></thead><tbody><tr><td>PASS</td><td>达标</td><td>可以</td></tr><tr><td>PASS with waiver</td><td>有违例但已评审豁免</td><td>可以（需评审记录）</td></tr><tr><td>FAIL</td><td>未达标</td><td>不可以</td></tr><tr><td>N/A</td><td>本项目不适用（如无模拟电路则 WPE 不适用）</td><td>可以</td></tr></tbody></table></div>
+<p><strong>注意 N/A 不是&quot;没做&quot;</strong>。N/A 必须写明&quot;为什么不适用&quot;，否则会变成&quot;偷偷跳过的项&quot;。</p>
+<h3>三、Waiver：正确用法与滥用</h3>
+<p>Waiver 是&quot;已知有违例，但评审认为可以接受&quot;。它是必要的工程手段，也是最容易变成遮羞布的东西。</p>
+<h4>3.1 什么情况可以用</h4>
+<div class="tbl"><table><thead><tr><th>场景</th><th>例子</th><th>是否可以 waive</th></tr></thead><tbody><tr><td>工具误报</td><td>检查工具把合法图形判成违例，经确认是工具 bug</td><td>可以，需附工具厂商确认</td></tr><tr><td>不影响功能</td><td>某个 DRC 违例在 unused 区域</td><td>可以，需说明为何 unused</td></tr><tr><td>规格允许</td><td>项目规范明确允许某类偏差</td><td>可以，需引用规范条款</td></tr><tr><td>已知可接受风险</td><td>有定量分析支撑，风险已量化</td><td>可以，需附分析</td></tr><tr><td>来不及改</td><td>&quot;先这样吧&quot;</td><td><strong>不可以</strong></td></tr></tbody></table></div>
+<h4>3.2 Waiver 的三条铁律</h4>
+<div class="tbl"><table><thead><tr><th>铁律</th><th>内容</th></tr></thead><tbody><tr><td>有原因</td><td>每条 waiver 写明为什么可以接受，不能只写&quot;已确认&quot;</td></tr><tr><td>有分析</td><td>涉及功能的必须有定量分析（影响多大、最坏情况）</td></tr><tr><td>有签字</td><td>谁批准的、什么时间、什么角色</td></tr></tbody></table></div>
+<p><strong>工程判断</strong> Waiver 数量本身就是一个信号。<strong>一个版本有 50 条 waiver，说明这个版本可能根本没做完，只是把所有问题都豁免掉了。</strong> 评审会上首先要问的就是 waiver 的分布和原因。</p>
+<h4>3.3 一个具体例子</h4>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">违例：M5 与 M5 间距 0.19 μm，规则要求 0.20 μm</span><span class="ln ">位置：u_dsp/u_unused_blk 内部，该模块已由 RTL 中 tie-off 到 0，无信号活动</span><span class="ln ">分析：间距差 0.01 μm，仍在工艺可制造范围内；该区域无信号翻转，</span><span class="ln ">      不构成串扰风险；不影响良率相关规则</span><span class="ln ">结论：接受，评级 P3（可延后修复）</span><span class="ln ">签字：后端负责人 + 项目经理　日期：xxxx-xx-xx</span></code></pre></div>
+<p>对比一个错误的 waiver：</p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">违例：M5 间距不足</span><span class="ln ">说明：已确认</span></code></pre></div>
+<p>——这条&quot;已确认&quot;什么都没确认，三个月后无人能判断。</p>
+<h3>四、交付包：清单与校验</h3>
+<h4>4.1 交付包的目录结构</h4>
+<figure class="fig-img"><a class="fig-a" href="/fig/so-package.png" data-fig="so-package.png"><img src="/fig/so-package.png" alt="图 4：交付包的目录结构。右边说明每个目录「为什么必须有」。最容易漏的是 08_manifest 和 09_checkpoint——偏偏这两个决定了别人能不能接手。" loading="lazy" decoding="async"></a><figcaption>图 4：交付包的目录结构。右边说明每个目录「为什么必须有」。最容易漏的是 08_manifest 和 09_checkpoint——偏偏这两个决定了别人能不能接手。</figcaption></figure>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">delivery_v1.0_20260315/</span><span class="ln ">├── 01_gds/</span><span class="ln ">│   ├── chip_final.gds</span><span class="ln ">│   ├── chip_final.oas            （如需）</span><span class="ln ">│   └── streamout.log</span><span class="ln ">├── 02_def/</span><span class="ln ">│   └── chip_final.def</span><span class="ln ">├── 03_netlist/</span><span class="ln ">│   ├── chip_final.v              （逻辑网表）</span><span class="ln ">│   └── chip_final_phys.v         （物理网表，供 LVS）</span><span class="ln ">├── 04_spef/</span><span class="ln ">│   ├── chip_ss.spef</span><span class="ln ">│   ├── chip_ff.spef</span><span class="ln ">│   └── chip_tt.spef</span><span class="ln ">├── 05_sdc/</span><span class="ln ">│   └── chip_final.sdc</span><span class="ln ">├── 06_reports/</span><span class="ln ">│   ├── timing/</span><span class="ln ">│   ├── drc/</span><span class="ln ">│   ├── lvs/</span><span class="ln ">│   ├── antenna/</span><span class="ln ">│   ├── density/</span><span class="ln ">│   ├── em_ir/</span><span class="ln ">│   └── power/</span><span class="ln ">├── 07_waiver/</span><span class="ln ">│   └── waiver_list.xlsx</span><span class="ln ">├── 08_manifest/</span><span class="ln ">│   ├── signoff_summary.xlsx      （第二节那张表）</span><span class="ln ">│   ├── file_checksums.txt        （MD5/SHA）</span><span class="ln ">│   └── README.md                 （版本说明、如何复现）</span><span class="ln ">└── 09_checkpoint/</span><span class="ln ">    └── （数据库快照或说明如何从库中恢复）</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>目录</th><th>为什么必须有</th><th>少了会怎样</th></tr></thead><tbody><tr><td>01～05 数据</td><td>别人要拿去用</td><td>无法接手</td></tr><tr><td>06 报告</td><td>证明检查过</td><td>无法复核</td></tr><tr><td>07 waiver</td><td>说明为什么有例外</td><td>违例无法解释</td></tr><tr><td>08 manifest</td><td>说明这一包是什么、对不对</td><td>收到的人不知道版本</td></tr><tr><td>09 checkpoint</td><td>能回到当时状态</td><td>出问题无法复现</td></tr></tbody></table></div>
+<h4>4.2 校验：三道关</h4>
+<figure class="fig-img"><a class="fig-a" href="/fig/so-verify.png" data-fig="so-verify.png"><img src="/fig/so-verify.png" alt="图 5：交付包的三道校验。第一道防传输损坏，第二道防内容错位，第三道用交付物重跑证明结果。很多事故都是只做了前两道。" loading="lazy" decoding="async"></a><figcaption>图 5：交付包的三道校验。第一道防传输损坏，第二道防内容错位，第三道用交付物重跑证明结果。很多事故都是只做了前两道。</figcaption></figure>
+<p><strong>第一道：完整性校验</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">bash</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 生成校验和</span><span class="ln ">md5sum chip_final.gds &gt; file_checksums.txt</span><span class="ln ">sha256sum chip_final.gds &gt;&gt; file_checksums.txt</span><span class="ln "> </span><span class="ln cmt"># 接收方验证</span><span class="ln ">md5sum -c file_checksums.txt</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>校验什么</th><th>为什么</th></tr></thead><tbody><tr><td>文件存在且非空</td><td>传输中断会生成 0 字节文件</td></tr><tr><td>大小合理</td><td>GDS 突然小一半，说明导出漏层</td></tr><tr><td>校验和一致</td><td>传输损坏</td></tr></tbody></table></div>
+<p><strong>第二道：内容一致性</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 从交付的 GDS 反读，与数据库比对（示意流程）</span><span class="ln cmt"># 这是最可靠的一致性检查：不信任导出过程，直接看结果</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>检查</th><th>方法</th></tr></thead><tbody><tr><td>GDS 层数完整</td><td>用版图工具打开，核对层表</td></tr><tr><td>DEF 有 routing</td><td>打开看是否有布线</td></tr><tr><td>网表实例数与数据库一致</td><td>对比 instance count</td></tr><tr><td>SPEF 的 RC corner 与 SDC 匹配</td><td>对比 corner 名</td></tr></tbody></table></div>
+<p><strong>第三道：逻辑一致性</strong></p>
+<div class="tbl"><table><thead><tr><th>检查</th><th>方法</th><th>期望</th></tr></thead><tbody><tr><td>LVS 对最终 GDS + 最终网表</td><td>用交付物跑一次 LVS</td><td>全绿</td></tr><tr><td>时序对最终 SPEF</td><td>用交付 SPEF 重跑 STA</td><td>与报告一致</td></tr><tr><td>密度对最终 GDS</td><td>用最终 GDS 查密度</td><td>与报告一致</td></tr></tbody></table></div>
+<p><strong>关键认识</strong> 第三道才是真正的签核。<strong>前两道保证&quot;东西对&quot;，第三道保证&quot;结果对&quot;。</strong> 很多团队只做前两道就交付，结果接收方一跑就发现问题。</p>
+<h3>五、交付评审会</h3>
+<h4>5.1 会前准备</h4>
+<div class="tbl"><table><thead><tr><th>准备项</th><th>内容</th></tr></thead><tbody><tr><td>Signoff 汇总表</td><td>已填完、状态清楚、有 waiver 列表</td></tr><tr><td>关键报告</td><td>打印或投屏，重点是&quot;最差的那几条&quot;</td></tr><tr><td>版本说明</td><td>这版相对上一版改了什么</td></tr><tr><td>已知风险清单</td><td>主动说明，不要等别人问</td></tr><tr><td>待决事项</td><td>需要会上拍板的问题</td></tr></tbody></table></div>
+<h4>5.2 会被问到的问题</h4>
+<figure class="fig-img"><a class="fig-a" href="/fig/so-review.png" data-fig="so-review.png"><img src="/fig/so-review.png" alt="图 6：评审会上最常被问的八个问题，以及「答得好的样子」。最后一个问题最能体现水平——能说出「我最担心哪里」的人，说明他理解了设计。" loading="lazy" decoding="async"></a><figcaption>图 6：评审会上最常被问的八个问题，以及「答得好的样子」。最后一个问题最能体现水平——能说出「我最担心哪里」的人，说明他理解了设计。</figcaption></figure>
+<p>这一节是本课最实用的部分——<strong>提前想清楚这些问题，会上就不会被打个措手不及。</strong></p>
+<div class="tbl"><table><thead><tr><th>问题</th><th>想考察什么</th><th>答得好的样子</th></tr></thead><tbody><tr><td>WNS 最差多少？在哪个 corner？</td><td>有没有真看数据</td><td>报具体数字与 corner 名</td></tr><tr><td>Hold 全 corner 都过了吗？</td><td>有没有只查一个 corner</td><td>列出每个 corner 的 WNS</td></tr><tr><td>DRC 用的哪个 deck？什么时候跑的？</td><td>数据是否最新</td><td>报 deck 版本 + 报告时间</td></tr><tr><td>报告和 GDS 是同一版吗？</td><td>一致性</td><td>报版本号与校验和</td></tr><tr><td>有多少 waiver？都是什么类型？</td><td>有没有拿 waiver 遮问题</td><td>分类说明，主动指出风险项</td></tr><tr><td>面积 / 功耗超了吗？</td><td>有没有对规格</td><td>报具体数字与规格对比</td></tr><tr><td>上一版的问题都修了吗？</td><td>有没有闭环</td><td>逐条对照</td></tr><tr><td>如果流片回来功能不对，最可能是什么？</td><td>有没有风险意识</td><td>说出最担心的两点</td></tr></tbody></table></div>
+<p><strong>准备建议</strong> 最后一个问题最难答，也最能体现水平。<strong>能说出&quot;我最担心哪里&quot;的人，说明他真的理解了设计。</strong></p>
+<h3>六、版本管理：什么该进库</h3>
+<h4>6.1 三个层次</h4>
+<div class="tbl"><table><thead><tr><th>层次</th><th>内容</th><th>频率</th><th>存储</th></tr></thead><tbody><tr><td>数据库快照</td><td>完整 Innovus 数据库</td><td>每个里程碑</td><td>大容量存储，按版本号</td></tr><tr><td>报告归档</td><td>各类检查报告</td><td>每次 Signoff</td><td>与快照同版本号</td></tr><tr><td>交付包</td><td>最终交付物</td><td>每次交付</td><td>独立归档，长期保存</td></tr></tbody></table></div>
+<h4>6.2 命名规范</h4>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">推荐：&lt;项目&gt;_&lt;模块&gt;_&lt;版本&gt;_&lt;日期&gt;_&lt;用途&gt;</span><span class="ln ">例：  chip_top_v12_20260315_signoff</span><span class="ln ">      chip_top_v13_20260318_wip</span><span class="ln "> </span><span class="ln ">不推荐：</span><span class="ln ">      final.gds</span><span class="ln ">      final_v2.gds</span><span class="ln ">      final_v2_真的最终.gds</span><span class="ln ">      final_v2_真的最终_改.gds</span></code></pre></div>
+<p><strong>这条不是笑话</strong> 项目后期最常见的事故，就是拿错了版本。<strong>版本号必须机器可读、可排序、无歧义。</strong></p>
+<h4>6.3 什么必须记录</h4>
+<div class="tbl"><table><thead><tr><th>记录项</th><th>为什么</th></tr></thead><tbody><tr><td>每个版本的改动摘要</td><td>出问题能定位是哪次改动引入的</td></tr><tr><td>每份报告对应的版本号</td><td>一致性</td></tr><tr><td>每次 waiver 的增删</td><td>追溯</td></tr><tr><td>每次 Signoff 的结论与签字</td><td>责任</td></tr></tbody></table></div>
+<h3>七、阶段三全流程回顾</h3>
+<p>到这里，阶段三的 41 个课时走完了。把整条线串一遍。</p>
+<h4>7.1 九个模块的脉络</h4>
+<figure class="fig-img"><a class="fig-a" href="/fig/so-map.png" data-fig="so-map.png"><img src="/fig/so-map.png" alt="图 7：阶段三九个模块的脉络。柱高代表课时数（CTS 14 课时最重，OptRoute 1 课时最轻）。底部是每一阶段留给下一阶段的约束。" loading="lazy" decoding="async"></a><figcaption>图 7：阶段三九个模块的脉络。柱高代表课时数（CTS 14 课时最重，OptRoute 1 课时最轻）。底部是每一阶段留给下一阶段的约束。</figcaption></figure>
+<div class="tbl"><table><thead><tr><th>模块</th><th>课时</th><th>核心问题</th><th>关键产出</th></tr></thead><tbody><tr><td>Innovus 的使用</td><td>2</td><td>工具怎么用、库怎么读</td><td>能打开设计、能跑命令</td></tr><tr><td>Floorplan</td><td>10</td><td>芯片多大、宏放哪、电源怎么布</td><td>有一个合法的骨架</td></tr><tr><td>PowerPlan</td><td>2</td><td>要多少电、线画多宽</td><td>供电能力算得清</td></tr><tr><td>Placement / Setup 与 Hold</td><td>4</td><td>单元摆哪、密度多少</td><td>单元就位、初步时序</td></tr><tr><td>CTS</td><td>14</td><td>时钟怎么分、skew 怎么控</td><td>一棵健康的时钟树</td></tr><tr><td>OptCTS</td><td>2</td><td>时钟与数据怎么联合优化</td><td>Post-CTS 时序收敛</td></tr><tr><td>Route</td><td>4</td><td>线怎么走通</td><td>全部连通、无 DRC</td></tr><tr><td>OptRoute</td><td>1</td><td>剩下的问题怎么局部修</td><td>Post-Route 收敛</td></tr><tr><td>ChipFinish</td><td>2</td><td>能不能造、能不能交</td><td>可交付的数据</td></tr></tbody></table></div>
+<h4>7.2 一条主线：约束在收紧</h4>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">Floorplan：先把&quot;能做&quot;的空间留出来（面积、通道、电源）</span><span class="ln ">   ↓ 约束：面积、宏位置、PG 宽度</span><span class="ln ">Placement：在空间里摆单元（密度、拥塞、初步时序）</span><span class="ln ">   ↓ 约束：单元位置、密度上限</span><span class="ln ">CTS：把时钟送到每个触发器（skew、latency、DRV）</span><span class="ln ">   ↓ 约束：时钟树结构、插入延迟</span><span class="ln ">Route：把所有连接走通（轨道、Via、DRC）</span><span class="ln ">   ↓ 约束：布线资源、DRC 规则</span><span class="ln ">ChipFinish：让它能造、能交（密度、天线、DFM）</span><span class="ln ">   ↓ 约束：制造规则、交付规范</span></code></pre></div>
+<p><strong>核心认识</strong> 每一阶段的自由度都比上一阶段小。<strong>所以后端的核心能力不是&quot;修问题&quot;，而是&quot;在前面就避免后面出问题&quot;。</strong> Floorplan 留错通道，Route 阶段怎么优化都救不回来。</p>
+<h4>7.3 三个阶段的能力跃迁</h4>
+<div class="tbl"><table><thead><tr><th>阶段</th><th>你会什么</th><th>还不会什么</th></tr></thead><tbody><tr><td>入门</td><td>会跑 flow，能看懂报告</td><td>不知道报告为什么是这样</td></tr><tr><td>熟练</td><td>会定位问题，会调参数</td><td>不知道参数的边界在哪</td></tr><tr><td>独立</td><td>会预判风险，会在前面做决策</td><td>——</td></tr></tbody></table></div>
+<p><strong>结语</strong> 阶段三给你的是<strong>完整走一遍</strong>的经验：知道每个阶段在干什么、产出什么、会出什么问题。这不等同于&quot;能独立做一个项目&quot;——那需要多个项目的积累。但你已经有了地图，后面每遇到一个问题，都知道它在地图的哪个位置。</p>
+<h3>八、阶段三之后：往哪走</h3>
+<div class="tbl"><table><thead><tr><th>方向</th><th>内容</th><th>建议</th></tr></thead><tbody><tr><td>深挖时序</td><td>STA 原理、MMMC、SI、OCV/AOCV/POCV</td><td>阶段四的重点</td></tr><tr><td>深挖低功耗</td><td>UPF、多电压、电源完整性</td><td>与 PowerPlan 衔接</td></tr><tr><td>学另一个工具</td><td>ICC2 / Fusion Compiler</td><td>概念通用，命令不同</td></tr><tr><td>学签核工具</td><td>PrimeTime / Tempus / Calibre / Voltus</td><td>后端必须会</td></tr><tr><td>上手真实项目</td><td>从模块级做起</td><td>最快成长路径</td></tr></tbody></table></div>
+<p><strong>一句实话</strong> 工具会换、命令会变，但&quot;每个阶段在解决什么问题、代价是什么&quot;这套判断不会变。<strong>这套判断才是后端工程师的核心资产。</strong></p>
+<h3>九、课后实操练习</h3>
+<ol><li>用第二节的表格，为你的阶段三设计填一份 Signoff 汇总表。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________</p>
+<ol><li>对每一项，写清&quot;哪个 corner / 哪个 deck / 什么阈值&quot;，不允许只写&quot;通过&quot;。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________</p>
+<ol><li>检查所有报告的生成时间与数据库版本，找出一致性问题。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________</p>
+<ol><li>按第四节的目录结构，把你的交付物整理成一个交付包。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________</p>
+<ol><li>生成校验和文件，并验证一遍。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________</p>
+<ol><li>用交付的 GDS + 网表重跑一次 LVS，确认结果与报告一致。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________</p>
+<ol><li>用交付的 SPEF 重跑一次 STA，对比与报告结果的差异。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________</p>
+<ol><li>列出你所有的违例，逐条判断该修还是该 waive，写出理由。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________</p>
+<ol><li>模拟一次评审会：把 5.2 节的八个问题自己答一遍，答不出的记下来。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________</p>
+<ol><li>写下&quot;如果流片回来功能不对，我最担心哪两点&quot;，并说明为什么。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________</p>
+<ol><li>回顾阶段三九个模块，写下你对每个模块&quot;最没把握的一点&quot;。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________</p>
+<h3>知识检测</h3>
+<div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>参考答案要点</th></tr></thead><tbody><tr><td>1</td><td>Signoff 和「跑完了没报错」有什么区别？</td><td>Signoff 要求证据齐全、可追溯、有人签；没报错只是必要条件</td></tr><tr><td>2</td><td>交付环节最大的风险是什么？</td><td>数据不一致：报告、网表、SPEF、GDS 不是同一版本</td></tr><tr><td>3</td><td>Signoff 汇总表为什么必须写清 corner 和 deck？</td><td>不写下来这些信息就丢失了，事后无法复核</td></tr><tr><td>4</td><td>状态列为什么要用四值而不是两值？</td><td>需要区分「有豁免的通过」和「不适用」，否则会掩盖真实状态</td></tr><tr><td>5</td><td>什么情况可以用 waiver？什么情况不可以？</td><td>工具误报、不影响功能、规格允许、有定量分析可以；「来不及改」不可以</td></tr><tr><td>6</td><td>waiver 的三条铁律是什么？</td><td>有原因、有分析、有签字</td></tr><tr><td>7</td><td>交付包校验的三道关是什么？</td><td>完整性（校验和）、内容一致性（层表/实例数）、逻辑一致性（用交付物重跑）</td></tr><tr><td>8</td><td>为什么第三道校验才是真正的签核？</td><td>前两道只保证东西对，第三道用交付物重跑才保证结果对</td></tr><tr><td>9</td><td>版本命名为什么不能用 final / final_v2？</td><td>机器不可排序、有歧义，项目后期极易拿错版本</td></tr><tr><td>10</td><td>后端九个模块的主线是什么？</td><td>约束逐阶段收紧：面积 → 单元位置 → 时钟结构 → 布线资源 → 制造规则</td></tr><tr><td>11</td><td>为什么说后端核心能力是「在前面避免问题」？</td><td>每阶段自由度都比上一阶段小，前面的错误后面救不回来</td></tr><tr><td>12</td><td>交付评审会上最难的问是什么？为什么？</td><td>「流片回来功能不对最担心什么」；能答说明真正理解了设计</td></tr></tbody></table></div>
+<h3>十、阶段三总结</h3>
+<ul><li>理解 Signoff 的本质是一份可追溯的承诺，不是&quot;没有报错&quot;。</li><li>掌握 Signoff 汇总表的构成，以及每项判据必须写清 corner / deck / 阈值。</li><li>理解数据一致性是交付环节最大的风险，并掌握版本对齐检查的方法。</li><li>掌握 Waiver 的正确用法与三条铁律，知道 waiver 数量本身是风险信号。</li><li>会用交付包的目录结构与清单，知道每一项为什么必须有。</li><li>掌握三道校验：完整性、内容一致性、逻辑一致性。</li><li>知道评审会会被问什么，能提前准备。</li><li>建立版本管理习惯：可排序的命名、改动摘要、报告与版本号绑定。</li><li>完成阶段三九个模块的脉络梳理，理解&quot;约束逐阶段收紧&quot;这条主线。</li></ul>
+<p><strong>阶段三结束。</strong> 从第 1 课时的&quot;Innovus 怎么打开&quot;，到第 41 课时的&quot;这版可以送流片&quot;，中间是 41 个课时的完整流程。你已经走完一遍，知道每个阶段在干什么、会出什么问题。接下来的成长，靠的是在真实项目里反复走这条路，并且每次都比上次更早发现问题。</p>
+<h3>参考资料与版本说明</h3>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11（July 2019）：Design Implementation Flow 全流程章节，各阶段 Signoff 检查项与导出命令的官方说明。</li></ol>
+<ol><li>Cadence Innovus Text Command Reference：streamOut、defOut、saveNetlist、rcOut、report_timing 等命令的参数与限制。</li></ol>
+<ol><li>Siemens EDA（原 Mentor）Calibre 文档：DRC / LVS 规则 deck 的组织方式与结果查看，正式签核流程的通用要求。</li></ol>
+<ol><li>公开的后端工程实践资料与 Foundry 交付规范（TAIPEI / TSMC / SMIC 等公开的 Reference Flow 文档）：Signoff 汇总表结构、交付包清单、waiver 管理惯例。</li></ol>
+<ol><li>本课程阶段三第 1～40 课时的内容：本课的汇总表与回顾章节直接建立在前 40 课的技术内容之上，未重复展开各阶段的具体操作。</li></ol>
+<p>说明：本课所有时序数值、面积、违例数量、目录结构均为教学示例。真实项目的 Signoff 判据、交付包清单、waiver 审批流程必须遵循所在公司的项目规范与 Foundry 的交付要求；不同公司、不同项目的差异可能很大。命令示例采用 Legacy Tcl 风格，执行前请在本机 Innovus 20.10 用 help / man 核对。</p>
+  <div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">学完本课 · 下一课 →</button></div>
+</section></article>
+
+    <section class="notes" id="notes">
+      <div class="notes-h"><h3>我的笔记</h3><span id="note-state">只存在你自己账号下，换设备可恢复</span></div>
+      <textarea id="note-box" placeholder="写下这一课你自己的话：哪个命令还没懂、哪份报告看不懂、下次要试什么。&#10;&#10;（建议不超过 8000 字）"></textarea>
+      <div class="notes-f"><button id="note-save" class="pri" type="button">保存笔记</button><span id="note-msg"></span></div>
+    </section>
+
+    <div class="lesson-end">
+      <div class="end-card">
+        <h3>本课进度已自动记录 ✓</h3>
+        <p>滚动阅读时，看完一章就自动记一章，无需手动标记。进度同步到服务器，换电脑用同一个浏览器还能接着看。</p>
+        <div class="end-nav"><a class="nav-btn" href="/lesson/03-71-innovus-lesson40/">← 上一课<i>第 40 课时｜ChipFinish 之 DFM 可制造性设计</i></a><a class="nav-btn next" href="/lesson/04-01-icc2-plan/">下一课 →<i>32nm ICC2 项目（课表 16 学时）</i></a></div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="/assets/shell.js?v=d83d2ece5705"></script>
+<script src="/assets/tcl.js?v=d83d2ece5705"></script>
+<script src="/assets/app.js?v=d83d2ece5705"></script>
+<script src="/assets/aiwidget.js?v=d83d2ece5705" defer></script>
+</body>
+</html>

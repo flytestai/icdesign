@@ -73,7 +73,7 @@ INNOVUS_MAINLINE = (
                        "03-38-innovus-lesson7", "03-39-innovus-lesson8",
                        "03-40-innovus-lesson9", "03-41-innovus-lesson10",
                        "03-42-innovus-lesson11", "03-43-innovus-lesson12"]),
-    ("PowerPlan", 2, []),                 # 待补：课件尚未提供
+    ("PowerPlan", 2, ["03-69-innovus-lesson38", "03-70-innovus-lesson39"]),
     ("Placement / Setup 与 Hold", 4, ["03-44-innovus-lesson13", "03-45-innovus-lesson14",
                                        "03-46-innovus-lesson15", "03-47-innovus-lesson16"]),
     ("CTS", 14, ["03-48-innovus-lesson17", "03-49-innovus-lesson18",
@@ -87,7 +87,7 @@ INNOVUS_MAINLINE = (
     ("Route", 4, ["03-64-innovus-lesson33", "03-65-innovus-lesson34",
                  "03-66-innovus-lesson35", "03-67-innovus-lesson36"]),
     ("OptRoute", 1, ["03-68-innovus-lesson37"]),
-    ("ChipFinish", 2, []),
+    ("ChipFinish", 2, ["03-71-innovus-lesson40", "03-72-innovus-lesson41"]),
 )
 # 模块下每项对应课表上的一个课时。旧资料有匹配章节时直链到该章节。
 # 无匹配课件的课时保留标题与学时，等课件上线再补链接。
@@ -110,7 +110,10 @@ INNOVUS_PERIODS = {
         (None, "03-42-innovus-lesson11", "l11"),
         (None, "03-43-innovus-lesson12", "l12"),
     ),
-    "PowerPlan": (),
+    "PowerPlan": (
+        (None, "03-69-innovus-lesson38", "l38"),
+        (None, "03-70-innovus-lesson39", "l39"),
+    ),
     "Placement / Setup 与 Hold": (
         (None, "03-44-innovus-lesson13", "l13"),
         (None, "03-45-innovus-lesson14", "l14"),
@@ -146,7 +149,10 @@ INNOVUS_PERIODS = {
     "OptRoute": (
         (None, "03-68-innovus-lesson37", "l37"),
     ),
-    "ChipFinish": (),
+    "ChipFinish": (
+        (None, "03-71-innovus-lesson40", "l40"),
+        (None, "03-72-innovus-lesson41", "l41"),
+    ),
 }
 # 选学参考课归属哪个模块：不进自动路线，但保留地址、进度和回主线入口。
 # 选学参考页：当前阶段三只有 6 门主课，没有独立参考页
