@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-build="d83d2ece5705">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 31 课时｜OptCTS 优化实战：时钟树与数据路径联合优化 · 63 | IC 后端学院</title>
+<meta name="description" content="CTS 建立时钟树以后，时钟已经能够到达各个寄存器，但这不代表所有数据路径都满足时序。Post-CTS Optimization 要根据真实时钟到达时间继续优化数据路径、电气规则和必要的时钟偏斜。">
+<link rel="icon" href="/assets/logo.svg?v=d83d2ece5705" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/app.css?v=d83d2ece5705">
+<script>
+/* 旧页面自愈（内联，必须写在这里）。
+   为什么不能用 app.js：app.js 本身也可能被缓存成旧版，那样这段检测
+   根本不会执行 —— 这正是「改了看不见」反复发生的原因。
+   内联脚本随 HTML 一起走，只要 HTML 是新的就一定能跑到。
+   页面上的 data-build 是构建指纹，/api/health 返回服务端当前指纹；
+   两者不一致说明手里是旧页面 → 换 URL 重新取一次，绕开缓存层。
+   注意：HEAD 用 str.format 渲染，本段 JS 的花括号必须写成 {{ }}。 */
+(function () {
+  try {
+    var el = document.documentElement;
+    var local = el && el.getAttribute('data-build');
+    if (!local) return;
+    fetch('/api/health', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !d.build || d.build === local) return;
+        var KEY = 'icl.healed';
+        if (sessionStorage.getItem(KEY) === d.build) return;
+        sessionStorage.setItem(KEY, d.build);
+        var u = new URL(location.href);
+        u.searchParams.set('_v', d.build);
+        location.replace(u.toString());
+      })
+      .catch(function () { });
+  } catch (e) { }
+})();
+
+/* 首页/导读页的「✓ 已完成」标记（内联，同样不依赖 app.js）。
+   用户反复反馈「首页阶段三学完了还是不显示已完成」，追了几轮发现
+   服务端与 app.js 都是对的 —— 是他浏览器里的 app.js 是旧缓存，
+   旧版里根本没有绘制标记的代码。只要标记逻辑放在 app.js 里，
+   这个死循环就永远存在。
+
+   所以把最小必要逻辑内联到 HTML：读 localStorage + /api/progress，
+   给 #stage-3 等区域的课时行打 done 类和「✓ 已完成」徽章。
+   app.js 里那份仍然保留（处理导读页表格等更复杂的场景），
+   两边都执行也只是重复设置同一个 class，幂等不冲突。 */
+(function () {
+  function paint() {
+    // 课时行有 data-period，导读行没有（它是 .lrow.guide），
+    // 两者都要处理，否则导读行的 ✓ 永远画不出来。
+    var rows = document.querySelectorAll('.lrow[data-period], .lrow.guide');
+    if (!rows.length) return;
+    // ★ 只用 /api/progress（它自带 lessons 章节索引，且是 no-store）。
+    // 不要再去拉 /data/catalog.json：那个静态文件曾因缺 Cache-Control
+    // 被浏览器启发式缓存成旧版，新加的课程查不到 → 绘制直接 return →
+    // 用户看到的永远是「什么都没画」。这是三轮「修了还是不行」的真凶。
+    fetch('/api/progress', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        var done = {};
+        try { done = JSON.parse(localStorage.getItem('icl.done') || '{}'); } catch (e) { }
+        var byId = {};
+        if (d && d.lessons) {
+          Object.keys(d.lessons).forEach(function (lid) {
+            byId[lid] = { id: lid, chapters: d.lessons[lid].map(function (c) { return { id: c }; }) };
+          });
+        }
+        if (d && d.items) {
+          d.items.forEach(function (it) {
+            if (it.done) done[it.lesson + '/' + it.chapter] = 1;
+          });
+          try { localStorage.setItem('icl.done', JSON.stringify(done)); } catch (e) { }
+        }
+        apply(rows, byId, done);
+        // 接口异常时（未登录 401 等）再退回本地记录判断
+        if (!d || !d.lessons) fallback(rows, done);
+      })
+      .catch(function () {
+        var done = {};
+        try { done = JSON.parse(localStorage.getItem('icl.done') || '{}'); } catch (e) { }
+        fallback(rows, done);
+      });
+  }
+
+  /* 拿不到章节索引时的兜底：只按本地记录判断「有无已完成章节」。
+     虽然算不出 n/total，但至少能标出「学过了」，不至于一片空白。 */
+  function fallback(rows, done) {
+    var byLesson = {};
+    Object.keys(done).forEach(function (k) {
+      var i = k.indexOf('/');
+      if (i > 0) {
+        var lid = k.slice(0, i);
+        byLesson[lid] = (byLesson[lid] || 0) + 1;
+      }
+    });
+    Array.prototype.forEach.call(rows, function (row) {
+      var m = (row.getAttribute('href') || '').match(new RegExp('^/lesson/([^#/]+)'));
+      if (!m) return;
+      var n = byLesson[m[1]] || 0;
+      if (!n) return;
+      row.classList.add('partial');
+      if (!row.querySelector('.lpart')) {
+        var lh = row.querySelector('.lh');
+        if (lh) lh.insertAdjacentHTML('beforebegin', '<span class="lpart">' + n + ' 章</span>');
+      }
+    });
+  }
+
+  function apply(rows, byId, done) {
+    Array.prototype.forEach.call(rows, function (row) {
+      var href = row.getAttribute('href') || '';
+      // 用字符类避免 \/ 转义（Python 的 str.format 会对此告警）
+      var m = href.match(new RegExp('^/lesson/([^#/]+)'));
+      if (!m) return;
+      var L = byId[m[1]];
+      if (!L) return;
+      var chs = L.chapters || [];
+      if (!chs.length) return;
+      var n = 0;
+      chs.forEach(function (c) { if (done[m[1] + '/' + c.id]) n++; });
+      var full = n === chs.length;
+      row.classList.toggle('done', full);
+      row.classList.toggle('partial', !full && n > 0);
+      var lno = row.querySelector('.lno');
+      if (lno) {
+        if (!lno.getAttribute('data-n')) lno.setAttribute('data-n', lno.textContent.trim());
+        // 与 app.js 保持一致：普通课程行（非课时行）学完就把编号换成 ✓；
+        // 课时行的编号是 01/02…，要保留，完成状态靠右侧徽章表达。
+        var isPeriod = row.hasAttribute('data-period');
+        if (full && !isPeriod) {
+          lno.textContent = '✓';
+        } else if (lno.getAttribute('data-n')) {
+          lno.textContent = lno.getAttribute('data-n');
+        }
+      }
+      if (full && !row.querySelector('.ldone')) {
+        var lh = row.querySelector('.lh');
+        if (lh) lh.insertAdjacentHTML('beforebegin', '<span class="ldone">✓ 已完成</span>');
+      }
+      if (!full && n > 0 && !row.querySelector('.lpart')) {
+        var lh2 = row.querySelector('.lh');
+        if (lh2) lh2.insertAdjacentHTML('beforebegin', '<span class="lpart">' + n + '/' + chs.length + '</span>');
+      }
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', paint);
+  } else {
+    paint();
+  }
+})();
+</script>
+</head>
+<body data-page="lesson" data-lesson="03-62-innovus-lesson31">
+<header class="top">
+  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=d83d2ece5705" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
+  <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/quiz/">题库</a><a href="/exam/">验收</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
+  <div class="top-right"><div class="lp"><div class="lp-bar"><i id="lp-bar"></i></div><span id="lp-txt">0%</span></div><span class="lp-time" id="lp-time" title="本课累计学习时长（重学也会累加）"></span><button class="ghost" id="btn-reset" title="清除本课学习进度（重新滚动会再次自动记录）">清除进度</button>
+<div id="userchip" class="userchip" hidden>
+  <span class="uc-ava" id="uc-ava" aria-hidden="true"></span>
+  <span class="uc-name" id="uc-name"></span>
+  <span class="uc-role" id="uc-role" hidden>管理员</span>
+  <a id="uc-admin" href="/admin" hidden>审核管理</a>
+  <button id="uc-logout" type="button">退出</button>
+</div>
+<script>
+(function(){
+  fetch('/api/auth/me').then(function(r){return r.ok?r.json():Promise.reject();}).then(function(u){
+    var el=document.getElementById('userchip');
+    if(!el)return;
+    el.hidden=false;
+    var n=u.name||'学员';
+    document.getElementById('uc-ava').textContent=n.charAt(0);
+    document.getElementById('uc-name').textContent=n;
+    if(u.role==='admin'){
+      document.getElementById('uc-admin').hidden=false;
+      document.getElementById('uc-role').hidden=false;
+    }
+    document.getElementById('uc-logout').addEventListener('click',function(){
+      fetch('/api/auth/logout',{method:'POST'}).then(function(){location.href='/login';});
+    });
+  }).catch(function(){});
+})();
+</script></div>
+</header>
+<div class="layout">
+  <aside class="toc" id="toc">
+    <div class="toc-h">本课目录<span id="toc-count"></span></div>
+    <nav id="toc-nav"></nav>
+    <div class="toc-f">
+      <a href="/">← 返回课程总览</a>
+      <a href="/quiz/">去题库练这一课</a>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="crumb"><a href="/">课程总览</a><span>/</span><a href="/#stage-3">阶段三 · Innovus 40nm 项目实操</a><span>/</span><b>第 31 课时｜OptCTS 优化实战：时钟树与数据路径联合优化</b></div><div class="lesson-refbar">阶段三课表模块：OptCTS（2 课时）<a href="/lesson/03-01-innovus-plan/#course-mainline">看完整课表</a></div>
+    <div class="hero">
+      <div class="hero-no">63</div>
+      <h1>第 31 课时｜OptCTS 优化实战：时钟树与数据路径联合优化</h1>
+      <p class="hero-en">Lesson 31: OptCTS Optimization Practice</p>
+      <p class="hero-sum">CTS 建立时钟树以后，时钟已经能够到达各个寄存器，但这不代表所有数据路径都满足时序。Post-CTS Optimization 要根据真实时钟到达时间继续优化数据路径、电气规则和必要的时钟偏斜。</p>
+      <div class="hero-meta">
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈23 分钟</span>
+        <span class="pill">课表学时 1</span>
+        <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
+      </div>
+    </div>
+    <div id="done-state" class="done-state read"></div>
+    <article id="article" data-est-min="23"><section class="ch" id="l31" data-ch="l31" data-title="第 31 课时｜OptCTS 优化实战：时钟树与数据路径联合优化">
+  <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l31"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
+  <p>本课学习目标：</p>
+<ul><li>理解 CTS 与 OptCTS / Post-CTS Optimization 的区别。</li><li>建立 Post-CTS 优化前的 Timing / DRV 基线。</li><li>掌握 Setup 优化的基本命令和适用条件。</li><li>掌握 Hold Fix 的执行、风险和复验方法。</li><li>理解 Useful Skew 如何改变 Launch / Capture Clock Arrival。</li><li>学习 Post-CTS DRV 修复和 Fanout 修复设置。</li><li>理解 Incremental Optimization 与 Area Reclaim。</li><li>形成优化前后 QoR 对比和数据库回滚习惯。</li></ul>
+<p><strong>课程定位</strong> 第 30 课已经完成 CTS 全流程验收。本课进入 OptCTS 的第一课时，重点是 Post-CTS Timing Optimization 的基本方法。第二课时再深入 Clock Tree ECO、Useful Skew 边界和 PPA 收敛。</p>
+<p><strong>图片真实性说明</strong> 本课使用你之前提供的真实 Innovus 20.10 主界面截图标注 Clock / Timing / Place 菜单；其余七张图为原创教学示意图。AI 图片生成服务本次调用失败，因此未生成 AI 图片，也没有把示意图冒充真实芯片照片。</p>
+<h3>一、OptCTS 是什么？为什么 CTS 后还要优化？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l31-1.png" data-fig="stage3-l31-1.png"><img src="/fig/stage3-l31-1.png" alt="图 1：OptCTS 同时关注 Clock Network 与 Data Path。" loading="lazy" decoding="async"></a><figcaption>图 1：OptCTS 同时关注 Clock Network 与 Data Path。</figcaption></figure>
+<p>CTS 建立时钟树以后，时钟已经能够到达各个寄存器，但这不代表所有数据路径都满足时序。Post-CTS Optimization 要根据真实时钟到达时间继续优化数据路径、电气规则和必要的时钟偏斜。</p>
+<div class="tbl"><table><thead><tr><th>阶段 / 名称</th><th>主要工作</th><th>重点目标</th></tr></thead><tbody><tr><td>CTS / CCOpt-CTS</td><td>建立 Clock Tree、插入 Buffer / Inverter、平衡时钟</td><td>时钟到达、Skew、Transition</td></tr><tr><td>Post-CTS Optimization / OptCTS</td><td>利用真实时钟路径继续优化数据路径和 DRV</td><td>Setup、Hold、DRV、面积与功耗</td></tr><tr><td>Post-Route Optimization</td><td>基于详细布线和更准确寄生继续修复</td><td>最终时序、SI、DRV、PPA</td></tr></tbody></table></div>
+<h4>1.1 用一个简单例子理解</h4>
+<p>想象两个寄存器 F1 和 F2：时钟已经送到 F1 和 F2，但 F1 到 F2 的数据路径太长，数据赶不上捕获时钟；或者数据路径太短，数据过早变化。</p>
+<ul><li>Setup 问题：数据太晚，需要加快数据路径，或在时序允许范围内调整时钟到达。</li><li>Hold 问题：数据太早，需要增加数据路径延迟，或评估时钟偏斜。</li><li>DRV 问题：Transition / Cap / Fanout 超限，需要修复电气负载。</li><li>Area Reclaim：时序裕量允许时，尝试减小过强单元、回收面积。</li></ul>
+<p><strong>核心概念</strong> OptCTS 不是重新无条件建一棵时钟树，而是在已建立的时钟网络基础上，让 Clock Path 与 Data Path 更好地配合。</p>
+<h3>二、先区分完整 CCOpt 与 CCOpt-CTS：决定是否需要额外 Setup Optimization</h3>
+<p>这一步非常重要。不同 CTS Flow 的后续命令不能混用。</p>
+<div class="tbl"><table><thead><tr><th>流程</th><th>CTS 命令</th><th>CTS 后 Setup 优化</th></tr></thead><tbody><tr><td>完整 CCOpt</td><td>ccopt_design</td><td>通常不需要额外 Post-CTS Setup Optimization，因为 CCOpt 已结合 CTS 和 Post-CTS 风格的数据路径优化。</td></tr><tr><td>CCOpt-CTS</td><td>ccopt_design -cts</td><td>独立 CTS / Global Skew Balancing；根据报告和项目 Flow，通常还要执行 Post-CTS Setup / Hold / DRV 优化。</td></tr></tbody></table></div>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 完整 CCOpt：CTS + 时钟与数据路径并发优化</span><span class="ln ">ccopt_design</span><span class="ln cmt"># 独立 CCOpt-CTS：仅 CTS / Global Skew Balancing</span><span class="ln cmt"># ccopt_design -cts</span></code></pre></div>
+<p>Cadence Innovus User Guide 19.11 明确说明：完整 CCOpt 通常不需要额外 Post-CTS Setup Optimization；CCOpt-CTS 则与完整 CCOpt 不同。</p>
+<p><strong>本课执行规则</strong> 先看你第 30 课保存的 Run Log。如果使用完整 ccopt_design，不要机械重复跑一遍 optDesign -postCTS setup。仍然要检查剩余 Hold / DRV，并按项目 Flow 处理。</p>
+<h3>三、OptCTS 优化前：先建立 Timing / DRV 基线</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l31-2.png" data-fig="stage3-l31-2.png"><img src="/fig/stage3-l31-2.png" alt="图 2：OptCTS 的标准闭环：保存基线、检查时序、定位路径、优化、复验。" loading="lazy" decoding="async"></a><figcaption>图 2：OptCTS 的标准闭环：保存基线、检查时序、定位路径、优化、复验。</figcaption></figure>
+<p>优化前必须保存数据库和报告。没有基线，就无法证明优化是否真正有效。</p>
+<h4>3.1 保存数据库</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">set run_id &quot;optcts_01&quot;</span><span class="ln ">set rpt_dir &quot;reports/$run_id&quot;</span><span class="ln ">set chk_dir &quot;checkpoints/$run_id&quot;</span><span class="ln ">file mkdir $rpt_dir</span><span class="ln ">file mkdir $chk_dir</span><span class="ln cmt"># 保存优化前的 Post-CTS 数据库</span><span class="ln ">saveDesign &quot;$chk_dir/postCTS_before_opt.enc&quot;</span></code></pre></div>
+<h4>3.2 生成 Setup / Hold / Clock Tree 报告</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># Setup / DRV 基线</span><span class="ln ">timeDesign -postCTS \</span><span class="ln ">    -outDir &quot;$rpt_dir/setup_before&quot;</span><span class="ln cmt"># Hold 基线</span><span class="ln ">timeDesign -postCTS -hold \</span><span class="ln ">    -outDir &quot;$rpt_dir/hold_before&quot;</span><span class="ln cmt"># Clock Tree / Skew Group</span><span class="ln ">report_ccopt_clock_trees \</span><span class="ln ">    -file &quot;$rpt_dir/clock_trees_before.rpt&quot;</span><span class="ln ">report_ccopt_skew_groups \</span><span class="ln ">    -file &quot;$rpt_dir/skew_groups_before.rpt&quot;</span><span class="ln cmt"># 当前时钟和 MMMC 视图</span><span class="ln ">report_clocks</span><span class="ln ">report_analysis_views</span></code></pre></div>
+<h4>3.3 优化前记录什么？</h4>
+<div class="tbl"><table><thead><tr><th>类别</th><th>必须记录</th></tr></thead><tbody><tr><td>Setup</td><td>WNS、TNS、Violating Paths、最差 Startpoint / Endpoint</td></tr><tr><td>Hold</td><td>WNS、TNS、Violating Paths、最差 Hold Endpoint</td></tr><tr><td>Clock</td><td>Skew Group、Min / Max ID、Insertion Delay、最差 Sink</td></tr><tr><td>DRV</td><td>Max Transition、Max Capacitance、Max Fanout 违规数量</td></tr><tr><td>PPA</td><td>Cell Area、Clock Cell Area、Power（若已有可靠报告）</td></tr><tr><td>环境</td><td>Run ID、Top、SDC、MMMC、Liberty、RC Corner、Innovus 版本</td></tr></tbody></table></div>
+<p><strong>先定位再优化</strong> 若 Post-CTS Slack 突然大幅恶化，先确认 Propagated Clock、Clock Uncertainty、Skew 是否符合预期；如果负裕量集中在 ICG 端点，要检查 Clock Gating Check，而不是直接把它当成普通 Reg-to-Reg 路径。</p>
+<h3>四、Setup Optimization：让数据按时到达</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l31-3.png" data-fig="stage3-l31-3.png"><img src="/fig/stage3-l31-3.png" alt="图 3：Setup 优化可以加快数据路径，也可能利用允许范围内的时钟偏斜。" loading="lazy" decoding="async"></a><figcaption>图 3：Setup 优化可以加快数据路径，也可能利用允许范围内的时钟偏斜。</figcaption></figure>
+<p>Setup 关注数据是否能在捕获寄存器的采样边沿之前到达。Post-CTS 后真实 Launch / Capture Clock Path 已经进入时序计算。</p>
+<h4>4.1 先检查 Post-CTS Setup</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">timeDesign -postCTS \</span><span class="ln ">    -outDir reports/postcts_setup_before</span></code></pre></div>
+<h4>4.2 若采用 CCOpt-CTS，按项目 Flow 执行 Setup 优化</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 仅用于 CCOpt-CTS 或项目明确要求的 Post-CTS Setup 修复</span><span class="ln ">optDesign -postCTS \</span><span class="ln ">    -outDir reports/postcts_setup_opt</span></code></pre></div>
+<p>Post-CTS 优化可能对关键数据路径执行 Cell Sizing、Buffer Insertion / Removal、局部重构，并利用 Useful Skew 改善时序。实际采用哪些变换由优化引擎、约束和设计状态决定。</p>
+<h4>4.3 Setup 优化后检查</h4>
+<ul><li>WNS 是否改善，TNS 是否减少。</li><li>关键路径是否从原来的 Endpoint 转移到其他路径。</li><li>是否出现新的 Hold 违例。</li><li>Clock Skew / Insertion Delay 是否发生明显变化。</li><li>是否增加了 Cell Area、Buffer 数量或功耗。</li></ul>
+<p><strong>完整 CCOpt 注意</strong> 如果原始 CTS 使用的是完整 ccopt_design，额外 Setup 优化通常不需要。若确有残余问题，先检查报告、Flow 和本机命令帮助，再决定是否做增量优化。</p>
+<h3>五、Hold Optimization：防止数据过早变化</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l31-4.png" data-fig="stage3-l31-4.png"><img src="/fig/stage3-l31-4.png" alt="图 4：Hold Fix 常通过插入 Delay Buffer 增加数据路径延迟。" loading="lazy" decoding="async"></a><figcaption>图 4：Hold Fix 常通过插入 Delay Buffer 增加数据路径延迟。</figcaption></figure>
+<p>Hold 检查关注数据在捕获边沿之后是否保持稳定。Hold Fix 通常通过插入 Delay Cell / Buffer 或 Resize 增加数据路径延迟。</p>
+<h4>5.1 先报告 Hold</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">timeDesign -postCTS -hold \</span><span class="ln ">    -outDir reports/postcts_hold_before</span></code></pre></div>
+<h4>5.2 执行 Hold Fix</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">optDesign -postCTS -hold \</span><span class="ln ">    -outDir reports/postcts_hold_opt</span></code></pre></div>
+<h4>5.3 输出未修复违例原因</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">optDesign -postCTS -hold \</span><span class="ln ">    -holdVioData reports/hold_vio_data.rpt</span></code></pre></div>
+<p>注意：<code>-holdVioData</code> 是用于生成剩余 Hold 违例诊断数据的选项；是否可与项目当前命令组合使用，请在 Innovus 20.10 本机 <code>man optDesign</code> 核对。</p>
+<h4>5.4 Hold Fix 的工程建议</h4>
+<ul><li>Hold Uncertainty 必须真实；过大的 Hold Uncertainty 可能造成插入大量 Buffer。</li><li>确认 Delay Cell / Buffer 在 CTS / Hold Fix 可用单元列表中。</li><li>不要只提供非常弱的 Buffer；过弱单元对布线绕行和 SI 更敏感。</li><li>大量 Hold 违例通常建议在 Post-CTS 阶段先处理一部分，因为此时比 Route 后更容易修复。</li><li>少量 Hold 违例是否留到 Post-Route，由项目验收标准决定。</li><li>Hold Fix 后必须重新跑 Setup，因为新增延迟可能恶化 Setup。</li></ul>
+<p><strong>不要盲目清零</strong> 项目可能允许把少量 Hold 违例留到 Post-Route；不能为了让报告显示 0 而不计代价地插入大量 Delay Buffer。</p>
+<h3>六、Useful Skew：让时钟到达时间帮助关键路径</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l31-5.png" data-fig="stage3-l31-5.png"><img src="/fig/stage3-l31-5.png" alt="图 5：Setup 优化可能提前 Launch Clock 或延后 Capture Clock，但 Hold 可能变差。" loading="lazy" decoding="async"></a><figcaption>图 5：Setup 优化可能提前 Launch Clock 或延后 Capture Clock，但 Hold 可能变差。</figcaption></figure>
+<p>传统 Clock Tree Balancing 倾向于让同一 Skew Group 的 Sink 到达时间尽量接近。Useful Skew 则利用数据路径的时序裕量，允许某些时钟 Sink 在合法范围内提前或延后。</p>
+<h4>6.1 Setup 方向的直观理解</h4>
+<ul><li>提前 Launch Clock，可能让数据更早出发。</li><li>延后 Capture Clock，可能给数据更多 Setup 时间。</li><li>但同样的时钟移动可能让相关路径 Hold 变差。</li></ul>
+<h4>6.2 Post-CTS Incremental Useful Skew 示例</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 先在备份数据库中确认本机 20.10 支持这些选项</span><span class="ln cmt"># 增量 Post-CTS 优化中启用 Useful Skew</span><span class="ln ">setOptMode -usefulSkew true -usefulSkewCCOpt true</span><span class="ln ">optDesign -postCTS -incr \</span><span class="ln ">    -outDir reports/postcts_incr_useful_skew</span></code></pre></div>
+<p>Cadence Innovus 19.11 用户指南列出了上述增量 Post-CTS Useful Skew 命令序列。不同版本和项目 Flow 的默认值可能不同，执行前以本机帮助为准。</p>
+<h4>6.3 控制 Slack Borrowing 的范围</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 示例：限制 Useful Skew 可借用的最大延迟</span><span class="ln cmt"># 数值是教学示例，必须按项目评估</span><span class="ln ">setUsefulSkewMode -maxAllowedDelay 0.5ns</span><span class="ln cmt"># 查看当前 Useful Skew 设置</span><span class="ln ">getUsefulSkewMode</span></code></pre></div>
+<p>Innovus 19.11 文档说明，<code>setUsefulSkewMode -maxAllowedDelay</code> 可以限制从相邻寄存器借用的 Slack；文档描述的默认允许延迟为 1 ns。借用过多可能导致其他路径或其他签核工具出现 Setup / Hold 风险。</p>
+<p><strong>Useful Skew 原则</strong> 不是把 Capture Clock 一味延迟。每个 Sink 都有 Constraint Window；优化必须同时检查 Setup、Hold、Skew、Insertion Delay 和其他相关 Path Group。</p>
+<h3>七、DRV Optimization：修复 Transition / Cap / Fanout</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l31-6.png" data-fig="stage3-l31-6.png"><img src="/fig/stage3-l31-6.png" alt="图 6：Timing、DRV 和 Area Reclaim 是不同优化旋钮，目标之间可能互相影响。" loading="lazy" decoding="async"></a><figcaption>图 6：Timing、DRV 和 Area Reclaim 是不同优化旋钮，目标之间可能互相影响。</figcaption></figure>
+<p>Post-CTS Optimization 的目标还包括修复剩余 Design Rule Violations（DRV）。</p>
+<div class="tbl"><table><thead><tr><th>优化类型</th><th>主要目标</th><th>常见动作</th></tr></thead><tbody><tr><td>Timing</td><td>改善 Setup / 关键路径</td><td>Cell Sizing、Buffering、Useful Skew</td></tr><tr><td>DRV</td><td>满足 Transition / Cap / Fanout</td><td>Driver Strength、Buffer、Load / Fanout 处理</td></tr><tr><td>Area Reclaim</td><td>时序允许时回收面积</td><td>Downsize、移除冗余单元、增量重优化</td></tr></tbody></table></div>
+<h4>7.1 只修 DRV</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">optDesign -postCTS -drv \</span><span class="ln ">    -outDir reports/postcts_drv_opt</span></code></pre></div>
+<h4>7.2 Fanout 修复需要单独注意</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 如果项目需要修复 Fanout Load，</span><span class="ln cmt"># 按 Flow 在相关 optDesign 阶段前启用</span><span class="ln ">setOptMode -fixFanoutLoad true</span></code></pre></div>
+<p>Cadence 指南说明，默认 <code>optDesign</code> 不会修复 Fanout Violations；如需修复，需要在优化流程前启用 <code>setOptMode -fixFanoutLoad true</code>。</p>
+<h4>7.3 DRV 修复后检查</h4>
+<ul><li>Max Transition 是否满足库 / SDC 约束。</li><li>Max Capacitance 是否满足限制。</li><li>Fanout 是否满足项目约束。</li><li>Buffer 插入是否造成新的拥塞或面积超预算。</li><li>Clock Tree / Skew Group 是否因物理改变而发生变化。</li></ul>
+<h3>八、Incremental Optimization 与 Area Reclaim</h3>
+<p>有时初始 Post-CTS 优化已经解决大部分关键问题，但仍有一些路径需要小范围调整。此时可以考虑 Incremental Optimization。</p>
+<h4>8.1 增量优化</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 在项目允许、且已保存 Checkpoint 的情况下</span><span class="ln ">optDesign -postCTS -incr \</span><span class="ln ">    -outDir reports/postcts_incremental</span></code></pre></div>
+<h4>8.2 时序允许时回收面积</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">setOptMode -reclaimArea true</span><span class="ln ">optDesign -postCTS -incr \</span><span class="ln ">    -outDir reports/postcts_area_reclaim</span></code></pre></div>
+<p>Cadence Innovus 19.11 用户指南给出的增量面积回收示例是先设置 <code>setOptMode -reclaimArea true</code>，再执行 <code>optDesign -postCTS -incr</code>。</p>
+<h4>8.3 什么时候不应该做 Area Reclaim？</h4>
+<ul><li>Setup WNS 已接近项目下限，没有足够裕量。</li><li>Hold 仍有大量未修复违例。</li><li>当前路径对 Cell Sizing 非常敏感。</li><li>剩余 DRV 尚未解决。</li><li>项目 PPA 预算允许保留当前面积，且不值得承担时序回退风险。</li></ul>
+<p><strong>顺序建议</strong> 先修复关键 Timing / Hold / DRV，再评估是否回收面积。Area Reclaim 不是越多越好；任何回收操作都要重新检查 Setup / Hold。</p>
+<h3>九、OptCTS 实际操作闭环：每次只做一个主要改变</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l31-2.png" data-fig="stage3-l31-2.png"><img src="/fig/stage3-l31-2.png" alt="图 7：保存基线 → 检查时序 → 定位路径 → 选择优化 → 重新报告 → 比较结果。（同前文 图 2）" loading="lazy" decoding="async"></a><figcaption>图 7：保存基线 → 检查时序 → 定位路径 → 选择优化 → 重新报告 → 比较结果。（同前文 图 2）</figcaption></figure>
+<ul><li>恢复第 30 课验收通过的 Post-CTS 数据库副本。</li><li>记录 Run ID、Top、SDC、MMMC、Liberty、RC Corner 和 Innovus 20.10 补丁版本。</li><li>运行 timeDesign -postCTS，保存 Setup / DRV 基线。</li><li>运行 timeDesign -postCTS -hold，保存 Hold 基线。</li><li>查看 Clock Tree / Skew Group 报告，确认真实 Clock Path 和 Skew。</li><li>选择一个明确问题：Setup、Hold、DRV 或 Area。</li><li>在独立 Checkpoint 中执行对应优化命令。</li><li>重新生成 Setup / Hold / DRV / Clock Tree 报告。</li><li>对比 WNS / TNS、Hold Violation、DRV、Area、Power 和 Congestion。</li><li>若结果更差，恢复原始 Checkpoint 并记录原因。</li></ul>
+<p><strong>工程习惯</strong> 不要一次同时改变 Useful Skew、Hold Target、Buffer Cell List 和 Route Type。一次只改变一个主要变量，才能判断 QoR 改善或退化的真正原因。</p>
+<h3>十、优化前后 QoR 对比：改善不代表所有指标都变好</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l31-7.png" data-fig="stage3-l31-7.png"><img src="/fig/stage3-l31-7.png" alt="图 8：教学示例显示 Timing / DRV 改善，但 Area / Power 可能略增。" loading="lazy" decoding="async"></a><figcaption>图 8：教学示例显示 Timing / DRV 改善，但 Area / Power 可能略增。</figcaption></figure>
+<div class="tbl"><table><thead><tr><th>指标</th><th>优化前</th><th>优化后</th><th>判断</th></tr></thead><tbody><tr><td>Setup WNS</td><td>+0.01 ns</td><td>+0.06 ns</td><td>改善</td></tr><tr><td>Hold WNS</td><td>-0.03 ns</td><td>+0.01 ns</td><td>改善</td></tr><tr><td>Worst Skew</td><td>95 ps</td><td>80 ps</td><td>改善</td></tr><tr><td>DRV Violations</td><td>3</td><td>0</td><td>改善</td></tr><tr><td>Cell Area</td><td>1.00 x</td><td>1.04 x</td><td>增加</td></tr><tr><td>Power</td><td>1.00 x</td><td>1.02 x</td><td>增加</td></tr></tbody></table></div>
+<p>这组数据是虚构教学示例。它说明优化后 Setup、Hold、Skew 和 DRV 都改善了，但面积和功耗略有增加。是否接受，要看项目 PPA 预算。</p>
+<h4>10.1 OptCTS 验收清单</h4>
+<ul><li>Setup WNS / TNS 满足项目阶段要求。</li><li>Hold WNS / TNS 满足项目阶段要求，剩余问题有计划或 Waiver。</li><li>Clock Transition / Cap / Fanout 满足项目 DRV 目标。</li><li>Skew / Insertion Delay 没有出现不可接受的退化。</li><li>Cell Area / Clock Area / Power 符合预算。</li><li>Placement 合法，局部拥塞没有恶化到不可接受。</li><li>所有活动 MMMC View 都有对应报告。</li><li>优化前后数据库、脚本、Log 和报告可以追溯。</li></ul>
+<h3>十一、真实 Innovus 20.10 GUI：菜单定位与实际操作</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l31-8.png" data-fig="stage3-l31-8.png"><img src="/fig/stage3-l31-8.png" alt="图 9：使用你之前提供的真实 Innovus 20.10 主界面截图，标注 Clock / Timing / Place 菜单。原始状态显示 Not in Memory。" loading="lazy" decoding="async"></a><figcaption>图 9：使用你之前提供的真实 Innovus 20.10 主界面截图，标注 Clock / Timing / Place 菜单。原始状态显示 Not in Memory。</figcaption></figure>
+<h4>11.1 GUI 操作步骤</h4>
+<ul><li>启动 Innovus 20.10。</li><li>恢复第 30 课 CTS 验收通过的 Post-CTS 数据库副本。</li><li>确认底部不再显示 Not in Memory。</li><li>点击 Clock 菜单，打开 CCOpt Clock Tree Debugger。</li><li>选择目标 Clock Tree / Skew Group，查看 Insertion Delay Scale。</li><li>选择最大 / 最小 Insertion Delay Sink，执行 Path Highlight。</li><li>点击 Timing 菜单，查找 Timing Report / Global Timing Debug 相关入口。</li><li>在 Tcl Console 中运行 timeDesign -postCTS，生成 Setup / DRV 报告。</li><li>运行 timeDesign -postCTS -hold，生成 Hold 报告。</li><li>根据问题类型执行 optDesign -postCTS、-hold、-drv 或 -incr 中的对应命令。</li><li>修复后重新生成报告，保存新的数据库 Checkpoint。</li></ul>
+<p>你提供的真实截图没有载入设计，也没有展开 CTD 或 Timing 下拉菜单，因此本图只标注真实菜单位置，不伪造实际运行中的时序窗口或真实芯片版图。</p>
+<h3>十二、完整 Tcl：OptCTS / Post-CTS Optimization 教学模板</h3>
+<p>模板默认先生成基线报告。Setup、Hold、DRV、Useful Skew 和 Area Reclaim 的命令全部分开，实际执行时只选择项目需要的步骤。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># =========================================================</span><span class="ln cmt"># Innovus 20.10 Legacy Tcl</span><span class="ln cmt"># OptCTS / Post-CTS Optimization Teaching Template</span><span class="ln cmt"># Verify every option with local man and project flow.</span><span class="ln cmt"># =========================================================</span><span class="ln ">set run_id &quot;optcts_01&quot;</span><span class="ln ">set rpt_dir &quot;reports/$run_id&quot;</span><span class="ln ">set chk_dir &quot;checkpoints/$run_id&quot;</span><span class="ln ">file mkdir $rpt_dir</span><span class="ln ">file mkdir $chk_dir</span><span class="ln cmt"># 1. Save baseline</span><span class="ln ">saveDesign &quot;$chk_dir/postCTS_before_opt.enc&quot;</span><span class="ln cmt"># 2. Baseline timing / DRV</span><span class="ln ">timeDesign -postCTS \</span><span class="ln ">    -outDir &quot;$rpt_dir/setup_before&quot;</span><span class="ln ">timeDesign -postCTS -hold \</span><span class="ln ">    -outDir &quot;$rpt_dir/hold_before&quot;</span><span class="ln ">report_ccopt_clock_trees \</span><span class="ln ">    -file &quot;$rpt_dir/clock_trees_before.rpt&quot;</span><span class="ln ">report_ccopt_skew_groups \</span><span class="ln ">    -file &quot;$rpt_dir/skew_groups_before.rpt&quot;</span><span class="ln cmt"># 3. Choose ONE required optimization type.</span><span class="ln cmt"># Setup optimization:</span><span class="ln cmt"># Use only for CCOpt-CTS or project-approved flow.</span><span class="ln cmt"># optDesign -postCTS \</span><span class="ln cmt">#     -outDir &quot;$rpt_dir/setup_opt&quot;</span><span class="ln cmt"># Hold optimization:</span><span class="ln cmt"># optDesign -postCTS -hold \</span><span class="ln cmt">#     -outDir &quot;$rpt_dir/hold_opt&quot;</span><span class="ln cmt"># DRV-only optimization:</span><span class="ln cmt"># optDesign -postCTS -drv \</span><span class="ln cmt">#     -outDir &quot;$rpt_dir/drv_opt&quot;</span><span class="ln cmt"># Incremental Useful Skew optimization:</span><span class="ln cmt"># setOptMode -usefulSkew true -usefulSkewCCOpt true</span><span class="ln cmt"># optDesign -postCTS -incr \</span><span class="ln cmt">#     -outDir &quot;$rpt_dir/incr_useful_skew&quot;</span><span class="ln cmt"># Area reclaim - only when timing margin permits:</span><span class="ln cmt"># setOptMode -reclaimArea true</span><span class="ln cmt"># optDesign -postCTS -incr \</span><span class="ln cmt">#     -outDir &quot;$rpt_dir/area_reclaim&quot;</span><span class="ln cmt"># 4. Re-run timing after any physical optimization</span><span class="ln ">timeDesign -postCTS \</span><span class="ln ">    -outDir &quot;$rpt_dir/setup_after&quot;</span><span class="ln ">timeDesign -postCTS -hold \</span><span class="ln ">    -outDir &quot;$rpt_dir/hold_after&quot;</span><span class="ln ">report_ccopt_clock_trees \</span><span class="ln ">    -file &quot;$rpt_dir/clock_trees_after.rpt&quot;</span><span class="ln ">report_ccopt_skew_groups \</span><span class="ln ">    -file &quot;$rpt_dir/skew_groups_after.rpt&quot;</span><span class="ln cmt"># 5. Save reviewed result</span><span class="ln ">saveDesign &quot;$chk_dir/postCTS_after_opt.enc&quot;</span><span class="ln ">puts &quot;OPTCTS REVIEW FINISHED: $run_id&quot;</span></code></pre></div>
+<p><strong>命令选择说明</strong> 若第 30 课使用完整 ccopt_design，额外 Setup Optimization 通常不需要；若使用 ccopt_design -cts，则按项目 Flow 评估 optDesign -postCTS。Hold / DRV 是否修复，以报告和项目标准为准。不要把模板中的所有优化命令全部取消注释后一次执行。</p>
+<h3>十三、课后实操练习</h3>
+<p>请使用第 30 课保存的 Post-CTS Checkpoint 副本完成练习，不要覆盖唯一的 CTS 成果。</p>
+<ol><li>恢复 Post-CTS 数据库，记录 Top、Run ID、Innovus 20.10 版本。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>保存 postCTS_before_opt.enc。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>运行 timeDesign -postCTS，记录 Setup WNS / TNS。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>运行 timeDesign -postCTS -hold，记录 Hold WNS / TNS。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>运行 report_ccopt_clock_trees 和 report_ccopt_skew_groups。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>确认本项目使用的是完整 ccopt_design 还是 ccopt_design -cts。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>选择一条 Setup 负裕量路径，记录 Startpoint / Endpoint / Slack。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>选择一条 Hold 负裕量路径，记录 Startpoint / Endpoint / Slack。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>选择一个 Clock DRV，判断是 Transition、Capacitance 还是 Fanout。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>在独立分支中只执行一种优化：Setup、Hold 或 DRV。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>如果项目允许，单独评估 Incremental Useful Skew。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>如果 Setup / Hold 裕量充足，单独评估 Area Reclaim。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>每次优化后重新生成 Setup / Hold / DRV / Clock Tree 报告。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>比较优化前后 WNS / TNS、Hold Violation、Skew、Area、Power。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>若结果退化，恢复原始 Checkpoint 并记录原因。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<ol><li>保存优化数据库、脚本、Log 和报告。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<h4>知识检测</h4>
+<div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>参考答案要点</th></tr></thead><tbody><tr><td>1</td><td>CTS 和 OptCTS / Post-CTS Optimization 有什么区别？</td><td>CTS 建立时钟网络；Post-CTS Optimization 在真实时钟路径下继续优化 Setup / Hold / DRV 和 PPA。</td></tr><tr><td>2</td><td>为什么完整 ccopt_design 后通常不需要额外 Setup Optimization？</td><td>完整 CCOpt 已将 CTS 和 Post-CTS 风格的数据路径优化结合起来。</td></tr><tr><td>3</td><td>optDesign -postCTS 的主要作用是什么？</td><td>修复剩余 DRV、Setup 等 Post-CTS 优化问题；具体动作由模式和配置决定。</td></tr><tr><td>4</td><td>optDesign -postCTS -hold 做什么？</td><td>修复 Hold 违例，可能插入 Delay Cell / Buffer 或 Resize。</td></tr><tr><td>5</td><td>为什么 Hold Fix 后要重新跑 Setup？</td><td>新增数据延迟可能让 Setup 变差。</td></tr><tr><td>6</td><td>为什么 Hold Uncertainty 不能随意设置得很大？</td><td>可能导致工具插入大量 Delay Buffer。</td></tr><tr><td>7</td><td>Post-CTS Useful Skew 默认是否可用？</td><td>Innovus 16.1 起 Post-CTS Optimization 默认利用 Useful Skew；仍要确认当前版本和配置。</td></tr><tr><td>8</td><td>增量 Post-CTS Useful Skew 的示例命令是什么？</td><td>setOptMode -usefulSkew true -usefulSkewCCOpt true；optDesign -postCTS -incr。</td></tr><tr><td>9</td><td>optDesign -postCTS -drv 的作用是什么？</td><td>只修复 DRV。</td></tr><tr><td>10</td><td>默认 optDesign 是否修复 Fanout？</td><td>默认不修；项目需要时按 Flow 设置 setOptMode -fixFanoutLoad true。</td></tr><tr><td>11</td><td>Area Reclaim 应在什么时候做？</td><td>Timing / Hold / DRV 稳定且有足够裕量时，才评估增量面积回收。</td></tr><tr><td>12</td><td>为什么每次只改一个主要变量？</td><td>便于判断改动效果、定位副作用和回滚。</td></tr></tbody></table></div>
+<h3>十四、本课总结与下一课</h3>
+<ul><li>理解 CTS 与 Post-CTS Optimization 的职责区别。</li><li>能够判断完整 CCOpt 与 CCOpt-CTS 的后续优化差异。</li><li>能够建立 Post-CTS Setup / Hold / DRV 基线。</li><li>掌握 optDesign -postCTS、-hold、-drv 的适用场景。</li><li>理解 Useful Skew 对 Setup / Hold 的双向影响。</li><li>能够进行增量 Post-CTS 优化和 Area Reclaim 风险评估。</li><li>能够比较优化前后的 WNS / TNS、Skew、DRV、Area 和 Power。</li><li>建立可恢复、可复现的 OptCTS 优化流程。</li></ul>
+<p>下一课：OptCTS 第 2 / 2 课时 第三十二讲：OptCTS 高级优化——Clock Tree ECO、Useful Skew 深度控制、Clock Buffer 调整与 PPA 收敛。重点学习如何局部修改时钟树、如何限制 Slack Borrowing、如何处理共享分支，以及怎样在不破坏 Setup / Hold 的情况下优化面积和功耗。</p>
+<h3>参考资料与版本说明</h3>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11（July 2019），Flows—Design Implementation Flow：Performing PostCTS Optimization、PostCTS Setup Optimization Command Sequences、Hold Optimization，pp. 106–108。</li></ol>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11，Design Implementation Capabilities—Optimizing Timing：Performing PostCTS Optimization、Incremental PostCTS Optimization、Useful Skew，pp. 556–558、575。</li></ol>
+<ol><li>Cadence Innovus User Guide, Product Version 22.10（September 2022），Flows—Design Implementation Flow：PostCTS Optimization，pp. 116–120。</li></ol>
+<ol><li>Cadence 官方培训：Innovus Clock Concurrent Optimization Technology for Clock Tree Synthesis，内容包括 Useful Skew、skew-balanced clock、CCOpt 设置、CTD Debug、QoR 分析。</li></ol>
+<p>版本说明：你的实际软件为 Innovus 20.10。本课命令和属性主要依据公开的 Innovus 19.11 Legacy Tcl 用户指南，并参考 22.10 用户指南和 Cadence 官方培训内容。不同 20.10 补丁、UI 模式、项目脚本、SDC / MMMC、PDK 和 Liberty 可能存在差异。执行前请用本机 man optDesign、man timeDesign、man setOptMode、man setUsefulSkewMode、man getUsefulSkewMode 核对。</p>
+<p>所有 Clock / Cell / View 名称、时序数值、QoR 数据和优化结果均为教学示例，不代表用户真实设计。正式优化目标必须遵循项目 CTS / Timing / PPA 规范。</p>
+  <div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">学完本课 · 下一课 →</button></div>
+</section></article>
+
+    <section class="notes" id="notes">
+      <div class="notes-h"><h3>我的笔记</h3><span id="note-state">只存在你自己账号下，换设备可恢复</span></div>
+      <textarea id="note-box" placeholder="写下这一课你自己的话：哪个命令还没懂、哪份报告看不懂、下次要试什么。&#10;&#10;（建议不超过 8000 字）"></textarea>
+      <div class="notes-f"><button id="note-save" class="pri" type="button">保存笔记</button><span id="note-msg"></span></div>
+    </section>
+
+    <div class="lesson-end">
+      <div class="end-card">
+        <h3>本课进度已自动记录 ✓</h3>
+        <p>滚动阅读时，看完一章就自动记一章，无需手动标记。进度同步到服务器，换电脑用同一个浏览器还能接着看。</p>
+        <div class="end-nav"><a class="nav-btn" href="/lesson/03-61-innovus-lesson30/">← 上一课<i>第 30 课时｜CTS 全流程综合实战与阶段考核</i></a><a class="nav-btn next" href="/lesson/04-01-icc2-plan/">下一课 →<i>32nm ICC2 项目（课表 16 学时）</i></a></div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="/assets/shell.js?v=d83d2ece5705"></script>
+<script src="/assets/tcl.js?v=d83d2ece5705"></script>
+<script src="/assets/app.js?v=d83d2ece5705"></script>
+<script src="/assets/aiwidget.js?v=d83d2ece5705" defer></script>
+</body>
+</html>
