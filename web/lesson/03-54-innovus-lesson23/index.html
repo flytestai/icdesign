@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-build="d41b236ef6f3">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 23 课时｜Post-CTS Placement 优化与拥塞分析 · 55 | IC 后端学院</title>
+<meta name="description" content="上一课我们已经学习了 Max Transition、Max Capacitance、Max Fanout，以及 optDesign -postCTS -drv。">
+<link rel="icon" href="/assets/logo.svg?v=d41b236ef6f3" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/app.css?v=d41b236ef6f3">
+<script>
+/* 旧页面自愈（内联，必须写在这里）。
+   为什么不能用 app.js：app.js 本身也可能被缓存成旧版，那样这段检测
+   根本不会执行 —— 这正是「改了看不见」反复发生的原因。
+   内联脚本随 HTML 一起走，只要 HTML 是新的就一定能跑到。
+   页面上的 data-build 是构建指纹，/api/health 返回服务端当前指纹；
+   两者不一致说明手里是旧页面 → 换 URL 重新取一次，绕开缓存层。
+   注意：HEAD 用 str.format 渲染，本段 JS 的花括号必须写成 {{ }}。 */
+(function () {
+  try {
+    var el = document.documentElement;
+    var local = el && el.getAttribute('data-build');
+    if (!local) return;
+    fetch('/api/health', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !d.build || d.build === local) return;
+        var KEY = 'icl.healed';
+        if (sessionStorage.getItem(KEY) === d.build) return;
+        sessionStorage.setItem(KEY, d.build);
+        var u = new URL(location.href);
+        u.searchParams.set('_v', d.build);
+        location.replace(u.toString());
+      })
+      .catch(function () { });
+  } catch (e) { }
+})();
+
+/* 首页/导读页的「✓ 已完成」标记（内联，同样不依赖 app.js）。
+   用户反复反馈「首页阶段三学完了还是不显示已完成」，追了几轮发现
+   服务端与 app.js 都是对的 —— 是他浏览器里的 app.js 是旧缓存，
+   旧版里根本没有绘制标记的代码。只要标记逻辑放在 app.js 里，
+   这个死循环就永远存在。
+
+   所以把最小必要逻辑内联到 HTML：读 localStorage + /api/progress，
+   给 #stage-3 等区域的课时行打 done 类和「✓ 已完成」徽章。
+   app.js 里那份仍然保留（处理导读页表格等更复杂的场景），
+   两边都执行也只是重复设置同一个 class，幂等不冲突。 */
+(function () {
+  function paint() {
+    // 课时行有 data-period，导读行没有（它是 .lrow.guide），
+    // 两者都要处理，否则导读行的 ✓ 永远画不出来。
+    var rows = document.querySelectorAll('.lrow[data-period], .lrow.guide');
+    if (!rows.length) return;
+    // ★ 只用 /api/progress（它自带 lessons 章节索引，且是 no-store）。
+    // 不要再去拉 /data/catalog.json：那个静态文件曾因缺 Cache-Control
+    // 被浏览器启发式缓存成旧版，新加的课程查不到 → 绘制直接 return →
+    // 用户看到的永远是「什么都没画」。这是三轮「修了还是不行」的真凶。
+    fetch('/api/progress', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        var done = {};
+        try { done = JSON.parse(localStorage.getItem('icl.done') || '{}'); } catch (e) { }
+        var byId = {};
+        if (d && d.lessons) {
+          Object.keys(d.lessons).forEach(function (lid) {
+            byId[lid] = { id: lid, chapters: d.lessons[lid].map(function (c) { return { id: c }; }) };
+          });
+        }
+        if (d && d.items) {
+          d.items.forEach(function (it) {
+            if (it.done) done[it.lesson + '/' + it.chapter] = 1;
+          });
+          try { localStorage.setItem('icl.done', JSON.stringify(done)); } catch (e) { }
+        }
+        apply(rows, byId, done);
+        // 接口异常时（未登录 401 等）再退回本地记录判断
+        if (!d || !d.lessons) fallback(rows, done);
+      })
+      .catch(function () {
+        var done = {};
+        try { done = JSON.parse(localStorage.getItem('icl.done') || '{}'); } catch (e) { }
+        fallback(rows, done);
+      });
+  }
+
+  /* 拿不到章节索引时的兜底：只按本地记录判断「有无已完成章节」。
+     虽然算不出 n/total，但至少能标出「学过了」，不至于一片空白。 */
+  function fallback(rows, done) {
+    var byLesson = {};
+    Object.keys(done).forEach(function (k) {
+      var i = k.indexOf('/');
+      if (i > 0) {
+        var lid = k.slice(0, i);
+        byLesson[lid] = (byLesson[lid] || 0) + 1;
+      }
+    });
+    Array.prototype.forEach.call(rows, function (row) {
+      var m = (row.getAttribute('href') || '').match(new RegExp('^/lesson/([^#/]+)'));
+      if (!m) return;
+      var n = byLesson[m[1]] || 0;
+      if (!n) return;
+      row.classList.add('partial');
+      if (!row.querySelector('.lpart')) {
+        var lh = row.querySelector('.lh');
+        if (lh) lh.insertAdjacentHTML('beforebegin', '<span class="lpart">' + n + ' 章</span>');
+      }
+    });
+  }
+
+  function apply(rows, byId, done) {
+    Array.prototype.forEach.call(rows, function (row) {
+      var href = row.getAttribute('href') || '';
+      // 用字符类避免 \/ 转义（Python 的 str.format 会对此告警）
+      var m = href.match(new RegExp('^/lesson/([^#/]+)'));
+      if (!m) return;
+      var L = byId[m[1]];
+      if (!L) return;
+      var chs = L.chapters || [];
+      if (!chs.length) return;
+      var n = 0;
+      chs.forEach(function (c) { if (done[m[1] + '/' + c.id]) n++; });
+      var full = n === chs.length;
+      row.classList.toggle('done', full);
+      row.classList.toggle('partial', !full && n > 0);
+      var lno = row.querySelector('.lno');
+      if (lno) {
+        if (!lno.getAttribute('data-n')) lno.setAttribute('data-n', lno.textContent.trim());
+        // 与 app.js 保持一致：普通课程行（非课时行）学完就把编号换成 ✓；
+        // 课时行的编号是 01/02…，要保留，完成状态靠右侧徽章表达。
+        var isPeriod = row.hasAttribute('data-period');
+        if (full && !isPeriod) {
+          lno.textContent = '✓';
+        } else if (lno.getAttribute('data-n')) {
+          lno.textContent = lno.getAttribute('data-n');
+        }
+      }
+      if (full && !row.querySelector('.ldone')) {
+        var lh = row.querySelector('.lh');
+        if (lh) lh.insertAdjacentHTML('beforebegin', '<span class="ldone">✓ 已完成</span>');
+      }
+      if (!full && n > 0 && !row.querySelector('.lpart')) {
+        var lh2 = row.querySelector('.lh');
+        if (lh2) lh2.insertAdjacentHTML('beforebegin', '<span class="lpart">' + n + '/' + chs.length + '</span>');
+      }
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', paint);
+  } else {
+    paint();
+  }
+})();
+</script>
+</head>
+<body data-page="lesson" data-lesson="03-54-innovus-lesson23">
+<header class="top">
+  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=d41b236ef6f3" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
+  <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/quiz/">题库</a><a href="/exam/">验收</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
+  <div class="top-right"><div class="lp"><div class="lp-bar"><i id="lp-bar"></i></div><span id="lp-txt">0%</span></div><span class="lp-time" id="lp-time" title="本课累计学习时长（重学也会累加）"></span><button class="ghost" id="btn-reset" title="清除本课学习进度（重新滚动会再次自动记录）">清除进度</button>
+<div id="userchip" class="userchip" hidden>
+  <span class="uc-ava" id="uc-ava" aria-hidden="true"></span>
+  <span class="uc-name" id="uc-name"></span>
+  <span class="uc-role" id="uc-role" hidden>管理员</span>
+  <a id="uc-admin" href="/admin" hidden>审核管理</a>
+  <button id="uc-logout" type="button">退出</button>
+</div>
+<script>
+(function(){
+  fetch('/api/auth/me').then(function(r){return r.ok?r.json():Promise.reject();}).then(function(u){
+    var el=document.getElementById('userchip');
+    if(!el)return;
+    el.hidden=false;
+    var n=u.name||'学员';
+    document.getElementById('uc-ava').textContent=n.charAt(0);
+    document.getElementById('uc-name').textContent=n;
+    if(u.role==='admin'){
+      document.getElementById('uc-admin').hidden=false;
+      document.getElementById('uc-role').hidden=false;
+    }
+    document.getElementById('uc-logout').addEventListener('click',function(){
+      fetch('/api/auth/logout',{method:'POST'}).then(function(){location.href='/login';});
+    });
+  }).catch(function(){});
+})();
+</script></div>
+</header>
+<div class="layout">
+  <aside class="toc" id="toc">
+    <div class="toc-h">本课目录<span id="toc-count"></span></div>
+    <nav id="toc-nav"></nav>
+    <div class="toc-f">
+      <a href="/">← 返回课程总览</a>
+      <a href="/quiz/">去题库练这一课</a>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="crumb"><a href="/">课程总览</a><span>/</span><a href="/#stage-3">阶段三 · Innovus 40nm 项目实操</a><span>/</span><b>第 23 课时｜Post-CTS Placement 优化与拥塞分析</b></div><div class="lesson-refbar">阶段三课表模块：CTS（14 课时）<a href="/lesson/03-01-innovus-plan/#course-mainline">看完整课表</a></div>
+    <div class="hero">
+      <div class="hero-no">55</div>
+      <h1>第 23 课时｜Post-CTS Placement 优化与拥塞分析</h1>
+      <p class="hero-en">Lesson 23: Post-CTS Placement and Congestion Analysis</p>
+      <p class="hero-sum">上一课我们已经学习了 Max Transition、Max Capacitance、Max Fanout，以及 optDesign -postCTS -drv。</p>
+      <div class="hero-meta">
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈20 分钟</span>
+        <span class="pill">课表学时 1</span>
+        <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
+      </div>
+    </div>
+    <div id="done-state" class="done-state read"></div>
+    <article id="article" data-est-min="20"><section class="ch" id="l23" data-ch="l23" data-title="第 23 课时｜Post-CTS Placement 优化与拥塞分析">
+  <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l23"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
+  <p>本课学习目标：</p>
+<ul><li>理解 Post-CTS Placement Optimization 的作用。</li><li>掌握 Placement Density 和 Congestion 的区别。</li><li>学习 Clock Buffer 的物理分布检查。</li><li>理解 Clock Tree 与 Macro 的位置关系。</li><li>学习 Placement Legalization。</li><li>掌握局部拥塞热点的识别方法。</li><li>学习 Buffer 插入后如何检查标准单元密度。</li><li>理解时钟树布线与 PG Stripe 的资源协调。</li><li>学习 Innovus 20.10 的 GUI 检查方法。</li><li>建立进入 Detailed Routing 前的物理质量验收流程。</li></ul>
+<p><strong>课程定位</strong> 本课聚焦 CTS 完成后的物理质量检查与局部拥塞分析。重点是先观察、再定位、后调整；不建议在没有备份和时序基线的情况下直接全局移动单元。</p>
+<p><strong>图片真实性说明</strong> 本课使用你提供的真实 Innovus 20.10 主界面截图标注 Place / Clock / Route 菜单；其余十张图为原创教学绘制示意图。AI 图片生成服务本次返回错误，没有生成 AI 图片。没有真实加载设计的 CTS 数据库或 GDS 截图，因此不会把示意图冒充真实芯片局部图。</p>
+<h3>一、为什么 CTS 后还要做 Placement 优化？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l23-1.png" data-fig="stage3-l23-1.png"><img src="/fig/stage3-l23-1.png" alt="图 1：Post-CTS 需要同时检查 Clock Buffer、标准单元、Macro Channel 和 PG 资源。" loading="lazy" decoding="async"></a><figcaption>图 1：Post-CTS 需要同时检查 Clock Buffer、标准单元、Macro Channel 和 PG 资源。</figcaption></figure>
+<p>上一课我们已经学习了 Max Transition、Max Capacitance、Max Fanout，以及 optDesign -postCTS -drv。</p>
+<p>但是，电气 DRV 全部通过，不代表版图就一定适合继续布线。CTS 完成后会新增 Clock Buffer，Hold / DRV 优化也可能新增数据路径 Buffer 或 Delay Cell。</p>
+<p>这些新单元必须有合法的物理位置。如果某个区域已经很拥挤，新增单元可能导致：</p>
+<ul><li>单元之间没有足够空隙。</li><li>局部布线通道被占用。</li><li>Macro 周围的通道变窄。</li><li>后续信号线绕行。</li><li>数据路径延迟增加。</li><li>Detailed Routing 出现大量困难。</li></ul>
+<h4>1.1 Post-CTS 物理优化的目标</h4>
+<div class="tbl"><table><thead><tr><th>检查内容</th><th>目标</th></tr></thead><tbody><tr><td>Placement Legalization</td><td>单元位置合法，没有重叠</td></tr><tr><td>Placement Density</td><td>局部标准单元密度合理</td></tr><tr><td>Clock Buffer Distribution</td><td>时钟 Buffer 分布没有明显物理异常</td></tr><tr><td>Congestion</td><td>水平和垂直布线资源足够</td></tr><tr><td>Macro Channel</td><td>Macro 之间有足够布线空间</td></tr><tr><td>Timing</td><td>物理调整没有破坏 Setup / Hold</td></tr><tr><td>PG Resource</td><td>时钟布线与电源网络资源协调</td></tr></tbody></table></div>
+<p>Cadence Innovus User Guide 19.11 将 Placement、CTS、Routing 和时序优化视为需要反复收敛的整体流程。</p>
+<h3>二、Placement Density 与 Congestion 有什么区别？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l23-2.png" data-fig="stage3-l23-2.png"><img src="/fig/stage3-l23-2.png" alt="图 2：左侧是单元占地密度，右侧是路由资源拥塞；两者不是同一个指标。" loading="lazy" decoding="async"></a><figcaption>图 2：左侧是单元占地密度，右侧是路由资源拥塞；两者不是同一个指标。</figcaption></figure>
+<p>这两个概念一定要分清。</p>
+<h4>2.1 Placement Density：单元摆放密度</h4>
+<p>假设某个区域有 100 个单位面积，其中标准单元占据 70 个单位面积：</p>
+<p>Density = 70 / 100 = 70%</p>
+<p>这表示该区域的标准单元摆放密度为 70%。</p>
+<h4>2.2 Congestion：布线拥塞</h4>
+<p>Congestion 不是看单元占了多少面积，而是看：想从这个区域经过的网络数量，是否超过该区域能够提供的布线轨道数量。</p>
+<p>例如某个 GCell 有 100 条可用 Routing Track，设计中的网络需要经过 120 条 Track：</p>
+<p>Overflow = 120 - 100 = 20 tracks</p>
+<p>这表示这个 GCell 需要额外 20 条 Track 才能满足当前估算的布线需求。</p>
+<h4>2.3 为什么 Density 不高也可能 Congestion 很严重？</h4>
+<ul><li>大量信号需要经过一个狭窄通道。</li><li>Clock Trunk 使用宽线和较大间距。</li><li>PG Stripe 占用了部分金属资源。</li><li>Macro Pin 集中在同一个方向。</li></ul>
+<p>即使单元密度不高，也可能发生严重拥塞。反过来，某个区域 Density 较高，如果网络连接较少、布线资源充足，也不一定出现严重 Congestion。</p>
+<p><strong>记忆口诀</strong> Density 看房子挤不挤；Congestion 看道路够不够。</p>
+<h3>三、Clock Buffer 的物理分布检查</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l23-3.png" data-fig="stage3-l23-3.png"><img src="/fig/stage3-l23-3.png" alt="图 3：左侧是较均匀的局部分支，右侧是 Buffer 集中并可能挤占通道的示意。" loading="lazy" decoding="async"></a><figcaption>图 3：左侧是较均匀的局部分支，右侧是 Buffer 集中并可能挤占通道的示意。</figcaption></figure>
+<p>CTS 不只是生成一棵逻辑时钟树，还要把时钟 Buffer 真正放到芯片版图中。</p>
+<h4>3.1 什么样的分布比较合理？</h4>
+<p>假设有 1000 个 Clock Sink。工具可能把它们分成多个 Cluster：</p>
+<div class="tbl"><table><thead><tr><th>Cluster</th><th>Sink 数量（教学示例）</th></tr></thead><tbody><tr><td>A</td><td>200</td></tr><tr><td>B</td><td>300</td></tr><tr><td>C</td><td>250</td></tr><tr><td>D</td><td>250</td></tr></tbody></table></div>
+<p>每个 Cluster 有对应的下级时钟驱动单元，形成多个局部时钟分支，而不是让一个 Buffer 直接驱动全部 Sink。</p>
+<h4>3.2 什么样的分布值得警惕？</h4>
+<ul><li>大量 Buffer 集中在狭小区域。</li><li>某些 Buffer 紧贴 Macro 边界。</li><li>Clock Trunk 穿过狭窄的 Macro Channel。</li><li>Buffer 插入后占用了原本用于数据路径优化的空间。</li><li>某些时钟分支绕过了大量 Placement Blockage。</li></ul>
+<h4>3.3 检查方法</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 查看 Clock Tree 和 Skew Group 报告</span><span class="ln ">report_ccopt_clock_trees \</span><span class="ln ">    -file reports/clock_trees_postcts.rpt</span><span class="ln ">report_ccopt_skew_groups \</span><span class="ln ">    -file reports/skew_groups_postcts.rpt</span><span class="ln cmt"># 打开 Clock Tree Debugger</span><span class="ln ">gui_ctd_open</span></code></pre></div>
+<p>在 Clock Tree Debugger 中选择 Clock Tree 的 Buffer 或 Sink，在 Layout View 中观察其实际位置。</p>
+<p><strong>判断原则</strong> Buffer 数量多不一定代表分布不合理。必须结合 Sink 数量、驱动层级、局部密度和布线资源判断。</p>
+<h3>四、Macro Channel：宏单元之间的通道为什么重要？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l23-4.png" data-fig="stage3-l23-4.png"><img src="/fig/stage3-l23-4.png" alt="图 4：两个 SRAM Macro 之间的通道，可能同时承载 Clock Trunk、Data Net 和 Pin Access。" loading="lazy" decoding="async"></a><figcaption>图 4：两个 SRAM Macro 之间的通道，可能同时承载 Clock Trunk、Data Net 和 Pin Access。</figcaption></figure>
+<p>Macro（例如 SRAM、ROM、PLL、ADC 等）通常是硬宏，不能像标准单元一样随意移动或拆分。</p>
+<p>Macro 之间的狭窄区域需要承担多种任务：</p>
+<ul><li>连接 Macro Pin 的数据网络。</li><li>跨区域传播的 Clock Net。</li><li>PG Stripe 和 Via 连接。</li><li>其他跨层信号和屏蔽网络。</li></ul>
+<h4>4.1 三种常见 Placement Blockage</h4>
+<div class="tbl"><table><thead><tr><th>类型</th><th>含义</th><th>使用特点</th></tr></thead><tbody><tr><td>Hard</td><td>区域不能放置标准单元或宏</td><td>硬性禁放区域</td></tr><tr><td>Soft</td><td>初始 Placement 不使用，但部分优化 / CTS / ECO / refinePlace 可以使用</td><td>用于引导初始摆放，后续操作可利用</td></tr><tr><td>Partial</td><td>允许按指定比例使用区域</td><td>限制局部 Placement Density</td></tr></tbody></table></div>
+<p>Innovus 19.11 文档说明 Soft Blockage 可在 In-Place Optimization、CTS、ECO Placement 和 refinePlace 中使用；Partial Blockage 用百分比限制可用放置密度。</p>
+<h4>4.2 实际检查方法</h4>
+<ul><li>在 Physical View 中显示 Macro。</li><li>找到 Macro 之间最窄的通道。</li><li>观察 Clock Buffer 是否集中在通道入口或出口。</li><li>观察 PG Stripe 是否占用了通道内的金属资源。</li><li>检查 Macro Pin 是否集中在同一边。</li><li>必要时回到 Floorplan / Placement 方案，重新规划通道或局部密度。</li></ul>
+<p><strong>不要随便移动 Macro</strong> 本课是 Post-CTS 物理质量检查。Macro 移动会影响大量连接和时序，必须经过项目批准并重新评估 CTS / Timing。</p>
+<h3>五、PG Stripe 与 Clock Net：布线资源如何协调？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l23-5.png" data-fig="stage3-l23-5.png"><img src="/fig/stage3-l23-5.png" alt="图 5：PG Stripe、Clock Trunk 和普通 Signal Net 可能争用同一局部布线资源。" loading="lazy" decoding="async"></a><figcaption>图 5：PG Stripe、Clock Trunk 和普通 Signal Net 可能争用同一局部布线资源。</figcaption></figure>
+<p>PG Stripe 是电源 / 地网络的重要组成部分。Clock Trunk 通常使用更宽的线、更大的间距，部分网络还会进行 Shielding。</p>
+<p>因此，CTS 后需要确认：</p>
+<ul><li>时钟网络使用的金属层是否与项目 PG 规划冲突。</li><li>Clock NDR 是否占用过多轨道。</li><li>Shield Net 是否有足够的 PG 连接资源。</li><li>Via 位置是否受 PG Stripe 或 Routing Blockage 限制。</li><li>Macro 周边是否有足够的 Pin Access 和绕线空间。</li></ul>
+<p>Cadence 用户指南强调，Clock Net 使用较宽线宽、较大间距和屏蔽，会消耗更多布线资源，因此应尽早把时钟布线约束纳入 Placement 和路由资源评估。</p>
+<p><strong>检查方法</strong> 结合 Route Type、NDR、PG Network、Routing Blockage 和 Early Global Route 的结果判断，不要只凭版图颜色推断某层已经完全不可用。</p>
+<h3>六、Placement Legalization：refinePlace 与 checkPlace</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l23-6.png" data-fig="stage3-l23-6.png"><img src="/fig/stage3-l23-6.png" alt="图 6：Legalization 把重叠或未对齐的单元重新放到合法 Site。" loading="lazy" decoding="async"></a><figcaption>图 6：Legalization 把重叠或未对齐的单元重新放到合法 Site。</figcaption></figure>
+<p>Placement Legalization 的作用，是让标准单元落在合法的 Placement Site 上，并避免单元重叠。</p>
+<h4>6.1 两个核心命令</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 对需要合法化的单元执行细化摆放</span><span class="ln ">refinePlace</span><span class="ln cmt"># 检查当前 Placement 合法性</span><span class="ln ">checkPlace</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>命令</th><th>作用</th></tr></thead><tbody><tr><td>refinePlace</td><td>根据当前约束和可用位置进行合法化 / 细化摆放</td></tr><tr><td>checkPlace</td><td>检查 Placement 合法性和相关违规</td></tr></tbody></table></div>
+<h4>6.2 正确操作顺序</h4>
+<ul><li>先保存当前 Post-CTS Checkpoint。</li><li>查看 CTS / Hold / DRV 优化是否引入未合法化单元。</li><li>确认项目 Flow 是否要求运行 refinePlace。</li><li>如果需要，运行 refinePlace。</li><li>运行 checkPlace。</li><li>检查是否仍有 overlap、unplaced 或其他 placement violation。</li><li>重新运行 Setup / Hold / DRV 检查。</li><li>保存新的合法化数据库。</li></ul>
+<p><strong>特别提醒</strong> refinePlace 会改变单元位置，不是纯报告命令。不要为了让界面看起来整齐就盲目执行；合法化后必须重新检查 Timing 和 Congestion。</p>
+<h3>七、Placement Density Map：查看局部单元密度</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l23-7.png" data-fig="stage3-l23-7.png"><img src="/fig/stage3-l23-7.png" alt="图 7：Density Map 用颜色显示不同区域的单元集中程度，颜色是教学示意。" loading="lazy" decoding="async"></a><figcaption>图 7：Density Map 用颜色显示不同区域的单元集中程度，颜色是教学示意。</figcaption></figure>
+<p>Innovus 19.11 用户指南列出了 Placement Density Map 相关命令：getDensityMapMode、reportDensityMap、setDensityMapMode。</p>
+<h4>7.1 生成 Density Map</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 生成当前设计的 Placement Density Map</span><span class="ln ">reportDensityMap</span><span class="ln cmt"># 查看当前 Density Map 设置</span><span class="ln ">getDensityMapMode</span><span class="ln cmt"># 示例：设置显示阈值</span><span class="ln ">setDensityMapMode -threshold 0.90</span><span class="ln cmt"># 示例：使用更细的网格查看热点</span><span class="ln ">reportDensityMap -gridInMicron 20 -threshold 0.90</span></code></pre></div>
+<p>20 μm 网格和 0.90 阈值只是教学示例。不同 Innovus 20.10 补丁的选项支持情况，以本机 man reportDensityMap / man setDensityMapMode 为准。</p>
+<h4>7.2 GUI 显示步骤</h4>
+<ul><li>确保已经恢复 Post-CTS 数据库。</li><li>在主窗口的 Views / Visibility 区域找到 Density Map。</li><li>打开 Density Map 显示。</li><li>如果没有直接显示入口，点击右侧 All Colors。</li><li>切换到 View Only 标签。</li><li>在 Multi-Color Layers 中启用 Density Map。</li><li>放大观察红色或高密度区域。</li><li>对照 Clock Buffer、Macro 和 PG Stripe 的位置。</li></ul>
+<p><strong>注意</strong> Density Map 主要用于查看单元占地热点，不等同于 Global Route 的 Congestion Map。</p>
+<h3>八、Congestion Map：Early Global Route 估算布线拥塞</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l23-8.png" data-fig="stage3-l23-8.png"><img src="/fig/stage3-l23-8.png" alt="图 8：Early Global Route 用 GCell 估算水平 / 垂直布线资源是否溢出。" loading="lazy" decoding="async"></a><figcaption>图 8：Early Global Route 用 GCell 估算水平 / 垂直布线资源是否溢出。</figcaption></figure>
+<p>Congestion Map 通常需要路由估算结果。若当前数据库尚未产生可用的 Early Global Route 结果，可以在备份副本上运行 Early Global Route。</p>
+<h4>8.1 Early Global Route 的作用</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 快速全局路由估算</span><span class="ln ">earlyGlobalRoute</span></code></pre></div>
+<p>Early Global Route 用于估算 Routing Congestion 和寄生参数，并产生拥塞地图。它会更新设计数据库，且不保证 DRC clean。它不是 Detailed Routing，也不能用于正式 SI Signoff。</p>
+<h4>8.2 查看 Overflow 和 Hotspot</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 查看水平 / 垂直方向的 Overflow</span><span class="ln ">reportCongestion -overflow</span><span class="ln cmt"># 查看最严重的 5 个热点</span><span class="ln ">reportCongestion -hotSpot -num_hotspot 5</span><span class="ln cmt"># 按层查看 3D Congestion</span><span class="ln ">reportCongestion -3d</span></code></pre></div>
+<p>具体选项以 Innovus 20.10 本机 man reportCongestion 为准。</p>
+<h4>8.3 如何理解 Congestion Marker？</h4>
+<ul><li>Marker 显示某个 GCell 的布线资源需求超过可用资源。</li><li>水平和垂直方向可能有不同的 Overflow。</li><li>单个热点可能比全局平均值更危险。</li><li>热点常出现在 Macro Channel、Pin Cluster、PG Stripe 周围。</li></ul>
+<p><strong>非常重要</strong> Early Global Route 会写入估算路线并改变数据库状态。先保存独立 Checkpoint，不要覆盖唯一的 Post-CTS / Hold Fix 成果。</p>
+<h3>九、拥塞修复：先找根因，再选择措施</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l23-9.png" data-fig="stage3-l23-9.png"><img src="/fig/stage3-l23-9.png" alt="图 9：先找热点，再查根因，最后选择局部调整。" loading="lazy" decoding="async"></a><figcaption>图 9：先找热点，再查根因，最后选择局部调整。</figcaption></figure>
+<div class="tbl"><table><thead><tr><th>观察到的问题</th><th>优先检查</th><th>可能措施</th></tr></thead><tbody><tr><td>Macro Channel 热点</td><td>通道宽度、Macro Pin、PG Stripe</td><td>回看 Floorplan / 通道规划</td></tr><tr><td>标准单元局部密度过高</td><td>Density Map、Buffer 分布</td><td>局部 Partial Blockage / Padding 策略</td></tr><tr><td>Clock Trunk 资源不足</td><td>NDR、Preferred Layer、Shielding</td><td>重新评估 Clock Route Type / Layer 资源</td></tr><tr><td>Pin Access 拥塞</td><td>Macro Pin 方向、局部阻挡</td><td>回看 Pin Placement / Routing Blockage</td></tr><tr><td>全局拥塞较高</td><td>利用率、金属层范围、Routing Demand</td><td>回看 Placement / Floorplan / Route 资源预算</td></tr></tbody></table></div>
+<h4>9.1 Congestion Repair 要谨慎</h4>
+<p>Innovus 19.11 指南说明 congRepair 会使用 Global Route 加 Incremental Placement 尝试缓解拥塞，但可能明显损害 Timing，并可能需要额外 optDesign 调整。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># congRepair 会改变 placement / 设计状态</span><span class="ln cmt"># 不建议在当前 Post-CTS 数据库上未经评估就直接执行</span><span class="ln cmt"># congRepair</span></code></pre></div>
+<p><strong>本课建议</strong> 先使用 Density Map、Early Global Route 和 Clock Tree Debugger 定位热点。确认根因、备份数据库并评估 Timing 后，再由项目 Flow 决定是否进行局部 Placement 调整。</p>
+<h3>十、真实 Innovus 20.10 GUI：菜单定位与操作步骤</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l23-10.png" data-fig="stage3-l23-10.png"><img src="/fig/stage3-l23-10.png" alt="图 10：你提供的真实 Innovus 20.10 主界面截图，标注 Place / Clock / Route 菜单。原始状态显示 Not in Memory。" loading="lazy" decoding="async"></a><figcaption>图 10：你提供的真实 Innovus 20.10 主界面截图，标注 Place / Clock / Route 菜单。原始状态显示 Not in Memory。</figcaption></figure>
+<h4>10.1 实际操作步骤</h4>
+<ul><li>启动 Innovus 20.10。</li><li>恢复第二十二课 DRV 修复完成的 Post-CTS 数据库副本。</li><li>确认底部不再显示 Not in Memory。</li><li>点击 Place 菜单，查找 Placement / Density Map 相关入口。</li><li>点击 Clock 菜单，打开 CCOpt Clock Tree Debugger。</li><li>点击 Route 菜单，熟悉 Early Global Route / Congestion 相关入口。</li><li>先运行 reportDensityMap 查看局部密度。</li><li>在需要路由估算时，保存 Checkpoint 后运行 earlyGlobalRoute。</li><li>运行 reportCongestion -overflow 和 -hotSpot 检查拥塞。</li><li>对热点放大，记录其附近的 Macro、Clock Buffer 和 PG Stripe。</li></ul>
+<p>你提供的真实截图没有载入设计，因此本课只标注真实菜单位置，不伪造 Density Map 或 Congestion Map 的真实运行界面。</p>
+<h3>十一、完整 Tcl：Post-CTS Placement / Congestion 检查模板</h3>
+<p>下面脚本按只读检查、Early Global Route 估算、报告和保存四部分组织。请在 Post-CTS 数据库副本中执行。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># =========================================================</span><span class="ln cmt"># Innovus 20.10 Legacy Tcl</span><span class="ln cmt"># Post-CTS Placement / Congestion Qualification</span><span class="ln cmt"># 教学模板：先核对本机 man / help</span><span class="ln cmt"># =========================================================</span><span class="ln ">set run_id &quot;postcts_phys_01&quot;</span><span class="ln ">set rpt_dir &quot;reports/$run_id&quot;</span><span class="ln ">set chk_dir &quot;checkpoints/$run_id&quot;</span><span class="ln ">file mkdir $rpt_dir</span><span class="ln ">file mkdir $chk_dir</span><span class="ln cmt"># 1. Save a baseline checkpoint</span><span class="ln ">saveDesign &quot;$chk_dir/before_physical_review.enc&quot;</span><span class="ln cmt"># 2. Check placement legality</span><span class="ln ">checkPlace</span><span class="ln cmt"># 3. Generate placement density map</span><span class="ln ">reportDensityMap</span><span class="ln ">getDensityMapMode</span><span class="ln cmt"># Optional display threshold / grid examples</span><span class="ln cmt"># setDensityMapMode -threshold 0.90</span><span class="ln cmt"># reportDensityMap -gridInMicron 20 -threshold 0.90</span><span class="ln cmt"># 4. Review clock trees</span><span class="ln ">report_ccopt_clock_trees \</span><span class="ln ">    -file &quot;$rpt_dir/clock_trees.rpt&quot;</span><span class="ln ">report_ccopt_skew_groups \</span><span class="ln ">    -file &quot;$rpt_dir/skew_groups.rpt&quot;</span><span class="ln cmt"># 5. Optional: early global route congestion estimate</span><span class="ln cmt"># This changes the database. Use only on the saved working copy.</span><span class="ln ">earlyGlobalRoute</span><span class="ln cmt"># 6. Congestion reports</span><span class="ln ">reportCongestion -overflow</span><span class="ln ">reportCongestion -hotSpot -num_hotspot 5</span><span class="ln ">reportCongestion -3d</span><span class="ln cmt"># 7. Save the analysis checkpoint</span><span class="ln ">saveDesign &quot;$chk_dir/after_early_global_route.enc&quot;</span><span class="ln ">puts &quot;POST-CTS PHYSICAL REVIEW FINISHED: $run_id&quot;</span></code></pre></div>
+<p><strong>如果需要重新合法化</strong> 只有确认需要 Legalization 且项目 Flow 允许时，才在备份后运行 refinePlace；随后重新运行 checkPlace、Timing 和 Congestion 检查。</p>
+<h3>十二、常见问题与排查</h3>
+<div class="tbl"><table><thead><tr><th>现象</th><th>可能原因</th><th>处理方向</th></tr></thead><tbody><tr><td>Density Map 有红色热点</td><td>局部单元占地集中</td><td>查看 Clock Buffer / Hold Buffer / Macro 周边</td></tr><tr><td>全局 Overflow 很低但局部难布</td><td>少数 GCell 形成严重热点</td><td>放大 Congestion Marker，检查 Macro Channel</td></tr><tr><td>Clock Buffer 紧贴 Macro</td><td>局部空间或 CTS 聚类受限</td><td>检查 Clock Tree / Floorplan / Blockage</td></tr><tr><td>refinePlace 后 Timing 变差</td><td>单元位置变化导致线长 / 负载变化</td><td>重新跑 Setup / Hold / DRV</td></tr><tr><td>Early Global Route 结果有热点</td><td>Routing Demand 超过可用资源</td><td>检查 NDR、PG、层范围和 Floorplan</td></tr><tr><td>congRepair 后 WNS 下降</td><td>Incremental Placement 改变了关键路径位置</td><td>恢复 Checkpoint 或重新做 Timing Optimization</td></tr><tr><td>checkPlace 报告非法位置</td><td>Overlap、未放置或 Site / Row 问题</td><td>定位具体 Instance，再决定 refinePlace 或 Floorplan 修复</td></tr><tr><td>DRV 通过但 Congestion 严重</td><td>电气约束通过不代表布线资源足够</td><td>继续做拥塞评估，不要直接进入 Detailed Route</td></tr></tbody></table></div>
+<h3>十三、进入 Detailed Routing 前的物理质量验收</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l23-11.png" data-fig="stage3-l23-11.png"><img src="/fig/stage3-l23-11.png" alt="图 11：Post-CTS 物理质量验收清单。" loading="lazy" decoding="async"></a><figcaption>图 11：Post-CTS 物理质量验收清单。</figcaption></figure>
+<div class="tbl"><table><thead><tr><th>验收项目</th><th>需要提供的证据</th></tr></thead><tbody><tr><td>Placement Legal</td><td>checkPlace 结果，无未解释的非法摆放</td></tr><tr><td>Density</td><td>Density Map 和热点分析记录</td></tr><tr><td>Congestion</td><td>Early Global Route Overflow / Hotspot 报告</td></tr><tr><td>Clock Tree</td><td>Clock Tree / Skew Group 报告和物理分布检查</td></tr><tr><td>Timing / DRV</td><td>Setup / Hold / MaxTran / MaxCap / Fanout 报告</td></tr><tr><td>Macro Channel</td><td>宏周边通道和 Pin Access 检查记录</td></tr><tr><td>PG Resource</td><td>Clock Route / PG Stripe 资源协调检查</td></tr><tr><td>Database / Log</td><td>Post-CTS Checkpoint、Run ID、Innovus Log 和报告</td></tr></tbody></table></div>
+<p><strong>阶段边界</strong> Post-CTS 物理质量检查通过，不代表 Detailed Routing 的几何 DRC 已经通过。正式布线后仍需继续检查 Short、Spacing、Via、Antenna 和 SI。</p>
+<h3>十四、课后实操练习</h3>
+<p>请使用第二十二课 DRV 修复完成后的 Post-CTS 数据库副本。不要覆盖唯一的 CTS / Hold / DRV 成果数据库。</p>
+<ol><li>恢复 Post-CTS 数据库，记录 Top Name、Run ID、Innovus 版本。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>保存 before_physical_review.enc。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>运行 checkPlace，记录 Placement 合法性结果。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>运行 reportDensityMap，保存 Density Map 和文本报告。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>打开 Density Map，找到三个密度较高的区域。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>打开 Clock Tree Debugger，选择一棵 Clock Tree，观察 Buffer 和 Sink 的物理分布。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>检查 Buffer 是否集中在 Macro 边缘或狭窄通道。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>检查 PG Stripe、Clock Trunk、Macro Pin 是否争用局部 Routing Track。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>在备份副本上运行 earlyGlobalRoute，生成 Early Global Route 估算结果。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>运行 reportCongestion -overflow，记录水平和垂直 Overflow。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>运行 reportCongestion -hotSpot -num_hotspot 5，记录最严重热点。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>放大热点区域，判断根因是 Macro Channel、Pin Cluster、PG Stripe 还是标准单元密度。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>如果需要 Placement 调整，先记录方案和预期影响，不要未经批准直接 congRepair。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>保存 after_physical_review.enc、Density Map、Congestion 报告、Clock Tree 报告和 Log。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<h4>知识检测</h4>
+<div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>参考答案要点</th></tr></thead><tbody><tr><td>1</td><td>Placement Density 和 Congestion 有什么区别？</td><td>Density 看单元占地；Congestion 看布线需求与 Track Supply</td></tr><tr><td>2</td><td>为什么 Density 低也可能 Congestion 高？</td><td>Macro Channel、Pin Cluster、PG Stripe 或 Clock NDR 可能造成资源不足</td></tr><tr><td>3</td><td>为什么要检查 Clock Buffer 的物理分布？</td><td>Buffer 可能集中并占用局部放置和布线空间</td></tr><tr><td>4</td><td>Hard / Soft / Partial Blockage 有什么区别？</td><td>分别是硬性禁放、初始 Placement 限制但部分后续操作可用、按比例限制密度</td></tr><tr><td>5</td><td>refinePlace 的作用是什么？</td><td>对需要合法化的单元进行细化摆放</td></tr><tr><td>6</td><td>checkPlace 的作用是什么？</td><td>检查 Placement 合法性</td></tr><tr><td>7</td><td>reportDensityMap 用来做什么？</td><td>显示标准单元密度分布和热点</td></tr><tr><td>8</td><td>earlyGlobalRoute 是 Detailed Routing 吗？</td><td>不是，是快速估算路由拥塞和寄生参数的早期路由</td></tr><tr><td>9</td><td>为什么 Early Global Route 后不能做 Signoff SI？</td><td>估算路线不是正式详细布线，且不保证 DRC clean</td></tr><tr><td>10</td><td>congRepair 为什么要谨慎？</td><td>会使用 Global Route + Incremental Placement，可能损害 Timing</td></tr><tr><td>11</td><td>全局 Overflow 低是否代表一定可布？</td><td>不一定，仍可能有局部严重 Hotspot</td></tr><tr><td>12</td><td>进入 Detailed Routing 前要保存什么？</td><td>Post-CTS 数据库、Density / Congestion / Timing / Clock Tree 报告和 Log</td></tr></tbody></table></div>
+<h3>十五、本课总结与下一课</h3>
+<ul><li>理解 Post-CTS Placement Optimization 的目标。</li><li>能够区分 Placement Density 和 Routing Congestion。</li><li>能够检查 Clock Buffer 的物理分布。</li><li>能够分析 Macro Channel、PG Stripe 和 Clock Net 的资源关系。</li><li>理解 refinePlace 和 checkPlace 的区别。</li><li>能够使用 reportDensityMap 查看 Placement 热点。</li><li>能够使用 earlyGlobalRoute 估算布线资源。</li><li>能够使用 reportCongestion 查看 Overflow 和 Hotspot。</li><li>知道 congRepair 的风险，不盲目执行全局拥塞修复。</li><li>建立进入 Detailed Routing 前的 Post-CTS 物理质量验收流程。</li></ul>
+<p>下一课：CTS 第 8 / 14 课时 第二十四讲：CCOpt Clock Tree ECO 与局部时钟树优化实战。重点学习 Clock Tree 局部修改、Buffer / Inverter 替换、局部 Skew 修复、Clock Tree ECO 后的报告检查，以及如何避免局部调整破坏其他 Skew Group。</p>
+<h3>参考资料与版本说明</h3>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11（July 2019），Flows—Design Implementation Flow：Placement Analysis、Congestion、PostCTS Flow，pp. 99–110。</li></ol>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11，Design Implementation Capabilities—Placing the Design：Adding Padding、Checking Placement、Density Map、refinePlace、checkPlace，pp. 462–468。</li></ol>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11，Design Implementation Capabilities—Using the NanoRoute Router：Checking Congestion、Congestion Analysis Table、Congestion Map，pp. 608–610。</li></ol>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11，Prototyping Flow Capabilities—Using Early Global Route for Congestion and Timing Analysis，pp. 1004–1016。</li></ol>
+<ol><li>Innovus Placement Qualification Checks（pdVerse，2026）：reportDensityMap、reportCongestion、earlyGlobalRoute 命令示例。用于补充 Legacy Tcl 选项；具体语法以 Innovus 20.10 本机 man / help 为准。</li></ol>
+<p>版本说明：用户实际软件为 Innovus 20.10。本课主要依据公开的 Innovus 19.11 Legacy Tcl 文档，部分报告选项参考后续命令核对资料。不同补丁、项目脚本和 PDK 可能存在差异，执行前请使用本机 man refinePlace、man checkPlace、man reportDensityMap、man earlyGlobalRoute、man reportCongestion、man congRepair 核对。</p>
+<p>所有 Density、Overflow、Buffer 数量和热点图均为教学示意，不代表用户真实设计的实际数值。正式验收标准必须采用项目 Floorplan / CTS / Routing 规范。</p>
+  <div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">学完本课 · 下一课 →</button></div>
+</section></article>
+
+    <section class="notes" id="notes">
+      <div class="notes-h"><h3>我的笔记</h3><span id="note-state">只存在你自己账号下，换设备可恢复</span></div>
+      <textarea id="note-box" placeholder="写下这一课你自己的话：哪个命令还没懂、哪份报告看不懂、下次要试什么。&#10;&#10;（建议不超过 8000 字）"></textarea>
+      <div class="notes-f"><button id="note-save" class="pri" type="button">保存笔记</button><span id="note-msg"></span></div>
+    </section>
+
+    <div class="lesson-end">
+      <div class="end-card">
+        <h3>本课进度已自动记录 ✓</h3>
+        <p>滚动阅读时，看完一章就自动记一章，无需手动标记。进度同步到服务器，换电脑用同一个浏览器还能接着看。</p>
+        <div class="end-nav"><a class="nav-btn" href="/lesson/03-53-innovus-lesson22/">← 上一课<i>第 22 课时｜Post-CTS DRV 修复与时钟/数据路径质量</i></a><a class="nav-btn next" href="/lesson/04-01-icc2-plan/">下一课 →<i>32nm ICC2 项目（课表 16 学时）</i></a></div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="/assets/shell.js?v=d41b236ef6f3"></script>
+<script src="/assets/tcl.js?v=d41b236ef6f3"></script>
+<script src="/assets/app.js?v=d41b236ef6f3"></script>
+<script src="/assets/aiwidget.js?v=d41b236ef6f3" defer></script>
+</body>
+</html>

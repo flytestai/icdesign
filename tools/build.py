@@ -78,7 +78,8 @@ INNOVUS_MAINLINE = (
                                        "03-46-innovus-lesson15", "03-47-innovus-lesson16"]),
     ("CTS", 14, ["03-48-innovus-lesson17", "03-49-innovus-lesson18",
                  "03-50-innovus-lesson19", "03-51-innovus-lesson20",
-                 "03-52-innovus-lesson21", "03-53-innovus-lesson22"]),
+                 "03-52-innovus-lesson21", "03-53-innovus-lesson22",
+                 "03-54-innovus-lesson23"]),
     ("OptCTS", 2, []),
     ("Route", 4, []),
     ("OptRoute", 1, []),
@@ -119,6 +120,7 @@ INNOVUS_PERIODS = {
         (None, "03-51-innovus-lesson20", "l20"),
         (None, "03-52-innovus-lesson21", "l21"),
         (None, "03-53-innovus-lesson22", "l22"),
+        (None, "03-54-innovus-lesson23", "l23"),
     ),
     "OptCTS": (), "Route": (), "OptRoute": (), "ChipFinish": (),
 }
