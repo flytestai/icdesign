@@ -54,6 +54,7 @@ DOCS = [
     ("l22", r"C://Users//Administrator//Downloads//阶段三_第22课_PostCTS_DRV修复与Clock_Data_Path质量检查.docx"),
     ("l23", r"C://Users//Administrator//Downloads//阶段三_第23课_PostCTS_Placement优化与拥塞分析.docx"),
     ("l24", r"C://Users//Administrator//Downloads//阶段三_第24课_CCOpt_Clock_Tree_ECO与局部时钟树优化.docx"),
+    ("l25", r"C://Users//Administrator//Downloads//阶段三_第25课_多时钟域_GeneratedClock与ClockGating的CTS处理实战.docx"),
 ]
 
 
@@ -242,6 +243,38 @@ def attach_captions(items):
     return out
 
 
+def dedupe_figs(items):
+    """【已停用自动去重，仅做提示】同一张图在正文里被引用两次时，报告出来。
+
+    背景：第 25 课的 image2.png 被引用两回 —— 图 2「主时钟经过分频器产生
+    派生时钟」和图 7「Generated Clock 与主时钟的派生关系」。原文确实是同一个
+    rId 嵌了两遍，读者会看到两张一模一样的图。
+
+    但试过几种自动去重判据，都会误伤「合订本」课（l123）：它把同一张主界面图
+    在第 2 课、第 3 课、附录各引用一次，图注侧重不同（菜单入口 / 整体标注 /
+    附图），是原文有意复用，删掉就破坏了原结构。
+    靠图注文字重叠率也分不开（l123 那两处重叠 0.41，l25 那两处反而更低）。
+
+    **结论：不去改内容，只把重复引用打印出来。**图号是正文里用中文引用的
+    （「如图 7 所示」），擅自删图会让编号跳号，比重复更糟。真要处理应当回到
+    原 Word 文档改，而不是在解析层猜。
+    """
+    seen = {}
+    for it in items:
+        if it["t"] != "fig":
+            continue
+        m = it.get("media")
+        if not m:
+            continue
+        cap = (it.get("cap") or "").strip()
+        if m in seen:
+            print("  [提示] %s 被重复引用：先 %r，再次 %r（内容原样保留）"
+                  % (m, seen[m][:22], cap[:22]))
+        else:
+            seen[m] = cap
+    return items
+
+
 def merge_code(items):
     """把连续的 CodeBlock 段落合并成一个代码块（Word 逐行存段落）。"""
     out = []
@@ -274,7 +307,11 @@ def main():
     for name, path in DOCS:
         items, z = parse(path)
         items = merge_code(items)
+        # 顺序很重要：attach_captions 先跑，把「图 N：…」段落挂到图对象上，
+        # 去重才能靠图注区分「正文编号图」和「封面/附图复用」。
+        # 反过来先去掉重，此时 cap 还是空的，判据全部失效（踩过）。
         items = attach_captions(items)
+        items = dedupe_figs(items)
         # 导出图片：stage3-<name>-<media 序号>.png
         mapping = {}
         for it in items:

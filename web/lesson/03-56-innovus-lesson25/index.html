@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-build="d83d2ece5705">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 25 课时｜多时钟域、Generated Clock 与 Clock Gating · 57 | IC 后端学院</title>
+<meta name="description" content="不同模块可能使用不同的时钟频率、相位和工作模式。">
+<link rel="icon" href="/assets/logo.svg?v=d83d2ece5705" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/app.css?v=d83d2ece5705">
+<script>
+/* 旧页面自愈（内联，必须写在这里）。
+   为什么不能用 app.js：app.js 本身也可能被缓存成旧版，那样这段检测
+   根本不会执行 —— 这正是「改了看不见」反复发生的原因。
+   内联脚本随 HTML 一起走，只要 HTML 是新的就一定能跑到。
+   页面上的 data-build 是构建指纹，/api/health 返回服务端当前指纹；
+   两者不一致说明手里是旧页面 → 换 URL 重新取一次，绕开缓存层。
+   注意：HEAD 用 str.format 渲染，本段 JS 的花括号必须写成 {{ }}。 */
+(function () {
+  try {
+    var el = document.documentElement;
+    var local = el && el.getAttribute('data-build');
+    if (!local) return;
+    fetch('/api/health', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !d.build || d.build === local) return;
+        var KEY = 'icl.healed';
+        if (sessionStorage.getItem(KEY) === d.build) return;
+        sessionStorage.setItem(KEY, d.build);
+        var u = new URL(location.href);
+        u.searchParams.set('_v', d.build);
+        location.replace(u.toString());
+      })
+      .catch(function () { });
+  } catch (e) { }
+})();
+
+/* 首页/导读页的「✓ 已完成」标记（内联，同样不依赖 app.js）。
+   用户反复反馈「首页阶段三学完了还是不显示已完成」，追了几轮发现
+   服务端与 app.js 都是对的 —— 是他浏览器里的 app.js 是旧缓存，
+   旧版里根本没有绘制标记的代码。只要标记逻辑放在 app.js 里，
+   这个死循环就永远存在。
+
+   所以把最小必要逻辑内联到 HTML：读 localStorage + /api/progress，
+   给 #stage-3 等区域的课时行打 done 类和「✓ 已完成」徽章。
+   app.js 里那份仍然保留（处理导读页表格等更复杂的场景），
+   两边都执行也只是重复设置同一个 class，幂等不冲突。 */
+(function () {
+  function paint() {
+    // 课时行有 data-period，导读行没有（它是 .lrow.guide），
+    // 两者都要处理，否则导读行的 ✓ 永远画不出来。
+    var rows = document.querySelectorAll('.lrow[data-period], .lrow.guide');
+    if (!rows.length) return;
+    // ★ 只用 /api/progress（它自带 lessons 章节索引，且是 no-store）。
+    // 不要再去拉 /data/catalog.json：那个静态文件曾因缺 Cache-Control
+    // 被浏览器启发式缓存成旧版，新加的课程查不到 → 绘制直接 return →
+    // 用户看到的永远是「什么都没画」。这是三轮「修了还是不行」的真凶。
+    fetch('/api/progress', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        var done = {};
+        try { done = JSON.parse(localStorage.getItem('icl.done') || '{}'); } catch (e) { }
+        var byId = {};
+        if (d && d.lessons) {
+          Object.keys(d.lessons).forEach(function (lid) {
+            byId[lid] = { id: lid, chapters: d.lessons[lid].map(function (c) { return { id: c }; }) };
+          });
+        }
+        if (d && d.items) {
+          d.items.forEach(function (it) {
+            if (it.done) done[it.lesson + '/' + it.chapter] = 1;
+          });
+          try { localStorage.setItem('icl.done', JSON.stringify(done)); } catch (e) { }
+        }
+        apply(rows, byId, done);
+        // 接口异常时（未登录 401 等）再退回本地记录判断
+        if (!d || !d.lessons) fallback(rows, done);
+      })
+      .catch(function () {
+        var done = {};
+        try { done = JSON.parse(localStorage.getItem('icl.done') || '{}'); } catch (e) { }
+        fallback(rows, done);
+      });
+  }
+
+  /* 拿不到章节索引时的兜底：只按本地记录判断「有无已完成章节」。
+     虽然算不出 n/total，但至少能标出「学过了」，不至于一片空白。 */
+  function fallback(rows, done) {
+    var byLesson = {};
+    Object.keys(done).forEach(function (k) {
+      var i = k.indexOf('/');
+      if (i > 0) {
+        var lid = k.slice(0, i);
+        byLesson[lid] = (byLesson[lid] || 0) + 1;
+      }
+    });
+    Array.prototype.forEach.call(rows, function (row) {
+      var m = (row.getAttribute('href') || '').match(new RegExp('^/lesson/([^#/]+)'));
+      if (!m) return;
+      var n = byLesson[m[1]] || 0;
+      if (!n) return;
+      row.classList.add('partial');
+      if (!row.querySelector('.lpart')) {
+        var lh = row.querySelector('.lh');
+        if (lh) lh.insertAdjacentHTML('beforebegin', '<span class="lpart">' + n + ' 章</span>');
+      }
+    });
+  }
+
+  function apply(rows, byId, done) {
+    Array.prototype.forEach.call(rows, function (row) {
+      var href = row.getAttribute('href') || '';
+      // 用字符类避免 \/ 转义（Python 的 str.format 会对此告警）
+      var m = href.match(new RegExp('^/lesson/([^#/]+)'));
+      if (!m) return;
+      var L = byId[m[1]];
+      if (!L) return;
+      var chs = L.chapters || [];
+      if (!chs.length) return;
+      var n = 0;
+      chs.forEach(function (c) { if (done[m[1] + '/' + c.id]) n++; });
+      var full = n === chs.length;
+      row.classList.toggle('done', full);
+      row.classList.toggle('partial', !full && n > 0);
+      var lno = row.querySelector('.lno');
+      if (lno) {
+        if (!lno.getAttribute('data-n')) lno.setAttribute('data-n', lno.textContent.trim());
+        // 与 app.js 保持一致：普通课程行（非课时行）学完就把编号换成 ✓；
+        // 课时行的编号是 01/02…，要保留，完成状态靠右侧徽章表达。
+        var isPeriod = row.hasAttribute('data-period');
+        if (full && !isPeriod) {
+          lno.textContent = '✓';
+        } else if (lno.getAttribute('data-n')) {
+          lno.textContent = lno.getAttribute('data-n');
+        }
+      }
+      if (full && !row.querySelector('.ldone')) {
+        var lh = row.querySelector('.lh');
+        if (lh) lh.insertAdjacentHTML('beforebegin', '<span class="ldone">✓ 已完成</span>');
+      }
+      if (!full && n > 0 && !row.querySelector('.lpart')) {
+        var lh2 = row.querySelector('.lh');
+        if (lh2) lh2.insertAdjacentHTML('beforebegin', '<span class="lpart">' + n + '/' + chs.length + '</span>');
+      }
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', paint);
+  } else {
+    paint();
+  }
+})();
+</script>
+</head>
+<body data-page="lesson" data-lesson="03-56-innovus-lesson25">
+<header class="top">
+  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=d83d2ece5705" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
+  <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/quiz/">题库</a><a href="/exam/">验收</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
+  <div class="top-right"><div class="lp"><div class="lp-bar"><i id="lp-bar"></i></div><span id="lp-txt">0%</span></div><span class="lp-time" id="lp-time" title="本课累计学习时长（重学也会累加）"></span><button class="ghost" id="btn-reset" title="清除本课学习进度（重新滚动会再次自动记录）">清除进度</button>
+<div id="userchip" class="userchip" hidden>
+  <span class="uc-ava" id="uc-ava" aria-hidden="true"></span>
+  <span class="uc-name" id="uc-name"></span>
+  <span class="uc-role" id="uc-role" hidden>管理员</span>
+  <a id="uc-admin" href="/admin" hidden>审核管理</a>
+  <button id="uc-logout" type="button">退出</button>
+</div>
+<script>
+(function(){
+  fetch('/api/auth/me').then(function(r){return r.ok?r.json():Promise.reject();}).then(function(u){
+    var el=document.getElementById('userchip');
+    if(!el)return;
+    el.hidden=false;
+    var n=u.name||'学员';
+    document.getElementById('uc-ava').textContent=n.charAt(0);
+    document.getElementById('uc-name').textContent=n;
+    if(u.role==='admin'){
+      document.getElementById('uc-admin').hidden=false;
+      document.getElementById('uc-role').hidden=false;
+    }
+    document.getElementById('uc-logout').addEventListener('click',function(){
+      fetch('/api/auth/logout',{method:'POST'}).then(function(){location.href='/login';});
+    });
+  }).catch(function(){});
+})();
+</script></div>
+</header>
+<div class="layout">
+  <aside class="toc" id="toc">
+    <div class="toc-h">本课目录<span id="toc-count"></span></div>
+    <nav id="toc-nav"></nav>
+    <div class="toc-f">
+      <a href="/">← 返回课程总览</a>
+      <a href="/quiz/">去题库练这一课</a>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="crumb"><a href="/">课程总览</a><span>/</span><a href="/#stage-3">阶段三 · Innovus 40nm 项目实操</a><span>/</span><b>第 25 课时｜多时钟域、Generated Clock 与 Clock Gating</b></div><div class="lesson-refbar">阶段三课表模块：CTS（14 课时）<a href="/lesson/03-01-innovus-plan/#course-mainline">看完整课表</a></div>
+    <div class="hero">
+      <div class="hero-no">57</div>
+      <h1>第 25 课时｜多时钟域、Generated Clock 与 Clock Gating</h1>
+      <p class="hero-en">Lesson 25: Multi-Clock, Generated Clock and Gating</p>
+      <p class="hero-sum">不同模块可能使用不同的时钟频率、相位和工作模式。</p>
+      <div class="hero-meta">
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈24 分钟</span>
+        <span class="pill">课表学时 1</span>
+        <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
+      </div>
+    </div>
+    <div id="done-state" class="done-state read"></div>
+    <article id="article" data-est-min="24"><section class="ch" id="l25" data-ch="l25" data-title="第 25 课时｜多时钟域、Generated Clock 与 Clock Gating">
+  <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l25"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
+  <p>本课学习目标：</p>
+<ul><li>理解 Multi-Clock Design 和 Clock Domain。</li><li>区分 Primary Clock 与 Generated Clock。</li><li>理解 Generated Clock 的源时钟、分频和相位关系。</li><li>理解 Clock Gating Cell 的工作原理。</li><li>学习 Clock Gate 的时钟输入、输出和控制端。</li><li>区分 Stop Pin、Ignore Pin 和 Exclude Pin。</li><li>理解多个 MMMC Mode 下的时钟树配置。</li><li>学习多个 Skew Group 的组织和检查。</li><li>掌握 Innovus 20.10 多时钟 CTS 的检查流程。</li><li>建立 Multi-Clock CTS 的配置、运行和验收方法。</li></ul>
+<p><strong>课程定位</strong> 本课聚焦多时钟架构下的 SDC 约束、Clock Tree Graph、Skew Group 和 Clock Gating。先保证时钟关系正确，再让 CCOpt 建立物理时钟树。</p>
+<p><strong>图片真实性说明</strong> 本课使用你提供的真实 Innovus 20.10 主界面截图标注 Clock / Timing 菜单；其余九张图为原创教学绘制示意图。AI 图片生成服务本次报错，未能生成 AI 图片。没有实际 CTS 数据库 / GDS，因此不会把示意图冒充真实芯片局部照片。</p>
+<h3>一、Multi-Clock：一颗芯片为什么有多个时钟？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l25-1.png" data-fig="stage3-l25-1.png"><img src="/fig/stage3-l25-1.png" alt="图 1：CPU、BUS、PERIPH 三个时钟域的示意图。" loading="lazy" decoding="async"></a><figcaption>图 1：CPU、BUS、PERIPH 三个时钟域的示意图。</figcaption></figure>
+<p>不同模块可能使用不同的时钟频率、相位和工作模式。</p>
+<div class="tbl"><table><thead><tr><th>时钟</th><th>频率（教学示例）</th><th>周期</th></tr></thead><tbody><tr><td>clk_cpu</td><td>1 GHz</td><td>1 ns</td></tr><tr><td>clk_bus</td><td>500 MHz</td><td>2 ns</td></tr><tr><td>clk_periph</td><td>100 MHz</td><td>10 ns</td></tr></tbody></table></div>
+<h4>1.1 Clock Domain 是什么？</h4>
+<p>Clock Domain 是由一个时钟约束所描述的时序区域。同一个 Clock Domain 内的寄存器，通常使用同一个时钟或具有确定关系的时钟进行时序分析。</p>
+<h4>1.2 多个 Clock Domain 之间如何处理？</h4>
+<div class="tbl"><table><thead><tr><th>类型</th><th>时钟关系</th><th>处理原则</th></tr></thead><tbody><tr><td>同步时钟关系</td><td>频率、相位或边沿关系确定</td><td>按真实时钟关系进行相关时序分析</td></tr><tr><td>异步时钟关系</td><td>没有确定的相位关系</td><td>按 CDC 方法设计同步器并正确约束跨域路径</td></tr></tbody></table></div>
+<p>例如，真正异步的时钟可以根据项目 CDC / STA 规范使用 SDC set_clock_groups -asynchronous；但不能因为两个时钟名字不同就直接声明为异步。</p>
+<p><strong>关键区别</strong> set_clock_groups 是时序约束，不是 CTS 的物理建树命令。错误地声明异步，可能把本来需要检查的跨时钟路径屏蔽掉。</p>
+<h3>二、Primary Clock 与 Generated Clock</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l25-2.png" data-fig="stage3-l25-2.png"><img src="/fig/stage3-l25-2.png" alt="图 2：主时钟经过分频器产生派生时钟。" loading="lazy" decoding="async"></a><figcaption>图 2：主时钟经过分频器产生派生时钟。</figcaption></figure>
+<p>Primary Clock 通常来自芯片外部的时钟输入，或者在设计中被指定为基础时钟。Generated Clock 是由另一个时钟经过分频、倍频、相位调整等电路产生的时钟。</p>
+<h4>2.1 定义 Primary Clock</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">create_clock \</span><span class="ln ">    -name clk_sys \</span><span class="ln ">    -period 10.0 \</span><span class="ln ">    [get_ports clk_sys]</span></code></pre></div>
+<p>这里 clk_sys 的周期是 10 ns，对应频率 100 MHz。</p>
+<h4>2.2 定义 Generated Clock</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">create_generated_clock \</span><span class="ln ">    -name clk_div2 \</span><span class="ln ">    -source [get_pins u_div2/CK] \</span><span class="ln ">    -divide_by 2 \</span><span class="ln ">    -master_clock [get_clocks clk_sys] \</span><span class="ln ">    [get_pins u_div2/Q]</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>参数</th><th>作用</th></tr></thead><tbody><tr><td>-name</td><td>派生时钟名称</td></tr><tr><td>-source</td><td>派生时钟的源时钟 Pin</td></tr><tr><td>-divide_by 2</td><td>二分频</td></tr><tr><td>-master_clock</td><td>指定主时钟</td></tr><tr><td>u_div2/Q</td><td>派生时钟输出 Pin</td></tr></tbody></table></div>
+<p><strong>Pin 名称提醒</strong> CK、Q 是教学示例 Pin 名称。实际要根据你的 Liberty、网表和寄存器实例确认。Generated Clock 必须正确关联 Master Clock，不能随便定义成一个独立时钟。</p>
+<h3>三、Generated Clock：分频、倍频与相位关系</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l25-3.png" data-fig="stage3-l25-3.png"><img src="/fig/stage3-l25-3.png" alt="图 3：100 MHz 主时钟经二分频后得到 50 MHz 派生时钟。" loading="lazy" decoding="async"></a><figcaption>图 3：100 MHz 主时钟经二分频后得到 50 MHz 派生时钟。</figcaption></figure>
+<p>假设主时钟周期为 10 ns：</p>
+<p>F_master = 1 / 10 ns = 100 MHz</p>
+<p>二分频后：</p>
+<p>T_generated = 2 × 10 ns = 20 ns</p>
+<p>F_generated = 1 / 20 ns = 50 MHz</p>
+<h4>3.1 为什么只写 divide_by 还不够？</h4>
+<p>实际 Generated Clock 可能存在相位偏移、非对称边沿、反相或多边沿关系。需要根据真实分频器 / 倍频器的工作方式，正确描述 Master Clock、Source、边沿和相位关系。</p>
+<h4>3.2 多时钟源时要特别注意 Master Clock</h4>
+<p>如果同一个 Pin 可能有多个时钟到达，必须确保 Generated Clock 绑定到正确的 Master Clock。否则工具可能选择错误的源时钟，导致时钟路径和时序关系不正确。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 查看当前设计中的 Clock 定义</span><span class="ln ">report_clocks</span></code></pre></div>
+<p><strong>不要把 ICG 当成分频器</strong> Clock Gating 只是允许或屏蔽时钟脉冲，通常不改变主时钟的基本周期；Generated Clock 的 divide_by / multiply_by 则用于描述真正的频率或边沿变换。</p>
+<h3>四、Clock Gating：为什么芯片需要时钟门控？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l25-4.png" data-fig="stage3-l25-4.png"><img src="/fig/stage3-l25-4.png" alt="图 4：ICG 内部锁存使能，再控制时钟输出。" loading="lazy" decoding="async"></a><figcaption>图 4：ICG 内部锁存使能，再控制时钟输出。</figcaption></figure>
+<p>Clock Gating 的主要作用是在某些模块不需要工作时，暂时阻止时钟脉冲传播，从而降低时钟网络和寄存器的动态功耗。</p>
+<h4>4.1 ICG 的三个关键端口</h4>
+<div class="tbl"><table><thead><tr><th>端口</th><th>含义</th><th>作用</th></tr></thead><tbody><tr><td>CLK / CK</td><td>时钟输入</td><td>接收主时钟</td></tr><tr><td>EN / E</td><td>使能输入</td><td>控制是否允许时钟传播</td></tr><tr><td>GCLK / Q</td><td>门控时钟输出</td><td>驱动下游寄存器时钟端</td></tr></tbody></table></div>
+<h4>4.2 为什么 ICG 里面有 Latch？</h4>
+<p>ICG 通常使用锁存结构，让 EN 在安全时段被采样并保持稳定，避免 EN 在 CLK 高电平期间随意变化而在 GCLK 上产生毛刺。</p>
+<p>普通 AND 门直接把 CLK 与 EN 相与，若 EN 在 CLK 高电平时变化，可能产生窄脉冲或额外边沿。因此不能把普通 AND 门随意当作经过验证的 ICG。</p>
+<p><strong>工程原则</strong> 优先使用 Liberty 中经过表征、带正确时钟门控时序弧的 ICG 单元，并确认综合与物理实现使用的是同一类合法单元。</p>
+<h3>五、Clock Gating Check：为什么 EN 端也要检查时序？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l25-5.png" data-fig="stage3-l25-5.png"><img src="/fig/stage3-l25-5.png" alt="图 5：ICG 的 EN 必须满足安全窗口，控制 EN 的寄存器也可能成为关键路径。" loading="lazy" decoding="async"></a><figcaption>图 5：ICG 的 EN 必须满足安全窗口，控制 EN 的寄存器也可能成为关键路径。</figcaption></figure>
+<p>Clock Gating 不只是时钟树问题。EN 是数据控制信号，必须在 ICG 的时钟门控检查窗口内稳定。</p>
+<h4>5.1 ICG 的 Clock Gating Setup / Hold</h4>
+<ul><li>如果 EN 太晚到达，ICG 可能无法在安全时刻锁存使能。</li><li>如果 EN 在禁止变化的窗口内改变，可能造成时钟门控检查违例。</li><li>ICG 的时钟到达时间在 CTS 前并不准确，CTS 后真实时钟延迟会影响 gating check。</li></ul>
+<h4>5.2 为什么控制 ICG 的寄存器可能需要更早的时钟？</h4>
+<p>Cadence 文档指出，Clock Gating Cell 的时钟通常比普通 Sink 更早到达，因此它们经常是时序关键点。控制 Clock Gate 的 Fan-in Registers 可能需要更早的时钟到达时间，以避免 Clock Gating Slack 违例。</p>
+<h4>5.3 检查 EN 端的路径</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 教学示例：将实例和 EN Pin 名称替换为真实网表对象</span><span class="ln ">report_timing \</span><span class="ln ">    -to [get_pins u_icg/EN]</span></code></pre></div>
+<p>实际 ICG 的控制端可能叫 EN、E、TE 等，以 Liberty Pin 名称为准。检查时要确认当前 Analysis View、Setup / Hold 约束和库中的 gating timing arcs 正确。</p>
+<p><strong>不要误判</strong> EN 是数据控制端，不是普通 Clock Sink。不能把 ICG 的 EN Pin 当成 Clock Tree Sink 去平衡。</p>
+<h3>六、CCOpt 如何识别 Clock Gating Cell？</h3>
+<p>CCOpt 需要识别哪些库单元属于 Clock Gating Cell，才能正确处理时钟树、门控层级和相关优化。</p>
+<h4>6.1 检查库单元</h4>
+<ul><li>确认 ICG 在 Liberty 中有正确的时钟输入、门控输出和使能 Pin 定义。</li><li>确认门控检查弧存在且与设计实际功能一致。</li><li>确认单元有正确的 LEF 物理信息。</li><li>确认单元没有被项目 dont_use / dont_touch 规则意外排除。</li><li>确认 CTS 使用的门控单元与综合 / 低功耗设计预期一致。</li></ul>
+<h4>6.2 可选：明确指定 Clock Gating Cells</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 示例：显式指定允许 CCOpt 使用的 ICG 单元</span><span class="ln cmt"># 单元名称必须替换成项目 Liberty 中真实的 Cell 名称</span><span class="ln ">set_ccopt_property clock_gating_cells \</span><span class="ln ">    {ICG_X1 ICG_X2}</span></code></pre></div>
+<p>Cadence Innovus 19.11 文档说明，CCOpt 默认会自动选择适当的 Clock Gating Cell；也可以通过 clock_gating_cells 属性全局指定，或按 Clock Tree / Power Domain 指定。</p>
+<h4>6.3 Clock Gate Buffer 放在门控单元上方还是下方？</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 教学示例：选择门控单元上方布置 Delay Buffer</span><span class="ln ">set_ccopt_property clock_gate_buffering_location above</span><span class="ln cmt"># 也可按项目要求选择 below</span><span class="ln cmt"># set_ccopt_property clock_gate_buffering_location below</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>位置</th><th>主要特点</th></tr></thead><tbody><tr><td>above</td><td>Delay Buffer 放在 Clock Gate 上方；通常更有利于 Timing</td></tr><tr><td>below</td><td>Delay Buffer 放在 Clock Gate 下方；通常更有利于 Power，但可能不利于 Timing</td></tr></tbody></table></div>
+<p><strong>不要盲目复制</strong> 以上属性依据 Innovus 19.11 文档。20.10 补丁和项目 Flow 可能有差异，执行前先用本机 man set_ccopt_property 核对。</p>
+<h3>七、Stop Pin、Ignore Pin、Exclude Pin：三种 Pin 类型</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l25-6.png" data-fig="stage3-l25-6.png"><img src="/fig/stage3-l25-6.png" alt="图 6：Stop、Ignore、Exclude 的区别。" loading="lazy" decoding="async"></a><figcaption>图 6：Stop、Ignore、Exclude 的区别。</figcaption></figure>
+<p>CCOpt 在提取 Clock Tree Graph 时，需要知道哪些 Pin 应该继续追踪，哪些 Pin 应该停止，哪些 Pin 不应该进入时钟树图。</p>
+<div class="tbl"><table><thead><tr><th>类型</th><th>是否属于 Clock Tree Graph</th><th>是否作为平衡 Sink</th><th>追踪行为</th></tr></thead><tbody><tr><td>Stop</td><td>是</td><td>默认是</td><td>到该 Pin 为止，停止继续向下追踪</td></tr><tr><td>Ignore</td><td>是</td><td>否</td><td>到该 Pin 为止，不将其作为 Skew Sink</td></tr><tr><td>Exclude</td><td>否</td><td>否</td><td>从 Clock Tree Graph 中排除，可从图中裁剪</td></tr></tbody></table></div>
+<h4>7.1 Stop Pin</h4>
+<p>Stop Pin 仍属于 Clock Tree Graph。工具会对到达该 Pin 的时钟网络进行 DRV Buffering，并默认将其作为需要平衡的 Sink，但不再继续向下追踪。</p>
+<h4>7.2 Ignore Pin</h4>
+<p>Ignore Pin 仍属于 Clock Tree Graph。工具会进行到达该 Pin 的 DRV Buffering，但不会将它作为 Skew Group 的平衡 Sink，也不再继续向下追踪。</p>
+<h4>7.3 Exclude Pin</h4>
+<p>Exclude Pin 不属于 Clock Tree Graph。若该 Pin 与其他时钟负载共享网络，仍可能物理连接到同一 Clock Net；CCOpt 会尝试从时钟图中裁剪该分支。</p>
+<h4>7.4 Legacy Tcl 设置示例</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 这些设置应在生成 Clock Tree Spec 之前完成</span><span class="ln cmt"># Pin 名称仅为教学占位符</span><span class="ln ">set_ccopt_property -pin u_macro/CLK_OUT sink_type stop</span><span class="ln ">set_ccopt_property -pin u_special/CLK_IN sink_type ignore</span><span class="ln ">set_ccopt_property -pin u_shared/CLK_BRANCH sink_type exclude</span><span class="ln cmt"># 根据当前有效约束生成 Clock Tree Spec</span><span class="ln ">create_ccopt_clock_tree_spec</span></code></pre></div>
+<p><strong>重要提醒</strong> Ignore Pin 可能使 CTS 的时钟追踪停止，但不一定让 STA 的时钟传播也停止。Cadence 指出，在适用时可考虑 SDC set_clock_sense -stop_propagation，以保持 CTS 与时序模型一致。</p>
+<h3>八、Generated Clock 与 Clock Gating：最容易混淆的地方</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l25-2.png" data-fig="stage3-l25-2.png"><img src="/fig/stage3-l25-2.png" alt="图 7：Generated Clock 与主时钟的派生关系。（同前文 图 2）" loading="lazy" decoding="async"></a><figcaption>图 7：Generated Clock 与主时钟的派生关系。（同前文 图 2）</figcaption></figure>
+<div class="tbl"><table><thead><tr><th>项目</th><th>Generated Clock</th><th>Clock Gating 输出</th></tr></thead><tbody><tr><td>基本功能</td><td>分频、倍频、相位 / 边沿变换</td><td>允许或屏蔽时钟脉冲</td></tr><tr><td>频率</td><td>可能发生变化</td><td>通常保留主时钟频率</td></tr><tr><td>与主时钟关系</td><td>必须定义 Master Clock 和 Source</td><td>通常作为主时钟的门控传播分支</td></tr><tr><td>CTS 处理</td><td>按生成时钟关系识别树和 Sink</td><td>识别 ICG 并管理门控层级</td></tr></tbody></table></div>
+<p>例如，Divider Flip-Flop 的 Q 输出产生二分频时钟，需要正确声明 Generated Clock；而 ICG 的 GCLK 输出通常是主时钟经过门控后的分支，不要仅因为它是一个输出 Pin，就随意创建一个无关的 Primary Clock。</p>
+<p><strong>实战原则</strong> 如果设计架构确实在门控输出处需要独立的时钟约束，应由时序约束负责人依据网表、Liberty 和 SDC 关系决定。不要把 ICG 输出和 Divider 输出混为一谈。</p>
+<h3>九、Multi-Mode：同一个时钟网络在不同 Mode 下如何处理？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l25-7.png" data-fig="stage3-l25-7.png"><img src="/fig/stage3-l25-7.png" alt="图 8：一个 Mux 在不同 Mode 下选择直通时钟或二分频时钟。" loading="lazy" decoding="async"></a><figcaption>图 8：一个 Mux 在不同 Mode 下选择直通时钟或二分频时钟。</figcaption></figure>
+<p>同一个物理网络可能在不同工作模式下选择不同的时钟路径。</p>
+<h4>9.1 Mode 0：选择直通路径</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># mode0.sdc：教学示例</span><span class="ln ">create_clock -name clk -period 10.0 [get_ports clk]</span><span class="ln ">create_generated_clock \</span><span class="ln ">    -name gclk \</span><span class="ln ">    -divide_by 2 \</span><span class="ln ">    [get_pins u_div/Q] \</span><span class="ln ">    -source [get_pins u_div/CK]</span><span class="ln ">set_case_analysis 0 [get_ports sel_div]</span></code></pre></div>
+<h4>9.2 Mode 1：选择分频路径</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># mode1.sdc：教学示例</span><span class="ln ">create_clock -name clk -period 10.0 [get_ports clk]</span><span class="ln ">create_generated_clock \</span><span class="ln ">    -name gclk \</span><span class="ln ">    -divide_by 2 \</span><span class="ln ">    [get_pins u_div/Q] \</span><span class="ln ">    -source [get_pins u_div/CK]</span><span class="ln ">set_case_analysis 1 [get_ports sel_div]</span></code></pre></div>
+<p>以上对应一个选择器在不同 Mode 下切换直通时钟与分频时钟的简化场景。</p>
+<h4>9.3 为什么需要 Ignore Mux 的非活动输入？</h4>
+<p>当某个 Mode 已经通过 set_case_analysis 选定一条时钟路径，另一条互斥输入不应被错误地当成当前 Mode 下需要平衡的有效时钟路径。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 以下是特定拓扑的示意命令，Pin 和 Skew Group 名称要替换</span><span class="ln cmt"># 在自动生成 Spec 后，按实际模式修正对应的 Ignore Pin</span><span class="ln ">modify_ccopt_skew_group \</span><span class="ln ">    -skew_group clk/mode0 \</span><span class="ln ">    -add_ignore_pins {u_mux/I1}</span><span class="ln ">modify_ccopt_skew_group \</span><span class="ln ">    -skew_group clk/mode1 \</span><span class="ln ">    -add_ignore_pins {u_mux/I0}</span></code></pre></div>
+<p>Cadence 19.11 用户指南给出的多模式示例中，物理 Clock Tree Graph 是共享的，但生成了 ck/mode0 和 ck/mode1 两个 Skew Group，并在不同 Mode 中 Ignore 对应的非活动 Mux 输入。</p>
+<p><strong>不要直接照抄</strong> 这是用于理解的特定拓扑示例。真实设计应先让 create_ccopt_clock_tree_spec 从活动 SDC / MMMC 约束自动生成规格，再检查是否需要人工调整。</p>
+<h3>十、MMMC 与 Skew Group：一个 Clock Tree 为什么有多个 Skew Group？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l25-8.png" data-fig="stage3-l25-8.png"><img src="/fig/stage3-l25-8.png" alt="图 9：共享物理 Clock Tree Graph，不同 Mode / View 对应不同平衡约束。" loading="lazy" decoding="async"></a><figcaption>图 9：共享物理 Clock Tree Graph，不同 Mode / View 对应不同平衡约束。</figcaption></figure>
+<p>MMMC 是 Multi-Mode Multi-Corner。不同 Constraint Mode 使用不同 SDC，Delay Corner 使用不同 Liberty / RC 条件，Analysis View 将相应 Mode 和 Corner 组合起来。</p>
+<h4>10.1 Clock Tree Graph 与 Skew Group 的区别</h4>
+<div class="tbl"><table><thead><tr><th>对象</th><th>作用</th></tr></thead><tbody><tr><td>Clock Tree Graph</td><td>描述 CTS 需要追踪和 Buffer 的物理时钟网络</td></tr><tr><td>Skew Group</td><td>定义哪些 Source / Sink 需要按平衡约束进行比较</td></tr></tbody></table></div>
+<p>Cadence 文档指出，多个 Clock Tree 的并集定义 CTS 处理的物理电路图；在多模式环境下，Clock Tree Graph 是单一物理图。自动生成的规格通常会为每个 SDC Clock、每个 Mode 建立对应 Skew Group。</p>
+<h4>10.2 为什么不同 View 都要检查？</h4>
+<ul><li>不同 Mode 可能选择不同 Mux 分支。</li><li>不同 Delay Corner 的 Cell / Wire Delay 不同。</li><li>Setup 与 Hold 使用不同的 early / late 分析条件。</li><li>一个 Mode 下通过的 Skew，不代表其他 Mode / Corner 一定通过。</li></ul>
+<p><strong>注意</strong> MMMC Analysis View 与 Skew Group 不是同一个对象。不要把所有 View 名称都当成新的 Clock Tree 名称。</p>
+<h3>十一、Clock Tree Spec：推荐自动生成，再按需修正</h3>
+<p>Cadence 推荐使用 create_ccopt_clock_tree_spec 从当前活动 SDC 约束生成 Clock Tree Specification。通常不建议直接手工重写自动生成的 Spec 文件。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 完成 SDC / MMMC / CCOpt 属性配置后生成 Clock Tree Spec</span><span class="ln ">create_ccopt_clock_tree_spec</span><span class="ln cmt"># 运行 CCOpt-CTS 或完整 CCOpt，按项目 Flow 二选一</span><span class="ln ">ccopt_design -cts</span><span class="ln cmt"># 或者完整 CCOpt</span><span class="ln cmt"># ccopt_design</span></code></pre></div>
+<p>自动 Spec 会根据时钟关系、Generated Clock、Mode、Case Analysis 和相关时钟约束建立 Clock Tree / Skew Group。</p>
+<h4>11.1 生成 Spec 前先检查什么？</h4>
+<ul><li>Primary Clock 是否完整。</li><li>Generated Clock 是否绑定正确 Master Clock / Source Pin。</li><li>Divider / Mux 的 Case Analysis 是否按 Mode 设置。</li><li>Clock Gating Cell 是否能被库和 CCOpt 正确识别。</li><li>Stop / Ignore / Exclude Pin 是否设置在正确的时钟路径 Pin 上。</li><li>MMMC 的 Constraint Mode 和 Analysis View 是否完整。</li></ul>
+<p><strong>流程提醒</strong> CCOpt 前按项目要求加载 Post-CTS 约束，但不要提前把时钟切换成 Propagated Clock。CCOpt 会负责切换时钟模型并更新相应 Source Latency。</p>
+<h3>十二、真实 Innovus 20.10 GUI：菜单定位</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l25-9.png" data-fig="stage3-l25-9.png"><img src="/fig/stage3-l25-9.png" alt="图 10：你提供的真实 Innovus 20.10 主界面，标注 Clock / Timing 菜单。原始状态显示 Not in Memory。" loading="lazy" decoding="async"></a><figcaption>图 10：你提供的真实 Innovus 20.10 主界面，标注 Clock / Timing 菜单。原始状态显示 Not in Memory。</figcaption></figure>
+<h4>12.1 实际操作步骤</h4>
+<ul><li>启动 Innovus 20.10。</li><li>恢复第二十四课 Clock Tree ECO 完成并保存的数据库副本。</li><li>确认底部不再显示 Not in Memory。</li><li>点击 Timing 菜单，查找时钟与时序报告相关入口。</li><li>点击 Clock 菜单，打开 CCOpt Clock Tree Debugger。</li><li>先在 Tcl Console 中运行 report_clocks，确认 Primary / Generated Clock。</li><li>运行 report_ccopt_clock_trees，确认 Clock Tree 数量。</li><li>运行 report_ccopt_skew_groups，检查各 Mode 下的平衡组。</li><li>在 CTD 中展开 Clock Tree，观察 Divider / ICG / Mux 附近的时钟路径。</li></ul>
+<p>你提供的真实截图没有载入设计，也没有展开 Clock / Timing 下拉菜单，因此本课只标注真实菜单位置，不伪造实际运行中的时钟树或报告窗口。</p>
+<h3>十三、常见 Multi-Clock CTS 问题与排查</h3>
+<div class="tbl"><table><thead><tr><th>现象</th><th>可能原因</th><th>处理方向</th></tr></thead><tbody><tr><td>Generated Clock 没有识别</td><td>缺少 create_generated_clock 或 Master / Source 定义错误</td><td>检查 SDC、divider source pin 和 report_clocks</td></tr><tr><td>Generated Clock 频率不对</td><td>divide_by / multiply_by / waveform 设置错误</td><td>按真实分频 / 倍频电路重新定义</td></tr><tr><td>CCOpt 把 Divider 当普通 Sink</td><td>缺少正确的 Generated Clock Tree 关系或 SDC</td><td>检查 create_ccopt_clock_tree_spec 输出</td></tr><tr><td>Clock Gate EN 出现时序违例</td><td>ICG gating setup / hold 不满足</td><td>检查 EN 的 Fan-in Path、ICG Liberty 和 CTS 后真实 Clock Arrival</td></tr><tr><td>Clock Gate 输出没有继续建树</td><td>门控单元识别、库属性或 Clock Graph 追踪有问题</td><td>检查 clock_gating_cells 和 ICG 库模型</td></tr><tr><td>同一 Mux 两个输入都参与平衡</td><td>Case Analysis / Ignore Pin 不正确</td><td>逐 Mode 检查 Mux 选择和自动 Spec</td></tr><tr><td>某些 Sink 不在 Skew Group</td><td>Stop / Ignore / Exclude 定义错误</td><td>检查 Sink Type 和 Skew Group Sink 列表</td></tr><tr><td>不同 Mode 下 Skew 结果不同</td><td>模式选择和 Delay Corner 不同</td><td>分别查看每个 Mode / View 的报告</td></tr><tr><td>时钟树追踪进入 Data Path</td><td>SDC 缺少 Case Analysis / Stop Propagation</td><td>检查收敛报告和时钟传播边界</td></tr></tbody></table></div>
+<h3>十四、完整 Tcl：Multi-Clock / Generated Clock / Clock Gating 检查模板</h3>
+<p>下面是教学模板，重点展示顺序和检查点。实际 SDC / MMMC 文件应使用项目已有的 Constraint Mode 和 Analysis View 配置。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># =========================================================</span><span class="ln cmt"># Innovus 20.10 Legacy Tcl</span><span class="ln cmt"># Multi-Clock / Generated Clock / Clock Gating CTS</span><span class="ln cmt"># 教学模板：所有名称必须替换为项目真实对象</span><span class="ln cmt"># =========================================================</span><span class="ln ">set run_id &quot;multiclock_cts_01&quot;</span><span class="ln ">set rpt_dir &quot;reports/$run_id&quot;</span><span class="ln ">set chk_dir &quot;checkpoints/$run_id&quot;</span><span class="ln ">file mkdir $rpt_dir</span><span class="ln ">file mkdir $chk_dir</span><span class="ln cmt"># 1. Save a clean pre-CTS checkpoint</span><span class="ln ">saveDesign &quot;$chk_dir/preCTS_multiclock.enc&quot;</span><span class="ln cmt"># 2. Review clock definitions after loading project MMMC / SDC</span><span class="ln ">report_clocks</span><span class="ln cmt"># 3. Optional: explicitly identify ICG cells if required by project</span><span class="ln cmt"># CCOpt can automatically select appropriate clock gating cells.</span><span class="ln cmt"># set_ccopt_property clock_gating_cells {ICG_X1 ICG_X2}</span><span class="ln cmt"># 4. Optional: choose clock-gate delay-buffer location</span><span class="ln cmt"># set_ccopt_property clock_gate_buffering_location above</span><span class="ln cmt"># 5. Set sink types BEFORE generating the clock tree specification</span><span class="ln cmt"># Example only: replace with actual clock-path pins.</span><span class="ln cmt"># set_ccopt_property -pin u_macro/CLK_OUT sink_type stop</span><span class="ln cmt"># set_ccopt_property -pin u_special/CLK_IN sink_type ignore</span><span class="ln cmt"># set_ccopt_property -pin u_shared/CLK_BRANCH sink_type exclude</span><span class="ln cmt"># 6. Generate the clock tree specification from active SDC / MMMC</span><span class="ln ">create_ccopt_clock_tree_spec</span><span class="ln cmt"># 7. Run ONE project-approved CTS mode</span><span class="ln cmt"># Option A: standalone CTS</span><span class="ln cmt"># ccopt_design -cts</span><span class="ln cmt"># Option B: full CCOpt</span><span class="ln cmt"># ccopt_design</span><span class="ln cmt"># 8. Report clock trees and skew groups</span><span class="ln ">report_ccopt_clock_trees \</span><span class="ln ">    -file &quot;$rpt_dir/clock_trees.rpt&quot;</span><span class="ln ">report_ccopt_skew_groups \</span><span class="ln ">    -file &quot;$rpt_dir/skew_groups.rpt&quot;</span><span class="ln cmt"># 9. Post-CTS timing checks</span><span class="ln ">timeDesign -postCTS \</span><span class="ln ">    -outDir &quot;$rpt_dir/setup&quot;</span><span class="ln ">timeDesign -postCTS -hold \</span><span class="ln ">    -outDir &quot;$rpt_dir/hold&quot;</span><span class="ln cmt"># 10. Save reviewed database</span><span class="ln ">saveDesign &quot;$chk_dir/postCTS_multiclock_reviewed.enc&quot;</span><span class="ln ">puts &quot;MULTI-CLOCK CTS REVIEW FINISHED: $run_id&quot;</span></code></pre></div>
+<p><strong>非常重要</strong> 不要同时运行 ccopt_design -cts 和完整 ccopt_design。选用哪一种取决于项目 Flow。也不要在没有确认 ICG / Pin 类型的情况下取消注释所有可选配置。</p>
+<h3>十五、课后实操练习</h3>
+<p>请使用第二十四课 Clock Tree ECO 完成后的数据库副本。不要覆盖唯一的 CTS 成果数据库。</p>
+<ol><li>恢复 Post-CTS 数据库，记录 Top Name、Run ID、Innovus 20.10 版本。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>保存 preCTS_multiclock.enc 或本课分析分支 Checkpoint。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>运行 report_clocks，记录所有 Primary Clock 和 Generated Clock。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>选择一个 Divider，核对其 Master Clock、Source Pin、Output Pin 和 divide_by 比例。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>计算一个 divide_by 2 Generated Clock 的理论周期和频率。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>检查 ICG 实例，记录 CLK、EN、GCLK 的真实 Liberty Pin 名称。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>确认 ICG 是否具有正确的 gating setup / hold timing arcs。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>检查控制 ICG EN 的 Fan-in Register 到 EN 的 Timing Path。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>确认 CCOpt 能正确识别 Clock Gating Cells。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>检查特殊时钟 Pin 的 Stop / Ignore / Exclude 定义。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>分别查看 func / scan / test 等 Constraint Mode 下的 Mux Case Analysis。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>生成 create_ccopt_clock_tree_spec，并检查 Clock Tree / Skew Group 结构。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>执行项目批准的 ccopt_design 模式，保存 Innovus Log。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>生成 report_ccopt_clock_trees 和 report_ccopt_skew_groups。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>在所有相关 Mode / Corner 下运行 Setup / Hold Timing。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<ol><li>保存最终数据库、时钟树报告、Skew Group 报告和关键路径截图。</li></ol>
+<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<h4>知识检测</h4>
+<div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>参考答案要点</th></tr></thead><tbody><tr><td>1</td><td>Primary Clock 和 Generated Clock 有什么区别？</td><td>Primary 是基础时钟；Generated 是由 Master Clock 经分频 / 倍频 / 相位关系派生</td></tr><tr><td>2</td><td>为什么 Generated Clock 必须指定 Master Clock 和 Source？</td><td>让 STA / CTS 知道它与主时钟的频率和边沿关系</td></tr><tr><td>3</td><td>100 MHz 主时钟经过二分频后是多少？</td><td>50 MHz，周期 20 ns</td></tr><tr><td>4</td><td>Clock Gating 和 Clock Divider 有什么区别？</td><td>Gating 屏蔽时钟脉冲；Divider 改变频率 / 边沿关系</td></tr><tr><td>5</td><td>为什么 ICG 内部使用 Latch？</td><td>让 EN 在安全时段保持稳定，避免时钟输出毛刺</td></tr><tr><td>6</td><td>为什么 EN 端需要检查 Timing？</td><td>EN 有 gating setup / hold 要求，控制寄存器可能需要提前到达</td></tr><tr><td>7</td><td>Stop Pin 的作用是什么？</td><td>纳入 Clock Tree Graph，默认作为平衡 Sink，并停止向下追踪</td></tr><tr><td>8</td><td>Ignore Pin 的作用是什么？</td><td>纳入 Clock Tree Graph，执行 DRV buffering，但不作为 Skew Sink</td></tr><tr><td>9</td><td>Exclude Pin 的作用是什么？</td><td>从 Clock Tree Graph 中排除，必要时从图中裁剪</td></tr><tr><td>10</td><td>Clock Tree Graph 与 Skew Group 有什么区别？</td><td>前者描述物理时钟网络；后者定义平衡约束</td></tr><tr><td>11</td><td>为什么不同 Mode 会产生不同 Skew Group？</td><td>不同 Mode 的 SDC / Case Analysis 和时钟关系可能不同</td></tr><tr><td>12</td><td>为什么不能把 ICG 输出随便定义成独立 Primary Clock？</td><td>它通常是主时钟门控后的传播分支，错误定义会破坏时钟关系</td></tr><tr><td>13</td><td>为什么 CCOpt 前不应提前 set_propagated_clock？</td><td>CCOpt 会负责切换到 propagated clock 并更新 source latency</td></tr><tr><td>14</td><td>为什么不能只检查一个 Mode 的 Skew？</td><td>其他 Mode / Corner 可能选择不同路径并产生不同结果</td></tr></tbody></table></div>
+<h3>十六、本课总结与下一课</h3>
+<ul><li>理解 Multi-Clock Design 和 Clock Domain。</li><li>能够区分 Primary Clock 与 Generated Clock。</li><li>能够正确描述 Divider 产生的 Generated Clock。</li><li>理解 Clock Gating 的 ICG 结构和 EN 时序检查。</li><li>知道 Clock Gating 不是普通 AND 门，也不是简单分频器。</li><li>掌握 Stop / Ignore / Exclude Pin 的区别。</li><li>理解 MMMC Mode 下 Clock Tree Graph 与 Skew Group 的关系。</li><li>知道如何使用 create_ccopt_clock_tree_spec 生成时钟树规格。</li><li>能够检查所有相关 Mode / Corner 的 Clock Tree、Skew、Setup 和 Hold。</li></ul>
+<p>下一课：CTS 第 10 / 14 课时 第二十六讲：Clock Tree 报告深度分析、Insertion Delay / Skew / Latency 与 QoR 评估。重点学习如何从 Clock Tree 报告判断时钟树是否合理，分析 Buffer 数量、树层级、Insertion Delay、Skew、Clock Power 和优化质量。</p>
+<h3>参考资料与版本说明</h3>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11（July 2019），Design Implementation Capabilities—Clock Tree Synthesis：Clock Trees and Skew Groups、Automatic Clock Tree Specification Creation、Multi-Mode Example，pp. 498–503。</li></ol>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11，Clock Tree Sink Pin Types：Stop / Ignore / Exclude Pin，pp. 502–503。</li></ol>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11，Syntax and Scripts—CCOpt Properties：clock_gating_cells、clock_gate_buffering_location，pp. 1415–1417。</li></ol>
+<ol><li>Cadence Innovus User Guide, Product Version 19.11，Clock Tree Synthesis Overview：Clock Gating Timing / Fan-in Register Skew，pp. 481–482。</li></ol>
+<ol><li>Cadence 官方培训：Innovus Clock Concurrent Optimization Technology，课程目标包括 route types、CTS cells、stop / ignore pins、Clock Tree Debugger 和 CCOpt 调试。</li></ol>
+<p>版本说明：用户实际软件为 Innovus 20.10。本课 Legacy Tcl 示例主要依据公开的 Innovus 19.11 文档。不同 20.10 补丁、项目 UI 模式、SDC / MMMC 组织和 PDK 可能存在差异，执行前请用本机 man create_generated_clock、man create_ccopt_clock_tree_spec、man set_ccopt_property、man modify_ccopt_skew_group、man report_clocks 核对。</p>
+<p>所有时钟频率、周期、实例名、Pin 名称和示例时序关系均为教学示例，不代表用户实际设计。正式 CTS 约束必须依据项目时钟架构、SDC、Liberty、CDC 和 Timing Signoff 规范。</p>
+  <div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">学完本课 · 下一课 →</button></div>
+</section></article>
+
+    <section class="notes" id="notes">
+      <div class="notes-h"><h3>我的笔记</h3><span id="note-state">只存在你自己账号下，换设备可恢复</span></div>
+      <textarea id="note-box" placeholder="写下这一课你自己的话：哪个命令还没懂、哪份报告看不懂、下次要试什么。&#10;&#10;（建议不超过 8000 字）"></textarea>
+      <div class="notes-f"><button id="note-save" class="pri" type="button">保存笔记</button><span id="note-msg"></span></div>
+    </section>
+
+    <div class="lesson-end">
+      <div class="end-card">
+        <h3>本课进度已自动记录 ✓</h3>
+        <p>滚动阅读时，看完一章就自动记一章，无需手动标记。进度同步到服务器，换电脑用同一个浏览器还能接着看。</p>
+        <div class="end-nav"><a class="nav-btn" href="/lesson/03-55-innovus-lesson24/">← 上一课<i>第 24 课时｜Clock Tree ECO 与局部时钟树优化</i></a><a class="nav-btn next" href="/lesson/04-01-icc2-plan/">下一课 →<i>32nm ICC2 项目（课表 16 学时）</i></a></div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="/assets/shell.js?v=d83d2ece5705"></script>
+<script src="/assets/tcl.js?v=d83d2ece5705"></script>
+<script src="/assets/app.js?v=d83d2ece5705"></script>
+<script src="/assets/aiwidget.js?v=d83d2ece5705" defer></script>
+</body>
+</html>

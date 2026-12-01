@@ -42,6 +42,7 @@ LESSONS = [
     ("l22",  "54", "03-53-innovus-lesson22", "第 22 课时｜Post-CTS DRV 修复与时钟/数据路径质量", "Lesson 22: Post-CTS DRV Fixing and Path Quality", "l22"),
     ("l23",  "55", "03-54-innovus-lesson23", "第 23 课时｜Post-CTS Placement 优化与拥塞分析", "Lesson 23: Post-CTS Placement and Congestion Analysis", "l23"),
     ("l24",  "56", "03-55-innovus-lesson24", "第 24 课时｜Clock Tree ECO 与局部时钟树优化", "Lesson 24: Clock Tree ECO and Local Optimization", "l24"),
+    ("l25",  "57", "03-56-innovus-lesson25", "第 25 课时｜多时钟域、Generated Clock 与 Clock Gating", "Lesson 25: Multi-Clock, Generated Clock and Gating", "l25"),
 ]
 
 # l123 里按 Heading1 切成 3 段
@@ -154,6 +155,7 @@ def render(items):
     """把元素序列转成 markdown 片段。"""
     out = []
     last_head = ""
+    fig_seen = {}          # 图片文件名 → 首次出现的图注简称，用于标注「同一张图」
     for it in items:
         t = it["t"]
         if t in ("h1", "h2", "h3") and it.get("text"):
@@ -277,6 +279,19 @@ def render(items):
                 # 用文件名和所处小节给个可辨识的描述，不写空的「课件插图」。
                 ctx = last_head or "本课"
                 cap = "%s 配图" % ctx
+            # 同一张图在本课被引用多次时，后面几次标一句「同前」，免得读者
+            # 以为是重复贴错图。见 parse_stage3_docx.dedupe_figs 的说明：
+            # 这类重复属于原 Word 文档设计，不在解析层删图。
+            # 只标「图 N：…」这种正文编号图；「附图 A-x」是附录的刻意复用，
+            # 加了反而显得啰嗦。
+            fn = it.get("file") or ""
+            is_body_fig = bool(re.match(r"^\s*图\s*[0-9]", cap))
+            if fn in fig_seen:
+                if is_body_fig:
+                    cap = "%s（同前文 %s）" % (cap, fig_seen[fn])
+            elif is_body_fig:
+                m = re.match(r"^\s*图\s*[0-9]+", cap)
+                fig_seen[fn] = m.group(0).strip() if m else "配图"
             out.append(":::fig %s | %s\n:::" % (it["file"], cap))
         elif t == "table":
             rows = it["rows"]
@@ -337,7 +352,7 @@ def split_l123(items):
 
 def main():
     cache = {}
-    for name in ("l123", "l4", "l5", "l6", "l7", "l8", "l9", "l10", "l11", "l12", "l13", "l14", "l15", "l16", "l17", "l18", "l19", "l20", "l21", "l22", "l23", "l24"):
+    for name in ("l123", "l4", "l5", "l6", "l7", "l8", "l9", "l10", "l11", "l12", "l13", "l14", "l15", "l16", "l17", "l18", "l19", "l20", "l21", "l22", "l23", "l24", "l25"):
         with open(os.path.join(SRC, name + ".json"), encoding="utf-8") as f:
             cache[name] = json.load(f)
 
