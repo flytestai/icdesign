@@ -488,7 +488,7 @@ placement_cts_handoff/
 - 能够在新会话恢复数据库，证明交接结果可复现。
 - 能够填写 CTS 前 Gate Review，并明确 Waiver、NOT RUN 和 Open Item。
 
-**下一阶段：CTS 第 1 课时** 第十七讲：Clock Tree Synthesis（CTS）基础与时钟树结构。学习 Clock Source、Clock Buffer、Clock Branch、Sink、Insertion Delay、Latency、Skew、Clock Transition，以及 Innovus 20.10 CCOpt / CTS 基本流程。
+**下一阶段：进入 CTS 模块（全课程第 19 课时）** CTS 模块第 1 课：Clock Tree Synthesis（CTS）基础与时钟树结构。学习 Clock Source、Clock Buffer、Clock Branch、Sink、Insertion Delay、Latency、Skew、Clock Transition，以及 Innovus 20.10 CCOpt / CTS 基本流程。
 
 ### 参考资料与版本说明
 
