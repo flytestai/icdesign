@@ -2,14 +2,14 @@
 id: 03-46-innovus-lesson15
 no: 47
 stage: 3
-title: 第 15 课时｜Placement 时序优化与 Setup / Hold 初步分析
+title: 第 17 课时｜Placement 时序优化与 Setup / Hold 初步分析
 en: Lesson 15: Timing-driven Placement and Setup/Hold
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
 summary: 假设一个芯片的工作时钟频率为 500 MHz，则时钟周期为 2 ns。同步数据路径需要在时钟约束规定的时间窗口内完成数据传输。
 ---
 
-## 第 15 课时｜Placement 时序优化与 Setup / Hold 初步分析 {#l15}
+## 第 17 课时｜Placement 时序优化与 Setup / Hold 初步分析 {#l17}
 
 本课学习目标：
 

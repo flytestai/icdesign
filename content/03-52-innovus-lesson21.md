@@ -2,14 +2,14 @@
 id: 03-52-innovus-lesson21
 no: 53
 stage: 3
-title: 第 21 课时｜Post-CTS 优化与 Hold 修复
+title: 第 23 课时｜Post-CTS 优化与 Hold 修复
 en: Lesson 21: Post-CTS Optimization and Hold Fixing
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
 summary: 上一课 CTS 已经建立了真实时钟树。现在时钟不再是理想的同一时刻到达所有寄存器，而是每个 Clock Sink 都有自己的实际 Arrival Time。
 ---
 
-## 第 21 课时｜Post-CTS 优化与 Hold 修复 {#l21}
+## 第 23 课时｜Post-CTS 优化与 Hold 修复 {#l23}
 
 本课学习目标：
 

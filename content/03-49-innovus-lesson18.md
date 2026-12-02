@@ -2,14 +2,14 @@
 id: 03-49-innovus-lesson18
 no: 50
 stage: 3
-title: 第 18 课时｜CTS 前置条件与时钟约束检查
+title: 第 20 课时｜CTS 前置条件与时钟约束检查
 en: Lesson 18: CTS Prerequisites and Clock Constraint Checks
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
 summary: CTS 不是打开数据库就直接运行 ccopt_design。正式运行前，至少要确认以下五项。
 ---
 
-## 第 18 课时｜CTS 前置条件与时钟约束检查 {#l18}
+## 第 20 课时｜CTS 前置条件与时钟约束检查 {#l20}
 
 本课学习目标：
 

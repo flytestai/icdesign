@@ -2,14 +2,14 @@
 id: 03-50-innovus-lesson19
 no: 51
 stage: 3
-title: 第 19 课时｜CCOpt Spec 与 CTS 参数配置
+title: 第 21 课时｜CCOpt Spec 与 CTS 参数配置
 en: Lesson 19: CCOpt Spec and CTS Parameter Configuration
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
 summary: 上一课我们已经用 create_ccopt_clock_tree_spec 生成过 CCOpt Spec。
 ---
 
-## 第 19 课时｜CCOpt Spec 与 CTS 参数配置 {#l19}
+## 第 21 课时｜CCOpt Spec 与 CTS 参数配置 {#l21}
 
 本课学习目标：
 

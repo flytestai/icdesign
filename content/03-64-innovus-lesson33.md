@@ -2,14 +2,14 @@
 id: 03-64-innovus-lesson33
 no: 65
 stage: 3
-title: 第 33 课时｜Routing 基础与 Global Route 实战
+title: 第 35 课时｜Routing 基础与 Global Route 实战
 en: Lesson 33: Routing Basics and Global Route
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
 summary: Routing（布线）就是根据网表中的连接关系，把需要连接的 Pin 用金属线和 Via 连起来。
 ---
 
-## 第 33 课时｜Routing 基础与 Global Route 实战 {#l33}
+## 第 35 课时｜Routing 基础与 Global Route 实战 {#l35}
 
 本课学习目标：
 
@@ -307,7 +307,7 @@ setNanoRouteMode -routeTopRoutingLayer Metal8
 #### 12.1 GUI 操作步骤
 
 - 启动 Innovus 20.10。
-- 恢复第 32 课之后项目允许进入 Routing 的数据库副本。
+- 恢复第 34 课之后项目允许进入 Routing 的数据库副本。
 - 确认设计已经载入，底部不再显示 Not in Memory。
 - 确认 Placement、CTS / OptCTS、PG 和 Track 定义满足项目 Flow。
 - 点击顶部 Route 菜单。

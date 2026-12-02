@@ -2,14 +2,14 @@
 id: 03-60-innovus-lesson29
 no: 61
 stage: 3
-title: 第 29 课时｜CTS 异常综合排查实战
+title: 第 31 课时｜CTS 异常综合排查实战
 en: Lesson 29: CTS Debugging Practice
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
 summary: 真正的 Debug 不是看到报错就直接改命令，而是先判断问题属于哪一类。
 ---
 
-## 第 29 课时｜CTS 异常综合排查实战 {#l29}
+## 第 31 课时｜CTS 异常综合排查实战 {#l31}
 
 本课学习目标：
 

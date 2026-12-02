@@ -2,14 +2,14 @@
 id: 03-67-innovus-lesson36
 no: 68
 stage: 3
-title: 第 36 课时｜Routing 收尾与 Chip Finishing
+title: 第 38 课时｜Routing 收尾与 Chip Finishing
 en: Lesson 36: Routing Closeout and Chip Finishing
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
 summary: Detailed Route 完成，只能说明信号线已经基本铺设出来。芯片还需要满足制造密度、物理结构、连通性、工艺天线、时序和电源可靠性等要求。
 ---
 
-## 第 36 课时｜Routing 收尾与 Chip Finishing {#l36}
+## 第 38 课时｜Routing 收尾与 Chip Finishing {#l38}
 
 本课学习目标：
 

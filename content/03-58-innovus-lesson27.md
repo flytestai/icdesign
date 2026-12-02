@@ -2,14 +2,14 @@
 id: 03-58-innovus-lesson27
 no: 59
 stage: 3
-title: 第 27 课时｜Clock Tree 优化：降低 Skew 与 Clock Power
+title: 第 29 课时｜Clock Tree 优化：降低 Skew 与 Clock Power
 en: Lesson 27: Clock Tree Optimization
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
 summary: 上一课我们已经学习了 Clock Tree Report。本课要把报告中的数字变成实际优化动作。
 ---
 
-## 第 27 课时｜Clock Tree 优化：降低 Skew 与 Clock Power {#l27}
+## 第 29 课时｜Clock Tree 优化：降低 Skew 与 Clock Power {#l29}
 
 本课学习目标：
 

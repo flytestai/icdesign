@@ -2,14 +2,14 @@
 id: 03-68-innovus-lesson37
 no: 69
 stage: 3
-title: 第 37 课时｜OptRoute 实战：Post-Route ECO 与增量布线
+title: 第 39 课时｜OptRoute 实战：Post-Route ECO 与增量布线
 en: Lesson 37: OptRoute Practice
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
 summary: 前面 Route 阶段主要完成 Global Route、Detailed Route 和 Post-Route 检查。
 ---
 
-## 第 37 课时｜OptRoute 实战：Post-Route ECO 与增量布线 {#l37}
+## 第 39 课时｜OptRoute 实战：Post-Route ECO 与增量布线 {#l39}
 
 本课学习目标：
 
@@ -539,7 +539,7 @@ puts "OPTROUTE REVIEW FINISHED: $run_id"
 - 建立 ECO 前后 Checkpoint、报告和回滚流程。
 - 能够对比优化前后的 WNS / TNS、面积、功耗、线长和违规数量。
 
-**OptRoute 课时完成** 第 37 课 OptRoute（1 课时）完成。接下来按照课程目录进入 ChipFinish 的后续实操内容；前面第 36 课已先行讲解了 Chip Finishing 的主要概念，本课之后将继续结合真实数据库做最终收敛与交付练习。
+**OptRoute 课时完成** 第 39 课 OptRoute（1 课时）完成。接下来按照课程目录进入 ChipFinish 的后续实操内容；前面第 38 课已先行讲解了 Chip Finishing 的主要概念，本课之后将继续结合真实数据库做最终收敛与交付练习。
 
 ### 参考资料与版本说明
 

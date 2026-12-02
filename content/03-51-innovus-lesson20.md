@@ -2,14 +2,14 @@
 id: 03-51-innovus-lesson20
 no: 52
 stage: 3
-title: 第 20 课时｜正式运行 CTS 与结果初步分析
+title: 第 22 课时｜正式运行 CTS 与结果初步分析
 en: Lesson 20: Running CTS and Initial Result Analysis
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
 summary: CTS 的任务是把 Ideal Clock 变成实际的时钟网络。它会在时钟源和时钟 Sink 之间插入 Clock Buffer / Inverter，构建分支，并对时钟网络进行详细布线。
 ---
 
-## 第 20 课时｜正式运行 CTS 与结果初步分析 {#l20}
+## 第 22 课时｜正式运行 CTS 与结果初步分析 {#l22}
 
 本课学习目标：
 

@@ -2,14 +2,14 @@
 id: 03-57-innovus-lesson26
 no: 58
 stage: 3
-title: 第 26 课时｜Clock Tree 报告分析与 QoR 评估
+title: 第 28 课时｜Clock Tree 报告分析与 QoR 评估
 en: Lesson 26: Clock Tree Report Analysis and QoR
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
 summary: 这四个指标不能混为一谈。例如，一棵树的 Sink Arrival 都是 1.2 ns 左右，Latency 看起来比较大，但如果不同 Sink 之间只差 20 ps，那么 Skew 仍然很小。
 ---
 
-## 第 26 课时｜Clock Tree 报告分析与 QoR 评估 {#l26}
+## 第 28 课时｜Clock Tree 报告分析与 QoR 评估 {#l28}
 
 本课学习目标：
 

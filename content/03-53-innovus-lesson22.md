@@ -2,14 +2,14 @@
 id: 03-53-innovus-lesson22
 no: 54
 stage: 3
-title: 第 22 课时｜Post-CTS DRV 修复与时钟/数据路径质量
+title: 第 24 课时｜Post-CTS DRV 修复与时钟/数据路径质量
 en: Lesson 22: Post-CTS DRV Fixing and Path Quality
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
 summary: DRV 全称 Design Rule Violation，中文叫设计规则违例。本课重点学习三种常见电气约束。
 ---
 
-## 第 22 课时｜Post-CTS DRV 修复与时钟/数据路径质量 {#l22}
+## 第 24 课时｜Post-CTS DRV 修复与时钟/数据路径质量 {#l24}
 
 本课学习目标：
 

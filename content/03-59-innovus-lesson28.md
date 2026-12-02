@@ -2,14 +2,14 @@
 id: 03-59-innovus-lesson28
 no: 60
 stage: 3
-title: 第 28 课时｜CTS 完整验收与 Post-CTS 时序收敛
+title: 第 30 课时｜CTS 完整验收与 Post-CTS 时序收敛
 en: Lesson 28: CTS Acceptance and Post-CTS Timing Closure
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
 summary: CTS 完成不等于设计已经完成。验收需要回答六个问题：
 ---
 
-## 第 28 课时｜CTS 完整验收与 Post-CTS 时序收敛 {#l28}
+## 第 30 课时｜CTS 完整验收与 Post-CTS 时序收敛 {#l30}
 
 本课学习目标：
 

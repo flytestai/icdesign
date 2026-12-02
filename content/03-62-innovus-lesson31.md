@@ -2,14 +2,14 @@
 id: 03-62-innovus-lesson31
 no: 63
 stage: 3
-title: 第 31 课时｜OptCTS 优化实战：时钟树与数据路径联合优化
+title: 第 33 课时｜OptCTS 优化实战：时钟树与数据路径联合优化
 en: Lesson 31: OptCTS Optimization Practice
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
 summary: CTS 建立时钟树以后，时钟已经能够到达各个寄存器，但这不代表所有数据路径都满足时序。Post-CTS Optimization 要根据真实时钟到达时间继续优化数据路径、电气规则和必要的时钟偏斜。
 ---
 
-## 第 31 课时｜OptCTS 优化实战：时钟树与数据路径联合优化 {#l31}
+## 第 33 课时｜OptCTS 优化实战：时钟树与数据路径联合优化 {#l33}
 
 本课学习目标：
 
@@ -68,7 +68,7 @@ ccopt_design
 
 Cadence Innovus User Guide 19.11 明确说明：完整 CCOpt 通常不需要额外 Post-CTS Setup Optimization；CCOpt-CTS 则与完整 CCOpt 不同。
 
-**本课执行规则** 先看你第 30 课保存的 Run Log。如果使用完整 ccopt_design，不要机械重复跑一遍 optDesign -postCTS setup。仍然要检查剩余 Hold / DRV，并按项目 Flow 处理。
+**本课执行规则** 先看你第 32 课保存的 Run Log。如果使用完整 ccopt_design，不要机械重复跑一遍 optDesign -postCTS setup。仍然要检查剩余 Hold / DRV，并按项目 Flow 处理。
 
 ### 三、OptCTS 优化前：先建立 Timing / DRV 基线
 
@@ -310,7 +310,7 @@ Cadence Innovus 19.11 用户指南给出的增量面积回收示例是先设置 
 :::fig stage3-l31-2.png | 图 7：保存基线 → 检查时序 → 定位路径 → 选择优化 → 重新报告 → 比较结果。（同前文 图 2）
 :::
 
-- 恢复第 30 课验收通过的 Post-CTS 数据库副本。
+- 恢复第 32 课验收通过的 Post-CTS 数据库副本。
 - 记录 Run ID、Top、SDC、MMMC、Liberty、RC Corner 和 Innovus 20.10 补丁版本。
 - 运行 timeDesign -postCTS，保存 Setup / DRV 基线。
 - 运行 timeDesign -postCTS -hold，保存 Hold 基线。
@@ -358,7 +358,7 @@ Cadence Innovus 19.11 用户指南给出的增量面积回收示例是先设置 
 #### 11.1 GUI 操作步骤
 
 - 启动 Innovus 20.10。
-- 恢复第 30 课 CTS 验收通过的 Post-CTS 数据库副本。
+- 恢复第 32 课 CTS 验收通过的 Post-CTS 数据库副本。
 - 确认底部不再显示 Not in Memory。
 - 点击 Clock 菜单，打开 CCOpt Clock Tree Debugger。
 - 选择目标 Clock Tree / Skew Group，查看 Insertion Delay Scale。
@@ -430,11 +430,11 @@ saveDesign "$chk_dir/postCTS_after_opt.enc"
 puts "OPTCTS REVIEW FINISHED: $run_id"
 ```
 
-**命令选择说明** 若第 30 课使用完整 ccopt_design，额外 Setup Optimization 通常不需要；若使用 ccopt_design -cts，则按项目 Flow 评估 optDesign -postCTS。Hold / DRV 是否修复，以报告和项目标准为准。不要把模板中的所有优化命令全部取消注释后一次执行。
+**命令选择说明** 若第 32 课使用完整 ccopt_design，额外 Setup Optimization 通常不需要；若使用 ccopt_design -cts，则按项目 Flow 评估 optDesign -postCTS。Hold / DRV 是否修复，以报告和项目标准为准。不要把模板中的所有优化命令全部取消注释后一次执行。
 
 ### 十三、课后实操练习
 
-请使用第 30 课保存的 Post-CTS Checkpoint 副本完成练习，不要覆盖唯一的 CTS 成果。
+请使用第 32 课保存的 Post-CTS Checkpoint 副本完成练习，不要覆盖唯一的 CTS 成果。
 
 1. 恢复 Post-CTS 数据库，记录 Top、Run ID、Innovus 20.10 版本。
 

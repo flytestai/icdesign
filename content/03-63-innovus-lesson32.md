@@ -2,14 +2,14 @@
 id: 03-63-innovus-lesson32
 no: 64
 stage: 3
-title: 第 32 课时｜OptCTS 高级优化：Clock Tree ECO 与 PPA 收敛
+title: 第 34 课时｜OptCTS 高级优化：Clock Tree ECO 与 PPA 收敛
 en: Lesson 32: Advanced OptCTS: Clock Tree ECO and PPA
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
 summary: 先用修路来理解：一座城市已经有完整的道路网络，只有其中一条路出现堵塞，不需要把整座城市的道路全部拆掉重建。芯片时钟树也是一样。
 ---
 
-## 第 32 课时｜OptCTS 高级优化：Clock Tree ECO 与 PPA 收敛 {#l32}
+## 第 34 课时｜OptCTS 高级优化：Clock Tree ECO 与 PPA 收敛 {#l34}
 
 本课学习目标：
 

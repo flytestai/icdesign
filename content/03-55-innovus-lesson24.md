@@ -2,14 +2,14 @@
 id: 03-55-innovus-lesson24
 no: 56
 stage: 3
-title: 第 24 课时｜Clock Tree ECO 与局部时钟树优化
+title: 第 26 课时｜Clock Tree ECO 与局部时钟树优化
 en: Lesson 24: Clock Tree ECO and Local Optimization
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
 summary: ECO 是 Engineering Change Order，工程变更。
 ---
 
-## 第 24 课时｜Clock Tree ECO 与局部时钟树优化 {#l24}
+## 第 26 课时｜Clock Tree ECO 与局部时钟树优化 {#l26}
 
 本课学习目标：
 

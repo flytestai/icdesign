@@ -2,14 +2,14 @@
 id: 03-47-innovus-lesson16
 no: 48
 stage: 3
-title: 第 16 课时｜Placement 收尾、Pre-CTS 验收与 CTS 交接
+title: 第 18 课时｜Placement 收尾、Pre-CTS 验收与 CTS 交接
 en: Lesson 16: Placement Closeout and CTS Handoff
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
 summary: Placement 阶段结束，不是只要标准单元“看起来放满了”就可以进入 CTS。
 ---
 
-## 第 16 课时｜Placement 收尾、Pre-CTS 验收与 CTS 交接 {#l16}
+## 第 18 课时｜Placement 收尾、Pre-CTS 验收与 CTS 交接 {#l18}
 
 本课学习目标：
 

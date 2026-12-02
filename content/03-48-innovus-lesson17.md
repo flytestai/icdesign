@@ -2,14 +2,14 @@
 id: 03-48-innovus-lesson17
 no: 49
 stage: 3
-title: 第 17 课时｜CTS 基础与时钟树结构
+title: 第 19 课时｜CTS 基础与时钟树结构
 en: Lesson 17: CTS Basics and Clock Tree Structure
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
 summary: Placement 阶段已经把标准单元放到了 Core 内，但时钟网络还没有形成最终的物理分配树。时钟需要到达设计中大量触发器、锁存器和 Macro Clock Pin。
 ---
 
-## 第 17 课时｜CTS 基础与时钟树结构 {#l17}
+## 第 19 课时｜CTS 基础与时钟树结构 {#l19}
 
 本课学习目标：
 

@@ -2,14 +2,14 @@
 id: 03-66-innovus-lesson35
 no: 67
 stage: 3
-title: 第 35 课时｜Post-Route 优化：RC 提取、SI 串扰与天线修复
+title: 第 37 课时｜Post-Route 优化：RC 提取、SI 串扰与天线修复
 en: Lesson 35: Post-Route Optimization
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
 summary: Detailed Route 完成以后，芯片中的 Signal Net 已经有真实的金属线和 Via。但这时仍不能直接认为时序已经满足。
 ---
 
-## 第 35 课时｜Post-Route 优化：RC 提取、SI 串扰与天线修复 {#l35}
+## 第 37 课时｜Post-Route 优化：RC 提取、SI 串扰与天线修复 {#l37}
 
 本课学习目标：
 

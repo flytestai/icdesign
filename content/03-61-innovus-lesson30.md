@@ -2,14 +2,14 @@
 id: 03-61-innovus-lesson30
 no: 62
 stage: 3
-title: 第 30 课时｜CTS 全流程综合实战与阶段考核
+title: 第 32 课时｜CTS 全流程综合实战与阶段考核
 en: Lesson 30: CTS End-to-End Practice and Assessment
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
 summary: CTS 可以理解成给芯片的每个寄存器安装一套可靠的时钟配送系统。时钟从 Root 出发，经过 Buffer / Inverter / Clock Gate，最后到达各个 Sink。
 ---
 
-## 第 30 课时｜CTS 全流程综合实战与阶段考核 {#l30}
+## 第 32 课时｜CTS 全流程综合实战与阶段考核 {#l32}
 
 本课学习目标：
 

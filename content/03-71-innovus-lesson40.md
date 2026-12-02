@@ -24,7 +24,7 @@ DRC 全绿只是入场券：DFM 关心的是「造出来有多少片是好的」
 - 理解 Recommended Rules（RDR）与 DFM 打分的意义。
 - 建立一套 DFM 自查清单，能在交付前把明显问题挡掉。
 
-**课程定位** 第 36 课时讲了 Chip Finishing 的完整动作：Filler、Metal Fill、Density、Antenna、LVS、导出。本课只讲其中一件事，但要讲透：**DFM**。第 36 课回答"要做什么"，本课回答"为什么这么做、做到什么程度算够、漏了会怎样"。
+**课程定位** 第 38 课时讲了 Chip Finishing 的完整动作：Filler、Metal Fill、Density、Antenna、LVS、导出。本课只讲其中一件事，但要讲透：**DFM**。第 38 课回答"要做什么"，本课回答"为什么这么做、做到什么程度算够、漏了会怎样"。
 
 **数值说明** 本课的密度目标、天线比例、间距、开槽尺寸都是教学示例。真实阈值必须来自项目 PDK 的 DRC / DFM 规则文件（通常由 Foundry 提供，Calibre 或 PVS 规则 deck 里定义），不能照搬本课数字。
 
@@ -138,7 +138,7 @@ M1 ──── M3 ──────────────────── 
 天线检查**分层次做**：不仅有"每层单独"的比例，还有"累计"比例——即到某一层为止所有已刻蚀层的总收集量。所以修完单层可能还有累计违例，要一起看。
 
 ```tcl
-# Innovus 中的天线检查（第 36 课已用过，这里补充读报告的方法）
+# Innovus 中的天线检查（第 38 课已用过，这里补充读报告的方法）
 verifyProcessAntenna -report reports/antenna.rpt
 
 # 报告里会分列：
@@ -203,11 +203,11 @@ Window = 100 μm, Step = 50 μm
 | 影响时序 | 耦合电容变大，延迟增加 | 关键路径附近可设 Fill 禁区（Keepout） |
 | 增加掩模数据量 | 图形数量暴涨 | 用 Fill 的层次化 / 压缩选项 |
 
-**工程习惯** Metal Fill 之后**一定要重跑 STA**。第 36 课已经强调过这一点，这里补充原因：Fill 引起的电容变化在小工艺下可以吃掉几十 ps 的余量。
+**工程习惯** Metal Fill 之后**一定要重跑 STA**。第 38 课已经强调过这一点，这里补充原因：Fill 引起的电容变化在小工艺下可以吃掉几十 ps 的余量。
 
 ### 四、宽金属必须开槽（Slotting）
 
-:::fig dfm-slot.png | 图 4：宽金属开槽。重点是「开槽会让有效宽度变窄」——这直接影响第 38 课算出的载流宽度，原本够宽的 Stripe 开槽后可能就不够了。
+:::fig dfm-slot.png | 图 4：宽金属开槽。重点是「开槽会让有效宽度变窄」——这直接影响第 13 课算出的载流宽度，原本够宽的 Stripe 开槽后可能就不够了。
 :::
 
 宽金属在 CMP 时容易被磨凹，也容易因为热应力产生裂纹。所以规则要求：**宽度超过阈值的金属必须开槽**。
@@ -393,7 +393,7 @@ verifyProcessAntenna -report reports/antenna_before.rpt
 # 修复通常由布线器自动完成，或手工加二极管
 verifyProcessAntenna -report reports/antenna_after.rpt
 
-# ② Filler 插入（第 36 课详述）
+# ② Filler 插入（第 38 课详述）
 addFiller -cell {FILLER_X1 FILLER_X2 FILLER_X4} -prefix FILL
 
 # ③ 密度检查（分 Window / Step）

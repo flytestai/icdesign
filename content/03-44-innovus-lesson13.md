@@ -2,14 +2,14 @@
 id: 03-44-innovus-lesson13
 no: 45
 stage: 3
-title: 第 13 课时｜Placement 基础：标准单元全局布局
+title: 第 15 课时｜Placement 基础：标准单元全局布局
 en: Lesson 13: Placement Basics and Global Placement
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
 summary: Placement 中文叫标准单元布局。在 Floorplan 阶段，虽然已经确定了 Core、Macro、IO 和电源网络，但是设计网表中的大量 Standard Cell 还没有最终物理位置。
 ---
 
-## 第 13 课时｜Placement 基础：标准单元全局布局 {#l13}
+## 第 15 课时｜Placement 基础：标准单元全局布局 {#l15}
 
 本课学习目标：
 

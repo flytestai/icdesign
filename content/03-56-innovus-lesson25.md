@@ -2,14 +2,14 @@
 id: 03-56-innovus-lesson25
 no: 57
 stage: 3
-title: 第 25 课时｜多时钟域、Generated Clock 与 Clock Gating
+title: 第 27 课时｜多时钟域、Generated Clock 与 Clock Gating
 en: Lesson 25: Multi-Clock, Generated Clock and Gating
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
 summary: 不同模块可能使用不同的时钟频率、相位和工作模式。
 ---
 
-## 第 25 课时｜多时钟域、Generated Clock 与 Clock Gating {#l25}
+## 第 27 课时｜多时钟域、Generated Clock 与 Clock Gating {#l27}
 
 本课学习目标：
 

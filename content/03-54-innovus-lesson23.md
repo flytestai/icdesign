@@ -2,14 +2,14 @@
 id: 03-54-innovus-lesson23
 no: 55
 stage: 3
-title: 第 23 课时｜Post-CTS Placement 优化与拥塞分析
+title: 第 25 课时｜Post-CTS Placement 优化与拥塞分析
 en: Lesson 23: Post-CTS Placement and Congestion Analysis
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
 summary: 上一课我们已经学习了 Max Transition、Max Capacitance、Max Fanout，以及 optDesign -postCTS -drv。
 ---
 
-## 第 23 课时｜Post-CTS Placement 优化与拥塞分析 {#l23}
+## 第 25 课时｜Post-CTS Placement 优化与拥塞分析 {#l25}
 
 本课学习目标：
 

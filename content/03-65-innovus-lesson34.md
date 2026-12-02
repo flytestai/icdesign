@@ -2,14 +2,14 @@
 id: 03-65-innovus-lesson34
 no: 66
 stage: 3
-title: 第 34 课时｜Detailed Route 详细布线实战
+title: 第 36 课时｜Detailed Route 详细布线实战
 en: Lesson 34: Detailed Routing in Practice
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
 summary: Global Route 只规划 Net 经过哪些 GCell；Detailed Route 才把线落到具体 Metal Layer、Track 和 Via 上，并把各个 Pin 真正连接起来。
 ---
 
-## 第 34 课时｜Detailed Route 详细布线实战 {#l34}
+## 第 36 课时｜Detailed Route 详细布线实战 {#l36}
 
 本课学习目标：
 

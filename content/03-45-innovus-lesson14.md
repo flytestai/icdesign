@@ -2,14 +2,14 @@
 id: 03-45-innovus-lesson14
 no: 46
 stage: 3
-title: 第 14 课时｜Placement 密度、目标密度与拥塞分析
+title: 第 16 课时｜Placement 密度、目标密度与拥塞分析
 en: Lesson 14: Density, Target Density and Congestion
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
 summary: Core Utilization 表示标准单元面积与可放置区域面积之间的整体关系。Placement Density 更关注具体区域内的单元分布情况。
 ---
 
-## 第 14 课时｜Placement 密度、目标密度与拥塞分析 {#l14}
+## 第 16 课时｜Placement 密度、目标密度与拥塞分析 {#l16}
 
 本课学习目标：
 
