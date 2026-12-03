@@ -6,7 +6,7 @@ title: 第 10 课时｜Powerplan 进阶：PG Via 与 Special Route
 en: Lesson 10: Powerplan Advanced
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: 上一课已经创建了 Core Ring 和 Power Stripe。但 Ring / Stripe 只是电源网格中的金属结构。
+summary: 上一课把 Ring/Stripe 画出来，本课做连接。除 PG Via、Via Array、Via Stack 之外，重点讲先进工艺的 Via Pillar：为什么逐层换位在 10~16 层金属下不可行（串联电阻 + EM 窄脖子）、Pillar 如何用并联 Via 替代串联金属段、以及阵列为什么要上粗下细逐层收缩。最后用 verifyPowerVia 验证有没有漏打。
 ---
 
 ## 第 10 课时｜Powerplan 进阶：PG Via 与 Special Route {#l10}
@@ -46,7 +46,7 @@ summary: 上一课已经创建了 Core Ring 和 Power Stripe。但 Ring / Stripe
 
 Via 是连接相邻金属层的导电通孔结构，包含 Cut（通孔）以及上下金属层的 Enclosure（包围区域）。PG Via 用于连接同一电源网络在不同金属层上的形状，例如 VDD Stripe 与 VDD Ring。
 
-:::fig stage3-l10-1.png | 图 1：AI 生成的 PG Via / Via Array 概念图。颜色用于区分 VDD、VSS 和 Via，不代表实际工艺层颜色。
+:::fig stage3-l10-1.png | 图 10-1 AI 生成的 PG Via / Via Array 概念图。颜色用于区分 VDD、VSS 和 Via，不代表实际工艺层颜色。
 :::
 
 | 名称 | 含义 | 典型用途 |
@@ -64,6 +64,97 @@ Via 是连接相邻金属层的导电通孔结构，包含 Cut（通孔）以及
 - 同网原则：只在同一电源网络的金属形状之间建立 Via；VDD 与 VSS 之间绝不能误加 Via。
 
 **不要手工猜 Via 尺寸** Via 的 Cut Size、Enclosure、Spacing 和 Cut Class 由 PDK / LEF / Via Rule 决定。不要照抄其他工艺的 2×2 或 3×3 Via 参数作为签核规则。
+
+**2.1.1 先进工艺的第三条路：Via Pillar（超级通孔柱）**
+
+上面讲的三个概念（Single / Array / Stack）都是「通用情况」。到了**先进工艺（7nm 以下）**，传统做法会遇到瓶颈，于是发展出一种新结构。
+
+**先说传统做法为什么不够用**
+
+> **传统的逐层换位**：每层走一小段金属 → 打个 Via → 换到下一层，一层层往上/往下挪。
+
+问题在于：
+
+| 问题 | 说明 |
+|---|---|
+| **金属层数暴增** | 先进工艺有 10~16 层金属，逐层打 Via 的**电阻累积**巨大 |
+| **Via 越来越小** | 小尺寸下 Via 自身的电阻和 EM 都成了瓶颈 |
+| **每层规则更苛刻** | 每层的 Via 面积、间距规则都更严格，能放的地方越来越少 |
+| **M1 极窄** | std cell 用的 M1/M2 电源轨非常窄，**供电最容易在这里崩** |
+
+**具体表现：每一层都要「横移一小段」**
+
+```text
+传统逐层换位（侧视图）：
+
+M8                 [via]
+M7        [via]
+M6   [via]
+M5 [via]          ← 每层都要横向挪一点，才能找到合法位置
+...
+M1 [via]
+```
+
+每层横移的那一小段金属，**串联进额外的电阻**，而且是 EM 的「窄脖子」——电流挤在这一小段上，最容易迁移断裂。
+
+**Via Pillar 怎么解决：一条竖直的柱子，一钻到底**
+
+:::fig pp-viapillar-vs-traditional.png | 图 10-2 左：传统逐层换位，每层横移找位置。右：via pillar，所有层落在同一垂直线。对比看两边的 Via 轨迹——左边是斜的，右边是直的。
+:::
+
+> **从顶层粗金属，用一长串首尾对齐、连续叠放的 Via 直接「钻」到 std cell 附近的低层，中间不拐弯、不换位置，像一根竖直的金属柱一样把电送下去。**
+
+| 对比维度 | 传统逐层换位 | **Via Pillar** |
+|---|---|---|
+| 落点 | 每层横移，位置不断变化 | **所有层同一落点（首尾对齐）** |
+| 中间金属段 | 每层都要走一小段 | **不需要，Via 直接叠起来** |
+| 串联电阻 | 累积大（每层都加） | **小（只有 Via 本身）** |
+| EM 瓶颈 | 每层的横移段都是窄脖子 | **没有窄脖子** |
+| 占用面积 | 分散在各层 | 集中在一根柱子上 |
+
+**Via Pillar 的本质是「用大量并联的 Via 换掉串联的金属段」**
+
+```text
+电阻对比：
+传统：R = R_via1 + R_金属段 + R_via2 + R_金属段 + ...   （串联累加）
+Pillar：R = R_via_total  （大量并联）÷ N                （并联分流）
+```
+
+**Via 阵列为什么越往下越小**
+
+实际工艺里，Via Pillar 允许（也常常必须）**从上往下逐层收缩**：
+
+:::fig pp-via-array-shrink.png | 图 10-3 真实工艺里 Via Pillar 的逐层收缩。M8→M7 是 4×4 阵列，一路收到 M2→M1 只剩 1×2。因为上层金属宽、下层金属窄，Via 阵列必须跟着金属宽度收窄。
+:::
+
+| 层间 | Via 阵列 | 为什么 |
+|---|---|---|
+| M8→M7 | 4×4 | 顶层金属最宽，能放最多 Via |
+| M7→M6 | 3×3 | 往下开始变窄 |
+| M6→M5 | 3×3 | — |
+| M5→M4 | 2×2 | — |
+| M4→M3 | 2×2 | — |
+| M3→M2 | 2×2 | — |
+| **M2→M1** | **1×2** | M1 极窄，只能放两个 |
+
+**为什么要收缩** 因为下层金属更窄，放不下那么多 Via。硬放会违反 Enclosure（金属对 Via 的包围）规则。**这就是为什么 Via Pillar 不是一根粗细均匀的柱子，而是一个「上粗下细」的锥形结构。**
+
+**这个结构直接解决了 M1 的瓶颈**
+
+回想刚才说的问题：「M1 极窄，局部 IR Drop 严重，供电最容易在这里崩」。
+
+Via Pillar 的做法是：**从顶层一路用最大的 Via 阵列压下来，到 M1 之前一直保持尽可能大的并联量**，把电「灌」到最靠近 std cell 的地方。这样 M1 那一段要承担的电流就小了。
+
+**什么时候该用 Via Pillar**
+
+| 场景 | 建议 |
+|---|---|
+| 7nm 以下先进工艺 | **通常必须**，因为 M1 瓶颈严重 |
+| 40nm 等成熟工艺 | 一般不需要，传统 Via Stack 够用 |
+| 大电流区域（如 CPU core） | 优先考虑，降低局部 IR |
+| 顶层到低层跨度很大的连接 | 优先考虑，避免逐层换位的电阻累积 |
+
+**工具里的对应设置** 不同工具版本叫法不同（有的叫 `via pillar`，有的通过 stacked via 的 mode 配置），具体要看项目 flow 和 PDK 支持。**本课不深入到具体命令，知道这个概念和它的物理意义就够了**——真正写这块脚本的是 DFP 团队。
 
 #### 2.2 Innovus 如何生成 PG Via？
 
@@ -107,6 +198,14 @@ editPowerVia -add_vias 1 \
 
 **重要区别** verifyPowerVia 负责发现缺失 Via；editPowerVia -add_vias 1 会修改数据库、补充 Via。修复后必须重新运行 verifyPowerVia、verifyConnectivity 和 DRC 检查。
 
+:::term Via Pillar | 超级通孔柱
+先进工艺（7nm 以下）用来替代「逐层换位」的结构：从顶层金属用一长串首尾对齐的 Via 阵列直接叠到低层，中间不横移。本质是**用大量并联的 Via 换掉串联的金属段**，避免每层横移造成的电阻累积和 EM 窄脖子。实际工艺中常做成「上粗下细」的锥形（上层 4×4、下层 1×2）。
+:::
+
+:::term Enclosure | 包围
+上下两层金属对 Via 的「包边」尺寸，必须满足工艺规则。Via Pillar 越往下阵列越小，就是因为下层金属变窄、放不下那么多 Via，硬放会违反 enclosure 规则。
+:::
+
 ### 三、Special Route（sroute）：PG 网络特殊布线
 
 Special Route 是 Innovus 用于建立电源 / 地网络物理连接的特殊布线功能。它会根据连接目标、现有 Ring / Stripe、LEF Pin 几何和 Via 规则，生成所需的特殊金属连接与 Via。
@@ -132,7 +231,7 @@ Special Route 是 Innovus 用于建立电源 / 地网络物理连接的特殊布
 
 Follow Pin 是沿标准单元 Row 形成的 VDD / VSS 电源轨。它通常位于标准单元 LEF 定义的 PG Pin 层，常见示例为 M1，但真实层号和形状必须以标准单元 LEF 为准。
 
-:::fig stage3-l10-2.png | 图 2：Follow Pin 从高层 Stripe 经 Via Stack 连接到标准单元 Row 的教学示意图。
+:::fig stage3-l10-2.png | 图 10-4 Follow Pin 从高层 Stripe 经 Via Stack 连接到标准单元 Row 的教学示意图。
 :::
 
 #### 4.1 使用 sroute 创建 Follow Pin
@@ -164,7 +263,7 @@ sroute -connect corePin \
 
 SRAM、ROM 等 Hard Macro 通常有独立的 Power / Ground Pin。它们的 Pin 名称可能是 VDD / VSS，也可能是 VDDM / VSSM、VPWR / VGND 等。必须先查看 Macro LEF，确认 PG Pin 名称、PORT 几何、所在金属层和可能存在的多个 PG Port。
 
-:::fig stage3-l10-3.png | 图 3：SRAM / ROM Macro PG Pin 接入 Ring / Stripe 的教学示意图。
+:::fig stage3-l10-3.png | 图 10-5 SRAM / ROM Macro PG Pin 接入 Ring / Stripe 的教学示意图。
 :::
 
 #### 5.1 如果 Macro PG Pin 名称不同，先建立映射
@@ -211,7 +310,7 @@ sroute -connect blockPin \
 
 执行前确认：设计数据库已载入、上一课创建的 Ring / Stripe 已存在、VDD / VSS PG Pin 映射已完成、Macro 位置已经固定。你之前提供的主界面原始截图底部显示 Not in Memory；如果当前仍是该状态，必须先载入设计数据库。
 
-:::fig stage3-l10-4.png | 图 4：用户提供的 Innovus 20.10 真实主界面，红框标注顶部 Route 菜单入口。原始会话状态为 Not in Memory。
+:::fig stage3-l10-4.png | 图 10-6 用户提供的 Innovus 20.10 真实主界面，红框标注顶部 Route 菜单入口。原始会话状态为 Not in Memory。
 :::
 
 #### 6.2 打开 Special Route
@@ -224,7 +323,7 @@ sroute -connect blockPin \
 
 说明：你提供的真实截图只显示主界面菜单，没有展开 Route 下拉菜单或 SRoute 对话框。因此下面的参数图是字段教学示意图，不冒充真实 20.10 对话框。
 
-:::fig stage3-l10-5.png | 图 5：SRoute 参数字段教学示意图（非真实软件对话框）。
+:::fig stage3-l10-5.png | 图 10-7 SRoute 参数字段教学示意图（非真实软件对话框）。
 :::
 
 #### 6.3 SRoute GUI 参数设置思路
@@ -306,7 +405,7 @@ saveDesign ../output/powerplan_part2_done.enc
 
 ### 八、PG 网络检查：每个命令检查什么？
 
-:::fig stage3-l10-6.png | 图 6：PG 网络检查顺序示意图。每项检查负责不同问题，不能相互替代。
+:::fig stage3-l10-6.png | 图 10-8 PG 网络检查顺序示意图。每项检查负责不同问题，不能相互替代。
 :::
 
 | 检查命令 | 主要检查内容 | 不能替代什么 |
@@ -453,4 +552,9 @@ Via Array 和 Via Stack 有什么区别？| Array 是同一层间密集排布多
 Macro 的 PG Pin 名字和设计的 VDD/VSS 对不上怎么办？| 用 globalNetConnect 建立映射，如 globalNetConnect VDD -type pgpin -pin VDDM -inst * -override。每个不同命名的 macro 都要单独映射一次，漏一个就有一片不供电。| 追问：怎么发现漏了？答：verifyConnectivity 会报 floating，或看 IR Drop 图有异常低电压区。
 sroute 要连哪几类目标？顺序为什么不能和信号布线混？| 连 Follow Pin、Macro Pin、Ring、Stripe、Pad 五类。电源优先级最高、线宽最宽，必须先占位置；信号先布了电源就挤不进去。顺序是 sroute → globalRoute → detailRoute。| 追问：顺序反了会怎样？答：只能拆掉信号线重布，前面几小时算力白费。
 verify_drc 全绿是否说明电源网络没问题？| 不是。verify_drc 只查几何规则（间距、宽度、包围），查不出「有没有连上」。PG 打得很规整但某段悬空，DRC 完全不会报。| 追问：三条验证命令分别查什么？答：verifyConnectivity 查连通、verify_drc 查几何、verifyPowerVia 查 Via 数量。
+?Via Pillar 和 Via Stack 有什么区别？为什么要发明 Via Pillar？| Stack 是逐层换位：每层走一小段金属再打 Via，一层层挪，位置每层都变；Pillar 是一柱到底：所有层 Via 阵列落在同一落点，中间不横移。发明 Pillar 是因为先进工艺层数多（10~16 层），逐层换位的横移段串联额外电阻，而且是 EM 的窄脖子。| 追问：Pillar 的本质是什么？答：用大量并联的 Via 换掉串联的金属段——电阻从「累加」变成「并联分流」。
+为什么 Via Pillar 的 Via 阵列要「上粗下细」逐层收缩？| 因为上层金属宽、下层金属窄。阵列大小受限于金属宽度和 Enclosure 规则（金属对 Via 的包边）。硬放会违反 enclosure 规则。所以 M8→M7 可以是 4×4，到 M2→M1 只剩 1×2。| 追问：这个结构解决了什么问题？答：把电尽可能大地灌到最靠近 std cell 的地方，缓解 M1 极窄造成的局部 IR Drop。
+传统逐层换位在先进工艺里具体遇到什么问题？| 四个：金属层数暴增到 10~16 层，逐层 Via 电阻累积巨大；Via 越来越小，自身电阻和 EM 成瓶颈；每层的 Via 面积和间距规则更苛刻；M1 极窄，局部 IR Drop 严重，供电最易在此崩。| 追问：哪一层是瓶颈？答：M1/M2 电源轨，因为它最细而 std cell 又要从它取电。
+Via Array 和单个 Via 的本质区别是什么？| Array 是多个 Cut 并联，降低等效电阻、提高载流能力和冗余度。单 Via 载流能力只有几十到几百 μA，而电源线要过安培级电流，单个必烧断。| 追问：Array 有什么代价？答：占用更多金属和布线空间，且必须满足 cut spacing 和 enclosure 规则。
+怎么验证 PG Via 没漏打？| 用 verifyPowerVia 检查 VDD/VSS 同网金属交叉处是否缺 Via。因为 Stripe 在高层、Rail 在 M1，交叉点必须打 Via 才能连通，漏了的话 Stripe 有电但 Rail 没电，那片单元照样饿着。| 追问：漏打 Via 和 open 有什么不同？答：都表现为不连通，但漏 Via 是「该连没连」，verifyConnectivity 会报 floating，verifyPowerVia 能指出具体位置。
 :::
