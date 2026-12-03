@@ -299,10 +299,10 @@ setFPlanMode -enableRectilinearDesign true
 **然后在 GUI 上切：**
 
 ```text
-① 点选 Cut Rectilinear 这个小工具
-② 把鼠标悬停在起点 A，等光标变成双箭头（←→）
-③ 在 A 点左键单击，拖到对角 B 点，再左键单击
-④ 矩形覆盖的区域就被「切掉」了，剩下一个 L 形
+(1) 点选 Cut Rectilinear 这个小工具
+(2) 把鼠标悬停在起点 A，等光标变成双箭头（←→）
+(3) 在 A 点左键单击，拖到对角 B 点，再左键单击
+(4) 矩形覆盖的区域就被「切掉」了，剩下一个 L 形
 ```
 
 :::fig fp-cut-a.png | 图 4-5 切角操作：鼠标悬停在 A 点（右下角），等光标变成双箭头后按下左键，沿虚线拖向 B 点。图中这条 A→B 的对角线就是切角矩形的两个对角。
@@ -316,12 +316,12 @@ setFPlanMode -enableRectilinearDesign true
 **方法 A：GUI 拖拽**
 
 ```text
-① 点右上角的 "Floorplan View" 工具
-② 选 "Cut Rectilinear"（从左数第 5 个，在绘图窗口正上方）
-③ 鼠标移到边界上想开始切的位置，光标变成双箭头
-④ 左键单击开始 → 拖出要切掉的区域 → 再左键单击完成
-⑤ 这块区域被移除，得到 L 形
-⑥ 重复以上步骤可以继续切更多区域（变成 U 形、凹字形都行）
+(1) 点右上角的 "Floorplan View" 工具
+(2) 选 "Cut Rectilinear"（从左数第 5 个，在绘图窗口正上方）
+(3) 鼠标移到边界上想开始切的位置，光标变成双箭头
+(4) 左键单击开始 → 拖出要切掉的区域 → 再左键单击完成
+(5) 这块区域被移除，得到 L 形
+(6) 重复以上步骤可以继续切更多区域（变成 U 形、凹字形都行）
 ```
 
 :::fig fp-cut-c.png | 图 4-7 从 A 拖到 B 的过程。拖动时会显示矩形预览（虚线框），这就是将被切掉的区域——先看清楚再松手。
@@ -385,10 +385,10 @@ help setObjFPlanPolygon
 所以 chip level 必须**双管齐下**：
 
 ```tcl
-# ① 必须先开 rectilinear 模式（光有下面那条命令是无效的）
+# (1) 必须先开 rectilinear 模式（光有下面那条命令是无效的）
 setFPlanMode -enableRectilinearDesign true
 
-# ② 再用 polygon 命令指定顶点坐标
+# (2) 再用 polygon 命令指定顶点坐标
 setObjFPlanPolygon Cell myDesignname 0 0 1000 0 1000 600 700 600 700 800 0 800
 ```
 

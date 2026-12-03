@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-build="d1881fa26bf3">
+<html lang="zh-CN" data-build="125ea37f2b53">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>第 4 课时｜Floorplan 尺寸规划与利用率实战 · 36 | IC 后端学院</title>
 <meta name="description" content="Floorplan 尺寸规划的核心是把综合面积换成一个具体的 Die/Core 尺寸。本课重点补了异形 Die 的完整做法：为什么有 IO pad 的 block 会被当成 chip 导致 Cut Rectilinear 被禁用、三种场景（有 pad / 无 pad / chip level）各自该怎么切、setObjFPlanPolygon 的顶点顺序怎么给、以及用 DEF 的 DIEAREA 验证切角是否成功。">
-<link rel="icon" href="/assets/logo.svg?v=d1881fa26bf3" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/app.css?v=d1881fa26bf3">
+<link rel="icon" href="/assets/logo.svg?v=125ea37f2b53" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/app.css?v=125ea37f2b53">
 <script>
 /* 旧页面自愈（内联，必须写在这里）。
    为什么不能用 app.js：app.js 本身也可能被缓存成旧版，那样这段检测
@@ -155,7 +155,7 @@
 </head>
 <body data-page="lesson" data-lesson="03-35-innovus-lesson4">
 <header class="top">
-  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=d1881fa26bf3" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
+  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=125ea37f2b53" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
   <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/quiz/">题库</a><a href="/exam/">验收</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
   <div class="top-right"><div class="lp"><div class="lp-bar"><i id="lp-bar"></i></div><span id="lp-txt">0%</span></div><span class="lp-time" id="lp-time" title="本课累计学习时长（重学也会累加）"></span><button class="ghost" id="btn-reset" title="清除本课学习进度（重新滚动会再次自动记录）">清除进度</button>
 <div id="userchip" class="userchip" hidden>
@@ -331,12 +331,12 @@
 <figure class="fig-img"><a class="fig-a" href="/fig/fp-cmd-setfplanmode.png" data-fig="fp-cmd-setfplanmode.png"><img src="/fig/fp-cmd-setfplanmode.png" alt="图 4-4 命令就这么一句。敲完回车，Cut Rectilinear 按钮立刻从灰色变成可点。" loading="lazy" decoding="async"></a><figcaption>图 4-4 命令就这么一句。敲完回车，Cut Rectilinear 按钮立刻从灰色变成可点。</figcaption></figure>
 <p>敲完这一句，Cut Rectilinear 按钮就能用了。</p>
 <p><strong>然后在 GUI 上切：</strong></p>
-<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">① 点选 Cut Rectilinear 这个小工具</span><span class="ln ">② 把鼠标悬停在起点 A，等光标变成双箭头（←→）</span><span class="ln ">③ 在 A 点左键单击，拖到对角 B 点，再左键单击</span><span class="ln ">④ 矩形覆盖的区域就被「切掉」了，剩下一个 L 形</span></code></pre></div>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">(1) 点选 Cut Rectilinear 这个小工具</span><span class="ln ">(2) 把鼠标悬停在起点 A，等光标变成双箭头（←→）</span><span class="ln ">(3) 在 A 点左键单击，拖到对角 B 点，再左键单击</span><span class="ln ">(4) 矩形覆盖的区域就被「切掉」了，剩下一个 L 形</span></code></pre></div>
 <figure class="fig-img"><a class="fig-a" href="/fig/fp-cut-a.png" data-fig="fp-cut-a.png"><img src="/fig/fp-cut-a.png" alt="图 4-5 切角操作：鼠标悬停在 A 点（右下角），等光标变成双箭头后按下左键，沿虚线拖向 B 点。图中这条 A→B 的对角线就是切角矩形的两个对角。" loading="lazy" decoding="async"></a><figcaption>图 4-5 切角操作：鼠标悬停在 A 点（右下角），等光标变成双箭头后按下左键，沿虚线拖向 B 点。图中这条 A→B 的对角线就是切角矩形的两个对角。</figcaption></figure>
 <figure class="fig-img"><a class="fig-a" href="/fig/fp-cut-b.png" data-fig="fp-cut-b.png"><img src="/fig/fp-cut-b.png" alt="图 4-6 松开后的结果：右下角那块被完整切掉，剩下的 Core 变成 L 形。注意切掉之后那片区域的 Row 也一起消失了。" loading="lazy" decoding="async"></a><figcaption>图 4-6 松开后的结果：右下角那块被完整切掉，剩下的 Core 变成 L 形。注意切掉之后那片区域的 Row 也一起消失了。</figcaption></figure>
 <p><strong>场景二：没有 IO pads 的 block —— 两种方法任选</strong></p>
 <p><strong>方法 A：GUI 拖拽</strong></p>
-<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">① 点右上角的 &quot;Floorplan View&quot; 工具</span><span class="ln ">② 选 &quot;Cut Rectilinear&quot;（从左数第 5 个，在绘图窗口正上方）</span><span class="ln ">③ 鼠标移到边界上想开始切的位置，光标变成双箭头</span><span class="ln ">④ 左键单击开始 → 拖出要切掉的区域 → 再左键单击完成</span><span class="ln ">⑤ 这块区域被移除，得到 L 形</span><span class="ln ">⑥ 重复以上步骤可以继续切更多区域（变成 U 形、凹字形都行）</span></code></pre></div>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">(1) 点右上角的 &quot;Floorplan View&quot; 工具</span><span class="ln ">(2) 选 &quot;Cut Rectilinear&quot;（从左数第 5 个，在绘图窗口正上方）</span><span class="ln ">(3) 鼠标移到边界上想开始切的位置，光标变成双箭头</span><span class="ln ">(4) 左键单击开始 → 拖出要切掉的区域 → 再左键单击完成</span><span class="ln ">(5) 这块区域被移除，得到 L 形</span><span class="ln ">(6) 重复以上步骤可以继续切更多区域（变成 U 形、凹字形都行）</span></code></pre></div>
 <figure class="fig-img"><a class="fig-a" href="/fig/fp-cut-c.png" data-fig="fp-cut-c.png"><img src="/fig/fp-cut-c.png" alt="图 4-7 从 A 拖到 B 的过程。拖动时会显示矩形预览（虚线框），这就是将被切掉的区域——先看清楚再松手。" loading="lazy" decoding="async"></a><figcaption>图 4-7 从 A 拖到 B 的过程。拖动时会显示矩形预览（虚线框），这就是将被切掉的区域——先看清楚再松手。</figcaption></figure>
 <p><strong>方法 B：用 <code>setObjFPlanPolygon</code> 精确指定坐标</strong></p>
 <p>不想手拖鼠标、或者需要<strong>精确控制每个顶点坐标</strong>时用这个：</p>
@@ -354,7 +354,7 @@
 <p><strong>场景三：Chip level —— 两样都要</strong></p>
 <blockquote><p><strong>重要提醒：<code>setObjFPlanPolygon</code> 这类命令只对 block 有效，在 chip level 不起作用</strong>——因为 chip 里包含 LEF 里定义为 <code>CLASS PAD</code> 的 cell。</p></blockquote>
 <p>所以 chip level 必须<strong>双管齐下</strong>：</p>
-<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># ① 必须先开 rectilinear 模式（光有下面那条命令是无效的）</span><span class="ln ">setFPlanMode -enableRectilinearDesign true</span><span class="ln "> </span><span class="ln cmt"># ② 再用 polygon 命令指定顶点坐标</span><span class="ln ">setObjFPlanPolygon Cell myDesignname 0 0 1000 0 1000 600 700 600 700 800 0 800</span></code></pre></div>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># (1) 必须先开 rectilinear 模式（光有下面那条命令是无效的）</span><span class="ln ">setFPlanMode -enableRectilinearDesign true</span><span class="ln "> </span><span class="ln cmt"># (2) 再用 polygon 命令指定顶点坐标</span><span class="ln ">setObjFPlanPolygon Cell myDesignname 0 0 1000 0 1000 600 700 600 700 800 0 800</span></code></pre></div>
 <figure class="fig-img"><a class="fig-a" href="/fig/fp-chiplevel.png" data-fig="fp-chiplevel.png"><img src="/fig/fp-chiplevel.png" alt="图 4-11 chip level 必须两条命令连写。顺序不能反：先开模式，再指定坐标。" loading="lazy" decoding="async"></a><figcaption>图 4-11 chip level 必须两条命令连写。顺序不能反：先开模式，再指定坐标。</figcaption></figure>
 <p><strong>为什么 chip level 更严格</strong> 因为 chip 的边缘要放 IO pad、要满足封装和切割要求。工具默认不允许随便改芯片轮廓，怕你切坏了 pad 环或者违反封装规则。<strong>所以必须显式声明「我知道我在改形状」</strong>。</p>
 <p><strong>5.7 怎么验证切对了：看 DEF 里的 DIEAREA</strong></p>
@@ -522,9 +522,9 @@
     </div>
   </main>
 </div>
-<script src="/assets/shell.js?v=d1881fa26bf3"></script>
-<script src="/assets/tcl.js?v=d1881fa26bf3"></script>
-<script src="/assets/app.js?v=d1881fa26bf3"></script>
-<script src="/assets/aiwidget.js?v=d1881fa26bf3" defer></script>
+<script src="/assets/shell.js?v=125ea37f2b53"></script>
+<script src="/assets/tcl.js?v=125ea37f2b53"></script>
+<script src="/assets/app.js?v=125ea37f2b53"></script>
+<script src="/assets/aiwidget.js?v=125ea37f2b53" defer></script>
 </body>
 </html>

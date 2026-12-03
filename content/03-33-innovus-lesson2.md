@@ -247,16 +247,16 @@ Tools → Design Browser
 :::
 
 ```tcl
-# ① 按对象类型取对象（名字用 glob 匹配，* 是通配）
+# (1) 按对象类型取对象（名字用 glob 匹配，* 是通配）
 get_db insts *mem*        ;# 所有名字里带 mem 的实例，返回句柄列表
 get_db nets *clk*         ;# 网络
 get_db insts              ;# 该类型的全部对象
 
-# ② 对拿到的对象取属性（属性名前面加点）
+# (2) 对拿到的对象取属性（属性名前面加点）
 get_db [get_db insts *mem*] .name
 get_db [get_db insts *mem*] .name .area .bbox   ;# 一次取多个，返回扁平列表
 
-# ③ 从设计对象走属性路径
+# (3) 从设计对象走属性路径
 get_db [current_design] .insts      ;# 所有实例
 get_db [current_design] .place_blockage
 ```

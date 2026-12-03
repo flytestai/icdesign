@@ -178,21 +178,21 @@ UPF（Unified Power Format）是一份**用命令描述电源意图**的文件�
 #### 4.1 UPF 里的四类核心命令
 
 ```tcl
-# ① 定义电源域
+# (1) 定义电源域
 create_power_domain PD_CPU -elements {u_cpu}
 
-# ② 定义供电网络（域内用哪个 VDD）
+# (2) 定义供电网络（域内用哪个 VDD）
 create_supply_net VDD_CPU
 create_supply_port VDD_CPU
 connect_supply_net VDD_CPU -ports VDD_CPU
 
-# ③ 定义断电控制（这个域的开关信号）
+# (3) 定义断电控制（这个域的开关信号）
 create_power_switch sw_cpu \
     -input_supply_port {vin VDD} \
     -output_supply_port {vout VDD_CPU} \
     -control_port {sleep CPU_SLEEP_EN}
 
-# ④ 指定边界单元策略
+# (4) 指定边界单元策略
 set_isolation iso_cpu -domain PD_CPU -isolation_power_net VDD_AON \
     -clamp_value 0 -applies_to outputs
 set_level_shifter ls_cpu -domain PD_CPU -rule both -location self

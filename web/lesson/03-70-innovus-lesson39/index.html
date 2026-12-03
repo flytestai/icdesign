@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-build="d1881fa26bf3">
+<html lang="zh-CN" data-build="125ea37f2b53">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>第 14 课时｜PowerPlan 多电源域与 UPF 基础 · 71 | IC 后端学院</title>
 <meta name="description" content="一颗芯片里不同模块可能需要不同电压，甚至要能单独断电。本课讲清电源域怎么划分、断电时靠什么单元保命、UPF 文件与 Innovus 数据库怎么对齐，以及多域 PG 规划必须提前避开的四个坑。">
-<link rel="icon" href="/assets/logo.svg?v=d1881fa26bf3" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/app.css?v=d1881fa26bf3">
+<link rel="icon" href="/assets/logo.svg?v=125ea37f2b53" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/app.css?v=125ea37f2b53">
 <script>
 /* 旧页面自愈（内联，必须写在这里）。
    为什么不能用 app.js：app.js 本身也可能被缓存成旧版，那样这段检测
@@ -155,7 +155,7 @@
 </head>
 <body data-page="lesson" data-lesson="03-70-innovus-lesson39">
 <header class="top">
-  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=d1881fa26bf3" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
+  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=125ea37f2b53" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
   <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/quiz/">题库</a><a href="/exam/">验收</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
   <div class="top-right"><div class="lp"><div class="lp-bar"><i id="lp-bar"></i></div><span id="lp-txt">0%</span></div><span class="lp-time" id="lp-time" title="本课累计学习时长（重学也会累加）"></span><button class="ghost" id="btn-reset" title="清除本课学习进度（重新滚动会再次自动记录）">清除进度</button>
 <div id="userchip" class="userchip" hidden>
@@ -278,7 +278,7 @@
 <figure class="fig-img"><a class="fig-a" href="/fig/pg-pd-upf.png" data-fig="pg-pd-upf.png"><img src="/fig/pg-pd-upf.png" alt="图 4：UPF 在流程中的位置与四类核心命令。UPF 从架构阶段产生，综合、后端、仿真、签核都要读它——所以它一旦写错，影响的是整条链。" loading="lazy" decoding="async"></a><figcaption>图 4：UPF 在流程中的位置与四类核心命令。UPF 从架构阶段产生，综合、后端、仿真、签核都要读它——所以它一旦写错，影响的是整条链。</figcaption></figure>
 <p>UPF（Unified Power Format）是一份<strong>用命令描述电源意图</strong>的文件，用 Tcl 语法写。它告诉工具：有哪些域、每个域用哪个电源、哪里放 ISO/LS、什么时候断电。</p>
 <h4>4.1 UPF 里的四类核心命令</h4>
-<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># ① 定义电源域</span><span class="ln ">create_power_domain PD_CPU -elements {u_cpu}</span><span class="ln "> </span><span class="ln cmt"># ② 定义供电网络（域内用哪个 VDD）</span><span class="ln ">create_supply_net VDD_CPU</span><span class="ln ">create_supply_port VDD_CPU</span><span class="ln ">connect_supply_net VDD_CPU -ports VDD_CPU</span><span class="ln "> </span><span class="ln cmt"># ③ 定义断电控制（这个域的开关信号）</span><span class="ln ">create_power_switch sw_cpu \</span><span class="ln ">    -input_supply_port {vin VDD} \</span><span class="ln ">    -output_supply_port {vout VDD_CPU} \</span><span class="ln ">    -control_port {sleep CPU_SLEEP_EN}</span><span class="ln "> </span><span class="ln cmt"># ④ 指定边界单元策略</span><span class="ln ">set_isolation iso_cpu -domain PD_CPU -isolation_power_net VDD_AON \</span><span class="ln ">    -clamp_value 0 -applies_to outputs</span><span class="ln ">set_level_shifter ls_cpu -domain PD_CPU -rule both -location self</span></code></pre></div>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># (1) 定义电源域</span><span class="ln ">create_power_domain PD_CPU -elements {u_cpu}</span><span class="ln "> </span><span class="ln cmt"># (2) 定义供电网络（域内用哪个 VDD）</span><span class="ln ">create_supply_net VDD_CPU</span><span class="ln ">create_supply_port VDD_CPU</span><span class="ln ">connect_supply_net VDD_CPU -ports VDD_CPU</span><span class="ln "> </span><span class="ln cmt"># (3) 定义断电控制（这个域的开关信号）</span><span class="ln ">create_power_switch sw_cpu \</span><span class="ln ">    -input_supply_port {vin VDD} \</span><span class="ln ">    -output_supply_port {vout VDD_CPU} \</span><span class="ln ">    -control_port {sleep CPU_SLEEP_EN}</span><span class="ln "> </span><span class="ln cmt"># (4) 指定边界单元策略</span><span class="ln ">set_isolation iso_cpu -domain PD_CPU -isolation_power_net VDD_AON \</span><span class="ln ">    -clamp_value 0 -applies_to outputs</span><span class="ln ">set_level_shifter ls_cpu -domain PD_CPU -rule both -location self</span></code></pre></div>
 <div class="tbl"><table><thead><tr><th>命令族</th><th>回答的问题</th><th>缺了会怎样</th></tr></thead><tbody><tr><td>create_power_domain</td><td>有哪些域</td><td>工具认为只有一个域</td></tr><tr><td>create_supply_net / connect</td><td>每个域用哪个电源</td><td>所有域接同一个 VDD</td></tr><tr><td>create_power_switch</td><td>怎么断电</td><td>无法表达开关行为</td></tr><tr><td>set_isolation / set_level_shifter</td><td>边界放什么单元</td><td>断电后信号浮空，仿真过但硅片挂</td></tr></tbody></table></div>
 <h4>4.2 UPF 在流程里的位置</h4>
 <div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">架构设计 → 写 UPF → 综合（读 UPF，插入 ISO/LS）</span><span class="ln ">                    → 后端（读 UPF，检查插入是否正确）</span><span class="ln ">                    → 仿真（读 UPF，验证断电行为）</span><span class="ln ">                    → 签核（读 UPF，检查电源网络）</span></code></pre></div>
@@ -409,9 +409,9 @@
     </div>
   </main>
 </div>
-<script src="/assets/shell.js?v=d1881fa26bf3"></script>
-<script src="/assets/tcl.js?v=d1881fa26bf3"></script>
-<script src="/assets/app.js?v=d1881fa26bf3"></script>
-<script src="/assets/aiwidget.js?v=d1881fa26bf3" defer></script>
+<script src="/assets/shell.js?v=125ea37f2b53"></script>
+<script src="/assets/tcl.js?v=125ea37f2b53"></script>
+<script src="/assets/app.js?v=125ea37f2b53"></script>
+<script src="/assets/aiwidget.js?v=125ea37f2b53" defer></script>
 </body>
 </html>

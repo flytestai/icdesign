@@ -380,11 +380,11 @@ VSSIO | DQ0 DQ1 DQ2 DQ3 | DQS0 DQS0# | DQ4 DQ5 DQ6 DQ7 | DMK | CLK# | CA0 CA1 CA
 **五步协同建议**
 
 ```text
-① 先拿到 package pin map
-② Die 和 package 同时评审
-③ 高速接口优先协同
-④ P/G 不要只在 die 内优化
-⑤ 必要时允许 pin swap，但要受控
+(1) 先拿到 package pin map
+(2) Die 和 package 同时评审
+(3) 高速接口优先协同
+(4) P/G 不要只在 die 内优化
+(5) 必要时允许 pin swap，但要受控
 ```
 
 > **最理想的 IO 布局，通常是 die、package、board 一起折中的结果。**
@@ -701,19 +701,19 @@ help editPin
 **4.7 抓全部 port 并导出到文件（最常用）**
 
 ```tcl
-# ① 把所有 port 名字存进变量 all_ports
+# (1) 把所有 port 名字存进变量 all_ports
 #    dbget top.terms.name —— top 层所有 terminal 的名字
 #    terms 是 terminals 的缩写，在这里就是 port
 set all_ports [dbget top.terms.name]
 
-# ② 打开一个文件准备写入（w = 覆盖写）
+# (2) 打开一个文件准备写入（w = 覆盖写）
 set fh [open "ports_from_db.txt" w]
 
-# ③ 把列表按行写入文件，\n 是换行符
+# (3) 把列表按行写入文件，\n 是换行符
 #    join 把列表用指定分隔符拼成一个字符串
 puts $fh [join $all_ports "\n"]
 
-# ④ 关闭文件（不关的话内容可能没落盘）
+# (4) 关闭文件（不关的话内容可能没落盘）
 close $fh
 ```
 
@@ -835,13 +835,13 @@ dbset  → db set  改数据库里的值
 把上面这些串起来，就是工程上真实的做法：
 
 ```text
-① 抓全部：redirect -file all_ports.txt {puts [dbget top.terms.name]}
-② 看清单：打开文件，确认总数量和命名规律
-③ 分类：按前缀/方向/功能分成几组（exif、sif、clk、rst、bus）
-④ 定边：每组决定放哪条边（依据信号流向）
-⑤ 取消摆放：dbset top.terms.pStatus unplaced
-⑥ 逐组摆：每组一条 editPin，带上该组的层和间距设置
-⑦ 检查：每摆完一组就在版图上确认位置对不对
+(1) 抓全部：redirect -file all_ports.txt {puts [dbget top.terms.name]}
+(2) 看清单：打开文件，确认总数量和命名规律
+(3) 分类：按前缀/方向/功能分成几组（exif、sif、clk、rst、bus）
+(4) 定边：每组决定放哪条边（依据信号流向）
+(5) 取消摆放：dbset top.terms.pStatus unplaced
+(6) 逐组摆：每组一条 editPin，带上该组的层和间距设置
+(7) 检查：每摆完一组就在版图上确认位置对不对
 ```
 
 **第 ③ 步最重要也最容易偷懒** 直接把几百个 port 一股脑用一条 editPin 全摆到一条边，看起来省事，但后果是：

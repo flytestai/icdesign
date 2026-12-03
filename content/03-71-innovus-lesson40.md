@@ -376,17 +376,17 @@ Foundry 除了给"必须遵守"的 DRC，还会给一份"建议遵守"的 Recomm
 ```text
 布线完成（DRC 全绿）
    ↓
-① Antenna 检查与修复
+(1) Antenna 检查与修复
    ↓
-② Filler / Decap 插入
+(2) Filler / Decap 插入
    ↓
-③ Metal Fill / Via Fill（密度）
+(3) Metal Fill / Via Fill（密度）
    ↓
-④ 重新提取 RC、重跑 STA
+(4) 重新提取 RC、重跑 STA
    ↓
-⑤ 最终 DRC / LVS / DFM 检查
+(5) 最终 DRC / LVS / DFM 检查
    ↓
-⑥ 导出 GDS
+(6) 导出 GDS
 ```
 
 **为什么这个顺序** Fill 会改变寄生参数，所以 Fill 必须在最后一次 STA 之前；而 Antenna 是布线层的问题，要在 Fill 之前修（Fill 可能引入新的天线问题，需要复查）。
@@ -394,27 +394,27 @@ Foundry 除了给"必须遵守"的 DRC，还会给一份"建议遵守"的 Recomm
 #### 8.2 关键命令与检查项
 
 ```tcl
-# ① 天线检查与修复
+# (1) 天线检查与修复
 verifyProcessAntenna -report reports/antenna_before.rpt
 # 修复通常由布线器自动完成，或手工加二极管
 verifyProcessAntenna -report reports/antenna_after.rpt
 
-# ② Filler 插入（第 38 课详述）
+# (2) Filler 插入（第 38 课详述）
 addFiller -cell {FILLER_X1 FILLER_X2 FILLER_X4} -prefix FILL
 
-# ③ 密度检查（分 Window / Step）
+# (3) 密度检查（分 Window / Step）
 checkMetalDensity -window 100 -step 50 -report reports/density.rpt
 
-# ④ Fill 后重提取
+# (4) Fill 后重提取
 setExtractRCMode -engine postRoute -effort high
 extractRC
 report_timing -max_paths 20 > reports/timing_postfill.rpt
 
-# ⑤ 最终 DRC / 连通性
+# (5) 最终 DRC / 连通性
 verify_drc -report reports/drc_final.rpt
 verifyConnectivity -type all -error 50
 
-# ⑥ 导出
+# (6) 导出
 streamOut ./out/chip_final.gds -mapFile gds.map -stripes 1 -units 1000 -mode ALL
 ```
 

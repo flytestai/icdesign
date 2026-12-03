@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-build="d1881fa26bf3">
+<html lang="zh-CN" data-build="125ea37f2b53">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>第 40 课时｜ChipFinish 之 DFM 可制造性设计 · 72 | IC 后端学院</title>
 <meta name="description" content="DRC 全绿不代表能造好。本课讲 DFM：天线效应的三道防线、CMP 密度梯度、宽金属开槽、Well Proximity 与 STI 应力、Latch-up 与 ESD 保护环，把「工厂良率」这件设计者平时看不见的事变成可检查的项。">
-<link rel="icon" href="/assets/logo.svg?v=d1881fa26bf3" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/app.css?v=d1881fa26bf3">
+<link rel="icon" href="/assets/logo.svg?v=125ea37f2b53" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/app.css?v=125ea37f2b53">
 <script>
 /* 旧页面自愈（内联，必须写在这里）。
    为什么不能用 app.js：app.js 本身也可能被缓存成旧版，那样这段检测
@@ -155,7 +155,7 @@
 </head>
 <body data-page="lesson" data-lesson="03-71-innovus-lesson40">
 <header class="top">
-  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=d1881fa26bf3" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
+  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=125ea37f2b53" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
   <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/quiz/">题库</a><a href="/exam/">验收</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
   <div class="top-right"><div class="lp"><div class="lp-bar"><i id="lp-bar"></i></div><span id="lp-txt">0%</span></div><span class="lp-time" id="lp-time" title="本课累计学习时长（重学也会累加）"></span><button class="ghost" id="btn-reset" title="清除本课学习进度（重新滚动会再次自动记录）">清除进度</button>
 <div id="userchip" class="userchip" hidden>
@@ -324,10 +324,10 @@
 <h3>八、DFM 检查在流程里怎么做</h3>
 <figure class="fig-img"><a class="fig-a" href="/fig/dfm-checkflow.png" data-fig="dfm-checkflow.png"><img src="/fig/dfm-checkflow.png" alt="图 6：DFM 在 ChipFinish 里的执行顺序。两个「为什么」最关键：修 Antenna 必须在加 Fill 之前，重跑 STA 必须在加 Fill 之后。" loading="lazy" decoding="async"></a><figcaption>图 6：DFM 在 ChipFinish 里的执行顺序。两个「为什么」最关键：修 Antenna 必须在加 Fill 之前，重跑 STA 必须在加 Fill 之后。</figcaption></figure>
 <h4>8.1 顺序很重要</h4>
-<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">布线完成（DRC 全绿）</span><span class="ln ">   ↓</span><span class="ln ">① Antenna 检查与修复</span><span class="ln ">   ↓</span><span class="ln ">② Filler / Decap 插入</span><span class="ln ">   ↓</span><span class="ln ">③ Metal Fill / Via Fill（密度）</span><span class="ln ">   ↓</span><span class="ln ">④ 重新提取 RC、重跑 STA</span><span class="ln ">   ↓</span><span class="ln ">⑤ 最终 DRC / LVS / DFM 检查</span><span class="ln ">   ↓</span><span class="ln ">⑥ 导出 GDS</span></code></pre></div>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">布线完成（DRC 全绿）</span><span class="ln ">   ↓</span><span class="ln ">(1) Antenna 检查与修复</span><span class="ln ">   ↓</span><span class="ln ">(2) Filler / Decap 插入</span><span class="ln ">   ↓</span><span class="ln ">(3) Metal Fill / Via Fill（密度）</span><span class="ln ">   ↓</span><span class="ln ">(4) 重新提取 RC、重跑 STA</span><span class="ln ">   ↓</span><span class="ln ">(5) 最终 DRC / LVS / DFM 检查</span><span class="ln ">   ↓</span><span class="ln ">(6) 导出 GDS</span></code></pre></div>
 <p><strong>为什么这个顺序</strong> Fill 会改变寄生参数，所以 Fill 必须在最后一次 STA 之前；而 Antenna 是布线层的问题，要在 Fill 之前修（Fill 可能引入新的天线问题，需要复查）。</p>
 <h4>8.2 关键命令与检查项</h4>
-<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># ① 天线检查与修复</span><span class="ln ">verifyProcessAntenna -report reports/antenna_before.rpt</span><span class="ln cmt"># 修复通常由布线器自动完成，或手工加二极管</span><span class="ln ">verifyProcessAntenna -report reports/antenna_after.rpt</span><span class="ln "> </span><span class="ln cmt"># ② Filler 插入（第 38 课详述）</span><span class="ln ">addFiller -cell {FILLER_X1 FILLER_X2 FILLER_X4} -prefix FILL</span><span class="ln "> </span><span class="ln cmt"># ③ 密度检查（分 Window / Step）</span><span class="ln ">checkMetalDensity -window 100 -step 50 -report reports/density.rpt</span><span class="ln "> </span><span class="ln cmt"># ④ Fill 后重提取</span><span class="ln ">setExtractRCMode -engine postRoute -effort high</span><span class="ln ">extractRC</span><span class="ln ">report_timing -max_paths 20 &gt; reports/timing_postfill.rpt</span><span class="ln "> </span><span class="ln cmt"># ⑤ 最终 DRC / 连通性</span><span class="ln ">verify_drc -report reports/drc_final.rpt</span><span class="ln ">verifyConnectivity -type all -error 50</span><span class="ln "> </span><span class="ln cmt"># ⑥ 导出</span><span class="ln ">streamOut ./out/chip_final.gds -mapFile gds.map -stripes 1 -units 1000 -mode ALL</span></code></pre></div>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># (1) 天线检查与修复</span><span class="ln ">verifyProcessAntenna -report reports/antenna_before.rpt</span><span class="ln cmt"># 修复通常由布线器自动完成，或手工加二极管</span><span class="ln ">verifyProcessAntenna -report reports/antenna_after.rpt</span><span class="ln "> </span><span class="ln cmt"># (2) Filler 插入（第 38 课详述）</span><span class="ln ">addFiller -cell {FILLER_X1 FILLER_X2 FILLER_X4} -prefix FILL</span><span class="ln "> </span><span class="ln cmt"># (3) 密度检查（分 Window / Step）</span><span class="ln ">checkMetalDensity -window 100 -step 50 -report reports/density.rpt</span><span class="ln "> </span><span class="ln cmt"># (4) Fill 后重提取</span><span class="ln ">setExtractRCMode -engine postRoute -effort high</span><span class="ln ">extractRC</span><span class="ln ">report_timing -max_paths 20 &gt; reports/timing_postfill.rpt</span><span class="ln "> </span><span class="ln cmt"># (5) 最终 DRC / 连通性</span><span class="ln ">verify_drc -report reports/drc_final.rpt</span><span class="ln ">verifyConnectivity -type all -error 50</span><span class="ln "> </span><span class="ln cmt"># (6) 导出</span><span class="ln ">streamOut ./out/chip_final.gds -mapFile gds.map -stripes 1 -units 1000 -mode ALL</span></code></pre></div>
 <div class="tbl"><table><thead><tr><th>步骤</th><th>命令</th><th>输出什么</th><th>什么算通过</th></tr></thead><tbody><tr><td>Antenna</td><td>verifyProcessAntenna</td><td>各层比例与违例网络</td><td>比例全部低于阈值</td></tr><tr><td>Density</td><td>checkMetalDensity</td><td>每窗口密度与梯度</td><td>全部在 Min/Max 之间且梯度达标</td></tr><tr><td>RC 重提取</td><td>extractRC</td><td>新的 SPEF</td><td>—</td></tr><tr><td>时序</td><td>report_timing</td><td>新的 WNS/TNS</td><td>仍满足约束</td></tr><tr><td>DRC</td><td>verify_drc</td><td>违例数与坐标</td><td>0</td></tr><tr><td>LVS</td><td>外部工具（Calibre）</td><td>短路/开路/未连接</td><td>全绿</td></tr></tbody></table></div>
 <h4>8.3 用 Calibre 做最终 DFM 检查</h4>
 <p>Innovus 内部的检查是&quot;预检&quot;，正式签核要用 Calibre 跑 Foundry 的规则 deck。</p>
@@ -427,9 +427,9 @@
     </div>
   </main>
 </div>
-<script src="/assets/shell.js?v=d1881fa26bf3"></script>
-<script src="/assets/tcl.js?v=d1881fa26bf3"></script>
-<script src="/assets/app.js?v=d1881fa26bf3"></script>
-<script src="/assets/aiwidget.js?v=d1881fa26bf3" defer></script>
+<script src="/assets/shell.js?v=125ea37f2b53"></script>
+<script src="/assets/tcl.js?v=125ea37f2b53"></script>
+<script src="/assets/app.js?v=125ea37f2b53"></script>
+<script src="/assets/aiwidget.js?v=125ea37f2b53" defer></script>
 </body>
 </html>
