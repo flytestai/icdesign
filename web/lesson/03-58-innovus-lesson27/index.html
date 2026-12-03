@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>第 29 课时｜Clock Tree 优化：降低 Skew 与 Clock Power · 59 | IC 后端学院</title>
-<meta name="description" content="上一课我们已经学习了 Clock Tree Report。本课要把报告中的数字变成实际优化动作。">
+<meta name="description" content="上一课学会看 Clock Tree 报告，本课把数字变成动作。重点是 latency 超标的诊断流程：先找最长路径看有无兜圈、再看分段 net/cell delay、最后查是不是 buffer 插太多；并给出 bound sink 调 latency、clock balance group 对齐多时钟、clone ICG 缩短 delay 三条命令。">
 <link rel="icon" href="/assets/logo.svg?v=d83d2ece5705" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/app.css?v=d83d2ece5705">
 <script>
@@ -200,15 +200,15 @@
       <div class="hero-no">59</div>
       <h1>第 29 课时｜Clock Tree 优化：降低 Skew 与 Clock Power</h1>
       <p class="hero-en">Lesson 27: Clock Tree Optimization</p>
-      <p class="hero-sum">上一课我们已经学习了 Clock Tree Report。本课要把报告中的数字变成实际优化动作。</p>
+      <p class="hero-sum">上一课学会看 Clock Tree 报告，本课把数字变成动作。重点是 latency 超标的诊断流程：先找最长路径看有无兜圈、再看分段 net/cell delay、最后查是不是 buffer 插太多；并给出 bound sink 调 latency、clock balance group 对齐多时钟、clone ICG 缩短 delay 三条命令。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈27 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈37 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="27"><section class="ch" id="l29" data-ch="l29" data-title="第 29 课时｜Clock Tree 优化：降低 Skew 与 Clock Power">
+    <article id="article" data-est-min="37"><section class="ch" id="l29" data-ch="l29" data-title="第 29 课时｜Clock Tree 优化：降低 Skew 与 Clock Power">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l29"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <p>本课学习目标：</p>
 <ul><li>掌握 Clock Skew 的常见优化方法。</li><li>学会定位造成 Skew 过大的 Clock Branch。</li><li>理解 Clock Insertion Delay 的优化方法。</li><li>学习 Clock Buffer / Inverter 的驱动能力选择。</li><li>理解 Clock Route Type 与 NDR 对时钟树的影响。</li><li>学习 CCOpt 的 Target Skew 和 Insertion Delay 目标。</li><li>理解 Useful Skew 的优化原理。</li><li>学习 Clock Tree 动态功耗优化。</li><li>学习 Clock Buffer 数量、面积与功耗之间的平衡。</li><li>掌握优化前后的 Setup / Hold / Skew / Power 对比方法。</li></ul>
@@ -247,6 +247,57 @@
 <h4>4.3 不要只看 Max ID</h4>
 <p>同时查看 Min ID、Max ID、Average ID、Skew 和具体路径。某个 Sink 的 Insertion Delay 较大，并不一定意味着整棵树都需要降低延迟。</p>
 <p><strong>经验</strong> 如果绝大多数路径都正常，只有一个 Sink 的 Wire Delay 异常，应优先做局部诊断，而不是全局放大所有 Clock Buffer。</p>
+<h3>四之一、Latency 超标的诊断流程：三步定位</h3>
+<p>文档给了一套非常实用的诊断顺序，照着做就能定位。</p>
+<p><strong>4.5 CTS 之后的三个必查项</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">第 1 项：DRV 情况</span><span class="ln ">第 2 项：latency 有没有达到要求（重点）</span><span class="ln ">第 3 项：setup 和 hold（可以放到 optCTS 再查）</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>检查项</th><th>命令</th><th>看什么</th></tr></thead><tbody><tr><td>DRV</td><td><code>report_ccopt_clock_tree</code></td><td>transition / cap / fanout 是否超标</td></tr><tr><td>Latency</td><td><code>report_clock_timing -type latency</code></td><td>实际 vs target</td></tr><tr><td>Setup / Hold</td><td><code>report_timing</code></td><td>时序是否收敛</td></tr></tbody></table></div>
+<p><strong>4.6 Latency 两种偏差，判断方向完全相反</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">report_clock_timing -type latency -clock FCLK -nosplit</span></code></pre></div>
+<p>跑出来会看到 <code>target_latency</code> 和实际值的对比：</p>
+<div class="tbl"><table><thead><tr><th>情况</th><th>含义</th><th>处理方向</th></tr></thead><tbody><tr><td>实际 latency <strong>低于</strong> target</td><td>树太短</td><td><strong>需要垫 tree</strong>（加 buffer 让它变长）</td></tr><tr><td>实际 latency <strong>高于</strong> target</td><td>树太长</td><td><strong>要分析为什么这么长</strong></td></tr></tbody></table></div>
+<p><strong>「低于 target 需要垫树」这件事乍看很反直觉</strong>——latency 短不是好事吗？</p>
+<p>不是的。因为<strong>时钟树需要平衡</strong>。如果一条分支特别短、其他分支长，那 skew 就很大。所以要让短的那条「补长」，和其他分支对齐。<strong>这是为了平衡，不是为了慢。</strong></p>
+<p><strong>4.7 Latency 过长的三步排查</strong></p>
+<p>这是文档给的核心诊断流程，非常值得记：</p>
+<p><strong>第一步：找最长的那条 path，highlight 出来看</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">看两件事：</span><span class="ln ">  1. 有没有 detour（兜圈）—— 线绕了一大圈才到</span><span class="ln ">  2. 物理距离是不是很远 —— 起点和终点在芯片两头</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>现象</th><th>说明</th><th>修法</th></tr></thead><tbody><tr><td>detour（兜圈）</td><td>布线绕了远路</td><td>查拥塞，可能要调整 placement</td></tr><tr><td>物理距离远</td><td>天生就远</td><td>手动 bound sink（见下）</td></tr></tbody></table></div>
+<p><strong>第二步：看 latency 报告，找哪一段 delay 大</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">报告路径：rpts/clock_latency.rpt.gz</span><span class="ln ">看什么：分段看 net delay 和 cell delay</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>哪一段大</th><th>说明</th><th>修法</th></tr></thead><tbody><tr><td><strong>net delay 大</strong></td><td>线太长或电阻太大</td><td>加 buffer 分割，或用更宽的 NDR</td></tr><tr><td><strong>cell delay 大</strong></td><td>buffer 太多或驱动太弱</td><td>减少 buffer 数量，或换大驱动</td></tr><tr><td>两者都大</td><td>综合问题</td><td>一起处理</td></tr></tbody></table></div>
+<p><strong>第三步：检查是不是 buffer 插太多</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">现象：path 上串了很多 buffer，delay 一层层叠加</span><span class="ln ">原因：约束设得太严格，工具为了满足 transition / skew 拼命插</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>判断</th><th>说明</th></tr></thead><tbody><tr><td>buffer 数量异常多</td><td>通常意味着<strong>约束不合理</strong>（target_skew 设太小、max_transition 设太严）</td></tr><tr><td>修法</td><td>放宽约束，或检查是不是某个 corner 拖累</td></tr></tbody></table></div>
+<p><strong>关键认识</strong>：<strong>latency 长不一定是树建得差，很多时候是约束逼出来的。</strong> 一味调 CTS 参数没用，得回头看看约束是不是定得不可能实现。</p>
+<p><strong>4.8 调整 latency 的三个命令</strong></p>
+<p><strong>方法一：手动 bound sink（适用于物理距离太远）</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># delay 为正数 → 把这个 sink 的 latency 做长</span><span class="ln ">set_clock_balance_points -clock [get_clocks CLK] \</span><span class="ln ">    -delay 50 \</span><span class="ln ">    -balance_points [get_pins U2/CLK]</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>参数</th><th>含义</th></tr></thead><tbody><tr><td><code>-clock</code></td><td>哪个时钟</td></tr><tr><td><code>-delay 50</code></td><td>延迟调整量（正=做长，负=做短）</td></tr><tr><td><code>-balance_points</code></td><td>对哪些 sink 点做调整</td></tr></tbody></table></div>
+<p><strong>做短 latency 就用负数</strong>：</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># delay 为负数 → 让它变短</span><span class="ln ">set_clock_balance_points -clock [get_clocks CLK] \</span><span class="ln ">    -delay -200 \</span><span class="ln ">    -balance_points [get_pins U2/CLK]</span></code></pre></div>
+<p><strong>这个命令解决什么问题</strong> 当某个 sink 物理上离时钟源特别远，工具会为了平衡它把整棵树都拉长。用 bound 的方式单独处理这个 sink，可以避免「一棵树被一个远端拖累」。</p>
+<p><strong>方法二：多个时钟做平</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">create_clock_balance_group -objects {clk1 clk2 clk3} -name balance_group1</span></code></pre></div>
+<p><strong>用途</strong> 当多个时钟之间有逻辑关联（比如 clk1 发出的数据被 clk2 采样），它们的 latency 需要对齐，否则跨时钟域路径的时序对不上。</p>
+<p><strong>方法三：clone ICG 来缩短 delay</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 允许 CTS 通过 clone clock gate 来缩短 delay</span><span class="ln ">set_ccopt_property clustering_clone_cells_to_reduce_balancing_conflicts true</span></code></pre></div>
+<p><strong>原理</strong> 一个 ICG 驱动太多负载，导致它所在的路径特别慢。复制一个 ICG 分走一半负载，这条路径就快了。</p>
+<p><strong>4.9 时钟频率与周期的换算（基础但常考）</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">频率 = 1 / 周期</span></code></pre></div>
+<p><strong>单位换算</strong>（这里最容易错）：</p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">1 s   = 10^9 ps</span><span class="ln ">1 GHz = 1000 MHz</span><span class="ln "> </span><span class="ln ">已知周期 1000 ps，求频率：</span><span class="ln ">  频率 = 1 / 1000ps = 1 / (1000 × 10^-12 s) = 10^9 Hz = 1 GHz</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>周期</th><th>频率</th></tr></thead><tbody><tr><td>1000 ps</td><td>1 GHz</td></tr><tr><td>2000 ps</td><td>500 MHz</td></tr><tr><td>500 ps</td><td>2 GHz</td></tr><tr><td>2500 ps</td><td>400 MHz</td></tr></tbody></table></div>
+<p><strong>实用心算</strong> <code>1000 / 周期(ps) = 频率(GHz)</code>。所以 1000ps → 1GHz，500ps → 2GHz，2500ps → 0.4GHz。</p>
+<p><strong>4.10 获取 sink 信息：三个常用查询</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 得到所有 clock tree 的名字</span><span class="ln ">get_ccopt_clock_trees *</span><span class="ln "> </span><span class="ln cmt"># 得到 HCLK 这棵树的所有 sink</span><span class="ln ">get_ccopt_clock_tree_sinks * -in_clock_tree HCLK</span><span class="ln "> </span><span class="ln cmt"># 数一下 test_clk 有几个 sink</span><span class="ln ">llength [get_ccopt_clock_tree_sinks * -in_clock_trees test_clk]</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>命令</th><th>用途</th></tr></thead><tbody><tr><td><code>get_ccopt_clock_trees *</code></td><td>确认工具有几棵树、都叫什么名</td></tr><tr><td><code>get_ccopt_clock_tree_sinks</code></td><td>看某棵树下挂了哪些 sink</td></tr><tr><td><code>llength</code> + 上面</td><td><strong>数 sink 数量</strong>（评估树规模）</td></tr></tbody></table></div>
+<p><strong>为什么数 sink 数量有用</strong> sink 数量直接决定树规模。sink 越多，树越大，latency 和 skew 越难控。<strong>做 CTS 前先数一遍，能预判难度。</strong></p>
+<p><strong>组合成一个脚本（文档提到的练习）</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 自动统计每个 clock 的 sink 数量</span><span class="ln ">foreach clk [get_ccopt_clock_trees *] {</span><span class="ln ">    set n [llength [get_ccopt_clock_tree_sinks * -in_clock_tree $clk]]</span><span class="ln ">    echo &quot;$clk is $n sinks&quot;</span><span class="ln ">}</span></code></pre></div>
+<p><strong>输出效果</strong>：</p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">my_clk   is 1520 sinks</span><span class="ln ">div_clk  is 340 sinks</span><span class="ln ">test_clk is 880 sinks</span></code></pre></div>
+<p><strong>为什么要写成脚本</strong> 时钟多了手查很慢，而且<strong>每次改设计都要重查</strong>。写成脚本 <code>source</code> 一下就出结果。</p>
 <h3>五、Buffer / Inverter 选择：不是越大越好</h3>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l27-4.png" data-fig="stage3-l27-4.png"><img src="/fig/stage3-l27-4.png" alt="图 4：弱驱动、合适驱动和过大驱动单元的折中示意。" loading="lazy" decoding="async"></a><figcaption>图 4：弱驱动、合适驱动和过大驱动单元的折中示意。</figcaption></figure>
 <p>CCOpt 可以使用指定的 Buffer、Inverter 和 Clock Gating Cell。建议明确配置项目允许的时钟单元范围。</p>

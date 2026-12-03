@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>第 35 课时｜Routing 基础与 Global Route 实战 · 65 | IC 后端学院</title>
-<meta name="description" content="Routing（布线）就是根据网表中的连接关系，把需要连接的 Pin 用金属线和 Via 连起来。">
+<meta name="description" content="Routing 是把连接关系变成金属线与 Via。本课除 Track/GCell/Global Route 基础外，补充三个布线引擎的真实分工（globalRoute 规划、sroute 走电源、nanoroute 走信号，顺序不可乱）、short 与 open 的判据（short 两位数算好）、以及 short 分析三步法：先对照 congestion 图、再按三种位置分类、最后判断该修还是该回头改 FP。">
 <link rel="icon" href="/assets/logo.svg?v=d83d2ece5705" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/app.css?v=d83d2ece5705">
 <script>
@@ -200,15 +200,15 @@
       <div class="hero-no">65</div>
       <h1>第 35 课时｜Routing 基础与 Global Route 实战</h1>
       <p class="hero-en">Lesson 33: Routing Basics and Global Route</p>
-      <p class="hero-sum">Routing（布线）就是根据网表中的连接关系，把需要连接的 Pin 用金属线和 Via 连起来。</p>
+      <p class="hero-sum">Routing 是把连接关系变成金属线与 Via。本课除 Track/GCell/Global Route 基础外，补充三个布线引擎的真实分工（globalRoute 规划、sroute 走电源、nanoroute 走信号，顺序不可乱）、short 与 open 的判据（short 两位数算好）、以及 short 分析三步法：先对照 congestion 图、再按三种位置分类、最后判断该修还是该回头改 FP。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈20 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈28 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="20"><section class="ch" id="l35" data-ch="l35" data-title="第 35 课时｜Routing 基础与 Global Route 实战">
+    <article id="article" data-est-min="28"><section class="ch" id="l35" data-ch="l35" data-title="第 35 课时｜Routing 基础与 Global Route 实战">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l35"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <p>本课学习目标：</p>
 <ul><li>理解芯片 Routing 的完整流程。</li><li>理解 Metal Layer、Routing Track、Via 的作用。</li><li>理解 GCell 和 Global Routing Grid。</li><li>区分 Global Route 与 Detailed Route。</li><li>理解 Routing Guide 的作用。</li><li>学会查看 Congestion Map。</li><li>学会判断 Horizontal / Vertical Routing Capacity。</li><li>区分 Signal Net、Clock Net、Power Net。</li><li>了解 Innovus 20.10 的 Global Route 操作。</li><li>生成 Global Route 报告并判断是否具备进入 Detailed Route 的条件。</li></ul>
@@ -262,6 +262,56 @@
 <p>Early Global Route 可以用于早期评估 Routing Congestion 和估算寄生；正式 Global Route 则属于 Full Routing 的第一阶段。</p>
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># Early Global Route：早期估算（按项目 Flow 使用）</span><span class="ln ">earlyGlobalRoute</span><span class="ln cmt"># Global Route：正式全局布线</span><span class="ln ">globalRoute</span><span class="ln cmt"># Detailed Route：正式详细布线，下一课重点讲解</span><span class="ln cmt"># detailRoute</span></code></pre></div>
 <p><strong>版本提醒</strong> 不同 Innovus Flow 会自动调用 Early Global Route；不要因为早期已经看到 Congestion Map，就误以为正式 Global Route 已经完成。</p>
+<h3>六之一、三个布线引擎的真实分工（含 sroute）</h3>
+<p>上面讲了三个阶段。但实际工具里还有<strong>第三个引擎</strong>容易被忽略：<code>sroute</code>。</p>
+<div class="tbl"><table><thead><tr><th>引擎</th><th>命令</th><th>布什么线</th><th>为什么单独有它</th></tr></thead><tbody><tr><td><strong>globalRoute</strong></td><td><code>globalRoute</code></td><td>信号线的粗规划</td><td>先给走廊</td></tr><tr><td><strong>sroute</strong></td><td><code>sroute</code></td><td><strong>电源线（PG special net）</strong></td><td>电源规则特殊，不能和信号混着走</td></tr><tr><td><strong>nanoroute</strong></td><td><code>detailRoute</code></td><td>信号线的实际金属</td><td>在走廊里落 track / via</td></tr></tbody></table></div>
+<p><strong>sroute = Special Route = 专门走「特殊网络」</strong></p>
+<p>所谓特殊网络，就是<strong>电源和地</strong>（VDD/VSS）。它们和信号线有本质不同：</p>
+<div class="tbl"><table><thead><tr><th>维度</th><th>信号线</th><th>电源线</th></tr></thead><tbody><tr><td>优先级</td><td>一般</td><td><strong>最高</strong>（要先占位）</td></tr><tr><td>宽度</td><td>按需</td><td><strong>必须够宽</strong>（EM 要求）</td></tr><tr><td>规则</td><td>默认</td><td>特殊（NDR、多打 via）</td></tr><tr><td>出问题后果</td><td>时序变差</td><td><strong>烧芯片</strong></td></tr></tbody></table></div>
+<p><strong>所以顺序必须是：</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">1. sroute（先把电源铺好，占住它要的地盘）</span><span class="ln ">2. globalRoute（在剩下的空间里规划信号走廊）</span><span class="ln ">3. detailRoute（走实际信号线）</span></code></pre></div>
+<p><strong>如果顺序反了会怎样</strong> 信号线先占满了空间，电源要加宽就加不进去，只能拆掉重来。<strong>这是流程上的硬约束，不是优化建议。</strong></p>
+<h3>六之二、short 和 open：Route 阶段的两个核心指标</h3>
+<p>Route 跑完，说到底就看两个数字。文档给了明确的判据：</p>
+<div class="tbl"><table><thead><tr><th>指标</th><th>好（两位数）</th><th>警惕（三位数）</th><th>debug（上千）</th></tr></thead><tbody><tr><td><strong>short（短路）</strong></td><td>几十个</td><td>一两百</td><td>上千或上万</td></tr><tr><td><strong>open（断路）</strong></td><td>个位数</td><td>几十</td><td>上百</td></tr></tbody></table></div>
+<p><strong>「short 两位数算比较好」怎么理解</strong> 一个几十万实例的设计，route 完剩几十个 short，说明布线器基本走通了，剩下的是<strong>局部冲突</strong>，可以定向修。如果 short 上千，说明<strong>根本没走通</strong>——硬修修不完，必须回头改上游。</p>
+<h3>六之三、short 分析三步法：先看位置，再判原因</h3>
+<p>这是文档里最有价值的一段：一套可以照做的分析方法。</p>
+<p><strong>第一步：不要急着修，先对照 congestion map</strong></p>
+<blockquote><p>应该提前看 place 之后的 congestion map，map 的红色位置，一般就是 route 之后的 short 位置。</p></blockquote>
+<p><strong>这句话的含义</strong>：short 不是随机出现的，它出在你<strong>早就该预见</strong>的地方。</p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">place 之后 congestion map 的红色区域</span><span class="ln ">        ↓ 大概率会变成</span><span class="ln ">route 之后的 short 扎堆区域</span></code></pre></div>
+<p><strong>所以看到 short，第一步不是修，是打开 congestion map 对照看</strong>：</p>
+<div class="tbl"><table><thead><tr><th>情况</th><th>说明</th><th>对策</th></tr></thead><tbody><tr><td>short 全在红色区域</td><td>根因是拥塞（上游问题）</td><td>回头改 FP / 降密度</td></tr><tr><td>short 出现在不该出现的地方</td><td>其他原因（Pin access、DRC 规则）</td><td>针对性查</td></tr></tbody></table></div>
+<p><strong>第二步：按位置分三类，各有各的修法</strong></p>
+<p><strong>类型一：top 边上（边界处）</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">现象：mem 的出 pin 和某条边的 port 绕线打架</span><span class="ln ">      或者 cell 的走线和 port 的走线打架</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>修法</th><th>具体做法</th></tr></thead><tbody><tr><td>打 partial blockage</td><td>大小深度取决于 short 的深度，目的是<strong>把 cell 推开</strong></td></tr><tr><td>mem 的问题</td><td>增加 mem 的 channel</td></tr></tbody></table></div>
+<p><strong>关键提醒（文档特别强调）</strong>：<strong>blockage 不能一直存在，在 route 之前要删掉。</strong></p>
+<p>为什么？blockage 是「占着地不让放东西」，place 阶段有用（防 cell 挤到边界），但 route 阶段就成了障碍——你把地封了，线也没法走。<strong>这是有时效的工具，用完必须撤。</strong></p>
+<p><strong>类型二：mem 和 mem 之间</strong></p>
+<div class="tbl"><table><thead><tr><th>修法</th><th>说明</th></tr></thead><tbody><tr><td>拉开 mem 间距</td><td>加宽 channel，从根本上给线留空间</td></tr><tr><td>channel 中间打 blockage</td><td>逼工具把线走到两侧，避免中间打架</td></tr></tbody></table></div>
+<p><strong>类型三：mem 的拐角</strong></p>
+<p>拐角是布线最难受的地方——两个方向的路在此交汇，空间又最窄。</p>
+<div class="tbl"><table><thead><tr><th>修法</th><th>说明</th></tr></thead><tbody><tr><td>打 blockage</td><td>让工具绕开死角</td></tr><tr><td>加 keepout margin</td><td>给 mem 周围留更宽禁区</td></tr><tr><td>调整 floorplan</td><td>根本解决：把 mem 挪开</td></tr></tbody></table></div>
+<p><strong>第三步：判断「该修」还是「该回头」</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">short 少（两位数）+ 集中在少数位置   → 定向修，值得</span><span class="ln ">short 多（上千）  + 散布全片          → 修不动，回头改 FP / 降密度</span></code></pre></div>
+<p><strong>这个判断很重要</strong>：新手容易死磕——看到 500 个 short 一个个修，修一周还没完。老手看一眼就知道「这版 FP 不行，重做更快」。</p>
+<h3>六之四、Antenna 与 Crosstalk：Route 阶段的另外两个问题</h3>
+<p><strong>Antenna（天线效应）三种修法</strong></p>
+<div class="tbl"><table><thead><tr><th>手段</th><th>做法</th><th>代价</th></tr></thead><tbody><tr><td>插 buffer</td><td>把长线断开，中间插 buffer</td><td>增延迟和面积</td></tr><tr><td>增加 shape 面积</td><td>给栅极那段金属加面积</td><td>占面积</td></tr><tr><td>工具自动修</td><td>让路由器自己尝试</td><td>可能修不干净</td></tr></tbody></table></div>
+<p><strong>让工具自动修的两条设置</strong>：</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">setNanoRouteMode -drouteFixAntenna true        # 允许布线时修复天线违例</span><span class="ln ">setNanoRouteMode -routeInsertAntennaDiode true # 允许自动插入天线二极管</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>参数</th><th>作用</th><th>代价</th></tr></thead><tbody><tr><td><code>-drouteFixAntenna true</code></td><td>遇到天线违例就尝试修（跳层等）</td><td>改变布线，线可能变长</td></tr><tr><td><code>-routeInsertAntennaDiode true</code></td><td>自动加二极管</td><td>增加面积和漏电</td></tr></tbody></table></div>
+<p><strong>流程建议</strong>：先让工具自动修一轮 → 看还剩多少 → 剩下的手工处理。<strong>不要一开始就手工一个个修。</strong></p>
+<p><strong>Crosstalk（串扰）的产生条件</strong></p>
+<blockquote><p>两根走线较长，且并行时，容易引起串扰。</p></blockquote>
+<p>两个条件缺一不可：</p>
+<div class="tbl"><table><thead><tr><th>条件</th><th>为什么</th></tr></thead><tbody><tr><td><strong>长</strong></td><td>耦合电容与平行长度成正比</td></tr><tr><td><strong>并行且间距近</strong></td><td>距离越近耦合越强；垂直交叉几乎没影响</td></tr></tbody></table></div>
+<p><strong>修串扰的两个方向</strong></p>
+<div class="tbl"><table><thead><tr><th>方向</th><th>做法</th></tr></thead><tbody><tr><td>缩短并行长度</td><td>让线错开、绕一下</td></tr><tr><td>拉开间距</td><td>加 spacing，或中间插 shielding</td></tr></tbody></table></div>
+<p><strong>优先级</strong>（不是所有线都要管）：</p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">必须先管：时钟线、关键路径、高速接口</span><span class="ln ">可以后管：一般数据路径</span><span class="ln ">基本不用管：不关心延迟的控制信号</span></code></pre></div>
 <h3>七、Routing Guide：给 Detailed Router 的路线参考</h3>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l33-6.png" data-fig="stage3-l33-6.png"><img src="/fig/stage3-l33-6.png" alt="图 6：Routing Guide 表示粗略路径走廊，不是已经完成的真实金属线。" loading="lazy" decoding="async"></a><figcaption>图 6：Routing Guide 表示粗略路径走廊，不是已经完成的真实金属线。</figcaption></figure>
 <p>Global Route 会生成全局路径规划。Detailed Router 会把这些路径作为布线参考，再结合实际 Pin Access、Track、Via 和 DRC 规则完成连接。</p>

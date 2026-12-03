@@ -6,7 +6,7 @@ title: 第 29 课时｜Clock Tree 优化：降低 Skew 与 Clock Power
 en: Lesson 27: Clock Tree Optimization
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: 上一课我们已经学习了 Clock Tree Report。本课要把报告中的数字变成实际优化动作。
+summary: 上一课学会看 Clock Tree 报告，本课把数字变成动作。重点是 latency 超标的诊断流程：先找最长路径看有无兜圈、再看分段 net/cell delay、最后查是不是 buffer 插太多；并给出 bound sink 调 latency、clock balance group 对齐多时钟、clone ICG 缩短 delay 三条命令。
 ---
 
 ## 第 29 课时｜Clock Tree 优化：降低 Skew 与 Clock Power {#l29}
@@ -141,6 +141,196 @@ Insertion Delay 可以理解为时钟从 Root 经过 Buffer / Inverter 和 Clock
 同时查看 Min ID、Max ID、Average ID、Skew 和具体路径。某个 Sink 的 Insertion Delay 较大，并不一定意味着整棵树都需要降低延迟。
 
 **经验** 如果绝大多数路径都正常，只有一个 Sink 的 Wire Delay 异常，应优先做局部诊断，而不是全局放大所有 Clock Buffer。
+
+### 四之一、Latency 超标的诊断流程：三步定位
+
+文档给了一套非常实用的诊断顺序，照着做就能定位。
+
+**4.5 CTS 之后的三个必查项**
+
+```text
+第 1 项：DRV 情况
+第 2 项：latency 有没有达到要求（重点）
+第 3 项：setup 和 hold（可以放到 optCTS 再查）
+```
+
+| 检查项 | 命令 | 看什么 |
+|---|---|---|
+| DRV | `report_ccopt_clock_tree` | transition / cap / fanout 是否超标 |
+| Latency | `report_clock_timing -type latency` | 实际 vs target |
+| Setup / Hold | `report_timing` | 时序是否收敛 |
+
+**4.6 Latency 两种偏差，判断方向完全相反**
+
+```tcl
+report_clock_timing -type latency -clock FCLK -nosplit
+```
+
+跑出来会看到 `target_latency` 和实际值的对比：
+
+| 情况 | 含义 | 处理方向 |
+|---|---|---|
+| 实际 latency **低于** target | 树太短 | **需要垫 tree**（加 buffer 让它变长） |
+| 实际 latency **高于** target | 树太长 | **要分析为什么这么长** |
+
+**「低于 target 需要垫树」这件事乍看很反直觉**——latency 短不是好事吗？
+
+不是的。因为**时钟树需要平衡**。如果一条分支特别短、其他分支长，那 skew 就很大。所以要让短的那条「补长」，和其他分支对齐。**这是为了平衡，不是为了慢。**
+
+**4.7 Latency 过长的三步排查**
+
+这是文档给的核心诊断流程，非常值得记：
+
+**第一步：找最长的那条 path，highlight 出来看**
+
+```text
+看两件事：
+  1. 有没有 detour（兜圈）—— 线绕了一大圈才到
+  2. 物理距离是不是很远 —— 起点和终点在芯片两头
+```
+
+| 现象 | 说明 | 修法 |
+|---|---|---|
+| detour（兜圈） | 布线绕了远路 | 查拥塞，可能要调整 placement |
+| 物理距离远 | 天生就远 | 手动 bound sink（见下） |
+
+**第二步：看 latency 报告，找哪一段 delay 大**
+
+```text
+报告路径：rpts/clock_latency.rpt.gz
+看什么：分段看 net delay 和 cell delay
+```
+
+| 哪一段大 | 说明 | 修法 |
+|---|---|---|
+| **net delay 大** | 线太长或电阻太大 | 加 buffer 分割，或用更宽的 NDR |
+| **cell delay 大** | buffer 太多或驱动太弱 | 减少 buffer 数量，或换大驱动 |
+| 两者都大 | 综合问题 | 一起处理 |
+
+**第三步：检查是不是 buffer 插太多**
+
+```text
+现象：path 上串了很多 buffer，delay 一层层叠加
+原因：约束设得太严格，工具为了满足 transition / skew 拼命插
+```
+
+| 判断 | 说明 |
+|---|---|
+| buffer 数量异常多 | 通常意味着**约束不合理**（target_skew 设太小、max_transition 设太严） |
+| 修法 | 放宽约束，或检查是不是某个 corner 拖累 |
+
+**关键认识**：**latency 长不一定是树建得差，很多时候是约束逼出来的。** 一味调 CTS 参数没用，得回头看看约束是不是定得不可能实现。
+
+**4.8 调整 latency 的三个命令**
+
+**方法一：手动 bound sink（适用于物理距离太远）**
+
+```tcl
+# delay 为正数 → 把这个 sink 的 latency 做长
+set_clock_balance_points -clock [get_clocks CLK] \
+    -delay 50 \
+    -balance_points [get_pins U2/CLK]
+```
+
+| 参数 | 含义 |
+|---|---|
+| `-clock` | 哪个时钟 |
+| `-delay 50` | 延迟调整量（正=做长，负=做短） |
+| `-balance_points` | 对哪些 sink 点做调整 |
+
+**做短 latency 就用负数**：
+
+```tcl
+# delay 为负数 → 让它变短
+set_clock_balance_points -clock [get_clocks CLK] \
+    -delay -200 \
+    -balance_points [get_pins U2/CLK]
+```
+
+**这个命令解决什么问题** 当某个 sink 物理上离时钟源特别远，工具会为了平衡它把整棵树都拉长。用 bound 的方式单独处理这个 sink，可以避免「一棵树被一个远端拖累」。
+
+**方法二：多个时钟做平**
+
+```tcl
+create_clock_balance_group -objects {clk1 clk2 clk3} -name balance_group1
+```
+
+**用途** 当多个时钟之间有逻辑关联（比如 clk1 发出的数据被 clk2 采样），它们的 latency 需要对齐，否则跨时钟域路径的时序对不上。
+
+**方法三：clone ICG 来缩短 delay**
+
+```tcl
+# 允许 CTS 通过 clone clock gate 来缩短 delay
+set_ccopt_property clustering_clone_cells_to_reduce_balancing_conflicts true
+```
+
+**原理** 一个 ICG 驱动太多负载，导致它所在的路径特别慢。复制一个 ICG 分走一半负载，这条路径就快了。
+
+**4.9 时钟频率与周期的换算（基础但常考）**
+
+```text
+频率 = 1 / 周期
+```
+
+**单位换算**（这里最容易错）：
+
+```text
+1 s   = 10^9 ps
+1 GHz = 1000 MHz
+
+已知周期 1000 ps，求频率：
+  频率 = 1 / 1000ps = 1 / (1000 × 10^-12 s) = 10^9 Hz = 1 GHz
+```
+
+| 周期 | 频率 |
+|---|---|
+| 1000 ps | 1 GHz |
+| 2000 ps | 500 MHz |
+| 500 ps | 2 GHz |
+| 2500 ps | 400 MHz |
+
+**实用心算** `1000 / 周期(ps) = 频率(GHz)`。所以 1000ps → 1GHz，500ps → 2GHz，2500ps → 0.4GHz。
+
+**4.10 获取 sink 信息：三个常用查询**
+
+```tcl
+# 得到所有 clock tree 的名字
+get_ccopt_clock_trees *
+
+# 得到 HCLK 这棵树的所有 sink
+get_ccopt_clock_tree_sinks * -in_clock_tree HCLK
+
+# 数一下 test_clk 有几个 sink
+llength [get_ccopt_clock_tree_sinks * -in_clock_trees test_clk]
+```
+
+| 命令 | 用途 |
+|---|---|
+| `get_ccopt_clock_trees *` | 确认工具有几棵树、都叫什么名 |
+| `get_ccopt_clock_tree_sinks` | 看某棵树下挂了哪些 sink |
+| `llength` + 上面 | **数 sink 数量**（评估树规模） |
+
+**为什么数 sink 数量有用** sink 数量直接决定树规模。sink 越多，树越大，latency 和 skew 越难控。**做 CTS 前先数一遍，能预判难度。**
+
+**组合成一个脚本（文档提到的练习）**
+
+```tcl
+# 自动统计每个 clock 的 sink 数量
+foreach clk [get_ccopt_clock_trees *] {
+    set n [llength [get_ccopt_clock_tree_sinks * -in_clock_tree $clk]]
+    echo "$clk is $n sinks"
+}
+```
+
+**输出效果**：
+
+```text
+my_clk   is 1520 sinks
+div_clk  is 340 sinks
+test_clk is 880 sinks
+```
+
+**为什么要写成脚本** 时钟多了手查很慢，而且**每次改设计都要重查**。写成脚本 `source` 一下就出结果。
 
 ### 五、Buffer / Inverter 选择：不是越大越好
 

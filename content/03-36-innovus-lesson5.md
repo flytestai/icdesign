@@ -6,7 +6,7 @@ title: 第 5 课时｜IO Boundary 与 IO Pin 规划
 en: Lesson 5: IO Boundary and Pin Planning
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: 综合网表中的 input、output、inout 端口只是逻辑接口。进入物理设计后，必须为这些顶层端口确定物理位置、所在金属层、几何尺寸和间距，这项工作就是 IO Pin Placement（IO…
+summary: 综合网表中的 input/output 端口只是逻辑接口。本课讲清 IO Pin 规划的完整方法：editPin 的 12 个参数各管什么、多层摆放的两条铁律（上下同层、左右同层）、一条边能放多少 Pin 的手算公式，以及 pinBlockage 的作用。
 ---
 
 ## 第 5 课时｜IO Boundary 与 IO Pin 规划 {#l5}
@@ -161,6 +161,157 @@ Pin Editor 支持按起始 Pin、边中点、整条边或显式起止坐标进�
 - 按同样方式处理地址总线、数据总线和状态信号。
 - 检查总线位序、Pin 间距、角落距离和是否有重叠。
 - 确认无误后再关闭 Pin Editor，并保存设计数据库。
+
+### 四之一、editPin 命令的每个参数到底在干什么
+
+摆 Pin 的主命令是 `editPin`。它参数很多，一个一个讲，因为**每一个都对应一个实际会遇到的麻烦**。
+
+**4.1 单层摆 Pin：一个完整的例子**
+
+```tcl
+# 把 $input_ports 这些 port 摆到左边，用 M5，从下往上排
+editPin -pinWidth 0.08  \
+        -pinDepth 0.32  \
+        -fixOverlap 1   \
+        -unit TRACK     \
+        -spreadDirection clockwise \
+        -layer 5        \
+        -spreadType start \
+        -spacing 2      \
+        -start 0 220    \
+        -pin $input_ports \
+        -fixedPin       \
+        -side LEFT
+```
+
+**4.2 逐个参数解释**
+
+| 参数 | 作用于 | 含义 | 设错了会怎样 |
+|---|---|---|---|
+| `-pinWidth 0.08` | 尺寸 | Pin 的**宽度**（μm） | 太窄：DRC 报最小宽度不够；太宽：占掉宝贵的边缘空间 |
+| `-pinDepth 0.32` | 尺寸 | Pin 往内核方向**扎多深** | 太浅：布线器没有落 Via 的空间；太深：吃掉 Core 面积 |
+| `-fixOverlap 1` | 防错 | 自动修复引脚重叠 | 不设：两个 Pin 摆重了，LVS/DRC 直接报错 |
+| `-unit TRACK` | 对齐 | 以 **Track** 为单位对齐 | 不设：Pin 落在非轨道位置，线连不上 |
+| `-spreadDirection clockwise` | 方向 | 沿边**顺时针**铺开 | 设反：Pin 顺序和信号流方向相反，线互相交叉 |
+| `-layer 5` | 层 | 用第 5 层金属（M5） | 选错层：该层被其他东西占满，摆不进去 |
+| `-spreadType start` | 起点方式 | 从 `-start` 指定的点开始排 | 换成 `edge` 则从边角开始，位置会全变 |
+| `-spacing 2` | 间距 | 每隔 2 个 Track 放一个 | 太小：Pin 之间太挤，线出不去；太大：一条边放不下 |
+| `-start 0 220` | 起点 | 从坐标 (0, 220) 开始摆 | 起点不对：整排 Pin 都偏了 |
+| `-pin $input_ports` | 对象 | 对哪些 port 操作 | 变量没定义：一片 Pin 全没摆 |
+| `-fixedPin` | 锁定 | 把 Pin 固定住，后续操作不许动 | 不设：后面跑别的命令可能把它挪走 |
+| `-side LEFT` | 方位 | 摆在**左**边（LEFT/RIGHT/TOP/BOTTOM） | 摆错边：信号要横穿整个芯片，线长暴增 |
+
+**最关键的两个参数** 如果只能记住两个，记这两个：
+
+- **`-fixOverlap 1`**：不加它，Pin 重叠是必然的，而且报错信息很难懂；
+- **`-unit TRACK`**：不加它，Pin 落在非轨道位置，布线器连不上，你会以为是工具坏了。
+
+**为什么默认要加 `-fixedPin`** Pin 一旦摆好，就是整个芯片的对外接口。后面做 place、cts、route，工具很可能因为「优化」把 Pin 挪个位置，一挪就和 PCB 的焊盘对不上了。所以要**摆完立刻锁死**。
+
+**4.3 多层摆 Pin：同一条边上跨多层**
+
+一条边只有一层金属时，Pin 数量一多就放不下。这时可以让 Pin 跨多层摆：
+
+```tcl
+editPin -fixOverlap 1            \
+        -fixedPin 1              \
+        -layer {M6 M8 M10}       \
+        -pin "$exif $sif"        \
+        -pinDepth 0.6            \
+        -pinWidth 0.038          \
+        -edge 3                  \
+        -snap TRACK              \
+        -spreadDirection counterclockwise \
+        -offsetStart 609         \
+        -unit TRACK -spacing 1   \
+        -pattern fill_checkerboard
+```
+
+**新增的几个参数**
+
+| 参数 | 含义 |
+|---|---|
+| `-layer {M6 M8 M10}` | **多层**，工具会按顺序往上堆 |
+| `-edge 3` | 摆在第 3 条边（**0=左 1=上 2=右 3=下**） |
+| `-snap TRACK` | 吸附到 Track 上（和 `-unit TRACK` 作用类似） |
+| `-offsetStart 609` | 从起点偏移 609 个 Track 再开始摆 |
+| `-pattern fill_checkerboard` | **棋盘交错**排布，相邻 Pin 错开一层 |
+
+**多层摆放的两条铁律**
+
+```
+上下两条边：必须用同一组层（比如都是 M5 M7 M9）
+左右两条边：必须用同一组层（比如都是 M6 M8 M10）
+```
+
+**为什么** 因为金属层是有方向性的：偶数层通常横向走线，奇数层纵向走线（具体看工艺）。上边和下边的 Pin 都要往下/往上引，需要同方向的层；左右两边同理。混用会导致某一边的 Pin 根本引不出来。
+
+**`-pattern fill_checkerboard` 有什么用** 棋盘交错排布让相邻 Pin 分处不同层，**间距能压得更小**，同一条边就能塞下更多 Pin。
+
+**4.4 一条边能放多少 Pin：手算公式**
+
+这是做 Pin 规划时最实用的一个计算：
+
+```text
+可用于走 Pin 的面宽 = (Port 数量 - 1) × Track 间距 ÷ 摆放层数
+```
+
+文档给的具体例子：
+
+```text
+(51 - 1) × (0.2 × 2) ÷ 3 = 66.7 μm
+```
+
+拆开看每一项：
+
+| 项 | 值 | 含义 |
+|---|---|---|
+| Port 数量 | 51 | 这条边上要放 51 个 Pin |
+| Track 间距 | 0.2×2 = 0.4 μm | 0.2 是单倍间距，×2 是因为 `-spacing 2`（隔两个 Track 放一个） |
+| 摆放层数 | 3 | 用了 3 层金属（M6/M8/M10） |
+| 结果 | 66.7 μm | 这条边**至少**需要 66.7 μm 的长度 |
+
+**这个公式怎么用** 算出来的数值，拿去和 Core 这条边的实际长度比：
+
+- 算出来 66.7 μm，边只有 50 μm → **放不下**，得加层数或减小 spacing；
+- 算出来 66.7 μm，边有 200 μm → 很宽松，甚至可以把 spacing 加大一点让布线更容易。
+
+**为什么要减 1** `(51-1)` 是因为 N 个 Pin 之间有 N-1 个间隔。这是排列的基本常识，容易记成 51 而算偏。
+
+**4.5 Pin 的约束：pinBlockage**
+
+Pin 摆好后，还要防止后面的操作干扰它：
+
+:::fig proj-image19.png | 图 5-1 摆放 Port 的界面操作。左边选边，中间填参数，右边预览效果。
+:::
+
+:::fig proj-image20.png | 图 5-2 Port 的约束 pinBlockage。在 Pin 附近打一块禁区，防止 cell 或走线挤过来。
+:::
+
+**为什么需要 pinBlockage** Pin 是要对外接线的，如果紧挨着 Pin 的位置摆了 cell 或者走了别的线，Pin 的出线通道就被堵死了。**打一块 blockage 把周围保护起来**，是最省事的做法。
+
+**4.6 忘了命令怎么办：查手册的三个办法**
+
+后端命令成百上千，记不住很正常。三个查法：
+
+```tcl
+# 办法一：命令加 -help，看简要说明
+editPin -help
+
+# 办法二：man，看完整手册（最详细）
+man editPin
+
+# 办法三：查工具自带的命令索引
+help editPin
+```
+
+| 方式 | 详细程度 | 什么时候用 |
+|---|---|---|
+| `-help` | 参数列表 + 一句话说明 | 忘了某个参数叫什么 |
+| `man` | 完整手册，含例子和注意事项 | 第一次用某个命令 |
+| `help` | 简要说明 | 快速确认 |
+
+**习惯建议** 遇到不认识的命令，**先 `-help`，再 `man`**。`man` 输出很长，带着具体问题去查效率更高。
 
 ### 五、Tcl 命令方式摆放 IO Pin
 

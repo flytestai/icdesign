@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>第 39 课时｜OptRoute 实战：Post-Route ECO 与增量布线 · 69 | IC 后端学院</title>
-<meta name="description" content="前面 Route 阶段主要完成 Global Route、Detailed Route 和 Post-Route 检查。">
+<meta name="description" content="本课在已布线的设计上做增量优化。除 optDesign -postRoute 与 Incremental Route 外，补充 ECO 三条核心命令：ecoAddRepeater 插 buffer（含 fix_drv_0308_01 式的命名规范）、ecoDeleteRepeater 删除（含 -invPair 防误删）、ecoChangeCell 换单元；以及 report_timing 六种用法与「用 -through 复现报告里同一条路径」的技巧。">
 <link rel="icon" href="/assets/logo.svg?v=d83d2ece5705" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/app.css?v=d83d2ece5705">
 <script>
@@ -200,15 +200,15 @@
       <div class="hero-no">69</div>
       <h1>第 39 课时｜OptRoute 实战：Post-Route ECO 与增量布线</h1>
       <p class="hero-en">Lesson 37: OptRoute Practice</p>
-      <p class="hero-sum">前面 Route 阶段主要完成 Global Route、Detailed Route 和 Post-Route 检查。</p>
+      <p class="hero-sum">本课在已布线的设计上做增量优化。除 optDesign -postRoute 与 Incremental Route 外，补充 ECO 三条核心命令：ecoAddRepeater 插 buffer（含 fix_drv_0308_01 式的命名规范）、ecoDeleteRepeater 删除（含 -invPair 防误删）、ecoChangeCell 换单元；以及 report_timing 六种用法与「用 -through 复现报告里同一条路径」的技巧。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈21 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈30 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="21"><section class="ch" id="l39" data-ch="l39" data-title="第 39 课时｜OptRoute 实战：Post-Route ECO 与增量布线">
+    <article id="article" data-est-min="30"><section class="ch" id="l39" data-ch="l39" data-title="第 39 课时｜OptRoute 实战：Post-Route ECO 与增量布线">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l39"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <p>本课学习目标：</p>
 <ul><li>理解 OptRoute 是布线后的优化阶段，而不是一个可以不加区分地执行的单一命令。</li><li>区分 optDesign -postRoute、ecoRoute、globalDetailRoute 和完整 routeDesign 的作用。</li><li>掌握 Post-Route ECO 前保存数据库、Timing / DRC 基线的方法。</li><li>理解 Incremental Route 如何只处理修改、未连通或有违规的 Net。</li><li>掌握 Setup / Hold / DRV 的定向优化方法。</li><li>学会根据 DRC Marker 定位 Net、Layer、坐标和局部修复范围。</li><li>理解 ECO 后为什么必须重新提取 RC、重新分析 Timing。</li><li>学会对比 WNS / TNS、Hold、DRC、Open Net、Area、Power 和 Wire Length。</li><li>建立可回滚、可复现的 OptRoute 收敛流程。</li></ul>
@@ -284,6 +284,50 @@
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 仅适用于符合条件的多 VT Library</span><span class="ln cmt"># Legacy Tcl 示例</span><span class="ln ">setOptMode -allowOnlyCellSwapping true</span><span class="ln ">optDesign -postRoute</span></code></pre></div>
 <p>Cadence 19.11 指南指出，拥塞设计中最后几条路径可能被 ECO Routing 绕行；对于多 VT Library，可以尝试 LEF-Safe Cell Swapping-only 优化。但这不是所有设计都适用的通用方案。</p>
 <p><strong>选择动作的顺序</strong> 先定位是 Cell Delay 还是 Net Delay，再选择 Cell Sizing、Buffer、Wire Cut 或 Reroute。不要一开始就同时改多类参数。</p>
+<h3>八之一、三条 ECO 命令：插、删、换</h3>
+<p>ECO 阶段 90% 的动作，就是这三条命令。文档把它们讲得很清楚，这里补全。</p>
+<p><strong>8.4 ecoAddRepeater：插入一个 buffer 或 inverter</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">ecoAddRepeater \</span><span class="ln ">    -cell BUF_X2 \                          # 用哪个单元</span><span class="ln ">    -loc 120.5 340.2 \                      # 插在哪个物理位置</span><span class="ln ">    -name fix_drv_0308_01 \                 # 给这个新实例起名字</span><span class="ln ">    -net net_1234 \                         # 在哪根 net 上插</span><span class="ln ">    -newNetName net_1234_buf \              # 插完后新产生的 net 名字</span><span class="ln ">    -term u_core/u_reg/Q                    # 或者指定在某个 pin 上插</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>参数</th><th>含义</th><th>能不能省</th></tr></thead><tbody><tr><td><code>-cell</code></td><td>插入什么单元（BUF_X2、INV_X4 等）</td><td>不能省</td></tr><tr><td><code>-loc</code></td><td>插在哪（物理坐标 x y）</td><td>不能省（不然不知道该放哪）</td></tr><tr><td><code>-name</code></td><td>新实例的名字</td><td><strong>强烈建议给</strong>（见下面的命名规范）</td></tr><tr><td><code>-net</code></td><td>在哪根 net 上插</td><td><code>-net</code> 和 <code>-term</code> 二选一</td></tr><tr><td><code>-newNetName</code></td><td>插入后新 net 的名字</td><td>可以省，工具自动起名</td></tr><tr><td><code>-term</code></td><td>在某个 pin 上插</td><td><code>-net</code> 和 <code>-term</code> 二选一</td></tr></tbody></table></div>
+<p><strong>关于 <code>-name</code> 的命名规范（文档给的实用建议）</strong></p>
+<blockquote><p><code>fix_drv_0308_01</code> 含义：在 3 月 8 日，为了修复 drv 问题插入的第一个单元。</p></blockquote>
+<p>拆开看这个命名法：</p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">fix_drv_0308_01</span><span class="ln "> │   │   │    └── 序号：当天第 1 个</span><span class="ln "> │   │   └─────── 日期：03-08</span><span class="ln "> │   └─────────── 目的：drv（修 design rule violation）</span><span class="ln "> └─────────────── 动作：fix</span></code></pre></div>
+<p><strong>为什么这个规范值钱</strong> 因为 ECO 期间你会插几百个 buffer。<strong>三个月后有人问「这个 buffer 为什么在这」，看名字就知道</strong>：</p>
+<div class="tbl"><table><thead><tr><th>名字</th><th>一眼看出</th></tr></thead><tbody><tr><td><code>fix_drv_0308_01</code></td><td>3月8日修 DRV 插的</td></tr><tr><td><code>fix_hold_0315_07</code></td><td>3月15日修 hold 插的</td></tr><tr><td><code>opt_setup_0320_03</code></td><td>3月20日优化 setup 插的</td></tr><tr><td><code>BUF_X2_12345</code></td><td><strong>什么都看不出来</strong></td></tr></tbody></table></div>
+<p><strong>这就是文档里说的「debug 一些单元在什么时候插入的、为了修复什么问题才添加的这个缓冲器」</strong>——靠命名，不靠回忆。</p>
+<p><strong>8.5 ecoDeleteRepeater：删掉插入的单元</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">ecoDeleteRepeater \</span><span class="ln ">    -inst {fix_drv_0308_01 fix_drv_0308_02} \   # 要删的实例名（可以多个）</span><span class="ln ">    -invPair                                     # 删除成对的 inverter</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>参数</th><th>含义</th></tr></thead><tbody><tr><td><code>-inst</code></td><td>要删的实例，可以给一个列表</td></tr><tr><td><code>-invPair</code></td><td>如果是「一对 inverter 背靠背」（相当于 buffer），一起删掉</td></tr></tbody></table></div>
+<p><strong>为什么要 <code>-invPair</code></strong> 有时候为了避免用 buffer（有些库里 buffer 不能用），会用两个反相器背靠背代替。删的时候如果只删一个，会留下一个孤单的反相器，把信号反了——<strong>设计就错了</strong>。所以这条参数是防止误删的。</p>
+<p><strong>8.6 ecoChangeCell：换一个单元</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">ecoChangeCell -inst u_core/u_buf_12 -cell BUF_X4</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>场景</th><th>用法</th></tr></thead><tbody><tr><td>驱动不够 → 换大驱动</td><td><code>BUF_X2</code> 换成 <code>BUF_X4</code></td></tr><tr><td>功耗太高 → 换小驱动</td><td><code>BUF_X4</code> 换成 <code>BUF_X2</code></td></tr><tr><td>换阈值电压</td><td><code>SVT</code> 换 <code>LVT</code>（快但漏电大）或 <code>HVT</code>（慢但省电）</td></tr></tbody></table></div>
+<p><strong>这三条命令的共同点：只改动指定对象，不动别的</strong></p>
+<p>这是 ECO 的核心价值——<strong>最小扰动</strong>。你不能因为要修一条 net，就让工具把整片重新优化一遍（那会把已经收敛的时序全打乱）。ECO 就是「精准下刀」。</p>
+<h3>八之二、report_timing：报时序的六种用法</h3>
+<p>文档把 report_timing 的常用参数列全了，这是每天都要用的。</p>
+<p><strong>8.7 最常用的几个</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 报 setup（默认只报一条最差的）</span><span class="ln ">report_timing -late</span><span class="ln "> </span><span class="ln cmt"># 报 hold</span><span class="ln ">report_timing -early</span><span class="ln "> </span><span class="ln cmt"># 报多条（不只看最差那一条）</span><span class="ln ">report_timing -late -nworst 3</span><span class="ln "> </span><span class="ln cmt"># 只看某个 path group</span><span class="ln ">report_timing -late -path_group FCLK</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>参数</th><th>含义</th><th>说明</th></tr></thead><tbody><tr><td><code>-late</code></td><td>报 setup</td><td>late = 数据太晚</td></tr><tr><td><code>-early</code></td><td>报 hold</td><td>early = 数据太早</td></tr><tr><td><code>-nworst N</code></td><td>报最差的 N 条</td><td>默认只报 1 条</td></tr><tr><td><code>-path_group 名</code></td><td>只看某个组</td><td>组名来自 <code>group_path</code> 定义的</td></tr></tbody></table></div>
+<p><strong>注意 <code>-late</code> / <code>-early</code> 的对应关系容易记反</strong>：</p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">-late  → setup（查数据来得太晚）</span><span class="ln ">-early → hold （查数据来得太早）</span></code></pre></div>
+<p><strong>记忆法</strong>：<code>late</code> 是数据「晚」，晚到就赶不上 setup；<code>early</code> 是数据「早」，早到就冲掉 hold。</p>
+<p><strong>8.8 深入查路径的四个参数</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 显示完整的时钟路径（从时钟源一路到触发器）</span><span class="ln ">report_timing -path_type full_clock</span><span class="ln "> </span><span class="ln cmt"># 同时显示中间的 net（不只看 cell）</span><span class="ln ">report_timing -net</span><span class="ln "> </span><span class="ln cmt"># 报从某个起点开始的</span><span class="ln ">report_timing -from [get_pins u_core/u_reg/Q]</span><span class="ln "> </span><span class="ln cmt"># 报到某个终点结束的</span><span class="ln ">report_timing -to [get_pins u_core/u_reg2/D]</span><span class="ln "> </span><span class="ln cmt"># 报从 A 到 B 的（最精确）</span><span class="ln ">report_timing -from &lt;起点&gt; -to &lt;终点&gt;</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>参数</th><th>作用</th><th>什么时候用</th></tr></thead><tbody><tr><td><code>-path_type full_clock</code></td><td>展开完整时钟路径</td><td>查「时钟为什么到得晚」</td></tr><tr><td><code>-net</code></td><td>显示 net 而不只是 cell</td><td>查「哪一段线延迟大」</td></tr><tr><td><code>-from</code></td><td>指定起点</td><td>已知某条路径有问题，要看细节</td></tr><tr><td><code>-to</code></td><td>指定终点</td><td>同上</td></tr><tr><td><code>-from ... -to ...</code></td><td>精确指定一条路径</td><td>最常用</td></tr></tbody></table></div>
+<p><strong>8.9 一个关键技巧：报出和 rpt 文件里一模一样的路径</strong></p>
+<p>文档给了这个技巧，非常实用：</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">report_timing -from &lt;起点&gt; -to &lt;终点&gt; -through &lt;穿过点&gt;</span></code></pre></div>
+<p><strong>为什么需要 <code>-through</code></strong> 因为从 A 到 B 可能有多条路径（经过不同的中间逻辑）。如果只给 <code>-from</code> 和 <code>-to</code>，工具会报它认为最差的那条，<strong>未必是 rpt 文件里那条</strong>。</p>
+<p>加上 <code>-through</code>（指定必须经过某个点），就能<strong>精确定位到报告里的那一条</strong>。</p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">场景：rpt 文件里说某条路径违例 -80ps，你想在工具里复现它</span><span class="ln ">做法：从 rpt 里读出 startpoint、endpoint、还有路径中间的一个点</span><span class="ln ">      report_timing -from &lt;start&gt; -to &lt;end&gt; -through &lt;中间点&gt;</span><span class="ln ">结果：报出来的就是同一条，数字应该一致</span></code></pre></div>
+<p><strong>这个技巧的用处</strong>：<strong>验证「报告和工具说的是同一件事」</strong>。如果复现不出来，说明你看的不是同一条路径，之前的分析全白做。</p>
+<p><strong>8.10 checkPlace：布局有没有问题</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">checkPlace</span></code></pre></div>
+<p>这一条命令检查整体布局是否合法：</p>
+<div class="tbl"><table><thead><tr><th>检查项</th><th>问题表现</th></tr></thead><tbody><tr><td><strong>overlap</strong></td><td>两个 cell 叠在一起</td></tr><tr><td><strong>VT mismatch</strong></td><td>单元阈值电压不匹配（同一区域混用了不该混的）</td></tr><tr><td><strong>不在 row 上</strong></td><td>cell 没 legalize</td></tr></tbody></table></div>
+<p><strong>什么时候跑</strong> place 之后必跑一次，ECO 之后也要跑（因为 ECO 插了 buffer，可能打破布局合法性）。</p>
 <h3>九、OptRoute 的完整闭环：ECO 后重新提取 RC 与 Timing</h3>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l37-7.png" data-fig="stage3-l37-7.png"><img src="/fig/stage3-l37-7.png" alt="图 7：根据 Timing、DRC、Congestion 根因选择最小扰动修复，并在失败时回滚。" loading="lazy" decoding="async"></a><figcaption>图 7：根据 Timing、DRC、Congestion 根因选择最小扰动修复，并在失败时回滚。</figcaption></figure>
 <ul><li>恢复已完成 Post-Route / Chip Finishing 的基线数据库。</li><li>保存独立 Checkpoint，记录当前所有活动 MMMC Views。</li><li>运行 Setup / Hold / DRC / Connectivity 基线报告。</li><li>定位一个明确的关键问题：Setup、Hold、DRV、Short、Spacing 或 Open Net。</li><li>选择一个最小范围的物理变换：Cell Swap / Buffer / Wire Cut / ECO Route。</li><li>执行优化或 Incremental Route。</li><li>重新提取 RC，确保寄生数据对应当前数据库。</li><li>重新运行 Setup / Hold / SI / DRV / DRC / Connectivity。</li><li>比较优化前后的 WNS / TNS、Hold、DRC、Open Net、Area、Power 和 Wire Length。</li><li>如果结果变差，恢复上一版 Checkpoint，重新定位根因。</li><li>只有所有相关检查都满足项目要求，才保存为新的 OptRoute Checkpoint。</li></ul>

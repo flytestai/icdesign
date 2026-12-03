@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>第 3 课时｜Floorplan 基础：Die、Core、Row 与 Site · 35 | IC 后端学院</title>
-<meta name="description" content="Floorplan 中文叫布局规划。可以把它理解成：在真正摆放标准单元之前，先给芯片规划好边界、主体区域和活动空间。">
+<meta name="description" content="Floorplan 中文叫布局规划，是在摆标准单元之前先规划好边界、主体区域和活动空间。本课把最容易混的五个概念讲透：Site 为什么必须是整数倍、Row 为什么非站不可（不在 row 上会导致底层 color 错、引发双曝 DRC）、Port/Pin/Terminal 三个词的区别，以及密度过高的因果链。">
 <link rel="icon" href="/assets/logo.svg?v=d83d2ece5705" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/app.css?v=d83d2ece5705">
 <script>
@@ -200,15 +200,15 @@
       <div class="hero-no">35</div>
       <h1>第 3 课时｜Floorplan 基础：Die、Core、Row 与 Site</h1>
       <p class="hero-en">Lesson 3: Floorplan Basics</p>
-      <p class="hero-sum">Floorplan 中文叫布局规划。可以把它理解成：在真正摆放标准单元之前，先给芯片规划好边界、主体区域和活动空间。</p>
+      <p class="hero-sum">Floorplan 中文叫布局规划，是在摆标准单元之前先规划好边界、主体区域和活动空间。本课把最容易混的五个概念讲透：Site 为什么必须是整数倍、Row 为什么非站不可（不在 row 上会导致底层 color 错、引发双曝 DRC）、Port/Pin/Terminal 三个词的区别，以及密度过高的因果链。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈12 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈18 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="12"><section class="ch" id="l3" data-ch="l3" data-title="第 3 课时｜Floorplan 基础：Die、Core、Row 与 Site">
+    <article id="article" data-est-min="18"><section class="ch" id="l3" data-ch="l3" data-title="第 3 课时｜Floorplan 基础：Die、Core、Row 与 Site">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l3"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <p>课时定位：阶段三：40nm INNOVUS 项目实操；Floorplan（布局规划）第 1 / 10 课时。</p>
 <h4>一、本课学习目标</h4>
@@ -229,6 +229,50 @@
 <p><strong>3.5 Site（摆放站点）</strong></p>
 <p>Site 是标准单元摆放所遵循的基本物理网格。一般来说，标准单元高度与 Site 高度相匹配；标准单元宽度通常是 Site 宽度的整数倍；Row 由连续的 Site 组成。Site 尺寸由工艺库 LEF 中的 SITE 定义决定。40nm 不代表所有工艺库的 Site 尺寸都相同，必须读取实际 LEF。</p>
 <div class="tbl"><table><thead><tr><th>概念</th><th>含义</th><th>主要用途</th></tr></thead><tbody><tr><td>Die</td><td>芯片整体物理边界</td><td>决定芯片总尺寸</td></tr><tr><td>I/O Boundary</td><td>IO 管脚相关边界</td><td>安排输入输出管脚</td></tr><tr><td>Core Margin</td><td>Die 与 Core 之间的预留区</td><td>为电源环、IO 走线、ESD 等留空间</td></tr><tr><td>Core</td><td>核心布局区域</td><td>放置标准单元、宏单元等主要逻辑对象</td></tr><tr><td>Row</td><td>标准单元行</td><td>在 Core 内排列标准单元</td></tr><tr><td>Site</td><td>基本摆放站点</td><td>定义标准单元摆放网格</td></tr></tbody></table></div>
+<h4>三之一、把 Site / Row / Port / Pin / Terminal 一次讲透</h4>
+<p>上面是标准定义。但真正做 FP 时容易被这几个词绕晕——尤其 <strong>port、pin、terminal</strong> 三个，名字都像「接口」，实际是三件不同的事。这一节把它们讲透。</p>
+<p><strong>3.6 Site：标准单元的「地基格子」</strong></p>
+<p>Site 是摆放的最小单位。记住一句话就够了：</p>
+<blockquote><p><strong>任何 cell 的宽度，一定是 Site 宽度的整数倍。</strong></p></blockquote>
+<p>为什么？因为标准单元在库里就是按 Site 的整数倍设计的。比如 Site 宽 0.1 μm，那库里只会出现 0.3 μm、0.5 μm 宽的单元，不会出现 0.35 μm 的。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/proj-image10.png" data-fig="proj-image10.png"><img src="/fig/proj-image10.png" alt="图 3-2 Site 与 cell 的关系。Site 是地面上的格子，cell 必须落在整格上，宽度是格子的整数倍。" loading="lazy" decoding="async"></a><figcaption>图 3-2 Site 与 cell 的关系。Site 是地面上的格子，cell 必须落在整格上，宽度是格子的整数倍。</figcaption></figure>
+<p><strong>如果 Cell 宽度不是整数倍会怎样</strong> 摆不上去。工具会报 legalize 错误，或者自动把它挪到最近的合法位置——挪的过程就可能造成后面的 overlap（重叠）和拥塞。</p>
+<p><strong>3.7 Row：Cell 只能站在 Row 上</strong></p>
+<p>Row 是 Core 里一行一行的带状区域，高度等于标准单元的高度。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/proj-image11.png" data-fig="proj-image11.png"><img src="/fig/proj-image11.png" alt="图 3-3 Row 约束 cell 的摆放。cell 必须摆在 row 上，行高就等于 stdcell 的高度。" loading="lazy" decoding="async"></a><figcaption>图 3-3 Row 约束 cell 的摆放。cell 必须摆在 row 上，行高就等于 stdcell 的高度。</figcaption></figure>
+<p><strong>为什么必须站 Row 上</strong> 三个实际原因：</p>
+<div class="tbl"><table><thead><tr><th>原因</th><th>说明</th></tr></thead><tbody><tr><td>电源轨要对齐</td><td>每个 cell 的 VDD/VSS 引脚在固定高度，只有站同一行才能连成一条</td></tr><tr><td>井（well）要连续</td><td>cell 里的 N 阱/P 阱必须行行相连，否则器件无法工作</td></tr><tr><td>光刻要规整</td><td>底层图形必须落在规则网格上，否则曝光出问题</td></tr></tbody></table></div>
+<p><strong>不在 Row 上会怎样</strong>——这是文档里特别点出的一个真实故障：</p>
+<blockquote><p>如果 cell 不在 row 上，就是<strong>没有 legalize</strong>，会导致<strong>底层 color 不对</strong>，引发 base DRC 问题（double patterning）。</p></blockquote>
+<p>这句话信息量很大，拆开解释：</p>
+<ul><li><strong>legalize（合法化）</strong>：工具把 cell 挪到合法位置的动作。没 legalize 就是位置非法。</li><li><strong>color</strong>：先进工艺里，同一层金属要分两种「颜色」交替排列（这叫 double patterning，双重曝光）。颜色是按位置算出来的。</li><li><strong>位置不对 → 颜色算错 → 光刻掩模错 → DRC 报错</strong>。</li></ul>
+<p><strong>怎么修</strong> 文档给的方法很实用：</p>
+<div class="tbl"><table><thead><tr><th>情况</th><th>做法</th></tr></thead><tbody><tr><td>数量不多</td><td>手动挪到 row 上（手动 legalize）</td></tr><tr><td>数量较多</td><td>用 <code>Legalize placement</code> 让工具自动全片合法化</td></tr></tbody></table></div>
+<p><strong>3.8 Port、Pin、Terminal：三个词，一件事的三层</strong></p>
+<p>这是最容易混的地方。用一句话先分清：</p>
+<blockquote><p><strong>Port 是模块的门口，Pin 是单元自己的引脚，Terminal 是门口那条实际铺出去的金属。</strong></p></blockquote>
+<figure class="fig-img"><a class="fig-a" href="/fig/proj-image12.png" data-fig="proj-image12.png"><img src="/fig/proj-image12.png" alt="图 3-4 Port：整个模块对外的信号接口，就是模块的「大门」。" loading="lazy" decoding="async"></a><figcaption>图 3-4 Port：整个模块对外的信号接口，就是模块的「大门」。</figcaption></figure>
+<p><strong>Port（端口）</strong> —— 站在<strong>模块</strong>这一层看：整个模块对外有几个信号进来、几个信号出去。比如 top 模块有 clk、rst_n、addr[3:0] 这些口。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/proj-image13.png" data-fig="proj-image13.png"><img src="/fig/proj-image13.png" alt="图 3-5 Pin：标准单元或 mem 自己的输入输出引脚，是「元器件腿」这一层。" loading="lazy" decoding="async"></a><figcaption>图 3-5 Pin：标准单元或 mem 自己的输入输出引脚，是「元器件腿」这一层。</figcaption></figure>
+<p><strong>Pin（引脚）</strong> —— 站在<strong>元件</strong>这一层看：一个 NAND 门有两个输入脚一个输出脚，一个 SRAM 有一堆地址、数据、控制脚。<strong>Port 是模块级的，Pin 是元件级的</strong>，这是两者的根本区别。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/proj-image14.png" data-fig="proj-image14.png"><img src="/fig/proj-image14.png" alt="图 3-6 Terminal：为了让 port 的逻辑连接变成物理连接，需要创建一段金属（metal shape），这段金属就是 terminal。" loading="lazy" decoding="async"></a><figcaption>图 3-6 Terminal：为了让 port 的逻辑连接变成物理连接，需要创建一段金属（metal shape），这段金属就是 terminal。</figcaption></figure>
+<p><strong>Terminal（终端）</strong> —— 这一层最抽象：port 只是个<strong>逻辑上的名字</strong>，工具只知道「模块有个叫 din 的口」，但「din 在版图上具体是什么形状、在哪一层金属上」是不知道的。要让它变成<strong>物理的、能连线的</strong>东西，就得给它在版图上铺一段金属。<strong>这段金属就是 terminal。</strong></p>
+<p><strong>三者的关系，用一句话串起来：</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">Port（逻辑上的口）</span><span class="ln ">  ↓ 要落地</span><span class="ln ">Terminal（在版图上铺一段金属，把口变成实体）</span><span class="ln ">  ↓ 这段金属上真正能接线的位置</span><span class="ln ">Pin（实际接线点）</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>词</th><th>层级</th><th>是什么</th><th>在版图上能看到吗</th></tr></thead><tbody><tr><td>Port</td><td>模块级</td><td>逻辑信号接口的名字</td><td>看不见（只是个名字）</td></tr><tr><td>Terminal</td><td>模块级</td><td>把 port 落成一段金属 shape</td><td>看得见（一段金属）</td></tr><tr><td>Pin</td><td>元件级</td><td>单元自己的引脚</td><td>看得见（一个小方块）</td></tr></tbody></table></div>
+<p><strong>工程上的意义</strong> 你做 IO Pin 规划时，实际上是在做两件事：<strong>决定 port 摆在哪条边上</strong>（逻辑规划），<strong>以及在版图上给每个 port 铺出 terminal</strong>（物理实现）。只摆 port 不铺 terminal，工具连不上线。</p>
+<p><strong>3.9 Cell Density：密度高了会出什么事</strong></p>
+<p>Cell Density 是单元在区域内的密集程度。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/proj-image15.png" data-fig="proj-image15.png"><img src="/fig/proj-image15.png" alt="图 3-7 Cell density：单元的密度，颜色越深表示该区域单元越挤。" loading="lazy" decoding="async"></a><figcaption>图 3-7 Cell density：单元的密度，颜色越深表示该区域单元越挤。</figcaption></figure>
+<p><strong>密度过高会连锁出三个问题</strong>（文档里点出了因果链）：</p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">Density 过高</span><span class="ln ">  ↓</span><span class="ln ">routing resource（绕线资源）不足</span><span class="ln ">  ↓</span><span class="ln ">线绕不通 → 出现 short（短路）</span></code></pre></div>
+<p><strong>为什么密度高就绕不通</strong> 因为每个 cell 都要接电源和信号线，cell 挤在一起，留给线的通道就窄了。工具的布线器找不到路，要么绕远（线长增加、时序变差），要么硬挤（和旁边的线短路）。</p>
+<p><strong>记住这条因果链的意义</strong>：以后你看到 route 阶段大量 short，<strong>第一反应不该是「布线器不行」，而是回头看 Place 阶段的 density 是不是太高了</strong>。问题往往在更早的阶段就埋下了。</p>
+<h4>三之二、Innovus 的几种视图</h4>
+<p>做 FP 时要在不同视图之间切换，先认识一下：</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/proj-image9.png" data-fig="proj-image9.png"><img src="/fig/proj-image9.png" alt="图 3-8 Innovus 的几种视图。同一份设计，可以按物理版图看、按连接关系看、按层级看，切换视图是为了看清不同的问题。" loading="lazy" decoding="async"></a><figcaption>图 3-8 Innovus 的几种视图。同一份设计，可以按物理版图看、按连接关系看、按层级看，切换视图是为了看清不同的问题。</figcaption></figure>
+<div class="tbl"><table><thead><tr><th>视图</th><th>看到什么</th><th>什么时候用</th></tr></thead><tbody><tr><td>物理视图（Layout）</td><td>版图：cell、macro、走线、电源</td><td>看摆得好不好、有没有挤在一起</td></tr><tr><td>层级视图</td><td>模块的树状结构</td><td>找某个子模块在哪</td></tr><tr><td>连接视图</td><td>net 和它连了哪些引脚</td><td>查某根线为什么绕得远</td></tr></tbody></table></div>
+<p><strong>给初学者</strong> 一开始只会用物理视图就够了。等你开始 debug「为什么这根线绕成这样」，才会真正需要另外两个。</p>
 <h4>四、Core Utilization（核心利用率）</h4>
 <p><strong>4.1 利用率定义与公式</strong></p>
 <p>Core Utilization 用于衡量 Core 区域的拥挤程度。基础教学计算公式为：</p>
@@ -246,11 +290,11 @@
 <p>本课的实操目标是在 Innovus 中建立初始芯片布局，设置 Die 尺寸、Core 尺寸和利用率，并在 Layout Window 中查看结果。操作菜单以学习者提供的 Innovus 20.10 界面为准。</p>
 <p><strong>5.1 第一步：找到 Floorplan 菜单</strong></p>
 <p>在软件顶部菜单栏点击 Floorplan，在下拉菜单中找到 Specify Floorplan... 并点击。</p>
-<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l123-8.png" data-fig="stage3-l123-8.png"><img src="/fig/stage3-l123-8.png" alt="图 3-2  基于学习者 Innovus 20.10 主界面的标注图：顶部 Floorplan 菜单已标出" loading="lazy" decoding="async"></a><figcaption>图 3-2  基于学习者 Innovus 20.10 主界面的标注图：顶部 Floorplan 菜单已标出</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l123-8.png" data-fig="stage3-l123-8.png"><img src="/fig/stage3-l123-8.png" alt="图 3-9  基于学习者 Innovus 20.10 主界面的标注图：顶部 Floorplan 菜单已标出" loading="lazy" decoding="async"></a><figcaption>图 3-9  基于学习者 Innovus 20.10 主界面的标注图：顶部 Floorplan 菜单已标出</figcaption></figure>
 <p>截图状态：学习者上传的主界面当时显示 Not in Memory。实际执行 Specify Floorplan 前，必须先确保设计数据库已经成功加载。</p>
 <p><strong>5.2 第二步：认识 Specify Floorplan 窗口</strong></p>
 <p>下面是根据本课字段整理的窗口示意图，用于帮助定位参数；它不是从学习者电脑截取的真实窗口截图。实际字段位置以 Innovus 20.10 本机弹窗为准。</p>
-<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l123-12.png" data-fig="stage3-l123-12.png"><img src="/fig/stage3-l123-12.png" alt="图 3-3  Specify Floorplan 参数字段教学示意（非真实软件截图）" loading="lazy" decoding="async"></a><figcaption>图 3-3  Specify Floorplan 参数字段教学示意（非真实软件截图）</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l123-12.png" data-fig="stage3-l123-12.png"><img src="/fig/stage3-l123-12.png" alt="图 3-10  Specify Floorplan 参数字段教学示意（非真实软件截图）" loading="lazy" decoding="async"></a><figcaption>图 3-10  Specify Floorplan 参数字段教学示意（非真实软件截图）</figcaption></figure>
 <p><strong>5.3 第三步：设置 Specify By</strong></p>
 <p>找到 Specify By，通常有 Size 和 Die/IO/Core Coordinates 等选择。本课选择 Size，通过尺寸、利用率和长宽比方式生成初始布局。</p>
 <p><strong>5.4 第四步：设置 Core Size by</strong></p>

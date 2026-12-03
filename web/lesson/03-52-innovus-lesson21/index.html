@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>第 23 课时｜Post-CTS 优化与 Hold 修复 · 53 | IC 后端学院</title>
-<meta name="description" content="上一课 CTS 已经建立了真实时钟树。现在时钟不再是理想的同一时刻到达所有寄存器，而是每个 Clock Sink 都有自己的实际 Arrival Time。">
+<meta name="description" content="上一课 CTS 建好真实时钟树，本课修 hold。除 Hold Buffer 与 Delay Cell 选择外，补充：串扰在什么条件下产生、shielding 为什么用 VSS 且只做主干、clock transition 超标的三步修法、Clock Tree Debugger 与电路图两个视图的分工。">
 <link rel="icon" href="/assets/logo.svg?v=d83d2ece5705" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/app.css?v=d83d2ece5705">
 <script>
@@ -200,15 +200,15 @@
       <div class="hero-no">53</div>
       <h1>第 23 课时｜Post-CTS 优化与 Hold 修复</h1>
       <p class="hero-en">Lesson 21: Post-CTS Optimization and Hold Fixing</p>
-      <p class="hero-sum">上一课 CTS 已经建立了真实时钟树。现在时钟不再是理想的同一时刻到达所有寄存器，而是每个 Clock Sink 都有自己的实际 Arrival Time。</p>
+      <p class="hero-sum">上一课 CTS 建好真实时钟树，本课修 hold。除 Hold Buffer 与 Delay Cell 选择外，补充：串扰在什么条件下产生、shielding 为什么用 VSS 且只做主干、clock transition 超标的三步修法、Clock Tree Debugger 与电路图两个视图的分工。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈22 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈27 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="22"><section class="ch" id="l23" data-ch="l23" data-title="第 23 课时｜Post-CTS 优化与 Hold 修复">
+    <article id="article" data-est-min="27"><section class="ch" id="l23" data-ch="l23" data-title="第 23 课时｜Post-CTS 优化与 Hold 修复">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l23"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <p>本课学习目标：</p>
 <ul><li>理解 CTS 后 Setup / Hold 为什么会发生变化。</li><li>掌握 Setup 与 Hold 的基本计算关系。</li><li>理解 Clock Skew 对 Setup / Hold 的影响。</li><li>学习 Hold Violation 的产生原因。</li><li>理解 Hold Buffer 和 Delay Cell 的作用。</li><li>学习 optDesign -postCTS 与 Hold 修复流程。</li><li>理解 Hold 修复为什么可能影响 Setup。</li><li>学习 Post-CTS DRV 检查。</li><li>掌握修复前后 WNS、TNS、Violation 数量的对比。</li><li>建立一套 Post-CTS 优化和验收流程。</li></ul>
@@ -274,6 +274,33 @@
 <p>Cadence 19.11 用户指南明确提醒：Placement 阶段可用 Cell Padding 为后续优化预留空间，但 Post-CTS Hold Fix 前必须移除 Cell Padding。</p>
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 删除所有 Cell Padding 的示例命令</span><span class="ln cmt"># 仅当项目 Flow 确认当前数据库仍有 Padding 且要求移除时执行</span><span class="ln ">deleteAllCellPad</span></code></pre></div>
 <p><strong>先检查再删除</strong> 不要在不清楚项目 Placement / Padding 策略时直接执行 deleteAllCellPad。先查看当前数据库状态和项目 Flow。</p>
+<h3>八之一、Shielding：给时钟线加「护盾」</h3>
+<p>Hold 修复之后经常出现新问题：时钟线的串扰。这时需要 shielding。</p>
+<p><strong>8.6 串扰是怎么来的</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">两根线平行走很长距离：</span><span class="ln ">┌─────────────────────────┐  ← 时钟线</span><span class="ln ">└─────────────────────────┘</span><span class="ln ">┌─────────────────────────┐  ← 旁边的信号线</span><span class="ln ">└─────────────────────────┘</span><span class="ln ">        ↑</span><span class="ln ">  平行越长、间距越近，耦合电容越大</span><span class="ln ">  一根线翻转时，会把干扰「灌」到另一根线上</span></code></pre></div>
+<p><strong>对时钟线的具体危害</strong></p>
+<div class="tbl"><table><thead><tr><th>后果</th><th>说明</th></tr></thead><tbody><tr><td>到达时间漂移</td><td>时钟沿被推迟或提前，skew 变差</td></tr><tr><td>脉宽变窄</td><td>高电平被削短，触发器可能采错</td></tr><tr><td>抖动（jitter）</td><td>每次到达时间不稳定</td></tr></tbody></table></div>
+<p><strong>8.7 Shielding 的做法：上下各打一条地线</strong></p>
+<figure class="fig-img"><a class="fig-a" href="/fig/proj-image39.png" data-fig="proj-image39.png"><img src="/fig/proj-image39.png" alt="图 23-1 特殊保护的 net：shielding。在需要保护的 net 上下轨各打一条 VSS，把干扰挡在外面。" loading="lazy" decoding="async"></a><figcaption>图 23-1 特殊保护的 net：shielding。在需要保护的 net 上下轨各打一条 VSS，把干扰挡在外面。</figcaption></figure>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">        VSS ═══════════════════════   ← 屏蔽线（上）</span><span class="ln ">        CLK ─────────────────────     ← 被保护的时钟线</span><span class="ln ">        VSS ═══════════════════════   ← 屏蔽线（下）</span></code></pre></div>
+<p><strong>为什么用 VSS 而不是 VDD</strong> VSS 是「安静」的参考电位，不会翻转；而且回流路径更稳定。电源线通常已经很挤，用 VSS 更实际。</p>
+<p><strong>代价</strong> 一根时钟线要占 <strong>3 条轨道</strong>（上屏蔽 + 时钟 + 下屏蔽）。所以 shielding <strong>只在关键时钟上做</strong>：</p>
+<div class="tbl"><table><thead><tr><th>做</th><th>不做</th></tr></thead><tbody><tr><td>Top / Trunk 时钟</td><td>Leaf 时钟（线太短，收益小）</td></tr><tr><td>高速接口时钟</td><td>低速逻辑时钟</td></tr><tr><td>对 jitter 敏感的路径</td><td>一般路径</td></tr></tbody></table></div>
+<p><strong>8.8 Clock Transition 怎么修：一个具体步骤</strong></p>
+<p>文档给的实际操作流程：</p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">1. 根据报告找到 transition 超标的 net</span><span class="ln ">2. 查看电路图，找到这个 net 前后一级的 buffer</span><span class="ln ">3. 在这个 net 中间插一个 buffer</span></code></pre></div>
+<p><strong>为什么插 buffer 能修 transition</strong> transition 变差（变长）的根本原因是<strong>驱动能力不够</strong>——一个 buffer 推太长的线，输出波形就爬得慢。</p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">修之前：  [BUF] ──────── 长线 ────────&gt; 负载</span><span class="ln ">                 （推不动，波形爬坡慢）</span><span class="ln "> </span><span class="ln ">修之后：  [BUF] ── 短线 ──[BUF]── 短线 ──&gt; 负载</span><span class="ln ">                          ↑ 插一个 buffer 接力，每段都推得动</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>代价</th><th>说明</th></tr></thead><tbody><tr><td>增加延迟</td><td>每个 buffer 有 20～50ps 延迟，时钟树变长</td></tr><tr><td>增加功耗</td><td>buffer 自己要耗电</td></tr></tbody></table></div>
+<p><strong>所以不是插得越多越好</strong>：transition 修到达标就行，不要过度。</p>
+<p><strong>8.9 怎么查看 CTS 之后的结构</strong></p>
+<figure class="fig-img"><a class="fig-a" href="/fig/proj-image40.png" data-fig="proj-image40.png"><img src="/fig/proj-image40.png" alt="图 23-2 查看 CTS 的结构。Clock Tree Debugger 里能看到整棵树的分叉、每一级 buffer、每个 sink 的到达时间。" loading="lazy" decoding="async"></a><figcaption>图 23-2 查看 CTS 的结构。Clock Tree Debugger 里能看到整棵树的分叉、每一级 buffer、每个 sink 的到达时间。</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/proj-image41.png" data-fig="proj-image41.png"><img src="/fig/proj-image41.png" alt="图 23-3 查看电路图（Schematic）。想知道某个 net 上串了哪些 buffer，看电路图比在版图上找快得多。" loading="lazy" decoding="async"></a><figcaption>图 23-3 查看电路图（Schematic）。想知道某个 net 上串了哪些 buffer，看电路图比在版图上找快得多。</figcaption></figure>
+<div class="tbl"><table><thead><tr><th>视图</th><th>看什么</th><th>什么时候用</th></tr></thead><tbody><tr><td><strong>Clock Tree Debugger</strong></td><td>整棵树结构：分叉、层级、skew</td><td>判断树建得好不好</td></tr><tr><td><strong>Schematic（电路图）</strong></td><td>具体一段路径上串了什么</td><td>debug 单个 net 的问题</td></tr></tbody></table></div>
+<p><strong>实用技巧</strong> 怀疑某条时钟路径有问题时：<strong>先在 Debugger 里定位到那条路径，再切到 Schematic 看它串了哪些单元</strong>。比在版图上一根根找快十倍。</p>
+<p><strong>8.10 Post-CTS 检查清单</strong></p>
+<div class="tbl"><table><thead><tr><th>序号</th><th>检查项</th><th>判据</th></tr></thead><tbody><tr><td>1</td><td>Hold WNS</td><td>≥ 0（全 corner）</td></tr><tr><td>2</td><td><strong>Setup 有没有被 hold 修坏</strong></td><td>WNS 不比修之前差太多</td></tr><tr><td>3</td><td>Clock transition</td><td>全部在约束内</td></tr><tr><td>4</td><td>Clock skew</td><td>达标</td></tr><tr><td>5</td><td>有没有新的 DRV</td><td>0</td></tr><tr><td>6</td><td>时钟树 buffer 数量</td><td>没有异常暴涨</td></tr><tr><td>7</td><td>Cell 面积变化</td><td>在预算内</td></tr></tbody></table></div>
+<p><strong>第 2 项最容易漏</strong> 修 hold 会插 buffer → 时钟树变长 → 可能把 setup 弄坏。<strong>必须回头看 setup。</strong> 这是「修一个问题引出另一个问题」的典型场景。</p>
 <h3>九、Innovus 20.10：Post-CTS Hold Fixing 命令实战</h3>
 <h4>9.1 第一步：修复前生成 Hold 报告</h4>
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">timeDesign -postCTS -hold \</span><span class="ln ">    -outDir reports/postCTS_hold_before</span></code></pre></div>

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>第 5 课时｜IO Boundary 与 IO Pin 规划 · 37 | IC 后端学院</title>
-<meta name="description" content="综合网表中的 input、output、inout 端口只是逻辑接口。进入物理设计后，必须为这些顶层端口确定物理位置、所在金属层、几何尺寸和间距，这项工作就是 IO Pin Placement（IO…">
+<meta name="description" content="综合网表中的 input/output 端口只是逻辑接口。本课讲清 IO Pin 规划的完整方法：editPin 的 12 个参数各管什么、多层摆放的两条铁律（上下同层、左右同层）、一条边能放多少 Pin 的手算公式，以及 pinBlockage 的作用。">
 <link rel="icon" href="/assets/logo.svg?v=d83d2ece5705" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/app.css?v=d83d2ece5705">
 <script>
@@ -200,15 +200,15 @@
       <div class="hero-no">37</div>
       <h1>第 5 课时｜IO Boundary 与 IO Pin 规划</h1>
       <p class="hero-en">Lesson 5: IO Boundary and Pin Planning</p>
-      <p class="hero-sum">综合网表中的 input、output、inout 端口只是逻辑接口。进入物理设计后，必须为这些顶层端口确定物理位置、所在金属层、几何尺寸和间距，这项工作就是 IO Pin Placement（IO…</p>
+      <p class="hero-sum">综合网表中的 input/output 端口只是逻辑接口。本课讲清 IO Pin 规划的完整方法：editPin 的 12 个参数各管什么、多层摆放的两条铁律（上下同层、左右同层）、一条边能放多少 Pin 的手算公式，以及 pinBlockage 的作用。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈13 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈21 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="13"><section class="ch" id="l5" data-ch="l5" data-title="第 5 课时｜IO Boundary 与 IO Pin 规划">
+    <article id="article" data-est-min="21"><section class="ch" id="l5" data-ch="l5" data-title="第 5 课时｜IO Boundary 与 IO Pin 规划">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l5"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l5-1.png" data-fig="stage3-l5-1.png"><img src="/fig/stage3-l5-1.png" alt="图 1：Block-level 设计中 Die/Block 边界、Core 与四边 IO Pin 分布示意" loading="lazy" decoding="async"></a><figcaption>图 1：Block-level 设计中 Die/Block 边界、Core 与四边 IO Pin 分布示意</figcaption></figure>
 <p><strong>本课核心任务</strong> 理解 IO Boundary 与 Die/Core 的关系，学会根据端口功能规划管脚分组和边缘位置，并通过 Innovus 20.10 的 Pin Editor / editPin 完成基本管脚摆放。</p>
@@ -251,6 +251,44 @@
 <div class="tbl"><table><thead><tr><th>功能区域</th><th>需要设置 / 检查的内容</th></tr></thead><tbody><tr><td>Pin List</td><td>选择需要摆放的端口；确认 Bus 位序和端口名称</td></tr><tr><td>Location / Side</td><td>选择 TOP、BOTTOM、LEFT、RIGHT 或具体 Edge</td></tr><tr><td>Layer</td><td>选择 PDK / 项目约束允许的信号金属层</td></tr><tr><td>Spread / Spacing</td><td>选择中心分布、整边均匀分布或指定范围</td></tr><tr><td>Apply / Preview</td><td>应用并观察结果，必要时调整后再确认</td></tr></tbody></table></div>
 <h4>4.4 GUI 操作顺序</h4>
 <ul><li>在 Pin List 中选择一组端口，例如 clk、rst_n、start。</li><li>在 Location / Side 中选择 LEFT。</li><li>在 Layer 中选择项目允许的 IO Pin Layer。</li><li>在 Spread 中选择 From Center，并输入项目允许的间距；或者选择 Spread Across Side 让工具沿边均匀分布。</li><li>点击 Apply，观察布局窗口中的 Pin 位置。</li><li>按同样方式处理地址总线、数据总线和状态信号。</li><li>检查总线位序、Pin 间距、角落距离和是否有重叠。</li><li>确认无误后再关闭 Pin Editor，并保存设计数据库。</li></ul>
+<h3>四之一、editPin 命令的每个参数到底在干什么</h3>
+<p>摆 Pin 的主命令是 <code>editPin</code>。它参数很多，一个一个讲，因为<strong>每一个都对应一个实际会遇到的麻烦</strong>。</p>
+<p><strong>4.1 单层摆 Pin：一个完整的例子</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 把 $input_ports 这些 port 摆到左边，用 M5，从下往上排</span><span class="ln ">editPin -pinWidth 0.08  \</span><span class="ln ">        -pinDepth 0.32  \</span><span class="ln ">        -fixOverlap 1   \</span><span class="ln ">        -unit TRACK     \</span><span class="ln ">        -spreadDirection clockwise \</span><span class="ln ">        -layer 5        \</span><span class="ln ">        -spreadType start \</span><span class="ln ">        -spacing 2      \</span><span class="ln ">        -start 0 220    \</span><span class="ln ">        -pin $input_ports \</span><span class="ln ">        -fixedPin       \</span><span class="ln ">        -side LEFT</span></code></pre></div>
+<p><strong>4.2 逐个参数解释</strong></p>
+<div class="tbl"><table><thead><tr><th>参数</th><th>作用于</th><th>含义</th><th>设错了会怎样</th></tr></thead><tbody><tr><td><code>-pinWidth 0.08</code></td><td>尺寸</td><td>Pin 的<strong>宽度</strong>（μm）</td><td>太窄：DRC 报最小宽度不够；太宽：占掉宝贵的边缘空间</td></tr><tr><td><code>-pinDepth 0.32</code></td><td>尺寸</td><td>Pin 往内核方向<strong>扎多深</strong></td><td>太浅：布线器没有落 Via 的空间；太深：吃掉 Core 面积</td></tr><tr><td><code>-fixOverlap 1</code></td><td>防错</td><td>自动修复引脚重叠</td><td>不设：两个 Pin 摆重了，LVS/DRC 直接报错</td></tr><tr><td><code>-unit TRACK</code></td><td>对齐</td><td>以 <strong>Track</strong> 为单位对齐</td><td>不设：Pin 落在非轨道位置，线连不上</td></tr><tr><td><code>-spreadDirection clockwise</code></td><td>方向</td><td>沿边<strong>顺时针</strong>铺开</td><td>设反：Pin 顺序和信号流方向相反，线互相交叉</td></tr><tr><td><code>-layer 5</code></td><td>层</td><td>用第 5 层金属（M5）</td><td>选错层：该层被其他东西占满，摆不进去</td></tr><tr><td><code>-spreadType start</code></td><td>起点方式</td><td>从 <code>-start</code> 指定的点开始排</td><td>换成 <code>edge</code> 则从边角开始，位置会全变</td></tr><tr><td><code>-spacing 2</code></td><td>间距</td><td>每隔 2 个 Track 放一个</td><td>太小：Pin 之间太挤，线出不去；太大：一条边放不下</td></tr><tr><td><code>-start 0 220</code></td><td>起点</td><td>从坐标 (0, 220) 开始摆</td><td>起点不对：整排 Pin 都偏了</td></tr><tr><td><code>-pin $input_ports</code></td><td>对象</td><td>对哪些 port 操作</td><td>变量没定义：一片 Pin 全没摆</td></tr><tr><td><code>-fixedPin</code></td><td>锁定</td><td>把 Pin 固定住，后续操作不许动</td><td>不设：后面跑别的命令可能把它挪走</td></tr><tr><td><code>-side LEFT</code></td><td>方位</td><td>摆在<strong>左</strong>边（LEFT/RIGHT/TOP/BOTTOM）</td><td>摆错边：信号要横穿整个芯片，线长暴增</td></tr></tbody></table></div>
+<p><strong>最关键的两个参数</strong> 如果只能记住两个，记这两个：</p>
+<ul><li><strong><code>-fixOverlap 1</code></strong>：不加它，Pin 重叠是必然的，而且报错信息很难懂；</li><li><strong><code>-unit TRACK</code></strong>：不加它，Pin 落在非轨道位置，布线器连不上，你会以为是工具坏了。</li></ul>
+<p><strong>为什么默认要加 <code>-fixedPin</code></strong> Pin 一旦摆好，就是整个芯片的对外接口。后面做 place、cts、route，工具很可能因为「优化」把 Pin 挪个位置，一挪就和 PCB 的焊盘对不上了。所以要<strong>摆完立刻锁死</strong>。</p>
+<p><strong>4.3 多层摆 Pin：同一条边上跨多层</strong></p>
+<p>一条边只有一层金属时，Pin 数量一多就放不下。这时可以让 Pin 跨多层摆：</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">editPin -fixOverlap 1            \</span><span class="ln ">        -fixedPin 1              \</span><span class="ln ">        -layer {M6 M8 M10}       \</span><span class="ln ">        -pin &quot;$exif $sif&quot;        \</span><span class="ln ">        -pinDepth 0.6            \</span><span class="ln ">        -pinWidth 0.038          \</span><span class="ln ">        -edge 3                  \</span><span class="ln ">        -snap TRACK              \</span><span class="ln ">        -spreadDirection counterclockwise \</span><span class="ln ">        -offsetStart 609         \</span><span class="ln ">        -unit TRACK -spacing 1   \</span><span class="ln ">        -pattern fill_checkerboard</span></code></pre></div>
+<p><strong>新增的几个参数</strong></p>
+<div class="tbl"><table><thead><tr><th>参数</th><th>含义</th></tr></thead><tbody><tr><td><code>-layer {M6 M8 M10}</code></td><td><strong>多层</strong>，工具会按顺序往上堆</td></tr><tr><td><code>-edge 3</code></td><td>摆在第 3 条边（<strong>0=左 1=上 2=右 3=下</strong>）</td></tr><tr><td><code>-snap TRACK</code></td><td>吸附到 Track 上（和 <code>-unit TRACK</code> 作用类似）</td></tr><tr><td><code>-offsetStart 609</code></td><td>从起点偏移 609 个 Track 再开始摆</td></tr><tr><td><code>-pattern fill_checkerboard</code></td><td><strong>棋盘交错</strong>排布，相邻 Pin 错开一层</td></tr></tbody></table></div>
+<p><strong>多层摆放的两条铁律</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">上下两条边：必须用同一组层（比如都是 M5 M7 M9）</span><span class="ln ">左右两条边：必须用同一组层（比如都是 M6 M8 M10）</span></code></pre></div>
+<p><strong>为什么</strong> 因为金属层是有方向性的：偶数层通常横向走线，奇数层纵向走线（具体看工艺）。上边和下边的 Pin 都要往下/往上引，需要同方向的层；左右两边同理。混用会导致某一边的 Pin 根本引不出来。</p>
+<p><strong><code>-pattern fill_checkerboard</code> 有什么用</strong> 棋盘交错排布让相邻 Pin 分处不同层，<strong>间距能压得更小</strong>，同一条边就能塞下更多 Pin。</p>
+<p><strong>4.4 一条边能放多少 Pin：手算公式</strong></p>
+<p>这是做 Pin 规划时最实用的一个计算：</p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">可用于走 Pin 的面宽 = (Port 数量 - 1) × Track 间距 ÷ 摆放层数</span></code></pre></div>
+<p>文档给的具体例子：</p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">(51 - 1) × (0.2 × 2) ÷ 3 = 66.7 μm</span></code></pre></div>
+<p>拆开看每一项：</p>
+<div class="tbl"><table><thead><tr><th>项</th><th>值</th><th>含义</th></tr></thead><tbody><tr><td>Port 数量</td><td>51</td><td>这条边上要放 51 个 Pin</td></tr><tr><td>Track 间距</td><td>0.2×2 = 0.4 μm</td><td>0.2 是单倍间距，×2 是因为 <code>-spacing 2</code>（隔两个 Track 放一个）</td></tr><tr><td>摆放层数</td><td>3</td><td>用了 3 层金属（M6/M8/M10）</td></tr><tr><td>结果</td><td>66.7 μm</td><td>这条边<strong>至少</strong>需要 66.7 μm 的长度</td></tr></tbody></table></div>
+<p><strong>这个公式怎么用</strong> 算出来的数值，拿去和 Core 这条边的实际长度比：</p>
+<ul><li>算出来 66.7 μm，边只有 50 μm → <strong>放不下</strong>，得加层数或减小 spacing；</li><li>算出来 66.7 μm，边有 200 μm → 很宽松，甚至可以把 spacing 加大一点让布线更容易。</li></ul>
+<p><strong>为什么要减 1</strong> <code>(51-1)</code> 是因为 N 个 Pin 之间有 N-1 个间隔。这是排列的基本常识，容易记成 51 而算偏。</p>
+<p><strong>4.5 Pin 的约束：pinBlockage</strong></p>
+<p>Pin 摆好后，还要防止后面的操作干扰它：</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/proj-image19.png" data-fig="proj-image19.png"><img src="/fig/proj-image19.png" alt="图 5-1 摆放 Port 的界面操作。左边选边，中间填参数，右边预览效果。" loading="lazy" decoding="async"></a><figcaption>图 5-1 摆放 Port 的界面操作。左边选边，中间填参数，右边预览效果。</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/proj-image20.png" data-fig="proj-image20.png"><img src="/fig/proj-image20.png" alt="图 5-2 Port 的约束 pinBlockage。在 Pin 附近打一块禁区，防止 cell 或走线挤过来。" loading="lazy" decoding="async"></a><figcaption>图 5-2 Port 的约束 pinBlockage。在 Pin 附近打一块禁区，防止 cell 或走线挤过来。</figcaption></figure>
+<p><strong>为什么需要 pinBlockage</strong> Pin 是要对外接线的，如果紧挨着 Pin 的位置摆了 cell 或者走了别的线，Pin 的出线通道就被堵死了。<strong>打一块 blockage 把周围保护起来</strong>，是最省事的做法。</p>
+<p><strong>4.6 忘了命令怎么办：查手册的三个办法</strong></p>
+<p>后端命令成百上千，记不住很正常。三个查法：</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 办法一：命令加 -help，看简要说明</span><span class="ln ">editPin -help</span><span class="ln "> </span><span class="ln cmt"># 办法二：man，看完整手册（最详细）</span><span class="ln ">man editPin</span><span class="ln "> </span><span class="ln cmt"># 办法三：查工具自带的命令索引</span><span class="ln ">help editPin</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>方式</th><th>详细程度</th><th>什么时候用</th></tr></thead><tbody><tr><td><code>-help</code></td><td>参数列表 + 一句话说明</td><td>忘了某个参数叫什么</td></tr><tr><td><code>man</code></td><td>完整手册，含例子和注意事项</td><td>第一次用某个命令</td></tr><tr><td><code>help</code></td><td>简要说明</td><td>快速确认</td></tr></tbody></table></div>
+<p><strong>习惯建议</strong> 遇到不认识的命令，<strong>先 <code>-help</code>，再 <code>man</code></strong>。<code>man</code> 输出很长，带着具体问题去查效率更高。</p>
 <h3>五、Tcl 命令方式摆放 IO Pin</h3>
 <p>Pin Editor 的主要功能可以通过 editPin 命令实现。下面以本课示例端口为例。所有命令均为 Innovus Legacy Tcl 风格示例；金属层名称和 spacing 必须按实际 PDK / 项目约束替换。</p>
 <h4>5.1 示例：按边分组摆放</h4>

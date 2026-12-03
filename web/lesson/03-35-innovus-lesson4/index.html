@@ -202,13 +202,13 @@
       <p class="hero-en">Lesson 4: Core Utilization and Die Sizing</p>
       <p class="hero-sum">Floorplan 不能凭感觉计算。首先要知道设计中有多少标准单元、宏单元占多少面积。前端综合完成后，通常可以通过 Genus 查看面积报告。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈10 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈13 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="10"><section class="ch" id="l4" data-ch="l4" data-title="第 4 课时｜Floorplan 尺寸规划与利用率实战">
+    <article id="article" data-est-min="13"><section class="ch" id="l4" data-ch="l4" data-title="第 4 课时｜Floorplan 尺寸规划与利用率实战">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l4"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l4-1.png" data-fig="stage3-l4-1.png"><img src="/fig/stage3-l4-1.png" alt="本课 配图" loading="lazy" decoding="async"></a><figcaption>本课 配图</figcaption></figure>
 <p>本课知识总览：Core 面积计算、长宽比、Margin 与 Die 尺寸关系</p>
@@ -291,6 +291,21 @@
 <h4>5.5 查看结果</h4>
 <ul><li>点击 Layout Window，使布局窗口获得焦点。</li><li>按键盘 f，让整个设计适应窗口（Fit Design）。</li><li>观察 Die 和 Core 边界。</li><li>在右侧 All Colors 面板检查 Floorplan 和 Row 图层是否开启显示。</li></ul>
 <p>本节先重点观察 Row 和 Floorplan。实际显示颜色和图层名称可能因显示配置而略有差异。</p>
+<h3>五、异形 Die：为什么有时候芯片不是矩形</h3>
+<p>前面算出来的都是矩形 Die。但真实项目里经常要做<strong>切角</strong>——把 Die 的某个角切掉一块。</p>
+<p><strong>为什么要切角</strong> 三个真实原因：</p>
+<div class="tbl"><table><thead><tr><th>原因</th><th>说明</th></tr></thead><tbody><tr><td>避开机械结构</td><td>封装里有螺丝柱、定位孔，芯片那个角必须让开</td></tr><tr><td>贴合外形</td><td>芯片要塞进某个产品外壳，形状被外壳限定</td></tr><tr><td>省面积</td><td>某个角根本用不上，切掉能省硅片钱</td></tr></tbody></table></div>
+<figure class="fig-img"><a class="fig-a" href="/fig/proj-image16.png" data-fig="proj-image16.png"><img src="/fig/proj-image16.png" alt="图 4-1 定义 Die 尺寸的界面。X/Y 起点、宽高四个数值，教学时先用矩形把范围框出来。" loading="lazy" decoding="async"></a><figcaption>图 4-1 定义 Die 尺寸的界面。X/Y 起点、宽高四个数值，教学时先用矩形把范围框出来。</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/proj-image17.png" data-fig="proj-image17.png"><img src="/fig/proj-image17.png" alt="图 4-2 定义异形 Die（针对 die 区域剪切）。切角不是画图，是在矩形上「挖掉」一块。" loading="lazy" decoding="async"></a><figcaption>图 4-2 定义异形 Die（针对 die 区域剪切）。切角不是画图，是在矩形上「挖掉」一块。</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/proj-image18.png" data-fig="proj-image18.png"><img src="/fig/proj-image18.png" alt="图 4-3 切角后的规划界面。注意切掉的那块区域不能再摆 cell，但依然算在 Die 的外框里。" loading="lazy" decoding="async"></a><figcaption>图 4-3 切角后的规划界面。注意切掉的那块区域不能再摆 cell，但依然算在 Die 的外框里。</figcaption></figure>
+<p><strong>怎么做切角：两条命令</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 第一步：先开启「支持矩形以外形状」的开关</span><span class="ln cmt"># 不开这个开关，后面的切角命令会被工具忽略</span><span class="ln ">setPreference EnableRectilinearDesign 1</span><span class="ln "> </span><span class="ln cmt"># 第二步：在指定区域挖掉一块</span><span class="ln cmt"># addObjFPlanCutBox cell &lt;模块名&gt; &lt;左下X&gt; &lt;左下Y&gt; &lt;右上X&gt; &lt;右上Y&gt;</span><span class="ln ">addObjFPlanCutBox cell leon 0 0 20 80</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>命令片段</th><th>含义</th><th>常见错误</th></tr></thead><tbody><tr><td><code>setPreference EnableRectilinearDesign 1</code></td><td>允许非矩形形状</td><td>忘了开，切角命令静默失效</td></tr><tr><td><code>addObjFPlanCutBox</code></td><td>加一个「挖掉」的矩形</td><td>—</td></tr><tr><td><code>cell</code></td><td>表示挖的是 cell 区域</td><td>写成别的类型会挖错地方</td></tr><tr><td><code>leon</code></td><td>模块名</td><td>写错模块名，挖了别的地方</td></tr><tr><td><code>0 0 20 80</code></td><td>左下角 (0,0)、右上角 (20,80)</td><td>顺序反了会挖不出东西</td></tr></tbody></table></div>
+<p><strong>为什么切角前要先开开关</strong> 工具默认认为芯片是矩形，内部很多算法（布线、密度统计）都基于这个假设。要支持异形，得先告诉工具「我这个设计不是矩形」。<strong>忘了这一步，命令不报错，但什么也没发生</strong>——这是很典型的一个坑。</p>
+<p><strong>怎么确认切成功了</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 把当前 floorplan 的边界、block、pins 信息导出来看</span><span class="ln ">writeFPlanScript -fileName box.tcl -sections {boundary block pins}</span></code></pre></div>
+<p><code>sections</code> 里选 <code>boundary</code>，导出的就是边界多边形。打开 <code>box.tcl</code> 看坐标点，如果从 4 个点变成 6 个或 8 个点，说明切角生效了。</p>
+<p><strong>切角的代价</strong> 切掉的区域仍然算 Die 面积（还是占了硅片），但<strong>不能摆 cell、不能走线</strong>。所以切角本质是「用面积换外形」，只在确实必要时做。</p>
 <h3>六、Tcl 命令方式完成同样的操作</h3>
 <p>本课针对 Innovus 20.10 的传统 Legacy 命令接口。不要将 Legacy UI 命令与 Stylus Common UI 命令混合使用。</p>
 <h4>6.1 创建 Floorplan</h4>

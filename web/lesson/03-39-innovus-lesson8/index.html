@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>第 8 课时｜Macro Halo、Blockage 与通道规划 · 40 | IC 后端学院</title>
-<meta name="description" content="上一课我们已经把 SRAM / ROM 等 Macro 放到了合适位置。本课要解决的是：Macro 周围的空间怎样保护？标准单元能不能进入宏间通道？信号线是否应该经过某些金属层？">
+<meta name="description" content="上一课把 Macro 摆到位，本课解决 Macro 周围的空间怎么保护。除 Halo 与四种 Blockage 的选择决策表之外，重点讲拥塞的量化判据：congestion map 颜色怎么读、overflow 不超过 1%、先进工艺 0.1%~0.2%，以及「route 大量 short 要回头查 place 拥塞图」这条因果判断。">
 <link rel="icon" href="/assets/logo.svg?v=d83d2ece5705" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/app.css?v=d83d2ece5705">
 <script>
@@ -200,15 +200,15 @@
       <div class="hero-no">40</div>
       <h1>第 8 课时｜Macro Halo、Blockage 与通道规划</h1>
       <p class="hero-en">Lesson 8: Halo, Blockage and Channel Planning</p>
-      <p class="hero-sum">上一课我们已经把 SRAM / ROM 等 Macro 放到了合适位置。本课要解决的是：Macro 周围的空间怎样保护？标准单元能不能进入宏间通道？信号线是否应该经过某些金属层？</p>
+      <p class="hero-sum">上一课把 Macro 摆到位，本课解决 Macro 周围的空间怎么保护。除 Halo 与四种 Blockage 的选择决策表之外，重点讲拥塞的量化判据：congestion map 颜色怎么读、overflow 不超过 1%、先进工艺 0.1%~0.2%，以及「route 大量 short 要回头查 place 拥塞图」这条因果判断。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈19 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈25 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="19"><section class="ch" id="l8" data-ch="l8" data-title="第 8 课时｜Macro Halo、Blockage 与通道规划">
+    <article id="article" data-est-min="25"><section class="ch" id="l8" data-ch="l8" data-title="第 8 课时｜Macro Halo、Blockage 与通道规划">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l8"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <p>本课学习目标：</p>
 <ul><li>深入理解 Macro Halo 的作用、设置方法与检查方式。</li><li>掌握 Placement Blockage 的类型和应用场景。</li><li>掌握 Routing Blockage 的创建与层级控制。</li><li>学习宏单元之间的通道（Channel）规划方法。</li><li>在 Innovus 20.10 中完成 GUI 与 Tcl 实操。</li><li>通过实际布局案例分析拥塞与布线风险。</li></ul>
@@ -265,6 +265,46 @@
 <h4>4.3 删除 Routing Blockage</h4>
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 删除指定 Routing Blockage</span><span class="ln ">deleteRouteBlk -name rb_sram_channel</span></code></pre></div>
 <p><strong>特别提醒</strong> 不要在没有确认 Macro Pin Access 的情况下，把 Macro 周围所有金属层都封死。LEF 中的 OBS 已经定义宏内部的布线阻挡；额外 Routing Blockage 应针对真正需要保护的区域和层。</p>
+<h3>四之一、四种 Blockage 怎么选：一张决策表</h3>
+<p>Placement Blockage 有四种，名字很像，用途完全不同。先给一张对照表：</p>
+<div class="tbl"><table><thead><tr><th>类型</th><th>Place 阶段</th><th>OptCTS 阶段</th><th>Route 阶段</th><th>用途</th></tr></thead><tbody><tr><td><strong>soft</strong></td><td>不能摆</td><td><strong>可以摆</strong></td><td>可以摆</td><td>希望 place 时留空，后面允许占用</td></tr><tr><td><strong>hard</strong></td><td>不能摆</td><td>不能摆</td><td>不能摆</td><td>这块地<strong>永久禁区</strong></td></tr><tr><td><strong>partial</strong></td><td>按百分比</td><td>按百分比</td><td>按百分比</td><td>限制该区域单元密度</td></tr><tr><td><strong>macro_only</strong></td><td>可摆 stdcell</td><td>可摆 stdcell</td><td>可摆 stdcell</td><td><strong>只禁 macro</strong>，stdcell 照放</td></tr></tbody></table></div>
+<p><strong>怎么选</strong> 问自己一个问题：<strong>这块地什么时候可以放东西？</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">永远不能放            → hard</span><span class="ln ">place 时不能放，后面可以 → soft</span><span class="ln ">能放但不要太密        → partial</span><span class="ln ">只是不许放 macro      → macro_only</span></code></pre></div>
+<p><strong>最常搞混的两个：soft 和 hard</strong></p>
+<p>新手容易以为「soft 比较轻，所以更常用」。实际上：</p>
+<ul><li><strong>soft 的「软」指的是时间维度</strong>（只在 place 阶段生效），不是「限制弱」；</li><li><strong>hard 的「硬」指的是一直生效</strong>。</li></ul>
+<p><strong>典型场景对照</strong></p>
+<div class="tbl"><table><thead><tr><th>场景</th><th>该用哪种</th><th>理由</th></tr></thead><tbody><tr><td>mem 周围的 halo 区域</td><td>hard 或 halo</td><td>这块地永远要给 mem 出线留空间</td></tr><tr><td>某个模块暂时不想被占</td><td>soft</td><td>place 时先空着，后面工具可以优化进去</td></tr><tr><td>电源 stripe 密集区</td><td>hard</td><td>走了电源线，就放不了 cell</td></tr><tr><td>想让某区域稀疏一点</td><td>partial + 百分比</td><td>降密度，缓解拥塞</td></tr><tr><td>不想让工具在这放 mem</td><td>macro_only</td><td>stdcell 可以进来填缝</td></tr></tbody></table></div>
+<p><strong>Partial 的 density 百分比怎么理解</strong> 设 <code>density 50</code>，意思是：<strong>这个区域内的单元总面积，不超过该区域面积的 50%</strong>。不是「放一半的 cell」，而是「占一半的地方」。</p>
+<h3>四之二、Congestion：怎么量化「绕不通」</h3>
+<p>前面反复说「拥塞」，但拥塞到底怎么衡量？文档给了一个可量化的判据，这是实战里最有用的一条。</p>
+<p><strong>4.7 Congestion 的本质</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">Congestion（拥塞）= 想走的线 超过了 能走的轨道</span></code></pre></div>
+<p>用一张图理解：</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/proj-image27.png" data-fig="proj-image27.png"><img src="/fig/proj-image27.png" alt="图 8-1 Congestion Map。颜色越深表示该区域越拥塞，红色是重灾区。这张图是判断 FP 好坏的第一个依据。" loading="lazy" decoding="async"></a><figcaption>图 8-1 Congestion Map。颜色越深表示该区域越拥塞，红色是重灾区。这张图是判断 FP 好坏的第一个依据。</figcaption></figure>
+<p><strong>颜色怎么读</strong> 从浅到深，代表「需求 / 供给」的比值越来越高：</p>
+<div class="tbl"><table><thead><tr><th>颜色</th><th>含义</th><th>要不要处理</th></tr></thead><tbody><tr><td>白/浅蓝</td><td>很宽松</td><td>不用管</td></tr><tr><td>黄</td><td>有点挤</td><td>留意</td></tr><tr><td>橙</td><td>明显拥塞</td><td>需要处理</td></tr><tr><td>红</td><td>严重拥塞</td><td>必处理，否则 route 一定出问题</td></tr></tbody></table></div>
+<p><strong>4.8 Overflow：把拥塞变成一个数字</strong></p>
+<p>光看颜色太主观，工具能给你具体数值：</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">reportCongestion -hotSpot -overflow</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>参数</th><th>含义</th></tr></thead><tbody><tr><td><code>-hotSpot</code></td><td>报出拥塞热点（最严重的那几个位置）</td></tr><tr><td><code>-overflow</code></td><td>报溢出量</td></tr></tbody></table></div>
+<p><strong>Overflow 是什么</strong> 简单说就是「多出来的线量」。它分两个方向：</p>
+<div class="tbl"><table><thead><tr><th>方向</th><th>含义</th></tr></thead><tbody><tr><td><strong>H</strong>（Horizontal）</td><td>横向轨道溢出</td></tr><tr><td><strong>V</strong>（Vertical）</td><td>纵向轨道溢出</td></tr></tbody></table></div>
+<p><strong>判据（文档给的实战经验值）</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">一般设计要求：overflow 不要超过 1%</span><span class="ln ">先进工艺（如 3nm）：0.1% ～ 0.2%</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>工艺</th><th>可接受 overflow</th><th>说明</th></tr></thead><tbody><tr><td>40nm 等成熟工艺</td><td>&lt; 1%</td><td>超过 1% 就要回头改 FP 或降密度</td></tr><tr><td>先进工艺（3nm 等）</td><td>0.1% ～ 0.2%</td><td>越先进越严格</td></tr></tbody></table></div>
+<p><strong>为什么先进工艺要求更严</strong> 因为先进工艺的线更细、层更多但每层的余量更小，一点溢出就会导致局部完全绕不通。</p>
+<p><strong>4.9 一个重要的因果判断</strong></p>
+<p>记住这条链，能帮你在 project 出问题时快速定位：</p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">Floorplan 摆得不好</span><span class="ln ">  ↓</span><span class="ln ">place 之后 congestion map 大面积红色 / overflow 超标</span><span class="ln ">  ↓</span><span class="ln ">route 阶段大量 short 和 open</span></code></pre></div>
+<p><strong>所以</strong>：<strong>route 阶段看到大量 short，先回去看 place 的 congestion map，再回去看 FP。</strong></p>
+<figure class="fig-img"><a class="fig-a" href="/fig/proj-image24.png" data-fig="proj-image24.png"><img src="/fig/proj-image24.png" alt="图 8-2 打 Placement Blockage 的界面。选区域、选类型、填参数，快捷键 shift+y。" loading="lazy" decoding="async"></a><figcaption>图 8-2 打 Placement Blockage 的界面。选区域、选类型、填参数，快捷键 shift+y。</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/proj-image25.png" data-fig="proj-image25.png"><img src="/fig/proj-image25.png" alt="图 8-3 Halo 的效果。mem 四周留出一圈禁区，不允许摆 cell，给 mem 的出线留通道。" loading="lazy" decoding="async"></a><figcaption>图 8-3 Halo 的效果。mem 四周留出一圈禁区，不允许摆 cell，给 mem 的出线留通道。</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/proj-image26.png" data-fig="proj-image26.png"><img src="/fig/proj-image26.png" alt="图 8-4 Routing Blockage 的设置界面。快捷键 shift+b，可以指定在哪几层禁止走线。" loading="lazy" decoding="async"></a><figcaption>图 8-4 Routing Blockage 的设置界面。快捷键 shift+b，可以指定在哪几层禁止走线。</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/proj-image29.png" data-fig="proj-image29.png"><img src="/fig/proj-image29.png" alt="图 8-5 定义切角坐标的操作。这个在第 4 课讲过原理，这里是界面上的实际填法。" loading="lazy" decoding="async"></a><figcaption>图 8-5 定义切角坐标的操作。这个在第 4 课讲过原理，这里是界面上的实际填法。</figcaption></figure>
+<p><strong>4.10 三条快捷键（省时间）</strong></p>
+<div class="tbl"><table><thead><tr><th>快捷键</th><th>功能</th></tr></thead><tbody><tr><td><code>shift + y</code></td><td>加/切换 Placement Blockage</td></tr><tr><td><code>shift + b</code></td><td>加 Routing Blockage</td></tr><tr><td><code>F3</code></td><td>切换 Placement Blockage 的类型</td></tr></tbody></table></div>
+<p><strong><code>F3</code> 这个键值得单独说</strong> 加了 blockage 之后发现类型选错了（该用 soft 用了 hard），不用删了重画，选中它按 <code>F3</code> 就能切换类型。这个操作文档里没细说，但实际很省事。</p>
 <h3>五、宏间通道 Channel 规划</h3>
 <p>Channel 是两个 Macro 之间、Macro 与 Core 边界之间，或 Macro 与其他物理对象之间预留的布线通道。通道宽度不足时，信号线、Via、PG Straps 和 Buffer 会争夺有限资源。</p>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l8-5.png" data-fig="stage3-l8-5.png"><img src="/fig/stage3-l8-5.png" alt="图 5：两个 SRAM 之间的通道净宽计算示意" loading="lazy" decoding="async"></a><figcaption>图 5：两个 SRAM 之间的通道净宽计算示意</figcaption></figure>

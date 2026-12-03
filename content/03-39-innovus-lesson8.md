@@ -6,7 +6,7 @@ title: 第 8 课时｜Macro Halo、Blockage 与通道规划
 en: Lesson 8: Halo, Blockage and Channel Planning
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: 上一课我们已经把 SRAM / ROM 等 Macro 放到了合适位置。本课要解决的是：Macro 周围的空间怎样保护？标准单元能不能进入宏间通道？信号线是否应该经过某些金属层？
+summary: 上一课把 Macro 摆到位，本课解决 Macro 周围的空间怎么保护。除 Halo 与四种 Blockage 的选择决策表之外，重点讲拥塞的量化判据：congestion map 颜色怎么读、overflow 不超过 1%、先进工艺 0.1%~0.2%，以及「route 大量 short 要回头查 place 拥塞图」这条因果判断。
 ---
 
 ## 第 8 课时｜Macro Halo、Blockage 与通道规划 {#l8}
@@ -192,6 +192,139 @@ deleteRouteBlk -name rb_sram_channel
 ```
 
 **特别提醒** 不要在没有确认 Macro Pin Access 的情况下，把 Macro 周围所有金属层都封死。LEF 中的 OBS 已经定义宏内部的布线阻挡；额外 Routing Blockage 应针对真正需要保护的区域和层。
+
+### 四之一、四种 Blockage 怎么选：一张决策表
+
+Placement Blockage 有四种，名字很像，用途完全不同。先给一张对照表：
+
+| 类型 | Place 阶段 | OptCTS 阶段 | Route 阶段 | 用途 |
+|---|---|---|---|---|
+| **soft** | 不能摆 | **可以摆** | 可以摆 | 希望 place 时留空，后面允许占用 |
+| **hard** | 不能摆 | 不能摆 | 不能摆 | 这块地**永久禁区** |
+| **partial** | 按百分比 | 按百分比 | 按百分比 | 限制该区域单元密度 |
+| **macro_only** | 可摆 stdcell | 可摆 stdcell | 可摆 stdcell | **只禁 macro**，stdcell 照放 |
+
+**怎么选** 问自己一个问题：**这块地什么时候可以放东西？**
+
+```text
+永远不能放            → hard
+place 时不能放，后面可以 → soft
+能放但不要太密        → partial
+只是不许放 macro      → macro_only
+```
+
+**最常搞混的两个：soft 和 hard**
+
+新手容易以为「soft 比较轻，所以更常用」。实际上：
+
+- **soft 的「软」指的是时间维度**（只在 place 阶段生效），不是「限制弱」；
+- **hard 的「硬」指的是一直生效**。
+
+**典型场景对照**
+
+| 场景 | 该用哪种 | 理由 |
+|---|---|---|
+| mem 周围的 halo 区域 | hard 或 halo | 这块地永远要给 mem 出线留空间 |
+| 某个模块暂时不想被占 | soft | place 时先空着，后面工具可以优化进去 |
+| 电源 stripe 密集区 | hard | 走了电源线，就放不了 cell |
+| 想让某区域稀疏一点 | partial + 百分比 | 降密度，缓解拥塞 |
+| 不想让工具在这放 mem | macro_only | stdcell 可以进来填缝 |
+
+**Partial 的 density 百分比怎么理解** 设 `density 50`，意思是：**这个区域内的单元总面积，不超过该区域面积的 50%**。不是「放一半的 cell」，而是「占一半的地方」。
+
+### 四之二、Congestion：怎么量化「绕不通」
+
+前面反复说「拥塞」，但拥塞到底怎么衡量？文档给了一个可量化的判据，这是实战里最有用的一条。
+
+**4.7 Congestion 的本质**
+
+```text
+Congestion（拥塞）= 想走的线 超过了 能走的轨道
+```
+
+用一张图理解：
+
+:::fig proj-image27.png | 图 8-1 Congestion Map。颜色越深表示该区域越拥塞，红色是重灾区。这张图是判断 FP 好坏的第一个依据。
+:::
+
+**颜色怎么读** 从浅到深，代表「需求 / 供给」的比值越来越高：
+
+| 颜色 | 含义 | 要不要处理 |
+|---|---|---|
+| 白/浅蓝 | 很宽松 | 不用管 |
+| 黄 | 有点挤 | 留意 |
+| 橙 | 明显拥塞 | 需要处理 |
+| 红 | 严重拥塞 | 必处理，否则 route 一定出问题 |
+
+**4.8 Overflow：把拥塞变成一个数字**
+
+光看颜色太主观，工具能给你具体数值：
+
+```tcl
+reportCongestion -hotSpot -overflow
+```
+
+| 参数 | 含义 |
+|---|---|
+| `-hotSpot` | 报出拥塞热点（最严重的那几个位置） |
+| `-overflow` | 报溢出量 |
+
+**Overflow 是什么** 简单说就是「多出来的线量」。它分两个方向：
+
+| 方向 | 含义 |
+|---|---|
+| **H**（Horizontal） | 横向轨道溢出 |
+| **V**（Vertical） | 纵向轨道溢出 |
+
+**判据（文档给的实战经验值）**
+
+```text
+一般设计要求：overflow 不要超过 1%
+先进工艺（如 3nm）：0.1% ～ 0.2%
+```
+
+| 工艺 | 可接受 overflow | 说明 |
+|---|---|---|
+| 40nm 等成熟工艺 | < 1% | 超过 1% 就要回头改 FP 或降密度 |
+| 先进工艺（3nm 等） | 0.1% ～ 0.2% | 越先进越严格 |
+
+**为什么先进工艺要求更严** 因为先进工艺的线更细、层更多但每层的余量更小，一点溢出就会导致局部完全绕不通。
+
+**4.9 一个重要的因果判断**
+
+记住这条链，能帮你在 project 出问题时快速定位：
+
+```text
+Floorplan 摆得不好
+  ↓
+place 之后 congestion map 大面积红色 / overflow 超标
+  ↓
+route 阶段大量 short 和 open
+```
+
+**所以**：**route 阶段看到大量 short，先回去看 place 的 congestion map，再回去看 FP。**
+
+:::fig proj-image24.png | 图 8-2 打 Placement Blockage 的界面。选区域、选类型、填参数，快捷键 shift+y。
+:::
+
+:::fig proj-image25.png | 图 8-3 Halo 的效果。mem 四周留出一圈禁区，不允许摆 cell，给 mem 的出线留通道。
+:::
+
+:::fig proj-image26.png | 图 8-4 Routing Blockage 的设置界面。快捷键 shift+b，可以指定在哪几层禁止走线。
+:::
+
+:::fig proj-image29.png | 图 8-5 定义切角坐标的操作。这个在第 4 课讲过原理，这里是界面上的实际填法。
+:::
+
+**4.10 三条快捷键（省时间）**
+
+| 快捷键 | 功能 |
+|---|---|
+| `shift + y` | 加/切换 Placement Blockage |
+| `shift + b` | 加 Routing Blockage |
+| `F3` | 切换 Placement Blockage 的类型 |
+
+**`F3` 这个键值得单独说** 加了 blockage 之后发现类型选错了（该用 soft 用了 hard），不用删了重画，选中它按 `F3` 就能切换类型。这个操作文档里没细说，但实际很省事。
 
 ### 五、宏间通道 Channel 规划
 

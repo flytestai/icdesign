@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>第 7 课时｜Macro 摆放与 SRAM / ROM 位置规划 · 39 | IC 后端学院</title>
-<meta name="description" content="在数字后端设计中，Macro（宏单元）通常指预先设计好的较大功能模块，物理实现时以一个整体实例参与 Floorplan 和 Placement。">
+<meta name="description" content="Macro 是预设计好的大功能模块。本课除 LEF、朝向、Halo 之外，重点给四条实战规则：按模块分组而非按大小、贴边且先大后小、mem 之间必须留 channel、避开 IO 且 pin 朝内；并给出 channel 宽度的手算方法（按出 pin 数与 metal pitch）、背靠背省面积摆法、两条工具辅助命令，以及 dontuse cell 的坑。">
 <link rel="icon" href="/assets/logo.svg?v=d83d2ece5705" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/app.css?v=d83d2ece5705">
 <script>
@@ -200,15 +200,15 @@
       <div class="hero-no">39</div>
       <h1>第 7 课时｜Macro 摆放与 SRAM / ROM 位置规划</h1>
       <p class="hero-en">Lesson 7: Macro Placement and SRAM/ROM Planning</p>
-      <p class="hero-sum">在数字后端设计中，Macro（宏单元）通常指预先设计好的较大功能模块，物理实现时以一个整体实例参与 Floorplan 和 Placement。</p>
+      <p class="hero-sum">Macro 是预设计好的大功能模块。本课除 LEF、朝向、Halo 之外，重点给四条实战规则：按模块分组而非按大小、贴边且先大后小、mem 之间必须留 channel、避开 IO 且 pin 朝内；并给出 channel 宽度的手算方法（按出 pin 数与 metal pitch）、背靠背省面积摆法、两条工具辅助命令，以及 dontuse cell 的坑。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈21 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈31 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="21"><section class="ch" id="l7" data-ch="l7" data-title="第 7 课时｜Macro 摆放与 SRAM / ROM 位置规划">
+    <article id="article" data-est-min="31"><section class="ch" id="l7" data-ch="l7" data-title="第 7 课时｜Macro 摆放与 SRAM / ROM 位置规划">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l7"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <p>本课学习目标：</p>
 <ul><li>认识 Standard Cell、Hard Macro 和 SRAM / ROM。</li><li>学会从 LEF 和数据库中识别 Macro。</li><li>掌握 Macro 的摆放风格和位置规划原则。</li><li>学会 R0、R90、R180、R270、MX、MY 等方向。</li><li>理解 Macro Pin 朝向、Halo 和 Channel。</li><li>学会在 Innovus 中移动、旋转和固定 Macro。</li><li>使用 Tcl 完成 Macro 摆放，并检查合法性。</li></ul>
@@ -243,6 +243,59 @@
 <h4>4.1 先看连接关系，再决定位置</h4>
 <ul><li>检查 Macro 与主要使用它的逻辑模块之间的连接关系。</li><li>检查 Macro 与 IO 端口之间是否存在大量数据 / 控制连接。</li><li>让通信密集的宏与逻辑尽量靠近，但不要为了缩短距离牺牲必要通道。</li><li>高速度或噪声敏感模拟 IP，需要结合电源域、隔离和噪声要求规划。</li><li>多个宏之间避免形成狭窄、曲折的通道和中间死区。</li></ul>
 <p>Cadence 的 Floorplan 指南建议参考数据流图，评估 periphery、island、doughnut 等风格；并根据 Macro 到目标连接逻辑的距离、IO 锚点、噪声隔离、电源域和宏间空间进行规划。指南还建议宏深度尽量控制在 1 到 2 层，以利于 CTS、优化和 DFT。</p>
+<h3>四之一、Mem 摆放的四条实战规则</h3>
+<p>前面讲的是「原则」，这里给的是<strong>工程上真正照着做的那几条</strong>。这四条是经验总结，比任何理论都管用。</p>
+<p><strong>4.2 规则一：按模块分组，同模块的摆在一起</strong></p>
+<p>一个设计里可能有几十个 SRAM，它们分属不同功能模块。<strong>同一个模块的 mem 要尽量摆在一块</strong>。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/proj-image21.png" data-fig="proj-image21.png"><img src="/fig/proj-image21.png" alt="图 7-1 同一个模块的 mem 用同一种颜色标记，摆在相邻区域。这样这个模块内部的连线短，时序好做。" loading="lazy" decoding="async"></a><figcaption>图 7-1 同一个模块的 mem 用同一种颜色标记，摆在相邻区域。这样这个模块内部的连线短，时序好做。</figcaption></figure>
+<p><strong>为什么不按大小摆，而按模块摆</strong> 因为 mem 之间是有连线的。同一个模块的 mem 之间数据交互频繁，摆在一起线就短；如果按大小排，同一个模块的两个 mem 被分到芯片两头，中间要拉一条横穿全片的长线——这条线会带来延迟、拥塞，甚至要做时序例外。</p>
+<p><strong>实际操作</strong> 先在网表里按 hierarchy 把 mem 分组，用不同颜色标记，然后一组一组摆。</p>
+<p><strong>4.3 规则二：贴边摆，先大后小</strong></p>
+<p>两条一起说，因为它们经常同时用：</p>
+<div class="tbl"><table><thead><tr><th>规则</th><th>为什么</th></tr></thead><tbody><tr><td><strong>尽量贴边摆</strong></td><td>边缘区域本来就不适合放标准单元（离电源远、通道窄），给 mem 用正好</td></tr><tr><td><strong>先摆大的，再摆小的</strong></td><td>大 mem 数量少但占地面积大、位置约束多；小 mem 灵活，可以填剩下的空当</td></tr></tbody></table></div>
+<p><strong>如果反过来先摆小的</strong> 等你要放大 mem 时，会发现到处都被小 mem 占住了，只能把之前摆的推倒重来。<strong>这是新手最容易犯的错。</strong></p>
+<p><strong>4.4 规则三：mem 之间必须留 channel</strong></p>
+<p>这条是硬要求，不留 channel 后面一定出问题。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/proj-image22.png" data-fig="proj-image22.png"><img src="/fig/proj-image22.png" alt="图 7-2 摆放 mem 的工具界面。工具能帮你按规则自动摆一版，但摆完一定要人工调整。" loading="lazy" decoding="async"></a><figcaption>图 7-2 摆放 mem 的工具界面。工具能帮你按规则自动摆一版，但摆完一定要人工调整。</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/proj-image23.png" data-fig="proj-image23.png"><img src="/fig/proj-image23.png" alt="图 7-3 Floorplan 工具栏。这些按钮对应的就是常用的摆放、约束命令。" loading="lazy" decoding="async"></a><figcaption>图 7-3 Floorplan 工具栏。这些按钮对应的就是常用的摆放、约束命令。</figcaption></figure>
+<p><strong>4.5 Channel 到底要留多宽：手算方法</strong></p>
+<p>这是文档里最有价值的一个计算——很多人只知道「要留 channel」，但说不出<strong>留多少</strong>。</p>
+<p><strong>计算逻辑</strong> channel 的宽度，取决于这里要过多少根线：</p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">要从 channel 走的线数 = 两个 mem 在这条通道上出 pin 的总数</span><span class="ln ">每根线占的宽度     = 该金属层的 pitch</span><span class="ln ">channel 最小宽度   = 线数 × pitch ÷ 走线层数</span></code></pre></div>
+<p><strong>文档给的实例</strong>：</p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">某个 mem 出 pin 30 个，走 M6 和 M8 两层，假设 pitch 是 0.1 μm</span><span class="ln ">30 × 0.1 ÷ 2 = 1.5 μm</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>项</th><th>值</th><th>说明</th></tr></thead><tbody><tr><td>线数</td><td>30</td><td>这个 mem 在这条边上的 pin 数量</td></tr><tr><td>pitch</td><td>0.1 μm</td><td>该层的布线间距（查工艺文件）</td></tr><tr><td>层数</td><td>2</td><td>M6 + M8 两层都能走</td></tr><tr><td>结果</td><td>1.5 μm</td><td>这条 channel <strong>理论最小</strong>宽度</td></tr></tbody></table></div>
+<p><strong>这个 1.5 μm 能不能直接用</strong> <strong>不能。</strong> 它只是理论下限。实际要留的宽度还要叠加：</p>
+<div class="tbl"><table><thead><tr><th>要加的量</th><th>为什么</th></tr></thead><tbody><tr><td>电源线</td><td>channel 里通常要过 VDD/VSS 的 stripe</td></tr><tr><td>余量</td><td>布线器不是完美算法，需要绕行空间</td></tr><tr><td>DRC 间距</td><td>线之间要满足最小间距</td></tr></tbody></table></div>
+<p><strong>工程经验值</strong> 算出来的理论值，通常<strong>乘 1.5 到 2 倍</strong>作为实际 channel 宽度。算出来 1.5 μm，实际留 2.5～3 μm 是比较稳妥的。</p>
+<p><strong>面试常问</strong> 文档里专门提到这是个面试高频题：「你们工作中 mem 之间 channel 留多大？为什么？」——<strong>能答出「按出 pin 数量和 metal pitch 算」，比答「凭经验留 3 μm」高一档</strong>，因为前者说得出依据。</p>
+<p><strong>4.6 规则四：避开 IO，pin 朝内</strong></p>
+<div class="tbl"><table><thead><tr><th>要点</th><th>原因</th></tr></thead><tbody><tr><td>mem 避开 IO port 位置</td><td>IO 那一片要出线，mem 压上去线出不来</td></tr><tr><td>mem 出 pin 尽量朝里</td><td>朝里连到 core 内部，路径短；朝外就得绕回来</td></tr></tbody></table></div>
+<p><strong>4.7 更进一步：背靠背摆法</strong></p>
+<p>当 mem 特别多、面积特别紧时，有一种极端摆法：</p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">普通摆法：          背靠背摆法：</span><span class="ln ">┌────┐ ┌────┐      ┌────┐┌────┐</span><span class="ln ">│mem │ │mem │      │mem ││mem │</span><span class="ln ">│    │ │    │      │    ││    │</span><span class="ln ">└────┘ └────┘      └────┘└────┘</span><span class="ln ">  ↕ channel 2.5μm      ↕ channel 0.2μm（极小）</span></code></pre></div>
+<p><strong>原理</strong> 两个 mem 的出 pin 都朝向<strong>外侧</strong>，中间那条边没有 pin，只需要满足 DRC 的最小间距，channel 能压到极小。</p>
+<div class="tbl"><table><thead><tr><th>摆法</th><th>channel</th><th>优点</th><th>代价</th></tr></thead><tbody><tr><td>常规（pin 相对）</td><td>2～3 μm</td><td>布线宽松</td><td>占面积</td></tr><tr><td>背靠背（pin 朝外）</td><td>0.2～0.5 μm</td><td><strong>省大量面积</strong></td><td>pin 朝外的那些 mem，出线要绕远</td></tr></tbody></table></div>
+<p><strong>适用条件</strong> 背靠背不是万能的。文档特别提醒：<strong>背靠背中间也会有一点 channel（不是零）</strong>，而且需要特定的摆放角度和相对位置。<strong>只有当你确认这些 mem 的出线方向允许朝外时，才能用</strong>。</p>
+<p><strong>4.8 工具辅助：两条让工具先摆一版的命令</strong></p>
+<p>mem 太多（几十上百个）时，纯手工摆不现实。两种工具辅助方式：</p>
+<p><strong>方式一：让工具自动把 macro 贴边</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">set_fp_strategy -macros_on_edge on</span></code></pre></div>
+<figure class="fig-img"><a class="fig-a" href="/fig/proj-image28.png" data-fig="proj-image28.png"><img src="/fig/proj-image28.png" alt="图 7-4 set_fp_strategy -macros_on_edge on 的效果。工具会把 macro 尽量推到边界，中间留出大片区域给标准单元。" loading="lazy" decoding="async"></a><figcaption>图 7-4 set_fp_strategy -macros_on_edge on 的效果。工具会把 macro 尽量推到边界，中间留出大片区域给标准单元。</figcaption></figure>
+<div class="tbl"><table><thead><tr><th>参数</th><th>含义</th></tr></thead><tbody><tr><td><code>set_fp_strategy</code></td><td>设置 floorplan 策略</td></tr><tr><td><code>-macros_on_edge on</code></td><td>让 macro 优先贴边</td></tr></tbody></table></div>
+<p><strong>这条命令的局限</strong> 文档说得很直白：「这种方法<strong>较为粗糙</strong>」。它只按「贴边」这一个目标摆，不考虑你的模块分组、不计算 channel 够不够。所以<strong>只能用来快速得到一个初始版本</strong>，之后必须手工调。</p>
+<p><strong>方式二：用 Marching Learning 让工具「学」你的约束</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">marchlearning 是 Innovus 的一个功能：你可以给它一份配置文件，</span><span class="ln ">写清楚「哪些 mem 要在一起」「间距至少多少」「边界怎么留」，</span><span class="ln ">它按这些规则自动摆一版。</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>特点</th><th>说明</th></tr></thead><tbody><tr><td>可配置约束</td><td>能表达边界、间距、分组要求</td></tr><tr><td>比 <code>macros_on_edge</code> 智能</td><td>不只知道贴边，还知道你的规则</td></tr><tr><td>建议用法</td><td>每个阶段都跑一版，作为调整的起点</td></tr></tbody></table></div>
+<p><strong>推荐的实操流程</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">1. 用 set_fp_strategy -macros_on_edge on 或 marchlearning 出一版</span><span class="ln ">2. 导出这一版（存数据库 / 导 floorplan tcl）</span><span class="ln ">3. 人工审视：channel 够不够、模块有没有在一起、IO 有没有被挡</span><span class="ln ">4. 手工调整</span><span class="ln ">5. 再存一版</span></code></pre></div>
+<p><strong>不要跳过第 3 步</strong> 工具摆出来的东西，看起来整齐，但十有八九在某个角落有 channel 不够的地方。<strong>工具负责减少你的重复劳动，判断仍然要人做。</strong></p>
+<p><strong>4.9 一个容易被忽略的坑：dontuse cell</strong></p>
+<p>每个 PR 阶段，flow 都会设置一份 <code>dontuse cell</code> 列表，禁止工具使用某些指定的 cell。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 查看当前设置了哪些 dontuse</span><span class="ln ">setDontUse &lt;cell名&gt; true     # 设置</span><span class="ln ">setDontUse &lt;cell名&gt; false    # 取消</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>为什么要设 dontuse</th><th>举例</th></tr></thead><tbody><tr><td>某些 cell 有已知缺陷</td><td>某个驱动单元在低电压下不稳定</td></tr><tr><td>某些 cell 功耗太高</td><td>大驱动单元漏电大，非必要不用</td></tr><tr><td>某些 cell 时序差</td><td>库里的「陷阱」单元</td></tr><tr><td>项目规范禁止</td><td>公司统一规定</td></tr></tbody></table></div>
+<p><strong>ECO 阶段必须检查这条</strong> 文档特别指出：到了 ECO 阶段，会有一道检查——<strong>设计里是否混进了 dontuse 的 cell，如果有必须替换掉</strong>。</p>
+<p><strong>为什么会混进来</strong> 因为 dontuse 列表是会变的。项目中途如果加了一个新的 dontuse 单元，而设计里早就用了它，就会留下隐患。<strong>这也是为什么每个阶段都要重新确认 dontuse 列表的原因。</strong></p>
 <h3>五、Macro Pin 朝向：让连接路径更直接</h3>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l7-3.png" data-fig="stage3-l7-3.png"><img src="/fig/stage3-l7-3.png" alt="图 3：Macro Pin 朝向相关逻辑的较好示例，以及背向逻辑的绕线风险" loading="lazy" decoding="async"></a><figcaption>图 3：Macro Pin 朝向相关逻辑的较好示例，以及背向逻辑的绕线风险</figcaption></figure>
 <p>如果 SRAM 的数据 / 地址 Pin 位于某一侧，通常要考虑将该侧朝向主要访问它的逻辑或预留的布线通道。若 Pin 朝外，信号可能绕过 Macro 边缘，增加路径长度、Via 和局部拥塞。</p>

@@ -6,7 +6,7 @@ title: 第 39 课时｜OptRoute 实战：Post-Route ECO 与增量布线
 en: Lesson 37: OptRoute Practice
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: 前面 Route 阶段主要完成 Global Route、Detailed Route 和 Post-Route 检查。
+summary: 本课在已布线的设计上做增量优化。除 optDesign -postRoute 与 Incremental Route 外，补充 ECO 三条核心命令：ecoAddRepeater 插 buffer（含 fix_drv_0308_01 式的命名规范）、ecoDeleteRepeater 删除（含 -invPair 防误删）、ecoChangeCell 换单元；以及 report_timing 六种用法与「用 -through 复现报告里同一条路径」的技巧。
 ---
 
 ## 第 39 课时｜OptRoute 实战：Post-Route ECO 与增量布线 {#l39}
@@ -304,6 +304,187 @@ optDesign -postRoute
 Cadence 19.11 指南指出，拥塞设计中最后几条路径可能被 ECO Routing 绕行；对于多 VT Library，可以尝试 LEF-Safe Cell Swapping-only 优化。但这不是所有设计都适用的通用方案。
 
 **选择动作的顺序** 先定位是 Cell Delay 还是 Net Delay，再选择 Cell Sizing、Buffer、Wire Cut 或 Reroute。不要一开始就同时改多类参数。
+
+### 八之一、三条 ECO 命令：插、删、换
+
+ECO 阶段 90% 的动作，就是这三条命令。文档把它们讲得很清楚，这里补全。
+
+**8.4 ecoAddRepeater：插入一个 buffer 或 inverter**
+
+```tcl
+ecoAddRepeater \
+    -cell BUF_X2 \                          # 用哪个单元
+    -loc 120.5 340.2 \                      # 插在哪个物理位置
+    -name fix_drv_0308_01 \                 # 给这个新实例起名字
+    -net net_1234 \                         # 在哪根 net 上插
+    -newNetName net_1234_buf \              # 插完后新产生的 net 名字
+    -term u_core/u_reg/Q                    # 或者指定在某个 pin 上插
+```
+
+| 参数 | 含义 | 能不能省 |
+|---|---|---|
+| `-cell` | 插入什么单元（BUF_X2、INV_X4 等） | 不能省 |
+| `-loc` | 插在哪（物理坐标 x y） | 不能省（不然不知道该放哪） |
+| `-name` | 新实例的名字 | **强烈建议给**（见下面的命名规范） |
+| `-net` | 在哪根 net 上插 | `-net` 和 `-term` 二选一 |
+| `-newNetName` | 插入后新 net 的名字 | 可以省，工具自动起名 |
+| `-term` | 在某个 pin 上插 | `-net` 和 `-term` 二选一 |
+
+**关于 `-name` 的命名规范（文档给的实用建议）**
+
+> `fix_drv_0308_01` 含义：在 3 月 8 日，为了修复 drv 问题插入的第一个单元。
+
+拆开看这个命名法：
+
+```text
+fix_drv_0308_01
+ │   │   │    └── 序号：当天第 1 个
+ │   │   └─────── 日期：03-08
+ │   └─────────── 目的：drv（修 design rule violation）
+ └─────────────── 动作：fix
+```
+
+**为什么这个规范值钱** 因为 ECO 期间你会插几百个 buffer。**三个月后有人问「这个 buffer 为什么在这」，看名字就知道**：
+
+| 名字 | 一眼看出 |
+|---|---|
+| `fix_drv_0308_01` | 3月8日修 DRV 插的 |
+| `fix_hold_0315_07` | 3月15日修 hold 插的 |
+| `opt_setup_0320_03` | 3月20日优化 setup 插的 |
+| `BUF_X2_12345` | **什么都看不出来** |
+
+**这就是文档里说的「debug 一些单元在什么时候插入的、为了修复什么问题才添加的这个缓冲器」**——靠命名，不靠回忆。
+
+**8.5 ecoDeleteRepeater：删掉插入的单元**
+
+```tcl
+ecoDeleteRepeater \
+    -inst {fix_drv_0308_01 fix_drv_0308_02} \   # 要删的实例名（可以多个）
+    -invPair                                     # 删除成对的 inverter
+```
+
+| 参数 | 含义 |
+|---|---|
+| `-inst` | 要删的实例，可以给一个列表 |
+| `-invPair` | 如果是「一对 inverter 背靠背」（相当于 buffer），一起删掉 |
+
+**为什么要 `-invPair`** 有时候为了避免用 buffer（有些库里 buffer 不能用），会用两个反相器背靠背代替。删的时候如果只删一个，会留下一个孤单的反相器，把信号反了——**设计就错了**。所以这条参数是防止误删的。
+
+**8.6 ecoChangeCell：换一个单元**
+
+```tcl
+ecoChangeCell -inst u_core/u_buf_12 -cell BUF_X4
+```
+
+| 场景 | 用法 |
+|---|---|
+| 驱动不够 → 换大驱动 | `BUF_X2` 换成 `BUF_X4` |
+| 功耗太高 → 换小驱动 | `BUF_X4` 换成 `BUF_X2` |
+| 换阈值电压 | `SVT` 换 `LVT`（快但漏电大）或 `HVT`（慢但省电） |
+
+**这三条命令的共同点：只改动指定对象，不动别的**
+
+这是 ECO 的核心价值——**最小扰动**。你不能因为要修一条 net，就让工具把整片重新优化一遍（那会把已经收敛的时序全打乱）。ECO 就是「精准下刀」。
+
+### 八之二、report_timing：报时序的六种用法
+
+文档把 report_timing 的常用参数列全了，这是每天都要用的。
+
+**8.7 最常用的几个**
+
+```tcl
+# 报 setup（默认只报一条最差的）
+report_timing -late
+
+# 报 hold
+report_timing -early
+
+# 报多条（不只看最差那一条）
+report_timing -late -nworst 3
+
+# 只看某个 path group
+report_timing -late -path_group FCLK
+```
+
+| 参数 | 含义 | 说明 |
+|---|---|---|
+| `-late` | 报 setup | late = 数据太晚 |
+| `-early` | 报 hold | early = 数据太早 |
+| `-nworst N` | 报最差的 N 条 | 默认只报 1 条 |
+| `-path_group 名` | 只看某个组 | 组名来自 `group_path` 定义的 |
+
+**注意 `-late` / `-early` 的对应关系容易记反**：
+
+```text
+-late  → setup（查数据来得太晚）
+-early → hold （查数据来得太早）
+```
+
+**记忆法**：`late` 是数据「晚」，晚到就赶不上 setup；`early` 是数据「早」，早到就冲掉 hold。
+
+**8.8 深入查路径的四个参数**
+
+```tcl
+# 显示完整的时钟路径（从时钟源一路到触发器）
+report_timing -path_type full_clock
+
+# 同时显示中间的 net（不只看 cell）
+report_timing -net
+
+# 报从某个起点开始的
+report_timing -from [get_pins u_core/u_reg/Q]
+
+# 报到某个终点结束的
+report_timing -to [get_pins u_core/u_reg2/D]
+
+# 报从 A 到 B 的（最精确）
+report_timing -from <起点> -to <终点>
+```
+
+| 参数 | 作用 | 什么时候用 |
+|---|---|---|
+| `-path_type full_clock` | 展开完整时钟路径 | 查「时钟为什么到得晚」 |
+| `-net` | 显示 net 而不只是 cell | 查「哪一段线延迟大」 |
+| `-from` | 指定起点 | 已知某条路径有问题，要看细节 |
+| `-to` | 指定终点 | 同上 |
+| `-from ... -to ...` | 精确指定一条路径 | 最常用 |
+
+**8.9 一个关键技巧：报出和 rpt 文件里一模一样的路径**
+
+文档给了这个技巧，非常实用：
+
+```tcl
+report_timing -from <起点> -to <终点> -through <穿过点>
+```
+
+**为什么需要 `-through`** 因为从 A 到 B 可能有多条路径（经过不同的中间逻辑）。如果只给 `-from` 和 `-to`，工具会报它认为最差的那条，**未必是 rpt 文件里那条**。
+
+加上 `-through`（指定必须经过某个点），就能**精确定位到报告里的那一条**。
+
+```text
+场景：rpt 文件里说某条路径违例 -80ps，你想在工具里复现它
+做法：从 rpt 里读出 startpoint、endpoint、还有路径中间的一个点
+      report_timing -from <start> -to <end> -through <中间点>
+结果：报出来的就是同一条，数字应该一致
+```
+
+**这个技巧的用处**：**验证「报告和工具说的是同一件事」**。如果复现不出来，说明你看的不是同一条路径，之前的分析全白做。
+
+**8.10 checkPlace：布局有没有问题**
+
+```tcl
+checkPlace
+```
+
+这一条命令检查整体布局是否合法：
+
+| 检查项 | 问题表现 |
+|---|---|
+| **overlap** | 两个 cell 叠在一起 |
+| **VT mismatch** | 单元阈值电压不匹配（同一区域混用了不该混的） |
+| **不在 row 上** | cell 没 legalize |
+
+**什么时候跑** place 之后必跑一次，ECO 之后也要跑（因为 ECO 插了 buffer，可能打破布局合法性）。
 
 ### 九、OptRoute 的完整闭环：ECO 后重新提取 RC 与 Timing
 

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>第 17 课时｜Placement 时序优化与 Setup / Hold 初步分析 · 47 | IC 后端学院</title>
-<meta name="description" content="假设一个芯片的工作时钟频率为 500 MHz，则时钟周期为 2 ns。同步数据路径需要在时钟约束规定的时间窗口内完成数据传输。">
+<meta name="description" content="本课从时钟周期讲到 WNS/TNS。核心是 OCV 这一块：为什么需要 derate、OCV 缺什么、CPPR 去重复悲观、AOCV 按级数与距离查表、SOCV 用正态分布，四代演进讲清动机；并完整推导 setup/hold 公式，说明为什么 hold 与频率无关、为什么 place 阶段不看 hold。">
 <link rel="icon" href="/assets/logo.svg?v=d83d2ece5705" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/app.css?v=d83d2ece5705">
 <script>
@@ -200,15 +200,15 @@
       <div class="hero-no">47</div>
       <h1>第 17 课时｜Placement 时序优化与 Setup / Hold 初步分析</h1>
       <p class="hero-en">Lesson 15: Timing-driven Placement and Setup/Hold</p>
-      <p class="hero-sum">假设一个芯片的工作时钟频率为 500 MHz，则时钟周期为 2 ns。同步数据路径需要在时钟约束规定的时间窗口内完成数据传输。</p>
+      <p class="hero-sum">本课从时钟周期讲到 WNS/TNS。核心是 OCV 这一块：为什么需要 derate、OCV 缺什么、CPPR 去重复悲观、AOCV 按级数与距离查表、SOCV 用正态分布，四代演进讲清动机；并完整推导 setup/hold 公式，说明为什么 hold 与频率无关、为什么 place 阶段不看 hold。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈20 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈33 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="20"><section class="ch" id="l17" data-ch="l17" data-title="第 17 课时｜Placement 时序优化与 Setup / Hold 初步分析">
+    <article id="article" data-est-min="33"><section class="ch" id="l17" data-ch="l17" data-title="第 17 课时｜Placement 时序优化与 Setup / Hold 初步分析">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l17"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <p>本课学习目标：</p>
 <ul><li>理解 Setup Time、Hold Time、Arrival Time、Required Time 和 Slack。</li><li>掌握 WNS、TNS、Violating Paths 与 Path Group 的含义。</li><li>学会识别 Startpoint、Endpoint 和 Critical Path。</li><li>理解 Cell Delay、Net Delay、Buffer Insertion 与 Cell Sizing 对时序的影响。</li><li>使用 timeDesign -preCTS 生成 Pre-CTS 时序报告。</li><li>通过 report_timing -net 阅读关键路径。</li><li>理解 Pre-CTS Hold 分析的局限，知道 Hold 修复主要在 CTS 后进行。</li><li>使用 Timing-driven Placement / Pre-CTS Optimization 改善 Setup 路径。</li></ul>
@@ -262,7 +262,24 @@
 <p>WNS = -0.080 ns，因为它是最差的负 Slack。</p>
 <p>TNS = -0.030 - 0.080 - 0.015 = -0.125 ns。</p>
 <p>实际工具报告通常按 Path Group 和 Analysis View 分开统计。阅读 WNS / TNS 时，要确认当前报告的检查类型、Path Group、Corner 和 View。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/proj-image33.png" data-fig="proj-image33.png"><img src="/fig/proj-image33.png" alt="图 17-2 Timing 分析界面。Setup 检查的核心就是比「数据到达时间」和「数据要求时间」，这个界面把这条路径的每一段延迟都列了出来。" loading="lazy" decoding="async"></a><figcaption>图 17-2 Timing 分析界面。Setup 检查的核心就是比「数据到达时间」和「数据要求时间」，这个界面把这条路径的每一段延迟都列了出来。</figcaption></figure>
 <p><strong>读报告的顺序</strong> 先看 Setup / Hold 类型，再看 Path Group、WNS、TNS 和 Violating Paths；随后查看具体最差路径。不要只看一个全局 WNS 数字。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/proj-image36.png" data-fig="proj-image36.png"><img src="/fig/proj-image36.png" alt="图 17-3 TNS 与 summary 报告。WNS 只告诉你最差的那一条，TNS 告诉你整体差多少——两个必须一起看。" loading="lazy" decoding="async"></a><figcaption>图 17-3 TNS 与 summary 报告。WNS 只告诉你最差的那一条，TNS 告诉你整体差多少——两个必须一起看。</figcaption></figure>
+<h4>4.2 只看 WNS 会误判：TNS 才说明「整体有多烂」</h4>
+<p>这是实战里很重要的一个判断：</p>
+<div class="tbl"><table><thead><tr><th>情况</th><th>WNS</th><th>TNS</th><th>说明</th></tr></thead><tbody><tr><td>A</td><td>-0.05 ns</td><td>-0.06 ns</td><td>只有一条路径略微超标，<strong>好修</strong></td></tr><tr><td>B</td><td>-0.05 ns</td><td>-8.0 ns</td><td>同样最差，但<strong>上百条路径超标</strong>，难修</td></tr></tbody></table></div>
+<p><strong>两者 WNS 一样，但工作量差十倍。</strong> 所以：</p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">WNS 告诉你「最差的有多差」→ 判断能不能救</span><span class="ln ">TNS 告诉你「一共有多少要修」→ 判断要花多少时间</span></code></pre></div>
+<p><strong>实战建议</strong> 看报告先看 TNS。如果 TNS 很大（比如 -5ns 以上），说明是大面积问题，不是修一两条路径能解决的，得回头改 FP 或降密度。</p>
+<h4>4.3 Fanout：为什么一个输出带太多输入会出问题</h4>
+<figure class="fig-img"><a class="fig-a" href="/fig/proj-image34.png" data-fig="proj-image34.png"><img src="/fig/proj-image34.png" alt="图 17-4 fanout（扇出）示意。一个输出驱动多个输入，扇出越大，驱动能力越吃紧。" loading="lazy" decoding="async"></a><figcaption>图 17-4 fanout（扇出）示意。一个输出驱动多个输入，扇出越大，驱动能力越吃紧。</figcaption></figure>
+<p><strong>Fanout 是什么</strong> 一个输出引脚连了几个输入引脚，就叫扇出几。比如一个 buffer 的输出连了 20 个触发器的 D 端，扇出就是 20。</p>
+<p><strong>扇出过大会怎样</strong></p>
+<div class="tbl"><table><thead><tr><th>后果</th><th>原因</th></tr></thead><tbody><tr><td>transition 变差</td><td>一个单元要推 20 个负载，波形爬不上去</td></tr><tr><td>延迟变大</td><td>负载电容大，充放电慢</td></tr><tr><td>容易违例</td><td>上两条叠加</td></tr></tbody></table></div>
+<p><strong>修法</strong> 插 buffer 把负载分掉：</p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">修之前：[BUF] ──┬──&gt; 20 个负载（推不动）</span><span class="ln ">               │</span><span class="ln ">修之后：[BUF] ──┬──[BUF]──&gt; 10 个</span><span class="ln ">               └──[BUF]──&gt; 10 个</span></code></pre></div>
+<p>这就是 <code>max_fanout</code> 这条 DRV 的意义——它是<strong>上限</strong>，超了就得分。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/proj-image35.png" data-fig="proj-image35.png"><img src="/fig/proj-image35.png" alt="图 17-5 Placement summary 报告。这里汇总了面积、利用率、WNS/TNS、DRV 等关键数字，是判断「这个阶段能不能往下走」的总表。" loading="lazy" decoding="async"></a><figcaption>图 17-5 Placement summary 报告。这里汇总了面积、利用率、WNS/TNS、DRV 等关键数字，是判断「这个阶段能不能往下走」的总表。</figcaption></figure>
 <h3>五、Timing Report：关键路径报告怎么看？</h3>
 <p>一份 Timing Report 通常包含 Startpoint、Endpoint、Path Group、Path Type、Arrival Time、Required Time、Slack 和每一级 Cell / Net 延迟。</p>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l15-6.png" data-fig="stage3-l15-6.png"><img src="/fig/stage3-l15-6.png" alt="图 6：教学绘制的 Timing Report 示例；实例名、单元名和数值均为虚构数据。" loading="lazy" decoding="async"></a><figcaption>图 6：教学绘制的 Timing Report 示例；实例名、单元名和数值均为虚构数据。</figcaption></figure>
@@ -272,6 +289,62 @@
 <p>Cadence 建议不要只看第一条最差路径，应图形化检查多条关键路径，并调查 Cell / Net Delay、Buffering、Sizing 和拥塞位置。</p>
 <h4>5.2 Path Group 常见类型</h4>
 <div class="tbl"><table><thead><tr><th>Path Group</th><th>含义</th></tr></thead><tbody><tr><td>reg2reg</td><td>寄存器到寄存器，常见核心同步路径</td></tr><tr><td>in2reg</td><td>输入端口到寄存器</td></tr><tr><td>reg2out</td><td>寄存器到输出端口</td></tr><tr><td>in2out</td><td>输入端口到输出端口</td></tr><tr><td>reg2cgate</td><td>寄存器到时钟门控相关检查路径（若设计中存在）</td></tr></tbody></table></div>
+<h3>五之一、OCV / AOCV / SOCV / CPPR：时序分析为什么要「悲观」</h3>
+<p>这是整个 STA 里最抽象、也最容易被跳过的一块。但它是<strong>签核能不能过</strong>的关键——同样的设计，用不同的 OCV 设置，WNS 可能差 100ps 以上。</p>
+<p><strong>5.6 为什么需要 OCV：芯片上每个地方都不一样</strong></p>
+<p>先看一个基本事实：</p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">Chip 上不同区域的实际 PVT 不同：</span><span class="ln ">  芯片中心：温度高一点、电压低一点</span><span class="ln ">  芯片边缘：温度低一点</span><span class="ln ">  不同批次的硅片：工艺参数有偏差</span></code></pre></div>
+<p><strong>PVT</strong> = Process（工艺）/ Voltage（电压）/ Temperature（温度）。这三个东西在芯片上<strong>不是处处相同</strong>的。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/proj-image33.png" data-fig="proj-image33.png"><img src="/fig/proj-image33.png" alt="图 17-1 时序分析中 setup 检查的完整路径。从发射触发器出发，经过组合逻辑，到达接收触发器，每一段延迟都有不确定性。" loading="lazy" decoding="async"></a><figcaption>图 17-1 时序分析中 setup 检查的完整路径。从发射触发器出发，经过组合逻辑，到达接收触发器，每一段延迟都有不确定性。</figcaption></figure>
+<p><strong>OCV 的思路</strong> 既然不确定，那就<strong>按最坏情况算</strong>：给每个延迟加一个「悲观系数」（derate），让分析结果比实际情况更差。如果最坏情况都能过，那实际情况一定过。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 设置 derate（举例：所有单元延迟按 1.05 倍算）</span><span class="ln ">set_timing_derate -late  1.05    # 算「最晚到达」时，路径延迟 ×1.05</span><span class="ln ">set_timing_derate -early 0.95    # 算「最早到达」时，路径延迟 ×0.95</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>参数</th><th>用在哪个检查</th><th>为什么</th></tr></thead><tbody><tr><td><code>-late 1.05</code></td><td>setup（查数据太晚）</td><td>假设数据比预期更慢</td></tr><tr><td><code>-early 0.95</code></td><td>hold（查数据太早）</td><td>假设数据比预期更快</td></tr></tbody></table></div>
+<p><strong>5.7 OCV 的致命缺陷：路径越长越悲观</strong></p>
+<p>问题来了。假设一条路径经过 10 个单元，另一条经过 2 个单元：</p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">短路径（2 级）：2 × 1.05 = 2.10  （多算了 0.10）</span><span class="ln ">长路径（10 级）：10 × 1.05 = 10.50（多算了 0.50）</span></code></pre></div>
+<p><strong>每级都乘 1.05，级数多的路径被多算了更多</strong>。但真实情况是——<strong>同一颗芯片上的偏差，不会随路径长度线性累积</strong>，因为很多偏差是「系统性」的（整片一起偏），不是每一级各自独立偏。</p>
+<p><strong>结果</strong>：长路径被过度悲观地判为违例，你花大量时间去修一条实际上没问题的路径。</p>
+<p><strong>5.8 CPPR：把「共同路径」的悲观去掉</strong></p>
+<p>这是第一个改进。看这条路径：</p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">        ┌──── 共同路径（时钟从 CK 源到分叉点）────┐</span><span class="ln ">        │                                        │</span><span class="ln ">CK ─────┤                                        ├──&gt; 发射触发器 CK</span><span class="ln ">        │                                        └──&gt; 接收触发器 CK</span></code></pre></div>
+<p><strong>共同路径上的延迟，两边都乘了 derate</strong>。但这段延迟是<strong>同一段物理路径</strong>，它的偏差对两边是<strong>一样</strong>的——同时变慢或同时变快。所以「一边乘 1.05、一边乘 0.95」这种假设是<strong>错的</strong>，两头都按同一个系数才对。</p>
+<p><strong>CPPR（Clock Path Pessimism Removal，公共路径悲观去除）</strong> 就是把这段重复计算的悲观减掉。</p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">CPPR = 把共同路径上「多减的那份悲观」加回来</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>概念</th><th>作用</th></tr></thead><tbody><tr><td>CPPR</td><td>去掉时钟共同路径上的重复悲观</td></tr><tr><td>效果</td><td>时序结果变乐观，少修很多没必要的违例</td></tr></tbody></table></div>
+<p><strong>5.9 AOCV：让 derate 随情况变化</strong></p>
+<p>CPPR 只解决了时钟共同路径的问题。<strong>数据路径上的 OCV 悲观还在</strong>。AOCV（Advanced OCV）的思路是：</p>
+<blockquote><p><strong>不要让所有路径用同一个 derate，而是按「级数」和「距离」分别给。</strong></p></blockquote>
+<div class="tbl"><table><thead><tr><th>因素</th><th>关系</th><th>直觉解释</th></tr></thead><tbody><tr><td><strong>电路级数</strong></td><td>成<strong>反比</strong></td><td>级数越多，derate 越小</td></tr><tr><td><strong>物理距离</strong></td><td>成<strong>正比</strong></td><td>距离越远，derate 越大</td></tr></tbody></table></div>
+<p><strong>为什么级数多反而 derate 小</strong> 因为随机偏差会<strong>相互抵消</strong>。一级偏快一级偏慢，加起来就接近平均值了。级数越多，抵消越充分，总偏差相对越小。</p>
+<p><strong>为什么距离远 derate 大</strong> 因为距离远了，工艺梯度、温度梯度的影响确实更大。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># AOCV 用一张查表（.aocv 文件），按级数和距离查 derate</span><span class="ln ">read_aocvm chip.aocv</span><span class="ln ">set_analysis_view -setup {ss_func} -hold {ff_func}</span></code></pre></div>
+<p><strong>5.10 SOCV / POCV：用概率代替「最坏」</strong></p>
+<p>AOCV 还是查表。SOCV（Statistical OCV，也叫 POCV）更进一步：</p>
+<blockquote><p><strong>不再假设「一定是最坏」，而是用正态分布，算延迟落在各个区间的概率。</strong></p></blockquote>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">传统 OCV：延迟 = 标称值 × 1.05     （一定按最坏算）</span><span class="ln ">SOCV：   延迟 ~ 正态分布(均值, 标准差)</span><span class="ln ">          按 σ 的倍数决定覆盖多少场景</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>方式</th><th>思路</th><th>结果</th></tr></thead><tbody><tr><td>OCV</td><td>统一乘系数</td><td>最悲观</td></tr><tr><td>AOCV</td><td>按级数/距离查表</td><td>中等</td></tr><tr><td>SOCV / POCV</td><td>概率统计</td><td><strong>更乐观，也更接近真实</strong></td></tr></tbody></table></div>
+<p><strong>文档的原话</strong>：「相比较 AOCV 更乐观，引入正态分布的思想，计算不同 cell 的延迟落在不同区间的概率，设置 derate，尽量覆盖大部分场景」。</p>
+<p><strong>为什么要更乐观</strong> 因为过度悲观会让你<strong>修不该修的违例</strong>——浪费面积、浪费功耗、浪费工时。而且更重要的是：<strong>过度悲观会导致设计做不出来</strong>。你按最坏情况修，修到最后发现面积超了，但其实真实情况根本没那么差。</p>
+<p><strong>5.11 一张表记住这四代</strong></p>
+<div class="tbl"><table><thead><tr><th>名称</th><th>全称</th><th>核心思路</th><th>悲观程度</th><th>什么时候用</th></tr></thead><tbody><tr><td><strong>OCV</strong></td><td>On-Chip Variation</td><td>统一乘 derate</td><td>最悲观</td><td>早期评估、教学理解</td></tr><tr><td><strong>CPPR</strong></td><td>Clock Path Pessimism Removal</td><td>去掉时钟共同路径重复悲观</td><td>比 OCV 好</td><td>一直要用，是基础</td></tr><tr><td><strong>AOCV</strong></td><td>Advanced OCV</td><td>按级数/距离查表</td><td>中等</td><td>成熟工艺主流做法</td></tr><tr><td><strong>SOCV/POCV</strong></td><td>Statistical / Parametric OCV</td><td>正态分布概率</td><td>最接近真实</td><td>先进工艺</td></tr></tbody></table></div>
+<p><strong>学习建议</strong> 这四个概念<strong>不需要一次记全</strong>。记住这条主线就够了：</p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">先知道「有偏差要加大系数」（OCV）</span><span class="ln ">  ↓</span><span class="ln ">发现「长路径被坑了」，去掉重复的（CPPR）</span><span class="ln ">  ↓</span><span class="ln ">发现「不同路径该有不同系数」，按情况给（AOCV）</span><span class="ln ">  ↓</span><span class="ln ">发现「不该假设一定最坏」，用概率（SOCV）</span></code></pre></div>
+<p><strong>每一代都是在解决上一代的「过度悲观」问题</strong>。理解了这个动机，四个名字就不会混。</p>
+<p><strong>5.12 Setup / Hold 的公式推导（把话说透）</strong></p>
+<p>文档把公式拆得很清楚，这里完整推一遍，因为<strong>理解了推导，就永远记住了</strong>。</p>
+<p><strong>Setup 检查：数据要「早到」</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">数据到达时间：Tarrive  = Tlaunch + Tck2q + Tdatapath</span><span class="ln ">                         ↑发射时钟到达 ↑触发器内部延迟 ↑组合逻辑延迟</span><span class="ln "> </span><span class="ln ">数据要求时间：Trequire = Tcapture + Tclock_period - Tsetup - Tuncertainty</span><span class="ln ">                         ↑接收时钟到达  ↑一个周期        ↑建立时间  ↑时钟不确定性</span><span class="ln "> </span><span class="ln ">判定：Trequire &gt; Tarrive  才能满足</span></code></pre></div>
+<p><strong>用大白话说</strong>：数据最晚必须在「下一个时钟沿到来之前，提前 Tsetup 的时间」就稳住。晚到就采不到。</p>
+<p><strong>Hold 检查：数据要「晚走」</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">第二次数据到达：Tarrive2 = Tlaunch + Tck2q + Tdatapath + Tcycle</span><span class="ln ">                            （比第一次多一个周期，因为要看「下一个数据」）</span><span class="ln "> </span><span class="ln ">要求：Tarrive2 &gt; Trequire</span><span class="ln ">即：  Tlaunch + Tck2q + Tdatapath + Tcycle &gt; Tcapture + Tcycle + Thold + Tuncertainty</span><span class="ln ">两边消掉 Tcycle：</span><span class="ln ">      Tlaunch + Tck2q + Tdatapath &gt; Tcapture + Thold + Tuncertainty</span></code></pre></div>
+<p><strong>注意这里 Tcycle 被消掉了</strong>——这就是为什么 <strong>hold 违例和时钟频率无关</strong>。你把频率降一半，hold 违例一点都不会好。这个结论很多人背下来了，但不知道为什么；<strong>看了推导就明白了</strong>。</p>
+<p><strong>5.13 一个关键结论：place 阶段不看 hold</strong></p>
+<p>文档明确指出：</p>
+<blockquote><p><strong>注意：place 阶段不看 hold，因为 clock 还是 ideal（理想）的，此时 hold 天生就满足。</strong></p></blockquote>
+<p><strong>为什么</strong> 因为 place 阶段时钟还没真正建出来，工具假设时钟是「同一时刻到达所有寄存器」（ideal clock）。在这种情况下：</p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">Tlaunch = Tcapture（时钟同时到）</span><span class="ln ">则 hold 条件变成：Tck2q + Tdatapath &gt; Thold + Tuncertainty</span></code></pre></div>
+<p>这个条件在正常设计里几乎总是满足的（触发器内部延迟通常大于 hold 要求）。<strong>所以 place 阶段查 hold 只会浪费时间。</strong></p>
+<p><strong>什么时候 hold 才成为问题</strong> 等 CTS 做完，时钟变成真实的（有延迟、有 skew），Tlaunch 和 Tcapture 不再相等，hold 才会出问题。<strong>这也是为什么 hold 修复总是放在 Post-CTS 阶段。</strong></p>
 <h3>六、运行时序分析前，必须确认 SDC / MMMC</h3>
 <p>如果 SDC 或 MMMC 配置错误，工具仍可能生成报告，但报告不一定代表真实设计目标。</p>
 <ul><li>主时钟是否使用 create_clock 正确定义。</li><li>时钟周期、波形和 Clock Uncertainty 是否正确。</li><li>输入 / 输出延迟 input_delay / output_delay 是否完整。</li><li>Generated Clock 是否正确定义。</li><li>False Path / Multicycle Path 是否有设计依据。</li><li>Setup / Hold 是否选择了正确的 Analysis View。</li><li>Liberty、RC Corner、Operating Condition 是否匹配项目要求。</li></ul>

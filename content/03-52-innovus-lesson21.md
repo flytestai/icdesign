@@ -6,7 +6,7 @@ title: 第 23 课时｜Post-CTS 优化与 Hold 修复
 en: Lesson 21: Post-CTS Optimization and Hold Fixing
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: 上一课 CTS 已经建立了真实时钟树。现在时钟不再是理想的同一时刻到达所有寄存器，而是每个 Clock Sink 都有自己的实际 Arrival Time。
+summary: 上一课 CTS 建好真实时钟树，本课修 hold。除 Hold Buffer 与 Delay Cell 选择外，补充：串扰在什么条件下产生、shielding 为什么用 VSS 且只做主干、clock transition 超标的三步修法、Clock Tree Debugger 与电路图两个视图的分工。
 ---
 
 ## 第 23 课时｜Post-CTS 优化与 Hold 修复 {#l23}
@@ -223,6 +223,108 @@ deleteAllCellPad
 ```
 
 **先检查再删除** 不要在不清楚项目 Placement / Padding 策略时直接执行 deleteAllCellPad。先查看当前数据库状态和项目 Flow。
+
+### 八之一、Shielding：给时钟线加「护盾」
+
+Hold 修复之后经常出现新问题：时钟线的串扰。这时需要 shielding。
+
+**8.6 串扰是怎么来的**
+
+```text
+两根线平行走很长距离：
+┌─────────────────────────┐  ← 时钟线
+└─────────────────────────┘
+┌─────────────────────────┐  ← 旁边的信号线
+└─────────────────────────┘
+        ↑
+  平行越长、间距越近，耦合电容越大
+  一根线翻转时，会把干扰「灌」到另一根线上
+```
+
+**对时钟线的具体危害**
+
+| 后果 | 说明 |
+|---|---|
+| 到达时间漂移 | 时钟沿被推迟或提前，skew 变差 |
+| 脉宽变窄 | 高电平被削短，触发器可能采错 |
+| 抖动（jitter） | 每次到达时间不稳定 |
+
+**8.7 Shielding 的做法：上下各打一条地线**
+
+:::fig proj-image39.png | 图 23-1 特殊保护的 net：shielding。在需要保护的 net 上下轨各打一条 VSS，把干扰挡在外面。
+:::
+
+```text
+        VSS ═══════════════════════   ← 屏蔽线（上）
+        CLK ─────────────────────     ← 被保护的时钟线
+        VSS ═══════════════════════   ← 屏蔽线（下）
+```
+
+**为什么用 VSS 而不是 VDD** VSS 是「安静」的参考电位，不会翻转；而且回流路径更稳定。电源线通常已经很挤，用 VSS 更实际。
+
+**代价** 一根时钟线要占 **3 条轨道**（上屏蔽 + 时钟 + 下屏蔽）。所以 shielding **只在关键时钟上做**：
+
+| 做 | 不做 |
+|---|---|
+| Top / Trunk 时钟 | Leaf 时钟（线太短，收益小） |
+| 高速接口时钟 | 低速逻辑时钟 |
+| 对 jitter 敏感的路径 | 一般路径 |
+
+**8.8 Clock Transition 怎么修：一个具体步骤**
+
+文档给的实际操作流程：
+
+```text
+1. 根据报告找到 transition 超标的 net
+2. 查看电路图，找到这个 net 前后一级的 buffer
+3. 在这个 net 中间插一个 buffer
+```
+
+**为什么插 buffer 能修 transition** transition 变差（变长）的根本原因是**驱动能力不够**——一个 buffer 推太长的线，输出波形就爬得慢。
+
+```text
+修之前：  [BUF] ──────── 长线 ────────> 负载
+                 （推不动，波形爬坡慢）
+
+修之后：  [BUF] ── 短线 ──[BUF]── 短线 ──> 负载
+                          ↑ 插一个 buffer 接力，每段都推得动
+```
+
+| 代价 | 说明 |
+|---|---|
+| 增加延迟 | 每个 buffer 有 20～50ps 延迟，时钟树变长 |
+| 增加功耗 | buffer 自己要耗电 |
+
+**所以不是插得越多越好**：transition 修到达标就行，不要过度。
+
+**8.9 怎么查看 CTS 之后的结构**
+
+:::fig proj-image40.png | 图 23-2 查看 CTS 的结构。Clock Tree Debugger 里能看到整棵树的分叉、每一级 buffer、每个 sink 的到达时间。
+:::
+
+:::fig proj-image41.png | 图 23-3 查看电路图（Schematic）。想知道某个 net 上串了哪些 buffer，看电路图比在版图上找快得多。
+:::
+
+| 视图 | 看什么 | 什么时候用 |
+|---|---|---|
+| **Clock Tree Debugger** | 整棵树结构：分叉、层级、skew | 判断树建得好不好 |
+| **Schematic（电路图）** | 具体一段路径上串了什么 | debug 单个 net 的问题 |
+
+**实用技巧** 怀疑某条时钟路径有问题时：**先在 Debugger 里定位到那条路径，再切到 Schematic 看它串了哪些单元**。比在版图上一根根找快十倍。
+
+**8.10 Post-CTS 检查清单**
+
+| 序号 | 检查项 | 判据 |
+|---|---|---|
+| 1 | Hold WNS | ≥ 0（全 corner） |
+| 2 | **Setup 有没有被 hold 修坏** | WNS 不比修之前差太多 |
+| 3 | Clock transition | 全部在约束内 |
+| 4 | Clock skew | 达标 |
+| 5 | 有没有新的 DRV | 0 |
+| 6 | 时钟树 buffer 数量 | 没有异常暴涨 |
+| 7 | Cell 面积变化 | 在预算内 |
+
+**第 2 项最容易漏** 修 hold 会插 buffer → 时钟树变长 → 可能把 setup 弄坏。**必须回头看 setup。** 这是「修一个问题引出另一个问题」的典型场景。
 
 ### 九、Innovus 20.10：Post-CTS Hold Fixing 命令实战
 

@@ -6,7 +6,7 @@ title: 第 15 课时｜Placement 基础：标准单元全局布局
 en: Lesson 13: Placement Basics and Global Placement
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: Placement 中文叫标准单元布局。在 Floorplan 阶段，虽然已经确定了 Core、Macro、IO 和电源网络，但是设计网表中的大量 Standard Cell 还没有最终物理位置。
+summary: Placement 中文叫标准单元布局。本课除全局/合法化/详细布局三段流程外，补充三块硬知识：Scan Reorder 为什么必须在 place 后重排扫描链、Multibit Banking 怎么省面积、group_path 四类分组与 pathmargin 借力技巧；末尾给出用 Tcl 脚本算总面积并反推 Die 尺寸的完整方法（Innovus 与 ICC2 两版系数）。
 ---
 
 ## 第 15 课时｜Placement 基础：标准单元全局布局 {#l15}
@@ -125,6 +125,210 @@ Detailed Placement 在合法布局的基础上进行局部优化，例如交换�
 
 Cadence Innovus User Guide 对 Placement 和合法化有相应说明，且工具可以把这些步骤集成在自动布局流程中。
 
+### 三之一、Scan Reorder：布局中间为什么还要重排扫描链
+
+Placement 流程不是「跑一下 place_opt_design 就完了」。完整的流程里有一步叫 **Scan Reorder（扫描链重组）**，很多教程不提，但实际 flow 里一定有。
+
+**3.5 先认识 Scan Chain 是什么**
+
+Scan Chain 是 **DFT（Design for Test，可测性设计）** 部门做的一种测试结构。它的思路很巧妙：
+
+```text
+正常工作时的触发器：
+  D ──┬──[DFF]──> Q
+      └── 各连各的逻辑
+
+扫描测试时（把触发器串成一条链）：
+  SI ──[DFF]──[DFF]──[DFF]──[DFF]──> SO
+         ↑每个 DFF 的 SI（scan input）接上一个的 Q
+```
+
+**为什么芯片需要这个** 芯片做出来，几百万个晶体管，你没法一个个去测。Scan Chain 让测试机能**从芯片外部灌入测试数据、从末端读回结果**，只要比对不上，就知道这颗芯片有问题。**没有 scan chain，芯片就没法量产测试。**
+
+**3.6 认识触发器的六个引脚**
+
+:::fig proj-image31.png | 图 15-1 一个带扫描功能的 DFF。除了正常的 D/Q，还有 SI/SO/SE 三个扫描专用引脚，比普通触发器多出一套「测试通路」。
+:::
+
+| 引脚 | 全称 | 作用 |
+|---|---|---|
+| **D** | Data | 正常数据输入 |
+| **Q** | Output | 数据输出 |
+| **SI** | Scan Input | 扫描数据输入（测试用） |
+| **SO** | Scan Output | 扫描数据输出（测试用） |
+| **SE** | Scan Enable | 扫描使能（切换正常/测试模式） |
+| **CK** | Clock | 时钟 |
+
+**SE 是开关** 它决定这个触发器现在是「正常工作」还是「当扫描链的一节」：
+
+```text
+SE = 0  → 正常模式：D 进 Q 出，芯片干活
+SE = 1  → 测试模式：SI 进 SO 出，触发器串成链
+```
+
+**3.7 为什么 place 之后要重排 scan chain**
+
+DFT 部门给的网表里，scan chain 的顺序是**按逻辑排的**，跟物理位置无关。也就是说，链上相邻的两个触发器，可能被摆在芯片的两个对角。
+
+```text
+网表里的链：  A → B → C → D  （逻辑顺序）
+物理位置：    A在左上  B在右下  C在左上  D在右下
+              ↑ 这根线要从左上拉到右下，横穿全片
+```
+
+**这条线的问题** 它会：
+
+| 后果 | 说明 |
+|---|---|
+| 线特别长 | 横穿全片，占用大量布线资源 |
+| 拥塞 | 走这么长必然挤过很多区域 |
+| 时序差 | 长线的延迟大 |
+| 功耗高 | 长线充放电要更多能量 |
+
+**Scan Reorder 做的事**：在物理位置确定后，**把扫描链的连接顺序按物理位置重新排**。让 A 连到离它最近的 B，B 连最近的 C。链的逻辑功能不变（还是那条链），但走线长度大幅下降。
+
+**3.8 Multibit Banking：把多个相同单元合并**
+
+这是另一个 place 阶段的重要优化：
+
+:::fig proj-image32.png | 图 15-2 Multibit Banking 的原理。四个相同的单比特触发器，合并成一个四比特单元，面积和连线都减少。
+:::
+
+**原理** 把多个**完全相同**的 cell 合并成一个多比特单元：
+
+```text
+合并前：  [DFF] [DFF] [DFF] [DFF]   ← 四个独立单元，各占一份面积
+合并后：  [  DFF ×4（一个单元）  ]   ← 一个单元，共享内部结构
+```
+
+| 收益 | 说明 |
+|---|---|
+| 面积减少 | 合并的单元共享部分内部结构 |
+| 连线减少 | 时钟线从 4 根变成 1 根（共享 CK） |
+| 功耗降低 | 时钟功耗占芯片功耗很大一块，少 3 根时钟线省很多 |
+
+**代价** 合并后灵活性下降——这四个触发器必须摆在一起，不能分开优化。所以工具会权衡，只在合适的地方合。
+
+**3.9 Runtime：为什么大设计跑得慢**
+
+文档提到一句很实际的话：
+
+> **inst 的数量越多，runtime 就越长。runtime 也看服务器的配置，256G 内存，核心 16。**
+
+| 影响因素 | 说明 |
+|---|---|
+| 实例数量 | 最直接的因素。100 万个 cell 比 10 万个慢十倍不止 |
+| 内存 | 不够会 swap（用硬盘当内存），速度断崖式下降 |
+| 核心数 | 有些步骤能并行，核心多就快 |
+
+**实战意义** 所以跑大设计时，「先在小规模数据上把脚本调通」是必须的。**不要拿全芯片去试错**，一次跑 8 小时，试错成本太高。
+
+---
+
+### 三之二、Placement 阶段的两个关键约束设置
+
+**4.6 Group Path：给时序路径分组**
+
+place 阶段优化时序时，工具不是一视同仁地优化所有路径。它按 **path group** 分组，每个组可以设不同的优化力度。
+
+**四个基本分组**（`reg2reg` 表示「寄存器到寄存器」）：
+
+```tcl
+# reg2reg：寄存器 → 寄存器（芯片内部逻辑，最重要）
+group_path -name reg2reg -from [all_registers] -to [all_registers]
+
+# in2reg：输入端口 → 寄存器（受外部信号影响）
+group_path -name in2reg  -from [all_inputs]    -to [all_registers]
+
+# reg2out：寄存器 → 输出端口（要满足外部接收方的要求）
+group_path -name reg2out -from [all_registers] -to [all_outputs]
+
+# in2out：输入直接到输出（纯组合逻辑，通常简单）
+group_path -name in2out  -from [all_inputs]    -to [all_outputs]
+```
+
+**然后给每个组设优化力度**：
+
+```tcl
+setPathGroupOptions reg2reg -effortLevel high   # 内部逻辑最重要，高力度
+setPathGroupOptions in2reg  -effortLevel low    # 端口相关的，低力度
+setPathGroupOptions reg2out -effortLevel low
+setPathGroupOptions in2out  -effortLevel low
+```
+
+| 组 | 为什么这样设力度 |
+|---|---|
+| **reg2reg** | 芯片性能主要由它决定，必须优先 |
+| in2reg / reg2out | 通常有约定好的外部延迟预算，不需要过度优化 |
+| in2out | 纯组合路径，通常好满足；难度大的另说 |
+
+**除了这四个，还有几个常见的组**（文档列出的）：
+
+| 组名 | 含义 |
+|---|---|
+| `reg2mem` | 寄存器 → 存储器 |
+| `mem2reg` | 存储器 → 寄存器 |
+| `reg2cg` | 寄存器 → 时钟门控单元（对时钟树质量很关键） |
+| `mem2mem` | 存储器之间 |
+
+**为什么 reg2cg 要单独拎出来** 因为 clock gating 单元在时钟路径上，它的时序直接影响时钟树能不能收敛。**这类路径没修好，CTS 阶段会很难受。**
+
+**4.7 DRV 约束：不只是 Max Transition**
+
+DRV（Design Rule Violation，设计规则违例）有四种基本类型：
+
+| 类型 | 全称 | 含义 |
+|---|---|---|
+| **max_transition** | 最大转换时间 | 信号从 0 变到 1 的时间不能太长 |
+| **max_capacitance** | 最大负载电容 | 一个单元能驱动的电容上限 |
+| **max_fanout** | 最大扇出 | 一个输出能带几个输入 |
+| **max_length** | 最大线长 | 一根线的长度上限 |
+
+**max_transition 要分两类设置**（这是文档里的实用细节）：
+
+```tcl
+# 打开约束的临时修改模式（不加这句，下面的设置不生效）
+set_interactive_constraint_modes [all_constraint_modes -active]
+
+# 时钟路径的转换时间要求更严（200ps）
+set_max_transition -clock_path 200 [all_clocks] -override
+
+# 数据路径可以宽松些（400ps）
+set_max_transition -data_path 400 [all_clocks] -override
+
+# 关闭临时修改模式
+set_interactive_constraint_modes {}
+```
+
+| 参数 | 含义 | 为什么这样设 |
+|---|---|---|
+| `-clock_path 200` | 时钟线转换时间 | 时钟要陡，否则触发器采样出错 |
+| `-data_path 400` | 数据线转换时间 | 数据可以缓一些，太严会导致大量插 buffer |
+| `-override` | 覆盖已有设置 | 不加可能不生效 |
+
+**`set_interactive_constraint_modes` 这对命令必须成对出现** 它是「开始改约束 / 结束改约束」的开关。**只写开头不写结尾，后面的所有约束设置都会异常**——这是新手常见事故。
+
+**4.8 修复 setup 的一个技巧：Path Margin**
+
+文档给了一个很巧的实战手法：
+
+> 例如原本违例 -20ps，设置 pathmargin，会变成 -120 或者 -220ps，工具修复到 -80ps。等工具修完之后，再拿掉这个 margin，违例可能就修复掉了。
+
+**原理** 工具是「按你给的约束去优化」的。如果你告诉它目标就是 -20ps，它优化到 -20ps 就停了（甚至可能认为已经差不多）。如果你**故意把目标设得更严**（比如 -120ps），工具会拼命优化，实际修到 -80ps——**这时拿掉 margin，回头看真实约束，已经超额完成，违例消失了。**
+
+```tcl
+# 临时加严约束（举例）
+setPathGroupOptions reg2reg -pathmargin 0.1   # 加 100ps 余量
+
+# 跑优化
+optDesign -preCTS
+
+# 优化完，去掉加严
+setPathGroupOptions reg2reg -pathmargin 0
+```
+
+**这是个「借力」的技巧**：你没法直接让工具修得更好，但你可以通过虚报目标，骗它多干活。**代价是优化过度可能带来面积和功耗增加**，所以只在关键路径上局部用。
+
 ### 四、Placement Density：布局密度是什么？
 
 Placement Density（布局密度）描述某个区域内标准单元占用可放置面积的程度。密度太高会让单元挤在一起，造成局部拥塞；密度太低则可能增加连线长度、占用更大面积。
@@ -162,6 +366,128 @@ reportDensityMap
 也可以通过 Innovus 主界面的 Density Map 显示选项查看局部密度。具体显示入口以当前版本界面为准。
 
 **不要照抄固定密度目标** 本课热图中的 50%、70%、85%、92% 仅为教学演示，不是 40nm 工艺的统一通过阈值。目标密度应结合 Core 利用率、拥塞、时序和项目经验确定。
+
+:::fig proj-image37.png | 图 15-3 不同阶段的利用率参考值。place 阶段 45%～50%，post-route 不超过 60%——利用率随着流程推进是不断上升的。
+:::
+
+**各阶段的利用率参考值**（文档给的工程经验）
+
+| 阶段 | 典型利用率 | 说明 |
+|---|---|---|
+| **Place** | **45%～50%** | 留足空间给后面插 buffer |
+| **Post-Route** | **不超过 60%** | 超过 60% 布线会非常困难 |
+
+**为什么利用率会一路上升** 因为每一步都在往里塞东西：place 插 buffer、CTS 插时钟树、post-CTS 修 hold 再插 buffer、route 之后还要修 DRC。**所以 place 阶段必须留足余量，不能一开始就摆满。**
+
+**如果 place 就摆到 60% 会怎样**
+
+```text
+place 60%
+  ↓ CTS 要插时钟树（+5%）
+  ↓ 修 hold 要插 buffer（+3%）
+  ↓ 修 DRC 要挪 cell（需要空间）
+  ↓
+实际可能到 70% 以上 → 布线绕不通 → 大量 short
+```
+
+**这就是为什么「place 阶段看起来还有空间」，但最后 route 就是做不下来。** 前面不给自己留后路，后面就会被堵死。
+
+**根据利用率反推该给多大 Die**
+
+如果跑完 place 发现利用率 65%（太高），说明 Die 给小了。修法有两种：
+
+| 修法 | 做法 | 代价 |
+|---|---|---|
+| 加大 Die | 重新做 floorplan，面积变大 | 硅片成本↑ |
+| 降密度 | 把 cell 往别处疏开 | 线长↑，时序可能变差 |
+
+**判断依据**：如果只是**局部**密（某几块红），用 partial blockage 局部降密度；如果**整体**都密（整片黄），说明 Die 确实小了，得加面积。
+
+#### 4.5 用脚本算面积：不用猜也能定 Die 大小
+
+前面讲「利用率该多少」。但真做项目时有前置问题：**我怎么知道这个模块该给多大面积？**
+
+文档给了一套可以直接用的 Tcl 脚本。
+
+**先算所有单元总面积**
+
+```tcl
+set all_cells [dbGet top.insts.name * -p]     # 抓到所有实例（含 mem 和 stdcell）
+set all_cells_area 0                          # 累加器从 0 开始
+foreach cell $all_cells {
+    set cell_area [dbGet ${cell}.area]        # 取这个实例的面积
+    set all_cells_area [expr $all_cells_area + $cell_area]
+}
+echo "The total area of all cells is $all_cells_area um^2."
+```
+
+| 代码 | 作用 | 关键点 |
+|---|---|---|
+| `dbGet top.insts.name * -p` | 取所有实例名 | `-p` 返回原始值而非对象句柄 |
+| `foreach cell $all_cells` | 逐个遍历 | 每个元素是一个实例名 |
+| `dbGet ${cell}.area` | 查该实例面积 | **`${cell}` 的花括号不能省**，否则变量名解析出错 |
+| `expr ... + ...` | 加法 | Tcl 做算术必须用 `expr` |
+
+**再单独算 macro 面积**
+
+```tcl
+set all_macros [dbGet top.insts.cell.subClass block -p2]   # subClass 是 block 的就是 macro
+set all_macros_area 0
+foreach macrocell $all_macros {
+    set macro_area [dbGet ${macrocell}.area]
+    set all_macros_area [expr $all_macros_area + $macro_area]
+}
+echo "The total area of all macro cells is $all_macros_area um^2."
+```
+
+**`subClass block` 是什么** 库里的单元分类：`block` 就是 Macro/SRAM（大块不可拆），其余是标准单元。
+
+**stdcell 面积直接相减**
+
+```tcl
+set all_stdcells_area [expr $all_cells_area - $all_macros_area]
+echo "The total area of all std cells is $all_stdcells_area um^2."
+```
+
+不用再遍历一遍，相减更快且不会漏。
+
+**算出该给多大面积（落脚点）**
+
+```tcl
+set total_estimate_area [expr $all_stdcells_area / 0.6 + $all_macros_area / 0.7]
+echo "The estimated area is $total_estimate_area um^2."
+```
+
+```text
+需要的总面积 = stdcell 面积 ÷ 0.6  +  macro 面积 ÷ 0.7
+                    ↑                    ↑
+              stdcell 按 60% 利用率    macro 按 70% 利用率
+```
+
+**为什么 macro 的系数（0.7）比 stdcell（0.6）高** macro 是硬块，面积实打实，不需要像 stdcell 那样留大量通道；但也不能 100%——macro 之间必须留 channel（第 7 课时算过怎么算）。
+
+**怎么用这套结果**
+
+```text
+1. init_design 之后跑这三个统计，记下数字
+2. 算出 total_estimate_area
+3. 和「你打算给的 die 面积」比：
+   算出来 1.2 mm²，打算给 1.0 → 太紧，肯定塞不下
+   算出来 1.2 mm²，打算给 2.5 → 太松，浪费硅片钱
+4. 按这个数字定 die 尺寸
+```
+
+**为什么值得写脚本** 单元有几万个，手算不可能；而且**改设计后要重算**——脚本存下来，改一次跑一次，一分钟出结果。
+
+**ICC2 版本的差异**（换工具时用）
+
+| 项目 | Innovus | ICC2 |
+|---|---|---|
+| 查对象 | `dbGet` | `get_cells` / `get_attr` |
+| 遍历 | `foreach` | `foreach_in_collection` |
+| 利用率系数 | stdcell 0.6 / macro 0.7 | stdcell 0.65 / macro 0.82 |
+
+**这不是谁对谁错**，是两个工具的默认假设不同。用哪个工具就按哪个系数，或用你公司规范里的值。
 
 ### 五、Timing-driven 与 Congestion-driven Placement
 
