@@ -43,10 +43,10 @@ Floorplan 的工作不只是把 Macro 放到 Core 里面，还要让后续 Place
 
 打开 Layout Window 后，先不要急着跑命令。先通过显示控制面板逐层查看设计对象，确认 Die、Core、Rows、Macro、IO、Blockage、Power、Net、Route 和 Layer 是否符合预期。
 
-:::fig stage3-l12-1.png | 图 1：你提供的真实 Innovus 20.10 主界面，标注 Floorplan / Power / Place / Route / Verify 菜单和 All Colors 面板。原始会话为 Not in Memory。
+:::fig stage3-l12-1.png | 图 12-1 你提供的真实 Innovus 20.10 主界面，标注 Floorplan / Power / Place / Route / Verify 菜单和 All Colors 面板。原始会话为 Not in Memory。
 :::
 
-:::fig stage3-l12-2.png | 图 2：真实界面菜单与右侧显示控制区域放大图。
+:::fig stage3-l12-2.png | 图 12-2 真实界面菜单与右侧显示控制区域放大图。
 :::
 
 #### 2.1 GUI 检查步骤
@@ -63,7 +63,7 @@ Floorplan 的工作不只是把 Macro 放到 Core 里面，还要让后续 Place
 
 ### 三、Die / Core / Row / Site / Track 几何检查
 
-:::fig stage3-l12-3.png | 图 3：Die、Core、IO Pin、Macro、Rows、PG Stripe 和 Blockage 的整体关系示意图（教学绘制）。
+:::fig stage3-l12-3.png | 图 12-3 Die、Core、IO Pin、Macro、Rows、PG Stripe 和 Blockage 的整体关系示意图（教学绘制）。
 :::
 
 #### 3.1 三个边界不要混淆
@@ -119,7 +119,7 @@ checkFPlanSpace -outfile reports/fplan_space_check.rpt
 
 Macro 是 Floorplan 中最重要的预摆放对象之一。进入 Placement 前，必须确认 Hard Macro 没有重叠、越界、偏离合法 Snap Grid，方向符合 LEF 对称性，且位置已经固定。
 
-:::fig stage3-l12-4.png | 图 4：Macro 重叠、Macro 越界、IO Pin 未放置、Pin 偏轨 / 通道过窄四类常见问题示意图。
+:::fig stage3-l12-4.png | 图 12-4 Macro 重叠、Macro 越界、IO Pin 未放置、Pin 偏轨 / 通道过窄四类常见问题示意图。
 :::
 
 #### 4.1 Macro 检查清单
@@ -150,7 +150,7 @@ puts "BOX    = [dbGet $m.box]"
 
 #### 4.3 Channel 检查
 
-:::fig stage3-l12-5.png | 图 5：物理间距、Halo 和可用 Channel 的关系示意图。
+:::fig stage3-l12-5.png | 图 12-5 物理间距、Halo 和可用 Channel 的关系示意图。
 :::
 
 ```tcl
@@ -302,10 +302,10 @@ loadFPlan 会把 Floorplan 对象加载到已初始化的设计中，并可能�
 
 ### 九、交付目录与新会话恢复验证
 
-:::fig stage3-l12-6.png | 图 6：Floorplan 验收与交接流程示意图。
+:::fig stage3-l12-6.png | 图 12-6 Floorplan 验收与交接流程示意图。
 :::
 
-:::fig stage3-l12-7.png | 图 7：Floorplan 交付包目录结构示意图。
+:::fig stage3-l12-7.png | 图 12-7 Floorplan 交付包目录结构示意图。
 :::
 
 #### 9.1 推荐交付目录
@@ -361,6 +361,22 @@ floorplan_handoff/
 | Floorplan Tcl 重建后 PG 路由缺失 | writeFPlanScript 不包含 Special Routing | 同时交付 .enc、.fp/.fp.spr 和 PG 脚本 |
 
 ### 十一、Floorplan 阶段验收清单
+
+:::fig fp-flow-checklist.jpg | 图 12-8 左边是 Floorplan 的八步流程，右边是开工前 checklist。**做验收时正好用这张图反过来看**：开工前你逐条确认「有没有做到」，交工前你逐条确认「现在是什么状态」——同一份清单，两个方向用。
+:::
+
+**开工前清单 vs 交工前验收：同一件事的两面**
+
+| 开工前问自己 | 交工前问接手人 |
+|---|---|
+| Core 尺寸是否是合法 grid？ | Core 尺寸确实落在 grid 上吗？有记录吗？ |
+| Row 是否连续？ | Row 有断开吗？断在哪？为什么？ |
+| Macro 通道是否足够？ | 通道宽度是怎么算出来的？依据是什么？ |
+| Boundary / keep-out 是否清楚？ | 有没有该封没封的地方？ |
+| Port / Pin / Terminal 是否命名清晰？ | 别人看名字能对上接口吗？ |
+| Utilization 是否留有余量？ | 余量够不够后续插 buffer？ |
+
+**关键差别**：开工前是**「我打算这么做」**，交工前是**「我确实这么做了，并且有证据」**。前者是计划，后者是验收。
 
 下面的验收清单可作为 Floorplan 交给 Placement 前的 Gate Review。实际项目可以增加项目特有的检查项，但不应删除必要的几何、IO、PG 和数据库恢复检查。
 

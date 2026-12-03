@@ -27,10 +27,27 @@ Floorplan 中文叫布局规划。可以把它理解成：在真正摆放标准�
 
 Floorplan 不只是画一个矩形，还需要考虑芯片面积、宏单元位置、IO 位置、电源网络和后续布线空间。良好的 Floorplan 会影响芯片面积、时序、功耗和布线质量。
 
-:::fig stage3-l123-11.png | 图 3-1  Floorplan 第一讲原始教学总览图：Die、Core、Core Margin、Row、Site 与利用率
+:::fig fp-basics-overview.jpg | 图 3-1 本课全貌。左边五条是本课要讲的五个概念（Die/Core、Site 整数倍、Row 对齐、Port/Pin/Terminal、密度因果链），右边五条是「为什么重要」，底部是五步流程。
 :::
 
+**先说一句话，把整课串起来**
+
+> **Floorplan 不只是把框画出来，而是定义「什么区域能放、按什么规则放、放多密」。**
+
+这想清楚之后，后面那些 Site、Row、Boundary 就不是名词，而是**三条约束**：
+
+| 约束 | 靠什么保证 |
+|---|---|
+| **什么区域能放** | Die / Core / Boundary 的划分 |
+| **按什么规则放** | Site 网格 + Row 对齐 + 朝向 |
+| **放多密** | Utilization 与 whitespace 控制 |
+
 #### 三、认识 Die、Core、Core Margin、Row、Site
+
+:::fig stage3-l123-11.png | 图 3-2 五个概念的完整图示：Die（最外层）、I/O Boundary（外圈黄色）、Core Margin（绿色边距）、Core（核心区）、Row（行）与 Site（最小格子）。右侧是关键概念说明，底部是利用率公式和 40nm 的参考取值（Margin 10~40μm、Utilization 60%~80%）。
+:::
+
+**为什么这张图和上一张不重复** 上一张是**路线图**（告诉你这课讲什么、按什么顺序），这一张是**解剖图**（把五个概念在版图上的位置关系逐层标出来）。**先看路线图知道去哪，再看解剖图认清每个东西长什么样。**
 
 **3.1 Die（芯片边界）**
 
@@ -61,6 +78,35 @@ Site 是标准单元摆放所遵循的基本物理网格。一般来说，标准
 | Row | 标准单元行 | 在 Core 内排列标准单元 |
 | Site | 基本摆放站点 | 定义标准单元摆放网格 |
 
+:::fig fp-die-core-boundary.jpg | 图 3-3 Die / Core / Boundary 的层次关系。注意 Core 内部还有 macro、channel（通道）、halo（边缘间距）、keep-out（禁止放置区）、blockage（放置限制区）——这些都属于「边界与保留区」的一部分，不是 Core 之外的东西。
+:::
+
+**这张图比前面五个定义更重要，因为它说清了「混了会怎样」**
+
+| 常见误解 | 会错在哪 |
+|---|---|
+| 把 Die 当成能直接放标准单元的区域 | 面积估错：Die 里有 IO 环、核心区、各类保留区 |
+| 认为 Core = Die | 利用率算错：只能用 Core 面积算，用 Die 会低估利用率 |
+| 认为 Boundary 可以随意用 | 通道不足、DRC 违规、IO 挤不进来 |
+| 把 Blockage 当成「画了就没用」 | 忽略它对可用面积和布线拥塞的影响 |
+
+**三个词的本质区别（一句话记住）**
+
+| 词 | 一句话本质 | 决定什么 |
+|---|---|---|
+| **Die** | 芯片整体外框 | 决定总共多大 |
+| **Core** | 标准单元活动的主战场 | 决定能用多少 |
+| **Boundary** | 中间的边界、预留、限制区 | 决定能摆多合理 |
+
+**建 FP 的正确顺序**
+
+1. **先定 Die** —— 确定外框和总面积
+2. **再定 Core** —— 确定可布局的核心区（Die 减 Margin）
+3. **再放 Macro / Blockage** —— 摆宏块、设通道和限制区
+4. **最后铺 Row** —— 在 Core 内建立标准单元行
+
+**为什么顺序不能反** 因为每一步都依赖上一步的结果：Core 的尺寸来自 Die 减去 Margin，Row 的范围来自 Core（Row 只建在 Core 内），Macro 的位置影响剩余可用的 Core 区域。**先铺 Row 再挪 Macro，Row 就要重铺一遍。**
+
 #### 三之一、把 Site / Row / Port / Pin / Terminal 一次讲透
 
 上面是标准定义。但真正做 FP 时容易被这几个词绕晕——尤其 **port、pin、terminal** 三个，名字都像「接口」，实际是三件不同的事。这一节把它们讲透。
@@ -77,8 +123,40 @@ Site 是摆放的最小单位。记住一句话就够了：
 
 为什么？因为标准单元在库里就是按 Site 的整数倍设计的。比如 Site 宽 0.1 μm，那库里只会出现 0.3 μm、0.5 μm 宽的单元，不会出现 0.35 μm 的。
 
-:::fig proj-image10.png | 图 3-2 Site 与 cell 的关系。Site 是地面上的格子，cell 必须落在整格上，宽度是格子的整数倍。
+:::fig fp-site-grid.jpg | 图 3-4 Site 整数倍的完整因果。上半部「正确示例」是 1×/2×/4× site 的单元整齐落格、电源轨（rail）连续；下半部「错误示例」是非整数倍宽度导致的三种故障：半格悬空、rail 不齐、filler 无法补齐。
 :::
+
+:::fig proj-image10.png | 图 3-5 Site 与 cell 的关系示意。Site 是地面上的格子，cell 必须落在整格上，宽度是格子的整数倍。
+:::
+
+**非整数倍到底会坏在哪——四条连锁反应**
+
+| # | 后果 | 机制 |
+|---|---|---|
+| 1 | **无法合法对齐** | 不在 site 边界上，放置不合法，legalize 报错 |
+| 2 | **碎片空间增加** | 出现半格/小空洞，这些空间没法高效利用 |
+| 3 | **局部密度虚高** | 堵塞与空洞并存，密度评估失真 |
+| 4 | **布线资源浪费** | 电源轨不连续、轨道不规则，降低布线效率 |
+
+**三个必记公式**
+
+```text
+site width × N        = legal cell width      单元宽度必须是 site 的整数倍
+row length ÷ site width = site count          一行能放多少个 site
+macro halo / channel  ≈ 对齐到 site 或 track 网格   通道宽度也对齐
+```
+
+**为什么连 halo 和 channel 也要对齐** 因为不对齐的话，macro 周围会留下**无法使用的半格空间**——看着有地方，实际摆不进单元。这种浪费在 macro 密集的设计里非常可观。
+
+**三条检查清单**（建完 FP 就过一遍）
+
+```text
+□ core 尺寸是否整除 site？    —— 否则 Core 边缘会残留半格
+□ row 端点是否落在 site grid？ —— 否则行末放不下单元
+□ blockage 边界是否尽量对齐 grid？ —— 否则产生碎片
+```
+
+**一句话记住**：**site 是 placement 的最小节拍；不踩准节拍，后面 legalize 和 ECO 都会难受。**
 
 **如果 Cell 宽度不是整数倍会怎样** 摆不上去。工具会报 legalize 错误，或者自动把它挪到最近的合法位置——挪的过程就可能造成后面的 overlap（重叠）和拥塞。
 
@@ -90,8 +168,53 @@ Core 内部一行一行的**带状摆放区域**，行高等于标准单元的�
 
 Row 是 Core 里一行一行的带状区域，高度等于标准单元的高度。
 
-:::fig proj-image11.png | 图 3-3 Row 约束 cell 的摆放。cell 必须摆在 row 上，行高就等于 stdcell 的高度。
+:::fig fp-row-legal.jpg | 图 3-6 Row 的「推荐 vs 不推荐」摆法对比。左边是合法对齐：单元在 Row 上、方向（N/FN）正确、电源轨连续、well/color 连续；右边是脱离 Row 的四种故障：off-row 摆放、rail 断开、pin 不对齐、color 错配 → 双曝 DRC。
 :::
+
+:::fig proj-image11.png | 图 3-7 Row 约束 cell 的摆放示意。cell 必须摆在 row 上，行高就等于 stdcell 的高度。
+:::
+
+**Row 的四个作用（不只是「给个 y 坐标」）**
+
+| 作用 | 说明 |
+|---|---|
+| **定义合法 y 坐标** | 标准单元只能在 Row 上，这是唯一合法的「站位」 |
+| **提供电源轨环境** | VDD/VSS 沿 Row 连续贯通，单元靠它取电 |
+| **约束可用朝向** | N / FN（翻转）等朝向由 Row 决定 |
+| **保证井区/衬底连续** | well 必须行行相连，否则器件无法工作 |
+
+**脱离 Row 的四种故障，一条链往下走**
+
+```text
+off-row / 错朝向
+   ↓
+Rail / Well / Pin 不对齐（电源轨错位或断裂、井区不连续、引脚错位）
+   ↓
+Color / Pattern 冲突（着色错误、图形冲突）
+   ↓
+DRC 与可制造性风险（违反规则、增加流片风险）
+```
+
+**三个常见误区（专门辟谣）**
+
+| 误区 | 事实 |
+|---|---|
+| **「不是坐标差一点没关系」** | 即使很小的偏差也可能破坏 rail、site 对齐与着色规则 |
+| **「能画进去就算合法」** | 物理上能放下 ≠ 符合 Row、朝向、着色与 DRC 规则 |
+| **「Row 约束是可选建议」** | 它是物理规则不是建议——不遵守就要在 legalize、DRC 和制造中付代价 |
+
+**一句话记住**：**Row 不是一条参考线，而是标准单元合法存在的物理地板。**
+
+**legalize 到底在做什么** 很多人以为 legalize 只是「把重叠的单元推开」，其实它同时在做四件事：
+
+```text
+① 把单元挪进 Row（合法 y 坐标）
+② 对齐到 site grid（合法 x 坐标）
+③ 修正朝向（N / FN 与 Row 匹配）
+④ 消除 overlap（不与邻居重叠）
+```
+
+**这四件事任何一件没做到，都会在后续阶段以 DRC 或时序问题的形式暴露出来。**
 
 **为什么必须站 Row 上** 三个实际原因：
 
@@ -136,17 +259,54 @@ Row 是 Core 里一行一行的带状区域，高度等于标准单元的高度�
 
 > **Port 是模块的门口，Pin 是单元自己的引脚，Terminal 是门口那条实际铺出去的金属。**
 
-:::fig proj-image12.png | 图 3-4 Port：整个模块对外的信号接口，就是模块的「大门」。
+:::fig fp-port-pin-terminal.jpg | 图 3-8 Port / Pin / Terminal 三个视角的完整对照。左中右三列分别是：逻辑/网表视角（module 的 port）、版图对象视角（instance 的 pin）、工具边界视角（terminal）。最右列列出五个最容易混淆的点。
+:::
+
+**为什么这三个词特别容易混** 因为它们都跟「连接点」有关，但处在**不同抽象层级、不同对象**上：
+
+```text
+逻辑层（RTL / 网表）     ：Top Port  → 模块对外的接口名
+物理层（instance / cell）：Pin       → 单元实际的引脚
+工具边界层（version）    ：Terminal  → 工具里描述对外连接的句柄
+```
+
+**五个最容易混淆的地方（逐条对号）**
+
+| 误解 | 事实 |
+|---|---|
+| 把 port 当成具体几何 | port 是逻辑/网表接口，不是版图上的物理引脚 |
+| 把 pin 当作端口约束 | pin 是实例的物理连接点，不能直接用于顶层 IO 约束 |
+| 看 DEF/LEF 数据库对象时忽略 terminal | 顶层边界连接、IO 终端等，常以 terminal 表示 |
+| 逻辑名与物理 pin 名混为一谈 | 如 net 名、port 名与宏/单元的 pin 名不同 |
+| 以为顶层 IO 只有一种 | 同一 IO 在不同视角下有两个对象：逻辑上的 port 和 PAD 上的 pin |
+
+**从逻辑到物理的完整链路**
+
+```text
+RTL port          写 module 时声明的 input/output
+  ↓
+Netlist connection 综合后网表里的连接关系
+  ↓
+Instance pin      每个单元实例上的实际引脚
+  ↓
+Top/Macro terminal 顶层或宏块边界上的连接端
+  ↓
+Physical routing  版图上真正连起来的金属
+```
+
+**记忆法**：**Port 像「接口」，Pin 像「引脚/触点」，Terminal 像工具里的「连接端对象」。**
+
+:::fig proj-image12.png | 图 3-9 Port：整个模块对外的信号接口，就是模块的「大门」。
 :::
 
 **Port（端口）** —— 站在**模块**这一层看：整个模块对外有几个信号进来、几个信号出去。比如 top 模块有 clk、rst_n、addr[3:0] 这些口。
 
-:::fig proj-image13.png | 图 3-5 Pin：标准单元或 mem 自己的输入输出引脚，是「元器件腿」这一层。
+:::fig proj-image13.png | 图 3-10 Pin：标准单元或 mem 自己的输入输出引脚，是「元器件腿」这一层。
 :::
 
 **Pin（引脚）** —— 站在**元件**这一层看：一个 NAND 门有两个输入脚一个输出脚，一个 SRAM 有一堆地址、数据、控制脚。**Port 是模块级的，Pin 是元件级的**，这是两者的根本区别。
 
-:::fig proj-image14.png | 图 3-6 Terminal：为了让 port 的逻辑连接变成物理连接，需要创建一段金属（metal shape），这段金属就是 terminal。
+:::fig proj-image14.png | 图 3-11 Terminal：为了让 port 的逻辑连接变成物理连接，需要创建一段金属（metal shape），这段金属就是 terminal。
 :::
 
 **Terminal（终端）** —— 这一层最抽象：port 只是个**逻辑上的名字**，工具只知道「模块有个叫 din 的口」，但「din 在版图上具体是什么形状、在哪一层金属上」是不知道的。要让它变成**物理的、能连线的**东西，就得给它在版图上铺一段金属。**这段金属就是 terminal。**
@@ -173,8 +333,55 @@ Pin（实际接线点）
 
 Cell Density 是单元在区域内的密集程度。
 
-:::fig proj-image15.png | 图 3-7 Cell density：单元的密度，颜色越深表示该区域单元越挤。
+:::fig fp-density-chain.jpg | 图 3-12 密度过高的完整因果链（六环）。Utilization 太高 → whitespace 不足 → placement 拥挤 → routing congestion ↑ → 需要插大量 buffer/修 DRV → timing/功耗/收敛恶化。下半部是「健康密度 vs 过高密度」的版图对比。
 :::
+
+:::fig proj-image15.png | 图 3-13 Cell density 示意：单元的密度，颜色越深表示该区域单元越挤。
+:::
+
+**为什么这条链是六环，而不是三环**
+
+前面只说「密度高 → 绕线不足 → short」，那是最短版本。完整的链条更长，也更值得记住：
+
+| 环 | 现象 | 机制 |
+|---|---|---|
+| ① | **Utilization 太高** | 有效面积占用过大，留给优化的空间变小 |
+| ② | **whitespace 不足** | 可用空白被大幅压缩，操作余地变小 |
+| ③ | **placement 拥挤** | 单元被挤在一起，合法放置更困难，优化时位移变大 |
+| ④ | **routing congestion ↑** | 可用布线通道变少，走线竞争加剧 |
+| ⑤ | **buffer/inverter/DRV fix 激增** | 为满足时序和 DRV，需插大量单元 |
+| ⑥ | **timing/功耗/收敛恶化** | 时序裕量变小、功耗上升、迭代次数增加 |
+
+**注意第 ⑤ 环**：这是很多人忽略的一环——**密度高不只是「绕不通」，还会让你需要插更多 buffer**。而 buffer 又要占面积、又要连线，进一步加剧拥挤。**这是正反馈，会越滚越糟。**
+
+**五个直接表现（判断密度是否过高）**
+
+| # | 表现 |
+|---|---|
+| 1 | 单元挤：单元间距很小，布局非常紧 |
+| 2 | 局部热点：某些区域单元过于集中、密度极高 |
+| 3 | 长位移：为满足约束需大范围移动单元，扰动大、代价高 |
+| 4 | 通道被堵：布线通道被占用，走线空间不足 |
+| 5 | 可插入修复单元空间不足：难以插入 buffer/inverter |
+
+**五个最终后果**
+
+| 后果 | 机制 |
+|---|---|
+| 布线绕远 | 走线被迫绕行，线长增加 |
+| RC 变差 | 走线更长、耦合更强，RC 上升 |
+| setup/hold 更难 | 时序裕量变小，违例更难消除 |
+| 功耗和 IR 压力上升 | 插入更多缓冲、走线更长，动态功耗增加 |
+| **ECO 越修越难** | 可用空间不断减少，后续 ECO 迭代代价更高 |
+
+**调参思路（密度告警后怎么救）**
+
+```text
+放松 utilization  →  拉开 macro/channel  →  预留 buffer whitespace
+   →  看 congestion map  →  再迭代（调整并验证）
+```
+
+**一句话记住**：**你以为省面积，工具看到的是没地方修问题。**
 
 **密度过高会连锁出三个问题**（文档里点出了因果链）：
 
@@ -194,7 +401,7 @@ routing resource（绕线资源）不足
 
 做 FP 时要在不同视图之间切换，先认识一下：
 
-:::fig proj-image9.png | 图 3-8 Innovus 的几种视图。同一份设计，可以按物理版图看、按连接关系看、按层级看，切换视图是为了看清不同的问题。
+:::fig proj-image9.png | 图 3-14 Innovus 的几种视图。同一份设计，可以按物理版图看、按连接关系看、按层级看，切换视图是为了看清不同的问题。
 :::
 
 | 视图 | 看到什么 | 什么时候用 |
@@ -254,7 +461,7 @@ W = H = sqrt(15384.62) ≈ 124.03 um
 
 在软件顶部菜单栏点击 Floorplan，在下拉菜单中找到 Specify Floorplan... 并点击。
 
-:::fig stage3-l123-8.png | 图 3-9  基于学习者 Innovus 20.10 主界面的标注图：顶部 Floorplan 菜单已标出
+:::fig stage3-l123-8.png | 图 3-15  基于学习者 Innovus 20.10 主界面的标注图：顶部 Floorplan 菜单已标出
 :::
 
 截图状态：学习者上传的主界面当时显示 Not in Memory。实际执行 Specify Floorplan 前，必须先确保设计数据库已经成功加载。
@@ -263,7 +470,7 @@ W = H = sqrt(15384.62) ≈ 124.03 um
 
 下面是根据本课字段整理的窗口示意图，用于帮助定位参数；它不是从学习者电脑截取的真实窗口截图。实际字段位置以 Innovus 20.10 本机弹窗为准。
 
-:::fig stage3-l123-12.png | 图 3-10  Specify Floorplan 参数字段教学示意（非真实软件截图）
+:::fig stage3-l123-12.png | 图 3-16  Specify Floorplan 参数字段教学示意（非真实软件截图）
 :::
 
 **5.3 第三步：设置 Specify By**
@@ -375,15 +582,47 @@ write_db ./output/floorplan_01.enc
 
 #### 八、常见问题分析
 
+:::fig fp-common-mistakes.jpg | 图 3-17 六个最常见的 Floorplan 错误，每个都给出「错误 → 修正」的对照。这六类覆盖了绝大多数新手问题：Core 边界不对齐 grid、Row 被 macro 挤碎、单元 off-row、port/pin/terminal 名称混用、利用率过高无 whitespace、Boundary 区误当可放区域。
+:::
+
+**六个案例逐个拆开**
+
+| 案例 | 错误 | 修正 |
+|---|---|---|
+| **1** | Core 边界没对齐 site grid（非整数 site） | 把 Core 尺寸调成整数 site，边界落在 site grid 上 |
+| **2** | Row 被 macro 挤碎且通道太窄 | 预留合理的 channel（通道）宽度 |
+| **3** | 单元 off-row（不在合法 Row 上） | 把单元放回合法 row、对齐行轨 |
+| **4** | port/pin/terminal 名称混用（同一层级混称） | 按层次分层标注：Port → Terminal → Pin |
+| **5** | 利用率过高、几乎无 whitespace | 降低密度、预留合理 whitespace（单元间距/行间距） |
+| **6** | Boundary 区被当成可放单元的区域 | 把 Boundary 区设为 Block / Keep-out（禁止放置） |
+
+**这六类错误会带来什么**
+
+| 后果 | 对应案例 |
+|---|---|
+| legalize 异常 | 1、2、3 |
+| 拥塞上升 | 2、5 |
+| 时序恶化 | 3、5 |
+| DRC 风险 | 1、3、6 |
+| **ECO 反复返工** | 全部 |
+
+**一条最重要的方法论**
+
+> **一句话：遇到问题先看结构性根因——grid、row、边界、密度、对象定义，别一上来只调细节参数。**
+
+**为什么强调「别一上来只调细节参数」** 因为新手最常见的反应是「这个数字调一调试试」。但如果根因是 **Core 没对齐 grid**，你把利用率从 50% 调到 45% 也没用——问题还在。**先判断是结构问题还是参数问题，能省掉大量无效尝试。**
+
+**其他运行期问题排查**
+
 | 问题 | 可能原因及处理 |
 |---|---|
-| Core 太小 | 利用率目标可能过高；检查标准单元面积和目标利用率。 |
-| Core 太大 | 利用率设置偏低；检查面积预算。 |
-| Core 偏移 | 检查 Origin 和边界坐标。 |
-| Row 没有显示 | 检查 Layer Control 中 Row 的可见性。 |
-| Margin 不符合预期 | 检查选择的是 Core to IO 还是 Core to Die。 |
-| 出现 Site 相关警告 | 检查 Technology LEF 中 SITE 定义和网格设置。 |
-| 点击 OK 后出现错误 | 检查 Innovus 日志，不能只看图形窗口。 |
+| Core 太小 | 利用率目标可能过高；检查标准单元面积和目标利用率 |
+| Core 太大 | 利用率设置偏低；检查面积预算 |
+| Core 偏移 | 检查 Origin 和边界坐标 |
+| Row 没有显示 | 检查 Layer Control 中 Row 的可见性 |
+| Margin 不符合预期 | 检查选择的是 Core to IO 还是 Core to Die |
+| 出现 Site 相关警告 | 检查 Technology LEF 中 SITE 定义和网格设置 |
+| 点击 OK 后出现错误 | 检查 Innovus 日志，不能只看图形窗口 |
 
 #### 九、课后练习与知识检测
 
@@ -453,15 +692,66 @@ Core Margin 是不是全部用来做 Power Ring？| 不是。Margin 是预留的
 - 能说出密度过高导致的连锁后果（绕线资源 → short）
 :::
 
-#### 十、本课最终学习成果
+#### 十、实战流程与开工前检查清单
 
-- 理解 Die、Core、Core Margin。
-- 理解 Row、Site 的作用。
-- 理解 Core Utilization 的计算方式。
-- 通过 GUI 设置初始 Floorplan。
-- 使用 Tcl 创建 Floorplan。
-- 在 Layout Window 中检查 Die、Core 和 Row。
-- 保存当前 Floorplan 数据库。
+:::fig fp-flow-checklist.jpg | 图 3-18 左边是八步实战流程（从读 boundary/site 定义到冻结 floorplan 进 placement），右边是六条开工前 checklist。这张图建议存下来，每次做新设计的 FP 都过一遍。
+:::
+
+**八步流程（照着做不会漏）**
+
+| # | 步骤 | 关键动作 |
+|---|---|---|
+| 1 | 读 design boundary / tech site 定义 | 先确认库的 site 尺寸和 track 间距 |
+| 2 | 确认 Die 与 Core 尺寸 | 由综合面积 + 利用率算出来 |
+| 3 | **检查 Core 是否对齐 site / track grid** | 最容易漏，漏了后面全是碎片 |
+| 4 | 建立 Row 并检查朝向 / rail | 确认 Row 连续、rail 贯通 |
+| 5 | 放置 macro / blockage / channel | 通道宽度要对齐 grid |
+| 6 | 明确 Port / Pin / Terminal 对象 | 命名清晰，别混用 |
+| 7 | 评估 utilization / congestion risk | 留够 whitespace |
+| 8 | 冻结 floorplan 后进入 placement | 存数据库、留 checkpoint |
+
+**开工前 checklist（六条）**
+
+```text
+□ Core 尺寸是否是合法 grid？
+□ Row 是否连续？
+□ Macro 通道是否足够？
+□ Boundary / keep-out 是否清楚？
+□ Port / Pin / Terminal 是否命名清晰？
+□ Utilization 是否留有余量？
+```
+
+**两条方法论**
+
+> **先定义边界，再定义可放区；先保证合法，再追求紧凑。**
+
+这条顺序讲的是：不要一上来就想「怎么塞得最满」。**先让一切合法（对齐 grid、Row 连续、通道够宽），再在此基础上收紧。** 反过来做，省下的面积会在后面以 DRC、拥塞、ECO 的形式还回来。
+
+> **总结：Floorplan 基础打得越稳，后面的 place、CTS、route、signoff 越轻松。**
+
+**为什么 FP 的影响这么大** 因为后面每个阶段都在**你给的这块地方**上工作：
+
+| 后续阶段 | 受 FP 什么影响 |
+|---|---|
+| Placement | Core 尺寸和 macro 位置决定了拥挤程度 |
+| CTS | macro 通道和 Row 朝向影响时钟树走向 |
+| Route | 通道宽度和 blockage 直接决定能不能绕通 |
+| Signoff | 密度决定 IR drop、EM 和时序收敛难度 |
+
+**FP 阶段省下的每一分面积，后面都要用几倍的迭代时间还回来。**
+
+#### 十一、本课最终学习成果
+
+- 理解 Die、Core、Core Margin 与 Boundary 的区别，以及混淆会带来什么后果
+- 理解 Site 为什么必须是整数倍，以及非整数倍的四条连锁反应
+- 理解 Row 的四个作用，以及脱离 Row 的四种故障
+- 能区分 Port / Pin / Terminal 三个层级，知道各自在版图上能不能看到
+- 理解密度过高的六环因果链（不只是「绕线不足」）
+- 理解 Core Utilization 的计算方式
+- 通过 GUI 设置初始 Floorplan
+- 使用 Tcl 创建 Floorplan
+- 在 Layout Window 中检查 Die、Core 和 Row
+- 保存当前 Floorplan 数据库
 
 ### 附录｜学习者实际 Innovus 20.10 界面
 
