@@ -6,7 +6,7 @@ title: 第 4 课时｜Floorplan 尺寸规划与利用率实战
 en: Lesson 4: Core Utilization and Die Sizing
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: Floorplan 不能凭感觉计算。首先要知道设计中有多少标准单元、宏单元占多少面积。前端综合完成后，通常可以通过 Genus 查看面积报告。
+summary: Floorplan 尺寸规划的核心是把综合面积换成一个具体的 Die/Core 尺寸。本课重点补了异形 Die 的完整做法：为什么有 IO pad 的 block 会被当成 chip 导致 Cut Rectilinear 被禁用、三种场景（有 pad / 无 pad / chip level）各自该怎么切、setObjFPlanPolygon 的顶点顺序怎么给、以及用 DEF 的 DIEAREA 验证切角是否成功。
 ---
 
 ## 第 4 课时｜Floorplan 尺寸规划与利用率实战 {#l4}
@@ -260,36 +260,218 @@ Die Height = Core Height + Top Margin + Bottom Margin
 :::fig proj-image18.png | 图 4-3 切角后的规划界面。注意切掉的那块区域不能再摆 cell，但依然算在 Die 的外框里。
 :::
 
-**怎么做切角：两条命令**
+**5.5 先踩一个真实的坑：Cut Rectilinear 按钮为什么是灰的？**
+
+很多人第一次切角就卡在这一步：打开 Floorplan 菜单找到 Cut Rectilinear，发现**按不动**。
+
+> **原因：只要 block 里有 IO pads，Innovus 就默认它是 top level chip。而在 25.11 之前的版本，chip 默认不允许 Cut Rectilinear——工具怕你把芯片边缘切坏了。**
+
+| 你的设计 | 工具怎么判断 | Cut Rectilinear 能用吗 |
+|---|---|---|
+| 有 IO pads（LEF 里 CLASS PAD 的 cell） | 当成 **chip level** | **默认禁用**，要先开开关 |
+| 没有 IO pads 的纯 block | 当成 **block** | 直接能用 |
+
+**所以有个口诀：**
+
+> **有 pad 先开开关，没 pad 直接切，chip 级两样都要。**
+
+**5.6 三种场景的正确做法（这是本课最重要的一张表）**
+
+| 场景 | 做法 |
+|---|---|
+| **有 IO pads 的 block** | `setFPlanMode -enableRectilinearDesign true` + GUI 切角 |
+| **没有 IO pads 的 block** | GUI（Floorplan View → Cut Rectilinear）或 `setObjFPlanPolygon` |
+| **Chip level** | **必须**先 `setFPlanMode -enableRectilinearDesign true`，**再** `setObjFPlanPolygon` |
+
+**场景一：有 IO pads 的 block —— 先开开关**
 
 ```tcl
-# 第一步：先开启「支持矩形以外形状」的开关
-# 不开这个开关，后面的切角命令会被工具忽略
-setPreference EnableRectilinearDesign 1
-
-# 第二步：在指定区域挖掉一块
-# addObjFPlanCutBox cell <模块名> <左下X> <左下Y> <右上X> <右上Y>
-addObjFPlanCutBox cell leon 0 0 20 80
+# 打开 rectilinear 设计模式。不开的话 Cut Rectilinear 是灰的
+# 注意：这是 setFPlanMode，不是旧版的 setPreference
+setFPlanMode -enableRectilinearDesign true
 ```
 
-| 命令片段 | 含义 | 常见错误 |
-|---|---|---|
-| `setPreference EnableRectilinearDesign 1` | 允许非矩形形状 | 忘了开，切角命令静默失效 |
-| `addObjFPlanCutBox` | 加一个「挖掉」的矩形 | — |
-| `cell` | 表示挖的是 cell 区域 | 写成别的类型会挖错地方 |
-| `leon` | 模块名 | 写错模块名，挖了别的地方 |
-| `0 0 20 80` | 左下角 (0,0)、右上角 (20,80) | 顺序反了会挖不出东西 |
+:::fig fp-cmd-setfplanmode.png | 图 4-4 命令就这么一句。敲完回车，Cut Rectilinear 按钮立刻从灰色变成可点。
+:::
 
-**为什么切角前要先开开关** 工具默认认为芯片是矩形，内部很多算法（布线、密度统计）都基于这个假设。要支持异形，得先告诉工具「我这个设计不是矩形」。**忘了这一步，命令不报错，但什么也没发生**——这是很典型的一个坑。
+敲完这一句，Cut Rectilinear 按钮就能用了。
 
-**怎么确认切成功了**
+**然后在 GUI 上切：**
+
+```text
+① 点选 Cut Rectilinear 这个小工具
+② 把鼠标悬停在起点 A，等光标变成双箭头（←→）
+③ 在 A 点左键单击，拖到对角 B 点，再左键单击
+④ 矩形覆盖的区域就被「切掉」了，剩下一个 L 形
+```
+
+:::fig fp-cut-a.png | 图 4-5 切角操作：鼠标悬停在 A 点（右下角），等光标变成双箭头后按下左键，沿虚线拖向 B 点。图中这条 A→B 的对角线就是切角矩形的两个对角。
+:::
+
+:::fig fp-cut-b.png | 图 4-6 松开后的结果：右下角那块被完整切掉，剩下的 Core 变成 L 形。注意切掉之后那片区域的 Row 也一起消失了。
+:::
+
+**场景二：没有 IO pads 的 block —— 两种方法任选**
+
+**方法 A：GUI 拖拽**
+
+```text
+① 点右上角的 "Floorplan View" 工具
+② 选 "Cut Rectilinear"（从左数第 5 个，在绘图窗口正上方）
+③ 鼠标移到边界上想开始切的位置，光标变成双箭头
+④ 左键单击开始 → 拖出要切掉的区域 → 再左键单击完成
+⑤ 这块区域被移除，得到 L 形
+⑥ 重复以上步骤可以继续切更多区域（变成 U 形、凹字形都行）
+```
+
+:::fig fp-cut-c.png | 图 4-7 从 A 拖到 B 的过程。拖动时会显示矩形预览（虚线框），这就是将被切掉的区域——先看清楚再松手。
+:::
+
+**方法 B：用 `setObjFPlanPolygon` 精确指定坐标**
+
+不想手拖鼠标、或者需要**精确控制每个顶点坐标**时用这个：
 
 ```tcl
-# 把当前 floorplan 的边界、block、pins 信息导出来看
+# 语法：setObjFPlanPolygon <对象类型> <对象名> x1 y1 x2 y2 x3 y3 ...
+# 坐标是按顶点顺序给出的一串点，工具把它们连成多边形
+setObjFPlanPolygon Cell myDesignname 0 0 100 0 100 50 60 50 60 80 0 80
+```
+
+:::fig fp-polygon-syntax.png | 图 4-8 命令的完整语法形式。顶点坐标可以一直往后加，给多少个点就能画多少边形。
+:::
+
+:::fig fp-cut-d.png | 图 4-9 用 polygon 命令切出来的 L 形。这个设计有 IO pad（外圈那一排），所以走的是「先开开关再切」的路径。
+:::
+
+**参数说明**
+
+| 参数 | 取值 | 说明 |
+|---|---|---|
+| `<objectType>` | `cell` / `group` / `instance` / `layershape` / `module` / `net` / `pin` | 要改什么对象 |
+| `<objectName>` | 对象名 | 比如你的模块名 |
+| `x1 y1 x2 y2 ...` | 顶点坐标序列 | **按顺时针或逆时针绕一圈**，工具自动连线闭合 |
+
+**坐标怎么给才对** 以上面那条命令为例（假设要一个左下缺角的 L 形）：
+
+```text
+(0,80) ┌────────────┐ (100,80)
+       │            │
+       │            │
+(60,50)└────┐  ┌────┘ (100,50)
+            │  │
+(60,0)      └──┘ (100,0)
+  ↑ 这块从 (0,0) 到 (60,50) 被挖掉了
+
+顶点顺序：(0,0) → (100,0) → (100,50) → (60,50) → (60,80) → (0,80)
+         ↑ 顺时针绕一圈，回到起点闭合
+```
+
+**关键：顶点要按顺序绕一圈，不能乱给。** 顺序错了会画出一个自相交的怪异图形。
+
+**忘了语法怎么办**
+
+```tcl
+# 查命令的完整用法（参数顺序、可选参数、示例）
+help setObjFPlanPolygon
+```
+
+:::fig fp-polygon-help.png | 图 4-10 忘了语法就敲这一句。比翻文档快，而且给的是当前工具版本的真实定义。
+:::
+
+**场景三：Chip level —— 两样都要**
+
+> **重要提醒：`setObjFPlanPolygon` 这类命令只对 block 有效，在 chip level 不起作用**——因为 chip 里包含 LEF 里定义为 `CLASS PAD` 的 cell。
+
+所以 chip level 必须**双管齐下**：
+
+```tcl
+# ① 必须先开 rectilinear 模式（光有下面那条命令是无效的）
+setFPlanMode -enableRectilinearDesign true
+
+# ② 再用 polygon 命令指定顶点坐标
+setObjFPlanPolygon Cell myDesignname 0 0 1000 0 1000 600 700 600 700 800 0 800
+```
+
+:::fig fp-chiplevel.png | 图 4-11 chip level 必须两条命令连写。顺序不能反：先开模式，再指定坐标。
+:::
+
+**为什么 chip level 更严格** 因为 chip 的边缘要放 IO pad、要满足封装和切割要求。工具默认不允许随便改芯片轮廓，怕你切坏了 pad 环或者违反封装规则。**所以必须显式声明「我知道我在改形状」**。
+
+**5.7 怎么验证切对了：看 DEF 里的 DIEAREA**
+
+切完之后最可靠的验证方式，是**导出 DEF 看 `DIEAREA` 字段**：
+
+```text
+DEF 文件里会是这样：
+DIEAREA ( 0 0 ) ( 1000 0 ) ( 1000 600 ) ( 700 600 ) ( 700 800 ) ( 0 800 ) ;
+```
+
+:::fig fp-def-diearea.png | 图 4-12 DEF 文件里 DIEAREA 的真实样子。注意坐标是一串点而不是两组——这就是 rectilinear 的证据。前面还有 VERSION、DESIGN、UNITS 等标准头信息。
+:::
+
+**怎么看**
+
+| DEF 里 DIEAREA 的样子 | 说明 |
+|---|---|
+| `( 0 0 ) ( X Y )` —— 只有 2 组坐标 | **矩形**，没切成功 |
+| 一长串坐标（6 组、8 组…） | **rectilinear**，切成功了 |
+
+> **看到 DIEAREA 后面跟了一串坐标，形成「缺角」的矩形轮廓，这就是 rectilinear 形状了。**
+
+**另一种验证方式**
+
+```tcl
+# 把 floorplan 的边界、block、pins 导出成 tcl 看坐标点
 writeFPlanScript -fileName box.tcl -sections {boundary block pins}
 ```
 
-`sections` 里选 `boundary`，导出的就是边界多边形。打开 `box.tcl` 看坐标点，如果从 4 个点变成 6 个或 8 个点，说明切角生效了。
+打开 `box.tcl` 数一下 `boundary` 的坐标点数：矩形 4 个点、切一个角 6 个点、切两个角 8 个点。
+
+**5.8 切角的三个实际注意事项**
+
+**① 切掉的区域不能摆单元、不能走线**
+
+切角本质是「把这块地从可用区域里减掉」。它仍算在 Die 外框之内（还是占了硅片面积），但**摆不了 cell、走不了线**。
+
+**② 切之前先确认周围有没有 macro**
+
+如果切掉的区域里有 SRAM，切完 macro 会悬在外面或者被裁掉——**先挪走再切**。
+
+**③ 切角会影响供电和时序**
+
+L 形的拐角处，电源 Stripe 的走向、Clock Tree 的分支、绕线路径都要重新考虑。**切完要重跑一次密度和拥塞检查。**
+
+**5.9 切角代价：为什么不能随便切**
+
+| 代价 | 说明 |
+|---|---|
+| 面积浪费 | 切掉的区域仍占硅片，但不产出任何功能 |
+| 布线绕行 | 拐角处线要绕，线长增加、延迟变大 |
+| 供电不均 | 拐角区域离电源远，IR Drop 可能超标 |
+| 时序影响 | 拐角处的单元到其他地方都很远 |
+
+**所以切角是「用面积和性能换外形」，只在确实必要时做**（避开机械结构、贴合外壳、多项目共享芯片）。
+
+**5.10 全场景速查表（收藏这一段就够了）**
+
+:::fig fp-method-table.png | 图 4-13 三种场景的方法速查表。左边是「你面对什么设计」，右边是「该敲什么」。
+:::
+
+| 场景 | 判断依据 | 做法 |
+|---|---|---|
+| **有 IO pads 的 block** | LEF 里有 `CLASS PAD` 的 cell | `setFPlanMode -enableRectilinearDesign true` + GUI 切角 |
+| **无 IO pads 的 block** | 没有 pad cell | GUI（Floorplan View → Cut Rectilinear）或 `setObjFPlanPolygon` |
+| **Chip level** | top 层含 IO cell | **必须**先 `setFPlanMode -enableRectilinearDesign true`，**再** `setObjFPlanPolygon` |
+
+**一句话总结**
+
+> **有 pad 先开开关，没 pad 直接切，chip 级两样都要。**
+
+**关于命令版本的一个重要说明**
+
+早期版本的 Innovus 用 `setPreference EnableRectilinearDesign 1`，新版本改为 `setFPlanMode -enableRectilinearDesign true`。**两个命令在不同版本上可能都还能用，但推荐用后者。**
+
+如果你在项目里看到 flow 脚本用的是旧写法，不用奇怪——那是老版本留下的。**关键是理解「必须先开这个开关」这个逻辑，命令名可以查。**
 
 **切角的代价** 切掉的区域仍然算 Die 面积（还是占了硅片），但**不能摆 cell、不能走线**。所以切角本质是「用面积换外形」，只在确实必要时做。
 
@@ -337,7 +519,8 @@ Core : 1.2      → 934.512   （同 IO）
 
 ```tcl
 # 第一步：开开关（不开的话下面那条命令静默失效）
-setPreference EnableRectilinearDesign 1
+# 这是新版本写法；旧版本是 setPreference EnableRectilinearDesign 1
+setFPlanMode -enableRectilinearDesign true
 
 # 第二步：在模块 bpu40_vae_top_wrapper 的左下角挖掉 566.352 × 228.228 的一块
 # 参数：cell <模块名> <左下X> <左下Y> <右上X> <右上Y>
@@ -354,7 +537,7 @@ Die 是 935.712 × 456.456
 剩下的是一个 L 形（或者说倒 L 形）
 ```
 
-:::fig proj-cut-lshape.png | 图 4-4 切角后的真实版图。形状变成 L 形——左下那一大块被挖掉，那块区域不能摆单元也不能走线，但仍算在 Die 外框之内。左下角那个黄色小标记是标尺，不是单元。
+:::fig proj-cut-lshape.png | 图 4-14 切角后的真实版图。形状变成 L 形——左下那一大块被挖掉，那块区域不能摆单元也不能走线，但仍算在 Die 外框之内。左下角那个黄色小标记是标尺，不是单元。
 :::
 
 **为什么要切这么大一块** 这不是「修个角」，是把整个左下区域让出去。常见原因：
@@ -445,6 +628,42 @@ checkFPlan -outFile ../reports/fplan_check.rpt -reportUtil
 | 4 | A | 两个利用率指标的面积计算口径不同 |
 | 5 | B | 65% 以小数形式输入为 0.65 |
 
+:::pitfall Cut Rectilinear 按钮是灰的，以为工具坏了
+**现象**：打开 Floorplan 菜单，找到 Cut Rectilinear，发现按不动，反复重启工具也没用。
+
+**事实**：**只要 block 里有 IO pads，Innovus 就默认它是 top level chip**，而 25.11 之前的版本 chip 默认禁止 Cut Rectilinear——工具怕你把芯片边缘（pad 环）切坏。
+
+**判断方法**：查 LEF 里有没有 `CLASS PAD` 的 cell。有就是 chip level，没有就是纯 block。
+
+**解法**：
+
+```tcl
+# 有 IO pads（被当 chip）：先开模式
+setFPlanMode -enableRectilinearDesign true
+```
+
+**口诀**：**有 pad 先开开关，没 pad 直接切，chip 级两样都要。**
+
+**记住**：**按钮灰不是 bug，是工具在保护你的 pad 环。**
+:::
+
+:::pitfall 在 chip level 只用 setObjFPlanPolygon，结果没反应
+**现象**：在 top level 敲了 `setObjFPlanPolygon`，命令没报错，但形状一点没变。
+
+**事实**：`setObjFPlanPolygon` 这类命令**只对 block 有效**。chip level 因为含 `CLASS PAD` 的 cell，必须先开 rectilinear 模式，光敲 polygon 命令是无效的。
+
+**正确顺序**：
+
+```tcl
+setFPlanMode -enableRectilinearDesign true          # 必须先开
+setObjFPlanPolygon Cell myDesign ...                # 再指定坐标
+```
+
+**后果**：只敲第二条，命令静默无效——不报错、不提示，你以为切了其实没切。等导出 DEF 才发现 DIEAREA 还是矩形。
+
+**记住**：**chip level 的命令顺序不能反，而且两样都必须要。**
+:::
+
 :::pitfall 把 Core Utilization 和 Cell Utilization 混着用
 **现象**：算 Core 尺寸时用了 Cell Utilization 的 60%，结果 Core 算出来偏小，place 一跑就爆。
 
@@ -518,4 +737,9 @@ Core Utilization 和 Cell Utilization 的分母有什么不同？各用在什么
 为什么不能用「stdcell 面积 ÷ 利用率」直接定 Die 尺寸？| 因为还漏了 macro 面积和预留的通道。正确公式是 stdcell 面积 ÷ stdcell利用率 + macro 面积 ÷ macro利用率。只按 stdcell 算，Core 一定给小。| 两个利用率系数一般取多少？答：Innovus 常用 0.6/0.7，ICC2 常用 0.65/0.82，具体看项目规范。
 Aspect Ratio 选得太扁长有什么问题？| 横向或纵向的长线变多，绕线长度增加、延迟变大、拥塞加剧，时序更难收敛。除非有 macro 形状或封装限制，否则优先接近 1.0 的方正形状。| 什么情况下必须用非方形？答：macro 是长条形要顺着它摆、或封装/外壳限定了芯片外形。
 Margin 留多少合适？留小了会怎样？| 取决于电源环宽度、IO 走线需求、ESD 位置和工艺的切割余量，一般 10~30 μm。留小了电源环没地方打、IO 引不出来，后面会全挤在一起。| Margin 是否全部给 Power Ring？答：不是，还要给 IO 走线、ESD、以及安全距离。
+?为什么有 IO pad 的 block，Cut Rectilinear 按钮是灰的？| 因为 Innovus 靠有没有 `CLASS PAD` 的 cell 来判断层级——有 pad 就当成 top level chip。而 25.11 之前的版本，chip 默认禁止 Cut Rectilinear，怕把芯片边缘的 pad 环切坏。解法是 `setFPlanMode -enableRectilinearDesign true` 先开模式。| 追问：怎么判断自己是 block 还是 chip level？答：查 LEF 里有没有 CLASS PAD 的 cell，有就是 chip。
+setObjFPlanPolygon 在 chip level 为什么不生效？| 因为它只对 block 有效。chip level 含 CLASS PAD 的 cell，必须先开 rectilinear 模式，光敲 polygon 命令是静默无效的——不报错也不提示。必须两条连写：先 setFPlanMode，再 setObjFPlanPolygon。| 追问：不生效会有什么表现？答：命令没报错但形状没变，导出 DEF 发现 DIEAREA 还是矩形。
+怎么验证切角真的成功了？| 两种方式：① 导出 DEF 看 DIEAREA 字段——矩形只有两组坐标，rectilinear 是一长串顶点坐标；② 用 writeFPlanScript -sections {boundary} 导出，数坐标点数（矩形 4 点、切一角 6 点、切两角 8 点）。| 追问：哪种更可靠？答：DEF 的 DIEAREA 最直接，因为它就是交付给 Foundry 的几何定义。
+切角的代价有哪些？为什么不能随便切？| 四个代价：切掉区域仍占硅片但不产功能（面积浪费）；拐角处布线要绕行（线长增加、延迟变大）；拐角离电源远（IR Drop 可能超标）；拐角单元到别处都远（时序受影响）。所以切角是「拿面积性能换外形」，只在避开机械结构、贴合外壳、多项目共享芯片时才做。| 追问：切完要重跑什么检查？答：密度和拥塞检查。
+setObjFPlanPolygon 的顶点坐标要按什么顺序给？| 按顺时针或逆时针绕一圈，工具自动连线闭合。顺序错了会画出自相交的怪异图形。以左下缺角的 L 形为例：(0,0)→(100,0)→(100,50)→(60,50)→(60,80)→(0,80)。| 追问：忘了语法怎么办？答：help setObjFPlanPolygon，比翻文档快且是当前版本的真实定义。
 :::

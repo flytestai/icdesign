@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-build="553d4b0df3e0">
+<html lang="zh-CN" data-build="d1881fa26bf3">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>第 4 课时｜Floorplan 尺寸规划与利用率实战 · 36 | IC 后端学院</title>
-<meta name="description" content="Floorplan 不能凭感觉计算。首先要知道设计中有多少标准单元、宏单元占多少面积。前端综合完成后，通常可以通过 Genus 查看面积报告。">
-<link rel="icon" href="/assets/logo.svg?v=553d4b0df3e0" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/app.css?v=553d4b0df3e0">
+<meta name="description" content="Floorplan 尺寸规划的核心是把综合面积换成一个具体的 Die/Core 尺寸。本课重点补了异形 Die 的完整做法：为什么有 IO pad 的 block 会被当成 chip 导致 Cut Rectilinear 被禁用、三种场景（有 pad / 无 pad / chip level）各自该怎么切、setObjFPlanPolygon 的顶点顺序怎么给、以及用 DEF 的 DIEAREA 验证切角是否成功。">
+<link rel="icon" href="/assets/logo.svg?v=d1881fa26bf3" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/app.css?v=d1881fa26bf3">
 <script>
 /* 旧页面自愈（内联，必须写在这里）。
    为什么不能用 app.js：app.js 本身也可能被缓存成旧版，那样这段检测
@@ -155,7 +155,7 @@
 </head>
 <body data-page="lesson" data-lesson="03-35-innovus-lesson4">
 <header class="top">
-  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=553d4b0df3e0" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
+  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=d1881fa26bf3" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
   <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/quiz/">题库</a><a href="/exam/">验收</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
   <div class="top-right"><div class="lp"><div class="lp-bar"><i id="lp-bar"></i></div><span id="lp-txt">0%</span></div><span class="lp-time" id="lp-time" title="本课累计学习时长（重学也会累加）"></span><button class="ghost" id="btn-reset" title="清除本课学习进度（重新滚动会再次自动记录）">清除进度</button>
 <div id="userchip" class="userchip" hidden>
@@ -200,15 +200,15 @@
       <div class="hero-no">36</div>
       <h1>第 4 课时｜Floorplan 尺寸规划与利用率实战</h1>
       <p class="hero-en">Lesson 4: Core Utilization and Die Sizing</p>
-      <p class="hero-sum">Floorplan 不能凭感觉计算。首先要知道设计中有多少标准单元、宏单元占多少面积。前端综合完成后，通常可以通过 Genus 查看面积报告。</p>
+      <p class="hero-sum">Floorplan 尺寸规划的核心是把综合面积换成一个具体的 Die/Core 尺寸。本课重点补了异形 Die 的完整做法：为什么有 IO pad 的 block 会被当成 chip 导致 Cut Rectilinear 被禁用、三种场景（有 pad / 无 pad / chip level）各自该怎么切、setObjFPlanPolygon 的顶点顺序怎么给、以及用 DEF 的 DIEAREA 验证切角是否成功。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈26 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈37 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="26"><section class="ch" id="l4" data-ch="l4" data-title="第 4 课时｜Floorplan 尺寸规划与利用率实战">
+    <article id="article" data-est-min="37"><section class="ch" id="l4" data-ch="l4" data-title="第 4 课时｜Floorplan 尺寸规划与利用率实战">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l4"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l4-1.png" data-fig="stage3-l4-1.png"><img src="/fig/stage3-l4-1.png" alt="本课 配图" loading="lazy" decoding="async"></a><figcaption>本课 配图</figcaption></figure>
 <p>本课知识总览：Core 面积计算、长宽比、Margin 与 Die 尺寸关系</p>
@@ -318,13 +318,73 @@
 <figure class="fig-img"><a class="fig-a" href="/fig/proj-image16.png" data-fig="proj-image16.png"><img src="/fig/proj-image16.png" alt="图 4-1 定义 Die 尺寸的界面。X/Y 起点、宽高四个数值，教学时先用矩形把范围框出来。" loading="lazy" decoding="async"></a><figcaption>图 4-1 定义 Die 尺寸的界面。X/Y 起点、宽高四个数值，教学时先用矩形把范围框出来。</figcaption></figure>
 <figure class="fig-img"><a class="fig-a" href="/fig/proj-image17.png" data-fig="proj-image17.png"><img src="/fig/proj-image17.png" alt="图 4-2 定义异形 Die（针对 die 区域剪切）。切角不是画图，是在矩形上「挖掉」一块。" loading="lazy" decoding="async"></a><figcaption>图 4-2 定义异形 Die（针对 die 区域剪切）。切角不是画图，是在矩形上「挖掉」一块。</figcaption></figure>
 <figure class="fig-img"><a class="fig-a" href="/fig/proj-image18.png" data-fig="proj-image18.png"><img src="/fig/proj-image18.png" alt="图 4-3 切角后的规划界面。注意切掉的那块区域不能再摆 cell，但依然算在 Die 的外框里。" loading="lazy" decoding="async"></a><figcaption>图 4-3 切角后的规划界面。注意切掉的那块区域不能再摆 cell，但依然算在 Die 的外框里。</figcaption></figure>
-<p><strong>怎么做切角：两条命令</strong></p>
-<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 第一步：先开启「支持矩形以外形状」的开关</span><span class="ln cmt"># 不开这个开关，后面的切角命令会被工具忽略</span><span class="ln ">setPreference EnableRectilinearDesign 1</span><span class="ln "> </span><span class="ln cmt"># 第二步：在指定区域挖掉一块</span><span class="ln cmt"># addObjFPlanCutBox cell &lt;模块名&gt; &lt;左下X&gt; &lt;左下Y&gt; &lt;右上X&gt; &lt;右上Y&gt;</span><span class="ln ">addObjFPlanCutBox cell leon 0 0 20 80</span></code></pre></div>
-<div class="tbl"><table><thead><tr><th>命令片段</th><th>含义</th><th>常见错误</th></tr></thead><tbody><tr><td><code>setPreference EnableRectilinearDesign 1</code></td><td>允许非矩形形状</td><td>忘了开，切角命令静默失效</td></tr><tr><td><code>addObjFPlanCutBox</code></td><td>加一个「挖掉」的矩形</td><td>—</td></tr><tr><td><code>cell</code></td><td>表示挖的是 cell 区域</td><td>写成别的类型会挖错地方</td></tr><tr><td><code>leon</code></td><td>模块名</td><td>写错模块名，挖了别的地方</td></tr><tr><td><code>0 0 20 80</code></td><td>左下角 (0,0)、右上角 (20,80)</td><td>顺序反了会挖不出东西</td></tr></tbody></table></div>
-<p><strong>为什么切角前要先开开关</strong> 工具默认认为芯片是矩形，内部很多算法（布线、密度统计）都基于这个假设。要支持异形，得先告诉工具「我这个设计不是矩形」。<strong>忘了这一步，命令不报错，但什么也没发生</strong>——这是很典型的一个坑。</p>
-<p><strong>怎么确认切成功了</strong></p>
-<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 把当前 floorplan 的边界、block、pins 信息导出来看</span><span class="ln ">writeFPlanScript -fileName box.tcl -sections {boundary block pins}</span></code></pre></div>
-<p><code>sections</code> 里选 <code>boundary</code>，导出的就是边界多边形。打开 <code>box.tcl</code> 看坐标点，如果从 4 个点变成 6 个或 8 个点，说明切角生效了。</p>
+<p><strong>5.5 先踩一个真实的坑：Cut Rectilinear 按钮为什么是灰的？</strong></p>
+<p>很多人第一次切角就卡在这一步：打开 Floorplan 菜单找到 Cut Rectilinear，发现<strong>按不动</strong>。</p>
+<blockquote><p><strong>原因：只要 block 里有 IO pads，Innovus 就默认它是 top level chip。而在 25.11 之前的版本，chip 默认不允许 Cut Rectilinear——工具怕你把芯片边缘切坏了。</strong></p></blockquote>
+<div class="tbl"><table><thead><tr><th>你的设计</th><th>工具怎么判断</th><th>Cut Rectilinear 能用吗</th></tr></thead><tbody><tr><td>有 IO pads（LEF 里 CLASS PAD 的 cell）</td><td>当成 <strong>chip level</strong></td><td><strong>默认禁用</strong>，要先开开关</td></tr><tr><td>没有 IO pads 的纯 block</td><td>当成 <strong>block</strong></td><td>直接能用</td></tr></tbody></table></div>
+<p><strong>所以有个口诀：</strong></p>
+<blockquote><p><strong>有 pad 先开开关，没 pad 直接切，chip 级两样都要。</strong></p></blockquote>
+<p><strong>5.6 三种场景的正确做法（这是本课最重要的一张表）</strong></p>
+<div class="tbl"><table><thead><tr><th>场景</th><th>做法</th></tr></thead><tbody><tr><td><strong>有 IO pads 的 block</strong></td><td><code>setFPlanMode -enableRectilinearDesign true</code> + GUI 切角</td></tr><tr><td><strong>没有 IO pads 的 block</strong></td><td>GUI（Floorplan View → Cut Rectilinear）或 <code>setObjFPlanPolygon</code></td></tr><tr><td><strong>Chip level</strong></td><td><strong>必须</strong>先 <code>setFPlanMode -enableRectilinearDesign true</code>，<strong>再</strong> <code>setObjFPlanPolygon</code></td></tr></tbody></table></div>
+<p><strong>场景一：有 IO pads 的 block —— 先开开关</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 打开 rectilinear 设计模式。不开的话 Cut Rectilinear 是灰的</span><span class="ln cmt"># 注意：这是 setFPlanMode，不是旧版的 setPreference</span><span class="ln ">setFPlanMode -enableRectilinearDesign true</span></code></pre></div>
+<figure class="fig-img"><a class="fig-a" href="/fig/fp-cmd-setfplanmode.png" data-fig="fp-cmd-setfplanmode.png"><img src="/fig/fp-cmd-setfplanmode.png" alt="图 4-4 命令就这么一句。敲完回车，Cut Rectilinear 按钮立刻从灰色变成可点。" loading="lazy" decoding="async"></a><figcaption>图 4-4 命令就这么一句。敲完回车，Cut Rectilinear 按钮立刻从灰色变成可点。</figcaption></figure>
+<p>敲完这一句，Cut Rectilinear 按钮就能用了。</p>
+<p><strong>然后在 GUI 上切：</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">① 点选 Cut Rectilinear 这个小工具</span><span class="ln ">② 把鼠标悬停在起点 A，等光标变成双箭头（←→）</span><span class="ln ">③ 在 A 点左键单击，拖到对角 B 点，再左键单击</span><span class="ln ">④ 矩形覆盖的区域就被「切掉」了，剩下一个 L 形</span></code></pre></div>
+<figure class="fig-img"><a class="fig-a" href="/fig/fp-cut-a.png" data-fig="fp-cut-a.png"><img src="/fig/fp-cut-a.png" alt="图 4-5 切角操作：鼠标悬停在 A 点（右下角），等光标变成双箭头后按下左键，沿虚线拖向 B 点。图中这条 A→B 的对角线就是切角矩形的两个对角。" loading="lazy" decoding="async"></a><figcaption>图 4-5 切角操作：鼠标悬停在 A 点（右下角），等光标变成双箭头后按下左键，沿虚线拖向 B 点。图中这条 A→B 的对角线就是切角矩形的两个对角。</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/fp-cut-b.png" data-fig="fp-cut-b.png"><img src="/fig/fp-cut-b.png" alt="图 4-6 松开后的结果：右下角那块被完整切掉，剩下的 Core 变成 L 形。注意切掉之后那片区域的 Row 也一起消失了。" loading="lazy" decoding="async"></a><figcaption>图 4-6 松开后的结果：右下角那块被完整切掉，剩下的 Core 变成 L 形。注意切掉之后那片区域的 Row 也一起消失了。</figcaption></figure>
+<p><strong>场景二：没有 IO pads 的 block —— 两种方法任选</strong></p>
+<p><strong>方法 A：GUI 拖拽</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">① 点右上角的 &quot;Floorplan View&quot; 工具</span><span class="ln ">② 选 &quot;Cut Rectilinear&quot;（从左数第 5 个，在绘图窗口正上方）</span><span class="ln ">③ 鼠标移到边界上想开始切的位置，光标变成双箭头</span><span class="ln ">④ 左键单击开始 → 拖出要切掉的区域 → 再左键单击完成</span><span class="ln ">⑤ 这块区域被移除，得到 L 形</span><span class="ln ">⑥ 重复以上步骤可以继续切更多区域（变成 U 形、凹字形都行）</span></code></pre></div>
+<figure class="fig-img"><a class="fig-a" href="/fig/fp-cut-c.png" data-fig="fp-cut-c.png"><img src="/fig/fp-cut-c.png" alt="图 4-7 从 A 拖到 B 的过程。拖动时会显示矩形预览（虚线框），这就是将被切掉的区域——先看清楚再松手。" loading="lazy" decoding="async"></a><figcaption>图 4-7 从 A 拖到 B 的过程。拖动时会显示矩形预览（虚线框），这就是将被切掉的区域——先看清楚再松手。</figcaption></figure>
+<p><strong>方法 B：用 <code>setObjFPlanPolygon</code> 精确指定坐标</strong></p>
+<p>不想手拖鼠标、或者需要<strong>精确控制每个顶点坐标</strong>时用这个：</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 语法：setObjFPlanPolygon &lt;对象类型&gt; &lt;对象名&gt; x1 y1 x2 y2 x3 y3 ...</span><span class="ln cmt"># 坐标是按顶点顺序给出的一串点，工具把它们连成多边形</span><span class="ln ">setObjFPlanPolygon Cell myDesignname 0 0 100 0 100 50 60 50 60 80 0 80</span></code></pre></div>
+<figure class="fig-img"><a class="fig-a" href="/fig/fp-polygon-syntax.png" data-fig="fp-polygon-syntax.png"><img src="/fig/fp-polygon-syntax.png" alt="图 4-8 命令的完整语法形式。顶点坐标可以一直往后加，给多少个点就能画多少边形。" loading="lazy" decoding="async"></a><figcaption>图 4-8 命令的完整语法形式。顶点坐标可以一直往后加，给多少个点就能画多少边形。</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/fp-cut-d.png" data-fig="fp-cut-d.png"><img src="/fig/fp-cut-d.png" alt="图 4-9 用 polygon 命令切出来的 L 形。这个设计有 IO pad（外圈那一排），所以走的是「先开开关再切」的路径。" loading="lazy" decoding="async"></a><figcaption>图 4-9 用 polygon 命令切出来的 L 形。这个设计有 IO pad（外圈那一排），所以走的是「先开开关再切」的路径。</figcaption></figure>
+<p><strong>参数说明</strong></p>
+<div class="tbl"><table><thead><tr><th>参数</th><th>取值</th><th>说明</th></tr></thead><tbody><tr><td><code>&lt;objectType&gt;</code></td><td><code>cell</code> / <code>group</code> / <code>instance</code> / <code>layershape</code> / <code>module</code> / <code>net</code> / <code>pin</code></td><td>要改什么对象</td></tr><tr><td><code>&lt;objectName&gt;</code></td><td>对象名</td><td>比如你的模块名</td></tr><tr><td><code>x1 y1 x2 y2 ...</code></td><td>顶点坐标序列</td><td><strong>按顺时针或逆时针绕一圈</strong>，工具自动连线闭合</td></tr></tbody></table></div>
+<p><strong>坐标怎么给才对</strong> 以上面那条命令为例（假设要一个左下缺角的 L 形）：</p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">(0,80) ┌────────────┐ (100,80)</span><span class="ln ">       │            │</span><span class="ln ">       │            │</span><span class="ln ">(60,50)└────┐  ┌────┘ (100,50)</span><span class="ln ">            │  │</span><span class="ln ">(60,0)      └──┘ (100,0)</span><span class="ln ">  ↑ 这块从 (0,0) 到 (60,50) 被挖掉了</span><span class="ln "> </span><span class="ln ">顶点顺序：(0,0) → (100,0) → (100,50) → (60,50) → (60,80) → (0,80)</span><span class="ln ">         ↑ 顺时针绕一圈，回到起点闭合</span></code></pre></div>
+<p><strong>关键：顶点要按顺序绕一圈，不能乱给。</strong> 顺序错了会画出一个自相交的怪异图形。</p>
+<p><strong>忘了语法怎么办</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 查命令的完整用法（参数顺序、可选参数、示例）</span><span class="ln ">help setObjFPlanPolygon</span></code></pre></div>
+<figure class="fig-img"><a class="fig-a" href="/fig/fp-polygon-help.png" data-fig="fp-polygon-help.png"><img src="/fig/fp-polygon-help.png" alt="图 4-10 忘了语法就敲这一句。比翻文档快，而且给的是当前工具版本的真实定义。" loading="lazy" decoding="async"></a><figcaption>图 4-10 忘了语法就敲这一句。比翻文档快，而且给的是当前工具版本的真实定义。</figcaption></figure>
+<p><strong>场景三：Chip level —— 两样都要</strong></p>
+<blockquote><p><strong>重要提醒：<code>setObjFPlanPolygon</code> 这类命令只对 block 有效，在 chip level 不起作用</strong>——因为 chip 里包含 LEF 里定义为 <code>CLASS PAD</code> 的 cell。</p></blockquote>
+<p>所以 chip level 必须<strong>双管齐下</strong>：</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># ① 必须先开 rectilinear 模式（光有下面那条命令是无效的）</span><span class="ln ">setFPlanMode -enableRectilinearDesign true</span><span class="ln "> </span><span class="ln cmt"># ② 再用 polygon 命令指定顶点坐标</span><span class="ln ">setObjFPlanPolygon Cell myDesignname 0 0 1000 0 1000 600 700 600 700 800 0 800</span></code></pre></div>
+<figure class="fig-img"><a class="fig-a" href="/fig/fp-chiplevel.png" data-fig="fp-chiplevel.png"><img src="/fig/fp-chiplevel.png" alt="图 4-11 chip level 必须两条命令连写。顺序不能反：先开模式，再指定坐标。" loading="lazy" decoding="async"></a><figcaption>图 4-11 chip level 必须两条命令连写。顺序不能反：先开模式，再指定坐标。</figcaption></figure>
+<p><strong>为什么 chip level 更严格</strong> 因为 chip 的边缘要放 IO pad、要满足封装和切割要求。工具默认不允许随便改芯片轮廓，怕你切坏了 pad 环或者违反封装规则。<strong>所以必须显式声明「我知道我在改形状」</strong>。</p>
+<p><strong>5.7 怎么验证切对了：看 DEF 里的 DIEAREA</strong></p>
+<p>切完之后最可靠的验证方式，是<strong>导出 DEF 看 <code>DIEAREA</code> 字段</strong>：</p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">DEF 文件里会是这样：</span><span class="ln ">DIEAREA ( 0 0 ) ( 1000 0 ) ( 1000 600 ) ( 700 600 ) ( 700 800 ) ( 0 800 ) ;</span></code></pre></div>
+<figure class="fig-img"><a class="fig-a" href="/fig/fp-def-diearea.png" data-fig="fp-def-diearea.png"><img src="/fig/fp-def-diearea.png" alt="图 4-12 DEF 文件里 DIEAREA 的真实样子。注意坐标是一串点而不是两组——这就是 rectilinear 的证据。前面还有 VERSION、DESIGN、UNITS 等标准头信息。" loading="lazy" decoding="async"></a><figcaption>图 4-12 DEF 文件里 DIEAREA 的真实样子。注意坐标是一串点而不是两组——这就是 rectilinear 的证据。前面还有 VERSION、DESIGN、UNITS 等标准头信息。</figcaption></figure>
+<p><strong>怎么看</strong></p>
+<div class="tbl"><table><thead><tr><th>DEF 里 DIEAREA 的样子</th><th>说明</th></tr></thead><tbody><tr><td><code>( 0 0 ) ( X Y )</code> —— 只有 2 组坐标</td><td><strong>矩形</strong>，没切成功</td></tr><tr><td>一长串坐标（6 组、8 组…）</td><td><strong>rectilinear</strong>，切成功了</td></tr></tbody></table></div>
+<blockquote><p><strong>看到 DIEAREA 后面跟了一串坐标，形成「缺角」的矩形轮廓，这就是 rectilinear 形状了。</strong></p></blockquote>
+<p><strong>另一种验证方式</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 把 floorplan 的边界、block、pins 导出成 tcl 看坐标点</span><span class="ln ">writeFPlanScript -fileName box.tcl -sections {boundary block pins}</span></code></pre></div>
+<p>打开 <code>box.tcl</code> 数一下 <code>boundary</code> 的坐标点数：矩形 4 个点、切一个角 6 个点、切两个角 8 个点。</p>
+<p><strong>5.8 切角的三个实际注意事项</strong></p>
+<p><strong>① 切掉的区域不能摆单元、不能走线</strong></p>
+<p>切角本质是「把这块地从可用区域里减掉」。它仍算在 Die 外框之内（还是占了硅片面积），但<strong>摆不了 cell、走不了线</strong>。</p>
+<p><strong>② 切之前先确认周围有没有 macro</strong></p>
+<p>如果切掉的区域里有 SRAM，切完 macro 会悬在外面或者被裁掉——<strong>先挪走再切</strong>。</p>
+<p><strong>③ 切角会影响供电和时序</strong></p>
+<p>L 形的拐角处，电源 Stripe 的走向、Clock Tree 的分支、绕线路径都要重新考虑。<strong>切完要重跑一次密度和拥塞检查。</strong></p>
+<p><strong>5.9 切角代价：为什么不能随便切</strong></p>
+<div class="tbl"><table><thead><tr><th>代价</th><th>说明</th></tr></thead><tbody><tr><td>面积浪费</td><td>切掉的区域仍占硅片，但不产出任何功能</td></tr><tr><td>布线绕行</td><td>拐角处线要绕，线长增加、延迟变大</td></tr><tr><td>供电不均</td><td>拐角区域离电源远，IR Drop 可能超标</td></tr><tr><td>时序影响</td><td>拐角处的单元到其他地方都很远</td></tr></tbody></table></div>
+<p><strong>所以切角是「用面积和性能换外形」，只在确实必要时做</strong>（避开机械结构、贴合外壳、多项目共享芯片）。</p>
+<p><strong>5.10 全场景速查表（收藏这一段就够了）</strong></p>
+<figure class="fig-img"><a class="fig-a" href="/fig/fp-method-table.png" data-fig="fp-method-table.png"><img src="/fig/fp-method-table.png" alt="图 4-13 三种场景的方法速查表。左边是「你面对什么设计」，右边是「该敲什么」。" loading="lazy" decoding="async"></a><figcaption>图 4-13 三种场景的方法速查表。左边是「你面对什么设计」，右边是「该敲什么」。</figcaption></figure>
+<div class="tbl"><table><thead><tr><th>场景</th><th>判断依据</th><th>做法</th></tr></thead><tbody><tr><td><strong>有 IO pads 的 block</strong></td><td>LEF 里有 <code>CLASS PAD</code> 的 cell</td><td><code>setFPlanMode -enableRectilinearDesign true</code> + GUI 切角</td></tr><tr><td><strong>无 IO pads 的 block</strong></td><td>没有 pad cell</td><td>GUI（Floorplan View → Cut Rectilinear）或 <code>setObjFPlanPolygon</code></td></tr><tr><td><strong>Chip level</strong></td><td>top 层含 IO cell</td><td><strong>必须</strong>先 <code>setFPlanMode -enableRectilinearDesign true</code>，<strong>再</strong> <code>setObjFPlanPolygon</code></td></tr></tbody></table></div>
+<p><strong>一句话总结</strong></p>
+<blockquote><p><strong>有 pad 先开开关，没 pad 直接切，chip 级两样都要。</strong></p></blockquote>
+<p><strong>关于命令版本的一个重要说明</strong></p>
+<p>早期版本的 Innovus 用 <code>setPreference EnableRectilinearDesign 1</code>，新版本改为 <code>setFPlanMode -enableRectilinearDesign true</code>。<strong>两个命令在不同版本上可能都还能用，但推荐用后者。</strong></p>
+<p>如果你在项目里看到 flow 脚本用的是旧写法，不用奇怪——那是老版本留下的。<strong>关键是理解「必须先开这个开关」这个逻辑，命令名可以查。</strong></p>
 <p><strong>切角的代价</strong> 切掉的区域仍然算 Die 面积（还是占了硅片），但<strong>不能摆 cell、不能走线</strong>。所以切角本质是「用面积换外形」，只在确实必要时做。</p>
 <p><strong>4.5 真实项目：一条命令同时定 Die、IO、Core 三层坐标</strong></p>
 <p>上面两步是分开做的。真实项目里，<code>floorplan</code> 命令可以一次把三层都定下来：</p>
@@ -338,10 +398,10 @@
 <p><strong><code>-noSnapToGrid</code> 什么时候必须加</strong> 真实项目的尺寸来自封装或上级模块的约束，往往带小数（如 935.712）。加上这个参数，工具会<strong>严格按你给的坐标</strong>建边界，不做网格吸附。不加的话工具可能把 935.712 吸到 936，虽然差 0.288 μm 看着不多，但和上级模块的接口就对不上了。</p>
 <p><strong>4.6 紧接着做切角：一个真实项目的完整序列</strong></p>
 <p>定完形状后立刻切角，这两步通常连着做：</p>
-<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 第一步：开开关（不开的话下面那条命令静默失效）</span><span class="ln ">setPreference EnableRectilinearDesign 1</span><span class="ln "> </span><span class="ln cmt"># 第二步：在模块 bpu40_vae_top_wrapper 的左下角挖掉 566.352 × 228.228 的一块</span><span class="ln cmt"># 参数：cell &lt;模块名&gt; &lt;左下X&gt; &lt;左下Y&gt; &lt;右上X&gt; &lt;右上Y&gt;</span><span class="ln ">addObjFPlanCutBox cell bpu40_vae_top_wrapper 0 0 566.352 228.228</span></code></pre></div>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 第一步：开开关（不开的话下面那条命令静默失效）</span><span class="ln cmt"># 这是新版本写法；旧版本是 setPreference EnableRectilinearDesign 1</span><span class="ln ">setFPlanMode -enableRectilinearDesign true</span><span class="ln "> </span><span class="ln cmt"># 第二步：在模块 bpu40_vae_top_wrapper 的左下角挖掉 566.352 × 228.228 的一块</span><span class="ln cmt"># 参数：cell &lt;模块名&gt; &lt;左下X&gt; &lt;左下Y&gt; &lt;右上X&gt; &lt;右上Y&gt;</span><span class="ln ">addObjFPlanCutBox cell bpu40_vae_top_wrapper 0 0 566.352 228.228</span></code></pre></div>
 <p><strong>这个切角在做什么</strong> 看那组坐标 <code>0 0 566.352 228.228</code>：</p>
 <div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">Die 是 935.712 × 456.456</span><span class="ln ">切掉的是左下角 0,0 → 566.352, 228.228</span><span class="ln "> </span><span class="ln ">也就是：把左下那一大块（横向 60%、纵向 50%）整块挖掉</span><span class="ln ">剩下的是一个 L 形（或者说倒 L 形）</span></code></pre></div>
-<figure class="fig-img"><a class="fig-a" href="/fig/proj-cut-lshape.png" data-fig="proj-cut-lshape.png"><img src="/fig/proj-cut-lshape.png" alt="图 4-4 切角后的真实版图。形状变成 L 形——左下那一大块被挖掉，那块区域不能摆单元也不能走线，但仍算在 Die 外框之内。左下角那个黄色小标记是标尺，不是单元。" loading="lazy" decoding="async"></a><figcaption>图 4-4 切角后的真实版图。形状变成 L 形——左下那一大块被挖掉，那块区域不能摆单元也不能走线，但仍算在 Die 外框之内。左下角那个黄色小标记是标尺，不是单元。</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/proj-cut-lshape.png" data-fig="proj-cut-lshape.png"><img src="/fig/proj-cut-lshape.png" alt="图 4-14 切角后的真实版图。形状变成 L 形——左下那一大块被挖掉，那块区域不能摆单元也不能走线，但仍算在 Die 外框之内。左下角那个黄色小标记是标尺，不是单元。" loading="lazy" decoding="async"></a><figcaption>图 4-14 切角后的真实版图。形状变成 L 形——左下那一大块被挖掉，那块区域不能摆单元也不能走线，但仍算在 Die 外框之内。左下角那个黄色小标记是标尺，不是单元。</figcaption></figure>
 <p><strong>为什么要切这么大一块</strong> 这不是「修个角」，是把整个左下区域让出去。常见原因：</p>
 <ul><li>那块位置要给别的模块（多项目共享一颗芯片，各占一块）；</li><li>封装需要在那里放去耦电容或其他元件；</li><li>那块区域本身不可用（比如被机械结构挡住）。</li></ul>
 <p><strong>怎么确认切对了</strong> 跑一条导出命令看边界点数：</p>
@@ -363,6 +423,19 @@
 <p>验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。</p></div></div>
 <h4>参考答案</h4>
 <div class="tbl"><table><thead><tr><th>题号</th><th>答案</th><th>说明</th></tr></thead><tbody><tr><td>1</td><td>A</td><td>10,000 / 0.50 = 20,000 μm²</td></tr><tr><td>2</td><td>A</td><td>H/W = 2，表示高度是宽度的 2 倍</td></tr><tr><td>3</td><td>C</td><td>100 + 10 + 10 = 120 μm</td></tr><tr><td>4</td><td>A</td><td>两个利用率指标的面积计算口径不同</td></tr><tr><td>5</td><td>B</td><td>65% 以小数形式输入为 0.65</td></tr></tbody></table></div>
+<div class="pit"><div class="pit-h">常见坑 · Cut Rectilinear 按钮是灰的，以为工具坏了</div><div class="pit-b"><p><strong>现象</strong>：打开 Floorplan 菜单，找到 Cut Rectilinear，发现按不动，反复重启工具也没用。</p>
+<p><strong>事实</strong>：<strong>只要 block 里有 IO pads，Innovus 就默认它是 top level chip</strong>，而 25.11 之前的版本 chip 默认禁止 Cut Rectilinear——工具怕你把芯片边缘（pad 环）切坏。</p>
+<p><strong>判断方法</strong>：查 LEF 里有没有 <code>CLASS PAD</code> 的 cell。有就是 chip level，没有就是纯 block。</p>
+<p><strong>解法</strong>：</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 有 IO pads（被当 chip）：先开模式</span><span class="ln ">setFPlanMode -enableRectilinearDesign true</span></code></pre></div>
+<p><strong>口诀</strong>：<strong>有 pad 先开开关，没 pad 直接切，chip 级两样都要。</strong></p>
+<p><strong>记住</strong>：<strong>按钮灰不是 bug，是工具在保护你的 pad 环。</strong></p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · 在 chip level 只用 setObjFPlanPolygon，结果没反应</div><div class="pit-b"><p><strong>现象</strong>：在 top level 敲了 <code>setObjFPlanPolygon</code>，命令没报错，但形状一点没变。</p>
+<p><strong>事实</strong>：<code>setObjFPlanPolygon</code> 这类命令<strong>只对 block 有效</strong>。chip level 因为含 <code>CLASS PAD</code> 的 cell，必须先开 rectilinear 模式，光敲 polygon 命令是无效的。</p>
+<p><strong>正确顺序</strong>：</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">setFPlanMode -enableRectilinearDesign true          # 必须先开</span><span class="ln ">setObjFPlanPolygon Cell myDesign ...                # 再指定坐标</span></code></pre></div>
+<p><strong>后果</strong>：只敲第二条，命令静默无效——不报错、不提示，你以为切了其实没切。等导出 DEF 才发现 DIEAREA 还是矩形。</p>
+<p><strong>记住</strong>：<strong>chip level 的命令顺序不能反，而且两样都必须要。</strong></p></div></div>
 <div class="pit"><div class="pit-h">常见坑 · 把 Core Utilization 和 Cell Utilization 混着用</div><div class="pit-b"><p><strong>现象</strong>：算 Core 尺寸时用了 Cell Utilization 的 60%，结果 Core 算出来偏小，place 一跑就爆。</p>
 <p><strong>事实</strong>：两个的<strong>分母不同</strong>。</p>
 <div class="tbl"><table><thead><tr><th>指标</th><th>分母</th><th>同样面积下算出的数字</th></tr></thead><tbody><tr><td>Core Utilization</td><td>Core 面积（粗）</td><td>低</td></tr><tr><td>Cell Utilization</td><td>可放置净面积（扣掉 macro/blockage/halo）</td><td><strong>高</strong></td></tr></tbody></table></div>
@@ -415,6 +488,21 @@
 </div><div class="iv-item open">
   <div class="iv-q"><span class="iv-no"></span>Margin 留多少合适？留小了会怎样？</div>
   <div class="iv-a">取决于电源环宽度、IO 走线需求、ESD 位置和工艺的切割余量，一般 10~30 μm。留小了电源环没地方打、IO 引不出来，后面会全挤在一起。</div><div class="iv-extra"><b>追问 / 加分</b>Margin 是否全部给 Power Ring？答：不是，还要给 IO 走线、ESD、以及安全距离。</div>
+</div><div class="iv-item open">
+  <div class="iv-q"><span class="iv-no"></span><span class="iv-hot">高频</span>为什么有 IO pad 的 block，Cut Rectilinear 按钮是灰的？</div>
+  <div class="iv-a">因为 Innovus 靠有没有 <code>CLASS PAD</code> 的 cell 来判断层级——有 pad 就当成 top level chip。而 25.11 之前的版本，chip 默认禁止 Cut Rectilinear，怕把芯片边缘的 pad 环切坏。解法是 <code>setFPlanMode -enableRectilinearDesign true</code> 先开模式。</div><div class="iv-extra"><b>追问 / 加分</b>追问：怎么判断自己是 block 还是 chip level？答：查 LEF 里有没有 CLASS PAD 的 cell，有就是 chip。</div>
+</div><div class="iv-item open">
+  <div class="iv-q"><span class="iv-no"></span>setObjFPlanPolygon 在 chip level 为什么不生效？</div>
+  <div class="iv-a">因为它只对 block 有效。chip level 含 CLASS PAD 的 cell，必须先开 rectilinear 模式，光敲 polygon 命令是静默无效的——不报错也不提示。必须两条连写：先 setFPlanMode，再 setObjFPlanPolygon。</div><div class="iv-extra"><b>追问 / 加分</b>追问：不生效会有什么表现？答：命令没报错但形状没变，导出 DEF 发现 DIEAREA 还是矩形。</div>
+</div><div class="iv-item open">
+  <div class="iv-q"><span class="iv-no"></span>怎么验证切角真的成功了？</div>
+  <div class="iv-a">两种方式：① 导出 DEF 看 DIEAREA 字段——矩形只有两组坐标，rectilinear 是一长串顶点坐标；② 用 writeFPlanScript -sections {boundary} 导出，数坐标点数（矩形 4 点、切一角 6 点、切两角 8 点）。</div><div class="iv-extra"><b>追问 / 加分</b>追问：哪种更可靠？答：DEF 的 DIEAREA 最直接，因为它就是交付给 Foundry 的几何定义。</div>
+</div><div class="iv-item open">
+  <div class="iv-q"><span class="iv-no"></span>切角的代价有哪些？为什么不能随便切？</div>
+  <div class="iv-a">四个代价：切掉区域仍占硅片但不产功能（面积浪费）；拐角处布线要绕行（线长增加、延迟变大）；拐角离电源远（IR Drop 可能超标）；拐角单元到别处都远（时序受影响）。所以切角是「拿面积性能换外形」，只在避开机械结构、贴合外壳、多项目共享芯片时才做。</div><div class="iv-extra"><b>追问 / 加分</b>追问：切完要重跑什么检查？答：密度和拥塞检查。</div>
+</div><div class="iv-item open">
+  <div class="iv-q"><span class="iv-no"></span>setObjFPlanPolygon 的顶点坐标要按什么顺序给？</div>
+  <div class="iv-a">按顺时针或逆时针绕一圈，工具自动连线闭合。顺序错了会画出自相交的怪异图形。以左下缺角的 L 形为例：(0,0)→(100,0)→(100,50)→(60,50)→(60,80)→(0,80)。</div><div class="iv-extra"><b>追问 / 加分</b>追问：忘了语法怎么办？答：help setObjFPlanPolygon，比翻文档快且是当前版本的真实定义。</div>
 </div></div>
   <div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">学完本课 · 下一课 →</button></div>
 </section></article>
@@ -434,9 +522,9 @@
     </div>
   </main>
 </div>
-<script src="/assets/shell.js?v=553d4b0df3e0"></script>
-<script src="/assets/tcl.js?v=553d4b0df3e0"></script>
-<script src="/assets/app.js?v=553d4b0df3e0"></script>
-<script src="/assets/aiwidget.js?v=553d4b0df3e0" defer></script>
+<script src="/assets/shell.js?v=d1881fa26bf3"></script>
+<script src="/assets/tcl.js?v=d1881fa26bf3"></script>
+<script src="/assets/app.js?v=d1881fa26bf3"></script>
+<script src="/assets/aiwidget.js?v=d1881fa26bf3" defer></script>
 </body>
 </html>
