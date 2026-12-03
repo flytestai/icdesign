@@ -6,7 +6,7 @@ title: 第 2 课时｜设计导入与数据库初始化
 en: Lesson 2: Import Design
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: 本节学习将前端综合产生的门级网表、物理库、时序库和时序约束导入 Innovus，初始化设计数据库，并确认设计能够正常加载。
+summary: 本课把前端的门级网表、物理库、时序库和约束正确导入 Innovus。除了六类文件与导入流程，重点是学会用 get_db 查数据库——这是后端每天都要用的第一套命令：三种基本形式（取对象/取属性/走路径）、属性与 bbox 访问、-dbu 为什么用于精确比较、-if 过滤为什么比全量取回再筛快得多，以及五个最容易踩的坑（glob 不是正则、层次实例 area 不等于 bbox 面积等）。
 ---
 
 ## 第 2 课时｜设计导入与数据库初始化 {#l2}
@@ -15,7 +15,7 @@ summary: 本节学习将前端综合产生的门级网表、物理库、时序�
 
 #### 一、本课学完你能做什么
 
-:::goal 能说出导入设计必须准备的六类文件及其作用（网表、tech LEF、cell LEF、时序库、SDC、MMMC）；能解释 LEF 为什么要先读 tech LEF 再读 cell LEF；能用 GUI 和 Tcl 两种方式把设计导入 Innovus；能用 `dbGet top.name` 确认顶层模块名正确；能用 checkDesign 发现网表与库的不匹配；能在 Design Browser 里核对 Ports、Nets、StdCells 的数量与预期一致。
+:::goal 能说出导入设计必须准备的六类文件及其作用（网表、tech LEF、cell LEF、时序库、SDC、MMMC）；能解释 LEF 为什么要先读 tech LEF 再读 cell LEF；能用 GUI 和 Tcl 两种方式把设计导入 Innovus；**能用 get_db 查设计数据库**（三种基本形式、属性访问、-if 过滤、-dbu 精确比较）；能写出一段统计 SRAM 面积并导出 CSV 的小脚本；能用 checkDesign 发现网表与库的不匹配；能在 Design Browser 里核对 Ports、Nets、StdCells 的数量与预期一致。
 :::
 
 :::scene 你拿到了前端交付的四样东西：一个 .v 网表、一堆 .lef、一堆 .lib、一个 .sdc。文件名全是缩写，不知道哪个该放前面读。读完这一课，你能把这几样正确导入工具，并且在导入后**自己判断这次导入到底成没成功**——而不是等跑了半小时 floorplan 才发现顶层模块名就写错了。
@@ -100,6 +100,18 @@ innovus
 :::
 
 界面状态说明：学习者提供的主界面截图底部显示 Not in Memory，表示该会话当时没有设计数据库载入内存。因此该截图用于认识菜单和界面区域，不代表设计已导入成功。
+
+:::term get_db | 查数据库
+Innovus 查询设计数据库的统一入口，配合 `set_db` 做修改。核心是「先拿对象，再点属性」：`get_db insts *mem*` 拿对象、`get_db $obj .name` 取属性。返回 Tcl list（不是 collection），所以 llength/lindex/foreach 直接可用。
+:::
+
+:::term DBU | Database Unit 数据库单位
+版图坐标的最小分辨率（如 1 DBU = 0.001 μm）。所有几何都对齐到整数 DBU。用 `get_db -dbu` 拿到整数坐标，做精确对齐比较时不会踩浮点误差。
+:::
+
+:::term bbox | Bounding Box 边界框
+用四个数描述一个矩形：左下角 x,y 和右上角 x,y。get_db 里可以用 `.bbox.ll.x` 直接取左下角 X，不用自己拆列表。
+:::
 
 :::term Tech LEF | Technology LEF
 描述**工艺层面**的信息：有几层金属、每层的线宽/间距/电阻、有哪些 Via 类型、Site 怎么定义。它是全设计共用的，**必须先读**。
@@ -222,6 +234,330 @@ Tools → Design Browser
 | Ports | 设计输入输出端口 |
 | Nets | 设计连接网络 |
 | StdCells | 标准单元实例 |
+
+**6.4 用 get_db 查数据库：后端每天都要用的第一套命令**
+
+设计导入之后，你要开始「问设计问题」：这个设计有多少实例？某个 SRAM 摆在哪个坐标？哪些单元面积超过 100？这些全靠 `get_db`。
+
+> **`get_db` 是 Innovus 查询设计数据库的统一入口（配合 `set_db` 做修改），也是替代老式 `dbget` 的推荐写法。核心就一句话：先拿到对象，再点属性。**
+
+**6.4.1 三种基本形式**
+
+:::fig db-three-forms.png | 图 2-6 三种基本形式的原始截图（带高亮和逐行注释）。下面把同样的代码列出来，方便你直接复制。
+:::
+
+```tcl
+# ① 按对象类型取对象（名字用 glob 匹配，* 是通配）
+get_db insts *mem*        ;# 所有名字里带 mem 的实例，返回句柄列表
+get_db nets *clk*         ;# 网络
+get_db insts              ;# 该类型的全部对象
+
+# ② 对拿到的对象取属性（属性名前面加点）
+get_db [get_db insts *mem*] .name
+get_db [get_db insts *mem*] .name .area .bbox   ;# 一次取多个，返回扁平列表
+
+# ③ 从设计对象走属性路径
+get_db [current_design] .insts      ;# 所有实例
+get_db [current_design] .place_blockage
+```
+
+**三种形式的分工**
+
+| 形式 | 你在问什么 | 例子 |
+|---|---|---|
+| **①** | 「有哪些这种对象」 | `get_db insts *mem*` → 列出所有 mem 实例 |
+| **②** | 「这个对象的某个属性是什么」 | `... .name` → 它的名字 |
+| **③** | 「从这个对象往下走」 | `[current_design] .insts` → 设计里的所有实例 |
+
+**关键：返回值是 Tcl list，不是 collection**
+
+> 所以 `llength`、`lindex`、`foreach` 直接可用，也能再喂回 `get_db`。
+
+这一点很重要，它意味着你可以像操作普通列表一样操作查询结果：
+
+```tcl
+# 统计有多少个 mem 实例
+set mems [get_db insts *mem*]
+puts "共有 [llength $mems] 个 mem"
+
+# 取第一个
+set first [lindex $mems 0]
+
+# 逐个处理
+foreach m $mems {
+    puts [get_db $m .name]
+}
+```
+
+**如果你的工具版本返回的是 collection**（某些版本对某些类型如此），要用 `sizeof_collection` / `foreach_in_collection` 而不是 `llength` / `foreach`。**判断方法：直接 `llength` 试一下，报错就是 collection。**
+
+**6.4.2 属性访问：点号后面跟属性名**
+
+:::fig db-prop-access.png | 图 2-7 常用的六个属性查询。注意 `.area` 那行的注释——层次实例的 area 是下层叶子面积之和，不是 bbox 面积。
+:::
+
+```tcl
+get_db $inst .name                   ;# mem_icm_ic_data_inst
+get_db $inst .bbox                   ;# {0.0 0.0 1406.14 98.85}，单位 μm
+get_db $inst .bbox.ll.x              ;# 直接取左下角 X
+get_db $inst .area                   ;# 层次实例是下层叶子单元面积之和
+get_db $inst .base_cell.name         ;# 嵌套属性：库单元名
+get_db $inst .*                      ;# 所有属性（慎用！arcs 能刷屏几百行）
+```
+
+**`bbox` 是什么** Bounding Box（边界框），用四个数描述一个矩形：左下角 x,y 和右上角 x,y。
+
+```text
+.bbox      → {0.0 0.0 1406.14 98.85}   完整框
+.bbox.ll.x → 0.0                        左下角 X（ll = lower left）
+.bbox.ll.y → 0.0                        左下角 Y
+.bbox.ur.x → 1406.14                    右上角 X（ur = upper right）
+.bbox.ur.y → 98.85                      右上角 Y
+```
+
+**能直接点下去取分量**（`.bbox.ll.x`）是 get_db 很方便的一点，不用先把四个数拆开。
+
+**`-dbu` 选项：拿数据库整数单位**
+
+:::fig db-dbu.png | 图 2-8 -dbu 让坐标类属性返回数据库整数单位（database unit），而不是 μm。
+:::
+
+```tcl
+get_db -dbu $inst .bbox     ;# 返回数据库整数单位，不是 μm
+```
+
+**什么时候要 `-dbu`** 做**精确对齐判断**时。因为 μm 是浮点数，比较两个坐标是否相等会踩浮点误差：
+
+```tcl
+# 危险：浮点比较
+if {[get_db $a .bbox.ll.x] == [get_db $b .bbox.ll.x]} { ... }
+
+# 安全：整数比较
+if {[get_db -dbu $a .bbox.ll.x] == [get_db -dbu $b .bbox.ll.x]} { ... }
+```
+
+**数据库单位是什么** 版图上坐标的最小分辨率（比如 1 DBU = 0.001 μm）。所有几何都对齐到整数 DBU 上，所以用整数比较不会错。
+
+**6.4.3 过滤：比取全量再筛快得多**
+
+:::fig db-filter.png | 图 2-9 四种过滤方式：-if 属性条件、-expr Tcl 表达式、-regexp 正则匹配、-u 去重。注释把每个选项的用途写清楚了。
+:::
+
+```tcl
+# 属性条件过滤
+get_db insts -if {.is_macro == true} .name
+get_db insts -if {.area > 100 && .bbox.ll.x < 0} .name
+
+# 需要 Tcl 表达式时用 -expr，$obj 指代当前对象
+get_db nets -expr {[llength [get_db $obj .pins]] > 5} .name
+
+# 正则匹配名字（默认是 glob，不是正则）
+get_db -regexp insts {^buf_.*} .name
+
+# 去重，常用来列出用到哪些库单元
+get_db -u [get_db insts *] .base_cell.name
+```
+
+| 选项 | 用途 | 例子 |
+|---|---|---|
+| `-if` | 按**属性**筛选（属性名带点） | `-if {.is_macro == true}` |
+| `-expr` | 按 **Tcl 表达式**筛选（`$obj` 指当前对象） | `-expr {[llength ...] > 5}` |
+| `-regexp` | 名字按**正则**匹配（默认是 glob） | `{^buf_.*}` |
+| `-u` | 结果**去重** | 列出用到了哪些库单元 |
+
+**为什么要用 `-if` 而不是自己筛**
+
+> **大设计上 `get_db insts` 全量拉回来再用 Tcl 筛，既慢又吃内存，能用 `-if` 就别自己 `foreach` + `if`。**
+
+```tcl
+# 慢：全量取回再筛（几十万个实例全进内存）
+set all [get_db insts]
+set macros {}
+foreach i $all {
+    if {[get_db $i .is_macro]} { lappend macros $i }
+}
+
+# 快：让工具在数据库层面筛（只返回匹配的）
+set macros [get_db insts -if {.is_macro == true}]
+```
+
+**差别有多大** 一个百万实例的设计，前者要把一百万个对象句柄全拿到 Tcl 层，再一个个查属性；后者在工具内部就筛完了，只返回几万个。**时间差可能在分钟级。**
+
+**`-if` 和 `-expr` 怎么选**
+
+| 用 `-if` | 用 `-expr` |
+|---|---|
+| 判断**属性值** | 需要**计算或调用命令** |
+| `.area > 100` | `[llength [get_db $obj .pins]] > 5` |
+| 简单、快 | 灵活、稍慢 |
+
+**6.4.4 常用对象类型**
+
+:::fig db-types.png | 图 2-10 常用对象类型对照表。左边是 get_db 里的类型名，右边是含义。
+:::
+
+| 类型 | 含义 |
+|---|---|
+| `design` / `[current_design]` | 设计根对象 |
+| `insts` | 实例 |
+| `nets`、`special_nets` | 信号网、电源网 |
+| `pins` | 实例引脚 |
+| `terms`、`ports` | 层次端口、顶层端口 |
+| `libs`、`lib_cells`、`lib_pins` | 库、库单元、库引脚 |
+| `rows`、`tracks`、`sites` | 行、走线轨道、site |
+| `blockages`、`placement_blockages` | 布线/摆放阻挡 |
+| `power_domains`、`groups`、`bundles` | 电源域、group、bundle |
+| `clocks`、`path_groups` | 时钟、路径组 |
+| `layers`、`via_defs` | 层、via 定义 |
+| `selected` | 当前选中对象 |
+
+**不确定某个版本支持哪些** 两个办法：
+
+```tcl
+# 查 get_db 本身的用法
+get_db -help
+
+# 对具体对象试探有哪些属性（.* 会全列出来）
+get_db $inst .*
+```
+
+**6.4.5 实战模板：统计 + 导出 CSV**
+
+:::fig db-practice.png | 图 2-11 一段可直接用的脚本：列出某层次下所有 SRAM、统计个数与总面积、导出 CSV、找出所有实例化到的库单元。这就是真实工作里最常写的那类小工具。
+:::
+
+```tcl
+# 列出某层次下所有 SRAM，统计个数与总面积
+set mems [get_db insts mem_icm_ic_data_inst/*]
+set tot 0.0
+foreach i $mems {
+    set a [get_db $i .area]
+    set tot [expr {$tot + $a}]
+    puts [format "%-60s %10.3f  %s" \
+        [get_db $i .base_name] $a [get_db $i .base_cell.name]]
+}
+puts "count=[llength $mems] total_area=$tot"
+
+# 导出 CSV: name, cell, llx, lly, urx, ury
+set fh [open mems.csv w]
+foreach i $mems {
+    lassign [get_db $i .bbox] llx lly urx ury
+    puts $fh "[get_db $i .name],[get_db $i .base_cell.name],$llx,$lly,$urx,$ury"
+}
+close $fh
+
+# 找出所有实例化到的库单元（去重后排序）
+puts [lsort [get_db -u [get_db insts *] .base_cell.name]]
+```
+
+**这段脚本里值得学的三个技巧**
+
+| 技巧 | 代码 | 说明 |
+|---|---|---|
+| **格式化输出** | `format "%-60s %10.3f"` | 名字左对齐 60 宽、面积右对齐 10 宽保留 3 位小数，便于看 |
+| **批量拆坐标** | `lassign [get_db $i .bbox] llx lly urx ury` | 一行把四个数分到四个变量，比 lindex 四次清爽 |
+| **去重排序** | `lsort [get_db -u ...]` | `-u` 去重 + `lsort` 排序，一步得到「用到了哪些库单元」 |
+
+**为什么这段脚本有用** 交付前经常要核对「这个块里放了多少 SRAM、总共占多少面积、都在什么位置」。手点 GUI 要几十分钟，脚本十秒出结果，还能存成 CSV 给同事。
+
+**6.4.6 五个容易踩的坑**
+
+**① `.*` 别乱打**
+
+> 实例的 `arcs` 属性会列出**全部时序弧**，一个实例就上百行。
+
+```tcl
+get_db $inst .*        ;# 慎用！输出可能几百行，刷满终端
+```
+
+**替代做法**：先想清楚要哪个属性，直接点名要。
+
+**② glob 不是正则**
+
+> `*mem*` 能匹配，`^mem.*` 不行，除非加 `-regexp`。
+
+```tcl
+get_db insts *mem*          ;# ✅ glob：名字里含 mem
+get_db insts ^mem.*         ;# ❌ 没有匹配（glob 里 ^ 不是行首）
+get_db -regexp insts {^mem.*}   ;# ✅ 加 -regexp 才是正则
+```
+
+| 写法 | 语法 | `^mem.*` 的含义 |
+|---|---|---|
+| 默认 | glob | 字面找 `^mem` 开头的字符串（`.`, `*` 在 glob 里含义不同） |
+| `-regexp` | 正则 | 真正的「以 mem 开头」 |
+
+**③ 层次实例的 `.area` 不等于 bbox 面积**
+
+> 层次实例的 area 是**下层叶子面积之和**；叶子宏的 area 才等于 bbox 乘积。
+
+```text
+一个 macro 实例：
+  .area  = width × height（bbox 乘积）  ✅
+
+一个层次模块（里面有几百个单元）：
+  .area  = 里面所有叶子单元面积的总和
+  .bbox  = 覆盖整个模块的那个大矩形
+  bbox 乘积 ≠ .area（因为模块内部有空白）
+```
+
+**什么时候会踩这个** 算「这片区域被占了多少面积」时，如果对层次模块用 bbox 乘积，会高估很多（把空白也算进去了）。**要用 `.area` 而不是 bbox 乘积。**
+
+**④ 返回空列表不报错**
+
+> 属性查询对空列表返回空，脚本里记得 `llength` 检查，别直接 `lindex` 取不到就崩。
+
+```tcl
+# 危险：如果没有匹配，lindex 返回空，后面就崩了
+set first [lindex [get_db insts *nonexist*] 0]
+puts [get_db $first .name]      ;# ← 这里报错
+
+# 安全：先检查
+set list [get_db insts *nonexist*]
+if {[llength $list] > 0} {
+    set first [lindex $list 0]
+    puts [get_db $first .name]
+} else {
+    puts "没有匹配的实例"
+}
+```
+
+**⑤ get_db 只读**
+
+> 改属性用 `set_db`，改完记得 commit 类操作或按流程重新保存。
+
+```tcl
+# 读：用 get_db
+set x [get_db $inst .bbox.ll.x]
+
+# 写：用 set_db
+set_db $inst .place_status fixed
+
+# 改完按流程保存
+saveDesign ./data/after_edit.enc
+```
+
+**别指望 get_db 能改东西** 它是查询命令，写属性要用 `set_db`。用错了不会报错，只是什么也没发生——这种静默失败很难查。
+
+**6.4.7 get_db 和 dbget 的关系**
+
+你在别处看到的 `dbget`（小写）和 `dbGet`（驼峰）是**老式写法**，两者语法略有不同：
+
+| | 老式 `dbget` / `dbGet` | 新式 `get_db` |
+|---|---|---|
+| 取属性 | `dbget $inst.name`（点号连写） | `get_db $inst .name`（点号前有空格） |
+| 过滤 | 靠 `-p` / `-p2` 等参数，不直观 | `-if` / `-expr` / `-regexp`，语义清晰 |
+| 返回 | 有时是对象句柄，有时是字符串 | **统一是 Tcl list** |
+| 推荐度 | 老项目还在用 | **新代码推荐** |
+
+**课程里两者都会出现**：因为很多公司 flow 是几年甚至十几年前写的，里面全是 `dbget`。你能读懂老代码、也能写新代码，才实用。
+
+**一个判断口诀**：
+
+```text
+看到 dbget / dbGet → 老写法，读得懂就行（点号连写、参数是 -p 系列）
+自己写新脚本     → 用 get_db（点号前空格、过滤用 -if）
+```
 
 #### 七、Tcl 脚本方式导入设计
 
@@ -391,4 +727,12 @@ MMMC 是什么？为什么导入时要一并读进来？| Multi-Mode Multi-Corne
 init_design 只报 WARNING 不报 ERROR，能忽略吗？| 不能。导入阶段的致命问题大多只报 WARNING：缺 LEF 的 cell 摆不出来、缺 LIB 的 cell 延迟算成 0、SDC 里时钟名对不上导致约束完全没生效。这些都能让设计「看起来正常」但实际全错。| 哪几类 warning 必须查？答：missing LEF、missing LIB、unmatched clock（时钟名在网表里不存在）。
 怎么判断一次导入是「真的成功」？| 三个数字对得上：Port 数、StdCell 数、Net 数，与前端给的报告一致；再跑 checkDesign -netlist 无重大告警。不能只看「图上有东西」。| 数量对不上常见原因？答：某些单元缺 LEF/LIB 被跳过，或网表版本与报告不是同一版。
 MMMC 是什么？为什么导入时就要一起读？| Multi-Mode Multi-Corner，多模式多角配置。一个设计要同时在多个工艺/电压/温度组合下签核（慢角查 setup、快角查 hold），MMMC 组织这些 view 并指定每个 view 用哪套库和约束。不读的话后面时序分析没有可用的分析条件。| setup 和 hold 分别在什么 corner 查？答：setup 慢角（SS，延迟最大），hold 快角（FF，延迟最小）。
+?get_db 的三种基本形式分别是什么？| ① 按类型取对象（支持 glob 通配），如 `get_db insts *mem*`；② 对对象取属性，如 `get_db $obj .name`；③ 从设计对象走属性路径，如 `get_db [current_design] .insts`。核心思想是「先拿到对象，再点属性」。| 追问：返回值是什么类型？答：Tcl list 不是 collection，所以 llength/lindex/foreach 直接可用，也能再喂回 get_db。
+为什么 get_db 的返回值是 Tcl list 而不是 collection，这个设计有什么好处？| 可以直接用原生 Tcl 的列表操作（llength 统计、lindex 取值、foreach 遍历、lsort 排序），不需要特殊命令，也不用手动释放。而且结果能再喂回 get_db 做链式查询。| 追问：如果某些版本返回 collection 怎么办？答：用 sizeof_collection / foreach_in_collection。判断方法：直接 llength 试，报错就是 collection。
+-dbu 选项什么时候必须用？为什么不能直接比较 μm？| 做精确对齐判断时必须用。因为 μm 是浮点数，比较两个坐标是否相等会踩浮点误差，导致「明明一样却判不等」。DBU 是整数单位（版图最小分辨率），整数比较不会错。| 追问：DBU 一般是多少？答：1 DBU = 0.001 μm 量级，具体看工艺设置。
+为什么大设计上要用 -if 过滤，而不是全量取回再用 Tcl 筛？| 因为 `get_db insts` 全量拉回来会把几十万甚至上百万个对象句柄全拿到 Tcl 层，既慢又吃内存，然后还要一个个查属性。`-if` 是让工具在数据库层面就筛完，只返回匹配的少数。时间差可能在分钟级。| 追问：-if 和 -expr 怎么选？答：判断属性值用 -if（快），需要计算或调用命令用 -expr（灵活）。
+系统报告说「get_db 默认是 glob 不是正则」，这句话什么意思？会踩什么坑？| 意思是名字匹配默认用 glob 语法（`*` 通配、`?` 单字符），不是正则。所以 `^mem.*` 在 glob 里不表示行首，匹配不到东西。要正则必须加 `-regexp`。| 追问：正确写法？答：`get_db -regexp insts {^buf_.*} .name`。
+层次实例的 .area 为什么和 bbox 乘积不一样？| 层次实例的 .area 是下层所有叶子单元面积之和，而 bbox 是覆盖整个模块的大矩形（包含模块内部空白）。所以 bbox 乘积会高估。算「实际占了多少面积」要用 .area，不能用 bbox 乘积。| 追问：叶子宏的 area 呢？答：叶子宏（如 SRAM）的 area 就等于 bbox 乘积，因为它内部没有空白。
+get_db 和 dbget/dbGet 是什么关系？| dbget 和 dbGet 是老式写法，语法是点号连写（`dbget $inst.name`），过滤靠 -p/-p2 参数不直观。get_db 是新写法，点号前有空格，过滤用 -if/-expr/-regexp 语义清晰，返回统一是 Tcl list。老项目大量用 dbget，新代码推荐 get_db。| 追问：为什么要两种都会？答：公司 flow 常是多年前写的，全是 dbget，读得懂老代码才实用。
+get_db 能改属性吗？| 不能，它只读。改属性要用 set_db，改完按流程 saveDesign。用错不会报错，只是什么也没发生——这种静默失败很难查。| 追问：举个例子？答：`set_db $inst .place_status fixed` 改摆放状态。
 :::

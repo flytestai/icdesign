@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>第 2 课时｜设计导入与数据库初始化 · 34 | IC 后端学院</title>
-<meta name="description" content="本节学习将前端综合产生的门级网表、物理库、时序库和时序约束导入 Innovus，初始化设计数据库，并确认设计能够正常加载。">
+<meta name="description" content="本课把前端的门级网表、物理库、时序库和约束正确导入 Innovus。除了六类文件与导入流程，重点是学会用 get_db 查数据库——这是后端每天都要用的第一套命令：三种基本形式（取对象/取属性/走路径）、属性与 bbox 访问、-dbu 为什么用于精确比较、-if 过滤为什么比全量取回再筛快得多，以及五个最容易踩的坑（glob 不是正则、层次实例 area 不等于 bbox 面积等）。">
 <link rel="icon" href="/assets/logo.svg?v=d1881fa26bf3" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/app.css?v=d1881fa26bf3">
 <script>
@@ -200,19 +200,19 @@
       <div class="hero-no">34</div>
       <h1>第 2 课时｜设计导入与数据库初始化</h1>
       <p class="hero-en">Lesson 2: Import Design</p>
-      <p class="hero-sum">本节学习将前端综合产生的门级网表、物理库、时序库和时序约束导入 Innovus，初始化设计数据库，并确认设计能够正常加载。</p>
+      <p class="hero-sum">本课把前端的门级网表、物理库、时序库和约束正确导入 Innovus。除了六类文件与导入流程，重点是学会用 get_db 查数据库——这是后端每天都要用的第一套命令：三种基本形式（取对象/取属性/走路径）、属性与 bbox 访问、-dbu 为什么用于精确比较、-if 过滤为什么比全量取回再筛快得多，以及五个最容易踩的坑（glob 不是正则、层次实例 area 不等于 bbox 面积等）。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈22 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈40 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="22"><section class="ch" id="l2" data-ch="l2" data-title="第 2 课时｜设计导入与数据库初始化">
+    <article id="article" data-est-min="40"><section class="ch" id="l2" data-ch="l2" data-title="第 2 课时｜设计导入与数据库初始化">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l2"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <p>课时定位：阶段三：40nm INNOVUS 项目实操；Innovus 的使用（2 课时）第 2 / 2 课时。</p>
 <h4>一、本课学完你能做什么</h4>
-<div class="goal"><span>本章目标</span>能说出导入设计必须准备的六类文件及其作用（网表、tech LEF、cell LEF、时序库、SDC、MMMC）；能解释 LEF 为什么要先读 tech LEF 再读 cell LEF；能用 GUI 和 Tcl 两种方式把设计导入 Innovus；能用 <code>dbGet top.name</code> 确认顶层模块名正确；能用 checkDesign 发现网表与库的不匹配；能在 Design Browser 里核对 Ports、Nets、StdCells 的数量与预期一致。</div>
+<div class="goal"><span>本章目标</span>能说出导入设计必须准备的六类文件及其作用（网表、tech LEF、cell LEF、时序库、SDC、MMMC）；能解释 LEF 为什么要先读 tech LEF 再读 cell LEF；能用 GUI 和 Tcl 两种方式把设计导入 Innovus；<strong>能用 get_db 查设计数据库</strong>（三种基本形式、属性访问、-if 过滤、-dbu 精确比较）；能写出一段统计 SRAM 面积并导出 CSV 的小脚本；能用 checkDesign 发现网表与库的不匹配；能在 Design Browser 里核对 Ports、Nets、StdCells 的数量与预期一致。</div>
 <div class="scene"><div class="scene-h">工作场景 · 你拿到了前端交付的四样东西：一个 .v 网表、一堆 .lef、一堆 .lib、一个 .sdc。文件名全是缩写，不知道哪个该放前面读。读完这一课，你能把这几样正确导入工具，并且在导入后<strong>自己判断这次导入到底成没成功</strong>——而不是等跑了半小时 floorplan 才发现顶层模块名就写错了。</div><div class="scene-b"></div></div>
 <p>本节学习将前端综合产生的门级网表、物理库、时序库和时序约束导入 Innovus，初始化设计数据库，并确认设计能够正常加载。</p>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l123-6.png" data-fig="stage3-l123-6.png"><img src="/fig/stage3-l123-6.png" alt="图 2-1  设计导入与数据库初始化流程" loading="lazy" decoding="async"></a><figcaption>图 2-1  设计导入与数据库初始化流程</figcaption></figure>
@@ -234,6 +234,18 @@
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l123-7.png" data-fig="stage3-l123-7.png"><img src="/fig/stage3-l123-7.png" alt="图 2-2  学习者提供的 Innovus 20.10 主界面；顶部可见 File、Floorplan、Power、Place、Clock、Route 等菜单" loading="lazy" decoding="async"></a><figcaption>图 2-2  学习者提供的 Innovus 20.10 主界面；顶部可见 File、Floorplan、Power、Place、Clock、Route 等菜单</figcaption></figure>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l123-8.png" data-fig="stage3-l123-8.png"><img src="/fig/stage3-l123-8.png" alt="图 2-3  学习者实际主界面标注：① Floorplan 菜单入口；② Layout Window；③ All Colors / 图层控制；④ Not in Memory 状态" loading="lazy" decoding="async"></a><figcaption>图 2-3  学习者实际主界面标注：① Floorplan 菜单入口；② Layout Window；③ All Colors / 图层控制；④ Not in Memory 状态</figcaption></figure>
 <p>界面状态说明：学习者提供的主界面截图底部显示 Not in Memory，表示该会话当时没有设计数据库载入内存。因此该截图用于认识菜单和界面区域，不代表设计已导入成功。</p>
+<div class="term open">
+  <div class="term-h"><span class="term-en">get_db</span><span class="term-zh">查数据库</span></div>
+  <div class="term-b"><p>Innovus 查询设计数据库的统一入口，配合 <code>set_db</code> 做修改。核心是「先拿对象，再点属性」：<code>get_db insts *mem*</code> 拿对象、<code>get_db $obj .name</code> 取属性。返回 Tcl list（不是 collection），所以 llength/lindex/foreach 直接可用。</p></div>
+</div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">DBU</span><span class="term-zh">Database Unit 数据库单位</span></div>
+  <div class="term-b"><p>版图坐标的最小分辨率（如 1 DBU = 0.001 μm）。所有几何都对齐到整数 DBU。用 <code>get_db -dbu</code> 拿到整数坐标，做精确对齐比较时不会踩浮点误差。</p></div>
+</div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">bbox</span><span class="term-zh">Bounding Box 边界框</span></div>
+  <div class="term-b"><p>用四个数描述一个矩形：左下角 x,y 和右上角 x,y。get_db 里可以用 <code>.bbox.ll.x</code> 直接取左下角 X，不用自己拆列表。</p></div>
+</div>
 <div class="term open">
   <div class="term-h"><span class="term-en">Tech LEF</span><span class="term-zh">Technology LEF</span></div>
   <div class="term-b"><p>描述<strong>工艺层面</strong>的信息：有几层金属、每层的线宽/间距/电阻、有哪些 Via 类型、Site 怎么定义。它是全设计共用的，<strong>必须先读</strong>。</p></div>
@@ -282,6 +294,78 @@
 <div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">Tools → Design Browser</span></code></pre></div>
 <p>在 Design Browser 中查看 Ports、Nets、StdCells 等设计对象，展开节点查看对象列表。</p>
 <div class="tbl"><table><thead><tr><th>对象</th><th>含义</th></tr></thead><tbody><tr><td>Ports</td><td>设计输入输出端口</td></tr><tr><td>Nets</td><td>设计连接网络</td></tr><tr><td>StdCells</td><td>标准单元实例</td></tr></tbody></table></div>
+<p><strong>6.4 用 get_db 查数据库：后端每天都要用的第一套命令</strong></p>
+<p>设计导入之后，你要开始「问设计问题」：这个设计有多少实例？某个 SRAM 摆在哪个坐标？哪些单元面积超过 100？这些全靠 <code>get_db</code>。</p>
+<blockquote><p><strong><code>get_db</code> 是 Innovus 查询设计数据库的统一入口（配合 <code>set_db</code> 做修改），也是替代老式 <code>dbget</code> 的推荐写法。核心就一句话：先拿到对象，再点属性。</strong></p></blockquote>
+<p><strong>6.4.1 三种基本形式</strong></p>
+<figure class="fig-img"><a class="fig-a" href="/fig/db-three-forms.png" data-fig="db-three-forms.png"><img src="/fig/db-three-forms.png" alt="图 2-6 三种基本形式的原始截图（带高亮和逐行注释）。下面把同样的代码列出来，方便你直接复制。" loading="lazy" decoding="async"></a><figcaption>图 2-6 三种基本形式的原始截图（带高亮和逐行注释）。下面把同样的代码列出来，方便你直接复制。</figcaption></figure>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># ① 按对象类型取对象（名字用 glob 匹配，* 是通配）</span><span class="ln ">get_db insts *mem*        ;# 所有名字里带 mem 的实例，返回句柄列表</span><span class="ln ">get_db nets *clk*         ;# 网络</span><span class="ln ">get_db insts              ;# 该类型的全部对象</span><span class="ln "> </span><span class="ln cmt"># ② 对拿到的对象取属性（属性名前面加点）</span><span class="ln ">get_db [get_db insts *mem*] .name</span><span class="ln ">get_db [get_db insts *mem*] .name .area .bbox   ;# 一次取多个，返回扁平列表</span><span class="ln "> </span><span class="ln cmt"># ③ 从设计对象走属性路径</span><span class="ln ">get_db [current_design] .insts      ;# 所有实例</span><span class="ln ">get_db [current_design] .place_blockage</span></code></pre></div>
+<p><strong>三种形式的分工</strong></p>
+<div class="tbl"><table><thead><tr><th>形式</th><th>你在问什么</th><th>例子</th></tr></thead><tbody><tr><td><strong>①</strong></td><td>「有哪些这种对象」</td><td><code>get_db insts *mem*</code> → 列出所有 mem 实例</td></tr><tr><td><strong>②</strong></td><td>「这个对象的某个属性是什么」</td><td><code>... .name</code> → 它的名字</td></tr><tr><td><strong>③</strong></td><td>「从这个对象往下走」</td><td><code>[current_design] .insts</code> → 设计里的所有实例</td></tr></tbody></table></div>
+<p><strong>关键：返回值是 Tcl list，不是 collection</strong></p>
+<blockquote><p>所以 <code>llength</code>、<code>lindex</code>、<code>foreach</code> 直接可用，也能再喂回 <code>get_db</code>。</p></blockquote>
+<p>这一点很重要，它意味着你可以像操作普通列表一样操作查询结果：</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 统计有多少个 mem 实例</span><span class="ln ">set mems [get_db insts *mem*]</span><span class="ln ">puts &quot;共有 [llength $mems] 个 mem&quot;</span><span class="ln "> </span><span class="ln cmt"># 取第一个</span><span class="ln ">set first [lindex $mems 0]</span><span class="ln "> </span><span class="ln cmt"># 逐个处理</span><span class="ln ">foreach m $mems {</span><span class="ln ">    puts [get_db $m .name]</span><span class="ln ">}</span></code></pre></div>
+<p><strong>如果你的工具版本返回的是 collection</strong>（某些版本对某些类型如此），要用 <code>sizeof_collection</code> / <code>foreach_in_collection</code> 而不是 <code>llength</code> / <code>foreach</code>。<strong>判断方法：直接 <code>llength</code> 试一下，报错就是 collection。</strong></p>
+<p><strong>6.4.2 属性访问：点号后面跟属性名</strong></p>
+<figure class="fig-img"><a class="fig-a" href="/fig/db-prop-access.png" data-fig="db-prop-access.png"><img src="/fig/db-prop-access.png" alt="图 2-7 常用的六个属性查询。注意 `.area` 那行的注释——层次实例的 area 是下层叶子面积之和，不是 bbox 面积。" loading="lazy" decoding="async"></a><figcaption>图 2-7 常用的六个属性查询。注意 `.area` 那行的注释——层次实例的 area 是下层叶子面积之和，不是 bbox 面积。</figcaption></figure>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">get_db $inst .name                   ;# mem_icm_ic_data_inst</span><span class="ln ">get_db $inst .bbox                   ;# {0.0 0.0 1406.14 98.85}，单位 μm</span><span class="ln ">get_db $inst .bbox.ll.x              ;# 直接取左下角 X</span><span class="ln ">get_db $inst .area                   ;# 层次实例是下层叶子单元面积之和</span><span class="ln ">get_db $inst .base_cell.name         ;# 嵌套属性：库单元名</span><span class="ln ">get_db $inst .*                      ;# 所有属性（慎用！arcs 能刷屏几百行）</span></code></pre></div>
+<p><strong><code>bbox</code> 是什么</strong> Bounding Box（边界框），用四个数描述一个矩形：左下角 x,y 和右上角 x,y。</p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">.bbox      → {0.0 0.0 1406.14 98.85}   完整框</span><span class="ln ">.bbox.ll.x → 0.0                        左下角 X（ll = lower left）</span><span class="ln ">.bbox.ll.y → 0.0                        左下角 Y</span><span class="ln ">.bbox.ur.x → 1406.14                    右上角 X（ur = upper right）</span><span class="ln ">.bbox.ur.y → 98.85                      右上角 Y</span></code></pre></div>
+<p><strong>能直接点下去取分量</strong>（<code>.bbox.ll.x</code>）是 get_db 很方便的一点，不用先把四个数拆开。</p>
+<p><strong><code>-dbu</code> 选项：拿数据库整数单位</strong></p>
+<figure class="fig-img"><a class="fig-a" href="/fig/db-dbu.png" data-fig="db-dbu.png"><img src="/fig/db-dbu.png" alt="图 2-8 -dbu 让坐标类属性返回数据库整数单位（database unit），而不是 μm。" loading="lazy" decoding="async"></a><figcaption>图 2-8 -dbu 让坐标类属性返回数据库整数单位（database unit），而不是 μm。</figcaption></figure>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">get_db -dbu $inst .bbox     ;# 返回数据库整数单位，不是 μm</span></code></pre></div>
+<p><strong>什么时候要 <code>-dbu</code></strong> 做<strong>精确对齐判断</strong>时。因为 μm 是浮点数，比较两个坐标是否相等会踩浮点误差：</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 危险：浮点比较</span><span class="ln ">if {[get_db $a .bbox.ll.x] == [get_db $b .bbox.ll.x]} { ... }</span><span class="ln "> </span><span class="ln cmt"># 安全：整数比较</span><span class="ln ">if {[get_db -dbu $a .bbox.ll.x] == [get_db -dbu $b .bbox.ll.x]} { ... }</span></code></pre></div>
+<p><strong>数据库单位是什么</strong> 版图上坐标的最小分辨率（比如 1 DBU = 0.001 μm）。所有几何都对齐到整数 DBU 上，所以用整数比较不会错。</p>
+<p><strong>6.4.3 过滤：比取全量再筛快得多</strong></p>
+<figure class="fig-img"><a class="fig-a" href="/fig/db-filter.png" data-fig="db-filter.png"><img src="/fig/db-filter.png" alt="图 2-9 四种过滤方式：-if 属性条件、-expr Tcl 表达式、-regexp 正则匹配、-u 去重。注释把每个选项的用途写清楚了。" loading="lazy" decoding="async"></a><figcaption>图 2-9 四种过滤方式：-if 属性条件、-expr Tcl 表达式、-regexp 正则匹配、-u 去重。注释把每个选项的用途写清楚了。</figcaption></figure>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 属性条件过滤</span><span class="ln ">get_db insts -if {.is_macro == true} .name</span><span class="ln ">get_db insts -if {.area &gt; 100 &amp;&amp; .bbox.ll.x &lt; 0} .name</span><span class="ln "> </span><span class="ln cmt"># 需要 Tcl 表达式时用 -expr，$obj 指代当前对象</span><span class="ln ">get_db nets -expr {[llength [get_db $obj .pins]] &gt; 5} .name</span><span class="ln "> </span><span class="ln cmt"># 正则匹配名字（默认是 glob，不是正则）</span><span class="ln ">get_db -regexp insts {^buf_.*} .name</span><span class="ln "> </span><span class="ln cmt"># 去重，常用来列出用到哪些库单元</span><span class="ln ">get_db -u [get_db insts *] .base_cell.name</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>选项</th><th>用途</th><th>例子</th></tr></thead><tbody><tr><td><code>-if</code></td><td>按<strong>属性</strong>筛选（属性名带点）</td><td><code>-if {.is_macro == true}</code></td></tr><tr><td><code>-expr</code></td><td>按 <strong>Tcl 表达式</strong>筛选（<code>$obj</code> 指当前对象）</td><td><code>-expr {[llength ...] &gt; 5}</code></td></tr><tr><td><code>-regexp</code></td><td>名字按<strong>正则</strong>匹配（默认是 glob）</td><td><code>{^buf_.*}</code></td></tr><tr><td><code>-u</code></td><td>结果<strong>去重</strong></td><td>列出用到了哪些库单元</td></tr></tbody></table></div>
+<p><strong>为什么要用 <code>-if</code> 而不是自己筛</strong></p>
+<blockquote><p><strong>大设计上 <code>get_db insts</code> 全量拉回来再用 Tcl 筛，既慢又吃内存，能用 <code>-if</code> 就别自己 <code>foreach</code> + <code>if</code>。</strong></p></blockquote>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 慢：全量取回再筛（几十万个实例全进内存）</span><span class="ln ">set all [get_db insts]</span><span class="ln ">set macros {}</span><span class="ln ">foreach i $all {</span><span class="ln ">    if {[get_db $i .is_macro]} { lappend macros $i }</span><span class="ln ">}</span><span class="ln "> </span><span class="ln cmt"># 快：让工具在数据库层面筛（只返回匹配的）</span><span class="ln ">set macros [get_db insts -if {.is_macro == true}]</span></code></pre></div>
+<p><strong>差别有多大</strong> 一个百万实例的设计，前者要把一百万个对象句柄全拿到 Tcl 层，再一个个查属性；后者在工具内部就筛完了，只返回几万个。<strong>时间差可能在分钟级。</strong></p>
+<p><strong><code>-if</code> 和 <code>-expr</code> 怎么选</strong></p>
+<div class="tbl"><table><thead><tr><th>用 <code>-if</code></th><th>用 <code>-expr</code></th></tr></thead><tbody><tr><td>判断<strong>属性值</strong></td><td>需要<strong>计算或调用命令</strong></td></tr><tr><td><code>.area &gt; 100</code></td><td><code>[llength [get_db $obj .pins]] &gt; 5</code></td></tr><tr><td>简单、快</td><td>灵活、稍慢</td></tr></tbody></table></div>
+<p><strong>6.4.4 常用对象类型</strong></p>
+<figure class="fig-img"><a class="fig-a" href="/fig/db-types.png" data-fig="db-types.png"><img src="/fig/db-types.png" alt="图 2-10 常用对象类型对照表。左边是 get_db 里的类型名，右边是含义。" loading="lazy" decoding="async"></a><figcaption>图 2-10 常用对象类型对照表。左边是 get_db 里的类型名，右边是含义。</figcaption></figure>
+<div class="tbl"><table><thead><tr><th>类型</th><th>含义</th></tr></thead><tbody><tr><td><code>design</code> / <code>[current_design]</code></td><td>设计根对象</td></tr><tr><td><code>insts</code></td><td>实例</td></tr><tr><td><code>nets</code>、<code>special_nets</code></td><td>信号网、电源网</td></tr><tr><td><code>pins</code></td><td>实例引脚</td></tr><tr><td><code>terms</code>、<code>ports</code></td><td>层次端口、顶层端口</td></tr><tr><td><code>libs</code>、<code>lib_cells</code>、<code>lib_pins</code></td><td>库、库单元、库引脚</td></tr><tr><td><code>rows</code>、<code>tracks</code>、<code>sites</code></td><td>行、走线轨道、site</td></tr><tr><td><code>blockages</code>、<code>placement_blockages</code></td><td>布线/摆放阻挡</td></tr><tr><td><code>power_domains</code>、<code>groups</code>、<code>bundles</code></td><td>电源域、group、bundle</td></tr><tr><td><code>clocks</code>、<code>path_groups</code></td><td>时钟、路径组</td></tr><tr><td><code>layers</code>、<code>via_defs</code></td><td>层、via 定义</td></tr><tr><td><code>selected</code></td><td>当前选中对象</td></tr></tbody></table></div>
+<p><strong>不确定某个版本支持哪些</strong> 两个办法：</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 查 get_db 本身的用法</span><span class="ln ">get_db -help</span><span class="ln "> </span><span class="ln cmt"># 对具体对象试探有哪些属性（.* 会全列出来）</span><span class="ln ">get_db $inst .*</span></code></pre></div>
+<p><strong>6.4.5 实战模板：统计 + 导出 CSV</strong></p>
+<figure class="fig-img"><a class="fig-a" href="/fig/db-practice.png" data-fig="db-practice.png"><img src="/fig/db-practice.png" alt="图 2-11 一段可直接用的脚本：列出某层次下所有 SRAM、统计个数与总面积、导出 CSV、找出所有实例化到的库单元。这就是真实工作里最常写的那类小工具。" loading="lazy" decoding="async"></a><figcaption>图 2-11 一段可直接用的脚本：列出某层次下所有 SRAM、统计个数与总面积、导出 CSV、找出所有实例化到的库单元。这就是真实工作里最常写的那类小工具。</figcaption></figure>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 列出某层次下所有 SRAM，统计个数与总面积</span><span class="ln ">set mems [get_db insts mem_icm_ic_data_inst/*]</span><span class="ln ">set tot 0.0</span><span class="ln ">foreach i $mems {</span><span class="ln ">    set a [get_db $i .area]</span><span class="ln ">    set tot [expr {$tot + $a}]</span><span class="ln ">    puts [format &quot;%-60s %10.3f  %s&quot; \</span><span class="ln ">        [get_db $i .base_name] $a [get_db $i .base_cell.name]]</span><span class="ln ">}</span><span class="ln ">puts &quot;count=[llength $mems] total_area=$tot&quot;</span><span class="ln "> </span><span class="ln cmt"># 导出 CSV: name, cell, llx, lly, urx, ury</span><span class="ln ">set fh [open mems.csv w]</span><span class="ln ">foreach i $mems {</span><span class="ln ">    lassign [get_db $i .bbox] llx lly urx ury</span><span class="ln ">    puts $fh &quot;[get_db $i .name],[get_db $i .base_cell.name],$llx,$lly,$urx,$ury&quot;</span><span class="ln ">}</span><span class="ln ">close $fh</span><span class="ln "> </span><span class="ln cmt"># 找出所有实例化到的库单元（去重后排序）</span><span class="ln ">puts [lsort [get_db -u [get_db insts *] .base_cell.name]]</span></code></pre></div>
+<p><strong>这段脚本里值得学的三个技巧</strong></p>
+<div class="tbl"><table><thead><tr><th>技巧</th><th>代码</th><th>说明</th></tr></thead><tbody><tr><td><strong>格式化输出</strong></td><td><code>format &quot;%-60s %10.3f&quot;</code></td><td>名字左对齐 60 宽、面积右对齐 10 宽保留 3 位小数，便于看</td></tr><tr><td><strong>批量拆坐标</strong></td><td><code>lassign [get_db $i .bbox] llx lly urx ury</code></td><td>一行把四个数分到四个变量，比 lindex 四次清爽</td></tr><tr><td><strong>去重排序</strong></td><td><code>lsort [get_db -u ...]</code></td><td><code>-u</code> 去重 + <code>lsort</code> 排序，一步得到「用到了哪些库单元」</td></tr></tbody></table></div>
+<p><strong>为什么这段脚本有用</strong> 交付前经常要核对「这个块里放了多少 SRAM、总共占多少面积、都在什么位置」。手点 GUI 要几十分钟，脚本十秒出结果，还能存成 CSV 给同事。</p>
+<p><strong>6.4.6 五个容易踩的坑</strong></p>
+<p>**① <code>.*</code> 别乱打**</p>
+<blockquote><p>实例的 <code>arcs</code> 属性会列出<strong>全部时序弧</strong>，一个实例就上百行。</p></blockquote>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">get_db $inst .*        ;# 慎用！输出可能几百行，刷满终端</span></code></pre></div>
+<p><strong>替代做法</strong>：先想清楚要哪个属性，直接点名要。</p>
+<p><strong>② glob 不是正则</strong></p>
+<blockquote><p><code>*mem*</code> 能匹配，<code>^mem.*</code> 不行，除非加 <code>-regexp</code>。</p></blockquote>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">get_db insts *mem*          ;# ✅ glob：名字里含 mem</span><span class="ln ">get_db insts ^mem.*         ;# ❌ 没有匹配（glob 里 ^ 不是行首）</span><span class="ln ">get_db -regexp insts {^mem.*}   ;# ✅ 加 -regexp 才是正则</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>写法</th><th>语法</th><th><code>^mem.*</code> 的含义</th></tr></thead><tbody><tr><td>默认</td><td>glob</td><td>字面找 <code>^mem</code> 开头的字符串（<code>.</code>, <code>*</code> 在 glob 里含义不同）</td></tr><tr><td><code>-regexp</code></td><td>正则</td><td>真正的「以 mem 开头」</td></tr></tbody></table></div>
+<p><strong>③ 层次实例的 <code>.area</code> 不等于 bbox 面积</strong></p>
+<blockquote><p>层次实例的 area 是<strong>下层叶子面积之和</strong>；叶子宏的 area 才等于 bbox 乘积。</p></blockquote>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">一个 macro 实例：</span><span class="ln ">  .area  = width × height（bbox 乘积）  ✅</span><span class="ln "> </span><span class="ln ">一个层次模块（里面有几百个单元）：</span><span class="ln ">  .area  = 里面所有叶子单元面积的总和</span><span class="ln ">  .bbox  = 覆盖整个模块的那个大矩形</span><span class="ln ">  bbox 乘积 ≠ .area（因为模块内部有空白）</span></code></pre></div>
+<p><strong>什么时候会踩这个</strong> 算「这片区域被占了多少面积」时，如果对层次模块用 bbox 乘积，会高估很多（把空白也算进去了）。<strong>要用 <code>.area</code> 而不是 bbox 乘积。</strong></p>
+<p><strong>④ 返回空列表不报错</strong></p>
+<blockquote><p>属性查询对空列表返回空，脚本里记得 <code>llength</code> 检查，别直接 <code>lindex</code> 取不到就崩。</p></blockquote>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 危险：如果没有匹配，lindex 返回空，后面就崩了</span><span class="ln ">set first [lindex [get_db insts *nonexist*] 0]</span><span class="ln ">puts [get_db $first .name]      ;# ← 这里报错</span><span class="ln "> </span><span class="ln cmt"># 安全：先检查</span><span class="ln ">set list [get_db insts *nonexist*]</span><span class="ln ">if {[llength $list] &gt; 0} {</span><span class="ln ">    set first [lindex $list 0]</span><span class="ln ">    puts [get_db $first .name]</span><span class="ln ">} else {</span><span class="ln ">    puts &quot;没有匹配的实例&quot;</span><span class="ln ">}</span></code></pre></div>
+<p><strong>⑤ get_db 只读</strong></p>
+<blockquote><p>改属性用 <code>set_db</code>，改完记得 commit 类操作或按流程重新保存。</p></blockquote>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 读：用 get_db</span><span class="ln ">set x [get_db $inst .bbox.ll.x]</span><span class="ln "> </span><span class="ln cmt"># 写：用 set_db</span><span class="ln ">set_db $inst .place_status fixed</span><span class="ln "> </span><span class="ln cmt"># 改完按流程保存</span><span class="ln ">saveDesign ./data/after_edit.enc</span></code></pre></div>
+<p><strong>别指望 get_db 能改东西</strong> 它是查询命令，写属性要用 <code>set_db</code>。用错了不会报错，只是什么也没发生——这种静默失败很难查。</p>
+<p><strong>6.4.7 get_db 和 dbget 的关系</strong></p>
+<p>你在别处看到的 <code>dbget</code>（小写）和 <code>dbGet</code>（驼峰）是<strong>老式写法</strong>，两者语法略有不同：</p>
+<div class="tbl"><table><thead><tr><th></th><th>老式 <code>dbget</code> / <code>dbGet</code></th><th>新式 <code>get_db</code></th></tr></thead><tbody><tr><td>取属性</td><td><code>dbget $inst.name</code>（点号连写）</td><td><code>get_db $inst .name</code>（点号前有空格）</td></tr><tr><td>过滤</td><td>靠 <code>-p</code> / <code>-p2</code> 等参数，不直观</td><td><code>-if</code> / <code>-expr</code> / <code>-regexp</code>，语义清晰</td></tr><tr><td>返回</td><td>有时是对象句柄，有时是字符串</td><td><strong>统一是 Tcl list</strong></td></tr><tr><td>推荐度</td><td>老项目还在用</td><td><strong>新代码推荐</strong></td></tr></tbody></table></div>
+<p><strong>课程里两者都会出现</strong>：因为很多公司 flow 是几年甚至十几年前写的，里面全是 <code>dbget</code>。你能读懂老代码、也能写新代码，才实用。</p>
+<p><strong>一个判断口诀</strong>：</p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">看到 dbget / dbGet → 老写法，读得懂就行（点号连写、参数是 -p 系列）</span><span class="ln ">自己写新脚本     → 用 get_db（点号前空格、过滤用 -if）</span></code></pre></div>
 <h4>七、Tcl 脚本方式导入设计</h4>
 <p>实际工作中经常通过 Tcl 脚本完成重复性操作。下面是本课基础初始化脚本示例，路径、顶层名称和电源网络名称必须替换为项目实际值。</p>
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># =====================================</span><span class="ln cmt"># Innovus Design Initialization</span><span class="ln cmt"># 教学示例：路径需要替换为实际项目路径</span><span class="ln cmt"># =====================================</span><span class="ln "> </span><span class="ln cmt"># 1. 导入门级网表</span><span class="ln ">set init_verilog {../input/netlist/top.v}</span><span class="ln "> </span><span class="ln cmt"># 2. 设置顶层模块名称</span><span class="ln ">set init_top_cell {top}</span><span class="ln "> </span><span class="ln cmt"># 3. 导入 LEF（Technology LEF 在前）</span><span class="ln ">set init_lef_file {</span><span class="ln ">    ../input/lef/tech.lef</span><span class="ln ">    ../input/lef/stdcells.lef</span><span class="ln ">    ../input/lef/macros.lef</span><span class="ln ">}</span><span class="ln "> </span><span class="ln cmt"># 4. 导入 MMMC 配置</span><span class="ln ">set init_mmmc_file {../mmmc/viewDefinition.tcl}</span><span class="ln "> </span><span class="ln cmt"># 5. 设置电源和地网络</span><span class="ln ">set init_pwr_net {VDD}</span><span class="ln ">set init_gnd_net {VSS}</span><span class="ln "> </span><span class="ln cmt"># 6. 初始化设计数据库</span><span class="ln ">init_design</span><span class="ln "> </span><span class="ln cmt"># 7. 检查网表</span><span class="ln ">checkDesign -netlist</span><span class="ln "> </span><span class="ln cmt"># 8. 检查时序约束</span><span class="ln ">check_timing -verbose</span></code></pre></div>
@@ -346,6 +430,30 @@
 </div><div class="iv-item open">
   <div class="iv-q"><span class="iv-no"></span>MMMC 是什么？为什么导入时就要一起读？</div>
   <div class="iv-a">Multi-Mode Multi-Corner，多模式多角配置。一个设计要同时在多个工艺/电压/温度组合下签核（慢角查 setup、快角查 hold），MMMC 组织这些 view 并指定每个 view 用哪套库和约束。不读的话后面时序分析没有可用的分析条件。</div><div class="iv-extra"><b>追问 / 加分</b>setup 和 hold 分别在什么 corner 查？答：setup 慢角（SS，延迟最大），hold 快角（FF，延迟最小）。</div>
+</div><div class="iv-item open">
+  <div class="iv-q"><span class="iv-no"></span><span class="iv-hot">高频</span>get_db 的三种基本形式分别是什么？</div>
+  <div class="iv-a">① 按类型取对象（支持 glob 通配），如 <code>get_db insts *mem*</code>；② 对对象取属性，如 <code>get_db $obj .name</code>；③ 从设计对象走属性路径，如 <code>get_db [current_design] .insts</code>。核心思想是「先拿到对象，再点属性」。</div><div class="iv-extra"><b>追问 / 加分</b>追问：返回值是什么类型？答：Tcl list 不是 collection，所以 llength/lindex/foreach 直接可用，也能再喂回 get_db。</div>
+</div><div class="iv-item open">
+  <div class="iv-q"><span class="iv-no"></span>为什么 get_db 的返回值是 Tcl list 而不是 collection，这个设计有什么好处？</div>
+  <div class="iv-a">可以直接用原生 Tcl 的列表操作（llength 统计、lindex 取值、foreach 遍历、lsort 排序），不需要特殊命令，也不用手动释放。而且结果能再喂回 get_db 做链式查询。</div><div class="iv-extra"><b>追问 / 加分</b>追问：如果某些版本返回 collection 怎么办？答：用 sizeof_collection / foreach_in_collection。判断方法：直接 llength 试，报错就是 collection。</div>
+</div><div class="iv-item open">
+  <div class="iv-q"><span class="iv-no"></span>-dbu 选项什么时候必须用？为什么不能直接比较 μm？</div>
+  <div class="iv-a">做精确对齐判断时必须用。因为 μm 是浮点数，比较两个坐标是否相等会踩浮点误差，导致「明明一样却判不等」。DBU 是整数单位（版图最小分辨率），整数比较不会错。</div><div class="iv-extra"><b>追问 / 加分</b>追问：DBU 一般是多少？答：1 DBU = 0.001 μm 量级，具体看工艺设置。</div>
+</div><div class="iv-item open">
+  <div class="iv-q"><span class="iv-no"></span>为什么大设计上要用 -if 过滤，而不是全量取回再用 Tcl 筛？</div>
+  <div class="iv-a">因为 <code>get_db insts</code> 全量拉回来会把几十万甚至上百万个对象句柄全拿到 Tcl 层，既慢又吃内存，然后还要一个个查属性。<code>-if</code> 是让工具在数据库层面就筛完，只返回匹配的少数。时间差可能在分钟级。</div><div class="iv-extra"><b>追问 / 加分</b>追问：-if 和 -expr 怎么选？答：判断属性值用 -if（快），需要计算或调用命令用 -expr（灵活）。</div>
+</div><div class="iv-item open">
+  <div class="iv-q"><span class="iv-no"></span>系统报告说「get_db 默认是 glob 不是正则」，这句话什么意思？会踩什么坑？</div>
+  <div class="iv-a">意思是名字匹配默认用 glob 语法（<code>*</code> 通配、<code>?</code> 单字符），不是正则。所以 <code>^mem.*</code> 在 glob 里不表示行首，匹配不到东西。要正则必须加 <code>-regexp</code>。</div><div class="iv-extra"><b>追问 / 加分</b>追问：正确写法？答：<code>get_db -regexp insts {^buf_.*} .name</code>。</div>
+</div><div class="iv-item open">
+  <div class="iv-q"><span class="iv-no"></span>层次实例的 .area 为什么和 bbox 乘积不一样？</div>
+  <div class="iv-a">层次实例的 .area 是下层所有叶子单元面积之和，而 bbox 是覆盖整个模块的大矩形（包含模块内部空白）。所以 bbox 乘积会高估。算「实际占了多少面积」要用 .area，不能用 bbox 乘积。</div><div class="iv-extra"><b>追问 / 加分</b>追问：叶子宏的 area 呢？答：叶子宏（如 SRAM）的 area 就等于 bbox 乘积，因为它内部没有空白。</div>
+</div><div class="iv-item open">
+  <div class="iv-q"><span class="iv-no"></span>get_db 和 dbget/dbGet 是什么关系？</div>
+  <div class="iv-a">dbget 和 dbGet 是老式写法，语法是点号连写（<code>dbget $inst.name</code>），过滤靠 -p/-p2 参数不直观。get_db 是新写法，点号前有空格，过滤用 -if/-expr/-regexp 语义清晰，返回统一是 Tcl list。老项目大量用 dbget，新代码推荐 get_db。</div><div class="iv-extra"><b>追问 / 加分</b>追问：为什么要两种都会？答：公司 flow 常是多年前写的，全是 dbget，读得懂老代码才实用。</div>
+</div><div class="iv-item open">
+  <div class="iv-q"><span class="iv-no"></span>get_db 能改属性吗？</div>
+  <div class="iv-a">不能，它只读。改属性要用 set_db，改完按流程 saveDesign。用错不会报错，只是什么也没发生——这种静默失败很难查。</div><div class="iv-extra"><b>追问 / 加分</b>追问：举个例子？答：<code>set_db $inst .place_status fixed</code> 改摆放状态。</div>
 </div></div>
   <div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">学完本课 · 下一课 →</button></div>
 </section></article>
