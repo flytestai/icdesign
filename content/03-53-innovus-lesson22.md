@@ -589,3 +589,9 @@ Buffer sizing 和 buffer insertion 有什么区别？各适合什么场景？| S
 版本说明：用户实际软件为 Innovus 20.10。本课命令采用 Legacy Tcl 风格，主要依据公开的 Innovus 19.11 文档。不同 20.10 补丁、项目脚本、SDC 和 PDK 可能存在差异，执行前请使用本机 man optDesign、man report_constraint、man setOptMode、man timeDesign 核对。
 
 所有 Transition、Capacitance、Fanout 数值、报告示例和修复结果均为教学示意或虚构数据，不代表用户实际设计。正式通过标准必须使用项目 SDC、Liberty 和 Timing / CTS 预算。
+:::interview 面试题 · DRV 修复
+?四类基本 DRV 分别是什么？各自在防什么？| max transition（防边沿太缓导致识别错误和短路功耗）、max capacitance（防小马拉大车）、max fanout（防一个输出带太多输入）、max length（防长线电阻电容大、易受串扰）。| 追问：哪一类最难修？答：max transition，尤其时钟路径上要求严格，常常要插很多 buffer。
+时钟网络和数据网络的 DRV 要求为什么不同？| 时钟对 transition 要求更严（200ps 量级），因为时钟边沿缓会直接导致触发器采样出错；数据可以宽一些（400ps 量级），只需在采样窗口内稳定。| 追问：怎么分别设置？答：set_max_transition 用 -clock_path 和 -data_path 两个参数区分。
+修 DRV 的三种方法，优先级怎么排？| 先拆扇出（插 buffer 分担负载，最省面积）→ 再考虑 buffer sizing（换大驱动，代价是面积和漏电）→ sizing 时只动真正必要的级。| 追问：全部换大驱动会有什么问题？答：面积暴涨、功耗超标、密度挤爆导致 route 绕不通。
+为什么修完 DRV 必须回头看时序？| 修 DRV 的动作（插 buffer、换驱动）都会改变路径延迟，必然影响 setup 和 hold。不回头看，可能 DRV 修好了但时序变差，到 route 阶段才发现改动代价更大。| 追问：看哪些指标？答：WNS、TNS、违例数，以及每个 view 分别看。
+看 DRV 报告应该先看什么？| 先看超标幅度（超了多少百分比），再排序。500 个只超 1% 的轻微违例，危害小于 5 个超 50% 的严重违例。| 追问：什么情况可以 waiver？答：超标幅度很小、不在关键路径上、或工艺允许的边界情况，且要书面记录。

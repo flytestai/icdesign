@@ -647,3 +647,9 @@ Halo 是什么？它和 Placement Blockage 有什么区别？| Halo 是 macro �
 5. Team VLSI：50 most useful dbGet commands for Innovus（2022-06-07），用于辅助核对 dbGet 查询示例。
 
 说明：用户实际软件为 Innovus 20.10。本课命令采用 Legacy Tcl 风格，公开可核对的详细命令说明来自 19.11 User Guide；请在 20.10 本机用 help / man 确认具体参数。图片中的尺寸、坐标和 Halo 数值均为教学示例，不代表 40nm PDK 固定规则。
+:::interview 面试题 · Macro 摆放
+?Hard Macro 和 Standard Cell 最根本的区别是什么？| 标准单元可以被工具随意摆放、随时换驱动能力，是「软」的；Hard Macro 是预先做好的完整功能块，版图固定，只能整体放置和旋转，位置定死后几乎不能动。| 追问：为什么 macro 不能用 cell sizing 优化？答：它是硬 IP，内部结构固定，没有不同驱动的版本可选。
+macro 之间 channel 宽度怎么算？| 线数（两个 macro 在该边出 pin 总数）× 该层 pitch ÷ 走线层数 = 理论最小值，再乘 1.5~2 倍安全系数。例：30 根线、pitch 0.1μm、走 2 层 → 理论 1.5μm，实际留 2.5~3μm。| 追问：面试常问「你们留多大、为什么」，怎么答最好？答：答出「按出 pin 数和 metal pitch 算」比答「凭经验留 3μm」高一档，因为说得清依据。
+macro 为什么应该贴边摆，而不是堆在中间？| 三个原因：边缘离电源远、通道窄，本来不适合放标准单元；贴边后中间形成连续区域给标准单元，密度和绕线都好控；macro 出 pin 朝内，贴边正好让 pin 朝 Core 中心。| 追问：堆中间会怎样？答：把 Core 切成碎片，标准单元被分割在狭窄区域，密度爆掉、绕线绕不通。
+为什么 macro 要按模块分组摆，而不是按大小排？| 同模块的 macro 之间有频繁数据交互，摆在一起连线短。按大小排会把同模块的分散到芯片各处，中间要拉横穿全片的长线，延迟大、占资源，还可能要做时序例外。| 追问：正确的摆放顺序？答：先按模块分组，组内再按大小排（大在前）。
+Halo 和 Placement Blockage 有什么区别？| Halo 是绑在 macro 身上的一圈禁区，跟着 macro 移动，专门给 macro 出线留通道；Placement Blockage 是独立画在版图上的区域，不跟随任何对象，用于封住或限制任意位置。| 追问：halo 一般设多宽？答：取决于 macro 的出 pin 数量和布线层，通常 1~5 μm，能用 channel 手算方法估。

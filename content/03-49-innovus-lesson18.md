@@ -789,3 +789,9 @@ CTS 前必须确认哪几件事？| SDC 时钟定义正确（名字对得上、g
 4. pdVerse，Innovus Clock Tree Synthesis Readiness（2026-10-05）：CTS preflight、Clock Definition、Sink Type、Cell Filtering、Spec Validation。用于补充流程检查思路，具体命令仍以本机帮助为准。
 
 说明：用户实际软件为 Innovus 20.10。本课命令采用 Legacy Tcl 风格，公开可核对的详细示例主要来自 Innovus 19.11 / 22.10 文档。20.10 补丁、许可证和项目脚本可能存在差异，执行前请在本机用 help / man 核对。所有 Clock Period、Uncertainty、Transition、Skew、Buffer 名称和 Corner 均为教学示例或占位符，必须以当前 40nm PDK 和项目 CTS 规范为准。
+:::interview 面试题 · CTS 前置
+?create_clock 必须写清哪几件事？写错了会怎样？| 时钟名、周期、波形（上升/下降沿时刻）。周期写错全盘皆错——所有时序分析都基于周期，偏小会假违例，偏大会假通过，芯片做出来跑不到目标频率。| 追问：波形为什么重要？答：占空比影响高/低电平时间，对门控和 hold 分析有影响。
+create_generated_clock 和 create_clock 的区别？什么时候必须用前者？| create_clock 定义主时钟（从端口进来）；create_generated_clock 定义由主时钟派生的时钟（分频、倍频、门控后）。所有非直接从端口进来的时钟都必须用 generated，因为它要指明与主时钟的相位关系。| 追问：不定义会怎样？答：工具当它独立主时钟，跨域时序算错、两棵树各自为目标、hold 分析失真。
+SDC 里的时钟名和网表端口名对不上会有什么后果？| 这个时钟等于没定义，被它驱动的所有路径都变成「无约束」，时序分析根本不检查。报告看起来一片绿，实际什么都没验。| 追问：怎么提前发现？答：导入后查 warning 里有没有 clock not found，或 get_ports 看实际名字。
+为什么 CTS 需要 MMMC 多 view？只在 setup view 调好会怎样？| 同一设计要在多个工艺角/电压/温度下签核，CTS 建的树必须在所有相关 view 下都平衡。只在慢角调好，到快角可能 hold 大面积违例（快角延迟小，差异被放大）。| 追问：常见的 view 组合？答：ss_125c（慢角高温，查 setup）、ff_m40c（快角低温，查 hold）。
+哪些单元不能用于时钟树？为什么？| 驱动太弱的（带不动大负载）、HVT（慢且延迟不稳定）、clock gating 单元（本身在时钟路径上）、标了 dont_use 的。混进去会导致树的延迟差异巨大，skew 收不住且难查。| 追问：怎么筛选？答：用 set_ccopt_property buffer_cells 显式给列表，只放驱动适中的 SVT/LVT。

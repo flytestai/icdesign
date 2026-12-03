@@ -601,3 +601,9 @@ editDelete 删电源线时为什么必须同时给 -use 和 -shape？| 因为这
 5. Innovus Command Reference / Physical Design Wiki：Power Planning 命令索引，说明 addRing、addStripe、globalNetConnect、sroute 的用途，并提醒不同版本语法可能变化。
 
 说明：用户实际软件为 Innovus 20.10。本课采用 Legacy Tcl 风格，命令和参数参考公开的 Innovus 19.11 文档及教学实验。实际执行前必须使用本机 20.10 的命令帮助核对选项。M5 / M6 / M7、Width、Spacing、Pitch、Offset 均为教学示例，不代表 40nm PDK 固定规则。
+:::interview 面试题 · 电源网络
+?Follow Pin、Power Ring、Power Stripe 分别给谁供电？怎么接力？| Follow Pin 沿每一行给标准单元供电；Ring 绕在 Core 外围主要给 macro；Stripe 纵横穿过 Core 把电从 Ring 送到各区域。接力：外部 pad → Ring → Stripe → Follow Pin → 单元引脚。| 追问：为什么 macro 主要靠 Ring？答：macro 的电源引脚分布在自己边缘，不像 stdcell 统一在行首行尾，所以要绕一圈让每个脚就近接上。
+EM 是怎么损坏金属线的？为什么说是「慢性病」？| 电流长期流过，电子流把金属原子推着走，某些地方变薄断裂（open），某些地方堆积成丘碰到邻近线（short）。慢性是因为短期看不出，跑几个月才失效，属可靠性失效。| 追问：EM 看什么指标？答：电流密度（A/cm²），不是总电流。同样 100mA，细线会烧断，粗线没事。
+为什么 block level 不能把 15 层金属用完？| 要留最上面两层给 top：模块间连线走顶层、顶层要修 ECO 需要余量、倒装封装的 bump 在最上层。占光了顶层集成时就没层可用。| 追问：这是硬规定吗？答：是协作规矩，不是工具限制，但违反了会让整个项目卡住。
+verifyConnectivity 在查什么？为什么电源 open 不能靠时序分析发现？| 查 VDD/VSS 是否真正连通，有无 floating/open。时序分析看不出，因为工具只会认为那里电压偏低、速度慢，不会判定「没电」。| 追问：验证顺序？答：先 verifyConnectivity（通不通）→ 再 verify_drc（画得好不好）→ 最后 verifyPowerVia（Via 够不够）。
+editDelete 删电源线时为什么必须同时给 -use 和 -shape？| 这是两个不同的过滤维度。只给 -shape RING 会连时钟 ring 一起删（形状相同）；只给 -use POWER 会连 Follow Pin 一起删（都是 POWER）。删错了重跑 CTS 代价极大。| 追问：删完怎么确认没删错？答：跑 verifyConnectivity 确认电源网仍连通，再看时钟树是否完好。

@@ -474,3 +474,8 @@ offset 和 space 的单位通常是什么？| 通常是 Track 数，不是 μm�
 3. Cadence Innovus User Guide, Product Version 19.11, “Assigning I/O Pins / Using assignIoPins / Validating Pin Placement”，约第 798–800 页。用于核对 loadIoFile、assignIoPins、fixed Pin 行为、legalizePin 和 checkPinAssignment。
 
 4. 用户提供的 Innovus 20.10 主界面截图用于标注 File 菜单入口。File → Load → I/O File 与 File → Save → I/O File 的路径依据 User Guide。公开详细命令参考为 19.11 文档，故本课明确标注版本差异；实际 Innovus 20.10 运行前应以本机 help / man 和项目脚本为准。
+:::interview 面试题 · IO 约束文件
+?IO Assignment File 和 DEF 有什么区别？| IO 文件是给人写、给人改的文本约束，描述「哪个 port 摆在哪条边、什么顺序、多宽」；DEF 是工具之间交换完整物理数据用的。IO 文件轻量可读可版本管理，DEF 包含完整信息但没人会手改它。| 追问：谁提供 IO 文件？答：顶层（top）团队，因为你的模块要嵌进整个芯片，Pin 位置必须和顶层走线对得上。
+Pin Group 和 Pin Guide 的约束强度有什么不同？| Pin Group 是硬约束，要求这组 Pin 必须相邻，做不到就报错；Pin Guide 只是软提示，给个大致范围，工具可以不完全遵守。总线这种必须挨在一起的要 Group。| 追问：总线 Pin 为什么必须相邻？答：相邻才能并排走线、长度接近、时序一致；散开要各自绕远，长度差异大导致 skew 变差。
+加载 IO 文件不报错，是否说明 Pin 摆对了？| 不是。不报错只说明语法正确。可能出现三类问题被静默忽略：文件里的 port 在网表里不存在、Pin 之间重叠、Pin 位置不在 Track 上。| 追问：怎么验？答：跑 Pin 合法性检查 + 在版图上逐边核对数量、顺序、位置。
+IO 文件里 offset 和 space 的单位通常是什么？| 通常是 Track 数，不是 μm。写 offset 100 表示跳过 100 个 Track。用前必须确认项目规范，否则 Pin 位置会整体偏掉。| 追问：怎么快速验证单位？答：先摆一两个 Pin，量一下实际距离再批量。

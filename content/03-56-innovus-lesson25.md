@@ -601,3 +601,9 @@ Stop Pin、Ignore Pin、Exclude Pin 有什么区别？哪个设错后果最严�
 版本说明：用户实际软件为 Innovus 20.10。本课 Legacy Tcl 示例主要依据公开的 Innovus 19.11 文档。不同 20.10 补丁、项目 UI 模式、SDC / MMMC 组织和 PDK 可能存在差异，执行前请用本机 man create_generated_clock、man create_ccopt_clock_tree_spec、man set_ccopt_property、man modify_ccopt_skew_group、man report_clocks 核对。
 
 所有时钟频率、周期、实例名、Pin 名称和示例时序关系均为教学示例，不代表用户实际设计。正式 CTS 约束必须依据项目时钟架构、SDC、Liberty、CDC 和 Timing Signoff 规范。
+:::interview 面试题 · 多时钟域与门控
+?一颗芯片为什么需要多个时钟域？| 不同模块需求不同：CPU 要高频、总线中等、外设低频；不同模块要独立降频省电；还有分频、倍频、门控产生的各种时钟。统一用一个时钟会让低频模块白耗电，也无法满足不同接口速率。| 追问：跨时钟域的信号在后端要做什么？答：保证同域内平衡好，跨域关系不被打乱，必要时用 balance group 对齐 latency。
+create_generated_clock 必须写明什么？不写会怎样？| 必须写明源时钟（-source）、分频或倍频关系（-divide_by / -multiply_by）、可选相位。不写的话工具会当它独立主时钟，跨域时序算错、两棵树各自为目标、hold 分析失真。| 追问：门控后的时钟算不算 generated？答：算，也要显式定义，否则相位关系不明。
+Clock Gating 省下的功耗来自哪里？为什么效果显著？| 来自关掉不工作模块的时钟翻转。时钟网络通常占芯片总功耗 20%~40%（线长、电容大、每周期都翻转），关掉一部分效益非常明显。| 追问：门控单元本身有什么代价？答：它在时钟路径上增加一级延迟，且 EN 端有时序要求。
+门控单元的 EN 端为什么要检查时序？检查什么？| EN 必须在时钟低电平期间稳定。如果 EN 在时钟高电平中途翻转，输出会切出半截脉冲（毛刺），下游触发器收到宽度不足的时钟会采错或进入亚稳态。检查 EN 相对时钟的 setup/hold。| 追问：为什么这类问题难查？答：取决于 EN 翻转时刻，仿真容易漏、复现困难。
+Stop Pin、Ignore Pin、Exclude Pin 有什么区别？哪个设错最严重？| Stop 让树停止不再往下长；Ignore 完全忽略该点；Exclude 从该点往后排除。Stop 设错最严重——下游直接没时钟，功能失效，而版图上完全看不出来。| 追问：只是不想让它参与平衡该用哪个？答：Ignore。

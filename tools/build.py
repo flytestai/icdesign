@@ -388,6 +388,39 @@ def render_quiz(arg, body):
     return f'<div class="quiz"><div class="quiz-h">自测</div>{"".join(rows)}</div>'
 
 
+def render_interview(arg, body):
+    """面试题块。
+
+    写法（每行一题，用 | 分隔三部分，后两部分可省）：
+        问题 | 参考答案 | 追问/加分点
+    可选 `?` 前缀标注「高频」：`?问题 | 答案`
+    """
+    rows = []
+    for line in body:
+        line = line.strip()
+        if not line or "|" not in line:
+            continue
+        hot = line.startswith("?")
+        if hot:
+            line = line[1:].strip()
+        parts = [x.strip() for x in line.split("|")]
+        q = parts[0]
+        a = parts[1] if len(parts) > 1 else ""
+        extra = parts[2] if len(parts) > 2 else ""
+        badge = '<span class="iv-hot">高频</span>' if hot else ''
+        extra_html = (f'<div class="iv-extra"><b>追问 / 加分</b>{inline(extra)}</div>'
+                      if extra else "")
+        rows.append(f"""<div class="iv-item open">
+  <div class="iv-q"><span class="iv-no"></span>{badge}{inline(q)}</div>
+  <div class="iv-a">{inline(a)}</div>{extra_html}
+</div>""")
+    if not rows:
+        return ""
+    head = arg.strip() or "面试题"
+    return (f'<div class="interview"><div class="iv-h">{inline(head)}</div>'
+            f'{"".join(rows)}</div>')
+
+
 def render_sandbox(arg):
     parts = [p.strip() for p in arg.split("|")]
     preset = parts[0] if parts else "basic"
@@ -422,6 +455,8 @@ def render_block(name, arg, body):
         return f'<div class="lab"><div class="lab-h"><span class="lab-tag">动手</span>{inline(arg)}</div><div class="lab-b">{md(chr(10).join(body))}</div></div>'
     if name == "quiz":
         return render_quiz(arg, body)
+    if name == "interview":
+        return render_interview(arg, body)
     if name == "tip":
         return f'<div class="tip"><div class="tip-h">小技巧</div>{md(chr(10).join(body))}</div>'
     if name == "note":

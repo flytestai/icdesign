@@ -580,3 +580,9 @@ insertion delay histogram 要看什么？不同形状说明什么？| 看分布�
 版本说明：用户实际软件为 Innovus 20.10。本课命令主要依据公开的 Innovus 19.11 Legacy Tcl 文档；22.10 文档用于交叉核对流程原则。不同 20.10 补丁、项目脚本、SDC / MMMC 配置和 PDK 可能存在差异，执行前请用本机 man report_ccopt_clock_trees、man report_ccopt_skew_groups、man report_ccopt_clock_tree_structure、man report_ccopt_pin_insertion_delays、man timeDesign 核对。
 
 所有 Clock Arrival、Insertion Delay、Skew、Buffer 数量和 Corner 数值均为虚构教学示例，不代表用户真实设计。正式 CTS 验收标准必须采用项目 CTS / Timing / PPA 预算。
+:::interview 面试题 · Clock Tree 报告
+?Clock Tree 报告的四个核心指标是什么？各自说明什么？| Latency（到 sink 的总延迟，说明快慢）、Skew（不同 sink 到达时间差，说明整齐度）、Transition（边沿爬升时间，信号质量）、Buffer 数量（资源代价）。四个要一起看。| 追问：只看 skew 会误判什么？答：可能工具为了让分支对齐把整棵树拉长了，latency 过长浪费时序余量。
+Source Latency 与 Network Latency 的区别？| Source Latency 是从时钟源点（pad）到树的根；Network Latency 是从根到各 sink。后者是 CTS 真正负责的部分，前者通常由 pad 和前置逻辑决定。| 追问：CTS 后 Source Latency 自动变了，是 bug 吗？答：不是，CTS 前是估计值，之后工具按真实树延迟更新以保证计算一致。
+怎么手算 skew？| 同一 skew group 内，找出所有 sink 的到达时间，用最大值减最小值。要注意是同一 group 内，且要指明哪个 corner。| 追问：不同 group 的 skew 能直接比吗？答：不能，不同组有不同目标。
+insertion delay histogram 要看什么？| 看分布形状而不是平均值。集中窄峰=树均衡；双峰/多峰=有几组分支偏离；长尾=少数 sink 特别晚；整体偏右=树整体太长。| 追问：形状能暴露什么平均值掩盖的问题？答：离群 sink——那恰恰是最难修、最影响时序的。
+怎么判断 buffer 数量是否合理？| 不能只看绝对数。算 buffer/sink 比值（通常 1:5~1:15）、看树的平均深度（8~15 级正常，超 20 级警惕）、看每级平均驱动能力。| 追问：buffer 异常多说明什么？答：约束太严（target_skew 过小）或聚类没做好。

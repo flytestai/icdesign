@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-build="d83d2ece5705">
+<html lang="zh-CN" data-build="553d4b0df3e0">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>第 7 课时｜Macro 摆放与 SRAM / ROM 位置规划 · 39 | IC 后端学院</title>
 <meta name="description" content="Macro 是预设计好的大功能模块。本课除 LEF、朝向、Halo 之外，重点给四条实战规则：按模块分组而非按大小、贴边且先大后小、mem 之间必须留 channel、避开 IO 且 pin 朝内；并给出 channel 宽度的手算方法（按出 pin 数与 metal pitch）、背靠背省面积摆法、两条工具辅助命令，以及 dontuse cell 的坑。">
-<link rel="icon" href="/assets/logo.svg?v=d83d2ece5705" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/app.css?v=d83d2ece5705">
+<link rel="icon" href="/assets/logo.svg?v=553d4b0df3e0" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/app.css?v=553d4b0df3e0">
 <script>
 /* 旧页面自愈（内联，必须写在这里）。
    为什么不能用 app.js：app.js 本身也可能被缓存成旧版，那样这段检测
@@ -155,7 +155,7 @@
 </head>
 <body data-page="lesson" data-lesson="03-38-innovus-lesson7">
 <header class="top">
-  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=d83d2ece5705" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
+  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=553d4b0df3e0" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
   <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/quiz/">题库</a><a href="/exam/">验收</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
   <div class="top-right"><div class="lp"><div class="lp-bar"><i id="lp-bar"></i></div><span id="lp-txt">0%</span></div><span class="lp-time" id="lp-time" title="本课累计学习时长（重学也会累加）"></span><button class="ghost" id="btn-reset" title="清除本课学习进度（重新滚动会再次自动记录）">清除进度</button>
 <div id="userchip" class="userchip" hidden>
@@ -202,13 +202,13 @@
       <p class="hero-en">Lesson 7: Macro Placement and SRAM/ROM Planning</p>
       <p class="hero-sum">Macro 是预设计好的大功能模块。本课除 LEF、朝向、Halo 之外，重点给四条实战规则：按模块分组而非按大小、贴边且先大后小、mem 之间必须留 channel、避开 IO 且 pin 朝内；并给出 channel 宽度的手算方法（按出 pin 数与 metal pitch）、背靠背省面积摆法、两条工具辅助命令，以及 dontuse cell 的坑。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈38 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈40 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="38"><section class="ch" id="l7" data-ch="l7" data-title="第 7 课时｜Macro 摆放与 SRAM / ROM 位置规划">
+    <article id="article" data-est-min="40"><section class="ch" id="l7" data-ch="l7" data-title="第 7 课时｜Macro 摆放与 SRAM / ROM 位置规划">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l7"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <div class="goal"><span>本章目标</span>能说出 Standard Cell、Hard Macro 和 SRAM / ROM；能从 LEF 和数据库中识别 Macro；能说清 Macro 的摆放风格和位置规划原则；能独立完成 R0、R90、R180、R270、MX、MY 等方向；能解释 Macro Pin 朝向、Halo 和 Channel；能独立完成在 Innovus 中移动、旋转和固定 Macro；使用 Tcl 完成 Macro 摆放，并检查合法性。</div>
 <div class="scene"><div class="scene-h">工作场景 · 网表里除了标准单元，还有一堆「大块头」——SRAM、ROM、PLL、模拟 IP。它们不能像标准单元那样被随意摆放和优化，位置一旦定死就几乎不能再改。<strong>你的 floorplan 做得好不好，八成取决于这些大块头摆得对不对。</strong> 这一课讲怎么摆它们。</div><div class="scene-b"></div></div>
@@ -421,6 +421,22 @@
 <ol><li>Cadence LEF/DEF 5.8 Language Reference：MACRO SIZE、OBS、SYMMETRY 和 placement bounding rectangle 相关章节。</li></ol>
 <ol><li>Team VLSI：50 most useful dbGet commands for Innovus（2022-06-07），用于辅助核对 dbGet 查询示例。</li></ol>
 <p>说明：用户实际软件为 Innovus 20.10。本课命令采用 Legacy Tcl 风格，公开可核对的详细命令说明来自 19.11 User Guide；请在 20.10 本机用 help / man 确认具体参数。图片中的尺寸、坐标和 Halo 数值均为教学示例，不代表 40nm PDK 固定规则。</p>
+<div class="interview"><div class="iv-h">面试题 · Macro 摆放</div><div class="iv-item open">
+  <div class="iv-q"><span class="iv-no"></span><span class="iv-hot">高频</span>Hard Macro 和 Standard Cell 最根本的区别是什么？</div>
+  <div class="iv-a">标准单元可以被工具随意摆放、随时换驱动能力，是「软」的；Hard Macro 是预先做好的完整功能块，版图固定，只能整体放置和旋转，位置定死后几乎不能动。</div><div class="iv-extra"><b>追问 / 加分</b>追问：为什么 macro 不能用 cell sizing 优化？答：它是硬 IP，内部结构固定，没有不同驱动的版本可选。</div>
+</div><div class="iv-item open">
+  <div class="iv-q"><span class="iv-no"></span>macro 之间 channel 宽度怎么算？</div>
+  <div class="iv-a">线数（两个 macro 在该边出 pin 总数）× 该层 pitch ÷ 走线层数 = 理论最小值，再乘 1.5~2 倍安全系数。例：30 根线、pitch 0.1μm、走 2 层 → 理论 1.5μm，实际留 2.5~3μm。</div><div class="iv-extra"><b>追问 / 加分</b>追问：面试常问「你们留多大、为什么」，怎么答最好？答：答出「按出 pin 数和 metal pitch 算」比答「凭经验留 3μm」高一档，因为说得清依据。</div>
+</div><div class="iv-item open">
+  <div class="iv-q"><span class="iv-no"></span>macro 为什么应该贴边摆，而不是堆在中间？</div>
+  <div class="iv-a">三个原因：边缘离电源远、通道窄，本来不适合放标准单元；贴边后中间形成连续区域给标准单元，密度和绕线都好控；macro 出 pin 朝内，贴边正好让 pin 朝 Core 中心。</div><div class="iv-extra"><b>追问 / 加分</b>追问：堆中间会怎样？答：把 Core 切成碎片，标准单元被分割在狭窄区域，密度爆掉、绕线绕不通。</div>
+</div><div class="iv-item open">
+  <div class="iv-q"><span class="iv-no"></span>为什么 macro 要按模块分组摆，而不是按大小排？</div>
+  <div class="iv-a">同模块的 macro 之间有频繁数据交互，摆在一起连线短。按大小排会把同模块的分散到芯片各处，中间要拉横穿全片的长线，延迟大、占资源，还可能要做时序例外。</div><div class="iv-extra"><b>追问 / 加分</b>追问：正确的摆放顺序？答：先按模块分组，组内再按大小排（大在前）。</div>
+</div><div class="iv-item open">
+  <div class="iv-q"><span class="iv-no"></span>Halo 和 Placement Blockage 有什么区别？</div>
+  <div class="iv-a">Halo 是绑在 macro 身上的一圈禁区，跟着 macro 移动，专门给 macro 出线留通道；Placement Blockage 是独立画在版图上的区域，不跟随任何对象，用于封住或限制任意位置。</div><div class="iv-extra"><b>追问 / 加分</b>追问：halo 一般设多宽？答：取决于 macro 的出 pin 数量和布线层，通常 1~5 μm，能用 channel 手算方法估。</div>
+</div></div>
   <div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">学完本课 · 下一课 →</button></div>
 </section></article>
 
@@ -439,9 +455,9 @@
     </div>
   </main>
 </div>
-<script src="/assets/shell.js?v=d83d2ece5705"></script>
-<script src="/assets/tcl.js?v=d83d2ece5705"></script>
-<script src="/assets/app.js?v=d83d2ece5705"></script>
-<script src="/assets/aiwidget.js?v=d83d2ece5705" defer></script>
+<script src="/assets/shell.js?v=553d4b0df3e0"></script>
+<script src="/assets/tcl.js?v=553d4b0df3e0"></script>
+<script src="/assets/app.js?v=553d4b0df3e0"></script>
+<script src="/assets/aiwidget.js?v=553d4b0df3e0" defer></script>
 </body>
 </html>

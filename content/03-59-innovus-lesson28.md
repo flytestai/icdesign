@@ -608,3 +608,9 @@ MMMC 覆盖为什么这么重要？漏查一个 view 的后果是什么？| 因�
 版本说明：你的实际软件为 Innovus 20.10。本课命令主要依据公开的 Innovus 19.11 Legacy Tcl 文档；不同 20.10 补丁、项目脚本、UI 模式、SDC / MMMC 和 PDK 可能存在差异。执行前请用本机 man timeDesign、man optDesign、man report_ccopt_clock_trees、man report_ccopt_skew_groups、man report_analysis_views、man report_analysis_coverage、man checkPlace 核对。
 
 所有时序数值、View 名称、Clock 名称和实例名均为教学示例，不代表你的真实设计。正式验收阈值、Waiver 和是否允许残余 Hold / DRV 带入 Route，必须遵循项目 CTS / Timing Signoff 规范。
+:::interview 面试题 · CTS 验收
+?CTS 验收要查哪几类项目？| 时钟模型确认（是否 propagated）、时钟树完整性（树/sink/skew group 齐全）、insertion delay 与 skew、post-CTS setup、post-CTS hold、DRV、MMMC 各 view 覆盖、物理合法性、数据库与报告保存。| 追问：哪一项如果错了后面全白验？答：时钟模型——如果还是 ideal，验的是假数据。
+为什么验收前必须确认是 propagated clock？| ideal clock 下工具假设时钟同时到达所有寄存器，hold 天然满足、setup 偏乐观。还在理想模型下验，结果毫无意义，真实问题全部留给 route 后爆发。| 追问：怎么确认？答：查 set_clock_latency 用的是估算值还是真实值，或看报告里 clock 是否 propagated。
+只在 setup view 下验收会漏掉什么？| 漏掉 hold 的快角问题。setup 在慢角查、hold 在快角查，是两个不同 view。慢角完美可能快角下 hold 大面积违例，因为快角延迟小、数据更容易冲掉 hold。| 追问：清单上要能勾出什么？答：每个 view 分别 PASS（如 ss_125c ✓、ff_m40c ✓）。
+skew 达标是否说明时钟树建好了？还可能漏什么？| 不一定。可能只统计了部分 sink——如果某棵树没被识别（generated clock 漏定义），它的 sink 全不在统计里，skew 当然好看。要核对每棵树 sink 数与预期。| 追问：sink 数缺了怎么查？答：get_ccopt_clock_tree_sinks 看实际抓到多少，对照网表预期找缺口。
+怎么判断 CTS 结果属于「可进 route」还是「需返工」？| 三件事：所有 view 的 setup/hold 都在可接受范围（不是完美但有余量）、DRV 达标、树结构完整（sink 数对）。三者有一个不合格且无法 waiver，就应该返工。| 追问：带病进 route 的代价？答：route 阶段的优化都基于不完整的时序，问题会被放大且更难修。

@@ -545,3 +545,9 @@ CTS 之后为什么 hold 分析才变得有意义？| 因为 place 阶段时钟�
 3. pdVerse，Innovus PNR Mentor Guide：Placement, Pre-CTS Optimization, Checks and Handoff（2026）：checkPlace、checkDesign -place、verifyConnectivity、Density / Congestion、Timing Coverage、数据库恢复和 CTS Handoff 的实践检查表。该资料中的设计实例和数值为教学示例。
 
 说明：用户实际软件为 Innovus 20.10。本课命令采用 Legacy Tcl 风格；命令选项主要用公开的 Innovus 19.11 / 22.10 文档及公开教学指南交叉核对。20.10 补丁、许可证和项目脚本可能存在差异，执行前请在本机用 help / man 核对。WNS / TNS、Overflow、DRV 和密度的通过标准必须使用项目预算，不存在适用于所有 40nm 设计的统一门槛。
+:::interview 面试题 · Pre-CTS 验收
+?Ideal Clock 和 Propagated Clock 的区别？为什么这个区别重要？| Ideal 是 place 阶段的假设：同一时钟域所有触发器同时收到时钟沿，无延迟差异。Propagated 是 CTS 之后的真实情况：有时钟树、有延迟、有 skew。区别重要是因为 hold 分析只在 propagated 下才有意义。| 追问：怎么确认当前是哪种？答：查时钟是否 propagated（set_clock_latency 用的是估算值还是真实值）。
+CTS 前要过哪几道验收门？| 布局合法性（unplaced/overlap/off-grid/pin access）、可布线性（Early Global Route + Density Map + overflow）、时序（Pre-CTS setup/WNS/TNS/DRV 按活动 view）、交付完整性。| 追问：哪道门最容易被跳过？答：pin access——checkPlace 不一定报，要跑 EGR 才暴露。
+WNS 在 -100ps 以内是否就可以放行？| 不可以。-100ps 是针对整体收敛趋势的经验值。还要看 TNS（可能上百条超标）、看是哪个 path group（reg2reg 危险、in2out 可能无所谓）、看与上一版的趋势。| 追问：趋势怎么判断？答：和上一版对比，如果在恶化（-60 → -80），即使绝对值还行也要警惕。
+unplaced 为 0 是否说明布局完全合法？| 不是。合法性有多个维度：unplaced、overlap、off-grid（不在网格上）、pin access（引脚被堵）。后两个 checkPlace 不一定报，pin access 要跑 Early Global Route 才暴露。| 追问：off-grid 的后果？答：光刻时图形不在规则网格上，可能出 DRC 或良率问题。
+哪些因素会让 place 阶段的时序看起来很好但 CTS 后崩掉？| 密度过高（CTS 插 buffer 后绕不通）、时钟树太深（insertion delay 太大吃掉 setup 余量）、局部拥塞（route 时大量 detour）。所以在 place 阶段就要留余量。| 追问：具体留多少？答：利用率 45%~50%、overflow <1%、local density <80%。

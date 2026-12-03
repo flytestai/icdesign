@@ -768,3 +768,9 @@ report_timing 为什么需要 -through 参数？| 因为同一对起点终点之
 4. UCLA Tapeout Club Physical Design Wiki，Timing Closure, Optimisation, and ECO：Setup / Hold 修复方向、Cell Sizing、Buffer Insertion 和 Hold 修复时机。
 
 说明：用户实际软件为 Innovus 20.10。本课命令采用 Legacy Tcl 风格，主要参考公开的 Innovus 19.11 / 22.10 文档和 Cadence 教学资料。20.10 不同补丁和项目配置可能存在差异，执行前请在本机用 help / man 核对。所有时钟周期、Slack、Cell 名称和路径数值均为教学示例，不代表用户项目实测结果。
+:::interview 面试题 · 时序基础
+?Setup 和 Hold 的本质区别？哪个与时钟频率有关？| Setup 查「数据来得够不够早」（必须在下一个时钟沿前提前 Tsetup 稳定）；Hold 查「数据变得够不够晚」（不能在当前捕获沿后立刻变化）。Setup 与频率有关（周期越长越宽松），Hold 与频率无关。| 追问：为什么 hold 与频率无关？答：hold 比较「下一个数据」和「当前捕获沿」，两边都含 Tcycle，相减时抵消。
+OCV、CPPR、AOCV、SOCV 各自在解决什么问题？| OCV 用统一 derate 覆盖片上偏差；CPPR 去掉时钟共同路径上的重复悲观；AOCV 按级数（反比）和距离（正比）分别给 derate；SOCV 用正态分布按概率覆盖，最接近真实。每一代都在解决上一代的过度悲观。| 追问：为什么统一 derate 对长路径不公平？答：每级都乘一次，10 级路径比 2 级路径多算了更多，但实际偏差不随级数线性累积（随机偏差相互抵消）。
+CPPR 具体去掉了什么？| 时钟从源点到分叉点的共同路径，两边的延迟偏差其实是同一个物理量（同时变快或变慢）。但 OCV 给两边分别乘 late 和 early 的 derate，造成重复计算。CPPR 把这份多算的悲观加回来。| 追问：没有 CPPR 会怎样？答：时钟树深的路径被过度悲观地判违例，你花大量时间修实际没问题的路径。
+WNS 和 TNS 分别告诉你什么？为什么要一起看？| WNS 是最差的单条路径 slack（判断最差程度、能否救）；TNS 是所有负 slack 之和（判断工作量）。WNS 相同但 TNS 可能差百倍。只看 WNS 会严重误判收敛难度。| 追问：TNS 多大算结构性问题？答：超过 -5ns 通常是结构性的，要回头改 FP 或降密度，不是修几条路径能解决。
+place 阶段看到的 hold 违例该怎么对待？| place 阶段时钟还是 ideal（假设同时到达），hold 天然满足，此时报违例通常是约束或模型配错。真正有意义的 hold 分析在 CTS 之后。| 追问：所以 place 阶段该看什么？答：看 setup，重点看 reg2reg 这个组。

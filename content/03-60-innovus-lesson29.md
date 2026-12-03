@@ -675,3 +675,9 @@ CTS 后 hold 违例，怎么判断要不要插 delay buffer？| 先看违例幅�
 版本说明：你的实际软件为 Innovus 20.10。本课命令和属性主要依据公开的 Innovus 19.11 Legacy Tcl 文档；不同 20.10 补丁、项目 UI 模式、SDC / MMMC、PDK 和库文件可能存在差异。执行前请用本机 man ccopt_design、man set_ccopt_property、man timeDesign、man optDesign、man report_ccopt_worst_chain、man report_ccopt_clock_trees、man report_ccopt_skew_groups 核对。
 
 所有 Clock / Sink 名称、时序数值、Failed Reason 示例和修复结果均为教学示例，不代表你的真实设计。正式修复应遵循项目 CTS / Timing Signoff 规范。
+:::interview 面试题 · CTS 故障排查
+?CTS 故障排查的正确第一步是什么？为什么不能直接改命令？| 第一步是判断问题属于哪一类（树没建全 / skew 异常 / latency 过长 / 时序违例 / DRV / gating / 单 view 失败）。不同故障表象可能一样但根因完全不同，直接改命令等于不知病因就换药。| 追问：新人最常见的错误是什么？答：看到报错就改参数，改完更糟再改回去，折腾几小时问题还在。
+latency 过长时，怎么判断是 cell delay 大还是 wire delay 大？| 看报告里 cell delay 和 net delay 各占多少。cell delay 大说明 buffer 级数太多或驱动弱，要减少 buffer 或换强驱动；wire delay 大说明线长或走了窄层，要加 buffer 分段、换高层。| 追问：两者方向的差别？答：一个要减 buffer，一个要加 buffer，完全相反。
+为什么只有单个 MMMC view 失败时，不该去改时钟树？| 树是同一棵，其他 view 都好说明树本身没问题。单个 view 失败通常是那个 view 自己的配置问题（sdc 写错、lib 绑错、uncertainty 不合理）。为迁就一个可能有错的 view 改树，会把正常 view 弄坏。| 追问：那该怎么查？答：先查那个 view 的 sdc、lib、uncertainty 设置。
+某棵树的 sink 数量比预期少，应该怎么查？| 查四件事：generated clock 有没有定义、有没有误设 stop pin、该时钟域是否部分在别的 block（正常）、时钟名是否拼错。| 追问：怎么快速定位？答：get_ccopt_clock_tree_sinks 看实际抓到多少，对照网表找缺口在哪个子模块。
+CTS 后 hold 违例，怎么判断要不要插 delay buffer？| 看违例幅度和分布：个别路径小幅违例可以直接插；大面积违例说明时钟树分配有结构问题，要回头改树。同时要看 setup 余量够不够。| 追问：为什么看 setup 余量？答：插 delay buffer 会消耗 setup。

@@ -447,3 +447,9 @@ verify_drc 全绿是否说明电源网络没问题？为什么？| 不是。veri
 5. 用户提供的 Innovus 20.10 主界面截图，用于标注 Route 菜单入口。由于原始截图处于 Not in Memory 状态，本课没有伪造真实 SRoute 参数窗口或已完成 PG 版图。
 
 说明：用户实际软件为 Innovus 20.10。本课命令示例采用 Legacy Tcl 风格，详细公开命令说明参考 Innovus 19.11 User Guide 和 Cadence 官方培训资料。执行前应在本机用 help / man 核对 20.10 的具体选项。VDD / VSS、M1–M7、Via Rule、PG Pin 名称和实例名均为教学示例，必须替换成项目真实值。
+:::interview 面试题 · PG Via 与 Special Route
+?电源 Via 为什么必须打成阵列，不能只放一个？| 单个 Via 载流能力只有几十到几百 μA，而电源线要过安培级电流。一个 Via 会因 EM 被烧断。必须用密集阵列并联，数量按电流和单 Via 载流能力算。| 追问：怎么算数量？答：支路电流 ÷ 单 Via 允许电流 × 安全余量，单 Via 允许电流查 PDK 的 EM 表。
+Via Array 和 Via Stack 有什么区别？| Array 是同一层间密集排布多个 Via，为了并联增加载流能力和降电阻；Stack 是连续穿多层的串联 Via，为了从低层跨到高层时省面积。解决的问题不同。| 追问：Stack 有什么限制？答：有些工艺不允许直接堆叠，要求错位，要查 DRC 规则。
+Macro 的 PG Pin 名字和设计的 VDD/VSS 对不上怎么办？| 用 globalNetConnect 建立映射，如 globalNetConnect VDD -type pgpin -pin VDDM -inst * -override。每个不同命名的 macro 都要单独映射一次，漏一个就有一片不供电。| 追问：怎么发现漏了？答：verifyConnectivity 会报 floating，或看 IR Drop 图有异常低电压区。
+sroute 要连哪几类目标？顺序为什么不能和信号布线混？| 连 Follow Pin、Macro Pin、Ring、Stripe、Pad 五类。电源优先级最高、线宽最宽，必须先占位置；信号先布了电源就挤不进去。顺序是 sroute → globalRoute → detailRoute。| 追问：顺序反了会怎样？答：只能拆掉信号线重布，前面几小时算力白费。
+verify_drc 全绿是否说明电源网络没问题？| 不是。verify_drc 只查几何规则（间距、宽度、包围），查不出「有没有连上」。PG 打得很规整但某段悬空，DRC 完全不会报。| 追问：三条验证命令分别查什么？答：verifyConnectivity 查连通、verify_drc 查几何、verifyPowerVia 查 Via 数量。

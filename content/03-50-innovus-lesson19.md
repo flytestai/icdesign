@@ -701,3 +701,9 @@ NDR 命名里的 2W1S、2W2S、4W2S 分别适合什么场景？| 2W1S 适合 lea
 5. 所有 M4 / M5 / M7 / M8、VSS、CTS_2W1S、CTS_2W2S、100ps、50ps 和 Top Fanout 阈值均为教学示例或占位符，不是 40nm PDK 的统一规则。
 
 说明：公开的 Cadence Innovus User Guide 19.11 对 Trunk 推荐双倍线宽、双倍间距和 Shielding；Leaf 推荐双倍线宽并优先中间层。实际项目必须结合 PG Pattern、Metal Stack、Congestion 和 Foundry DRC 规则调整。
+:::interview 面试题 · CCOpt 配置
+?CCOpt Spec、Route Type、NDR 三者的层次关系？| NDR 定义线宽和间距规则（如 2W2S）；Route Type 把 NDR + 金属层 + 屏蔽组合成可复用方案；Spec 把 Route Type 分配给不同层级的时钟网络并设定 skew 等目标。| 追问：为什么要分三层而不是直接设参数？答：为了复用和一致——同一套 Route Type 可以给多棵树用，改一处全生效。
+2W2S 里的 W 和 S 分别解决什么问题？| W（线宽）解决电阻：线宽加倍电阻减半，延迟降低，也更抗 EM。S（间距）解决串扰：间距加倍，耦合电容降低，邻线干扰减少。| 追问：2W1S 和 4W2S 各用在哪？答：2W1S 用于 leaf（线短）；4W2S 用于特别敏感的顶层主干（代价是占资源）。
+为什么 Top/Trunk 用 2W2S 而 Leaf 只要 2W1S？| Top/Trunk 线长、负载重、承载整棵树或大分支的电流，最怕电阻和串扰；Leaf 从最后一级 buffer 到触发器，线很短，加宽收益微乎其微，纯浪费资源。| 追问：全线都用 4W2S 会怎样？答：把轨道吃光，信号线没地方走，route 阶段 short 爆发。
+Preferred Routing Layer 是硬限制吗？| 不是偏好。当偏好层被占满或绕不通时，工具会退到其他层。所以要事后核对实际使用的层分布，不能假设设置一定生效。| 追问：怎么核对？答：report_ccopt_clock_tree 看各层分布，或看 route 结果。
+shielding 的资源代价是什么？该加在哪一段？| 时钟线上下各打一条 VSS，一根时钟线占 3 条轨道，布线资源翻三倍，PG 负担也增加。所以只加在 Top/Trunk 这些长距离易受干扰的段，leaf 段线太短不值得。| 追问：为什么用 VSS 而不是 VDD？答：VSS 是安静参考电位且回流路径稳定，电源线通常已经很挤。

@@ -402,15 +402,6 @@ write_db ./output/floorplan_01.enc
 验收标准：第 5 步能说出「利用率高 → Core 小 → 后面放不下 buffer」这条因果；第 7 步能读回来。
 :::
 
-- □ 理解 Die 和 Core 的区别。
-- □ 能够解释 Core Utilization 的含义并完成计算。
-- □ 能够解释 Site 的作用。
-- □ 能够说明利用率过高可能带来的布线拥塞风险。
-- □ 能够在 Specify Floorplan 中设置本课参数。
-- □ 能够在 Layout Window 中检查 Die、Core 和 Row。
-- □ 能够使用当前 UI 模式对应的 Tcl 命令创建 Floorplan。
-- □ 能够保存当前 Floorplan 数据库。
-
 :::pitfall 把 Die 当成了 Core，或者把 Margin 全算成 Power Ring
 **现象**：填 Core 尺寸时直接把 Die 的宽高照抄，以为 Core 就是版图那块方框；或者算 Margin 时默认「这圈全是电源环，留 20μm 够了」。
 
@@ -491,3 +482,11 @@ Core Margin 是不是全部用来做 Power Ring？| 不是。Margin 是预留的
 - 第 3 课 Floorplan 总览图：来自前面课程生成的课件图片。
 - Innovus 20.10 主界面与 About 版本截图：由学习者上传。
 - 流程图、LEF/LIB 对比图、导入字段图、MMMC 图和 Specify Floorplan 字段图：为补充教学图片；其中软件窗口字段图均标明为教学示意，并非真实截图。
+
+:::interview 面试题 · Floorplan 概念
+?Site、Row、Die、Core 四个概念怎么嵌套？做 FP 时先定哪个？| Die 是最外框（芯片物理边界），往里缩一圈是 Core Margin，再往里是 Core（能摆单元的区域），Core 内部由一条条 Row 组成，Row 由一个个 Site 组成。做 FP 的顺序是先定 Die 尺寸，再定 Margin，得到 Core，工具自动生成 Row。| Core = Die − 2×Margin，如果要求 Core 是 400×400、Margin 各 10μm，Die 多大？答：420×420。
+Cell 不在 Row 上会有什么后果？为什么？| 后果是没有 legalize，导致底层 color 算错，引发 base DRC（双 patterning 相关）。因为先进工艺同一层金属要分两种颜色交替排列，颜色按位置算，位置不在规则网格上颜色就分错了。| 怎么修？答：数量少手动挪到 Row 上；数量多用 legalizePlacement 自动全片合法化。
+Port、Pin、Terminal 三个词有什么区别？| Port 是模块级的逻辑接口名字（版图上看不见实体）；Pin 是元件级的引脚（NAND 门的输入脚、SRAM 的地址脚）；Terminal 是把 Port 落到版图上那段金属。链路是：Port → 铺出 Terminal → 上面才是真正能接线的 Pin。| 只摆 Port 不铺 Terminal 会怎样？答：工具连不上线，LVS 报 port 未连接。
+为什么标准单元的宽度必须是 Site 的整数倍？| 因为单元在库里就是按 Site 整数倍设计的。不是整数倍就摆不到网格上，工具报 legalize 错误或自动挪位，挪的过程可能造成 overlap 和拥塞。| 40nm 工艺的 Site 一定是同一个尺寸吗？答：不一定，Site 尺寸由库里 SITE 定义决定，必须读实际 LEF。
+Cell Density 过高会连锁导致什么问题？| 密度高 → 绕线资源不足 → 线绕不通 → 出现 short。所以 route 阶段看到大量 short，第一反应应该是回头看 place 的 density，而不是怪布线器。| 为什么不能只看全局平均密度？答：平均值会掩盖局部热点，某角落 95% 一样会出问题，要看 Density Map 的分布。
+Core Margin 是不是全部用来做 Power Ring？| 不是。Margin 里要放电源环、IO 走线、ESD 保护、以及避免 Core 贴边的安全距离。具体怎么分看 IO、供电和布线需求。| Margin 给小了会怎样？答：电源环没地方走、IO 引不进来、ESD 没位置，后面全挤在一起。

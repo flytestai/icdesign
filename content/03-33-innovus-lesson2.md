@@ -319,17 +319,6 @@ Warning 与 Error：Warning 不等于 Error。部分纯物理单元可能没有�
 验收标准：第 4 步能说出至少一条警告的含义；第 5 步模块名与预期一致；第 8 步能读回来。
 :::
 
-- □ 准备好门级 Verilog 网表。
-- □ 确认顶层模块 Top Cell 名称。
-- □ 找到 Technology LEF 和 Standard Cell LEF。
-- □ 确认 LEF 导入顺序。
-- □ 确认 VDD 和 VSS 网络名称。
-- □ 导入 MMMC 配置文件。
-- □ 通过 File → Import Design 导入设计。
-- □ 在 Design Browser 中查看 Ports、Nets、StdCells。
-- □ 执行 checkDesign -netlist。
-- □ 检查 init_design 的日志和警告。
-
 :::pitfall LEF 读反了顺序
 **现象**：把 cell LEF 放在 tech LEF 前面读，工具报一堆「layer 未定义」的错误。
 
@@ -395,3 +384,10 @@ MMMC 是什么？为什么导入时要一并读进来？| Multi-Mode Multi-Corne
 | init_design | 初始化设计数据库 |
 | checkDesign -netlist | 检查网表 |
 | check_timing -verbose | 检查时序约束 |
+
+:::interview 面试题 · 设计导入
+?导入设计必须要有哪些文件？| 六类：门级 Verilog 网表、Technology LEF（工艺层定义）、Cell LEF（单元物理）、LIB（时序与功耗）、SDC（时序约束）、MMMC（多模式多角配置）。缺网表没东西可摆，缺 LEF 摆不出形状，缺 LIB 算不出时序，缺 SDC 不知道查什么。| 如果只给你 .v 和 .lef，能跑起来吗？答：能导入但算不了时序，因为没有 LIB，所有延迟都是 0，报告没有意义。
+为什么 Technology LEF 必须先于 Cell LEF 读入？| 因为 cell LEF 里描述引脚用的层名（M1、M2…）是由 tech LEF 定义的。tech 没读进来，这些层就不存在，cell LEF 的图形无从解析，会报一堆 layer 未定义错误。| 多个 cell LEF 之间的顺序重要吗？答：不重要，彼此独立，只要 tech 在第一个就行。
+init_design 只报 WARNING 不报 ERROR，能忽略吗？| 不能。导入阶段的致命问题大多只报 WARNING：缺 LEF 的 cell 摆不出来、缺 LIB 的 cell 延迟算成 0、SDC 里时钟名对不上导致约束完全没生效。这些都能让设计「看起来正常」但实际全错。| 哪几类 warning 必须查？答：missing LEF、missing LIB、unmatched clock（时钟名在网表里不存在）。
+怎么判断一次导入是「真的成功」？| 三个数字对得上：Port 数、StdCell 数、Net 数，与前端给的报告一致；再跑 checkDesign -netlist 无重大告警。不能只看「图上有东西」。| 数量对不上常见原因？答：某些单元缺 LEF/LIB 被跳过，或网表版本与报告不是同一版。
+MMMC 是什么？为什么导入时就要一起读？| Multi-Mode Multi-Corner，多模式多角配置。一个设计要同时在多个工艺/电压/温度组合下签核（慢角查 setup、快角查 hold），MMMC 组织这些 view 并指定每个 view 用哪套库和约束。不读的话后面时序分析没有可用的分析条件。| setup 和 hold 分别在什么 corner 查？答：setup 慢角（SS，延迟最大），hold 快角（FF，延迟最小）。

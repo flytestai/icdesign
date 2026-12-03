@@ -663,3 +663,9 @@ ECO 之后必须复验哪四项？| skew（所有 group，不只看改的那个�
 版本说明：用户实际软件为 Innovus 20.10。本课命令和界面主要依据公开的 Innovus 19.11 Legacy Tcl 用户指南；不同 20.10 补丁、UI 模式、项目脚本和数据库状态可能存在差异。执行前请用本机 man ecoAddRepeater、man ecoChangeCell、man ecoDeleteRepeater、man ecoPlace、man ecoRoute、man setUsefulSkewMode、man setOptMode 核对。
 
 所有 Clock Net、Buffer Cell、Instance、Sink、时序数值和 QoR 数据均为教学示例，不代表用户真实设计。实际 ECO 必须在可恢复数据库副本上进行，并遵循项目 CTS / Timing / Physical ECO 规范。
+:::interview 面试题 · Clock Tree ECO 实操
+?为什么必须先用 Buffer Tree 看清结构再动手？| 插入位置决定影响范围：靠近根（共享段）影响所有下游 sink，靠近 sink（独占段）只影响它自己。不看就动手，很容易在共享段操作把整组改坏。| 追问：怎么确认独占段在哪？答：在 Buffer Tree 里找最后一个分支点，往下就只属于这条路径。
+什么是共享分支？为什么是 ECO 的最大风险？| 多个 skew group 共用的上游路径。改它上面任何东西，所有依赖它的 group 都受影响。风险在于影响面分散、难归因，容易「修一个坏三个」。| 追问：共享太深怎么办？答：改 spec（调目标）比改物理树安全，或退到更靠下的分支去改。
+ecoAddRepeater、ecoChangeCell、ecoDeleteRepeater 各做什么？| addRepeater 插新的 buffer/inverter（增延迟或驱动）；changeCell 把现有单元换成另一种（改驱动或 VT）；deleteRepeater 删冗余单元（减延迟和面积）。| 追问：插 buffer 时 -name 有什么讲究？答：用 fix_drv_0308_01 这种命名，三个月后能看出谁插的、为什么插。
+删 inverter 时为什么必须加 -invPair？| 有些地方用两个 inverter 背靠背代替 buffer。只删一个会让信号反相，导致功能错误。这个错时序报告看不出来（延迟可能还更好），只有功能仿真或 LVS 能发现。| 追问：删完还要检查什么？答：那根 net 的逻辑极性，以及时序有没有变化。
+ECO 之后必须复验哪四项？| skew（所有 group）、insertion delay、setup/hold、DRV。不能只看改动的那个 group。| 追问：为什么 DRV 也要看？答：新加的 buffer 可能带来 transition 或 cap 问题。

@@ -711,3 +711,9 @@ route 阶段大量 short，第一步该做什么？| 对照 place 阶段的 cong
 版本说明：用户实际软件为 Innovus 20.10。本课命令和 GUI 路径主要依据公开的 Innovus 19.11 Legacy Tcl 用户指南；不同 20.10 补丁、UI 模式、项目脚本、Tech LEF / DEF 和 PDK 可能存在差异。执行前请用本机 man globalRoute、man routeDesign、man detailRoute、man setNanoRouteMode、man add_tracks、man check_tracks 核对。
 
 所有 Metal Layer 方向、GCell 大小、Track 数量、拥塞颜色示意和 Hotspot 均为教学图示，不代表你的真实 40nm 工艺数据。正式可布线性判断必须结合项目规则、真实 Log 和实际 Detailed Route 结果。
+:::interview 面试题 · Routing 基础
+?Route 的三种引擎分别做什么？顺序为什么不能乱？| sroute 走电源线，globalRoute 规划信号走廊，nanoroute 走实际金属和 Via。顺序不能乱是因为电源优先级最高、线宽最宽，必须先占位置；信号先布了电源就挤不进去。| 追问：顺序反了的后果？答：只能拆掉信号线重布，前面几小时算力白费。
+Track、GCell、Guide 三个层次分别是什么？| Track 是每层金属上线的标准位置（决定这一片能走几根）；GCell 是 global route 切的小方格（几 μm，用于容量评估）；Guide 是 global route 的输出，告诉 detail router 大概走哪条走廊。| 追问：为什么线的间距是确定的？答：由工艺决定的最小间距，所以「这一片能走几根」可以算出来。
+congestion map 的颜色能判断严重程度吗？| 不能精确判断。颜色只是直观图，用来定位「哪里有拥塞」。严重程度要看 overflow 数字：成熟工艺 <1%，先进工艺 0.1%~0.2%。| 追问：怎么取数字？答：reportCongestion -hotSpot -overflow。
+short 数量本身说明了什么？什么情况下该放弃硬修？| 几十个说明走通了、只剩局部冲突，值得定向修；一两百说明勉强走通；上千说明根本没走通，硬修修不完，必须回头改 FP 或降密度。| 追问：上千 short 还硬修的后果？答：修一周也修不完，因为那片区域本来就绕不通，拆一条换路还是堵。
+Global Route 通过是否说明布线成功了？| 不是。Global Route 只看 GCell 层面容量，不检查 pin access、不检查细节 DRC、不检查 track 冲突。它达标只说明「可以试 detail」。| 追问：真正的结论看什么？答：detail route 之后的 DRC 和 open。

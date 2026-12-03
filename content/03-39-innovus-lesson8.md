@@ -588,3 +588,9 @@ Halo 和 Placement Blockage 的区别是什么？| Halo 是绑在 macro 身上�
 4. 用户提供的 Cadence Innovus 20.10 主界面截图，用于标注真实 Floorplan 菜单和 All Colors / Blockage 显示区域。
 
 说明：用户实际软件为 Innovus 20.10。本课 Legacy Tcl 命令与 GUI 流程参考公开的 Innovus 19.11 User Guide 和 18.1 Lab Manual；不同补丁 / 项目配置可能略有差异，执行前应在本机使用 help / man 核对。所有坐标、Halo 和金属层均为教学示例，不代表 40nm PDK 固定规则。
+:::interview 面试题 · Blockage 与拥塞
+?soft、hard、partial、macro_only 四种 blockage 怎么选？| 问「这块地什么时候可以放东西」：永远不能放 → hard；place 时不能放但后面可以 → soft；能放但不要太密 → partial（设百分比）；只是不许放 macro → macro_only。| 追问：soft 的「软」指什么？答：指时间维度（只在 place 阶段生效），不是限制强度弱。
+overflow 的工程判据是多少？先进工艺为什么更严？| 成熟工艺（40nm 等）不超过 1%，先进工艺（3nm 等）0.1%~0.2%。先进工艺线更细、每层余量更小，一点溢出就会导致局部完全绕不通。| 追问：怎么看？答：reportCongestion -hotSpot -overflow，颜色只用来定位「在哪」，数字才判断「严重不严重」。
+route 阶段出现大量 short，第一步该做什么？| 对照 place 阶段的 congestion map，看 short 是否集中在当时的红色区域。如果是，根因是上游拥塞，要回头改 FP 或降密度，不能在 route 里死磕。| 追问：多少 short 算「走通了」？答：两位数说明基本走通、只剩局部冲突；上千说明根本没走通。
+为什么 hard blockage 在 route 之前必须删掉？| 因为 hard 所有阶段都生效。地封住了不仅单元进不去，线也进不去，route 会绕不通。需要只挡 place 的应该用 soft。| 追问：怎么检查有没有遗留？答：交付前用报告列出所有 blockage 对象，逐个确认是否还有必要。
+Cell Density 过高会连锁导致什么？| 密度高 → 绕线资源不足 → 线绕不通 → 出现 short。所以 route 大量 short 要回头查 place 的 density。| 追问：为什么不能只看平均值？答：平均值掩盖局部热点，要靠 Density Map 看分布。

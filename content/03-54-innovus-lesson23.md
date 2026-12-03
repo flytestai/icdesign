@@ -556,3 +556,9 @@ Post-CTS 的 placement 优化和最初的 placement 有什么不同？| 最初�
 版本说明：用户实际软件为 Innovus 20.10。本课主要依据公开的 Innovus 19.11 Legacy Tcl 文档，部分报告选项参考后续命令核对资料。不同补丁、项目脚本和 PDK 可能存在差异，执行前请使用本机 man refinePlace、man checkPlace、man reportDensityMap、man earlyGlobalRoute、man reportCongestion、man congRepair 核对。
 
 所有 Density、Overflow、Buffer 数量和热点图均为教学示意，不代表用户真实设计的实际数值。正式验收标准必须采用项目 Floorplan / CTS / Routing 规范。
+:::interview 面试题 · Post-CTS Placement
+?CTS 之后为什么还要再动一次布局？| CTS 插入了成千上万个 clock buffer，打破了之前调好的布局：密度分布变了、拥塞位置变了、原本宽松的区域可能爆掉。必须重新整理才能进 route。| 追问：这次优化和最初的 placement 有什么不同？答：最初是从零摆所有单元、自由大；这次是局部调整，不能大改否则破坏时钟树和时序。
+判断 clock buffer 分布是否合理，要看什么？不能只看什么？| 看分布图（热图），判断有没有局部集中。不能只看总数——总数合理不代表分布合理，可能绝大部分挤在一角，导致局部密度爆掉、skew 变差、散热不均。| 追问：分布不均的后果？答：局部密度爆掉绕不通、到各 sink 延迟差异大 skew 变差、局部功耗集中。
+CTS 后密度从 50% 涨到 62%，需要处理吗？| 需要。涨 12 个点意味着余量被吃掉一大半。进 route 后还要插东西（修 DRC、修天线），没空间会立刻卡。CTS 后密度通常控制在 65% 以下，局部不超 80%。| 追问：怎么降？答：加 die 面积、降利用率、局部用 partial blockage 疏开。
+clock 线和 PG stripe 为什么会冲突？该在哪一步解决？| 两者都偏好高层金属（电阻小）。PG 在 Powerplan 阶段就占了位置，CTS 时想挤进去就冲突。应该在 Powerplan 阶段就给时钟预留层或避开路径。| 追问：没预留会怎样？答：时钟线被迫降到低层（RC 变大、skew 差），或重新规划 PG（大改动）。
+遇到拥塞热点直接打 blockage 有什么问题？| blockage 只是把单元推开，推开的单元会挤到别处制造新热点。而且 hard blockage 在 route 阶段会阻碍走线。要先判断局部还是整体。| 追问：局部热点的正确做法？答：partial blockage 局部降密度，或调整 clock buffer 位置。

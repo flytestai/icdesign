@@ -904,3 +904,9 @@ latency 超标时的三步排查是什么？| 第一步找最长路径，看是�
 版本说明：用户实际软件为 Innovus 20.10。本课命令和属性主要依据公开的 Innovus 19.11 Legacy Tcl 文档；不同 20.10 补丁、项目 UI 模式、SDC / MMMC、PDK 和库文件可能存在差异，执行前请用本机 man set_ccopt_property、man get_ccopt_property、man create_route_type、man setOptMode、man ccopt_design 核对。
 
 所有 Clock Skew、Insertion Delay、Buffer 数量、Power 和 Corner 数值均为虚构教学示例，不代表用户真实设计。正式优化目标必须使用项目 CTS / Timing / PPA 预算。
+:::interview 面试题 · Clock Tree 优化
+?clock tree 优化的三个目标是什么？为什么互相冲突？| 降 skew（更整齐）、降 latency（更快）、降功耗（更省）。冲突在于：降 skew 要多插 buffer 做平衡，功耗和 latency 都上升；降 latency 要少插 buffer，平衡就做不好。| 追问：实际怎么取舍？答：按项目规范达标即可，不是越小越好，通常不超过时钟周期的 5%~10%。
+skew 超标时，怎么判断是「分支太长」还是「分配不均」？| 看 Clock Tree Graph 和 latency 报告：某分支 latency 明显高于其他（别人 800ps 它 1200ps）是分支太长，修法是分段加 buffer 或换层；各分支差异大但都不长是分配不均，要调 target 或重跑聚类。| 追问：如果不诊断就加 buffer 会怎样？答：树更深、latency 更大、功耗上升，而 skew 还是收不住。
+bound sink 适合什么场景？好处是什么？| 适合个别 sink 物理距离特别远的情况。好处是单独处理这个 sink，不让它拖累整棵树——否则工具为平衡它会把整棵树拉长。| 追问：用什么命令？答：set_clock_balance_points，正数做长、负数做短。
+为什么不建议把 target_skew 设得极小？| 设得太小物理上做不到时，工具会疯狂插 buffer、latency 暴增、功耗面积暴涨，最后还是达不到。target 应该是可达且合理的值。| 追问：设太小还有什么副作用？答：树太深导致 skew 反而更难收敛。
+useful skew 的原理是什么？为什么不能滥用？| 故意挪动某个 sink 的时钟让它的数据路径更容易满足时序。不能滥用是因为时钟共享——挪一个 sink，同分支其他 sink 也跟着挪，可能把别人的 setup 或 hold 弄坏。| 追问：怎么控制风险？答：只在关键少数路径用，用 useful_skew_bound 限制幅度，用完复验整组。

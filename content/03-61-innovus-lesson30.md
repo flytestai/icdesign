@@ -751,3 +751,9 @@ CTS 全流程里修时序的正确顺序是什么？为什么？| DRV → hold �
 版本说明：用户实际软件为 Innovus 20.10。本课命令主要依据公开的 Innovus 19.11 Legacy Tcl 用户指南，并用 22.10 指南和 Cadence 官方课程交叉核对。不同 20.10 补丁、UI 模式、项目脚本、SDC / MMMC、PDK 和 Liberty 可能存在差异。执行前请用本机 man create_ccopt_clock_tree_spec、man set_ccopt_property、man ccopt_design、man optDesign、man timeDesign 核对。
 
 所有 Clock / View / Cell / NDR 名称、时序数值、Sink 数量和 PPA 结果均为教学示例，不代表用户真实设计。正式 CTS 目标和 Route Handoff 条件必须遵循项目规范。
+:::interview 面试题 · CTS 全流程
+?为什么 CTS 要分 Cluster → Trial → Full 三步跑，而不是一次到底？| 三步的成本和可逆性完全不同。Cluster 只分组不插 buffer，错了几乎零成本重来；Trial 试算目标可达性，还没落地；Full 真正插 buffer 改数据库，代价最大。分三步是为了在低成本阶段挡住问题。| 追问：每步之后分别看什么？答：Cluster 看分组数量合理否、Trial 看目标可达否、Full 看实际结果。
+Cluster 阶段跑完该看什么来判断能否继续？| 看分组数量和分组合理性：每个时钟域都覆盖到了吗、有没有某个组特别大或特别小。分组不合理就退回改配置。| 追问：分组不合理继续跑会怎样？答：跑到 Full 才发现，白跑几小时，而且数据库已被修改，回退麻烦。
+自动生成的 spec 为什么必须人工看一遍？| 它基于 SDC 推断，SDC 有问题（时钟没定义、名字错）spec 也跟着错。不看就跑到 Full，可能整棵树白建。| 追问：重点看什么？答：每个时钟是否都在、buffer 列表对不对、route type 分配合理否。
+跑 Full 之前为什么必须保存 checkpoint？| Full 会真正插 buffer、改数据库，很难逆向。没 checkpoint 想改配置只能从 placement 重来。| 追问：checkpoint 命名有什么讲究？答：带上阶段和时间，如 pre_full_cts_1203.enc，方便回溯。
+CTS 全流程里修时序的正确顺序？为什么？| DRV → hold → setup。因为修 DRV 和 hold 都会改变延迟、消耗 setup 余量，setup 必须放最后确认。顺序错了会陷入来回拉锯。| 追问：每修一样之后要做什么？答：重新报另外两项，确认没被弄坏。

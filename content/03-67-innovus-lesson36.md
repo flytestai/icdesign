@@ -681,3 +681,9 @@ Via Fill 和 Metal Fill 的顺序为什么是「先 Via 后 Metal」？| 因为 
 版本说明：你的实际软件为 Innovus 20.10。本课命令和 GUI 主要依据公开的 Innovus 19.11 Legacy Tcl 用户指南及 Cadence 官方 Voltus 资料；不同 20.10 补丁、UI 模式、PDK / Tech LEF、Foundry Fill Deck、Quantus / Pegasus / PVS / Voltus License 和项目脚本可能存在差异。执行前请用本机 man addFiller、man addEndCap、man addWellTap、man addDeCap、man setViaFill、man setMetalFill、man addViaFill、man addMetalFill、man verifyMetalDensity、man verifyCutDensity、man streamOut、man defOut、man saveNetlist 核对。
 
 所有 Density、Window、Spacing、Cell 名称、Via Layer、Power Net、IR / EM 阈值均为教学占位符，不代表真实 40nm PDK 规则。最终 Signoff 必须遵循项目与 Foundry 的 DRC / LVS / Antenna / Density / EM / IR 规范。
+:::interview 面试题 · Chip Finishing
+?Chip Finishing 为什么不能算「收尾」？| 它会实质改变版图：插入大量填充单元和金属，改变寄生参数，进而改变时序。所以不是「收拾一下就走」，而是又一轮物理改动，做完必须重新提取 RC 并复跑 STA 和 DRC。| 追问：为什么要插这么多东西？答：Foundry 对金属密度、阱连续性、Latch-up 防护有硬性要求。
+Filler、EndCap、WellTap、Decap 各防什么问题？| Filler 保证阱和电源轨连续；EndCap 防边缘刻蚀和应力不均；WellTap 防闩锁效应（VDD-VSS 低阻通路导致短路烧毁）；Decap 提供局部电荷储能，防动态 IR Drop。| 追问：漏填 WellTap 的后果？答：闩锁风险，芯片可能在运行中突然短路烧毁。
+Metal Fill 为什么必须做？不做会怎样？| Foundry 要求金属密度均匀，否则 CMP（化学机械抛光）时低密度区域被过度磨薄、上层塌陷。不做 fill 通不过 Foundry 的密度检查，芯片做不出来。| 追问：为什么密度不均会导致凹陷？答：CMP 是物理磨削，密度低的地方磨得快，形成碟形凹陷。
+Metal Fill 为什么会影响时序？| 插入的悬浮金属与信号线之间形成耦合电容，改变了线的寄生参数。电容变大导致延迟变大，可能让原本达标的路变成违例。| 追问：所以填完要做什么？答：重新 extractRC 并重跑 STA。
+Via Fill 和 Metal Fill 的顺序为什么是「先 Via 后 Metal」？| Via 连接上下层金属。先填金属会把两层的位置定死，Via 可能找不到合适位置或填成悬空。先放 Via，再让 Metal Fill 去配合它。| 追问：顺序反了会怎样？答：Via 悬空，反而引入新 DRC。

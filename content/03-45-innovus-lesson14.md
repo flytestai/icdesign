@@ -433,3 +433,9 @@ Module Padding 是干什么用的？| 给某个模块额外放大占位面积（
 5. 用户提供的 Innovus 20.10 主界面截图，用于标注 Place 菜单和 All Colors / Overlay 显示控制入口。
 
 说明：用户实际软件为 Innovus 20.10。本课命令采用 Legacy Tcl 风格，主要依据公开的 Innovus 19.11 / 22.10 用户指南；20.10 补丁版本和项目配置可能存在差异，执行前请在本机使用 man / help 核对。目标密度、坐标、利用率和 Overflow 数值均为教学示例，不代表 40nm PDK 固定规则。
+:::interview 面试题 · 密度与拥塞
+?Core Utilization、Placement Density、Routing Congestion 三者的关系？| Core Utilization 是全局单元面积占比（一个大数）；Placement Density 是局部区域密度（看分布）；Routing Congestion 是布线资源紧张程度。因果链是：局部密度过高 → 绕线资源不足 → 出现拥塞。| 追问：哪个最能预测 route 会不会出问题？答：congestion（overflow 数值），因为它直接反映布线难度。
+Target Density 设太高的后果是什么？一般设多少？| 工具会把单元挤紧，绕线资源立刻不够，拥塞爆掉，route 阶段 short 和 detour 增加、时序下降。place 阶段一般控制在 0.6~0.7，实际利用率 45%~50%。| 追问：为什么 place 时就要留余量？答：后面 CTS 插 buffer、修 hold 插 delay cell 都要占空间，没余量会立刻卡住。
+为什么不能只看平均密度？| 平均值会把局部热点平均掉。平均 0.55 可能意味着某一片 0.92，那片在 CTS 插 buffer 后彻底爆掉。要戴 Density Map 看局部最大值，超 0.8 就要处理。| 追问：局部过密怎么处理？答：partial blockage 局部降密度，或调整 macro 位置，不要全局动。
+Module Padding 是干什么用的？| 给某个模块额外放大占位面积（如 1.1 表示按 110% 算），给它预留优化空间，避免被压得太紧。适合后续要插很多 buffer 的关键模块。| 追问：设太大了会怎样？答：浪费面积，可能挤占其他模块的空间。
+遇到拥塞直接加 blockage 有什么问题？| blockage 只是把单元推开，推开的单元会挤到别处制造新热点，问题只是搬家。要先判断局部还是整体：局部用 partial 或调 macro，整体必须回头加面积或降利用率。| 追问：怎么判断局部还是整体？答：看 congestion 是全片都有还是集中在几处，全片说明面积不够。

@@ -582,3 +582,9 @@ useful skew 为什么不能大范围用？| 因为时钟是共享的。挪一个
 版本说明：你的实际软件为 Innovus 20.10。本课命令和属性主要依据公开的 Innovus 19.11 Legacy Tcl 用户指南，并参考 22.10 用户指南和 Cadence 官方培训内容。不同 20.10 补丁、UI 模式、项目脚本、SDC / MMMC、PDK 和 Liberty 可能存在差异。执行前请用本机 man optDesign、man timeDesign、man setOptMode、man setUsefulSkewMode、man getUsefulSkewMode 核对。
 
 所有 Clock / Cell / View 名称、时序数值、QoR 数据和优化结果均为教学示例，不代表用户真实设计。正式优化目标必须遵循项目 CTS / Timing / PPA 规范。
+:::interview 面试题 · OptCTS
+?CTS 和 OptCTS 的分工是什么？| CTS 负责把时钟树建出来（保证时钟送得到、skew 可控）；OptCTS 在已建好的树上做时序优化（调驱动、插删 buffer、挪时钟相位，让 setup 和 hold 都合格）。| 追问：能不能跳过 OptCTS 直接 route？答：能但不推荐，时序不收敛进 route 会更难修。
+为什么优化前必须建立基线？| 不记基线就无法判断优化是否有效。优化后看到 WNS -60ps 觉得还行，但可能优化前是 -30ps，这轮反而是负收益。| 追问：基线要记哪些？答：WNS、TNS、违例数、DRV、buffer 数、面积，且按 view 分别记。
+setup 优化和 hold 优化为什么会互相拆台？| setup 优化的手段（换大驱动、降 VT、有用偏斜）大多让数据到得更早，而 hold 最怕数据太早。修 setup 伤 hold，修 hold（加延迟）又伤 setup。| 追问：那正确的顺序？答：DRV → hold → setup，setup 放最后。
+useful skew 为什么不能大范围用？| 时钟共享，挪一个 sink 同分支其他 sink 也跟着挪，可能把别人弄违例；被提前的 sink hold 会变差。只能在少数关键路径用，用 bound 限制幅度。| 追问：用什么控制幅度？答：set_ccopt_property useful_skew_bound。
+什么时候该用增量优化而不是全量？| 设计已基本收敛、只有少数路径要调时用增量。全量会把整片重新优化，可能把调好的地方也改掉、引入新问题，而且慢。| 追问：全量优化什么情况下必须用？答：时序大面积不达标、或前面阶段有重大改动。

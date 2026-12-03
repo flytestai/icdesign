@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-build="d83d2ece5705">
+<html lang="zh-CN" data-build="553d4b0df3e0">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>第 20 课时｜CTS 前置条件与时钟约束检查 · 50 | IC 后端学院</title>
 <meta name="description" content="CTS 不是打开数据库就直接运行 ccopt_design。正式运行前，至少要确认以下五项。">
-<link rel="icon" href="/assets/logo.svg?v=d83d2ece5705" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/app.css?v=d83d2ece5705">
+<link rel="icon" href="/assets/logo.svg?v=553d4b0df3e0" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/app.css?v=553d4b0df3e0">
 <script>
 /* 旧页面自愈（内联，必须写在这里）。
    为什么不能用 app.js：app.js 本身也可能被缓存成旧版，那样这段检测
@@ -155,7 +155,7 @@
 </head>
 <body data-page="lesson" data-lesson="03-49-innovus-lesson18">
 <header class="top">
-  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=d83d2ece5705" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
+  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=553d4b0df3e0" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
   <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/quiz/">题库</a><a href="/exam/">验收</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
   <div class="top-right"><div class="lp"><div class="lp-bar"><i id="lp-bar"></i></div><span id="lp-txt">0%</span></div><span class="lp-time" id="lp-time" title="本课累计学习时长（重学也会累加）"></span><button class="ghost" id="btn-reset" title="清除本课学习进度（重新滚动会再次自动记录）">清除进度</button>
 <div id="userchip" class="userchip" hidden>
@@ -202,13 +202,13 @@
       <p class="hero-en">Lesson 18: CTS Prerequisites and Clock Constraint Checks</p>
       <p class="hero-sum">CTS 不是打开数据库就直接运行 ccopt_design。正式运行前，至少要确认以下五项。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈39 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈41 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="39"><section class="ch" id="l20" data-ch="l20" data-title="第 20 课时｜CTS 前置条件与时钟约束检查">
+    <article id="article" data-est-min="41"><section class="ch" id="l20" data-ch="l20" data-title="第 20 课时｜CTS 前置条件与时钟约束检查">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l20"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <div class="goal"><span>本章目标</span>能写出正确的 create_clock（周期、波形、名称）；能判断什么时候需要 create_generated_clock，以及它和主时钟的关系；能检查 SDC 里的时钟约束有没有问题（周期对不上、时钟名在网表里不存在、generated clock 的源没定义）；能说清 CTS 前必须确认的五项前置条件；能解释为什么 CTS 需要 MMMC 的多 view 支持；能筛出 CTS 可用的 clock buffer / inverter 列表，并知道为什么有些单元不能用于时钟树。</div>
 <div class="scene"><div class="scene-h">工作场景 · CTS 是后端流程里<strong>最不能返工</strong>的一步。它一旦建错，后面 OptCTS、route 全建立在错的基础上；而且时钟树改起来比布局改起来难十倍。所以在跑 <code>ccopt_design</code> 之前，必须把前置条件逐条确认——<strong>SDC 对不对、时钟名在网表里存不存在、buffer 列表能不能用、MMMC 有没有配全</strong>。这一课就是跑之前的那张检查表。</div><div class="scene-b"></div></div>
@@ -441,6 +441,22 @@
 <ol><li>Cadence Innovus User Guide, Product Version 22.10，Flows—Design Implementation Flow：CCOpt / CCOpt-CTS configuration、create_ccopt_clock_tree_spec、ccopt_design。</li></ol>
 <ol><li>pdVerse，Innovus Clock Tree Synthesis Readiness（2026-10-05）：CTS preflight、Clock Definition、Sink Type、Cell Filtering、Spec Validation。用于补充流程检查思路，具体命令仍以本机帮助为准。</li></ol>
 <p>说明：用户实际软件为 Innovus 20.10。本课命令采用 Legacy Tcl 风格，公开可核对的详细示例主要来自 Innovus 19.11 / 22.10 文档。20.10 补丁、许可证和项目脚本可能存在差异，执行前请在本机用 help / man 核对。所有 Clock Period、Uncertainty、Transition、Skew、Buffer 名称和 Corner 均为教学示例或占位符，必须以当前 40nm PDK 和项目 CTS 规范为准。</p>
+<div class="interview"><div class="iv-h">面试题 · CTS 前置</div><div class="iv-item open">
+  <div class="iv-q"><span class="iv-no"></span><span class="iv-hot">高频</span>create_clock 必须写清哪几件事？写错了会怎样？</div>
+  <div class="iv-a">时钟名、周期、波形（上升/下降沿时刻）。周期写错全盘皆错——所有时序分析都基于周期，偏小会假违例，偏大会假通过，芯片做出来跑不到目标频率。</div><div class="iv-extra"><b>追问 / 加分</b>追问：波形为什么重要？答：占空比影响高/低电平时间，对门控和 hold 分析有影响。</div>
+</div><div class="iv-item open">
+  <div class="iv-q"><span class="iv-no"></span>create_generated_clock 和 create_clock 的区别？什么时候必须用前者？</div>
+  <div class="iv-a">create_clock 定义主时钟（从端口进来）；create_generated_clock 定义由主时钟派生的时钟（分频、倍频、门控后）。所有非直接从端口进来的时钟都必须用 generated，因为它要指明与主时钟的相位关系。</div><div class="iv-extra"><b>追问 / 加分</b>追问：不定义会怎样？答：工具当它独立主时钟，跨域时序算错、两棵树各自为目标、hold 分析失真。</div>
+</div><div class="iv-item open">
+  <div class="iv-q"><span class="iv-no"></span>SDC 里的时钟名和网表端口名对不上会有什么后果？</div>
+  <div class="iv-a">这个时钟等于没定义，被它驱动的所有路径都变成「无约束」，时序分析根本不检查。报告看起来一片绿，实际什么都没验。</div><div class="iv-extra"><b>追问 / 加分</b>追问：怎么提前发现？答：导入后查 warning 里有没有 clock not found，或 get_ports 看实际名字。</div>
+</div><div class="iv-item open">
+  <div class="iv-q"><span class="iv-no"></span>为什么 CTS 需要 MMMC 多 view？只在 setup view 调好会怎样？</div>
+  <div class="iv-a">同一设计要在多个工艺角/电压/温度下签核，CTS 建的树必须在所有相关 view 下都平衡。只在慢角调好，到快角可能 hold 大面积违例（快角延迟小，差异被放大）。</div><div class="iv-extra"><b>追问 / 加分</b>追问：常见的 view 组合？答：ss_125c（慢角高温，查 setup）、ff_m40c（快角低温，查 hold）。</div>
+</div><div class="iv-item open">
+  <div class="iv-q"><span class="iv-no"></span>哪些单元不能用于时钟树？为什么？</div>
+  <div class="iv-a">驱动太弱的（带不动大负载）、HVT（慢且延迟不稳定）、clock gating 单元（本身在时钟路径上）、标了 dont_use 的。混进去会导致树的延迟差异巨大，skew 收不住且难查。</div><div class="iv-extra"><b>追问 / 加分</b>追问：怎么筛选？答：用 set_ccopt_property buffer_cells 显式给列表，只放驱动适中的 SVT/LVT。</div>
+</div></div>
   <div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">学完本课 · 下一课 →</button></div>
 </section></article>
 
@@ -459,9 +475,9 @@
     </div>
   </main>
 </div>
-<script src="/assets/shell.js?v=d83d2ece5705"></script>
-<script src="/assets/tcl.js?v=d83d2ece5705"></script>
-<script src="/assets/app.js?v=d83d2ece5705"></script>
-<script src="/assets/aiwidget.js?v=d83d2ece5705" defer></script>
+<script src="/assets/shell.js?v=553d4b0df3e0"></script>
+<script src="/assets/tcl.js?v=553d4b0df3e0"></script>
+<script src="/assets/app.js?v=553d4b0df3e0"></script>
+<script src="/assets/aiwidget.js?v=553d4b0df3e0" defer></script>
 </body>
 </html>

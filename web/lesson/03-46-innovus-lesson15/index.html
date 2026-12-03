@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-build="d83d2ece5705">
+<html lang="zh-CN" data-build="553d4b0df3e0">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>第 17 课时｜Placement 时序优化与 Setup / Hold 初步分析 · 47 | IC 后端学院</title>
 <meta name="description" content="本课从时钟周期讲到 WNS/TNS。核心是 OCV 这一块：为什么需要 derate、OCV 缺什么、CPPR 去重复悲观、AOCV 按级数与距离查表、SOCV 用正态分布，四代演进讲清动机；并完整推导 setup/hold 公式，说明为什么 hold 与频率无关、为什么 place 阶段不看 hold。">
-<link rel="icon" href="/assets/logo.svg?v=d83d2ece5705" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/app.css?v=d83d2ece5705">
+<link rel="icon" href="/assets/logo.svg?v=553d4b0df3e0" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/app.css?v=553d4b0df3e0">
 <script>
 /* 旧页面自愈（内联，必须写在这里）。
    为什么不能用 app.js：app.js 本身也可能被缓存成旧版，那样这段检测
@@ -155,7 +155,7 @@
 </head>
 <body data-page="lesson" data-lesson="03-46-innovus-lesson15">
 <header class="top">
-  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=d83d2ece5705" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
+  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=553d4b0df3e0" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
   <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/quiz/">题库</a><a href="/exam/">验收</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
   <div class="top-right"><div class="lp"><div class="lp-bar"><i id="lp-bar"></i></div><span id="lp-txt">0%</span></div><span class="lp-time" id="lp-time" title="本课累计学习时长（重学也会累加）"></span><button class="ghost" id="btn-reset" title="清除本课学习进度（重新滚动会再次自动记录）">清除进度</button>
 <div id="userchip" class="userchip" hidden>
@@ -202,13 +202,13 @@
       <p class="hero-en">Lesson 15: Timing-driven Placement and Setup/Hold</p>
       <p class="hero-sum">本课从时钟周期讲到 WNS/TNS。核心是 OCV 这一块：为什么需要 derate、OCV 缺什么、CPPR 去重复悲观、AOCV 按级数与距离查表、SOCV 用正态分布，四代演进讲清动机；并完整推导 setup/hold 公式，说明为什么 hold 与频率无关、为什么 place 阶段不看 hold。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈43 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈45 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="43"><section class="ch" id="l17" data-ch="l17" data-title="第 17 课时｜Placement 时序优化与 Setup / Hold 初步分析">
+    <article id="article" data-est-min="45"><section class="ch" id="l17" data-ch="l17" data-title="第 17 课时｜Placement 时序优化与 Setup / Hold 初步分析">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l17"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <div class="goal"><span>本章目标</span>能解释 Setup Time、Hold Time、Arrival Time、Required Time 和 Slack；能说清 WNS、TNS、Violating Paths 与 Path Group 的含义；能识别 Startpoint、Endpoint 和 Critical Path；能解释 Cell Delay、Net Delay、Buffer Insertion 与 Cell Sizing 对时序的影响；使用 timeDesign -preCTS 生成 Pre-CTS 时序报告；通过 report_timing -net 阅读关键路径；能解释 Pre-CTS Hold 分析的局限，知道 Hold 修复主要在 CTS 后进行；使用 Timing-driven Placement / Pre-CTS Optimization 改善 Setup 路径。</div>
 <div class="scene"><div class="scene-h">工作场景 · 上一课看的是「摆得挤不挤」，这一课看的是「跑得快不快」。同样一版布局，能不能满足时钟频率要求，靠的就是时序分析。这一课从最基础的 setup/hold 讲起，一直到 OCV 这类「为什么要加悲观量」的机制——<strong>这一块是后端所有时序工作的地基，讲不透后面全是背结论</strong>。</div><div class="scene-b"></div></div>
@@ -472,6 +472,22 @@
 <ol><li>Cadence RTL-to-GDSII Flow Lab Manual, Course Version 6.0（2024）：Placement Optimization、WNS / TNS 报告和 Timing Debug GUI 练习。</li></ol>
 <ol><li>UCLA Tapeout Club Physical Design Wiki，Timing Closure, Optimisation, and ECO：Setup / Hold 修复方向、Cell Sizing、Buffer Insertion 和 Hold 修复时机。</li></ol>
 <p>说明：用户实际软件为 Innovus 20.10。本课命令采用 Legacy Tcl 风格，主要参考公开的 Innovus 19.11 / 22.10 文档和 Cadence 教学资料。20.10 不同补丁和项目配置可能存在差异，执行前请在本机用 help / man 核对。所有时钟周期、Slack、Cell 名称和路径数值均为教学示例，不代表用户项目实测结果。</p>
+<div class="interview"><div class="iv-h">面试题 · 时序基础</div><div class="iv-item open">
+  <div class="iv-q"><span class="iv-no"></span><span class="iv-hot">高频</span>Setup 和 Hold 的本质区别？哪个与时钟频率有关？</div>
+  <div class="iv-a">Setup 查「数据来得够不够早」（必须在下一个时钟沿前提前 Tsetup 稳定）；Hold 查「数据变得够不够晚」（不能在当前捕获沿后立刻变化）。Setup 与频率有关（周期越长越宽松），Hold 与频率无关。</div><div class="iv-extra"><b>追问 / 加分</b>追问：为什么 hold 与频率无关？答：hold 比较「下一个数据」和「当前捕获沿」，两边都含 Tcycle，相减时抵消。</div>
+</div><div class="iv-item open">
+  <div class="iv-q"><span class="iv-no"></span>OCV、CPPR、AOCV、SOCV 各自在解决什么问题？</div>
+  <div class="iv-a">OCV 用统一 derate 覆盖片上偏差；CPPR 去掉时钟共同路径上的重复悲观；AOCV 按级数（反比）和距离（正比）分别给 derate；SOCV 用正态分布按概率覆盖，最接近真实。每一代都在解决上一代的过度悲观。</div><div class="iv-extra"><b>追问 / 加分</b>追问：为什么统一 derate 对长路径不公平？答：每级都乘一次，10 级路径比 2 级路径多算了更多，但实际偏差不随级数线性累积（随机偏差相互抵消）。</div>
+</div><div class="iv-item open">
+  <div class="iv-q"><span class="iv-no"></span>CPPR 具体去掉了什么？</div>
+  <div class="iv-a">时钟从源点到分叉点的共同路径，两边的延迟偏差其实是同一个物理量（同时变快或变慢）。但 OCV 给两边分别乘 late 和 early 的 derate，造成重复计算。CPPR 把这份多算的悲观加回来。</div><div class="iv-extra"><b>追问 / 加分</b>追问：没有 CPPR 会怎样？答：时钟树深的路径被过度悲观地判违例，你花大量时间修实际没问题的路径。</div>
+</div><div class="iv-item open">
+  <div class="iv-q"><span class="iv-no"></span>WNS 和 TNS 分别告诉你什么？为什么要一起看？</div>
+  <div class="iv-a">WNS 是最差的单条路径 slack（判断最差程度、能否救）；TNS 是所有负 slack 之和（判断工作量）。WNS 相同但 TNS 可能差百倍。只看 WNS 会严重误判收敛难度。</div><div class="iv-extra"><b>追问 / 加分</b>追问：TNS 多大算结构性问题？答：超过 -5ns 通常是结构性的，要回头改 FP 或降密度，不是修几条路径能解决。</div>
+</div><div class="iv-item open">
+  <div class="iv-q"><span class="iv-no"></span>place 阶段看到的 hold 违例该怎么对待？</div>
+  <div class="iv-a">place 阶段时钟还是 ideal（假设同时到达），hold 天然满足，此时报违例通常是约束或模型配错。真正有意义的 hold 分析在 CTS 之后。</div><div class="iv-extra"><b>追问 / 加分</b>追问：所以 place 阶段该看什么？答：看 setup，重点看 reg2reg 这个组。</div>
+</div></div>
   <div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">学完本课 · 下一课 →</button></div>
 </section></article>
 
@@ -490,9 +506,9 @@
     </div>
   </main>
 </div>
-<script src="/assets/shell.js?v=d83d2ece5705"></script>
-<script src="/assets/tcl.js?v=d83d2ece5705"></script>
-<script src="/assets/app.js?v=d83d2ece5705"></script>
-<script src="/assets/aiwidget.js?v=d83d2ece5705" defer></script>
+<script src="/assets/shell.js?v=553d4b0df3e0"></script>
+<script src="/assets/tcl.js?v=553d4b0df3e0"></script>
+<script src="/assets/app.js?v=553d4b0df3e0"></script>
+<script src="/assets/aiwidget.js?v=553d4b0df3e0" defer></script>
 </body>
 </html>

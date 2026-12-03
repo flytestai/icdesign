@@ -372,3 +372,9 @@ CTS 的本质是什么？为什么不能只靠「插 buffer 加强驱动」？| 
 4. 用户提供的 Cadence Innovus 20.10 主界面截图，用于标注 Clock 菜单与右侧 Net 显示区域。
 
 说明：用户实际软件为 Innovus 20.10。本课命令采用 Legacy Tcl 风格，公开可核对的详细 CTS 命令示例主要来自 Innovus 19.11 / 22.10 文档。20.10 补丁和项目配置可能存在差异，执行前请在本机使用 help / man 核对。所有 Transition、Skew、Buffer 名称、Routing Layer 和 NDR 均应以当前 40nm PDK 和项目 CTS 规范为准。
+:::interview 面试题 · CTS 基础
+?CTS 在整个后端流程中处于什么位置？解决什么问题？| 在 placement 之后、routing 之前。它把「理想时钟」变成「真实时钟树」：规划从时钟源到每一个 sink 的路径，插 buffer、平衡延迟、控制 skew，让时钟既按时到达又足够整齐。| 追问：CTS 之前和之后的时序分析有什么本质不同？答：之前时钟是 ideal（hold 天然满足），之后是 propagated（hold 才成为真问题）。
+Insertion Delay 和 Clock Skew 的区别？| Insertion Delay 是「源到某个 sink 的总延迟」（绝对值，描述快慢）；Clock Skew 是「不同 sink 之间的到达时间差」（相对值，描述整齐度）。前者关心快慢，后者关心一致性。| 追问：skew 小是否说明树好？答：不一定，可能工具为了让所有分支对齐把整棵树拉长了，latency 过长会浪费时序余量。
+Global Skew 和 Local Skew 分别是什么？谁更关心哪个？| Global 是同域任意两点间的最大差，CTS 工具主要优化它；Local 是同域内有逻辑关联的两点之差，时序分析更关心它。因为无关的两点 skew 大对时序没影响。| 追问：为什么 CTS 追 global 而 STA 看 local？答：CTS 建树时不知道具体路径关系，只能全局求整齐；STA 只看真实路径。
+为什么说 skew 不是越小越好？| 压 skew 要多插 buffer、绕更长线、多耗功耗，还会推高 insertion delay（要让所有分支等最慢的）。skew 和 insertion delay 是需要权衡的一对目标。| 追问：一般 skew 目标定多少？答：不超过时钟周期的 5%~10%，具体看项目规范。
+H-Tree 为什么能做到低 skew？实际能做到吗？| H-Tree 是逐级二分的对称结构，保证每个 sink 到根的距离相等，理论上零 skew。实际做不到，因为单元分布不均匀、macro 占位会破坏对称，只能近似。| 追问：实际工具用什么方法？答：CCOpt 用聚类 + 虚拟平衡 + 物理实现三阶段逼近。

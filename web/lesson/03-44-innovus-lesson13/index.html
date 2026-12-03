@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-build="d83d2ece5705">
+<html lang="zh-CN" data-build="553d4b0df3e0">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>第 15 课时｜Placement 基础：标准单元全局布局 · 45 | IC 后端学院</title>
 <meta name="description" content="Placement 中文叫标准单元布局。本课除全局/合法化/详细布局三段流程外，补充三块硬知识：Scan Reorder 为什么必须在 place 后重排扫描链、Multibit Banking 怎么省面积、group_path 四类分组与 pathmargin 借力技巧；末尾给出用 Tcl 脚本算总面积并反推 Die 尺寸的完整方法（Innovus 与 ICC2 两版系数）。">
-<link rel="icon" href="/assets/logo.svg?v=d83d2ece5705" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/app.css?v=d83d2ece5705">
+<link rel="icon" href="/assets/logo.svg?v=553d4b0df3e0" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/app.css?v=553d4b0df3e0">
 <script>
 /* 旧页面自愈（内联，必须写在这里）。
    为什么不能用 app.js：app.js 本身也可能被缓存成旧版，那样这段检测
@@ -155,7 +155,7 @@
 </head>
 <body data-page="lesson" data-lesson="03-44-innovus-lesson13">
 <header class="top">
-  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=d83d2ece5705" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
+  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=553d4b0df3e0" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
   <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/quiz/">题库</a><a href="/exam/">验收</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
   <div class="top-right"><div class="lp"><div class="lp-bar"><i id="lp-bar"></i></div><span id="lp-txt">0%</span></div><span class="lp-time" id="lp-time" title="本课累计学习时长（重学也会累加）"></span><button class="ghost" id="btn-reset" title="清除本课学习进度（重新滚动会再次自动记录）">清除进度</button>
 <div id="userchip" class="userchip" hidden>
@@ -202,13 +202,13 @@
       <p class="hero-en">Lesson 13: Placement Basics and Global Placement</p>
       <p class="hero-sum">Placement 中文叫标准单元布局。本课除全局/合法化/详细布局三段流程外，补充三块硬知识：Scan Reorder 为什么必须在 place 后重排扫描链、Multibit Banking 怎么省面积、group_path 四类分组与 pathmargin 借力技巧；末尾给出用 Tcl 脚本算总面积并反推 Die 尺寸的完整方法（Innovus 与 ICC2 两版系数）。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈47 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈49 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="47"><section class="ch" id="l15" data-ch="l15" data-title="第 15 课时｜Placement 基础：标准单元全局布局">
+    <article id="article" data-est-min="49"><section class="ch" id="l15" data-ch="l15" data-title="第 15 课时｜Placement 基础：标准单元全局布局">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l15"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <div class="goal"><span>本章目标</span>能说出 Global / Legalization / Detailed 三个阶段各在做什么，以及为什么不能一步到位；能解释 Scan Reorder 为什么必须在 place 之后做（物理位置变了，链的顺序也得变）；能说出 group_path 四类分组与 effortLevel 的意义；能解释 pathmargin 这个「虚报目标」技巧为什么有效、代价是什么；能用脚本算出全设计单元总面积并反推 Die 尺寸；能判断 place 之后的密度、拥塞、WNS 是否达标。</div>
 <div class="scene"><div class="scene-h">工作场景 · Floorplan 给了一块空地和一堆 macro，现在要把几十万个标准单元「撒」到这块地上。听起来像往地上撒豆子，其实要考虑：时序最紧的那条路径两端要挨近、时钟线要短、别把某个区域挤爆、电源要好接。<strong>这一课就是把「撒豆子」变成「有目的地摆」。</strong> 而且摆得好不好，直接决定后面 CTS 和 route 能不能收敛。</div><div class="scene-b"></div></div>
@@ -492,6 +492,22 @@
 <ol><li>pdVerse，Innovus Placement &amp; Pre-CTS Optimization：Placement readiness、Global Placement、Legalization、Detailed Placement、checkPlace 和 Density Map。该资料中的示例设计和数值为教学数据，不是用户项目实测结果。</li></ol>
 <ol><li>用户提供的 Cadence Innovus 20.10 主界面截图，用于标注 Place 菜单入口和右侧 All Colors 显示控制区域。</li></ol>
 <p>说明：用户实际软件为 Innovus 20.10。本课命令语法参考公开的 Innovus 19.11 / 22.10 文档；20.10 不同补丁和项目配置可能存在差异，执行前请在本机使用 command -help / man 核对。所有密度、尺寸、利用率和示例坐标均为教学数据，不代表 40nm PDK 固定规则。</p>
+<div class="interview"><div class="iv-h">面试题 · Placement 基础</div><div class="iv-item open">
+  <div class="iv-q"><span class="iv-no"></span><span class="iv-hot">高频</span>Global Placement、Legalization、Detailed Placement 三个阶段各做什么？为什么不能一步到位？</div>
+  <div class="iv-a">Global 只管位置不管合法（按时序/拥塞/线长算理想位置，允许重叠）；Legalization 把位置挪到合法（进 Row、对齐 Site、消重叠）；Detailed 做局部微调。不能一步到位是因为最优位置往往不合法，强行合法化会破坏优化效果。</div><div class="iv-extra"><b>追问 / 加分</b>追问：合法化之后为什么还要再优化一轮？答：因为合法化过程中打乱了一部分优化结果，需要恢复。</div>
+</div><div class="iv-item open">
+  <div class="iv-q"><span class="iv-no"></span>Scan Reorder 是什么？为什么必须在 place 之后做？</div>
+  <div class="iv-a">扫描链是 DFT 把触发器串成的长链，网表里按逻辑顺序排，与物理位置无关。place 之后位置确定了，按位置重排链的顺序才能让连线变短。</div><div class="iv-extra"><b>追问 / 加分</b>追问：不做会怎样？答：链上相邻的触发器可能被摆在芯片对角，拉一条横穿全片的长线，占用资源、时序差、功耗高。</div>
+</div><div class="iv-item open">
+  <div class="iv-q"><span class="iv-no"></span>Multibit Banking 的收益和代价分别是什么？</div>
+  <div class="iv-a">收益：多个相同单元合并成一个多比特单元，共享内部结构，省面积、省连线（时钟线从 4 根变 1 根）、省时钟功耗。代价：合并后必须摆在一起，失去分别优化的灵活度。</div><div class="iv-extra"><b>追问 / 加分</b>追问：什么情况下该用？答：触发器密集、位置可控、时序要求不极端的区域。</div>
+</div><div class="iv-item open">
+  <div class="iv-q"><span class="iv-no"></span>group_path 的四类基本分组是什么？哪一组该给高力度？</div>
+  <div class="iv-a">reg2reg、in2reg、reg2out、in2out。reg2reg 该给 high，因为芯片性能主要由它决定；其他三组通常有约定的外部延迟预算，给 low 就够。</div><div class="iv-extra"><b>追问 / 加分</b>追问：还有哪些常见分组？答：reg2mem、mem2reg、reg2cg、mem2mem，其中 reg2cg 对时钟树质量很关键。</div>
+</div><div class="iv-item open">
+  <div class="iv-q"><span class="iv-no"></span>Path Margin 这个技巧的原理是什么？代价是什么？</div>
+  <div class="iv-a">工具按你给的目标优化。虚报一个更严的目标（-120ps），工具拼命优化到 -80ps，撤掉 margin 后回头看不违例了。代价是可能过度优化，面积和功耗增加。</div><div class="iv-extra"><b>追问 / 加分</b>追问：什么情况下用？答：关键路径上局部用，不要全局用。</div>
+</div></div>
   <div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">学完本课 · 下一课 →</button></div>
 </section></article>
 
@@ -510,9 +526,9 @@
     </div>
   </main>
 </div>
-<script src="/assets/shell.js?v=d83d2ece5705"></script>
-<script src="/assets/tcl.js?v=d83d2ece5705"></script>
-<script src="/assets/app.js?v=d83d2ece5705"></script>
-<script src="/assets/aiwidget.js?v=d83d2ece5705" defer></script>
+<script src="/assets/shell.js?v=553d4b0df3e0"></script>
+<script src="/assets/tcl.js?v=553d4b0df3e0"></script>
+<script src="/assets/app.js?v=553d4b0df3e0"></script>
+<script src="/assets/aiwidget.js?v=553d4b0df3e0" defer></script>
 </body>
 </html>

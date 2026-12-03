@@ -659,3 +659,9 @@ Post-Route 阶段做优化，和 place / cts 阶段的优化有什么本质不�
 版本说明：用户实际软件为 Innovus 20.10。本课命令和流程主要依据公开的 Innovus 19.11 Legacy Tcl 用户指南；不同 20.10 补丁、UI 模式、Quantus / QRC License、Techfile、MMMC、PDK 和项目脚本可能存在差异。执行前请用本机 man setExtractRCMode、man extractRC、man timeDesign、man optDesign、man setDelayCalMode、man setAnalysisMode、man setNanoRouteMode、man routeDesign、man verifyProcessAntenna 核对。
 
 所有 RC 数值、Net 名称、Antenna Diode 名称、Via 规则、SI 数据和 QoR 结果均为教学示例，不代表用户真实 40nm 项目。最终签核必须遵循项目与 Foundry 的 RC / SI / DRC / LVS / Antenna / EM 规范。
+:::interview 面试题 · Post-Route 优化
+?为什么布完线必须重新做 RC Extraction？| 布线前用的都是估算的寄生模型。真实金属的电阻电容取决于实际几何（线宽、长度、所在层、与邻线距离），与估算可能差 30% 以上。不重新提取，时序报告就是假的。| 追问：提取用什么命令？答：extractRC，或用 rcOut 输出 SPEF 给外部 STA 工具。
+串扰的物理来源是什么？| 两根平行走线之间形成耦合电容。一根线翻转时，通过这个电容把干扰灌到另一根线上。平行长度越长、间距越近，耦合越强。| 追问：垂直交叉的线会串扰吗？答：几乎不会，耦合主要发生在平行的同层或相邻层线之间。
+Delta Delay 和 Glitch 的区别？哪个更危险？| Delta Delay 是受害线延迟被改变，影响时序性能；Glitch 是稳态信号上被灌出毛刺，可能导致功能错误。Glitch 更危险，因为它让本该保持的信号瞬间翻转，可能直接失效，而且普通 STA 查不出来。| 追问：glitch 用什么分析？答：专门的 noise/signal integrity 分析。
+天线效应的物理机制是什么？为什么后果严重？| 长金属线在等离子刻蚀中收集电荷，积累到一定程度会击穿 MOS 管的栅氧。栅氧击穿意味着晶体管永久损坏，芯片直接报废。| 追问：三种防线？答：比例计算（面积比不超限）、跳层释放、插二极管给电荷泄放通路。
+修串扰时为什么不能全局加大 spacing？| 会占用大量布线资源，导致别处绕不通或 DRC 爆发，串扰修好了 route 崩了。应该只对真正敏感的线加间距或屏蔽，一般信号靠错层和缩短平行长度解决。| 追问：哪些线算敏感？答：时钟线、关键路径、高速接口。

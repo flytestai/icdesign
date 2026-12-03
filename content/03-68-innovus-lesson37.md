@@ -774,3 +774,9 @@ DRC marker 的五个字段是什么？为什么要读懂它？| 类型、层、�
 版本说明：用户实际软件为 Innovus 20.10。本课命令和 GUI 主要依据公开的 Innovus 19.11 Legacy Tcl 用户指南；不同 20.10 补丁、UI 模式、NanoRoute 设置、PDK、MMMC 和项目 Flow 可能存在差异。执行前请用本机 man optDesign、man ecoRoute、man globalDetailRoute、man setNanoRouteMode、man timeDesign、man verify_drc、man verifyConnectivity 核对。
 
 所有 Net / Cell 名称、时序数据、DRC 数量和 QoR 数据均为教学示例，不代表真实 40nm 项目结果。Post-Route ECO 必须在可恢复数据库副本上执行，并遵循项目 Timing / Physical ECO / Signoff 规范。
+:::interview 面试题 · OptRoute
+?OptRoute 和之前的 Route 是什么关系？| OptRoute 不是重布，而是在已布好的线基础上做局部优化：调驱动、局部重布受影响的 net、定向修 DRC 和时序。区别在于「精准下刀」，只动有问题的部分。| 追问：什么时候必须全量重布？答：布线结果整体不可用（大面积绕不通、整体质量差）时。
+optDesign -postRoute 和 incremental route 各自改什么？| optDesign 做时序/DRC 优化（换驱动、插删 buffer、微调线），可能触发局部重布；incremental route 专门只对受影响的 net 重新布线，不碰其它线。| 追问：ECO 插了 buffer 之后该跑哪个？答：ecoroute 把新连接布出来，然后 incremental route 修周边。
+为什么 ECO 前必须保存数据库和基线？| ECO 会大量修改布线和单元，很难逆向。失败一次就损失几小时成果。存了备份才能每次从同一基线重试，也才能对比改前改后是否真的变好。| 追问：为什么强调「同一基线」？答：在失败的结果上继续调，无法判断是参数起作用还是累积效应。
+DRC marker 的五个字段是什么？| 类型、层、坐标、涉及对象、严重度。读懂才知道该修哪条线、为什么错，而不是盲目全修。| 追问：不同类型修法差异？答：short 要拆线、spacing 要挪线、min area 要加 patch、via enclosure 要加宽金属。
+什么时候该用全量 routeDesign，什么时候不该？| 只在布线结果整体不可用时用。剩少量 DRC 时不该用——全量会把整片拆了重来，作废之前的时序和手工修改，耗时几十倍。| 追问：少量 DRC 怎么办？答：incremental route 或逐条定向修。

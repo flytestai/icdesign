@@ -544,3 +544,9 @@ short 和 open 应该先修哪个？为什么？| 先修 open。open 是「该�
 版本说明：用户实际软件为 Innovus 20.10。本课命令和 GUI 主要依据公开的 Innovus 19.11 Legacy Tcl 用户指南；不同 20.10 补丁、UI 模式、NanoRoute 参数和项目脚本可能存在差异。执行前请用本机 man detailRoute、man setNanoRouteMode、man check_tracks、man verifyConnectivity、man verify_drc、man routeDesign 核对。
 
 所有 Net 名称、Cell 名称、Layer / Via 规则、DRC 数量和布线结果均为教学示例，不代表用户真实设计。正式 DRC / LVS / Antenna / Timing Signoff 必须遵循项目和 Foundry 规则。
+:::interview 面试题 · Detailed Route
+?Detailed Route 相比 Global Route 多做的那件事是什么？| Global Route 只规划「大概走哪条走廊」（GCell 级），Detailed Route 要落成真实金属：选具体哪一层、哪条 track、从哪儿打 Via，并保证满足所有 DRC 和 pin access。| 追问：哪一步最耗时？答：Search & Repair 迭代，每轮都要拆线重走。
+Pin Access 失败的常见原因？为什么改布线参数没用？| 常见原因：引脚周围被 stdcell 挡住、上方被 macro 或 PG 压住、所在层被 blockage 封住、单元 pin 密度太高。这些都是布局问题，改布线参数是治标。| 追问：正确修法？答：加 cell padding、局部降密度、调 macro 位置、删多余 blockage。
+Iteration 0 和 Search & Repair 的区别？| Iteration 0 是初次铺线，把所有 net 按 guide 布出来，结果必然有很多冲突；Search & Repair 是后续迭代，逐个找冲突、拆掉局部重走，反复多轮。前者保证「有路」，后者负责「修好」。| 追问：轮数越多越好吗？答：收敛后就停，继续跑是浪费算力；要看 DRC 数量变化曲线。
+DRC 什么时候该加 iteration，什么时候不该？| 零散分布、各处几个 → 局部冲突，加轮次有效。集中在 macro 周围（pin access）、散布高密度区（密度问题）、集中在边界（绕线打架）→ 加多少轮都没用，要回上游改布局。| 追问：怎么快速判断？答：看 DRC 的空间分布，聚集就是结构问题，零散才是局部冲突。
+short 和 open 应该先修哪个？为什么？| 先修 open。open 是「该连的没连上」，逻辑直接断开，是功能问题；short 是「不该连的连上了」。先修 short 会占掉空间让 open 更难连。| 追问：修的顺序全貌？答：open → short → spacing 等细节 DRC。

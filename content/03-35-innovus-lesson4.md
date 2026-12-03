@@ -425,3 +425,10 @@ Core 算出来是 400×400，Margin 各边留 10 μm，Die 尺寸是多少？| D
 - 能够使用 Legacy Tcl 命令创建并检查 Floorplan。
 
 下一课：Floorplan 第 3 / 10 课时 IO Boundary、IO Pin 规划与管脚分布基础。将学习 IO Boundary 与 Die Boundary 的关系、IO Pin 位置、四边分配、Pin Editor 以及 IO 检查。
+
+:::interview 面试题 · 尺寸规划
+?给定 stdcell 总面积 10000 μm²，目标利用率 50%，Core 面积和边长怎么算？| Core 面积 = 10000 ÷ 0.5 = 20000 μm²。如果是正方形，边长 = √20000 ≈ 141.4 μm。| 如果要长宽比 2:1 呢？答：设宽 W、高 2W，2W² = 20000，W ≈ 100，高 ≈ 200。
+Core Utilization 和 Cell Utilization 的分母有什么不同？各用在什么场景？| Core Utilization 分母是 Core 面积（粗口径）；Cell Utilization 分母是可放置净面积（Core 扣掉 macro、blockage、halo 之后）。做尺寸规划用 Core Utilization（45%~50%），判断当前有多挤用 Cell Utilization。| 混用会出什么问题？答：用 60% 的 Cell Utilization 反推 Core，等于用了偏高的利用率，算出的 Core 偏小，place 一跑就爆。
+为什么不能用「stdcell 面积 ÷ 利用率」直接定 Die 尺寸？| 因为还漏了 macro 面积和预留的通道。正确公式是 stdcell 面积 ÷ stdcell利用率 + macro 面积 ÷ macro利用率。只按 stdcell 算，Core 一定给小。| 两个利用率系数一般取多少？答：Innovus 常用 0.6/0.7，ICC2 常用 0.65/0.82，具体看项目规范。
+Aspect Ratio 选得太扁长有什么问题？| 横向或纵向的长线变多，绕线长度增加、延迟变大、拥塞加剧，时序更难收敛。除非有 macro 形状或封装限制，否则优先接近 1.0 的方正形状。| 什么情况下必须用非方形？答：macro 是长条形要顺着它摆、或封装/外壳限定了芯片外形。
+Margin 留多少合适？留小了会怎样？| 取决于电源环宽度、IO 走线需求、ESD 位置和工艺的切割余量，一般 10~30 μm。留小了电源环没地方打、IO 引不出来，后面会全挤在一起。| Margin 是否全部给 Power Ring？答：不是，还要给 IO 走线、ESD、以及安全距离。

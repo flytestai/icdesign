@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-build="d83d2ece5705">
+<html lang="zh-CN" data-build="553d4b0df3e0">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>第 26 课时｜Clock Tree ECO 与局部时钟树优化 · 56 | IC 后端学院</title>
 <meta name="description" content="ECO 是 Engineering Change Order，工程变更。">
-<link rel="icon" href="/assets/logo.svg?v=d83d2ece5705" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/app.css?v=d83d2ece5705">
+<link rel="icon" href="/assets/logo.svg?v=553d4b0df3e0" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/app.css?v=553d4b0df3e0">
 <script>
 /* 旧页面自愈（内联，必须写在这里）。
    为什么不能用 app.js：app.js 本身也可能被缓存成旧版，那样这段检测
@@ -155,7 +155,7 @@
 </head>
 <body data-page="lesson" data-lesson="03-55-innovus-lesson24">
 <header class="top">
-  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=d83d2ece5705" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
+  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=553d4b0df3e0" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
   <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/quiz/">题库</a><a href="/exam/">验收</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
   <div class="top-right"><div class="lp"><div class="lp-bar"><i id="lp-bar"></i></div><span id="lp-txt">0%</span></div><span class="lp-time" id="lp-time" title="本课累计学习时长（重学也会累加）"></span><button class="ghost" id="btn-reset" title="清除本课学习进度（重新滚动会再次自动记录）">清除进度</button>
 <div id="userchip" class="userchip" hidden>
@@ -202,13 +202,13 @@
       <p class="hero-en">Lesson 24: Clock Tree ECO and Local Optimization</p>
       <p class="hero-sum">ECO 是 Engineering Change Order，工程变更。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈29 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈31 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="29"><section class="ch" id="l26" data-ch="l26" data-title="第 26 课时｜Clock Tree ECO 与局部时钟树优化">
+    <article id="article" data-est-min="31"><section class="ch" id="l26" data-ch="l26" data-title="第 26 课时｜Clock Tree ECO 与局部时钟树优化">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l26"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <div class="goal"><span>本章目标</span>能说清 Clock Tree ECO 和「重跑一次 CTS」的区别，知道什么情况该用 ECO、什么情况必须重跑；能区分「改 Spec（改目标）」和「改物理树（动 buffer）」这两类动作，不会混着用；能判断局部 skew 异常该从哪查（是某分支太长，还是某个 sink 天生偏）；能说清为什么改一个 skew group 会影响别的分支（树是共享的）；能评估一次 ECO 的代价（面积、功耗、对别处的影响）。</div>
 <div class="scene"><div class="scene-h">工作场景 · CTS 跑完了，整体看着还行，但有几个局部问题：某两条路径之间 skew 大、某个分支 insertion delay 明显偏长。<strong>重跑整个 CTS 代价太大</strong>（几小时算力、而且可能把已经好的地方弄坏）。这一课讲 ECO——只动有问题的那一小块，不动全局。核心难点是：<strong>时钟树是共享的，你动一根分支，整棵树都要重新平衡</strong>。</div><div class="scene-b"></div></div>
@@ -376,6 +376,22 @@
 <ol><li>Cadence 官方培训：Innovus Clock Concurrent Optimization Technology，课程内容涵盖 CTS 配置、Clock Tree Debugger、树分析和 QoR 调优。</li></ol>
 <p>版本说明：用户实际软件为 Innovus 20.10。本课以 Legacy Tcl / CCOpt 语法解释概念，参考公开的 Innovus 19.10 / 19.11 文档。clock_post_route_repair 在 19.10 Stylus Common UI 命令参考中有记录；是否适用于当前 20.10 补丁 / UI 模式必须先运行本机 man clock_post_route_repair 确认。若本机不支持，不要照抄；遵循项目既定 CCOpt / ECO Flow。</p>
 <p>所有示例时钟名、Skew Group 名、Pin 名和数值均为教学占位符，不代表用户真实设计。正式 ECO 必须在数据库副本上执行，并遵循项目 CTS / Timing Signoff 规范。</p>
+<div class="interview"><div class="iv-h">面试题 · Clock Tree ECO</div><div class="iv-item open">
+  <div class="iv-q"><span class="iv-no"></span><span class="iv-hot">高频</span>Clock Tree ECO 和重跑 CTS 各适用什么场景？</div>
+  <div class="iv-a">ECO 适合局部少量问题（几条路径 skew 大、某个分支延迟异常），快且风险小；重跑适合结构性问题（大部分分支都不对、macro 位置大改导致树失效），局部改已经救不回来。</div><div class="iv-extra"><b>追问 / 加分</b>追问：怎么判断是局部还是结构性？答：看 skew 违例是集中在少数分支还是散布全树。</div>
+</div><div class="iv-item open">
+  <div class="iv-q"><span class="iv-no"></span>「改 Spec」和「改物理树」有什么区别？</div>
+  <div class="iv-a">改 Spec 是改目标值（工具下次优化的努力方向），不会立刻动任何 buffer，必须再跑一次平衡才生效；改物理树是直接加/删/换 buffer 和连线，立刻生效但影响真实结构。</div><div class="iv-extra"><b>追问 / 加分</b>追问：想让某个分支立刻晚一点到，该怎么改？答：用 ecoAddRepeater 在它的独占段加 buffer。</div>
+</div><div class="iv-item open">
+  <div class="iv-q"><span class="iv-no"></span>为什么改一个 skew group 会影响其他 group？</div>
+  <div class="iv-a">因为不同 group 的树部分共享（共同的上游主干）。改下游的平衡会改变上游的负载分布，从而影响共享路径上的其他分支。</div><div class="iv-extra"><b>追问 / 加分</b>追问：所以改之前要做什么？答：先看这个分支被哪几个 group 共享，改完所有相关 group 都要验。</div>
+</div><div class="iv-item open">
+  <div class="iv-q"><span class="iv-no"></span>局部 skew 异常时，怎么判断该加 buffer 还是别的方法？</div>
+  <div class="iv-a">先在 Clock Tree Graph 定位：net delay 大（分支太长）→ 加 buffer 分段或换层；cell delay 大（驱动弱）→ 换强驱动；上游负载不均 → 在分叉点调整；约束本身不合理 → 改目标。</div><div class="iv-extra"><b>追问 / 加分</b>追问：不看就加 buffer 会怎样？答：可能越加越糟，树更深、延迟更大、还占面积。</div>
+</div><div class="iv-item open">
+  <div class="iv-q"><span class="iv-no"></span>Clock Tree ECO 之后必须复验哪几项？</div>
+  <div class="iv-a">skew（所有 group）、insertion delay（是否变长）、setup/hold（延迟变了时序跟着变）、DRV（新 buffer 可能带来 transition/cap 问题）。</div><div class="iv-extra"><b>追问 / 加分</b>追问：只看改动的那个 group 行不行？答：不行，树是共享结构，别的 group 可能被牵连。</div>
+</div></div>
   <div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">学完本课 · 下一课 →</button></div>
 </section></article>
 
@@ -394,9 +410,9 @@
     </div>
   </main>
 </div>
-<script src="/assets/shell.js?v=d83d2ece5705"></script>
-<script src="/assets/tcl.js?v=d83d2ece5705"></script>
-<script src="/assets/app.js?v=d83d2ece5705"></script>
-<script src="/assets/aiwidget.js?v=d83d2ece5705" defer></script>
+<script src="/assets/shell.js?v=553d4b0df3e0"></script>
+<script src="/assets/tcl.js?v=553d4b0df3e0"></script>
+<script src="/assets/app.js?v=553d4b0df3e0"></script>
+<script src="/assets/aiwidget.js?v=553d4b0df3e0" defer></script>
 </body>
 </html>
