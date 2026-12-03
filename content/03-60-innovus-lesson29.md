@@ -681,3 +681,4 @@ latency 过长时，怎么判断是 cell delay 大还是 wire delay 大？| 看�
 为什么只有单个 MMMC view 失败时，不该去改时钟树？| 树是同一棵，其他 view 都好说明树本身没问题。单个 view 失败通常是那个 view 自己的配置问题（sdc 写错、lib 绑错、uncertainty 不合理）。为迁就一个可能有错的 view 改树，会把正常 view 弄坏。| 追问：那该怎么查？答：先查那个 view 的 sdc、lib、uncertainty 设置。
 某棵树的 sink 数量比预期少，应该怎么查？| 查四件事：generated clock 有没有定义、有没有误设 stop pin、该时钟域是否部分在别的 block（正常）、时钟名是否拼错。| 追问：怎么快速定位？答：get_ccopt_clock_tree_sinks 看实际抓到多少，对照网表找缺口在哪个子模块。
 CTS 后 hold 违例，怎么判断要不要插 delay buffer？| 看违例幅度和分布：个别路径小幅违例可以直接插；大面积违例说明时钟树分配有结构问题，要回头改树。同时要看 setup 余量够不够。| 追问：为什么看 setup 余量？答：插 delay buffer 会消耗 setup。
+:::

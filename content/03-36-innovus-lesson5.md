@@ -326,6 +326,165 @@ help editPin
 
 **习惯建议** 遇到不认识的命令，**先 `-help`，再 `man`**。`man` 输出很长，带着具体问题去查效率更高。
 
+### 四之二、先把 Port 抓出来：dbget 与几种导出方式
+
+`editPin -pin $xxx` 要求你传入一个**port 名字的列表**。难点在于：设计里有几百个 port，名字有规律但不同类（input / output / clock / reset / bus），得先把它们分类抓出来。
+
+这一节讲四种抓法，从简单到精细。
+
+**4.7 抓全部 port 并导出到文件（最常用）**
+
+```tcl
+# ① 把所有 port 名字存进变量 all_ports
+#    dbget top.terms.name —— top 层所有 terminal 的名字
+#    terms 是 terminals 的缩写，在这里就是 port
+set all_ports [dbget top.terms.name]
+
+# ② 打开一个文件准备写入（w = 覆盖写）
+set fh [open "ports_from_db.txt" w]
+
+# ③ 把列表按行写入文件，\n 是换行符
+#    join 把列表用指定分隔符拼成一个字符串
+puts $fh [join $all_ports "\n"]
+
+# ④ 关闭文件（不关的话内容可能没落盘）
+close $fh
+```
+
+| 命令片段 | 作用 | 为什么这么写 |
+|---|---|---|
+| `dbget top.terms.name` | 取所有 port 名字 | 返回的是**列表**，不是字符串 |
+| `open ... w` | 打开文件句柄 | `w` 覆盖、`a` 追加 |
+| `join $all_ports "\n"` | 列表拼成多行文本 | 不 join 会写成一个 `a b c` 长串 |
+| `puts $fh ...` | 写入 | 必须带文件句柄，否则打到屏幕 |
+| `close $fh` | 关闭并落盘 | 忘记 close 可能内容丢失 |
+
+**为什么要导出到文件** 因为下一步要根据这个清单分类（哪些是 input、哪些是 output、哪些是总线）。几百个名字在屏幕上翻不现实，导出来用文本工具处理最快。
+
+**更省事的写法：`redirect`**
+
+```tcl
+# redirect 把命令的输出直接写进文件，不用手动 open/close
+# -file 指定文件名，大括号里是真正要执行的命令
+redirect -file edit_pins.tcl {puts [dbget top.terms.name]}
+```
+
+| 对比 | 手动 open/puts/close | redirect |
+|---|---|---|
+| 代码行数 | 4 行 | 1 行 |
+| 适合场景 | 需要精细控制格式 | 只要把输出落盘 |
+
+**`redirect` 的价值** 它能把**任何命令的输出**重定向到文件。比如后面要把 editPin 命令记录下来做成脚本，用它最方便。
+
+**4.8 按方向筛选：只要 input 或 output**
+
+```tcl
+# get_ports 是专门查 port 的命令，-filter 按属性过滤
+# direction == in  → 输入端口
+# direction == out → 输出端口
+# 也可以写成 direction == in || direction == out 一次取两类
+get_ports -filter "direction == in"
+get_ports -filter "direction == out"
+```
+
+**`get_ports` 和 `dbget top.terms.name` 的区别**
+
+| 方式 | 返回 | 能不能筛选 |
+|---|---|---|
+| `dbget top.terms.name` | 纯名字列表 | 要先取全部再自己过滤 |
+| `get_ports -filter` | 匹配条件的 port | **可以直接按属性筛** |
+
+**常用过滤条件**
+
+| 条件 | 含义 |
+|---|---|
+| `direction == in` | 输入端口 |
+| `direction == out` | 输出端口 |
+| `direction == inout` | 双向端口 |
+| `name =~ A*` | 名字以 A 开头的（`=~` 支持通配） |
+
+**4.9 按名字模式抓：一个变量搞定一类信号**
+
+真实项目里 port 名字是有规律的，比如 `exif_*` 是外部接口、`sif_*` 是内部接口、`A[0]`~`A[31]` 是总线 A。
+
+```tcl
+# 抓所有以 A 开头的 port，取出它们的名字
+# get_ports A*  → 按通配符匹配
+# get_object_name → 把对象转成名字字符串
+set A [get_object_name [get_ports A*]]
+```
+
+| 命令 | 作用 |
+|---|---|
+| `get_ports A*` | 返回所有匹配 `A*` 的 port **对象** |
+| `get_object_name ...` | 把对象列表转成**名字**列表 |
+
+**为什么要 `get_object_name` 包一层** `get_ports` 返回的是「对象句柄」，`editPin -pin` 需要的是「名字」。不转的话工具会把句柄当名字用，报找不到。
+
+**实际用法：按类分组摆放**
+
+```tcl
+# 分别抓出几类信号
+set exif [get_object_name [get_ports exif_*]]    # 外部接口
+set sif  [get_object_name [get_ports sif_*]]     # 内部接口
+set clk  [get_object_name [get_ports *clk*]]     # 所有时钟相关
+
+# 一次摆两类到同一条边（用引号把两个列表拼起来）
+editPin -pin "$exif $sif" -side BOTTOM ...
+```
+
+**`"$exif $sif"` 这个写法很关键** 双引号里两个变量用空格隔开，Tcl 会把它们**展开成一个长列表**传给 `-pin`。不加引号会被当成两个独立参数，导致报错。
+
+**4.10 批量取消摆放：把 port 全部「拔下来」**
+
+试摆错位置想重来，需要先把 port 状态改成「未摆放」：
+
+```tcl
+# 把 top 层所有 terminal 的摆放状态改成 unplaced
+# pStatus = placement status（摆放状态）
+dbset top.terms.pStatus unplaced
+
+# 对当前选中的对象做同样操作
+dbset selected.pStatus unplaced
+```
+
+| 命令 | 作用范围 |
+|---|---|
+| `dbset top.terms.pStatus unplaced` | **全部** port |
+| `dbset selected.pStatus unplaced` | 只在版图上**选中**的那些 |
+
+**`dbget` / `dbset` 的关系**
+
+```text
+dbget  → db get  读数据库里的值
+dbset  → db set  改数据库里的值
+```
+
+这是一对，`dbget` 查、`dbset` 改。**它们直接操作数据库，改完立即生效，不需要重新加载设计。**
+
+**为什么重摆前要先 unplaced** 已摆放的 port 是「锁定」状态，直接跑 editPin 可能不生效（工具认为它已经有位置了）。先 unplaced 再摆，等于清空重来。**这是个很实用的小操作，但不知道的话会卡很久。**
+
+**4.11 完整的「抓 → 分 → 摆」流程**
+
+把上面这些串起来，就是工程上真实的做法：
+
+```text
+① 抓全部：redirect -file all_ports.txt {puts [dbget top.terms.name]}
+② 看清单：打开文件，确认总数量和命名规律
+③ 分类：按前缀/方向/功能分成几组（exif、sif、clk、rst、bus）
+④ 定边：每组决定放哪条边（依据信号流向）
+⑤ 取消摆放：dbset top.terms.pStatus unplaced
+⑥ 逐组摆：每组一条 editPin，带上该组的层和间距设置
+⑦ 检查：每摆完一组就在版图上确认位置对不对
+```
+
+**第 ③ 步最重要也最容易偷懒** 直接把几百个 port 一股脑用一条 editPin 全摆到一条边，看起来省事，但后果是：
+- 不同功能的信号混在一起，后面布线互相干扰；
+- 总线和时钟挤在一处，时序和串扰都变差；
+- 某个组想调整，得全部重来。
+
+**按类分组摆放，是 IO 规划最重要的一件事。**
+
 ### 五、Tcl 命令方式摆放 IO Pin
 
 Pin Editor 的主要功能可以通过 editPin 命令实现。下面以本课示例端口为例。所有命令均为 Innovus Legacy Tcl 风格示例；金属层名称和 spacing 必须按实际 PDK / 项目约束替换。
@@ -505,3 +664,4 @@ Pin 应该怎么分布？依据是什么？| 按信号流向分：输入的放�
 多层摆 Pin 时，上下边和左右边各有什么要求？| 上下两条边必须用同一组层（如 M5/M7/M9），左右两条必须用同一组层（如 M6/M8/M10）。因为金属层有方向性，混用会导致某一边的 Pin 引不出来。| 为什么金属层有方向性？答：工艺上奇数层通常纵向、偶数层横向走线，为了减少同层交叉。
 Pin 应该怎么分布？依据什么？| 按信号流方向分：输入的放数据来源侧、输出的放去向侧，避免线横穿全片。时钟、复位等关键信号单独考虑，避免和普通信号挤在一起。| 总线 Pin 有什么要求？答：必须相邻（用 Pin Group 约束），散开会导致长度差异大、skew 变差。
 -editPin 的 -pinDepth 设太浅或太深各有什么问题？| 太浅布线器没有落 Via 的空间，连不上；太深会吃掉宝贵的 Core 面积。典型值 0.3~0.6 μm，随工艺变。| -spacing 设太小会怎样？答：Pin 之间太挤，线出不去；设太大一条边放不下。
+:::

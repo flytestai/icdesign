@@ -582,3 +582,4 @@ Clock Tree ECO 之后必须复验哪几项？| skew（所有 group）、insertio
 为什么改一个 skew group 会影响其他 group？| 因为不同 group 的树部分共享（共同的上游主干）。改下游的平衡会改变上游的负载分布，从而影响共享路径上的其他分支。| 追问：所以改之前要做什么？答：先看这个分支被哪几个 group 共享，改完所有相关 group 都要验。
 局部 skew 异常时，怎么判断该加 buffer 还是别的方法？| 先在 Clock Tree Graph 定位：net delay 大（分支太长）→ 加 buffer 分段或换层；cell delay 大（驱动弱）→ 换强驱动；上游负载不均 → 在分叉点调整；约束本身不合理 → 改目标。| 追问：不看就加 buffer 会怎样？答：可能越加越糟，树更深、延迟更大、还占面积。
 Clock Tree ECO 之后必须复验哪几项？| skew（所有 group）、insertion delay（是否变长）、setup/hold（延迟变了时序跟着变）、DRV（新 buffer 可能带来 transition/cap 问题）。| 追问：只看改动的那个 group 行不行？答：不行，树是共享结构，别的 group 可能被牵连。
+:::

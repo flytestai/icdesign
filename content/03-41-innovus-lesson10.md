@@ -453,3 +453,4 @@ Via Array 和 Via Stack 有什么区别？| Array 是同一层间密集排布多
 Macro 的 PG Pin 名字和设计的 VDD/VSS 对不上怎么办？| 用 globalNetConnect 建立映射，如 globalNetConnect VDD -type pgpin -pin VDDM -inst * -override。每个不同命名的 macro 都要单独映射一次，漏一个就有一片不供电。| 追问：怎么发现漏了？答：verifyConnectivity 会报 floating，或看 IR Drop 图有异常低电压区。
 sroute 要连哪几类目标？顺序为什么不能和信号布线混？| 连 Follow Pin、Macro Pin、Ring、Stripe、Pad 五类。电源优先级最高、线宽最宽，必须先占位置；信号先布了电源就挤不进去。顺序是 sroute → globalRoute → detailRoute。| 追问：顺序反了会怎样？答：只能拆掉信号线重布，前面几小时算力白费。
 verify_drc 全绿是否说明电源网络没问题？| 不是。verify_drc 只查几何规则（间距、宽度、包围），查不出「有没有连上」。PG 打得很规整但某段悬空，DRC 完全不会报。| 追问：三条验证命令分别查什么？答：verifyConnectivity 查连通、verify_drc 查几何、verifyPowerVia 查 Via 数量。
+:::

@@ -551,3 +551,4 @@ CTS 前要过哪几道验收门？| 布局合法性（unplaced/overlap/off-grid/
 WNS 在 -100ps 以内是否就可以放行？| 不可以。-100ps 是针对整体收敛趋势的经验值。还要看 TNS（可能上百条超标）、看是哪个 path group（reg2reg 危险、in2out 可能无所谓）、看与上一版的趋势。| 追问：趋势怎么判断？答：和上一版对比，如果在恶化（-60 → -80），即使绝对值还行也要警惕。
 unplaced 为 0 是否说明布局完全合法？| 不是。合法性有多个维度：unplaced、overlap、off-grid（不在网格上）、pin access（引脚被堵）。后两个 checkPlace 不一定报，pin access 要跑 Early Global Route 才暴露。| 追问：off-grid 的后果？答：光刻时图形不在规则网格上，可能出 DRC 或良率问题。
 哪些因素会让 place 阶段的时序看起来很好但 CTS 后崩掉？| 密度过高（CTS 插 buffer 后绕不通）、时钟树太深（insertion delay 太大吃掉 setup 余量）、局部拥塞（route 时大量 detour）。所以在 place 阶段就要留余量。| 追问：具体留多少？答：利用率 45%~50%、overflow <1%、local density <80%。
+:::

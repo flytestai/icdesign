@@ -669,3 +669,4 @@ ECO 之后必须复验哪四项？| skew（所有 group，不只看改的那个�
 ecoAddRepeater、ecoChangeCell、ecoDeleteRepeater 各做什么？| addRepeater 插新的 buffer/inverter（增延迟或驱动）；changeCell 把现有单元换成另一种（改驱动或 VT）；deleteRepeater 删冗余单元（减延迟和面积）。| 追问：插 buffer 时 -name 有什么讲究？答：用 fix_drv_0308_01 这种命名，三个月后能看出谁插的、为什么插。
 删 inverter 时为什么必须加 -invPair？| 有些地方用两个 inverter 背靠背代替 buffer。只删一个会让信号反相，导致功能错误。这个错时序报告看不出来（延迟可能还更好），只有功能仿真或 LVS 能发现。| 追问：删完还要检查什么？答：那根 net 的逻辑极性，以及时序有没有变化。
 ECO 之后必须复验哪四项？| skew（所有 group）、insertion delay、setup/hold、DRV。不能只看改动的那个 group。| 追问：为什么 DRV 也要看？答：新加的 buffer 可能带来 transition 或 cap 问题。
+:::

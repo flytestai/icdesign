@@ -586,3 +586,4 @@ Source Latency 与 Network Latency 的区别？| Source Latency 是从时钟源�
 怎么手算 skew？| 同一 skew group 内，找出所有 sink 的到达时间，用最大值减最小值。要注意是同一 group 内，且要指明哪个 corner。| 追问：不同 group 的 skew 能直接比吗？答：不能，不同组有不同目标。
 insertion delay histogram 要看什么？| 看分布形状而不是平均值。集中窄峰=树均衡；双峰/多峰=有几组分支偏离；长尾=少数 sink 特别晚；整体偏右=树整体太长。| 追问：形状能暴露什么平均值掩盖的问题？答：离群 sink——那恰恰是最难修、最影响时序的。
 怎么判断 buffer 数量是否合理？| 不能只看绝对数。算 buffer/sink 比值（通常 1:5~1:15）、看树的平均深度（8~15 级正常，超 20 级警惕）、看每级平均驱动能力。| 追问：buffer 异常多说明什么？答：约束太严（target_skew 过小）或聚类没做好。
+:::

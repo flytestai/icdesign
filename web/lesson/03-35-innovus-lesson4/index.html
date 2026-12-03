@@ -202,13 +202,13 @@
       <p class="hero-en">Lesson 4: Core Utilization and Die Sizing</p>
       <p class="hero-sum">Floorplan 不能凭感觉计算。首先要知道设计中有多少标准单元、宏单元占多少面积。前端综合完成后，通常可以通过 Genus 查看面积报告。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈21 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈26 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="21"><section class="ch" id="l4" data-ch="l4" data-title="第 4 课时｜Floorplan 尺寸规划与利用率实战">
+    <article id="article" data-est-min="26"><section class="ch" id="l4" data-ch="l4" data-title="第 4 课时｜Floorplan 尺寸规划与利用率实战">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l4"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l4-1.png" data-fig="stage3-l4-1.png"><img src="/fig/stage3-l4-1.png" alt="本课 配图" loading="lazy" decoding="async"></a><figcaption>本课 配图</figcaption></figure>
 <p>本课知识总览：Core 面积计算、长宽比、Margin 与 Die 尺寸关系</p>
@@ -303,6 +303,14 @@
 <h4>5.5 查看结果</h4>
 <ul><li>点击 Layout Window，使布局窗口获得焦点。</li><li>按键盘 f，让整个设计适应窗口（Fit Design）。</li><li>观察 Die 和 Core 边界。</li><li>在右侧 All Colors 面板检查 Floorplan 和 Row 图层是否开启显示。</li></ul>
 <p>本节先重点观察 Row 和 Floorplan。实际显示颜色和图层名称可能因显示配置而略有差异。</p>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Cut Box</span><span class="term-zh">切割框</span></div>
+  <div class="term-b"><p><code>addObjFPlanCutBox</code> 画的那个矩形，表示「从 Die 里挖掉这一块」。它不产生新的图形，而是<strong>减掉</strong>已有区域，结果就是异形 Die（L 形、凹字形等）。</p></div>
+</div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">noSnapToGrid</span><span class="term-zh">不做网格吸附</span></div>
+  <div class="term-b"><p><code>floorplan -noSnapToGrid</code> 的参数，让工具严格按你给的坐标建边界。不加这个参数，工具会把坐标吸附到最近的网格点——真实项目的尺寸常带小数（如 935.712），吸附后就和上级模块的接口对不上。</p></div>
+</div>
 <h3>五、异形 Die：为什么有时候芯片不是矩形</h3>
 <p>前面算出来的都是矩形 Die。但真实项目里经常要做<strong>切角</strong>——把 Die 的某个角切掉一块。</p>
 <p><strong>为什么要切角</strong> 三个真实原因：</p>
@@ -318,6 +326,27 @@
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 把当前 floorplan 的边界、block、pins 信息导出来看</span><span class="ln ">writeFPlanScript -fileName box.tcl -sections {boundary block pins}</span></code></pre></div>
 <p><code>sections</code> 里选 <code>boundary</code>，导出的就是边界多边形。打开 <code>box.tcl</code> 看坐标点，如果从 4 个点变成 6 个或 8 个点，说明切角生效了。</p>
 <p><strong>切角的代价</strong> 切掉的区域仍然算 Die 面积（还是占了硅片），但<strong>不能摆 cell、不能走线</strong>。所以切角本质是「用面积换外形」，只在确实必要时做。</p>
+<p><strong>4.5 真实项目：一条命令同时定 Die、IO、Core 三层坐标</strong></p>
+<p>上面两步是分开做的。真实项目里，<code>floorplan</code> 命令可以一次把三层都定下来：</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># floorplan -noSnapToGrid -b &lt;die四个坐标&gt; &lt;io四个坐标&gt; &lt;core四个坐标&gt;</span><span class="ln cmt"># -noSnapToGrid：坐标不吸附到网格（真实尺寸往往不是整数，吸附会偏）</span><span class="ln cmt"># -b：后面紧跟的三组坐标，顺序固定是 Die → IO → Core</span><span class="ln ">floorplan -noSnapToGrid -b \</span><span class="ln ">    0 0 935.712 456.456 \</span><span class="ln ">    1.2 1.2285 934.512 455.2275 \</span><span class="ln ">    1.2 1.2285 934.512 455.2275</span></code></pre></div>
+<p><strong>这三组坐标在说什么</strong></p>
+<div class="tbl"><table><thead><tr><th>顺序</th><th>含义</th><th>例子中的值</th><th>怎么理解</th></tr></thead><tbody><tr><td>第 1 组</td><td><strong>Die</strong>（芯片物理边界）</td><td><code>0 0 935.712 456.456</code></td><td>从 (0,0) 到 (935.712, 456.456)</td></tr><tr><td>第 2 组</td><td><strong>IO</strong>（引脚可摆放范围）</td><td><code>1.2 1.2285 934.512 455.2275</code></td><td>比 Die 各边内缩约 1.2 μm</td></tr><tr><td>第 3 组</td><td><strong>Core</strong>（能摆单元的区域）</td><td>同 IO</td><td>这个项目里 IO 和 Core 重合</td></tr></tbody></table></div>
+<p><strong>每组四个数的顺序</strong>：<code>左下X 左下Y 右上X 右上Y</code>。<strong>不是「x y 宽 高」</strong>——这是最容易搞混的地方，填成宽高会导致区域完全错位。</p>
+<p><strong>从数值里能读出三层的关系</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">Die  : 0        → 935.712   （宽 935.712）</span><span class="ln ">IO   : 1.2      → 934.512   （左右各内缩 1.2，宽 933.312）</span><span class="ln ">Core : 1.2      → 934.512   （同 IO）</span><span class="ln "> </span><span class="ln ">所以 Margin = 1.2 μm，而且这个项目里 IO 环宽度为 0（IO 与 Core 重合）</span></code></pre></div>
+<p><strong>为什么这个项目 Margin 只有 1.2 μm</strong> 因为它是 block level（模块级）设计，不是整颗芯片。模块级的边缘不需要放 IO pad，只需要留出切割余量。整颗芯片的 Margin 通常是几十 μm 量级。</p>
+<p><strong><code>-noSnapToGrid</code> 什么时候必须加</strong> 真实项目的尺寸来自封装或上级模块的约束，往往带小数（如 935.712）。加上这个参数，工具会<strong>严格按你给的坐标</strong>建边界，不做网格吸附。不加的话工具可能把 935.712 吸到 936，虽然差 0.288 μm 看着不多，但和上级模块的接口就对不上了。</p>
+<p><strong>4.6 紧接着做切角：一个真实项目的完整序列</strong></p>
+<p>定完形状后立刻切角，这两步通常连着做：</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 第一步：开开关（不开的话下面那条命令静默失效）</span><span class="ln ">setPreference EnableRectilinearDesign 1</span><span class="ln "> </span><span class="ln cmt"># 第二步：在模块 bpu40_vae_top_wrapper 的左下角挖掉 566.352 × 228.228 的一块</span><span class="ln cmt"># 参数：cell &lt;模块名&gt; &lt;左下X&gt; &lt;左下Y&gt; &lt;右上X&gt; &lt;右上Y&gt;</span><span class="ln ">addObjFPlanCutBox cell bpu40_vae_top_wrapper 0 0 566.352 228.228</span></code></pre></div>
+<p><strong>这个切角在做什么</strong> 看那组坐标 <code>0 0 566.352 228.228</code>：</p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">Die 是 935.712 × 456.456</span><span class="ln ">切掉的是左下角 0,0 → 566.352, 228.228</span><span class="ln "> </span><span class="ln ">也就是：把左下那一大块（横向 60%、纵向 50%）整块挖掉</span><span class="ln ">剩下的是一个 L 形（或者说倒 L 形）</span></code></pre></div>
+<figure class="fig-img"><a class="fig-a" href="/fig/proj-cut-lshape.png" data-fig="proj-cut-lshape.png"><img src="/fig/proj-cut-lshape.png" alt="图 4-4 切角后的真实版图。形状变成 L 形——左下那一大块被挖掉，那块区域不能摆单元也不能走线，但仍算在 Die 外框之内。左下角那个黄色小标记是标尺，不是单元。" loading="lazy" decoding="async"></a><figcaption>图 4-4 切角后的真实版图。形状变成 L 形——左下那一大块被挖掉，那块区域不能摆单元也不能走线，但仍算在 Die 外框之内。左下角那个黄色小标记是标尺，不是单元。</figcaption></figure>
+<p><strong>为什么要切这么大一块</strong> 这不是「修个角」，是把整个左下区域让出去。常见原因：</p>
+<ul><li>那块位置要给别的模块（多项目共享一颗芯片，各占一块）；</li><li>封装需要在那里放去耦电容或其他元件；</li><li>那块区域本身不可用（比如被机械结构挡住）。</li></ul>
+<p><strong>怎么确认切对了</strong> 跑一条导出命令看边界点数：</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 导出 floorplan 的 boundary、block、pins 到 tcl 文件</span><span class="ln ">writeFPlanScript -fileName box.tcl -sections {boundary block pins}</span></code></pre></div>
+<p>矩形是 <strong>4 个点</strong>，切掉一个角变成 <strong>6 个点</strong>，切两个角是 <strong>8 个点</strong>。打开 <code>box.tcl</code> 数一下坐标点就知道生效没有。</p>
 <h3>六、Tcl 命令方式完成同样的操作</h3>
 <p>本课针对 Innovus 20.10 的传统 Legacy 命令接口。不要将 Legacy UI 命令与 Stylus Common UI 命令混合使用。</p>
 <h4>6.1 创建 Floorplan</h4>

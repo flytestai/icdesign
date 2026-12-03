@@ -378,3 +378,4 @@ Insertion Delay 和 Clock Skew 的区别？| Insertion Delay 是「源到某个 
 Global Skew 和 Local Skew 分别是什么？谁更关心哪个？| Global 是同域任意两点间的最大差，CTS 工具主要优化它；Local 是同域内有逻辑关联的两点之差，时序分析更关心它。因为无关的两点 skew 大对时序没影响。| 追问：为什么 CTS 追 global 而 STA 看 local？答：CTS 建树时不知道具体路径关系，只能全局求整齐；STA 只看真实路径。
 为什么说 skew 不是越小越好？| 压 skew 要多插 buffer、绕更长线、多耗功耗，还会推高 insertion delay（要让所有分支等最慢的）。skew 和 insertion delay 是需要权衡的一对目标。| 追问：一般 skew 目标定多少？答：不超过时钟周期的 5%~10%，具体看项目规范。
 H-Tree 为什么能做到低 skew？实际能做到吗？| H-Tree 是逐级二分的对称结构，保证每个 sink 到根的距离相等，理论上零 skew。实际做不到，因为单元分布不均匀、macro 占位会破坏对称，只能近似。| 追问：实际工具用什么方法？答：CCOpt 用聚类 + 虚拟平衡 + 物理实现三阶段逼近。
+:::

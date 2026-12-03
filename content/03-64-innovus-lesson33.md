@@ -717,3 +717,4 @@ Track、GCell、Guide 三个层次分别是什么？| Track 是每层金属上�
 congestion map 的颜色能判断严重程度吗？| 不能精确判断。颜色只是直观图，用来定位「哪里有拥塞」。严重程度要看 overflow 数字：成熟工艺 <1%，先进工艺 0.1%~0.2%。| 追问：怎么取数字？答：reportCongestion -hotSpot -overflow。
 short 数量本身说明了什么？什么情况下该放弃硬修？| 几十个说明走通了、只剩局部冲突，值得定向修；一两百说明勉强走通；上千说明根本没走通，硬修修不完，必须回头改 FP 或降密度。| 追问：上千 short 还硬修的后果？答：修一周也修不完，因为那片区域本来就绕不通，拆一条换路还是堵。
 Global Route 通过是否说明布线成功了？| 不是。Global Route 只看 GCell 层面容量，不检查 pin access、不检查细节 DRC、不检查 track 冲突。它达标只说明「可以试 detail」。| 追问：真正的结论看什么？答：detail route 之后的 DRC 和 open。
+:::

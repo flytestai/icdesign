@@ -607,3 +607,4 @@ EM 是怎么损坏金属线的？为什么说是「慢性病」？| 电流长期
 为什么 block level 不能把 15 层金属用完？| 要留最上面两层给 top：模块间连线走顶层、顶层要修 ECO 需要余量、倒装封装的 bump 在最上层。占光了顶层集成时就没层可用。| 追问：这是硬规定吗？答：是协作规矩，不是工具限制，但违反了会让整个项目卡住。
 verifyConnectivity 在查什么？为什么电源 open 不能靠时序分析发现？| 查 VDD/VSS 是否真正连通，有无 floating/open。时序分析看不出，因为工具只会认为那里电压偏低、速度慢，不会判定「没电」。| 追问：验证顺序？答：先 verifyConnectivity（通不通）→ 再 verify_drc（画得好不好）→ 最后 verifyPowerVia（Via 够不够）。
 editDelete 删电源线时为什么必须同时给 -use 和 -shape？| 这是两个不同的过滤维度。只给 -shape RING 会连时钟 ring 一起删（形状相同）；只给 -use POWER 会连 Follow Pin 一起删（都是 POWER）。删错了重跑 CTS 代价极大。| 追问：删完怎么确认没删错？答：跑 verifyConnectivity 确认电源网仍连通，再看时钟树是否完好。
+:::

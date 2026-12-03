@@ -490,3 +490,4 @@ Port、Pin、Terminal 三个词有什么区别？| Port 是模块级的逻辑接
 为什么标准单元的宽度必须是 Site 的整数倍？| 因为单元在库里就是按 Site 整数倍设计的。不是整数倍就摆不到网格上，工具报 legalize 错误或自动挪位，挪的过程可能造成 overlap 和拥塞。| 40nm 工艺的 Site 一定是同一个尺寸吗？答：不一定，Site 尺寸由库里 SITE 定义决定，必须读实际 LEF。
 Cell Density 过高会连锁导致什么问题？| 密度高 → 绕线资源不足 → 线绕不通 → 出现 short。所以 route 阶段看到大量 short，第一反应应该是回头看 place 的 density，而不是怪布线器。| 为什么不能只看全局平均密度？答：平均值会掩盖局部热点，某角落 95% 一样会出问题，要看 Density Map 的分布。
 Core Margin 是不是全部用来做 Power Ring？| 不是。Margin 里要放电源环、IO 走线、ESD 保护、以及避免 Core 贴边的安全距离。具体怎么分看 IO、供电和布线需求。| Margin 给小了会怎样？答：电源环没地方走、IO 引不进来、ESD 没位置，后面全挤在一起。
+:::

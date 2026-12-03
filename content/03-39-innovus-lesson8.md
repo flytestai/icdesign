@@ -594,3 +594,4 @@ overflow 的工程判据是多少？先进工艺为什么更严？| 成熟工艺
 route 阶段出现大量 short，第一步该做什么？| 对照 place 阶段的 congestion map，看 short 是否集中在当时的红色区域。如果是，根因是上游拥塞，要回头改 FP 或降密度，不能在 route 里死磕。| 追问：多少 short 算「走通了」？答：两位数说明基本走通、只剩局部冲突；上千说明根本没走通。
 为什么 hard blockage 在 route 之前必须删掉？| 因为 hard 所有阶段都生效。地封住了不仅单元进不去，线也进不去，route 会绕不通。需要只挡 place 的应该用 soft。| 追问：怎么检查有没有遗留？答：交付前用报告列出所有 blockage 对象，逐个确认是否还有必要。
 Cell Density 过高会连锁导致什么？| 密度高 → 绕线资源不足 → 线绕不通 → 出现 short。所以 route 大量 short 要回头查 place 的 density。| 追问：为什么不能只看平均值？答：平均值掩盖局部热点，要靠 Density Map 看分布。
+:::

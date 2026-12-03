@@ -202,13 +202,13 @@
       <p class="hero-en">Lesson 5: IO Boundary and Pin Planning</p>
       <p class="hero-sum">综合网表中的 input/output 端口只是逻辑接口。本课讲清 IO Pin 规划的完整方法：editPin 的 12 个参数各管什么、多层摆放的两条铁律（上下同层、左右同层）、一条边能放多少 Pin 的手算公式，以及 pinBlockage 的作用。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈31 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈38 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="31"><section class="ch" id="l5" data-ch="l5" data-title="第 5 课时｜IO Boundary 与 IO Pin 规划">
+    <article id="article" data-est-min="38"><section class="ch" id="l5" data-ch="l5" data-title="第 5 课时｜IO Boundary 与 IO Pin 规划">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l5"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l5-1.png" data-fig="stage3-l5-1.png"><img src="/fig/stage3-l5-1.png" alt="图 1：Block-level 设计中 Die/Block 边界、Core 与四边 IO Pin 分布示意" loading="lazy" decoding="async"></a><figcaption>图 1：Block-level 设计中 Die/Block 边界、Core 与四边 IO Pin 分布示意</figcaption></figure>
 <p><strong>本课核心任务</strong> 理解 IO Boundary 与 Die/Core 的关系，学会根据端口功能规划管脚分组和边缘位置，并通过 Innovus 20.10 的 Pin Editor / editPin 完成基本管脚摆放。</p>
@@ -305,6 +305,45 @@
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 办法一：命令加 -help，看简要说明</span><span class="ln ">editPin -help</span><span class="ln "> </span><span class="ln cmt"># 办法二：man，看完整手册（最详细）</span><span class="ln ">man editPin</span><span class="ln "> </span><span class="ln cmt"># 办法三：查工具自带的命令索引</span><span class="ln ">help editPin</span></code></pre></div>
 <div class="tbl"><table><thead><tr><th>方式</th><th>详细程度</th><th>什么时候用</th></tr></thead><tbody><tr><td><code>-help</code></td><td>参数列表 + 一句话说明</td><td>忘了某个参数叫什么</td></tr><tr><td><code>man</code></td><td>完整手册，含例子和注意事项</td><td>第一次用某个命令</td></tr><tr><td><code>help</code></td><td>简要说明</td><td>快速确认</td></tr></tbody></table></div>
 <p><strong>习惯建议</strong> 遇到不认识的命令，<strong>先 <code>-help</code>，再 <code>man</code></strong>。<code>man</code> 输出很长，带着具体问题去查效率更高。</p>
+<h3>四之二、先把 Port 抓出来：dbget 与几种导出方式</h3>
+<p><code>editPin -pin $xxx</code> 要求你传入一个<strong>port 名字的列表</strong>。难点在于：设计里有几百个 port，名字有规律但不同类（input / output / clock / reset / bus），得先把它们分类抓出来。</p>
+<p>这一节讲四种抓法，从简单到精细。</p>
+<p><strong>4.7 抓全部 port 并导出到文件（最常用）</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># ① 把所有 port 名字存进变量 all_ports</span><span class="ln cmt">#    dbget top.terms.name —— top 层所有 terminal 的名字</span><span class="ln cmt">#    terms 是 terminals 的缩写，在这里就是 port</span><span class="ln ">set all_ports [dbget top.terms.name]</span><span class="ln "> </span><span class="ln cmt"># ② 打开一个文件准备写入（w = 覆盖写）</span><span class="ln ">set fh [open &quot;ports_from_db.txt&quot; w]</span><span class="ln "> </span><span class="ln cmt"># ③ 把列表按行写入文件，\n 是换行符</span><span class="ln cmt">#    join 把列表用指定分隔符拼成一个字符串</span><span class="ln ">puts $fh [join $all_ports &quot;\n&quot;]</span><span class="ln "> </span><span class="ln cmt"># ④ 关闭文件（不关的话内容可能没落盘）</span><span class="ln ">close $fh</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>命令片段</th><th>作用</th><th>为什么这么写</th></tr></thead><tbody><tr><td><code>dbget top.terms.name</code></td><td>取所有 port 名字</td><td>返回的是<strong>列表</strong>，不是字符串</td></tr><tr><td><code>open ... w</code></td><td>打开文件句柄</td><td><code>w</code> 覆盖、<code>a</code> 追加</td></tr><tr><td><code>join $all_ports &quot;\n&quot;</code></td><td>列表拼成多行文本</td><td>不 join 会写成一个 <code>a b c</code> 长串</td></tr><tr><td><code>puts $fh ...</code></td><td>写入</td><td>必须带文件句柄，否则打到屏幕</td></tr><tr><td><code>close $fh</code></td><td>关闭并落盘</td><td>忘记 close 可能内容丢失</td></tr></tbody></table></div>
+<p><strong>为什么要导出到文件</strong> 因为下一步要根据这个清单分类（哪些是 input、哪些是 output、哪些是总线）。几百个名字在屏幕上翻不现实，导出来用文本工具处理最快。</p>
+<p><strong>更省事的写法：<code>redirect</code></strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># redirect 把命令的输出直接写进文件，不用手动 open/close</span><span class="ln cmt"># -file 指定文件名，大括号里是真正要执行的命令</span><span class="ln ">redirect -file edit_pins.tcl {puts [dbget top.terms.name]}</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>对比</th><th>手动 open/puts/close</th><th>redirect</th></tr></thead><tbody><tr><td>代码行数</td><td>4 行</td><td>1 行</td></tr><tr><td>适合场景</td><td>需要精细控制格式</td><td>只要把输出落盘</td></tr></tbody></table></div>
+<p><strong><code>redirect</code> 的价值</strong> 它能把<strong>任何命令的输出</strong>重定向到文件。比如后面要把 editPin 命令记录下来做成脚本，用它最方便。</p>
+<p><strong>4.8 按方向筛选：只要 input 或 output</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># get_ports 是专门查 port 的命令，-filter 按属性过滤</span><span class="ln cmt"># direction == in  → 输入端口</span><span class="ln cmt"># direction == out → 输出端口</span><span class="ln cmt"># 也可以写成 direction == in || direction == out 一次取两类</span><span class="ln ">get_ports -filter &quot;direction == in&quot;</span><span class="ln ">get_ports -filter &quot;direction == out&quot;</span></code></pre></div>
+<p><strong><code>get_ports</code> 和 <code>dbget top.terms.name</code> 的区别</strong></p>
+<div class="tbl"><table><thead><tr><th>方式</th><th>返回</th><th>能不能筛选</th></tr></thead><tbody><tr><td><code>dbget top.terms.name</code></td><td>纯名字列表</td><td>要先取全部再自己过滤</td></tr><tr><td><code>get_ports -filter</code></td><td>匹配条件的 port</td><td><strong>可以直接按属性筛</strong></td></tr></tbody></table></div>
+<p><strong>常用过滤条件</strong></p>
+<div class="tbl"><table><thead><tr><th>条件</th><th>含义</th></tr></thead><tbody><tr><td><code>direction == in</code></td><td>输入端口</td></tr><tr><td><code>direction == out</code></td><td>输出端口</td></tr><tr><td><code>direction == inout</code></td><td>双向端口</td></tr><tr><td><code>name =~ A*</code></td><td>名字以 A 开头的（<code>=~</code> 支持通配）</td></tr></tbody></table></div>
+<p><strong>4.9 按名字模式抓：一个变量搞定一类信号</strong></p>
+<p>真实项目里 port 名字是有规律的，比如 <code>exif_*</code> 是外部接口、<code>sif_*</code> 是内部接口、<code>A[0]</code>~<code>A[31]</code> 是总线 A。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 抓所有以 A 开头的 port，取出它们的名字</span><span class="ln cmt"># get_ports A*  → 按通配符匹配</span><span class="ln cmt"># get_object_name → 把对象转成名字字符串</span><span class="ln ">set A [get_object_name [get_ports A*]]</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>命令</th><th>作用</th></tr></thead><tbody><tr><td><code>get_ports A*</code></td><td>返回所有匹配 <code>A*</code> 的 port <strong>对象</strong></td></tr><tr><td><code>get_object_name ...</code></td><td>把对象列表转成<strong>名字</strong>列表</td></tr></tbody></table></div>
+<p><strong>为什么要 <code>get_object_name</code> 包一层</strong> <code>get_ports</code> 返回的是「对象句柄」，<code>editPin -pin</code> 需要的是「名字」。不转的话工具会把句柄当名字用，报找不到。</p>
+<p><strong>实际用法：按类分组摆放</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 分别抓出几类信号</span><span class="ln ">set exif [get_object_name [get_ports exif_*]]    # 外部接口</span><span class="ln ">set sif  [get_object_name [get_ports sif_*]]     # 内部接口</span><span class="ln ">set clk  [get_object_name [get_ports *clk*]]     # 所有时钟相关</span><span class="ln "> </span><span class="ln cmt"># 一次摆两类到同一条边（用引号把两个列表拼起来）</span><span class="ln ">editPin -pin &quot;$exif $sif&quot; -side BOTTOM ...</span></code></pre></div>
+<p><strong><code>&quot;$exif $sif&quot;</code> 这个写法很关键</strong> 双引号里两个变量用空格隔开，Tcl 会把它们<strong>展开成一个长列表</strong>传给 <code>-pin</code>。不加引号会被当成两个独立参数，导致报错。</p>
+<p><strong>4.10 批量取消摆放：把 port 全部「拔下来」</strong></p>
+<p>试摆错位置想重来，需要先把 port 状态改成「未摆放」：</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 把 top 层所有 terminal 的摆放状态改成 unplaced</span><span class="ln cmt"># pStatus = placement status（摆放状态）</span><span class="ln ">dbset top.terms.pStatus unplaced</span><span class="ln "> </span><span class="ln cmt"># 对当前选中的对象做同样操作</span><span class="ln ">dbset selected.pStatus unplaced</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>命令</th><th>作用范围</th></tr></thead><tbody><tr><td><code>dbset top.terms.pStatus unplaced</code></td><td><strong>全部</strong> port</td></tr><tr><td><code>dbset selected.pStatus unplaced</code></td><td>只在版图上<strong>选中</strong>的那些</td></tr></tbody></table></div>
+<p><strong><code>dbget</code> / <code>dbset</code> 的关系</strong></p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">dbget  → db get  读数据库里的值</span><span class="ln ">dbset  → db set  改数据库里的值</span></code></pre></div>
+<p>这是一对，<code>dbget</code> 查、<code>dbset</code> 改。<strong>它们直接操作数据库，改完立即生效，不需要重新加载设计。</strong></p>
+<p><strong>为什么重摆前要先 unplaced</strong> 已摆放的 port 是「锁定」状态，直接跑 editPin 可能不生效（工具认为它已经有位置了）。先 unplaced 再摆，等于清空重来。<strong>这是个很实用的小操作，但不知道的话会卡很久。</strong></p>
+<p><strong>4.11 完整的「抓 → 分 → 摆」流程</strong></p>
+<p>把上面这些串起来，就是工程上真实的做法：</p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">① 抓全部：redirect -file all_ports.txt {puts [dbget top.terms.name]}</span><span class="ln ">② 看清单：打开文件，确认总数量和命名规律</span><span class="ln ">③ 分类：按前缀/方向/功能分成几组（exif、sif、clk、rst、bus）</span><span class="ln ">④ 定边：每组决定放哪条边（依据信号流向）</span><span class="ln ">⑤ 取消摆放：dbset top.terms.pStatus unplaced</span><span class="ln ">⑥ 逐组摆：每组一条 editPin，带上该组的层和间距设置</span><span class="ln ">⑦ 检查：每摆完一组就在版图上确认位置对不对</span></code></pre></div>
+<p><strong>第 ③ 步最重要也最容易偷懒</strong> 直接把几百个 port 一股脑用一条 editPin 全摆到一条边，看起来省事，但后果是：</p>
+<ul><li>不同功能的信号混在一起，后面布线互相干扰；</li><li>总线和时钟挤在一处，时序和串扰都变差；</li><li>某个组想调整，得全部重来。</li></ul>
+<p><strong>按类分组摆放，是 IO 规划最重要的一件事。</strong></p>
 <h3>五、Tcl 命令方式摆放 IO Pin</h3>
 <p>Pin Editor 的主要功能可以通过 editPin 命令实现。下面以本课示例端口为例。所有命令均为 Innovus Legacy Tcl 风格示例；金属层名称和 spacing 必须按实际 PDK / 项目约束替换。</p>
 <h4>5.1 示例：按边分组摆放</h4>

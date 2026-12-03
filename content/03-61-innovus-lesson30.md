@@ -757,3 +757,4 @@ Cluster 阶段跑完该看什么来判断能否继续？| 看分组数量和分�
 自动生成的 spec 为什么必须人工看一遍？| 它基于 SDC 推断，SDC 有问题（时钟没定义、名字错）spec 也跟着错。不看就跑到 Full，可能整棵树白建。| 追问：重点看什么？答：每个时钟是否都在、buffer 列表对不对、route type 分配合理否。
 跑 Full 之前为什么必须保存 checkpoint？| Full 会真正插 buffer、改数据库，很难逆向。没 checkpoint 想改配置只能从 placement 重来。| 追问：checkpoint 命名有什么讲究？答：带上阶段和时间，如 pre_full_cts_1203.enc，方便回溯。
 CTS 全流程里修时序的正确顺序？为什么？| DRV → hold → setup。因为修 DRV 和 hold 都会改变延迟、消耗 setup 余量，setup 必须放最后确认。顺序错了会陷入来回拉锯。| 追问：每修一样之后要做什么？答：重新报另外两项，确认没被弄坏。
+:::

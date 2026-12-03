@@ -795,3 +795,4 @@ create_generated_clock 和 create_clock 的区别？什么时候必须用前者�
 SDC 里的时钟名和网表端口名对不上会有什么后果？| 这个时钟等于没定义，被它驱动的所有路径都变成「无约束」，时序分析根本不检查。报告看起来一片绿，实际什么都没验。| 追问：怎么提前发现？答：导入后查 warning 里有没有 clock not found，或 get_ports 看实际名字。
 为什么 CTS 需要 MMMC 多 view？只在 setup view 调好会怎样？| 同一设计要在多个工艺角/电压/温度下签核，CTS 建的树必须在所有相关 view 下都平衡。只在慢角调好，到快角可能 hold 大面积违例（快角延迟小，差异被放大）。| 追问：常见的 view 组合？答：ss_125c（慢角高温，查 setup）、ff_m40c（快角低温，查 hold）。
 哪些单元不能用于时钟树？为什么？| 驱动太弱的（带不动大负载）、HVT（慢且延迟不稳定）、clock gating 单元（本身在时钟路径上）、标了 dont_use 的。混进去会导致树的延迟差异巨大，skew 收不住且难查。| 追问：怎么筛选？答：用 set_ccopt_property buffer_cells 显式给列表，只放驱动适中的 SVT/LVT。
+:::

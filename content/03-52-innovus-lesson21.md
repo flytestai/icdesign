@@ -657,3 +657,4 @@ hold 违例的本质是什么？和 setup 方向有什么不同？| hold 是「�
 为什么降频不能解决 hold 违例？| hold 公式里 Tcycle 被抵消：比较「下一个数据」和「当前捕获沿」，两边都含 Tcycle。降频对 hold 完全无效。| 追问：那 hold 只能怎么修？答：在数据路径上加延迟（插 buffer 或 delay cell）。
 修 hold 为什么会导致 setup 变差？| 修 hold 是在数据路径上加延迟，而 setup 需要数据早点到，加延迟正好和 setup 作对。所以修 hold 必然消耗 setup 余量。| 追问：正确的修复顺序？答：DRV → hold → setup，setup 放最后确认。
 修 hold 该在数据路径还是时钟路径动手？为什么？| 优先数据路径，因为它是局部操作只影响这一条。时钟路径修改会影响整棵树平衡，可能引发新问题。只有确认是时钟树分配不均时才动时钟路径。| 追问：动时钟路径用什么命令？答：set_clock_balance_points 定点调整某个 sink 的延迟。
+:::

@@ -614,3 +614,4 @@ MMMC 覆盖为什么这么重要？漏查一个 view 的后果是什么？| 因�
 只在 setup view 下验收会漏掉什么？| 漏掉 hold 的快角问题。setup 在慢角查、hold 在快角查，是两个不同 view。慢角完美可能快角下 hold 大面积违例，因为快角延迟小、数据更容易冲掉 hold。| 追问：清单上要能勾出什么？答：每个 view 分别 PASS（如 ss_125c ✓、ff_m40c ✓）。
 skew 达标是否说明时钟树建好了？还可能漏什么？| 不一定。可能只统计了部分 sink——如果某棵树没被识别（generated clock 漏定义），它的 sink 全不在统计里，skew 当然好看。要核对每棵树 sink 数与预期。| 追问：sink 数缺了怎么查？答：get_ccopt_clock_tree_sinks 看实际抓到多少，对照网表预期找缺口。
 怎么判断 CTS 结果属于「可进 route」还是「需返工」？| 三件事：所有 view 的 setup/hold 都在可接受范围（不是完美但有余量）、DRV 达标、树结构完整（sink 数对）。三者有一个不合格且无法 waiver，就应该返工。| 追问：带病进 route 的代价？答：route 阶段的优化都基于不完整的时序，问题会被放大且更难修。
+:::

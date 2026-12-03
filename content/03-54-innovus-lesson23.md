@@ -562,3 +562,4 @@ Post-CTS 的 placement 优化和最初的 placement 有什么不同？| 最初�
 CTS 后密度从 50% 涨到 62%，需要处理吗？| 需要。涨 12 个点意味着余量被吃掉一大半。进 route 后还要插东西（修 DRC、修天线），没空间会立刻卡。CTS 后密度通常控制在 65% 以下，局部不超 80%。| 追问：怎么降？答：加 die 面积、降利用率、局部用 partial blockage 疏开。
 clock 线和 PG stripe 为什么会冲突？该在哪一步解决？| 两者都偏好高层金属（电阻小）。PG 在 Powerplan 阶段就占了位置，CTS 时想挤进去就冲突。应该在 Powerplan 阶段就给时钟预留层或避开路径。| 追问：没预留会怎样？答：时钟线被迫降到低层（RC 变大、skew 差），或重新规划 PG（大改动）。
 遇到拥塞热点直接打 blockage 有什么问题？| blockage 只是把单元推开，推开的单元会挤到别处制造新热点。而且 hard blockage 在 route 阶段会阻碍走线。要先判断局部还是整体。| 追问：局部热点的正确做法？答：partial blockage 局部降密度，或调整 clock buffer 位置。
+:::
