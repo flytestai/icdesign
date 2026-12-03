@@ -202,24 +202,34 @@
       <p class="hero-en">Lesson 35: Post-Route Optimization</p>
       <p class="hero-sum">Detailed Route 完成以后，芯片中的 Signal Net 已经有真实的金属线和 Via。但这时仍不能直接认为时序已经满足。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈25 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈32 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="25"><section class="ch" id="l37" data-ch="l37" data-title="第 37 课时｜Post-Route 优化：RC 提取、SI 串扰与天线修复">
+    <article id="article" data-est-min="32"><section class="ch" id="l37" data-ch="l37" data-title="第 37 课时｜Post-Route 优化：RC 提取、SI 串扰与天线修复">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l37"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
-  <p>本课学习目标：</p>
-<ul><li>理解 Post-Route 阶段为什么必须使用真实 Routed Wire / Via 做 RC Extraction。</li><li>理解 R、Ground Cap、Coupling Cap 与延迟的关系。</li><li>掌握 Post-Route RC Extraction 的 engine / effortLevel 选择。</li><li>理解 Crosstalk 中 Aggressor、Victim、Delta Delay 和 Glitch。</li><li>了解 Timing-Driven / SI-Driven Routing 对关键网络的影响。</li><li>理解 Process Antenna Effect，并掌握 Layer Hop / Antenna Diode 修复思路。</li><li>掌握 Multi-Cut Via、Via Swap、Wire Spreading 的作用和前置条件。</li><li>掌握 optDesign -postRoute 的 Setup / Hold / DRV 优化。</li><li>能够进行 Post-Route 前后 Timing / QoR 比较与问题定位。</li><li>建立可回滚、可追溯的 Post-Route 优化流程。</li></ul>
-<p><strong>课程定位</strong> 第三十三课学习 Global Route，第三十四课学习 Detailed Route。本课进入 Post-Route Optimization，重点使用真实布线寄生进行 RC / SI / Timing 分析，并修复剩余问题。</p>
-<p><strong>图片真实性说明</strong> 本课使用你之前提供的真实 Innovus 20.10 主界面截图标注 Route / Timing 菜单；其余八张图为原创教学示意图。AI 图片生成服务本次调用失败，不能重试，因此本课没有 AI 图片，也没有将示意图冒充真实芯片照片。</p>
+  <div class="goal"><span>本章目标</span>能说清为什么布完线必须重新提取 RC（之前的寄生都是估算）；能解释一根线为什么会「影响到旁边那根线」（耦合电容）；能区分串扰的两种后果（delta delay 和 glitch）以及哪种更危险；能说清天线效应的物理机制（长金属收集电荷击穿栅氧）；能判断这一版布线在时序和串扰上是否达标。</div>
+<div class="scene"><div class="scene-h">工作场景 · 线布完了，但<strong>之前所有的时序分析都是基于「估算的」寄生参数</strong>。真实金属铺下去之后，电阻电容全变了——可能变好也可能变差。这一课要做三件事：用真实几何重新提取寄生、处理串扰、修天线。做完这一步，时序数字才算「接近真实」，虽然真正的签核还要等寄生提取后的 STA。</div><div class="scene-b"></div></div>
 <h3>一、Post-Route Optimization 是什么？</h3>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l35-1.png" data-fig="stage3-l35-1.png"><img src="/fig/stage3-l35-1.png" alt="图 1：真实布线完成后，依次进行寄生提取、SI / Timing 分析、优化和签核准备。" loading="lazy" decoding="async"></a><figcaption>图 1：真实布线完成后，依次进行寄生提取、SI / Timing 分析、优化和签核准备。</figcaption></figure>
 <p>Detailed Route 完成以后，芯片中的 Signal Net 已经有真实的金属线和 Via。但这时仍不能直接认为时序已经满足。</p>
 <p>因为实际金属线会带来电阻、电容、耦合电容和串扰。Post-Route 阶段需要基于真实布线结果重新提取 RC，重新计算 Timing，再修复剩余 Setup / Hold / DRV / SI 问题。</p>
 <div class="tbl"><table><thead><tr><th>阶段</th><th>主要工作</th><th>关键输出</th></tr></thead><tbody><tr><td>Detailed Route</td><td>完成 Wire / Via 真实布线</td><td>Routed Database</td></tr><tr><td>Post-Route RC Extraction</td><td>提取 Routed Wire 的 R / C / Coupling C</td><td>RC Parasitics / SPEF / Extraction Data</td></tr><tr><td>SI / Timing Analysis</td><td>计算 Setup / Hold、串扰增量延迟和 Glitch</td><td>Post-Route Timing / SI Reports</td></tr><tr><td>Post-Route Optimization</td><td>修复 Setup / Hold / DRV / SI / Antenna 等问题</td><td>优化后 Routed Database</td></tr><tr><td>Signoff Prep</td><td>复验 DRC / LVS / Antenna / PPA / MMMC</td><td>Signoff 交付资料</td></tr></tbody></table></div>
 <p><strong>关键概念</strong> Post-Route 的优化应该是精细、定向的。Cadence 指南特别提醒：此时不要做不必要的拓扑改变，因为修复一条路径可能制造其他路径的新问题。</p>
+<div class="term open">
+  <div class="term-h"><span class="term-en">RC Extraction</span><span class="term-zh">寄生提取</span></div>
+  <div class="term-b"><p>根据<strong>真实版图几何</strong>（线宽、长度、层、与邻线的距离）算出每根线的电阻和电容。之前用的都是估算模型，布完线才能算真值。</p></div>
+</div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Coupling Capacitance</span><span class="term-zh">耦合电容</span></div>
+  <div class="term-b"><p>两根平行线之间形成的电容。一根线翻转时会通过它把干扰「灌」到另一根线上，这就是串扰的物理来源。</p></div>
+</div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Aggressor / Victim</span><span class="term-zh">干扰源 / 受害线</span></div>
+  <div class="term-b"><p>串扰里翻转的那根线叫 aggressor（攻击者），被干扰的叫 victim（受害者）。同一根线在不同时刻可能既是攻击者也是受害者。</p></div>
+</div>
 <h3>二、RC Extraction：把真实金属线变成 R / C 模型</h3>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l35-2.png" data-fig="stage3-l35-2.png"><img src="/fig/stage3-l35-2.png" alt="图 2：真实 Wire 会形成串联电阻、对地电容和相邻 Net 之间的耦合电容。" loading="lazy" decoding="async"></a><figcaption>图 2：真实 Wire 会形成串联电阻、对地电容和相邻 Net 之间的耦合电容。</figcaption></figure>
 <p>RC Extraction（寄生参数提取）就是把实际布线的几何形状转换成电阻和电容模型，供 Timing Engine 计算路径延迟。</p>
@@ -328,48 +338,51 @@
 <h4>12.3 可选：Post-Route Wire Spreading</h4>
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 先保存 Checkpoint，并确认项目允许该优化</span><span class="ln cmt"># Wire Spreading 可能增加线长 / 占用资源</span><span class="ln ">setNanoRouteMode -routeWithTimingDriven false</span><span class="ln ">setNanoRouteMode -droutePostRouteSpreadWire true</span><span class="ln ">routeDesign -wireOpt</span><span class="ln ">setNanoRouteMode -droutePostRouteSpreadWire false</span><span class="ln cmt"># 修改后重新提取 RC 和 Timing</span><span class="ln ">extractRC</span><span class="ln ">timeDesign -postRoute</span><span class="ln ">timeDesign -postRoute -hold</span></code></pre></div>
 <p><strong>命令边界</strong> 本课使用 Innovus 19.11 Legacy Tcl 用户指南中的命令名称和流程示例。你的 20.10 补丁、License、MMMC、PDK、Quantus Techfile 和项目 Flow 可能不同。不要把可选命令全部取消注释一次执行。</p>
-<h3>十三、课后实操练习</h3>
-<p>请使用第三十四课保存的 Detailed Route 数据库副本练习，不要覆盖唯一的 DRC-clean 成果。</p>
-<ol><li>恢复 Detailed Route 数据库，记录 Top、Run ID、Innovus 20.10 版本。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>保存 postroute_before_opt.enc。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>检查 DRC / Connectivity / Antenna 基线。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>配置 Post-Route RC Extraction Engine 和 EffortLevel。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>运行 extractRC，记录使用的 RC Corner / Techfile / Coupled Cap 设置。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>运行 timeDesign -postRoute，记录 Setup WNS / TNS。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>运行 timeDesign -postRoute -hold，记录 Hold WNS / TNS。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>用非 SI Timing 结果对比 Pre-Route / Post-Route 的变化。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>启用 SI-Aware Timing，检查 SI 对关键路径的影响。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>定位一条有较大 Crosstalk Delta Delay 的路径或 Net。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>检查 Aggressor / Victim、长并行线、Slew 和 Coupling Cap。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>评估是否需要 Timing-Driven / SI-Driven Routing 或 Shield / Wire Spreading。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>检查 Process Antenna Violations，评估 Layer Hop / Diode Repair。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>确认 DRC-clean 后，评估 Multi-Cut Via / Via Swap。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>选择一条 Setup 负裕量路径，执行一次 Post-Route Setup Optimization。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>选择一条 Hold 负裕量路径，执行一次 Post-Route Hold Optimization。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>每次物理 ECO 后重新提取 RC 并复查 Setup / Hold / SI / DRV。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>比较优化前后 WNS / TNS、Delta Delay、Area、Power、Wire / Via 数量。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>保存最终数据库、Log、RC 配置、Timing / SI / DRC 报告和结论。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<div class="lab"><div class="lab-h"><span class="lab-tag">动手</span>上机练一遍</div><div class="lab-b"><ol><li>恢复 Detailed Route 数据库，记录 Top、Run ID、Innovus 20.10 版本。</li><li>保存 postroute_before_opt.enc。</li><li>检查 DRC / Connectivity / Antenna 基线。</li><li>配置 Post-Route RC Extraction Engine 和 EffortLevel。</li><li>运行 extractRC，记录使用的 RC Corner / Techfile / Coupled Cap 设置。</li><li>运行 timeDesign -postRoute，记录 Setup WNS / TNS。</li><li>运行 timeDesign -postRoute -hold，记录 Hold WNS / TNS。</li><li>用非 SI Timing 结果对比 Pre-Route / Post-Route 的变化。</li><li>启用 SI-Aware Timing，检查 SI 对关键路径的影响。</li><li>定位一条有较大 Crosstalk Delta Delay 的路径或 Net。</li><li>检查 Aggressor / Victim、长并行线、Slew 和 Coupling Cap。</li><li>评估是否需要 Timing-Driven / SI-Driven Routing 或 Shield / Wire Spreading。</li><li>检查 Process Antenna Violations，评估 Layer Hop / Diode Repair。</li><li>确认 DRC-clean 后，评估 Multi-Cut Via / Via Swap。</li><li>选择一条 Setup 负裕量路径，执行一次 Post-Route Setup Optimization。</li><li>选择一条 Hold 负裕量路径，执行一次 Post-Route Hold Optimization。</li><li>每次物理 ECO 后重新提取 RC 并复查 Setup / Hold / SI / DRV。</li><li>比较优化前后 WNS / TNS、Delta Delay、Area、Power、Wire / Via 数量。</li><li>保存最终数据库、Log、RC 配置、Timing / SI / DRC 报告和结论。</li></ol>
+<p>验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。</p></div></div>
 <h4>知识检测</h4>
 <div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>参考答案要点</th></tr></thead><tbody><tr><td>1</td><td>为什么 Post-Route 必须重新做 RC Extraction？</td><td>真实 Routed Wire / Via 和邻线耦合与 Pre-Route 估算不同。</td></tr><tr><td>2</td><td>Post-Route Extraction 与 Pre-Route Extraction 有什么区别？</td><td>Post-Route 基于真实 Routed Geometry，并报告 Coupling；Pre-Route 主要是快速估算。</td></tr><tr><td>3</td><td>low / medium / high / signoff 分别对应什么 Engine？</td><td>Native Detailed / TQuantus / IQuantus / Standalone Quantus。</td></tr><tr><td>4</td><td>Aggressor 和 Victim 分别是什么？</td><td>Aggressor 是干扰者；Victim 是受到耦合影响的网络。</td></tr><tr><td>5</td><td>反向切换为什么可能使 Victim 变慢？</td><td>相邻 Net 的耦合可能增加 Victim 的增量延迟。</td></tr><tr><td>6</td><td>Timing-Driven / SI-Driven Routing 的目的是什么？</td><td>优先考虑关键路径、间距、层选择和耦合，降低 Timing / SI 风险。</td></tr><tr><td>7</td><td>Antenna Effect 是什么？</td><td>制造过程中长金属线积累电荷，可能损伤 Gate Oxide。</td></tr><tr><td>8</td><td>Antenna Repair 的常见方法是什么？</td><td>Layer Hop、缩短金属线、插入 Antenna Diode。</td></tr><tr><td>9</td><td>Post-Route Via Swap 的前提是什么？</td><td>完整 Global / Detailed Routed、DRC-clean，且有合法 Multi-Cut / Fat Via。</td></tr><tr><td>10</td><td>Wire Spreading 可能有什么副作用？</td><td>增加 Wire Length、占用 Routing Resource，必须重新提取 RC。</td></tr><tr><td>11</td><td>optDesign -postRoute 和 -hold 分别做什么？</td><td>Post-Route Setup / DRV 优化；Post-Route Hold 优化。</td></tr><tr><td>12</td><td>为什么每次 ECO 后都要重新提取 RC？</td><td>Wire / Via / Buffer / Cell 修改会改变真实寄生，旧 RC 不再代表新数据库。</td></tr><tr><td>13</td><td>为什么 Post-Route 不应该频繁做大规模拓扑改变？</td><td>可能出现连锁时序和 DRC 变化，导致难以收敛。</td></tr><tr><td>14</td><td>最终 Post-Route 至少需要复验什么？</td><td>RC、Setup / Hold、SI、DRV、DRC、Connectivity、Antenna、MMMC 和 PPA。</td></tr></tbody></table></div>
+<div class="pit"><div class="pit-h">常见坑 · 布完线不重新提取 RC 就直接报时序</div><div class="pit-b"><p><strong>现象</strong>：detail route 完成，直接 <code>timeDesign</code> 看时序，觉得还行，收工。</p>
+<p><strong>事实</strong>：这时用的还是<strong>布线前的估算寄生</strong>。真实金属的电阻电容与估算可能差 30% 以上，尤其长线和高层金属。</p>
+<p><strong>后果</strong>：报告上的时序是假的。真实寄生提取后可能大面积违例，而你已经基于错误数据做了优化决策。</p>
+<p><strong>正确顺序</strong>：</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 布完线必须先提取，再报时序</span><span class="ln ">extractRC</span><span class="ln cmt"># 或者用更精确的模式</span><span class="ln ">rcOut -spef xxx.spef</span></code></pre></div>
+<p><strong>记住</strong>：<strong>没有 extractRC 的时序报告不可信。</strong></p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · 把串扰的 delta delay 和 glitch 混为一谈</div><div class="pit-b"><p><strong>现象</strong>：听说串扰会影响时序，就把所有串扰违例都当时序问题去修。</p>
+<p><strong>事实</strong>：串扰有两种后果，危害方式完全不同：</p>
+<div class="tbl"><table><thead><tr><th>类型</th><th>是什么</th><th>后果</th><th>严重性</th></tr></thead><tbody><tr><td><strong>Delta Delay</strong></td><td>受害线延迟被改变（变快或变慢）</td><td>时序变差</td><td>影响性能</td></tr><tr><td><strong>Glitch</strong></td><td>稳态信号上被灌出一个毛刺</td><td><strong>功能错误</strong></td><td>可能导致芯片失效</td></tr></tbody></table></div>
+<p><strong>后果</strong>：只修 delta delay，漏掉 glitch——而 glitch 可能让一个本该保持为 0 的信号瞬间变成 1，直接功能失效。</p>
+<p><strong>做法</strong>：两种都要查。glitch 分析通常需要专门的 noise 分析（不是普通 STA 能覆盖的）。</p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · 以为天线效应只是「DRC 的一种」</div><div class="pit-b"><p><strong>现象</strong>：看到 antenna violation，当成普通 DRC，随手插个二极管了事。</p>
+<p><strong>事实</strong>：天线效应的物理机制很严重：<strong>长金属线在等离子刻蚀过程中会收集电荷，电荷积累到一定程度会击穿 MOS 管的栅氧</strong>。栅氧一旦击穿，晶体管就永久损坏。</p>
+<p><strong>后果</strong>：这不是「良率略降」，是<strong>芯片直接报废</strong>。而且损坏发生在制造阶段，测试才能发现。</p>
+<p><strong>做法</strong>：</p>
+<ul><li>布线时开 <code>-drouteFixAntenna true</code> 让工具自动跳层；</li><li>允许自动插二极管（<code>-routeInsertAntennaDiode</code>）；</li><li>剩下的手工处理，不能简单 waiver。</li></ul></div></div>
+<div class="pit"><div class="pit-h">常见坑 · 为了修串扰把所有线都拉开间距</div><div class="pit-b"><p><strong>现象</strong>：串扰报告有一堆违例，干脆全局加大 spacing。</p>
+<p><strong>事实</strong>：加大间距会<strong>占用大量布线资源</strong>，导致别处绕不通或 DRC 爆发。</p>
+<p><strong>后果</strong>：串扰修好了，route 崩了。</p>
+<p><strong>正确做法</strong>：</p>
+<ul><li>只对<strong>真正敏感</strong>的线（时钟、关键路径、高速信号）加间距或屏蔽；</li><li>一般信号可以通过<strong>错开走线层</strong>、缩短平行长度来降低耦合；</li><li>用 SI-driven routing 让工具在布线时自己规避。</li></ul></div></div>
+<div class="quiz"><div class="quiz-h">自测</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>为什么布完线必须重新做 RC Extraction？</div>
+  <div class="q-a">因为布线前用的都是估算的寄生模型。真实金属的电阻电容取决于实际几何（线宽、长度、所在层、与邻线距离），与估算可能差 30% 以上。不重新提取，时序报告就是假的，基于它做的优化决策全错。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>串扰的物理来源是什么？</div>
+  <div class="q-a">两根平行走线之间形成耦合电容。一根线翻转时，通过这个电容把干扰灌到另一根线上。平行长度越长、间距越近，耦合越强。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>Delta Delay 和 Glitch 的区别是什么？哪个更危险？</div>
+  <div class="q-a">Delta Delay 是受害线的延迟被改变（变快或变慢），影响时序性能；Glitch 是稳态信号上被灌出毛刺，可能导致功能错误。Glitch 更危险，因为它让本该保持的信号瞬间翻转，可能直接导致芯片失效，而且普通 STA 查不出来。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>天线效应的物理机制是什么？为什么后果严重？</div>
+  <div class="q-a">长金属线在等离子刻蚀中收集电荷，电荷积累到一定程度会击穿 MOS 管的栅氧。栅氧击穿意味着晶体管永久损坏，芯片直接报废。这不是良率问题，是必失效。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>修串扰时为什么不能全局加大 spacing？</div>
+  <div class="q-a">因为会占用大量布线资源，导致别处绕不通或 DRC 爆发，串扰修好了 route 崩了。应该只对真正敏感的线（时钟、关键路径）加间距或屏蔽，一般信号靠错层和缩短平行长度解决。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>Post-Route 阶段做优化，和 place / cts 阶段的优化有什么本质不同？</div>
+  <div class="q-a">本质不同在于寄生参数的真实性：前面阶段用的是估算模型，Post-Route 用的是真实几何提取的 RC。所以这个阶段的时序结论更接近真实，优化也更有意义——但代价是每次优化后都要重新提取才能看到效果。</div>
+</div></div>
+<div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul><li>能解释为什么布完线必须重新 extractRC</li><li>能说清耦合电容与串扰的物理关系</li><li>能区分 delta delay（性能）与 glitch（功能）两种后果</li><li>知道 glitch 需要专门 noise 分析，普通 STA 查不出</li><li>能说出天线击穿栅氧的机制，知道这不是可 waive 的 DRC</li><li>知道修串扰要针对性处理，不能全局加间距</li><li>能按「提取 → 报时序 → 修串扰/天线」的顺序做 Post-Route 优化</li></ul></div>
 <h3>十四、本课总结与下一课</h3>
 <ul><li>理解 Post-Route 阶段与真实 Routed Parasitics 的关系。</li><li>掌握 setExtractRCMode / extractRC 的基本用法和 Engine / EffortLevel 选择。</li><li>理解 R、Ground Cap、Coupling Cap 和 RC Delay。</li><li>理解 Crosstalk 中 Aggressor / Victim / Delta Delay / Glitch。</li><li>掌握 Timing-Driven / SI-Driven Routing 的目标和拥塞权衡。</li><li>理解 Process Antenna Effect 与 Layer Hop / Diode Repair。</li><li>掌握 Multi-Cut Via、Post-Route Via Swap 和 Wire Spreading 的使用条件。</li><li>掌握 optDesign -postRoute / -hold 的 Setup / Hold 优化。</li><li>能够进行 Post-Route RC / SI / Timing / DRC 的闭环复验。</li><li>建立可回滚、可追溯的 Post-Route Optimization 流程。</li></ul>
 <p>下一课：Route 第 4 / 4 课时 第三十六讲：Routing 收尾与 Chip Finishing——Metal Fill、Density、Filler / Decap、DRC / LVS / Antenna / EM / IR Drop 检查，以及最终 Route Handoff。</p>

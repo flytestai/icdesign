@@ -202,23 +202,41 @@
       <p class="hero-en">Lesson 17: CTS Basics and Clock Tree Structure</p>
       <p class="hero-sum">Placement 阶段已经把标准单元放到了 Core 内，但时钟网络还没有形成最终的物理分配树。时钟需要到达设计中大量触发器、锁存器和 Macro Clock Pin。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈15 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈22 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="15"><section class="ch" id="l19" data-ch="l19" data-title="第 19 课时｜CTS 基础与时钟树结构">
+    <article id="article" data-est-min="22"><section class="ch" id="l19" data-ch="l19" data-title="第 19 课时｜CTS 基础与时钟树结构">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l19"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
-  <p>本课学习目标：</p>
-<ul><li>理解 Clock Tree Synthesis 的作用及其在后端流程中的位置。</li><li>认识 Clock Source / Root、Clock Buffer、Clock Branch、Clock Gate 和 Clock Sink。</li><li>理解 Clock Latency、Insertion Delay 和 Clock Skew。</li><li>理解 Clock Transition、Fanout、Capacitance 与 Buffer Tree 的关系。</li><li>认识 Top / Trunk / Leaf Clock Nets 与 H-Tree 结构。</li><li>了解 Innovus 20.10 CCOpt / CTS 的典型配置和命令顺序。</li><li>通过 Clock Tree Debugger 的入口认识后续真实时钟树调试界面。</li></ul>
-<p><strong>课程定位</strong> 这是 CTS 阶段第一课。先建立时钟树结构和术语基础，本课不在真实项目数据库上直接执行 ccopt_design；完整配置和运行安排在后续课时。</p>
-<p><strong>图片真实性说明</strong> 本课使用你提供的真实 Innovus 20.10 主界面截图标注 Clock 菜单；其他六张图为教学绘制示意图，不冒充真实芯片 GDS 或实际 CTS 结果。AI 图片生成服务本次返回错误，因此没有 AI 图片。</p>
+  <div class="goal"><span>本章目标</span>能解释 Clock Tree Synthesis 的作用及其在后端流程中的位置；能说出 Clock Source / Root、Clock Buffer、Clock Branch、Clock Gate 和 Clock Sink；能解释 Clock Latency、Insertion Delay 和 Clock Skew；能解释 Clock Transition、Fanout、Capacitance 与 Buffer Tree 的关系；能说出 Top / Trunk / Leaf Clock Nets 与 H-Tree 结构；能说出 Innovus 20.10 CCOpt / CTS 的典型配置和命令顺序；通过 Clock Tree Debugger 的入口认识后续真实时钟树调试界面。</div>
+<div class="scene"><div class="scene-h">工作场景 · 到此为止，时钟一直是「理想」的——工具假设它同一瞬间到达所有寄存器。但真实芯片里，时钟从 pad 进来，要经过一级级 buffer，走很长的线，才能送到几十万个触发器。<strong>每一级的延迟都不同，每个触发器的到达时间都不同。</strong> CTS 就是专门建这套配送网络：让时钟又快又整齐地送到每一个点。这一课先认识时钟树长什么样。</div><div class="scene-b"></div></div>
 <h3>一、为什么需要 CTS？</h3>
 <p>Placement 阶段已经把标准单元放到了 Core 内，但时钟网络还没有形成最终的物理分配树。时钟需要到达设计中大量触发器、锁存器和 Macro Clock Pin。若用一个普通驱动单元直接驱动所有时钟负载，会出现过大的 Fanout、总电容、Transition 和延迟。</p>
 <p>CTS 的目标是根据时钟约束、Sink 位置、库单元能力和布线资源，插入并组织时钟 Buffer / Inverter 等单元，形成可实现的时钟网络，使时钟到达时间、Skew、Transition、Capacitance 和功耗满足项目目标。</p>
 <div class="tbl"><table><thead><tr><th>阶段</th><th>时钟网络状态</th><th>主要关注</th></tr></thead><tbody><tr><td>Placement / Pre-CTS</td><td>通常采用 Ideal Clock 或项目指定的理想时钟模型</td><td>数据路径、布局、预估时序</td></tr><tr><td>CTS / CCOpt</td><td>插入 Clock Buffer / Inverter，形成实际时钟树</td><td>Insertion Delay、Skew、Transition、Clock Tree Area</td></tr><tr><td>Post-CTS Optimization</td><td>基于 Propagated Clock 优化 Setup / Hold 与 DRV</td><td>真实时钟到达时间、Skew、Setup / Hold</td></tr><tr><td>Route / Post-Route</td><td>时钟与数据网络进一步详细布线并提取寄生</td><td>实际 RC、SI、DRC、最终时序</td></tr></tbody></table></div>
 <p><strong>重要区别</strong> CTS 不是普通数据路径 Buffer 插入。时钟网络具有高活动率、严格的到达时间关系和专门的布线要求，必须按时钟约束和 Clock Sink 关系整体构建。</p>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Clock Sink</span><span class="term-zh">时钟终点</span></div>
+  <div class="term-b"><p>时钟树的<strong>叶子节点</strong>，通常就是触发器的 CK 引脚（也包括 clock gating 单元的时钟端）。一棵树的 sink 数量直接决定树规模，几百个到几万个不等。</p></div>
+</div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Insertion Delay</span><span class="term-zh">插入延迟</span></div>
+  <div class="term-b"><p>从时钟源点（通常是芯片的时钟输入 pad）到某个 sink 的<strong>总延迟</strong>。CTS 的目标之一就是让这个延迟可控、各分支之间接近。</p></div>
+</div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Clock Skew</span><span class="term-zh">时钟偏斜</span></div>
+  <div class="term-b"><p>同一时钟域内，<strong>不同 sink 之间到达时间的差值</strong>。分 Global Skew（全局，任意两点间的最大差）和 Local Skew（局部，只在有逻辑关联的路径之间）。CTS 主要压 Global，时序分析更关心 Local。</p></div>
+</div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Clock Latency</span><span class="term-zh">时钟潜伏期</span></div>
+  <div class="term-b"><p>时钟从源到 sink 的时间，可以细分为 Source Latency（源到树的根）和 Network Latency（根到 sink）。和 Insertion Delay 说的是同一件事的不同切法。</p></div>
+</div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">H-Tree</span><span class="term-zh">H 形树</span></div>
+  <div class="term-b"><p>一种<strong>对称的时钟树拓扑</strong>：像字母 H 一样逐级二分，保证每个 sink 到根的距离相等。理论上能做到零 skew，实际受布局限制只能近似。</p></div>
+</div>
 <h3>二、时钟树的基本结构：Source、Root、Branch、Sink</h3>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l17-1.png" data-fig="stage3-l17-1.png"><img src="/fig/stage3-l17-1.png" alt="图 1：Clock Source / Root、Trunk Buffer、Leaf Buffer 和 Clock Sink 的层级示意图。" loading="lazy" decoding="async"></a><figcaption>图 1：Clock Source / Root、Trunk Buffer、Leaf Buffer 和 Clock Sink 的层级示意图。</figcaption></figure>
 <div class="tbl"><table><thead><tr><th>术语</th><th>含义</th><th>常见对象</th></tr></thead><tbody><tr><td>Clock Source</td><td>时钟输入源或时钟产生端</td><td>顶层 clock port、PLL / divider 输出</td></tr><tr><td>Clock Root</td><td>CTS 时钟树追踪的根节点 / Root Pin</td><td>CCOpt clock tree source pin</td></tr><tr><td>Clock Buffer / Inverter</td><td>逐级驱动、分配和调整时钟延迟的单元</td><td>专用 CLKBUF、CLKINV</td></tr><tr><td>Clock Branch</td><td>从上一级节点分出的时钟分支</td><td>Top / Trunk / Leaf 网络分支</td></tr><tr><td>Clock Gate</td><td>根据使能条件允许或阻断时钟脉冲的门控单元</td><td>ICG / Clock Gating Cell</td></tr><tr><td>Clock Sink</td><td>需要接收时钟的终端时钟 Pin</td><td>DFF / Latch CK、Macro Clock Pin</td></tr></tbody></table></div>
@@ -284,28 +302,46 @@
 <p><strong>本课范围</strong> 本课只介绍命令和报告用途，不代表当前设计已经完成 CTS。下一课将开始 CTS 前配置检查、SDC / MMMC 和 Clock Tree Spec。</p>
 <h3>十二、进入 CTS 实操前的准备清单</h3>
 <ul><li>Placement 阶段已完成验收，使用 accepted.enc 候选数据库。</li><li>SDC 中所有主时钟、Generated Clock、Clock Uncertainty 和 Clock Latency 定义已复核。</li><li>MMMC 中活动 Setup / Hold Views 已确认。</li><li>Clock Sink 范围明确，包括 Standard Cell FF / Latch、Macro Clock Pin 和 Clock Gate。</li><li>CTS 可使用的 Clock Buffer / Inverter / ICG 单元已从 Liberty / LEF 中确认。</li><li>Dont Use / Dont Touch / Clock Cell 约束已检查。</li><li>CTS 使用的 Metal Layer、NDR、Shielding 和 PG 冲突规则已明确。</li><li>目标 Max Transition、Skew、Insertion Delay 和 Clock Power 预算已有项目依据。</li><li>已备份 Placement 基线，准备好单独的 CTS 输出数据库目录。</li></ul>
-<h3>十三、课后实操练习</h3>
-<p>本课以认识界面和术语为主，不要求直接运行 ccopt_design。请在 Innovus 20.10 中打开第十六课交付的 Placement 数据库。</p>
-<ul><li>1. 恢复 Placement accepted.enc，确认 Top Name 和 Placement 状态。</li></ul>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ul><li>2. 在真实 Innovus 主界面定位 Clock 菜单，并记录菜单位置。</li></ul>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ul><li>3. 在右侧 Net 显示控制中找到 Clock 网络显示选项（若当前设计已有 Clock Net）。</li></ul>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ul><li>4. 从 SDC 中找出一个主时钟，记录 Clock Name、Period、Source Port 和 Waveform。</li></ul>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ul><li>5. 从网表中找出一个时钟触发器，记录其 Clock Pin 名称。</li></ul>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ul><li>6. 根据本课图示，画出该时钟从 Source 到至少两级 Buffer 再到 Sink 的概念路径。</li></ul>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ul><li>7. 运行 get_ccopt_property -help *，只查看帮助，不修改任何 CCOpt 属性。</li></ul>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ul><li>8. 记录项目库中可供 CTS 使用的 Buffer / Inverter / ICG 单元候选名称。</li></ul>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ul><li>9. 整理当前尚未明确的 CTS 参数：Transition、Skew、NDR、Routing Layer 和 Clock Power Budget。</li></ul>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<div class="lab"><div class="lab-h"><span class="lab-tag">动手</span>上机练一遍</div><div class="lab-b"><ol><li>1. 恢复 Placement accepted.enc，确认 Top Name 和 Placement 状态。</li><li>2. 在真实 Innovus 主界面定位 Clock 菜单，并记录菜单位置。</li><li>3. 在右侧 Net 显示控制中找到 Clock 网络显示选项（若当前设计已有 Clock Net）。</li><li>4. 从 SDC 中找出一个主时钟，记录 Clock Name、Period、Source Port 和 Waveform。</li><li>5. 从网表中找出一个时钟触发器，记录其 Clock Pin 名称。</li><li>6. 根据本课图示，画出该时钟从 Source 到至少两级 Buffer 再到 Sink 的概念路径。</li><li>7. 运行 get_ccopt_property -help *，只查看帮助，不修改任何 CCOpt 属性。</li><li>8. 记录项目库中可供 CTS 使用的 Buffer / Inverter / ICG 单元候选名称。</li><li>9. 整理当前尚未明确的 CTS 参数：Transition、Skew、NDR、Routing Layer 和 Clock Power Budget。</li></ol>
+<p>验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。</p></div></div>
 <h4>知识检测</h4>
 <div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>参考答案要点</th></tr></thead><tbody><tr><td>1</td><td>CTS 的主要作用是什么？</td><td>建立时钟 Buffer / Inverter 网络，把 Clock 分配到所有 Sink，并控制 Skew / Transition / Latency</td></tr><tr><td>2</td><td>Clock Root 与 Clock Sink 有什么区别？</td><td>Root 是时钟树追踪起点；Sink 是需要接收时钟的终端 Clock Pin</td></tr><tr><td>3</td><td>Insertion Delay 是什么？</td><td>时钟从 Clock Root 经过时钟单元和时钟网络到达 Sink 的延迟</td></tr><tr><td>4</td><td>按本课定义，正 Skew 表示什么？</td><td>Capture Clock 比 Launch Clock 晚到</td></tr><tr><td>5</td><td>正 Skew 对 Setup / Hold 的常见影响是什么？</td><td>通常有利于 Setup，但可能不利于 Hold</td></tr><tr><td>6</td><td>Leaf / Trunk / Top Net 有什么区别？</td><td>Leaf 连接 Sink；Trunk 为默认非 Leaf 网络；Top 由配置的高 Fanout 阈值识别</td></tr><tr><td>7</td><td>为什么时钟网络需要多级 Buffer？</td><td>控制每级 Fanout、Capacitance、Transition 和驱动延迟</td></tr><tr><td>8</td><td>ccopt_design 与 ccopt_design -cts 有什么区别？</td><td>前者执行完整 CCOpt；后者执行独立 CTS / Global Skew Balancing</td></tr><tr><td>9</td><td>为什么不能直接照抄手册里的 target_skew？</td><td>Skew 目标必须根据项目频率、约束、PVT、库和 CTS 预算确定</td></tr></tbody></table></div>
+<div class="pit"><div class="pit-h">常见坑 · 以为 skew 越小越好</div><div class="pit-b"><p><strong>现象</strong>：CTS 参数里把 target_skew 设到很小（比如 20ps），觉得越整齐越好。</p>
+<p><strong>事实</strong>：skew 压得越小，工具要做的工作越多：加更多 buffer、绕更长的线、耗更多功耗。而且<strong>压 skew 会推高 insertion delay</strong>——因为要让所有分支都等最慢的那个。</p>
+<p><strong>后果</strong>：功耗和面积上去了,时钟树变长，insertion delay 变大反而让 setup 更难满足；而且可能永远做不收敛。</p>
+<p><strong>理解</strong>：skew 和 insertion delay 是<strong>一对要权衡的目标</strong>。工程上是「达标即可」，不是「越小越好」。具体目标看项目规范和时钟频率。</p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · 分不清 Global Skew 和 Local Skew，用错地方</div><div class="pit-b"><p><strong>现象</strong>：看报告说 skew 是 80ps，不知道这个数字是好是坏。</p>
+<p><strong>事实</strong>：两个 skew 的口径和用途完全不同。</p>
+<div class="tbl"><table><thead><tr><th></th><th>含义</th><th>谁关心</th></tr></thead><tbody><tr><td><strong>Global Skew</strong></td><td>同一时钟域任意两个 sink 的最大差</td><td><strong>CTS 工具</strong>主要优化它</td></tr><tr><td><strong>Local Skew</strong></td><td>同一域内<strong>有逻辑关联</strong>的两个 sink 之差</td><td><strong>时序分析</strong>关心它</td></tr></tbody></table></div>
+<p><strong>为什么重要</strong>：连个没什么关系的远端触发器之间 skew 大，对时序毫无影响。所以 CTS 阶段盯着 global skew，时序分析看 local skew。</p>
+<p><strong>后果</strong>：拿 global skew 数字去判断时序好坏，会误判——global 大不代表时序差，global 小也不代表时序好。</p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · 以为时钟树只是「插 buffer」</div><div class="pit-b"><p><strong>现象</strong>：觉得 CTS 就是给长线插一堆 buffer 让信号变强。</p>
+<p><strong>事实</strong>：CTS 要做的是<strong>平衡</strong>——让所有分支的延迟尽量接近。插 buffer 只是手段，核心是决定「每个分支插几个、插在哪、用什么驱动、走哪条路径」。</p>
+<p><strong>后果</strong>：只按「加驱动」的思路做，会发现 skew 怎么调都不收敛：因为各分支长度本来就不一样，光加强驱动不能让它对齐。</p>
+<p><strong>正确认识</strong>：CTS 的本质是<strong>拓扑规划 + 延迟均衡</strong>，buffer 和线型（NDR）是执行手段。</p></div></div>
+<div class="quiz"><div class="quiz-h">自测</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>CTS 在整个后端流程中处于什么位置？它解决什么问题？</div>
+  <div class="q-a">在 placement 之后、routing 之前。它把「理想时钟」变成「真实时钟树」：规划从时钟源到每一个 sink 的路径，插入 buffer、平衡延迟、控制 skew，让时钟既按时到达又足够整齐。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>Clock Source、Root、Branch、Sink 分别指什么？</div>
+  <div class="q-a">Source 是时钟源头（通常是芯片时钟输入 pad）；Root 是时钟树的根节点（时钟进入树的位置）；Branch 是树的分支节点；Sink 是叶子节点，通常是触发器的 CK 引脚。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>Insertion Delay 和 Clock Skew 的区别是什么？</div>
+  <div class="q-a">Insertion Delay 是「源到某个 sink 的总延迟」（绝对值，描述快慢）；Clock Skew 是「不同 sink 之间的到达时间差」（相对值，描述整齐度）。前者关心快慢，后者关心一致性。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>Global Skew 和 Local Skew 分别是什么？谁更关心哪个？</div>
+  <div class="q-a">Global 是同域任意两点间的最大差，CTS 工具主要优化它；Local 是同域内有逻辑关联的两点之差，时序分析更关心它。因为无关的两点 skew 大对时序没影响。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>为什么说 skew 不是越小越好？</div>
+  <div class="q-a">压 skew 要多插 buffer、绕更长线、多耗功耗，还会推高 insertion delay（要让所有分支等最慢的）。skew 和 insertion delay 是需要权衡的一对目标，工程上是「达标即可」。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>H-Tree 为什么能做到低 skew？实际能做到吗？</div>
+  <div class="q-a">H-Tree 是逐级二分的对称结构，保证每个 sink 到根的距离相等，理论上零 skew。实际做不到，因为单元分布不均匀、macro 占位会破坏对称，只能近似。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>CTS 的本质是什么？为什么不能只靠「插 buffer 加强驱动」？</div>
+  <div class="q-a">本质是拓扑规划 + 延迟均衡。各分支物理长度本来就不一样，光加强驱动不能让它们对齐——必须通过调整拓扑（在哪里分叉、每个分支插几级）来实现延迟平衡。</div>
+</div></div>
+<div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul><li>能说出 CTS 在流程中的位置，以及它要解决的核心问题</li><li>能区分 Source / Root / Branch / Sink 四个层级的角色</li><li>能说清 Insertion Delay（绝对值）与 Clock Skew（相对值）的区别</li><li>能区分 Global Skew 与 Local Skew，知道 CTS 和时序分析各关注哪个</li><li>理解 skew 不是越小越好，知道它与 insertion delay 要权衡</li><li>能解释 H-Tree 的原理以及为什么实际只能近似</li><li>知道 CTS 的本质是拓扑规划与延迟均衡，不只是插 buffer</li></ul></div>
 <h3>十四、本课总结与下一课</h3>
 <ul><li>理解 CTS 在 Placement 和 Route 之间的作用。</li><li>能够识别 Clock Source / Root、Buffer、Branch、Clock Gate 和 Sink。</li><li>理解 Top / Trunk / Leaf 网络类型。</li><li>掌握 Insertion Delay、Clock Latency 和 Clock Skew 的基本区别。</li><li>理解 Clock Transition、Fanout、Capacitance 和时钟功耗之间的关系。</li><li>认识 H-Tree 和 Balanced Clock Tree 的基本思想。</li><li>了解 create_ccopt_clock_tree_spec、ccopt_design、report_ccopt_clock_trees 和 Clock Tree Debugger 的作用。</li></ul>
 <p>下一课：CTS 第 2 / 14 课时 第十八讲：CTS 前置条件与时钟约束检查。重点学习 SDC 主时钟 / Generated Clock、Clock Sink 识别、MMMC Setup / Hold View、CTS Buffer Cell 选择和 CCOpt Configuration Check。</p>

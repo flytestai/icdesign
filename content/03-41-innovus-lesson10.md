@@ -11,19 +11,10 @@ summary: 上一课已经创建了 Core Ring 和 Power Stripe。但 Ring / Stripe
 
 ## 第 10 课时｜Powerplan 进阶：PG Via 与 Special Route {#l10}
 
-本课学习目标：
-
-- 理解 PG Via、Via Array 和 Via Stack 的作用与区别。
-- 掌握 Special Route（sroute）的连接目标与基本参数。
-- 理解 Standard Cell Follow Pin 的形成方式及连接路径。
-- 掌握 SRAM / ROM 等 Macro PG Pin 的映射和物理连接方法。
-- 使用 verifyPowerVia、verifyConnectivity、verify_drc 等命令检查电源网络。
-
-**本课承接上一课** 上一课已经建立 VDD / VSS 全局映射、Core Power Ring 和 Power Stripe。本课继续完成 Ring、Stripe、标准单元电源轨和 Macro PG Pin 之间的实际连接，并对 PG Via、连通性和特殊布线 DRC 进行检查。
-
-**适用范围与版本** 本课以 Cadence Innovus 20.10 Legacy Tcl 风格讲解。公开可核对的详细命令说明主要参考 Innovus User Guide Product Version 19.11；20.10 的菜单、默认值和选项可能随补丁或项目配置变化，执行前应使用本机 help / man 核对。
-
-**图片真实性说明** 本课使用你提供的 Innovus 20.10 真实主界面截图标注 Route 菜单；PG Via 图为 AI 生成的概念图，Follow Pin、Macro PG、SRoute 参数和检查流程图为教学示意图。示意图不会冒充真实软件窗口或真实 GDS。
+:::goal 能解释 PG Via 为什么必须「打一片」而不是打一个（电流容量与电阻）；能说清 Via Array 与 Via Stack 的区别，以及什么时候需要 stack；能说出 sroute 要连哪几类目标（Follow Pin / Macro Pin / Ring / Stripe / Pad）；能解释 Standard Cell 的 Follow Pin 是怎么形成的、为什么它天然就和单元引脚对齐；能查 Macro 的 PG Pin 名称不一致时怎么映射；能用 verifyPowerVia / verifyConnectivity / verify_drc 三条命令分别检查不同的东西。
+:::
+:::scene 上一课把 Ring 和 Stripe 画出来了，但版图上它们**互不相通**——Ring 悬在四周、Stripe 穿过中间、单元下面还没有电。这一课做的是「接线」：用 Via 把上下层金属连起来，用 sroute 把电真正接到每一行单元和每个 macro 的引脚上。**画得再漂亮的 PG，不通电就是一堆装饰。**
+:::
 
 ### 一、回顾：为什么 Ring / Stripe 之后还要做连接？
 
@@ -38,6 +29,18 @@ summary: 上一课已经创建了 Core Ring 和 Power Stripe。但 Ring / Stripe
 | Macro PG Pin | SRAM / ROM 等宏单元的电源引脚 | 将 Macro 的每个 PG Pin 连接到对应 PG 网格 |
 
 **完整连接路径** Core Ring ↔ Power Stripe ↔ PG Via ↔ Follow Pin ↔ Standard Cell PG Pin；Macro 侧则是 Ring / Stripe ↔ PG Via / Special Wire ↔ Macro PG Pin。不同项目的实际层号和拓扑由 PDK、LEF 与电源规划决定。
+
+:::term PG Via | 电源地过孔
+连接上下两层金属的垂直通路，专用于电源网络。和信号 Via 的区别是：**电源 Via 要打一片（array），不是打一个**——单个 Via 的载流能力有限，电流大时会因 EM 烧断。
+:::
+
+:::term Via Array | 过孔阵列
+在一片区域里密集排布多个 Via，并联增加载流能力、降低连接电阻。电源连接必须用 array，不能靠单个 Via。
+:::
+
+:::term Via Stack | 过孔堆叠
+连续穿多层（如 M1→M2→M3→M4）的一串 Via。当需要从很低的层跨到很高的层时，用 stack 比在同层绕线更省面积，但要注意工艺是否允许直接堆叠（有些工艺要求错位）。
+:::
 
 ### 二、PG Via、Via Array 与 Via Stack
 
@@ -335,42 +338,18 @@ saveDesign ../output/powerplan_part2_done.enc
 | verify_drc 报 Short / Spacing | Via Enclosure、Cut Spacing 或金属宽间距不满足 PDK | 按 PDK / LEF / DRC 规则调整，不要用错误 Via 强行连接 |
 | sroute 生成了连接但数量异常 | 目标范围、实例范围或 Layer Change Range 设置不合理 | 分别运行 corePin 与 blockPin，比较日志和连接数量 |
 
-### 十、课后实操练习
-
-请在已经完成第九课 Ring / Stripe 的 Innovus 20.10 数据库中完成练习。如果当前没有载入设计，不要在 Not in Memory 的空白会话中执行。
-
+:::lab 上机练一遍
 1. 运行 checkDesign -powerGround，记录 VDD / VSS PG Pin 映射情况。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 2. 使用 sroute -connect corePin 为标准单元 Row 创建 Follow Pin。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 3. 查看 SRAM 的 LEF，记录其真实 PG Pin 名称、PORT 和金属层。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 4. 使用 sroute -connect blockPin 将 u_sram0 的 Macro PG Pin 接入 Ring / Stripe。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 5. 运行 verifyPowerVia，查看是否有 Missing Via，并记录缺失的 Net / Layer Pair。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 6. 运行 verifyConnectivity -net {VDD VSS} -type special -noAntenna -allPGPinPort。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 7. 运行 verify_drc -check_only special，检查 Special Route 是否存在 Short / Spacing / Cut 违规。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 8. 保存设计数据库、报告文件和最终布局截图，整理成 PG 连接检查记录。
 
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
+验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
+:::
 #### 知识检测
 
 | 题号 | 问题 | 参考答案要点 |
@@ -382,6 +361,67 @@ saveDesign ../output/powerplan_part2_done.enc
 | 5 | 为什么 Macro PG Pin 名称要查 LEF？ | 不同 Macro 的电源 Pin 名称和 PORT 几何可能不同 |
 | 6 | verifyPowerVia 和 verifyConnectivity 有什么区别？ | 前者检查缺失 PG Via；后者检查 Special PG 网络连通性 |
 | 7 | 连通性报告干净是否代表 IR / EM 合格？ | 不代表，还需要电源完整性与 Signoff 分析 |
+
+:::pitfall 电源 Via 只打了一个
+**现象**：画 PG 时沿用信号走线的习惯，两层金属之间放了一个 Via 就算连上了。
+
+**事实**：单个 Via 的载流能力很小（几十 μA 到几百 μA 量级，随工艺变），而电源线要过的电流是**安培级**。一个 Via 会被电流烧断——这就是 EM 失效最典型的形态。
+
+**正确做法**：电源连接一律用 **Via Array**（一片密集排列的 Via），数量按电流和单个 Via 的载流能力算。工具通常有自动打 array 的参数，不要手动放单个。
+
+**判断方法**：跑 `verifyPowerVia`，它会报出哪些电源连接 Via 数量不足。
+:::
+
+:::pitfall Macro 的 PG Pin 名字和设计里的不一样，直接跑 sroute 连不上
+**现象**：`sroute` 跑完，macros 的电源没接上，verifyConnectivity 报一堆 floating。
+
+**事实**：SRAM 的电源引脚可能叫 `VDD` / `VSS`，也可能叫 `VDDM` / `VSSM`、`VDDPE` / `VSSE`、`PWR` / `GND`——**每个 IP 厂商的命名都不一样**。而你的全局网络叫 VDD/VSS，名字对不上，工具就不知道要把它们视为同一个网络。
+
+**做法**：先查这个 macro 的 LEF 里 PG pin 实际叫什么（`dbGet` 或看 LEF），然后建立映射：
+
+```tcl
+globalNetConnect VDD -type pgpin -pin VDDM -inst * -override
+globalNetConnect VSS -type pgpin -pin VSSM -inst * -override
+```
+
+**记住**：**每个不同命名的 macro 都要单独做一次映射**，漏一个就有一片不供电。
+:::
+
+:::pitfall 用 verify_drc 代替 verifyConnectivity
+**现象**：跑完 verify_drc 全绿，以为电源没问题。
+
+**事实**：两条命令查的**完全不是一回事**。
+
+| 命令 | 查什么 | 查不出什么 |
+|---|---|---|
+| `verify_drc` | 几何规则：间距、宽度、包围 | **连没连上** |
+| `verifyConnectivity` | 网络连通性：有没有 open/floating | 几何是否违规 |
+| `verifyPowerVia` | 电源 Via 数量是否足够 | 其他 |
+
+**后果**：PG 打得很规整（DRC 全绿），但某段悬空没接上——verify_drc 完全不会报，因为几何上没毛病。
+
+**正确顺序**：先 `verifyConnectivity`（通不通）→ 再 `verify_drc`（画得好不好）→ 最后 `verifyPowerVia`（Via 够不够）。
+:::
+
+:::quiz
+电源 Via 为什么必须打成 array，不能只放一个？| 单个 Via 载流能力只有几十到几百 μA，而电源线要过安培级电流。一个 Via 会因 EM 被烧断。必须用密集的 Via Array 并联，数量按电流和单 Via 载流能力算。
+Via Array 和 Via Stack 有什么区别？| Array 是同一层间密集排布多个 Via，为了并联增加载流能力和降低电阻；Stack 是连续穿多层的串联 Via，为了从低层跨到高层时省面积。两者解决的问题不同。
+Macro 的 PG Pin 名字和设计里的 VDD/VSS 对不上怎么办？| 用 globalNetConnect 建立映射，例如 `globalNetConnect VDD -type pgpin -pin VDDM -inst * -override`。每个不同命名的 macro 都要单独映射一次，漏一个就不供电。
+sroute 需要连哪几类目标？| Follow Pin（标准单元）、Macro Pin（macro 电源引脚）、Ring、Stripe、以及 Pad 连接。要让这些原本分离的结构真正连成一整张网。
+Standard Cell 的 Follow Pin 是怎么形成的？为什么它能天然和单元引脚对齐？| Follow Pin 是沿每一行单元横向延伸的电源轨。它天然对齐是因为单元在库里就是按行高和固定引脚位置设计的——库里的 VDD/VSS 引脚高度固定，所以每一行的轨都能精确对上。
+verify_drc 全绿是否说明电源网络没问题？为什么？| 不是。verify_drc 只查几何规则（间距、宽度、包围），查不出「有没有连上」。PG 打得很规整但某段悬空，DRC 完全不会报。必须另外跑 verifyConnectivity 查连通性。
+三条验证命令的正确执行顺序是什么？| 先 verifyConnectivity（确认通不通）→ 再 verify_drc（确认几何对不对）→ 最后 verifyPowerVia（确认 Via 数量够不够）。先确认接对了，再确认画好了，最后确认电流能力够。
+:::
+
+:::check
+- 能解释电源 Via 为什么必须是阵列而非单个（载流与 EM）
+- 能区分 Via Array 与 Via Stack 各自解决什么问题
+- 能说出 sroute 要连接的五类目标
+- 能解释 Follow Pin 为什么天然与单元引脚对齐
+- 遇到 macro PG pin 命名不一致时，会用 globalNetConnect 做映射
+- 能说出 verify_drc / verifyConnectivity / verifyPowerVia 三者查的不同东西
+- 知道验证顺序是「先连通、再几何、最后 Via 数量」
+:::
 
 ### 十一、本课总结与下一课
 

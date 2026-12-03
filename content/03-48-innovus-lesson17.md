@@ -11,19 +11,10 @@ summary: Placement 阶段已经把标准单元放到了 Core 内，但时钟网�
 
 ## 第 19 课时｜CTS 基础与时钟树结构 {#l19}
 
-本课学习目标：
-
-- 理解 Clock Tree Synthesis 的作用及其在后端流程中的位置。
-- 认识 Clock Source / Root、Clock Buffer、Clock Branch、Clock Gate 和 Clock Sink。
-- 理解 Clock Latency、Insertion Delay 和 Clock Skew。
-- 理解 Clock Transition、Fanout、Capacitance 与 Buffer Tree 的关系。
-- 认识 Top / Trunk / Leaf Clock Nets 与 H-Tree 结构。
-- 了解 Innovus 20.10 CCOpt / CTS 的典型配置和命令顺序。
-- 通过 Clock Tree Debugger 的入口认识后续真实时钟树调试界面。
-
-**课程定位** 这是 CTS 阶段第一课。先建立时钟树结构和术语基础，本课不在真实项目数据库上直接执行 ccopt_design；完整配置和运行安排在后续课时。
-
-**图片真实性说明** 本课使用你提供的真实 Innovus 20.10 主界面截图标注 Clock 菜单；其他六张图为教学绘制示意图，不冒充真实芯片 GDS 或实际 CTS 结果。AI 图片生成服务本次返回错误，因此没有 AI 图片。
+:::goal 能解释 Clock Tree Synthesis 的作用及其在后端流程中的位置；能说出 Clock Source / Root、Clock Buffer、Clock Branch、Clock Gate 和 Clock Sink；能解释 Clock Latency、Insertion Delay 和 Clock Skew；能解释 Clock Transition、Fanout、Capacitance 与 Buffer Tree 的关系；能说出 Top / Trunk / Leaf Clock Nets 与 H-Tree 结构；能说出 Innovus 20.10 CCOpt / CTS 的典型配置和命令顺序；通过 Clock Tree Debugger 的入口认识后续真实时钟树调试界面。
+:::
+:::scene 到此为止，时钟一直是「理想」的——工具假设它同一瞬间到达所有寄存器。但真实芯片里，时钟从 pad 进来，要经过一级级 buffer，走很长的线，才能送到几十万个触发器。**每一级的延迟都不同，每个触发器的到达时间都不同。** CTS 就是专门建这套配送网络：让时钟又快又整齐地送到每一个点。这一课先认识时钟树长什么样。
+:::
 
 ### 一、为什么需要 CTS？
 
@@ -39,6 +30,26 @@ CTS 的目标是根据时钟约束、Sink 位置、库单元能力和布线资�
 | Route / Post-Route | 时钟与数据网络进一步详细布线并提取寄生 | 实际 RC、SI、DRC、最终时序 |
 
 **重要区别** CTS 不是普通数据路径 Buffer 插入。时钟网络具有高活动率、严格的到达时间关系和专门的布线要求，必须按时钟约束和 Clock Sink 关系整体构建。
+
+:::term Clock Sink | 时钟终点
+时钟树的**叶子节点**，通常就是触发器的 CK 引脚（也包括 clock gating 单元的时钟端）。一棵树的 sink 数量直接决定树规模，几百个到几万个不等。
+:::
+
+:::term Insertion Delay | 插入延迟
+从时钟源点（通常是芯片的时钟输入 pad）到某个 sink 的**总延迟**。CTS 的目标之一就是让这个延迟可控、各分支之间接近。
+:::
+
+:::term Clock Skew | 时钟偏斜
+同一时钟域内，**不同 sink 之间到达时间的差值**。分 Global Skew（全局，任意两点间的最大差）和 Local Skew（局部，只在有逻辑关联的路径之间）。CTS 主要压 Global，时序分析更关心 Local。
+:::
+
+:::term Clock Latency | 时钟潜伏期
+时钟从源到 sink 的时间，可以细分为 Source Latency（源到树的根）和 Network Latency（根到 sink）。和 Insertion Delay 说的是同一件事的不同切法。
+:::
+
+:::term H-Tree | H 形树
+一种**对称的时钟树拓扑**：像字母 H 一样逐级二分，保证每个 sink 到根的距离相等。理论上能做到零 skew，实际受布局限制只能近似。
+:::
 
 ### 二、时钟树的基本结构：Source、Root、Branch、Sink
 
@@ -256,46 +267,19 @@ Cadence 建议即使 Setup Slack 已关闭，也要检查 Skew Group 最大 Inse
 - 目标 Max Transition、Skew、Insertion Delay 和 Clock Power 预算已有项目依据。
 - 已备份 Placement 基线，准备好单独的 CTS 输出数据库目录。
 
-### 十三、课后实操练习
+:::lab 上机练一遍
+1. 1. 恢复 Placement accepted.enc，确认 Top Name 和 Placement 状态。
+2. 2. 在真实 Innovus 主界面定位 Clock 菜单，并记录菜单位置。
+3. 3. 在右侧 Net 显示控制中找到 Clock 网络显示选项（若当前设计已有 Clock Net）。
+4. 4. 从 SDC 中找出一个主时钟，记录 Clock Name、Period、Source Port 和 Waveform。
+5. 5. 从网表中找出一个时钟触发器，记录其 Clock Pin 名称。
+6. 6. 根据本课图示，画出该时钟从 Source 到至少两级 Buffer 再到 Sink 的概念路径。
+7. 7. 运行 get_ccopt_property -help *，只查看帮助，不修改任何 CCOpt 属性。
+8. 8. 记录项目库中可供 CTS 使用的 Buffer / Inverter / ICG 单元候选名称。
+9. 9. 整理当前尚未明确的 CTS 参数：Transition、Skew、NDR、Routing Layer 和 Clock Power Budget。
 
-本课以认识界面和术语为主，不要求直接运行 ccopt_design。请在 Innovus 20.10 中打开第十六课交付的 Placement 数据库。
-
-- 1. 恢复 Placement accepted.enc，确认 Top Name 和 Placement 状态。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
-- 2. 在真实 Innovus 主界面定位 Clock 菜单，并记录菜单位置。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
-- 3. 在右侧 Net 显示控制中找到 Clock 网络显示选项（若当前设计已有 Clock Net）。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
-- 4. 从 SDC 中找出一个主时钟，记录 Clock Name、Period、Source Port 和 Waveform。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
-- 5. 从网表中找出一个时钟触发器，记录其 Clock Pin 名称。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
-- 6. 根据本课图示，画出该时钟从 Source 到至少两级 Buffer 再到 Sink 的概念路径。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
-- 7. 运行 get_ccopt_property -help *，只查看帮助，不修改任何 CCOpt 属性。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
-- 8. 记录项目库中可供 CTS 使用的 Buffer / Inverter / ICG 单元候选名称。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
-- 9. 整理当前尚未明确的 CTS 参数：Transition、Skew、NDR、Routing Layer 和 Clock Power Budget。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
+验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
+:::
 #### 知识检测
 
 | 题号 | 问题 | 参考答案要点 |
@@ -309,6 +293,61 @@ Cadence 建议即使 Setup Slack 已关闭，也要检查 Skew Group 最大 Inse
 | 7 | 为什么时钟网络需要多级 Buffer？ | 控制每级 Fanout、Capacitance、Transition 和驱动延迟 |
 | 8 | ccopt_design 与 ccopt_design -cts 有什么区别？ | 前者执行完整 CCOpt；后者执行独立 CTS / Global Skew Balancing |
 | 9 | 为什么不能直接照抄手册里的 target_skew？ | Skew 目标必须根据项目频率、约束、PVT、库和 CTS 预算确定 |
+
+:::pitfall 以为 skew 越小越好
+**现象**：CTS 参数里把 target_skew 设到很小（比如 20ps），觉得越整齐越好。
+
+**事实**：skew 压得越小，工具要做的工作越多：加更多 buffer、绕更长的线、耗更多功耗。而且**压 skew 会推高 insertion delay**——因为要让所有分支都等最慢的那个。
+
+**后果**：功耗和面积上去了,时钟树变长，insertion delay 变大反而让 setup 更难满足；而且可能永远做不收敛。
+
+**理解**：skew 和 insertion delay 是**一对要权衡的目标**。工程上是「达标即可」，不是「越小越好」。具体目标看项目规范和时钟频率。
+:::
+
+:::pitfall 分不清 Global Skew 和 Local Skew，用错地方
+**现象**：看报告说 skew 是 80ps，不知道这个数字是好是坏。
+
+**事实**：两个 skew 的口径和用途完全不同。
+
+| | 含义 | 谁关心 |
+|---|---|---|
+| **Global Skew** | 同一时钟域任意两个 sink 的最大差 | **CTS 工具**主要优化它 |
+| **Local Skew** | 同一域内**有逻辑关联**的两个 sink 之差 | **时序分析**关心它 |
+
+**为什么重要**：连个没什么关系的远端触发器之间 skew 大，对时序毫无影响。所以 CTS 阶段盯着 global skew，时序分析看 local skew。
+
+**后果**：拿 global skew 数字去判断时序好坏，会误判——global 大不代表时序差，global 小也不代表时序好。
+:::
+
+:::pitfall 以为时钟树只是「插 buffer」
+**现象**：觉得 CTS 就是给长线插一堆 buffer 让信号变强。
+
+**事实**：CTS 要做的是**平衡**——让所有分支的延迟尽量接近。插 buffer 只是手段，核心是决定「每个分支插几个、插在哪、用什么驱动、走哪条路径」。
+
+**后果**：只按「加驱动」的思路做，会发现 skew 怎么调都不收敛：因为各分支长度本来就不一样，光加强驱动不能让它对齐。
+
+**正确认识**：CTS 的本质是**拓扑规划 + 延迟均衡**，buffer 和线型（NDR）是执行手段。
+:::
+
+:::quiz
+CTS 在整个后端流程中处于什么位置？它解决什么问题？| 在 placement 之后、routing 之前。它把「理想时钟」变成「真实时钟树」：规划从时钟源到每一个 sink 的路径，插入 buffer、平衡延迟、控制 skew，让时钟既按时到达又足够整齐。
+Clock Source、Root、Branch、Sink 分别指什么？| Source 是时钟源头（通常是芯片时钟输入 pad）；Root 是时钟树的根节点（时钟进入树的位置）；Branch 是树的分支节点；Sink 是叶子节点，通常是触发器的 CK 引脚。
+Insertion Delay 和 Clock Skew 的区别是什么？| Insertion Delay 是「源到某个 sink 的总延迟」（绝对值，描述快慢）；Clock Skew 是「不同 sink 之间的到达时间差」（相对值，描述整齐度）。前者关心快慢，后者关心一致性。
+Global Skew 和 Local Skew 分别是什么？谁更关心哪个？| Global 是同域任意两点间的最大差，CTS 工具主要优化它；Local 是同域内有逻辑关联的两点之差，时序分析更关心它。因为无关的两点 skew 大对时序没影响。
+为什么说 skew 不是越小越好？| 压 skew 要多插 buffer、绕更长线、多耗功耗，还会推高 insertion delay（要让所有分支等最慢的）。skew 和 insertion delay 是需要权衡的一对目标，工程上是「达标即可」。
+H-Tree 为什么能做到低 skew？实际能做到吗？| H-Tree 是逐级二分的对称结构，保证每个 sink 到根的距离相等，理论上零 skew。实际做不到，因为单元分布不均匀、macro 占位会破坏对称，只能近似。
+CTS 的本质是什么？为什么不能只靠「插 buffer 加强驱动」？| 本质是拓扑规划 + 延迟均衡。各分支物理长度本来就不一样，光加强驱动不能让它们对齐——必须通过调整拓扑（在哪里分叉、每个分支插几级）来实现延迟平衡。
+:::
+
+:::check
+- 能说出 CTS 在流程中的位置，以及它要解决的核心问题
+- 能区分 Source / Root / Branch / Sink 四个层级的角色
+- 能说清 Insertion Delay（绝对值）与 Clock Skew（相对值）的区别
+- 能区分 Global Skew 与 Local Skew，知道 CTS 和时序分析各关注哪个
+- 理解 skew 不是越小越好，知道它与 insertion delay 要权衡
+- 能解释 H-Tree 的原理以及为什么实际只能近似
+- 知道 CTS 的本质是拓扑规划与延迟均衡，不只是插 buffer
+:::
 
 ### 十四、本课总结与下一课
 

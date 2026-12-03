@@ -11,19 +11,22 @@ summary: Core Utilization 表示标准单元面积与可放置区域面积之间
 
 ## 第 16 课时｜Placement 密度、目标密度与拥塞分析 {#l16}
 
-本课学习目标：
+:::goal 区分 Core Utilization、Placement Density 与 Routing Congestion；能解释 Target Density 的作用，以及过高 / 过低密度的风险；使用 Density Map 识别局部高密度区域；通过 Early Global Route 和 Overflow 分析布线拥塞；能独立完成 setPlaceMode 的拥塞力度与 Module Padding 调整思路；使用 Partial Placement Blockage（Density Screen）缓解局部热点；完成优化前后对比，记录 Density、Overflow、Timing 和面积变化。
+:::
+:::scene 上一课把单元摆下去了，但摆完之后要回答一个问题：**「摆得够不够好，能不能往下走？」** 不能靠感觉。这一课给三个可量化的判据——密度、拥塞、利用率，以及它们之间的因果关系。学会看这三个数字，你就能判断一次 placement 成功还是失败。
+:::
 
-- 区分 Core Utilization、Placement Density 与 Routing Congestion。
-- 理解 Target Density 的作用，以及过高 / 过低密度的风险。
-- 使用 Density Map 识别局部高密度区域。
-- 通过 Early Global Route 和 Overflow 分析布线拥塞。
-- 掌握 setPlaceMode 的拥塞力度与 Module Padding 调整思路。
-- 使用 Partial Placement Blockage（Density Screen）缓解局部热点。
-- 完成优化前后对比，记录 Density、Overflow、Timing 和面积变化。
+:::term Target Density | 目标密度
+你要求工具在布局时达到的密度目标。设得高，工具会把单元挤得更紧（面积利用率高，但拥塞风险大）；设得低，会摆得更松（绕线容易，但线长变长）。它不是实际密度，是**你要工具努力的方向**。
+:::
 
-**课程定位** 第十三课完成基础 Placement。本课深入学习密度与拥塞分析，重点是“先看报告定位问题，再选一个针对性参数调整”，不要一次性打开所有优化选项。
+:::term Density Map | 密度热图
+把版图切成小格子，每格显示该区域的单元密度。颜色越深表示越挤。判断标准是**看有没有局部尖峰**，而不是看平均值——平均 55% 但某角落 95% 一样会出问题。
+:::
 
-**图片真实性说明** 本课使用你提供的真实 Innovus 20.10 主界面截图标注 Place / Overlay 区域；其余图为教学绘制示意图，不冒充真实芯片 GDS 或 AI 生成图。AI 图片生成工具本次出现错误，因此未生成 AI 图片。
+:::term Module Padding | 模块留白系数
+给某个模块额外放大占位面积的系数（比如 1.1 表示按 110% 面积算）。用来给特定模块预留优化空间，避免它被压得太紧。
+:::
 
 ### 一、Core Utilization 与 Placement Density 的区别
 
@@ -327,46 +330,19 @@ saveDesign ../output/place_density_cong_optimized.enc
 | Congestion Map 与最终 Route 不一致 | Early Global Route 是估算结果，不是详细布线结果 | 以实际 Global / Detailed Route 和 DRC 结果为准 |
 | 报告中的 Density 百分比不一致 | 不同命令的统计口径不同 | 确认 Fixed / Macro / Blockage / Padding 的统计方式 |
 
-### 十一、课后实操练习
-
-请在 Innovus 20.10 中使用第十三课的 Placement 数据库完成练习。若当前会话仍为 Not in Memory，请先恢复数据库。
-
+:::lab 上机练一遍
 1. 运行 getPlaceMode 和 getDensityMapMode，记录当前设置。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 2. 运行 reportDensityMap，打开 Density Map，记录一个局部热点区域。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 3. 比较 checkFPlan -reportUtil 与 reportDensityMap，解释整体利用率和局部密度的区别。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 4. 运行 earlyGlobalRoute，记录 H / V Overflow 数值。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 5. 判断拥塞主要来自单元密度、Macro Channel、PG 资源还是 Pin / Layer 瓶颈。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 6. 在测试副本中尝试 setPlaceMode -place_global_cong_effort high，并运行 place_opt_design -incremental。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 7. 如果是局部模块拥塞，评估 Module Padding；如果是局部矩形热点，评估 Partial Placement Blockage。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 8. 重新运行 Density Map、Early Global Route、checkPlace 和 timeDesign -preCTS。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 9. 对比调整前后的 Density、Overflow、WNS / TNS 和 Cell Area，保存数据库和报告。
 
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
+验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
+:::
 #### 知识检测
 
 | 题号 | 问题 | 参考答案要点 |
@@ -379,6 +355,58 @@ saveDesign ../output/place_density_cong_optimized.enc
 | 6 | Module Padding 1.2 表示什么？ | 该层次模块按约 1.2 倍面积需求分散单元，约增加 20% 空间 |
 | 7 | Partial Blockage 与 Hard Blockage 的区别？ | Partial 限制区域内最大放置密度；Hard 完全禁止放置 |
 | 8 | 优化后只看 Density 是否足够？ | 不够；还要看 Overflow、Timing、Area、合法性和后续布线 |
+
+:::pitfall 把 Target Density 设得很高，以为能省面积
+**现象**：为了面积指标好看，把 Target Density 设到 0.85。
+
+**事实**：Target Density 高意味着工具拼命把单元挤紧。密度一高，绕线资源立刻不够，拥塞爆掉。
+
+**后果**：面积是省了，但 route 阶段 short 大量出现、detour 增加、时序下降。**省下的面积用后面的调试时间还回去了。**
+
+**经验值**：place 阶段目标密度通常控制在 **0.6~0.7**，place 完成后的实际利用率 45%~50%。留出的余量是给后面 CTS 插 buffer 用的。
+:::
+
+:::pitfall 看平均密度就判断「没问题」
+**现象**：报告说平均密度 0.55，看着很健康，直接往下走。
+
+**事实**：平均值会把局部热点平均掉。真实情况可能是「大部分 0.45，某一片 0.92」。
+
+**后果**：那一片在 CTS 插完 buffer 后彻底爆掉，route 绕不通，而你在 place 阶段完全没预见到。
+
+**做法**：一定要看 **Density Map**。判断标准是「最大局部密度」，不是平均值。局部超过 0.8 就要处理。
+:::
+
+:::pitfall 看到拥塞就直接加 blockage 压密度
+**现象**：congestion map 有红色，第一反应是在那片打 hard blockage。
+
+**事实**：blockage 只能「把单元推开」，推开的单元会挤到别处去，制造新的拥塞——**问题只是搬家了**。
+
+**正确顺序**：
+1. 先看是**局部结构性**问题（某个 macro 周围太挤）还是**整体**问题（全片都红）；
+2. 局部 → partial blockage 局部降密度，或调整 macro 位置；
+3. 整体 → 说明 FP 给的面积不够，要回头加面积或降利用率。
+
+**记住**：**blockage 是止痛药，不是治病的。** 整体性拥塞必须回上游解决。
+:::
+
+:::quiz
+Core Utilization、Placement Density、Routing Congestion 三者的关系是什么？| Core Utilization 是全局的单元面积占比（一个大数）；Placement Density 是局部区域的单元密度（看分布）；Routing Congestion 是布线资源的紧张程度（密度高到一定程度就转化为拥塞）。因果链是：局部密度过高 → 绕线资源不足 → 出现拥塞。
+Target Density 设得太高会有什么后果？设多少合适？| 设太高工具会把单元挤紧，绕线资源立刻不够，拥塞爆掉，route 阶段 short 和 detour 增加、时序下降。place 阶段一般控制在 0.6~0.7，实际利用率 45%~50%，留余量给后面 CTS 插 buffer。
+为什么不能只看平均密度？| 平均值会把局部热点平均掉。平均 0.55 可能意味着某一片 0.92。那片区域在 CTS 插 buffer 后会爆掉。必须看 Density Map 的局部最大值，局部超 0.8 就要处理。
+Module Padding 是干什么用的？| 给某个模块额外放大占位面积（如 1.1 表示按 110% 算），给这个模块预留优化空间，避免被压得太紧。适合那些后续要插很多 buffer 的关键模块。
+遇到拥塞时直接加 blockage 有什么问题？| blockage 只是把单元推开，被推开的单元会挤到别处制造新拥塞，问题只是搬家。要先判断是局部结构性问题还是整体问题：局部用 partial blockage 或调 macro 位置，整体必须回头加面积或降利用率。
+怎么判断一次 placement 是成功还是失败？| 三个数字一起看：密度（看 Density Map 最大值，不超 0.8）、拥塞（overflow < 1%）、时序（WNS/TNS 在可接受范围，place 阶段 -100ps 左右合理）。三者都过才算可以往下走。
+:::
+
+:::check
+- 能说清 Core Utilization / Placement Density / Congestion 三者的层次关系
+- 知道 Target Density 的合理范围（0.6~0.7）和设太高的后果
+- 会看 Density Map 判断局部热点，而不是只看平均值
+- 能说出 Module Padding 的用途
+- 会跑 Early Global Route 看 overflow，并知道判据是 <1%
+- 遇到拥塞时能先判断局部还是整体，再选处理方式
+- 知道 blockage 只是止痛，整体拥塞要回上游解决
+:::
 
 ### 十二、本课总结与下一课
 

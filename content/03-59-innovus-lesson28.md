@@ -11,21 +11,10 @@ summary: CTS 完成不等于设计已经完成。验收需要回答六个问题�
 
 ## 第 30 课时｜CTS 完整验收与 Post-CTS 时序收敛 {#l30}
 
-本课学习目标：
-
-- 建立完整的 CTS 验收流程。
-- 检查所有 Clock Tree 是否完整、所有 Skew Group 是否正确。
-- 验收 Clock Insertion Delay 和 Skew。
-- 检查 Post-CTS Setup Timing 和 Hold Timing。
-- 检查 Clock Transition、Capacitance 和 Fanout。
-- 检查 MMMC 所有相关 Mode / Corner。
-- 检查 Clock Tree 的物理合法性和拥塞情况。
-- 保存最终 CTS 数据库和完整报告。
-- 编写 Post-CTS 验收记录，完成 CTS 到 Routing 阶段的交接。
-
-**课程定位** 本课不是重新学习如何建树，而是建立可复现的验收证据链：时钟树结构、时序、电气规则、MMMC 覆盖、物理合法性、数据库和交接记录。
-
-**图片真实性说明** 本课使用你之前提供的真实 Innovus 20.10 主界面截图标注 Clock / Timing / Place 菜单；其余十张图为原创教学绘制示意图。AI 图片生成服务本次返回错误，未能生成 AI 图片，因此没有把示意图冒充 AI 作品或真实芯片照片。
+:::goal 能说出 CTS 验收要查的七类项目，以及每类的合格判据；能确认当前时钟模型确实是 propagated 而不是 ideal（这一步错了后面全白验）；能核对所有时钟树的 sink 数量和 skew group 是否齐全；能按 MMMC 逐个 view 验证，知道只在 setup view 通过不算合格；能判断一个 CTS 结果是「可以进 route」还是「需要返工」；能整理出一份别人能接手的验收记录。
+:::
+:::scene CTS 优化做完了，现在要交出去进 route。**但「看起来没问题」和「真的合格」差得很远。** route 阶段会引入真实的寄生参数，CTS 里任何隐患都会在 route 后放大。这一课是 CTS 的最终关卡：七类项目、每类的判据、以及怎么确认自己验的是真的（而不是在 ideal clock 下自欺欺人）。
+:::
 
 ### 一、CTS 验收到底验收什么？
 
@@ -66,6 +55,14 @@ Cadence Innovus 19.11 用户指南说明：完整 CCOpt 通常不需要额外的
 
 **本课重要提醒** 先查看 Run Log 和项目脚本，不要因为本课有 optDesign 示例就对完整 CCOpt 数据库重复做无必要的 Setup 优化。
 
+:::term Propagated Clock | 传播时钟
+CTS 之后时钟沿真实路径传播、有实际延迟的模型。**验收必须在 propagated 下做**——如果还是 ideal，说明树根本没生效，验的是假数据。
+:::
+
+:::term MMMC Coverage | 多角覆盖
+验收时要确认**所有相关 view 都查过**，而不只是 setup 那一个。常见漏查的是 hold 用的快角和低功耗模式。
+:::
+
 ### 三、Post-CTS 时钟模型：确认真实 Propagated Clock
 
 :::fig stage3-l28-2.png | 图 2：Pre-CTS 理想时钟与 Post-CTS 真实传播时钟的区别。
@@ -104,6 +101,10 @@ report_analysis_views
 - Pre-CTS 与 Post-CTS 的 Clock Latency / Uncertainty 是否被重复计算。
 
 **不要机械复制 SDC** 不同项目的 Pre-CTS / Post-CTS SDC 组织方式不同。CCOpt 自动更新 Source Latency；不要再手工叠加同一段网络延迟。
+
+:::term CTS Signoff | 时钟树签核
+CTS 阶段结束前的正式确认：所有项目逐条验证通过或书面豁免，留下可追溯的记录。不是「跑一遍报告」，是「有清单、有判据、有结论」。
+:::
 
 ### 四、Clock Tree 完整性：检查树、Sink 和 Skew Group
 
@@ -163,6 +164,7 @@ Setup 检查关注数据是否能在捕获寄存器的采样边沿之前到达�
 #### 5.1 生成 Setup 报告
 
 ```tcl
+# 报 setup 时序（查慢角是否满足）
 timeDesign -postCTS \
     -outDir reports/postcts_setup
 ```
@@ -199,6 +201,7 @@ Hold 检查关注数据是否变化得过早。CTS 后 Clock Skew 变成真实�
 #### 6.1 先报告 Hold
 
 ```tcl
+# 报 hold 时序（查快角是否满足）
 timeDesign -postCTS -hold \
     -outDir reports/postcts_hold_before
 ```
@@ -270,6 +273,7 @@ MMMC 的 Analysis View 由 Constraint Mode 和 Delay Corner 组合而成。CTS �
 #### 8.1 查看当前分析视图
 
 ```tcl
+# 列出当前所有分析 view，核对 MMMC 覆盖是否齐全
 report_analysis_views
 ```
 
@@ -470,78 +474,27 @@ puts "POST-CTS QUALIFICATION FINISHED: $run_id"
 
 **脚本使用说明** 该模板不会自动执行 Hold Fix 或 DRV Fix。只有确认违例根因、项目 Flow 和数据库备份后，才取消注释相应步骤。若采用完整 ccopt_design，额外 Setup 优化通常不需要；但报告和验收仍然必须完成。
 
-### 十六、课后实操练习
-
-请使用项目指定的 Post-CTS 数据库副本完成验收，不要覆盖唯一的 CTS 成果数据库。
-
+:::lab 上机练一遍
 1. 恢复 Post-CTS 数据库，记录 Top Name、Run ID、Innovus 20.10 版本。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 2. 保存 postCTS_before_qualification.enc。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 3. 运行 report_clocks，记录全部 Primary / Generated Clock。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 4. 运行 report_analysis_views，记录活动 Setup / Hold View。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 5. 运行 report_ccopt_clock_trees，确认每棵 Clock Tree 已建立。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 6. 运行 report_ccopt_skew_groups，确认各组 Sink 数量、Min / Max ID、Skew 和 Target。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 7. 打开 gui_ctd_open，检查最大 / 最小 Insertion Delay 路径。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 8. 运行 timeDesign -postCTS，记录 Setup WNS / TNS / Violating Paths。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 9. 运行 timeDesign -postCTS -hold，记录 Hold WNS / TNS / Violating Paths。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 10. 如果存在较多 Hold 违例，分析根因并按项目 Flow 评估 optDesign -postCTS -hold。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 11. 检查 Clock Transition / Cap / Fanout DRV，并记录所有未解决项。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 12. 运行 report_analysis_coverage，确认未测试项均有合理解释。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 13. 检查 ICG / Generated Clock / Mux / Stop / Ignore / Exclude Pin。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 14. 运行 checkPlace，确认 Placement Legal。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 15. 确认 PG 已按项目要求完成，并复核 Density / Congestion 报告。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 16. 整理数据库、SDC / MMMC、报告、Log、Waiver 和问题清单。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 17. 编写一页 CTS → Route Handoff 结论，说明通过 / 有条件通过 / 不通过的原因。
 
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
+验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
+:::
 #### 知识检测
 
 | 题号 | 问题 | 参考答案要点 |
@@ -558,6 +511,73 @@ puts "POST-CTS QUALIFICATION FINISHED: $run_id"
 | 10 | 为什么只看一个 MMMC View 不够？ | 不同 Mode / Corner 的时序条件和最差路径不同 |
 | 11 | checkPlace 的作用是什么？ | 检查 Placement 合法性 |
 | 12 | CTS 验收通过是否代表最终 Signoff 完成？ | 不是；Detailed Route、RC / SI、DRC / LVS 和 Signoff 仍需完成 |
+
+:::pitfall 在 ideal clock 下做验收
+**现象**：跑完报告，一切正常，交了。进 route 后时序全乱。
+
+**事实**：如果当前时钟模型还是 **ideal**（`set_clock_latency` 之类还在用理想值），那说明真实的时钟树根本没被用于时序计算——你验的是「假设时钟完美」的情况。
+
+**怎么确认**：查时钟是否 propagated：
+```tcl
+# 看当前用的是 propagated 还是 ideal
+report_clock_property [all_clocks] propagated
+```
+或者在 `set_analysis_view` / 时序报告里确认 clock 是 propagated。
+
+**后果**：理想时钟下 hold 天然满足、setup 偏乐观。验出来的「全绿」毫无意义，实际问题全部留到 route 后才爆。
+
+**记住**：**验收第一件事是确认「我验的是真实时钟」。**
+:::
+
+:::pitfall 只在 setup view 下验，漏了 hold 的快角
+**现象**：setup 的 WNS/TNS 都达标，交付。
+
+**事实**：MMMC 里的 hold 通常在**快角**（FF）下查，而 setup 在慢角（SS）。两个是不同的 view。
+
+**后果**：慢角下完美，快角下 hold 大面积违例。因为快角单元延迟小，数据跑得更快、更容易冲掉 hold。
+
+**做法**：逐个 view 验，不能只验一个。清单上要能勾出「ss_125c_func ✓、ff_m40c_func ✓、tt_25c_func ✓」。
+:::
+
+:::pitfall 只看 skew 达标，不看 sink 数量对不对
+**现象**：skew 报告显示 40ps，很好看，交了。
+
+**事实**：skew 好看可能是因为**只统计了一部分 sink**。如果某棵树漏了（比如某个 generated clock 没被识别），它的 sink 全不在统计里，skew 当然好看。
+
+**怎么查**：核对每棵树的 sink 数，和网表里该时钟域的寄存器数对比。数字对不上说明有遗漏。
+
+**后果**：漏掉的那些 sink 根本没建树，它们后面会以「时序莫名违例」的形式出现，而你已经进了 route。
+:::
+
+:::pitfall 验收清单上打了勾，但其实是 NOT RUN
+**现象**：清单七项都勾了，实际有两项因为没找到命令就没跑。
+
+**事实**：这是项目管理里最常见的自欺——把「没查」标成「通过」。
+
+**后果**：那两项的隐患留到 route 或 signoff，而那时所有后续优化都是基于不完整信息做的。
+
+**做法**：状态只写三种：**PASS（查过且过）/ WAIVER（查过不过但可接受，写理由）/ NOT RUN（没查）**。NOT RUN 是合法状态，撒谎不是。
+:::
+
+:::quiz
+CTS 验收要查哪几类项目？| 时钟模型确认（是否 propagated）、时钟树完整性（树/sink/skew group 齐全）、insertion delay 与 skew、post-CTS setup、post-CTS hold、DRV（transition/cap/fanout）、MMMC 各 view 覆盖、物理合法性（密度/拥塞），外加数据库与报告保存。
+为什么验收前必须确认是 propagated clock？| 因为在 ideal clock 下，工具假设时钟同时到达所有寄存器，hold 天然满足、setup 偏乐观。如果还在理想模型下验，验出来的「全绿」毫无意义，真实问题全部留给 route 后爆发。
+只在 setup view 下验收会漏掉什么？| 漏掉 hold 的快角问题。setup 在慢角查、hold 在快角查，是两个不同 view。慢角完美可能快角下 hold 大面积违例，因为快角延迟小、数据更容易冲掉 hold。
+skew 达标是否说明时钟树建好了？还可能漏什么？| 不一定。可能只统计了部分 sink——如果某棵树没被识别（比如 generated clock 漏定义），它的 sink 全不在统计里，skew 当然好看。要核对每棵树的 sink 数与预期是否一致。
+验收清单上的状态应该怎么标？把 NOT RUN 标成 PASS 有什么问题？| 只能写 PASS / WAIVER / NOT RUN 三种。把没查的标成 PASS 等于把未知风险伪装成已解决，隐患会留到 route 或 signoff，而后续优化都基于不完整信息。
+MMMC 覆盖为什么这么重要？漏查一个 view 的后果是什么？| 因为同一个设计在不同角落的表现可能截然不同。漏查一个 view，那个角落的问题就完全未知。而 route 阶段所有优化都是基于「已验过的 view」，漏掉的那个会在 signoff 才暴露，可能需要全流程重跑。
+怎么判断一个 CTS 结果是「可以进 route」还是「需要返工」？| 看三件事：所有 view 的 setup/hold 都在可接受范围（不是完美但有余量）、DRV 达标、树结构完整（sink 数对）。三者都有一个不合格且无法 waiver，就应该返工而不是带病进 route。
+:::
+
+:::check
+- 能列出 CTS 验收的七类项目及各自判据
+- 会确认当前时钟模型是 propagated 而不是 ideal
+- 能核对每棵树的 sink 数与预期一致（防漏树）
+- 知道 setup 查慢角、hold 查快角，必须逐 view 验
+- 会用 PASS / WAIVER / NOT RUN 三种状态如实记录
+- 能判断结果属于「可进 route」还是「需返工」
+- 能整理出可交接的验收记录（含每项结论与已知风险）
+:::
 
 ### 十七、本课总结与下一课
 

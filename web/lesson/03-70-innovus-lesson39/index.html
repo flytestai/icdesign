@@ -202,24 +202,42 @@
       <p class="hero-en">Lesson 39: Multi-Power-Domain Planning and UPF</p>
       <p class="hero-sum">一颗芯片里不同模块可能需要不同电压，甚至要能单独断电。本课讲清电源域怎么划分、断电时靠什么单元保命、UPF 文件与 Innovus 数据库怎么对齐，以及多域 PG 规划必须提前避开的四个坑。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈26 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈34 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="26"><section class="ch" id="l14" data-ch="l14" data-title="第 14 课时｜PowerPlan 多电源域与 UPF 基础">
+    <article id="article" data-est-min="34"><section class="ch" id="l14" data-ch="l14" data-title="第 14 课时｜PowerPlan 多电源域与 UPF 基础">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l14"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <p>一颗芯片里为什么要有好几个电源：域划分、隔离单元、电平转换、多域 PG</p>
-<p>本课学习目标：</p>
-<ul><li>理解单电源域设计的局限，以及什么情况下必须划分多个电源域。</li><li>掌握电源域的四种常见划分依据：功能、电压、功耗、噪声。</li><li>理解断电域必须配的三种单元：Isolation、Level Shifter、Retention。</li><li>知道 UPF 文件在流程里的位置，以及它和电源域划分的关系。</li><li>掌握 Innovus 中检查 UPF 是否读入正确的方法。</li><li>理解多域 PG 规划与单域的本质差异：VDD 不再只有一个网络。</li><li>学会识别多电源域最常踩的四个坑，并在 Powerplan 阶段提前规避。</li></ul>
-<p><strong>课程定位</strong> 第 13 课时把&quot;一颗芯片要多少电&quot;算清楚了，但那是<strong>单电源域</strong>的算法。真实项目里，CPU 可能跑 1.1 V、外设接口只能跑 1.0 V、待机时某些模块要完全断电——这时 PG 网络不再是一个 VDD，而是一组互不相通的电源网络。本课讲这件事。</p>
-<p><strong>数值说明</strong> 本课的电压、域划分方式、单元数量都是教学示例，用来演示判断过程。真实项目的电源域划分由系统架构决定，UPF 由低功耗设计者提供，不能由后端自己拍。</p>
+<div class="goal"><span>本章目标</span>能解释单电源域设计的局限，以及什么情况下必须划分多个电源域；能独立完成电源域的四种常见划分依据：功能、电压、功耗、噪声；能解释断电域必须配的三种单元：Isolation、Level Shifter、Retention；能说出 UPF 文件在流程里的位置，以及它和电源域划分的关系；能用 Innovus 中检查 UPF 是否读入正确的方法；能解释多域 PG 规划与单域的本质差异：VDD 不再只有一个网络；能识别多电源域最常踩的四个坑，并在 Powerplan 阶段提前规避。</div>
+<div class="scene"><div class="scene-h">工作场景 · 前面两课讲的都是「一个 VDD 供全片」的算法。但真实芯片里，CPU 跑 1.1V、外设接口只能跑 1.0V、待机时某些模块要完全断电——<strong>PG 网络不再是一个 VDD，而是一组互不相通的电源网络</strong>。这一课讲多域设计：域怎么划、断电时电路怎么不崩、UPF 是什么，以及多域 PG 和单域的本质差别。</div><div class="scene-b"></div></div>
 <h3>一、为什么单电源域不够用</h3>
 <figure class="fig-img"><a class="fig-a" href="/fig/pg-pd-why.png" data-fig="pg-pd-why.png"><img src="/fig/pg-pd-why.png" alt="图 1：多电源域的三个需求来源。每个域都要对应一条明确需求——说不出理由的域不该存在，因为每多一个域就多一组 PG、一批边界单元、一轮验证。" loading="lazy" decoding="async"></a><figcaption>图 1：多电源域的三个需求来源。每个域都要对应一条明确需求——说不出理由的域不该存在，因为每多一个域就多一组 PG、一批边界单元、一轮验证。</figcaption></figure>
 <p>先说清楚一件事：<strong>如果一颗芯片所有模块都用同一个电压、同时开同时关，那就不需要 UPF，也不需要本课。</strong> 多电源域是被需求逼出来的，主要三个。</p>
 <div class="tbl"><table><thead><tr><th>需求来源</th><th>具体场景</th><th>不做的后果</th></tr></thead><tbody><tr><td>不同模块要不同电压</td><td>CPU 核跑 1.1 V 求性能，IO 模块只要 1.0 V</td><td>全用 1.1 V，IO 模块超额耗电甚至击穿</td></tr><tr><td>待机要省电</td><td>手机待机时基带、屏幕、传感器全断，只留 RTC</td><td>关不掉，待机功耗从 μA 变 mA，续航腰斩</td></tr><tr><td>噪声要隔离</td><td>模拟电路怕数字开关噪声</td><td>数字开关噪声灌进模拟电源，精度全废</td></tr></tbody></table></div>
 <p><strong>核心观念</strong> 多电源域不是为了&quot;看起来高级&quot;，每一个域背后都对应一条明确的需求。<strong>如果一个域说不出它为什么存在，那它就不该存在</strong>——域越多，PG 越复杂，验证越难，出错概率越高。</p>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Power Domain</span><span class="term-zh">电源域</span></div>
+  <div class="term-b"><p>一组<strong>共用同一个电源开关</strong>的电路。同一个域里的单元同时上电、同时断电，域与域之间的电源网络是隔开的。划分域是低功耗设计的第一步。</p></div>
+</div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">UPF</span><span class="term-zh">Unified Power Format</span></div>
+  <div class="term-b"><p>描述电源意图的<strong>标准文件格式</strong>（IEEE 1801）。它写清楚：有几个域、每个域用什么电源、哪里需要隔离单元、断电时哪些寄存器要保数据。后端要按它来规划 PG 网络。</p></div>
+</div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Isolation Cell</span><span class="term-zh">隔离单元</span></div>
+  <div class="term-b"><p>装在<strong>断电域的输出端</strong>，作用是断电时把输出钳在一个固定电平，不让悬空信号传出去影响别的域。没有它，断电域的输出会变成不定态，下游电路直接崩。</p></div>
+</div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Level Shifter</span><span class="term-zh">电平转换单元</span></div>
+  <div class="term-b"><p>装在<strong>两个不同电压域的边界</strong>，把信号从 A 域的电压摆幅转换到 B 域的摆幅。1.0V 的信号直接送进 1.1V 域，可能高电平识别不了，必须转换。</p></div>
+</div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Retention Register</span><span class="term-zh">保持寄存器</span></div>
+  <div class="term-b"><p>断电时能<strong>把内容存起来</strong>的特殊寄存器（用常开的备用电源维持），重新上电后恢复。用于那些「断电但状态不能丢」的场景，代价是面积大、要额外供电。</p></div>
+</div>
 <h3>二、电源域怎么划分：四个依据</h3>
 <figure class="fig-img"><a class="fig-a" href="/fig/pg-pd-divide.png" data-fig="pg-pd-divide.png"><img src="/fig/pg-pd-divide.png" alt="图 2：四种划分依据。功能、电压、功耗状态、噪声常常同时使用；最关键的一条判断是「两侧电压是否相同」——同压可断只要 ISO，异压必须有 LS。" loading="lazy" decoding="async"></a><figcaption>图 2：四种划分依据。功能、电压、功耗状态、噪声常常同时使用；最关键的一条判断是「两侧电压是否相同」——同压可断只要 ISO，异压必须有 LS。</figcaption></figure>
 <h4>2.1 按功能划分</h4>
@@ -304,30 +322,47 @@
 <p>Powerplan 阶段每完成一个多域设计，逐条过一遍。</p>
 <div class="tbl"><table><thead><tr><th>序号</th><th>检查项</th><th>判据</th><th>工具 / 方法</th></tr></thead><tbody><tr><td>1</td><td>UPF 读入成功</td><td>无 error，check_power_intent 通过</td><td>check_power_intent</td></tr><tr><td>2</td><td>域数量与预期一致</td><td>report_power_domain 数量对</td><td>report_power_domain</td></tr><tr><td>3</td><td>每个域成员正确</td><td>实例列表与架构文档一致</td><td>report_power_domain -instances</td></tr><tr><td>4</td><td>ISO 数量达标</td><td>与综合报告一致</td><td>dbGet 统计</td></tr><tr><td>5</td><td>LS 数量达标</td><td>与综合报告一致</td><td>dbGet 统计</td></tr><tr><td>6</td><td>Retention 数量达标</td><td>与设计规格一致</td><td>dbGet 统计</td></tr><tr><td>7</td><td>ISO 供电正确</td><td>全部接常开域</td><td>查 supply net</td></tr><tr><td>8</td><td>LS 两侧都有电</td><td>无单侧悬空</td><td>LVS / 连通性检查</td></tr><tr><td>9</td><td>无跨域短接</td><td>独立网络确实独立</td><td>checkPGConnectivity + LVS</td></tr><tr><td>10</td><td>开关数量足够</td><td>按峰值电流核算</td><td>手算 + reportPG</td></tr><tr><td>11</td><td>开关分布均匀</td><td>无局部集中</td><td>版图目视 + IR 分析</td></tr><tr><td>12</td><td>常开域 PG 充足</td><td>常开域 IR 达标</td><td>Early Rail Analysis</td></tr></tbody></table></div>
 <p><strong>使用建议</strong> 这份清单里 1～6 是&quot;对不对&quot;，7～12 是&quot;够不够&quot;。<strong>先保证对，再谈够</strong>——一个接错电源的 ISO 比一个压降略大的 Stripe 危害大得多。</p>
-<h3>九、课后实操练习</h3>
-<p>请在已完成单域 Powerplan 的数据库副本上练习，不要修改唯一的成果库。</p>
-<ol><li>用 report_power_domain 列出当前设计的电源域数量与名称。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________</p>
-<ol><li>对每个域，记录它的 supply net 名称与标称电压。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________</p>
-<ol><li>统计 ISO / LS / Retention 三类单元的实际实例数。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________</p>
-<ol><li>把这三个数字与综合报告对比，记录差异并分析原因。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________</p>
-<ol><li>抽查 5 个 ISO 单元，确认它们的电源接到常开域而非被断域。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________</p>
-<ol><li>抽查 5 个 LS 单元，确认输入侧与输出侧分别接到不同电源网络。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________</p>
-<ol><li>在 floorplan 视图上标出各电源域的边界，检查是否有 PG 跨越边界。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________</p>
-<ol><li>运行电源网络连通性检查，记录是否有跨域短接报告。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________</p>
-<ol><li>按峰值电流估算当前断电域的电源开关数量是否足够。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________</p>
-<ol><li>画出从深睡到唤醒的路径，标出哪些域始终供电。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________</p>
-<ol><li>走一遍第八节的 12 项检查清单，把不通过的项列出来。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________</p>
+<div class="lab"><div class="lab-h"><span class="lab-tag">动手</span>上机练一遍</div><div class="lab-b"><ol><li>用 report_power_domain 列出当前设计的电源域数量与名称。</li><li>对每个域，记录它的 supply net 名称与标称电压。</li><li>统计 ISO / LS / Retention 三类单元的实际实例数。</li><li>把这三个数字与综合报告对比，记录差异并分析原因。</li><li>抽查 5 个 ISO 单元，确认它们的电源接到常开域而非被断域。</li><li>抽查 5 个 LS 单元，确认输入侧与输出侧分别接到不同电源网络。</li><li>在 floorplan 视图上标出各电源域的边界，检查是否有 PG 跨越边界。</li><li>运行电源网络连通性检查，记录是否有跨域短接报告。</li><li>按峰值电流估算当前断电域的电源开关数量是否足够。</li><li>画出从深睡到唤醒的路径，标出哪些域始终供电。</li><li>走一遍第八节的 12 项检查清单，把不通过的项列出来。</li></ol>
+<p>验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。</p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · Isolation Cell 的电源接到了被断电的那个域上</div><div class="pit-b"><p><strong>现象</strong>：仿真时断电域一关，输出信号乱跳，下游逻辑被带崩。查了一圈发现 ISO 单元是装了，但没起作用。</p>
+<p><strong>事实</strong>：ISO 单元自己必须<strong>由常开电源供电</strong>。它的职责是「断电时把输出钳住」，如果它自己也断电了，就没人钳住输出了。</p>
+<p><strong>后果</strong>：这个错在版图上看不出来（ISO 位置对、类型对），只有做低功耗仿真或 LVS 查电源连接才会暴露，而那时候版图已经很深了。</p>
+<p><strong>做法</strong>：PG 规划阶段就确认 ISO 的 supply net 指向常开域，并逐个抽查。</p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · Level Shifter 只接了一侧的电源</div><div class="pit-b"><p><strong>现象</strong>：板上跑起来某些跨域信号时好时坏，或者 LVS 报「LS 单元电源未连接」。</p>
+<p><strong>事实</strong>：LS 天生需要<strong>两个电源</strong>——输入侧接 A 域、输出侧接 B 域。它在版图上必须摆在两个域的交界处，让左右两半分别落在两个域的 PG 覆盖范围内。</p>
+<p><strong>后果</strong>：LS 摆深了（深入 B 域），左侧要拉很长的线才接得到 A 域，容易漏接；或者 PG 规划时没在边界预留双电源接入位，导致物理上接不上。</p>
+<p><strong>做法</strong>：先定域边界，再沿边界成排摆 LS，最后画 PG。<strong>顺序反了就得返工。</strong></p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · Stripe 画太长，穿过域边界把两个网络短接了</div><div class="pit-b"><p><strong>现象</strong>：LVS 报「两个本该独立的网络短路」，但版图上没看到明显的错误连接。</p>
+<p><strong>事实</strong>：多域设计的 Stripe 不能像单域那样「从这头拉到那头」。如果一条 Stripe 横穿两个域，它会把 VDD_CPU 和 VDD_IO 连成一片——<strong>两个域就再也断不开了</strong>。</p>
+<p><strong>后果</strong>：芯片的断电功能完全失效。而且这种错很隐蔽，因为版图看起来很整齐。</p>
+<p><strong>做法</strong>：<strong>先定域边界，再画 PG</strong>；画完必须跑连通性检查，确认各个 VDD 网络确实独立。</p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · 电源开关数量只按稳态电流算</div><div class="pit-b"><p><strong>现象</strong>：断电域的开关数量按平均电流算够了，结果域内 IR Drop 超标。</p>
+<p><strong>事实</strong>：开关还有一个<strong>浪涌电流</strong>问题——所有开关同时开启的瞬间，电流远超稳态值。</p>
+<p><strong>后果</strong>：按稳态算数量，开机瞬间电流过大，局部压降超标，甚至触发欠压复位。</p>
+<p><strong>做法</strong>：按<strong>峰值</strong>电流加余量算数量，并且把开关<strong>分散布置</strong>（集中一处会造成局部压降）。实际工程上还常用<strong>分级开启</strong>（Daisy Chain），分批打开开关以削峰。</p></div></div>
+<div class="quiz"><div class="quiz-h">自测</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>什么情况下必须划分多个电源域？</div>
+  <div class="q-a">四种依据：功能（不同模块独立控制）、电压（不同模块需要不同电压）、功耗（待机时要关掉不用的模块）、噪声（敏感模拟电路要和数字电路隔离）。只要有一项需求，就得划域。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>断电域必须配哪三种单元？各自作用是什么？</div>
+  <div class="q-a">Isolation Cell（隔离）：装在断电域输出端，断电时把输出钳在固定电平，防止不定态传出去。Level Shifter（电平转换）：装在电压不同的两个域边界，转换信号摆幅。Retention Register（保持寄存器）：断电时存住内容，上电后恢复，用于状态不能丢的场景。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>Isolation Cell 的电源必须接哪里？接错会怎样？</div>
+  <div class="q-a">必须接常开电源（不被断电的那个域）。如果接到被断的域上，它自己也断电了，就没人钳住输出，断电域的输出会变成不定态传出去，把下游逻辑带崩。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>Level Shifter 为什么必须摆在域边界上？</div>
+  <div class="q-a">因为它需要两个电源：输入侧接 A 域、输出侧接 B 域。摆在边界上时，左右两半分别落在两个域的 PG 覆盖范围内，才能各自接到对应网络。摆深了就要拉长线，容易漏接。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>多域 PG 和单域 PG 最本质的差别是什么？</div>
+  <div class="q-a">单域只有一个 VDD 网络，随便连都能通。多域有多个<strong>必须互相隔离</strong>的 VDD 网络，Stripe 不能跨域画、Via 不能跨域打，任何一处误连都会让断电功能失效。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>为什么多域设计的 Stripe 不能像单域那样一路画过去？</div>
+  <div class="q-a">因为会穿过域边界，把两个本该独立的电源网络短接成一片，两个域就再也断不开了。必须先定域边界再画 PG，画完跑连通性检查确认独立。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>电源开关的数量为什么不能只按稳态电流算？</div>
+  <div class="q-a">因为开关开启瞬间有浪涌电流，远超稳态值。只按稳态算，开机瞬间电流过大导致局部压降超标。要按峰值加余量算，并分散布置、必要时分级开启削峰。</div>
+</div></div>
+<div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul><li>能说出四种划分电源域的依据，并举例说明</li><li>能说清 Isolation / Level Shifter / Retention 三种单元各解决什么问题</li><li>知道 ISO 必须接常开电源，并能解释接错的后果</li><li>能解释 LS 为什么必须摆在域边界，以及摆错的代价</li><li>能说清多域 PG 与单域 PG 的本质差异（多个必须隔离的网络）</li><li>知道 Stripe 跨域会导致短接，会先定边界再画 PG</li><li>能说出电源开关数量要按峰值算、要分散布置、可分级开启</li></ul></div>
 <h3>知识检测</h3>
 <div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>参考答案要点</th></tr></thead><tbody><tr><td>1</td><td>单电源域设计在什么情况下就不够用了？</td><td>不同模块需不同电压、待机要断电省电、模拟数字需噪声隔离</td></tr><tr><td>2</td><td>电源域的划分依据有哪四种？</td><td>按功能、按电压、按功耗状态、按噪声</td></tr><tr><td>3</td><td>电压相同但可断电的两个域，边界需要放什么单元？</td><td>只需要 Isolation，不需要 Level Shifter</td></tr><tr><td>4</td><td>电压不同但都常开的两个域，需要放什么？</td><td>Level Shifter；不需要 Isolation（不断电就不用钳位）</td></tr><tr><td>5</td><td>Isolation Cell 的电源必须接哪里？为什么？</td><td>必须接常开域；否则域断电时 ISO 自己也失效</td></tr><tr><td>6</td><td>Level Shifter 为什么叫&quot;双电源单元&quot;？</td><td>输入侧接源域电源，输出侧接目标域电源，两侧都要接电</td></tr><tr><td>7</td><td>Retention 触发器是不是每个寄存器都要用？</td><td>不是；只有断电后必须保值的才用，数据通路寄存器可丢</td></tr><tr><td>8</td><td>UPF 是谁写的？后端能不能自己改？</td><td>低功耗设计者写的；后端不应私自改，有问题退回给设计者</td></tr><tr><td>9</td><td>read_power_intent 之后为什么还要 commit？</td><td>read 只读文件，commit 才让工具真正建立域结构与 supply net</td></tr><tr><td>10</td><td>多域 PG 规划的第一条原则是什么？</td><td>先定域边界再画 PG；边界不清就画必然串域</td></tr><tr><td>11</td><td>Stripe 跨域短接为什么肉眼看不出来？</td><td>端点差零点几微米就短接，全芯片视野下不可见，只能靠工具查</td></tr><tr><td>12</td><td>电源开关的数量按什么电流算？为什么？</td><td>按峰值电流加余量；开关同时开启的浪涌可能远超稳态</td></tr></tbody></table></div>
 <h3>十、本课总结与下一课</h3>

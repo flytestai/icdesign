@@ -202,18 +202,16 @@
       <p class="hero-en">Lesson 23: Post-CTS Placement and Congestion Analysis</p>
       <p class="hero-sum">上一课我们已经学习了 Max Transition、Max Capacitance、Max Fanout，以及 optDesign -postCTS -drv。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈20 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈26 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="20"><section class="ch" id="l25" data-ch="l25" data-title="第 25 课时｜Post-CTS Placement 优化与拥塞分析">
+    <article id="article" data-est-min="26"><section class="ch" id="l25" data-ch="l25" data-title="第 25 课时｜Post-CTS Placement 优化与拥塞分析">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l25"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
-  <p>本课学习目标：</p>
-<ul><li>理解 Post-CTS Placement Optimization 的作用。</li><li>掌握 Placement Density 和 Congestion 的区别。</li><li>学习 Clock Buffer 的物理分布检查。</li><li>理解 Clock Tree 与 Macro 的位置关系。</li><li>学习 Placement Legalization。</li><li>掌握局部拥塞热点的识别方法。</li><li>学习 Buffer 插入后如何检查标准单元密度。</li><li>理解时钟树布线与 PG Stripe 的资源协调。</li><li>学习 Innovus 20.10 的 GUI 检查方法。</li><li>建立进入 Detailed Routing 前的物理质量验收流程。</li></ul>
-<p><strong>课程定位</strong> 本课聚焦 CTS 完成后的物理质量检查与局部拥塞分析。重点是先观察、再定位、后调整；不建议在没有备份和时序基线的情况下直接全局移动单元。</p>
-<p><strong>图片真实性说明</strong> 本课使用你提供的真实 Innovus 20.10 主界面截图标注 Place / Clock / Route 菜单；其余十张图为原创教学绘制示意图。AI 图片生成服务本次返回错误，没有生成 AI 图片。没有真实加载设计的 CTS 数据库或 GDS 截图，因此不会把示意图冒充真实芯片局部图。</p>
+  <div class="goal"><span>本章目标</span>能解释 CTS 之后为什么还要再动布局（插了成千上万个 clock buffer，密度和拥塞都变了）；能说出 clock buffer 分布不均会造成什么后果（局部密度爆掉、skew 变差）；会看 clock buffer 的物理分布而不是只看数量；能识别局部拥塞热点并判断该局部处理还是回上游改；能解释 clock 布线和 PG stripe 之间的资源冲突，以及怎么协调；能列出进 detailed route 前的物理质量验收项。</div>
+<div class="scene"><div class="scene-h">工作场景 · CTS 往版图里插了成千上万个 clock buffer——这些新单元会打破你之前精心调好的布局。<strong>密度分布变了、拥塞位置变了、原本宽松的区域可能突然爆掉。</strong> 所以 CTS 之后必须再动一次布局：把挤的地方疏开、把 clock buffer 和 macro 的关系理顺、把拥塞热点提前处理掉。这一课就是 CTS 到 route 之间的最后一次「整理房间」。</div><div class="scene-b"></div></div>
 <h3>一、为什么 CTS 后还要做 Placement 优化？</h3>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l23-1.png" data-fig="stage3-l23-1.png"><img src="/fig/stage3-l23-1.png" alt="图 1：Post-CTS 需要同时检查 Clock Buffer、标准单元、Macro Channel 和 PG 资源。" loading="lazy" decoding="async"></a><figcaption>图 1：Post-CTS 需要同时检查 Clock Buffer、标准单元、Macro Channel 和 PG 资源。</figcaption></figure>
 <p>上一课我们已经学习了 Max Transition、Max Capacitance、Max Fanout，以及 optDesign -postCTS -drv。</p>
@@ -223,6 +221,14 @@
 <h4>1.1 Post-CTS 物理优化的目标</h4>
 <div class="tbl"><table><thead><tr><th>检查内容</th><th>目标</th></tr></thead><tbody><tr><td>Placement Legalization</td><td>单元位置合法，没有重叠</td></tr><tr><td>Placement Density</td><td>局部标准单元密度合理</td></tr><tr><td>Clock Buffer Distribution</td><td>时钟 Buffer 分布没有明显物理异常</td></tr><tr><td>Congestion</td><td>水平和垂直布线资源足够</td></tr><tr><td>Macro Channel</td><td>Macro 之间有足够布线空间</td></tr><tr><td>Timing</td><td>物理调整没有破坏 Setup / Hold</td></tr><tr><td>PG Resource</td><td>时钟布线与电源网络资源协调</td></tr></tbody></table></div>
 <p>Cadence Innovus User Guide 19.11 将 Placement、CTS、Routing 和时序优化视为需要反复收敛的整体流程。</p>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Clock Buffer Distribution</span><span class="term-zh">时钟缓冲器分布</span></div>
+  <div class="term-b"><p>clock buffer 在版图上的物理散布情况。判断标准不是「总数够不够」，而是「有没有集中在某一片」。集中会导致局部密度过高、散热不均、以及到各 sink 的延迟差异大。</p></div>
+</div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">PG Stripe Conflict</span><span class="term-zh">电源条带冲突</span></div>
+  <div class="term-b"><p>clock 线和 PG stripe 抢同一条高层轨道的情况。两者都用高层金属、都需要宽线，冲突时只能二选一或错位，需要提前规划层和位置。</p></div>
+</div>
 <h3>二、Placement Density 与 Congestion 有什么区别？</h3>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l23-2.png" data-fig="stage3-l23-2.png"><img src="/fig/stage3-l23-2.png" alt="图 2：左侧是单元占地密度，右侧是路由资源拥塞；两者不是同一个指标。" loading="lazy" decoding="async"></a><figcaption>图 2：左侧是单元占地密度，右侧是路由资源拥塞；两者不是同一个指标。</figcaption></figure>
 <p>这两个概念一定要分清。</p>
@@ -270,6 +276,14 @@
 <ul><li>时钟网络使用的金属层是否与项目 PG 规划冲突。</li><li>Clock NDR 是否占用过多轨道。</li><li>Shield Net 是否有足够的 PG 连接资源。</li><li>Via 位置是否受 PG Stripe 或 Routing Blockage 限制。</li><li>Macro 周边是否有足够的 Pin Access 和绕线空间。</li></ul>
 <p>Cadence 用户指南强调，Clock Net 使用较宽线宽、较大间距和屏蔽，会消耗更多布线资源，因此应尽早把时钟布线约束纳入 Placement 和路由资源评估。</p>
 <p><strong>检查方法</strong> 结合 Route Type、NDR、PG Network、Routing Blockage 和 Early Global Route 的结果判断，不要只凭版图颜色推断某层已经完全不可用。</p>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Congestion Hotspot</span><span class="term-zh">拥塞热点</span></div>
+  <div class="term-b"><p>congestion map 上颜色最深的局部区域，表示那里线路需求远超供给。它是 route 阶段 short 的「预报」，看到它就应该在进 route 前处理掉。</p></div>
+</div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Cell Padding</span><span class="term-zh">单元留白</span></div>
+  <div class="term-b"><p>给特定单元或模块周边增加额外的空白，防止它和邻居挤得太近。常用来保护 clock buffer 周围的空间，让它的出线有路可走。</p></div>
+</div>
 <h3>六、Placement Legalization：refinePlace 与 checkPlace</h3>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l23-6.png" data-fig="stage3-l23-6.png"><img src="/fig/stage3-l23-6.png" alt="图 6：Legalization 把重叠或未对齐的单元重新放到合法 Site。" loading="lazy" decoding="async"></a><figcaption>图 6：Legalization 把重叠或未对齐的单元重新放到合法 Site。</figcaption></figure>
 <p>Placement Legalization 的作用，是让标准单元落在合法的 Placement Site 上，并避免单元重叠。</p>
@@ -322,38 +336,51 @@
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l23-11.png" data-fig="stage3-l23-11.png"><img src="/fig/stage3-l23-11.png" alt="图 11：Post-CTS 物理质量验收清单。" loading="lazy" decoding="async"></a><figcaption>图 11：Post-CTS 物理质量验收清单。</figcaption></figure>
 <div class="tbl"><table><thead><tr><th>验收项目</th><th>需要提供的证据</th></tr></thead><tbody><tr><td>Placement Legal</td><td>checkPlace 结果，无未解释的非法摆放</td></tr><tr><td>Density</td><td>Density Map 和热点分析记录</td></tr><tr><td>Congestion</td><td>Early Global Route Overflow / Hotspot 报告</td></tr><tr><td>Clock Tree</td><td>Clock Tree / Skew Group 报告和物理分布检查</td></tr><tr><td>Timing / DRV</td><td>Setup / Hold / MaxTran / MaxCap / Fanout 报告</td></tr><tr><td>Macro Channel</td><td>宏周边通道和 Pin Access 检查记录</td></tr><tr><td>PG Resource</td><td>Clock Route / PG Stripe 资源协调检查</td></tr><tr><td>Database / Log</td><td>Post-CTS Checkpoint、Run ID、Innovus Log 和报告</td></tr></tbody></table></div>
 <p><strong>阶段边界</strong> Post-CTS 物理质量检查通过，不代表 Detailed Routing 的几何 DRC 已经通过。正式布线后仍需继续检查 Short、Spacing、Via、Antenna 和 SI。</p>
-<h3>十四、课后实操练习</h3>
-<p>请使用第二十二课 DRV 修复完成后的 Post-CTS 数据库副本。不要覆盖唯一的 CTS / Hold / DRV 成果数据库。</p>
-<ol><li>恢复 Post-CTS 数据库，记录 Top Name、Run ID、Innovus 版本。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>保存 before_physical_review.enc。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>运行 checkPlace，记录 Placement 合法性结果。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>运行 reportDensityMap，保存 Density Map 和文本报告。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>打开 Density Map，找到三个密度较高的区域。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>打开 Clock Tree Debugger，选择一棵 Clock Tree，观察 Buffer 和 Sink 的物理分布。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>检查 Buffer 是否集中在 Macro 边缘或狭窄通道。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>检查 PG Stripe、Clock Trunk、Macro Pin 是否争用局部 Routing Track。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>在备份副本上运行 earlyGlobalRoute，生成 Early Global Route 估算结果。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>运行 reportCongestion -overflow，记录水平和垂直 Overflow。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>运行 reportCongestion -hotSpot -num_hotspot 5，记录最严重热点。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>放大热点区域，判断根因是 Macro Channel、Pin Cluster、PG Stripe 还是标准单元密度。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>如果需要 Placement 调整，先记录方案和预期影响，不要未经批准直接 congRepair。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>保存 after_physical_review.enc、Density Map、Congestion 报告、Clock Tree 报告和 Log。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<div class="lab"><div class="lab-h"><span class="lab-tag">动手</span>上机练一遍</div><div class="lab-b"><ol><li>恢复 Post-CTS 数据库，记录 Top Name、Run ID、Innovus 版本。</li><li>保存 before_physical_review.enc。</li><li>运行 checkPlace，记录 Placement 合法性结果。</li><li>运行 reportDensityMap，保存 Density Map 和文本报告。</li><li>打开 Density Map，找到三个密度较高的区域。</li><li>打开 Clock Tree Debugger，选择一棵 Clock Tree，观察 Buffer 和 Sink 的物理分布。</li><li>检查 Buffer 是否集中在 Macro 边缘或狭窄通道。</li><li>检查 PG Stripe、Clock Trunk、Macro Pin 是否争用局部 Routing Track。</li><li>在备份副本上运行 earlyGlobalRoute，生成 Early Global Route 估算结果。</li><li>运行 reportCongestion -overflow，记录水平和垂直 Overflow。</li><li>运行 reportCongestion -hotSpot -num_hotspot 5，记录最严重热点。</li><li>放大热点区域，判断根因是 Macro Channel、Pin Cluster、PG Stripe 还是标准单元密度。</li><li>如果需要 Placement 调整，先记录方案和预期影响，不要未经批准直接 congRepair。</li><li>保存 after_physical_review.enc、Density Map、Congestion 报告、Clock Tree 报告和 Log。</li></ol>
+<p>验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。</p></div></div>
 <h4>知识检测</h4>
 <div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>参考答案要点</th></tr></thead><tbody><tr><td>1</td><td>Placement Density 和 Congestion 有什么区别？</td><td>Density 看单元占地；Congestion 看布线需求与 Track Supply</td></tr><tr><td>2</td><td>为什么 Density 低也可能 Congestion 高？</td><td>Macro Channel、Pin Cluster、PG Stripe 或 Clock NDR 可能造成资源不足</td></tr><tr><td>3</td><td>为什么要检查 Clock Buffer 的物理分布？</td><td>Buffer 可能集中并占用局部放置和布线空间</td></tr><tr><td>4</td><td>Hard / Soft / Partial Blockage 有什么区别？</td><td>分别是硬性禁放、初始 Placement 限制但部分后续操作可用、按比例限制密度</td></tr><tr><td>5</td><td>refinePlace 的作用是什么？</td><td>对需要合法化的单元进行细化摆放</td></tr><tr><td>6</td><td>checkPlace 的作用是什么？</td><td>检查 Placement 合法性</td></tr><tr><td>7</td><td>reportDensityMap 用来做什么？</td><td>显示标准单元密度分布和热点</td></tr><tr><td>8</td><td>earlyGlobalRoute 是 Detailed Routing 吗？</td><td>不是，是快速估算路由拥塞和寄生参数的早期路由</td></tr><tr><td>9</td><td>为什么 Early Global Route 后不能做 Signoff SI？</td><td>估算路线不是正式详细布线，且不保证 DRC clean</td></tr><tr><td>10</td><td>congRepair 为什么要谨慎？</td><td>会使用 Global Route + Incremental Placement，可能损害 Timing</td></tr><tr><td>11</td><td>全局 Overflow 低是否代表一定可布？</td><td>不一定，仍可能有局部严重 Hotspot</td></tr><tr><td>12</td><td>进入 Detailed Routing 前要保存什么？</td><td>Post-CTS 数据库、Density / Congestion / Timing / Clock Tree 报告和 Log</td></tr></tbody></table></div>
+<div class="pit"><div class="pit-h">常见坑 · 只看 clock buffer 总数，不看分布</div><div class="pit-b"><p><strong>现象</strong>：报告说插了 8000 个 clock buffer，觉得数量合理，就没再管。</p>
+<p><strong>事实</strong>：总数合理不代表分布合理。可能 6000 个挤在 Core 的一角，另外 2000 个散在其余地方。</p>
+<p><strong>后果</strong>：</p>
+<ul><li>那一片密度爆掉，route 绕不通；</li><li>到各 sink 的延迟差异大，skew 变差；</li><li>局部功耗集中，散热不均。</li></ul>
+<p><strong>做法</strong>：一定要看<strong>分布图</strong>（clock buffer 的密度热图）。判断标准是「有没有局部集中」，而不是总数。</p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · 把 CTS 后密度上升当成「正常现象」不管</div><div class="pit-b"><p><strong>现象</strong>：CTS 后密度从 50% 涨到 62%，觉得「插了 buffer 嘛，涨一点正常」。</p>
+<p><strong>事实</strong>：从 50% 涨到 62% 意味着<strong>余量被吃掉了一大半</strong>。进 route 之后还要插更多东西（修 DRC、修天线），没有空间会立刻卡住。</p>
+<p><strong>后果</strong>：route 阶段发现绕不通、short 大量出现，而这时已经很难通过挪单元解决（挪了要重跑时序）。</p>
+<p><strong>判断标准</strong>：CTS 后密度通常应该控制在 <strong>65% 以下</strong>，局部不超 80%。超了就要在进 route 前处理。</p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · clock 线和 PG stripe 抢高层轨道，到 route 才发现</div><div class="pit-b"><p><strong>现象</strong>：CTS 时给时钟线设了 2W2S 走高层，route 时发现高层被 PG stripe 占满了。</p>
+<p><strong>事实</strong>：clock 和 PG <strong>都偏好高层金属</strong>（电阻小）。PG 在 Powerplan 阶段就占好了位置，CTS 之后再想挤进去就冲突了。</p>
+<p><strong>后果</strong>：要么时钟线降到低层（RC 变大，skew 变差），要么重新规划 PG（大改动），要么 route 绕不通。</p>
+<p><strong>正确做法</strong>：<strong>Powerplan 阶段就要给时钟预留层</strong>。具体做法是规划 Stripe 分布时避开时钟主干的路径，或者给时钟留出专用的层。</p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · 遇到拥塞热点就直接打 blockage</div><div class="pit-b"><p><strong>现象</strong>：CTS 后拥塞图有红色，第一反应是打 hard blockage 把那片封掉。</p>
+<p><strong>事实</strong>：blockage 会把单元推开，但推开的单元会挤到别处，<strong>制造新的热点</strong>。而且 hard blockage 在 route 阶段会阻碍走线。</p>
+<p><strong>正确顺序</strong>：</p>
+<ol><li>先判断是<strong>局部结构问题</strong>（比如 macro 周围太挤、clock buffer 集中）还是<strong>整体问题</strong>；</li><li>局部 → 用 partial blockage 局部降密度、或调整 clock buffer 位置；</li><li>整体 → 说明面积不够，要回头考虑加面积。</li></ol>
+<p><strong>记住</strong>：<strong>blockage 是止痛药，不是治病的。</strong></p></div></div>
+<div class="quiz"><div class="quiz-h">自测</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>CTS 之后为什么还要再动一次布局？</div>
+  <div class="q-a">因为 CTS 插入了成千上万个 clock buffer，打破了之前调好的布局：密度分布变了、拥塞位置变了、原本宽松的区域可能爆掉。必须重新整理才能进 route。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>判断 clock buffer 分布是否合理，应该看什么？不能只看什么？</div>
+  <div class="q-a">看分布图（热图），判断有没有局部集中。不能只看总数——总数合理不代表分布合理，可能绝大部分挤在一角，导致局部密度爆掉、skew 变差、散热不均。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>CTS 后密度从 50% 涨到 62%，这个变化需要处理吗？为什么？</div>
+  <div class="q-a">需要。涨 12 个点意味着余量被吃掉一大半。进 route 后还要插东西（修 DRC、修天线），没空间会立刻卡。CTS 后密度通常应控制在 65% 以下，局部不超 80%。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>clock 线和 PG stripe 为什么会冲突？应该在哪一步解决？</div>
+  <div class="q-a">因为两者都偏好高层金属（电阻小）。PG 在 Powerplan 阶段就占了位置，CTS 时想挤进去就冲突。应该在 <strong>Powerplan 阶段</strong>就给时钟预留层或避开路径，而不是等 CTS 后才发现。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>遇到拥塞热点直接打 blockage 有什么问题？</div>
+  <div class="q-a">blockage 只是把单元推开，推开的单元会挤到别处制造新热点。而且 hard blockage 在 route 阶段会阻碍走线。要先判断是局部还是整体问题：局部用 partial 降密度或调 buffer 位置，整体要回头加面积。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>进 detailed route 前要验收哪些物理质量项？</div>
+  <div class="q-a">布局合法性（无 unplaced/overlap/off-grid）、密度（全局 &lt;65%，局部 &lt;80%）、拥塞（overflow &lt;1%）、clock buffer 分布合理、clock 与 PG 无冲突、DRV 达标、以及时序（setup/hold）都没恶化。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>Post-CTS 的 placement 优化和最初的 placement 有什么不同？</div>
+  <div class="q-a">最初的 placement 是从零开始摆所有单元，自由度大；Post-CTS 的优化是在已有布局上做局部调整，自由度小得多（不能大改，否则会破坏时钟树和时序），重点是疏开过密区域、理顺 clock buffer 与 macro 的关系。</div>
+</div></div>
+<div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul><li>能解释 CTS 后为什么必须再做一次布局整理</li><li>知道看 clock buffer 要看分布图而不是总数</li><li>能说出 CTS 后的密度上限（全局 65%、局部 80%）及理由</li><li>理解 clock 与 PG 抢高层的冲突，知道要在 Powerplan 阶段预留</li><li>遇到拥塞热点会先判断局部还是整体，再选处理方式</li><li>知道 hard blockage 在 route 阶段会阻碍走线</li><li>能列出进 detailed route 前的物理质量验收项</li></ul></div>
 <h3>十五、本课总结与下一课</h3>
 <ul><li>理解 Post-CTS Placement Optimization 的目标。</li><li>能够区分 Placement Density 和 Routing Congestion。</li><li>能够检查 Clock Buffer 的物理分布。</li><li>能够分析 Macro Channel、PG Stripe 和 Clock Net 的资源关系。</li><li>理解 refinePlace 和 checkPlace 的区别。</li><li>能够使用 reportDensityMap 查看 Placement 热点。</li><li>能够使用 earlyGlobalRoute 估算布线资源。</li><li>能够使用 reportCongestion 查看 Overflow 和 Hotspot。</li><li>知道 congRepair 的风险，不盲目执行全局拥塞修复。</li><li>建立进入 Detailed Routing 前的 Post-CTS 物理质量验收流程。</li></ul>
 <p>下一课：CTS 第 8 / 14 课时 第二十四讲：CCOpt Clock Tree ECO 与局部时钟树优化实战。重点学习 Clock Tree 局部修改、Buffer / Inverter 替换、局部 Skew 修复、Clock Tree ECO 后的报告检查，以及如何避免局部调整破坏其他 Skew Group。</p>

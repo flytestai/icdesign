@@ -202,18 +202,16 @@
       <p class="hero-en">Lesson 22: Post-CTS DRV Fixing and Path Quality</p>
       <p class="hero-sum">DRV 全称 Design Rule Violation，中文叫设计规则违例。本课重点学习三种常见电气约束。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈21 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈28 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="21"><section class="ch" id="l24" data-ch="l24" data-title="第 24 课时｜Post-CTS DRV 修复与时钟/数据路径质量">
+    <article id="article" data-est-min="28"><section class="ch" id="l24" data-ch="l24" data-title="第 24 课时｜Post-CTS DRV 修复与时钟/数据路径质量">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l24"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
-  <p>本课学习目标：</p>
-<ul><li>理解 DRV 的定义及其对芯片可靠性的影响。</li><li>掌握 Max Transition 的原理和检查方法。</li><li>掌握 Max Capacitance 的原理和检查方法。</li><li>掌握 Max Fanout 的原理和检查方法。</li><li>理解 Clock Net 和 Data Net 的 DRV 差异。</li><li>学会 Buffer Sizing 和 Buffer Insertion。</li><li>使用 Innovus 20.10 检查 DRV 报告。</li><li>学习 optDesign -postCTS -drv。</li><li>检查 DRV 修复对 Setup / Hold 的影响。</li><li>完成进入 Detailed Routing 前的质量验收。</li></ul>
-<p><strong>课程定位</strong> 本课聚焦 Post-CTS 电气 DRV 检查和修复。所有阈值必须来自实际 Liberty / SDC / 项目约束，不使用虚构数值作为签核标准。</p>
-<p><strong>图片真实性说明</strong> 本课使用你提供的真实 Innovus 20.10 主界面截图标注 Timing / Clock 菜单；其余九张图为原创教学绘制示意图。AI 图片生成服务本次返回错误，未生成 AI 图片；没有真实 CTS 数据库或 GDS，因此不把示意图冒充真实芯片局部图。</p>
+  <div class="goal"><span>本章目标</span>能说出四类基本 DRV（max transition / max capacitance / max fanout / max length）各自在防什么；能解释为什么时钟网络和数据网络的 DRV 要求不一样；能读懂 DRV 报告，定位到具体是哪个网络、超了多少、什么原因；能在 buffer sizing、buffer insertion、拆扇出三种修法之间做选择，并说出各自代价；能按「先修 DRV、再修 hold、回头看 setup」的顺序收敛；能判断 DRV 是否达到可以进 detailed route 的标准。</div>
+<div class="scene"><div class="scene-h">工作场景 · 时序（setup/hold）管的是「快慢」，DRV 管的是「信号质量」。一个信号如果边沿太缓、带不动负载、扇出太多、线拉得太长，即便时序数字好看，实际也可能采错、可靠性和寿命都会打折。<strong>DRV 不过关，等于这个设计只是「纸面上能跑」。</strong> 这一课讲四类 DRV 怎么查、怎么修。</div><div class="scene-b"></div></div>
 <h3>一、什么是 DRV？为什么 CTS 后必须检查？</h3>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l22-1.png" data-fig="stage3-l22-1.png"><img src="/fig/stage3-l22-1.png" alt="图 1：Max Transition、Max Capacitance、Max Fanout 三类电气规则的儿童化示意图。" loading="lazy" decoding="async"></a><figcaption>图 1：Max Transition、Max Capacitance、Max Fanout 三类电气规则的儿童化示意图。</figcaption></figure>
 <p>DRV 全称 Design Rule Violation，中文叫设计规则违例。本课重点学习三种常见电气约束。</p>
@@ -223,6 +221,22 @@
 <p><strong>必须记住</strong> Post-CTS DRV 全部通过，不代表 Detailed Routing 的 DRC 已经全部通过。两者必须分阶段验收。</p>
 <h4>1.2 DRV 修复的整体思路</h4>
 <ul><li>找到违反约束的 Net 或 Pin。</li><li>查看实际值和允许值。</li><li>判断是 Driver 太弱、负载太大，还是 Fanout 太多。</li><li>选择 Resize、Buffer Insertion 或其他适当修复方式。</li><li>重新运行时序和 DRV 报告。</li><li>确认 Setup、Hold 没有因为 DRV 修复而恶化。</li></ul>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Max Transition</span><span class="term-zh">最大转换时间</span></div>
+  <div class="term-b"><p>信号从低电平变到高电平（或反过来）最多允许多长时间。时间太长，边沿太缓，接收端可能识别错误，而且短路功耗会急剧上升。</p></div>
+</div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Max Capacitance</span><span class="term-zh">最大负载电容</span></div>
+  <div class="term-b"><p>一个单元的输出最多能带多大的电容负载。超了就是「小马拉大车」，驱动能力不足，边沿变缓、延迟变大。</p></div>
+</div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Max Fanout</span><span class="term-zh">最大扇出</span></div>
+  <div class="term-b"><p>一个输出最多能连几个输入。太多意味着负载分散且总电容大，同样导致驱动不足。</p></div>
+</div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Max Length</span><span class="term-zh">最大线长</span></div>
+  <div class="term-b"><p>一根线最长允许多少。太长则电阻电容都大，延迟和信号质量都受影响，而且容易受串扰。</p></div>
+</div>
 <h3>二、Max Transition：最大信号转换时间</h3>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l22-2.png" data-fig="stage3-l22-2.png"><img src="/fig/stage3-l22-2.png" alt="图 2：快边沿与慢边沿对比；慢边沿可能违反 Max Transition。" loading="lazy" decoding="async"></a><figcaption>图 2：快边沿与慢边沿对比；慢边沿可能违反 Max Transition。</figcaption></figure>
 <p>Transition 就是信号从低电平变成高电平，或者从高电平变成低电平所经历的转换时间。</p>
@@ -320,38 +334,52 @@
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l22-10.png" data-fig="stage3-l22-10.png"><img src="/fig/stage3-l22-10.png" alt="图 10：Post-CTS 电气 DRV 和 Detailed Routing 几何 DRC 是两道不同检查。" loading="lazy" decoding="async"></a><figcaption>图 10：Post-CTS 电气 DRV 和 Detailed Routing 几何 DRC 是两道不同检查。</figcaption></figure>
 <div class="tbl"><table><thead><tr><th>验收项目</th><th>需要提供的证据</th></tr></thead><tbody><tr><td>Max Transition</td><td>全部活动 View 的 DRV 报告</td></tr><tr><td>Max Capacitance</td><td>全部活动 View 的 DRV 报告</td></tr><tr><td>Max Fanout</td><td>Fanout 报告及修复模式记录</td></tr><tr><td>Setup Timing</td><td>Post-CTS Setup 报告</td></tr><tr><td>Hold Timing</td><td>Post-CTS Hold 报告</td></tr><tr><td>Clock Tree</td><td>Clock Tree / Skew Group 报告</td></tr><tr><td>Placement / Density</td><td>合法化、密度和拥塞报告</td></tr><tr><td>Database / Log</td><td>修复后的 Checkpoint、Run ID 和 Innovus Log</td></tr></tbody></table></div>
 <p><strong>验收原则</strong> 本课只建立进入 Detailed Routing 前的 Post-CTS 电气质量检查方法。具体 DRV 允许值、剩余违例 Waiver 和是否允许进入下一阶段，必须按项目规范决定。</p>
-<h3>十六、课后实操练习</h3>
-<p>请使用第二十一课 Hold 修复完成后的 Post-CTS 数据库副本，不要覆盖唯一的 CTS / Hold 修复成果。</p>
-<ol><li>恢复 Post-CTS 数据库，记录 Top Name、Run ID、Innovus 版本。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>保存 before_drv_fix.enc。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>运行 timeDesign -postCTS，保存 Setup 和 DRV 基线报告。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>分别运行 Max Transition、Max Capacitance、Max Fanout 报告。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>挑选一条 Max Transition 违例，记录 Net、Driver、实际 Transition 和最大允许值。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>挑选一条 Max Cap 违例，记录 Driver Pin、总电容和最大允许电容。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>挑选一条 Max Fanout 违例，记录输出 Pin、Fanout 负载和下游 Sink。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>确认每条违例属于 Clock Net 还是 Data Net。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>检查项目是否已打开 setOptMode -fixFanoutLoad true。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>按项目 Flow 执行 optDesign -postCTS -drv。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>重新运行三类 DRV 报告。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>重新运行 Setup / Hold Timing。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>比较优化前后 WNS、TNS、DRV 数量、面积、密度和新增 Buffer 数量。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>保存 after_drv_fix.enc、报告、Log 和关键违例截图。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<div class="lab"><div class="lab-h"><span class="lab-tag">动手</span>上机练一遍</div><div class="lab-b"><ol><li>恢复 Post-CTS 数据库，记录 Top Name、Run ID、Innovus 版本。</li><li>保存 before_drv_fix.enc。</li><li>运行 timeDesign -postCTS，保存 Setup 和 DRV 基线报告。</li><li>分别运行 Max Transition、Max Capacitance、Max Fanout 报告。</li><li>挑选一条 Max Transition 违例，记录 Net、Driver、实际 Transition 和最大允许值。</li><li>挑选一条 Max Cap 违例，记录 Driver Pin、总电容和最大允许电容。</li><li>挑选一条 Max Fanout 违例，记录输出 Pin、Fanout 负载和下游 Sink。</li><li>确认每条违例属于 Clock Net 还是 Data Net。</li><li>检查项目是否已打开 setOptMode -fixFanoutLoad true。</li><li>按项目 Flow 执行 optDesign -postCTS -drv。</li><li>重新运行三类 DRV 报告。</li><li>重新运行 Setup / Hold Timing。</li><li>比较优化前后 WNS、TNS、DRV 数量、面积、密度和新增 Buffer 数量。</li><li>保存 after_drv_fix.enc、报告、Log 和关键违例截图。</li></ol>
+<p>验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。</p></div></div>
 <h4>知识检测</h4>
 <div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>参考答案要点</th></tr></thead><tbody><tr><td>1</td><td>DRV 是什么？</td><td>Design Rule Violation，设计规则违例</td></tr><tr><td>2</td><td>Max Transition 检查什么？</td><td>信号边沿转换时间是否超过最大允许值</td></tr><tr><td>3</td><td>Max Capacitance 检查什么？</td><td>驱动端看到的总负载电容是否超限</td></tr><tr><td>4</td><td>Max Fanout 检查什么？</td><td>输出端负载数量或权重是否超过限制</td></tr><tr><td>5</td><td>DRV 与 DRC 有什么区别？</td><td>DRV 是电气约束；DRC 是物理几何规则</td></tr><tr><td>6</td><td>为什么 Max Cap 修复后还要检查前一级？</td><td>更大 Driver 可能增加前一级输入电容</td></tr><tr><td>7</td><td>optDesign -postCTS -drv 的作用是什么？</td><td>只执行 Post-CTS DRV 修复</td></tr><tr><td>8</td><td>为什么默认 optDesign 不一定修 Fanout？</td><td>需要提前设置 setOptMode -fixFanoutLoad true</td></tr><tr><td>9</td><td>Clock Net 有 DRV 时应该怎么处理？</td><td>先使用 CCOpt / Clock Tree 专项流程定位，不盲目当作普通 Data Net</td></tr><tr><td>10</td><td>DRV 修复后为什么要重新跑 Setup / Hold？</td><td>Buffer / Resize 会改变延迟和负载</td></tr><tr><td>11</td><td>DRV 清零是否代表 DRC 清零？</td><td>不是；Detailed Routing 仍要做几何 DRC 检查</td></tr><tr><td>12</td><td>进入 Detailed Routing 前需要保存什么？</td><td>Post-CTS 数据库、DRV / Timing 报告、Run ID 和 Log</td></tr></tbody></table></div>
+<div class="pit"><div class="pit-h">常见坑 · 以为把违例单元换成最大驱动就能修 DRV</div><div class="pit-b"><p><strong>现象</strong>：看到 transition 违例，把相关 buffer 全换成 X16、X20。</p>
+<p><strong>事实</strong>：大驱动确实能改善 transition，但代价是面积和漏电暴涨，而且<strong>可能把别处的密度挤爆</strong>。</p>
+<p><strong>后果</strong>：DRV 修好了，但面积超预算、功耗超标、局部密度上升导致后面 route 绕不通。</p>
+<p><strong>正确顺序</strong>：</p>
+<ol><li><strong>先拆扇出</strong>（插 buffer 分担负载）——最省面积的做法；</li><li><strong>再考虑 sizing</strong>（换大驱动）——只在拆无可拆时用；</li><li>换的时候只动真正必要的几级，不要整条路径全换。</li></ol></div></div>
+<div class="pit"><div class="pit-h">常见坑 · 用数据网络的 DRV 标准去查时钟网络</div><div class="pit-b"><p><strong>现象</strong>：跑 DRV 检查时用同一套 max_transition 约束查时钟和数据，结果时钟一片违例。</p>
+<p><strong>事实</strong>：时钟和数据的要求<strong>根本不同</strong>：</p>
+<div class="tbl"><table><thead><tr><th></th><th>时钟网络</th><th>数据网络</th></tr></thead><tbody><tr><td>transition</td><td><strong>要求更严</strong>（200ps 量级）</td><td>可以宽一些（400ps 量级）</td></tr><tr><td>为什么</td><td>时钟边沿缓会导致触发器采样出错</td><td>数据只需在窗口内稳定</td></tr></tbody></table></div>
+<p><strong>后果</strong>：用数据的标准查时钟，时钟看着没问题，实际采样已经不稳；用时钟的标准查数据，会修一堆不必要的违例。</p>
+<p><strong>做法</strong>：分别设置，命令上通常用 <code>-clock_path</code> 和 <code>-data_path</code> 两个参数区分。</p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · 修完 DRV 不回头看时序</div><div class="pit-b"><p><strong>现象</strong>：DRV 全绿了，直接准备进 route。</p>
+<p><strong>事实</strong>：修 DRV 的动作（插 buffer、换驱动）都会改变延迟，<strong>必然影响 setup 和 hold</strong>。</p>
+<p><strong>后果</strong>：DRV 修好了，setup 或 hold 反而变差，到 route 阶段才发现，改动代价更大。</p>
+<p><strong>做法</strong>：修完 DRV 必须重新报 setup 和 hold，确认两者都没恶化。这也是「DRV → hold → setup」这个顺序里 setup 放最后的原因。</p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · 只看违例数量，不看超了多少</div><div class="pit-b"><p><strong>现象</strong>：报告说有 500 个 transition 违例，觉得太多了，慌了。</p>
+<p><strong>事实</strong>：要看<strong>超了多少</strong>，而不只是数量：</p>
+<div class="tbl"><table><thead><tr><th>情况</th><th>严重程度</th></tr></thead><tbody><tr><td>500 个违例，但只超 1%~2%</td><td>轻微，可能可以 waiver</td></tr><tr><td>5 个违例，但超了 50%</td><td><strong>严重</strong>，必须修</td></tr></tbody></table></div>
+<p><strong>后果</strong>：盯着数量去修一堆轻微违例，浪费大量算力和面积；真正严重的几个反而没优先处理。</p>
+<p><strong>做法</strong>：按<strong>超标幅度</strong>排序，先修超得最多的。</p></div></div>
+<div class="quiz"><div class="quiz-h">自测</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>四类基本 DRV 分别是什么？各自在防什么？</div>
+  <div class="q-a">max transition（转换时间）：防边沿太缓导致识别错误和短路功耗；max capacitance（负载电容）：防小马拉大车导致延迟变大；max fanout（扇出）：防一个输出带太多输入导致驱动不足；max length（线长）：防长线电阻电容大、延迟大、易受串扰。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>时钟网络和数据网络的 DRV 要求为什么不同？</div>
+  <div class="q-a">时钟对 transition 要求更严（200ps 量级），因为时钟边沿缓会直接导致触发器采样出错；数据可以宽一些（400ps 量级），只需在采样窗口内稳定。所以要用 -clock_path 和 -data_path 分别设置。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>修 DRV 的三种方法，优先级应该怎么排？</div>
+  <div class="q-a">先拆扇出（插 buffer 分担负载，最省面积）→ 再考虑 buffer sizing（换大驱动，代价是面积和漏电）→ sizing 时只动真正必要的级。全换大驱动会让面积功耗暴涨、密度挤爆。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>为什么修完 DRV 必须回头看时序？</div>
+  <div class="q-a">因为修 DRV 的动作（插 buffer、换驱动）都会改变路径延迟，必然影响 setup 和 hold。不回头看，可能 DRV 修好了但时序变差，到 route 阶段才发现改动代价更大。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>看 DRV 报告应该先看什么？为什么不能只看数量？</div>
+  <div class="q-a">先看超标幅度（超了多少百分比），再排序。500 个只超 1% 的轻微违例，危害小于 5 个超 50% 的严重违例。盯着数量会浪费算力修无所谓的，漏掉真正严重的。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>Buffer sizing 和 buffer insertion 有什么区别？各适合什么场景？</div>
+  <div class="q-a">Sizing 是把现有单元换成驱动更大的（不增加级数），适合负载略超、路径级数已合理的情况。Insertion 是插新 buffer 分担负载或分段驱动，适合扇出过大、线过长的情况。前者省面积但改善有限，后者效果明显但要占面积。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>什么情况下 DRV 可以 waiver？</div>
+  <div class="q-a">超标幅度很小（1%~2%）、且不在关键路径上、或工艺本身允许的边界情况，可以书面记录为 waiver。但超幅度大、或在时钟路径上的，必须修，不能豁免。</div>
+</div></div>
+<div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul><li>能列出四类基本 DRV 并说出各自防的是什么问题</li><li>能说清时钟与数据网络 DRV 要求的差异，以及为什么</li><li>会用 -clock_path / -data_path 分别设置约束</li><li>能按优先级选择拆扇出 / sizing / 插 buffer 三种修法</li><li>知道修 DRV 后必须回看 setup 和 hold</li><li>看报告会先看超标幅度而不是只看数量</li><li>能判断哪些 DRV 可以 waiver、哪些必须修</li></ul></div>
 <h3>十七、本课总结与下一课</h3>
 <ul><li>理解 Max Transition、Max Capacitance、Max Fanout 三类 DRV。</li><li>知道电气 DRV 与几何 DRC 的区别。</li><li>能够分别生成三类 DRV 违例报告。</li><li>能够区分 Clock Net 与 Data Net 的修复流程。</li><li>理解 Buffer Sizing、Buffer Insertion 和 Fanout Buffer Tree。</li><li>掌握 optDesign -postCTS -drv 的作用。</li><li>知道 setOptMode -fixFanoutLoad true 的重要性。</li><li>能够比较 DRV 修复前后的 Setup / Hold / Area / Density。</li><li>完成进入 Detailed Routing 前的 Post-CTS 质量验收。</li></ul>
 <p>下一课：CTS 第 7 / 14 课时 第二十三讲：Post-CTS Placement 优化、拥塞改善与时钟树物理质量分析。重点学习 Buffer 插入后的局部密度、合法化、拥塞热点、Clock Tree 与 Macro / Placement 的关系，以及如何为 Detailed Routing 预留物理资源。</p>

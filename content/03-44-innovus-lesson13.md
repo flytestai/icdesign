@@ -11,19 +11,10 @@ summary: Placement 中文叫标准单元布局。本课除全局/合法化/详�
 
 ## 第 15 课时｜Placement 基础：标准单元全局布局 {#l15}
 
-本课学习目标：
-
-- 理解 Placement 的完整流程。
-- 理解 Global Placement、Legalization、Detailed Placement 的区别。
-- 认识 Standard Cell、Row、Site 和 Placement Density。
-- 理解 Timing-driven 与 Congestion-driven Placement。
-- 学会在 Innovus 20.10 中查看和启动 Placement。
-- 学会使用 place_opt_design 等命令完成基础布局。
-- 学会查看布局密度、拥塞和合法性检查结果。
-
-**课程定位** 这是 Placement 阶段第一课。重点是建立标准单元布局的整体概念，理解全局布局与合法化，并完成一次基础 Placement。Setup / Hold 的详细分析将在后续课时展开。
-
-**图片真实性说明** 本课使用你提供的真实 Innovus 20.10 主界面截图标注 Place 菜单；其他图片为教学绘制示意图，不冒充真实芯片 GDS 或 AI 生成图。AI 图片生成工具本次发生错误，未能生成 AI 图片。
+:::goal 能说出 Global / Legalization / Detailed 三个阶段各在做什么，以及为什么不能一步到位；能解释 Scan Reorder 为什么必须在 place 之后做（物理位置变了，链的顺序也得变）；能说出 group_path 四类分组与 effortLevel 的意义；能解释 pathmargin 这个「虚报目标」技巧为什么有效、代价是什么；能用脚本算出全设计单元总面积并反推 Die 尺寸；能判断 place 之后的密度、拥塞、WNS 是否达标。
+:::
+:::scene Floorplan 给了一块空地和一堆 macro，现在要把几十万个标准单元「撒」到这块地上。听起来像往地上撒豆子，其实要考虑：时序最紧的那条路径两端要挨近、时钟线要短、别把某个区域挤爆、电源要好接。**这一课就是把「撒豆子」变成「有目的地摆」。** 而且摆得好不好，直接决定后面 CTS 和 route 能不能收敛。
+:::
 
 ### 一、Placement 是什么？为什么需要 Placement？
 
@@ -49,6 +40,18 @@ Placement 中文叫标准单元布局。在 Floorplan 阶段，虽然已经确�
 举一个简单例子：假设设计中有四个标准单元 A、B、C、D，逻辑连接关系为 A → B → C → D。如果四个单元相距很远，就可能导致连接线变长、寄生电阻和电容增加、信号延迟增加、关键路径 Setup Slack 变差，以及布线资源占用增加。
 
 **Placement 的目标** Placement 不只是把单元放进去，而是要在面积、线长、时序和拥塞之间取得平衡。
+
+:::term Global Placement | 全局布局
+第一阶段，**只管位置不管合法**。工具按时序、拥塞、线长等目标算出每个单元「大概该在哪」，允许重叠、允许落在 Row 之外。这一阶段产出的是「理想位置」。
+:::
+
+:::term Legalization | 合法化
+第二阶段，把全局布局的结果**挪到合法的物理位置上**：放进 Row、对齐 Site、消除重叠。这个动作会破坏一部分优化效果，所以合法化之后还要再优化一轮。
+:::
+
+:::term Detailed Placement | 详细布局
+第三阶段，**局部微调**。在合法化基础上做小范围移动，进一步优化线长和时序，但移动幅度受限制（不能破坏合法性）。
+:::
 
 ### 二、认识 Standard Cell、Row 和 Site
 
@@ -124,6 +127,18 @@ Detailed Placement 在合法布局的基础上进行局部优化，例如交换�
 | 网格合法 | 不一定 | 必须 | 必须 |
 
 Cadence Innovus User Guide 对 Placement 和合法化有相应说明，且工具可以把这些步骤集成在自动布局流程中。
+
+:::term Scan Chain | 扫描链
+DFT（可测性设计）把芯片里所有触发器串成一条长链，让测试机能从外部灌数据、从末端读结果。芯片没有扫描链就没法量产测试。
+:::
+
+:::term Scan Reorder | 扫描链重组
+在物理位置确定后，**按位置重新排列链的连接顺序**。链的逻辑功能不变（还是那条链），但走线长度大幅下降。不做这一步，链上相邻的两个触发器可能被摆在芯片对角。
+:::
+
+:::term Multibit Banking | 多比特单元合并
+把多个**完全相同**的单元合并成一个多比特单元，共享部分内部结构。省面积、省连线、省时钟功耗，代价是灵活性下降（合并后的单元必须摆在一起）。
+:::
 
 ### 三之一、Scan Reorder：布局中间为什么还要重排扫描链
 
@@ -250,6 +265,7 @@ group_path -name in2out  -from [all_inputs]    -to [all_outputs]
 **然后给每个组设优化力度**：
 
 ```tcl
+# 按组分配优化力度：reg2reg 给 high，其余给 low
 setPathGroupOptions reg2reg -effortLevel high   # 内部逻辑最重要，高力度
 setPathGroupOptions in2reg  -effortLevel low    # 端口相关的，低力度
 setPathGroupOptions reg2out -effortLevel low
@@ -412,6 +428,7 @@ place 60%
 **先算所有单元总面积**
 
 ```tcl
+# 统计全设计所有单元（含 macro 与 stdcell）的面积合计
 set all_cells [dbGet top.insts.name * -p]     # 抓到所有实例（含 mem 和 stdcell）
 set all_cells_area 0                          # 累加器从 0 开始
 foreach cell $all_cells {
@@ -431,6 +448,7 @@ echo "The total area of all cells is $all_cells_area um^2."
 **再单独算 macro 面积**
 
 ```tcl
+# 单独统计 macro 的面积（subClass 为 block 的实例）
 set all_macros [dbGet top.insts.cell.subClass block -p2]   # subClass 是 block 的就是 macro
 set all_macros_area 0
 foreach macrocell $all_macros {
@@ -445,6 +463,7 @@ echo "The total area of all macro cells is $all_macros_area um^2."
 **stdcell 面积直接相减**
 
 ```tcl
+# stdcell 面积 = 总面积 - macro 面积（不用再遍历一遍）
 set all_stdcells_area [expr $all_cells_area - $all_macros_area]
 echo "The total area of all std cells is $all_stdcells_area um^2."
 ```
@@ -454,6 +473,7 @@ echo "The total area of all std cells is $all_stdcells_area um^2."
 **算出该给多大面积（落脚点）**
 
 ```tcl
+# 由面积反推需要的 Die 面积：stdcell 按 60% 利用率，macro 按 70%
 set total_estimate_area [expr $all_stdcells_area / 0.6 + $all_macros_area / 0.7]
 echo "The estimated area is $total_estimate_area um^2."
 ```
@@ -488,6 +508,14 @@ echo "The estimated area is $total_estimate_area um^2."
 | 利用率系数 | stdcell 0.6 / macro 0.7 | stdcell 0.65 / macro 0.82 |
 
 **这不是谁对谁错**，是两个工具的默认假设不同。用哪个工具就按哪个系数，或用你公司规范里的值。
+
+:::term Group Path | 路径分组
+把时序路径按类型分组（reg2reg、in2reg、reg2out、in2out 等），每组可以单独设优化力度。工具优化时不是一视同仁，而是按组的 effortLevel 分配算力。
+:::
+
+:::term Path Margin | 路径余量
+临时给某组路径**加严目标**的手法。原本违例 -20ps，故意告诉工具目标是 -120ps，工具拼命优化到 -80ps，再撤掉 margin，实际已经超额完成。代价是可能过度优化（面积功耗增加）。
+:::
 
 ### 五、Timing-driven 与 Congestion-driven Placement
 
@@ -676,42 +704,18 @@ saveDesign ../output/placement_01.enc
 - Macro、Halo、Blockage 和 PG 结构没有被意外破坏。
 - Placement 后数据库已保存，关键报告和 Log 已归档。
 
-### 十、课后实操练习
-
-请使用第十二课交付的 Floorplan 数据库，在 Innovus 20.10 中完成一次基础 Placement。当前如果仍显示 Not in Memory，请先恢复数据库。
-
+:::lab 上机练一遍
 1. 恢复 Floorplan checkpoint，确认设计名称、Core Box 和 Macro 数量正确。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 2. 通过 GUI 显示 Row、StdCell、Macro、Blockage 和 Power 对象。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 3. 使用 getPlaceMode 查看当前 Placement 设置，并记录非默认设置。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 4. 运行 place_opt_design，观察 Log 中 Global Placement 和 Legalization 的执行情况。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 5. 运行 checkPlace，记录 Placed / Fixed / Unplaced 数量和违规类型。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 6. 运行 reportDensityMap，观察局部密度分布并记录热点位置。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 7. 检查 Macro 是否保持原有位置和 fixed 状态，确认 PG / Blockage 没有被意外破坏。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 8. 保存 placement_01.enc，并归档 Placement Log、checkPlace 报告和 Density Map 截图。
 
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
+验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
+:::
 #### 知识检测
 
 | 题号 | 问题 | 参考答案要点 |
@@ -723,6 +727,76 @@ saveDesign ../output/placement_01.enc
 | 5 | place_opt_design 主要完成什么？ | 标准单元 Placement 与集成的 Pre-CTS 优化流程 |
 | 6 | checkPlace 和 reportDensityMap 的作用有什么不同？ | 前者检查放置合法性；后者显示局部密度分布 |
 | 7 | 为什么 Placement 前要检查 SDC / MMMC？ | 否则时序驱动布局可能缺少正确的时序目标 |
+
+:::pitfall 把 place 阶段的 hold 违例当真
+**现象**：跑完 place，看报告发现 hold 有一堆负 slack，赶紧去修。
+
+**事实**：place 阶段时钟还是 **ideal**（工具假设时钟同时到达所有寄存器），这时候 hold 天生就满足，如果报出 hold 违例，通常是约束或模型配错了。
+
+**为什么 hold 与频率无关** 从公式推导就能看出来：
+
+```text
+hold 条件：Tlaunch + Tck2q + Tdatapath > Tcapture + Thold + Tuncertainty
+                                        ↑ 注意 Tcycle 被消掉了
+```
+
+因为 hold 比较的是「下一个数据」和「当前捕获沿」，两边都加了同一个周期，相减时抵消。**所以降低频率不会改善 hold。**
+
+**记住**：**place 阶段不看 hold，hold 的问题留到 Post-CTS 修**（那时时钟是真实的，才有意义）。
+:::
+
+:::pitfall 用平均密度判断「还能不能放进更多单元」
+**现象**：`checkPlace` 报平均密度 55%，觉得还有空间，继续往里塞。
+
+**事实**：平均 55% 可能意味着「大部分区域 50%，某几个角落 95%」。工具报的是汇总值，不反映分布。
+
+**后果**：那个 95% 的角落，CTS 一插 buffer 就爆，route 一绕就 short，而你看总数字觉得没问题。
+
+**做法**：看 **Density Map**（密度热图），确认没有局部尖峰；必要时用 partial blockage 局部降密度。
+:::
+
+:::pitfall 死磕 WNS 却不管 TNS
+**现象**：WNS 是 -0.05ns，觉得很轻微，直接往下走。
+
+**事实**：同样是 -0.05ns，TNS 可能是 -0.06ns（只有一条路径略超，好修），也可能是 -8ns（上百条路径超标，难修）。
+
+**后果**：看着 WNS 数值小就以为没事，实际后面 CTS 之后 TNS 会放大，变成一堆收敛不了的路径。
+
+**判断方法**：**先看 TNS 判断工作量，再看 WNS 判断最差程度。** TNS 超过 -5ns 通常是结构性问题，要回头改 FP 或降密度，不是修几条路径能解决的。
+:::
+
+:::pitfall 为了修 setup 把单元都换成大驱动
+**现象**：setup 违例，把所有关键路径上的 buffer 全换成 X8、X16。
+
+**事实**：大驱动单元面积大、漏电大。全换大驱动会让面积暴涨、功耗上升，而且可能把别处的密度挤爆。
+
+**后果**：setup 修好了，但面积超预算、功耗超标、密度爆掉导致 route 绕不通——一个问题换成三个问题。
+
+**正确做法**：优先用 **Path Margin** 让工具多努力一轮；其次才考虑局部换驱动；换的时候只动真正关键的那几条路径。
+:::
+
+:::quiz
+Global Placement、Legalization、Detailed Placement 三个阶段各做什么？为什么不能一步到位？| Global 只管位置不管合法（按时序/拥塞/线长算理想位置，允许重叠）；Legalization 把它挪到合法位置（进 Row、对齐 Site、消重叠）；Detailed 做局部微调。不能一步到位是因为「最优位置」往往不合法，而强行合法化会破坏优化效果，所以要分阶段、合法化后再优化一轮。
+Scan Reorder 为什么必须在 place 之后做？| 因为扫描链的连接顺序是 DFT 按逻辑排的，和物理位置无关。place 之后位置确定了，按位置重排链的顺序才能让连线变短。不做的话，链上相邻的触发器可能被摆在芯片对角，拉一条横穿全片的长线。
+Multibit Banking 的收益和代价分别是什么？| 收益：多个相同单元合并成一个多比特单元，共享内部结构，省面积、省连线（时钟线从 4 根变 1 根）、省时钟功耗。代价：合并后的单元必须摆在一起，失去分别优化的灵活度。
+group_path 的四类基本分组是什么？哪一组该给高力度？| reg2reg（寄存器到寄存器）、in2reg（输入到寄存器）、reg2out（寄存器到输出）、in2out（输入直通输出）。reg2reg 该给 high，因为芯片性能主要由它决定；其他三组通常有约定的外部延迟预算，给 low 就够。
+Path Margin 这个技巧的原理是什么？为什么有效？代价是什么？| 原理是工具按你给的目标优化。你虚报一个更严的目标（-120ps），工具就拼命优化，实际修到 -80ps，撤掉 margin 后回头看不违例了。有效是因为「骗」工具多干活。代价是可能过度优化，面积和功耗增加，所以只在关键路径局部用。
+为什么 place 阶段不看 hold？| 因为此时时钟是 ideal 的，工具假设时钟同时到达所有寄存器，Tlaunch = Tcapture，hold 条件天然满足。而且从公式看 Tcycle 被抵消，hold 与频率无关。真正有意义的 hold 分析要等 CTS 之后时钟变真实。
+WNS 和 TNS 分别告诉你什么？为什么要一起看？| WNS 告诉你最差的那一条有多差（判断能不能救），TNS 告诉你一共有多少违例（判断要花多少工作量）。两者数值可能差很多：WNS 一样但 TNS 差 100 倍，工作量差十倍。只看 WNS 会严重误判。
+为什么不能靠「全部换大驱动」修 setup？| 大驱动单元面积大、漏电大。全换会让面积暴涨、功耗超标、密度挤爆导致 route 绕不通。一个问题换成三个问题。应该优先用 pathmargin 让工具多努力，其次局部换真正关键的路径。
+:::
+
+:::check
+- 能说出三个布局阶段各做什么，以及为什么不能合并
+- 能解释 Scan Reorder 的必要性，以及不做会导致什么
+- 能说出 Multibit Banking 的收益与代价
+- 能列出 group_path 四类分组，并说出哪组给 high effort
+- 能解释 pathmargin 的原理与代价，知道该在什么范围用
+- 能用脚本算出总面积并反推 Die 尺寸
+- 知道 place 阶段不看 hold，并能用公式说明原因
+- 会同时看 WNS 和 TNS 判断收敛工作量
+- 会看 Density Map 而不是只看平均密度
+:::
 
 ### 十一、本课总结与下一课
 

@@ -13,7 +13,13 @@ summary: 本节学习将前端综合产生的门级网表、物理库、时序�
 
 课时定位：阶段三：40nm INNOVUS 项目实操；Innovus 的使用（2 课时）第 2 / 2 课时。
 
-#### 一、本课目标与流程
+#### 一、本课学完你能做什么
+
+:::goal 能说出导入设计必须准备的六类文件及其作用（网表、tech LEF、cell LEF、时序库、SDC、MMMC）；能解释 LEF 为什么要先读 tech LEF 再读 cell LEF；能用 GUI 和 Tcl 两种方式把设计导入 Innovus；能用 `dbGet top.name` 确认顶层模块名正确；能用 checkDesign 发现网表与库的不匹配；能在 Design Browser 里核对 Ports、Nets、StdCells 的数量与预期一致。
+:::
+
+:::scene 你拿到了前端交付的四样东西：一个 .v 网表、一堆 .lef、一堆 .lib、一个 .sdc。文件名全是缩写，不知道哪个该放前面读。读完这一课，你能把这几样正确导入工具，并且在导入后**自己判断这次导入到底成没成功**——而不是等跑了半小时 floorplan 才发现顶层模块名就写错了。
+:::
 
 本节学习将前端综合产生的门级网表、物理库、时序库和时序约束导入 Innovus，初始化设计数据库，并确认设计能够正常加载。
 
@@ -94,6 +100,18 @@ innovus
 :::
 
 界面状态说明：学习者提供的主界面截图底部显示 Not in Memory，表示该会话当时没有设计数据库载入内存。因此该截图用于认识菜单和界面区域，不代表设计已导入成功。
+
+:::term Tech LEF | Technology LEF
+描述**工艺层面**的信息：有几层金属、每层的线宽/间距/电阻、有哪些 Via 类型、Site 怎么定义。它是全设计共用的，**必须先读**。
+:::
+
+:::term Cell LEF | Cell Library LEF
+描述**单元**层面：每个标准单元/macro 长多宽、引脚在哪、哪块是禁止布线的 OBS。它依赖 Tech LEF 定义的层，**必须后读**。
+:::
+
+:::term MMMC | Multi-Mode Multi-Corner
+多模式多角（corner）配置。一个设计要同时在多个条件下签核：慢速角查 setup、快速角查 hold、不同电压温度组合。MMMC 文件把这些 view 组织起来，告诉工具「用哪套库、哪套约束、检查什么」。
+:::
 
 #### 四、Design Import 窗口字段说明
 
@@ -288,6 +306,19 @@ Warning 与 Error：Warning 不等于 Error。部分纯物理单元可能没有�
 
 #### 九、本课实操考核
 
+:::lab 完整走一遍导入流程
+1. 准备好网表，用 `grep "module " your_netlist.v | head` 确认顶层模块名；
+2. 找到 technology LEF 和 standard cell LEF，记住它们的路径；
+3. 启动 Innovus，打开 File → Import Design，逐项填：Verilog / LEF 列表（tech 在前）/ LIB / SDC / MMMC；
+4. 点 OK 后在命令窗确认 `init_design` 没有 ERROR，**警告要逐条看**；
+5. 用 `dbGet top.name` 确认顶层模块名，和你预期的对一遍；
+6. 打开 Design Browser，核对 Ports、Nets、StdCells 的数量；
+7. 跑 `checkDesign -netlist`，记录所有警告；
+8. 保存数据库 `saveDesign ./data/init_day1.enc`，关闭工具再 `source` 读回，确认设计还在。
+
+验收标准：第 4 步能说出至少一条警告的含义；第 5 步模块名与预期一致；第 8 步能读回来。
+:::
+
 - □ 准备好门级 Verilog 网表。
 - □ 确认顶层模块 Top Cell 名称。
 - □ 找到 Technology LEF 和 Standard Cell LEF。
@@ -298,6 +329,57 @@ Warning 与 Error：Warning 不等于 Error。部分纯物理单元可能没有�
 - □ 在 Design Browser 中查看 Ports、Nets、StdCells。
 - □ 执行 checkDesign -netlist。
 - □ 检查 init_design 的日志和警告。
+
+:::pitfall LEF 读反了顺序
+**现象**：把 cell LEF 放在 tech LEF 前面读，工具报一堆「layer 未定义」的错误。
+
+**事实**：cell LEF 里描述引脚用的层名（M1、M2…），这些层是 **tech LEF 定义的**。tech LEF 没读进来，那些层名就不存在，cell LEF 自然解析不了。
+
+**记住**：**永远是 tech LEF 先、cell LEF 后。** 多个 cell LEF 之间顺序无所谓，但 tech 必须第一个。
+:::
+
+:::pitfall 只看 init_design 有没有 ERROR，不看 WARNING
+**现象**：`init_design` 跑完没报红字，直接往下做，结果 floorplan 时发现某些单元是空的、或者时序全是 0。
+
+**事实**：导入阶段大量问题只报 **WARNING** 不报 ERROR，但每一个都可能是致命的：
+
+| 警告 | 真实含义 |
+|---|---|
+| 找不到某个 cell 的 LEF | 这个 cell 摆不出来 |
+| 找不到某个 cell 的 LIB | 这个 cell 算不了时序（延迟 = 0） |
+| SDC 里的时钟名在网表里不存在 | 约束没生效，时序全是「无约束」 |
+| port 位宽不匹配 | 网表和约束对不上 |
+
+**做法**：导入后**逐条读 warning**，尤其这三类：missing LEF / missing LIB / unmatched clock。
+:::
+
+:::pitfall 以为导进来就等于导对了
+**现象**：图上有东西了，觉得导入成功。
+
+**事实**：工具能把残缺的设计也画出来。真正的验证是**三个数字对得上**：Ports 数量、StdCells 数量、Net 数量，和你从前端拿到的报告比。
+
+**做法**：Design Browser 里看数量 → 和综合报告对 → 跑 `checkDesign -netlist` → 三者都过才算导入成功。
+:::
+
+:::quiz
+导入设计必须准备哪几类文件？各自作用是什么？| 六类：门级 Verilog 网表（逻辑连接）、Technology LEF（工艺层定义）、Cell LEF（单元尺寸与引脚）、时序库 LIB（延迟与约束）、SDC（时序约束）、MMMC（多模式多角配置）。缺网表没东西可摆，缺 LEF 摆不出形状，缺 LIB 算不出时序，缺 SDC 不知道查什么。
+为什么 technology LEF 必须先于 cell LEF 读入？| 因为 cell LEF 里描述引脚用的层名（M1、M2…）是由 technology LEF 定义的。tech 没读进来，这些层就不存在，cell LEF 里的图形无从解析，会报一堆 layer 未定义错误。
+init_design 后只报 WARNING 不报 ERROR，可以忽略吗？为什么？| 不可以。导入阶段的致命问题大多只报 WARNING：缺 LEF 的 cell 摆不出来、缺 LIB 的 cell 延迟算成 0、SDC 里时钟名对不上导致约束完全没生效。这些都能让设计「看起来正常」但实际全错。
+怎么判断一次导入是真的成功了？| 三个数字对得上：Ports 数、StdCells 数、Net 数，与前端给的报告一致；再跑 checkDesign -netlist 无重大告警。三者都过才算成功，不能只看图上有东西。
+MMMC 是什么？为什么导入时要一并读进来？| Multi-Mode Multi-Corner，多模式多角配置。一个设计要同时在多个工艺/电压/温度组合下签核（慢角查 setup、快角查 hold），MMMC 组织这些 view 并告诉工具用哪套库和约束。导入时不读，后面时序分析就没有可用的分析条件。
+如果 Design Browser 里的 StdCells 数量比综合报告少，最可能是什么原因？| 最可能是某些单元的 LEF 或 LIB 没读全，工具认不出来就跳过了。也可能是网表版本和报告不是同一版。要先查 missing cell 的 Warning，再核对网表版本。
+:::
+
+:::check
+- 能列出导入设计要准备的六类文件，并说出各自作用
+- 能解释 tech LEF 必须先读的原因（层定义依赖）
+- 能用 GUI 和 Tcl 两种方式完成导入
+- 导入后能逐条读 warning，识别 missing LEF / missing LIB / unmatched clock 三类
+- 能用 dbGet top.name 确认顶层模块名
+- 能用三个数量（Ports/StdCells/Nets）验证导入是否真的成功
+- 会跑 checkDesign -netlist 并解释主要告警
+- 能保存数据库并 source 读回
+:::
 
 #### 十、本课知识总结
 

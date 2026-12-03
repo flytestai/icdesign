@@ -11,24 +11,10 @@ summary: CTS 可以理解成给芯片的每个寄存器安装一套可靠的时�
 
 ## 第 32 课时｜CTS 全流程综合实战与阶段考核 {#l32}
 
-本课学习目标：
-
-- 检查 Pre-CTS 数据库和 MMMC 约束。
-- 检查 Primary Clock、Generated Clock 和 Clock Gating。
-- 配置 CCOpt Clock Tree。
-- 配置合法的 Clock Buffer / Inverter。
-- 生成 Clock Tree Specification。
-- 执行 CCOpt / CTS。
-- 分析 Clock Tree 和 Skew Group。
-- 修复 Post-CTS Setup / Hold。
-- 检查 Clock DRV。
-- 完成所有 MMMC View 验收。
-- 评估 CTS QoR。
-- 保存最终数据库并完成 Route Handoff。
-
-**课程定位** 本课把第 17～29 课的 CTS 知识串成一个完整项目流程。重点不是背命令，而是知道每个阶段的输入、动作、输出、验收条件和失败后的回退位置。
-
-**图片真实性说明** 本课使用你之前提供的真实 Innovus 20.10 主界面截图标注 Clock / Timing / Place 菜单；其余九张图为原创教学绘制示意图。AI 图片生成服务本次发生错误，无法生成 AI 图片，因此不会把示意图冒充 AI 作品或真实芯片照片。
+:::goal 能独立走完一次完整的 CTS 流程（从 Pre-CTS 检查到 Post-CTS 验收），中间每一步都能说出「为什么要做这一步」；能解释 Cluster → Trial → Full 为什么分三次跑而不是一次到底；能在每一步之后判断「这一步的结果是否可以继续往下」，而不是全部跑完再看；能整理出一份自己可复现的 CTS 脚本，含每步的检查点。
+:::
+:::scene 前面十二课把 CTS 的每个环节都拆开讲了。这一课是**把它们串起来跑一遍**——从 Pre-CTS 数据库一路到 Post-CTS 验收。价值不在于「又讲一遍流程」，而在于**每一步之间的判断点**：跑完 cluster 该看什么、凭什么是这个决定继续、如果不对该退回哪里。**真实工作里 CTS 很少一次成功，所以「知道在哪停、怎么退」比「记住命令顺序」重要得多。**
+:::
 
 ### 一、CTS 全流程：先看完整路线图
 
@@ -65,6 +51,18 @@ CTS 可以理解成给芯片的每个寄存器安装一套可靠的时钟配送�
 | 工艺 / 软件 | 40nm / Innovus 20.10 | 实际库和补丁版本以项目为准 |
 
 **示例数据边界** 本课的 Clock 名称、View 名称、Sink 数量、NDR、Cell 名称和目标值都是教学占位符。执行时必须替换为你的项目真实对象。
+
+:::term Cluster | 聚类阶段
+CCOpt 的第一轮，只做「把 sink 分组」这一个动作，不实际插 buffer。目的是看看分组方案合不合理，成本极低，不对就重来。
+:::
+
+:::term Trial Run | 试算
+CCOpt 的第二轮，在聚类基础上试算树结构和延迟预算，仍然不做完整物理实现。用于验证目标（skew/latency）是否可达。
+:::
+
+:::term Full Run | 完整运行
+CCOpt 的第三轮，真正插 buffer、连金属线、落地成物理树。这一步改动最大，也最需要前面两轮验证过。
+:::
 
 ### 三、第一阶段：Pre-CTS 数据库检查
 
@@ -315,6 +313,7 @@ gui_ctd_open
 #### 8.1 Setup 检查
 
 ```tcl
+# 报 Post-CTS setup 时序（慢角）
 timeDesign -postCTS \
     -outDir reports/postcts_setup_before
 ```
@@ -353,6 +352,7 @@ optDesign -postCTS -drv \
 默认 optDesign 不修 Fanout Violations；若项目要求修复 Fanout，应按 Flow 在相应优化阶段之前启用：
 
 ```tcl
+# 让优化器顺手修 fanout 和负载问题
 setOptMode -fixFanoutLoad true
 ```
 
@@ -366,6 +366,7 @@ setOptMode -fixFanoutLoad true
 #### 9.1 MMMC View 覆盖
 
 ```tcl
+# 确认所有 view 都在，逐个检查有没有漏
 report_analysis_views
 report_analysis_coverage
 report_clocks
@@ -574,6 +575,74 @@ puts "CTS FINAL PRACTICAL FINISHED: $run_id"
 交接文件必须能追溯到同一个 Run ID、数据库版本和同一套 SDC / MMMC。否则 Route 工程师可能无法复现 CTS 结果。
 
 **交接结论建议** 使用“通过 / 有条件通过 / 不通过”三种状态。所有有条件通过项必须写明原因、影响范围、责任人和下一阶段关闭条件。
+
+:::lab 完整走一遍 CTS 全流程
+按阶段做，**每阶段结束都要做判断再往下**：
+
+1. 恢复 Pre-CTS 数据库，确认设计名、单元数、macro 位置都对；
+2. 跑 SDC 检查：`report_clocks` 看有哪几个时钟，确认 primary 和 generated 都齐全；
+3. 配置 CCOpt（buffer 列表、NDR、route type、skew 目标），存成 spec；
+4. 检查 spec：`report_ccopt_clock_tree_spec` 确认每个时钟都有对应的设置；
+5. 跑 Cluster 阶段，看分组数量是否合理——**不合理就退回第 3 步改，不要往下走**；
+6. 跑 Trial，看试算的 latency/skew 是否可达目标——达不到就调目标或改拓扑；
+7. 保存 pre-full checkpoint（**这步别省**），然后跑 Full；
+8. 报时钟树指标：sink 数、latency、skew、buffer 数、tree level，与预期对比；
+9. 逐个 view 报 setup 和 hold，记录 WNS/TNS；
+10. 修 DRV → 修 hold → 回头看 setup，每修一样都复报一次；
+11. 全部复验后保存最终数据库，并把每阶段的检查结论写成记录。
+
+验收标准：第 5、6 步能说出「凭哪个数字判断可以继续」；第 7 步的 checkpoint 存在；第 11 步的记录能让别人照着复现。
+:::
+
+:::pitfall 一口气跑完 Cluster → Trial → Full，中间不判断
+**现象**：写个脚本把三步连着跑完，跑完再看结果。
+
+**事实**：三步分开设计就是为了**让每一步都能低成本验证**。Cluster 不插 buffer，错了重来几乎不花时间；Full 跑完之后想改，代价是几小时。
+
+**后果**：分组方案本身有问题（比如某个时钟域被漏掉），一路跑到 Full 才发现，白跑几小时；而且 Full 之后数据库已经被改过，回退麻烦。
+
+**正确做法**：**每阶段结束都保存 checkpoint 并做判断**。Cluster 看分组数量、Trial 看目标可达性、Full 看实际结果。不达标就退回上一阶段，不要硬往下走。
+:::
+
+:::pitfall 不检查 spec 就直接跑 CTS
+**现象**：`create_ccopt_clock_tree_spec` 生成完，直接 `source` 然后跑。
+
+**事实**：自动生成的 spec 不一定对——它基于你的 SDC 推断，如果 SDC 里某个时钟定义有问题，spec 也会跟着错。
+
+**后果**：跑到 Full 才发现某个时钟根本没被纳入（或用了错误的设置），整棵树白建。
+
+**做法**：生成后**必看一遍**：每个时钟是不是都在里面、buffer 列表对不对、route type 分配是否合理。这一步花五分钟，能省几小时。
+:::
+
+:::pitfall 修完 hold 直接交付，没回头看 setup
+**现象**：hold 全绿了，保存交付。
+
+**事实**：修 hold 是在数据路径上加延迟，**直接消耗 setup 余量**。而且流程里前面修 DRV 也改过延迟。
+
+**后果**：hold 达标但 setup 大面积违例，进 route 后更难修。
+
+**做法**：顺序必须是 **DRV → hold → setup**，setup 放最后确认。每修一样都要重新报一次时序，看有没有把前面的成果弄坏。
+:::
+
+:::quiz
+为什么 CTS 要分 Cluster → Trial → Full 三步跑，而不是一次到底？| 因为三步的成本和可逆性完全不同。Cluster 只分组不插 buffer，错了几乎零成本重来；Trial 试算目标可达性，也还没落地；Full 真正插 buffer 改数据库，代价最大。分三步是为了在低成本阶段就把问题挡住。
+Cluster 阶段跑完该看什么来判断能否继续？| 看分组数量和分组合理性：是不是每个时钟域都覆盖到了、有没有某个组特别大或特别小。分组不合理就退回改配置，不要往下跑。
+自动生成的 spec 为什么必须人工看一遍？| 因为它基于 SDC 推断，SDC 里如果有问题（时钟没定义、名字错），spec 也会跟着错。不看就跑到 Full，可能整棵树白建。看的内容：每个时钟是否都在、buffer 列表对不对、route type 分配合理否。
+跑 Full 之前为什么必须保存 checkpoint？| 因为 Full 会真正插 buffer、改数据库，很难逆向。没有 checkpoint 想改配置就只能从 placement 重来，前面所有工作白做。
+CTS 全流程里修时序的正确顺序是什么？为什么？| DRV → hold → setup。因为修 DRV 和修 hold 都会改变延迟、消耗 setup 余量，所以 setup 必须放最后确认。顺序错了会陷入来回拉锯。
+怎么判断一次 CTS 全流程是「跑完了」还是「跑好了」？| 跑完了只是命令不报错。跑好了要满足：树结构完整（sink 数对）、latency 在预期范围、skew 达标、所有 view 的 setup/hold 都过、DRV 清零、且这些结论有记录可复现。
+为什么说「知道在哪停、怎么退」比「记住命令顺序」更重要？| 因为真实 CTS 很少一次成功。命令顺序可以查文档，但判断「这个结果能不能继续」、以及「不行该退回哪一步」，只能靠对每阶段意义的理解。这是新手和有经验者的核心差距。
+:::
+
+:::check
+- 能独立走完 CTS 全流程，并说出每一步的目的
+- 理解 Cluster / Trial / Full 三步分开的意义
+- 会在每个阶段结束时做判断（看什么数字、什么条件下继续）
+- 知道跑 Full 前必须存 checkpoint，并能说明原因
+- 会在跑之前人工检查 spec（时钟齐全、buffer 列表、route type）
+- 掌握修复顺序 DRV → hold → setup，并知道每步后要复报
+- 能整理出可复现的 CTS 脚本与分阶段检查记录
+:::
 
 ### 十五、CTS 阶段综合考核（100 分）
 

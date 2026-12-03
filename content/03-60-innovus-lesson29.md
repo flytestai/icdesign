@@ -11,22 +11,10 @@ summary: 真正的 Debug 不是看到报错就直接改命令，而是先判断�
 
 ## 第 31 课时｜CTS 异常综合排查实战 {#l31}
 
-本课学习目标：
-
-- Clock Tree 没有完整建立，如何排查。
-- Skew 突然变大，如何定位异常分支。
-- Insertion Delay 过大，如何区分 Cell Delay 和 Wire Delay。
-- Post-CTS Setup 违例，如何定位。
-- Post-CTS Hold 违例，如何判断是否需要插入 Delay Buffer。
-- Clock Transition / Capacitance / Fanout 违例，如何修复。
-- Clock Gating Check 违例，如何检查 ICG。
-- MMMC 某个 Mode / Corner 单独失败，如何排查。
-- CCOpt 运行失败或没有达到目标，如何分析 Log。
-- 建立一套可以重复使用的 CTS 故障排查流程。
-
-**课程方式** 每个案例按照“故障现象 → 查看报告 → 定位根因 → 选择修复方法 → 重新验收”的顺序进行。
-
-**图片真实性说明** 本课使用你之前提供的真实 Innovus 20.10 主界面截图标注 Clock / Timing / Place 菜单；其余十张图为原创教学绘制示意图。AI 图片生成服务本次返回错误，未能生成 AI 图片，因此不把原创示意图冒充 AI 图片或真实芯片照片。
+:::goal 能按「先判断问题属于哪一类，再动手」的顺序排查 CTS 故障，而不是看到报错就改命令；能区分「树没建全」「skew 突然变大」「latency 过长」「时序违例」「DRV」「gating 违例」六类问题的各自特征与排查入口；能判断 latency 过长是 net delay 大还是 cell delay 大，两条路修法完全不同；能说清只有一个 MMMC view 失败时该怎么查（通常是约束或库的问题，不是树的问题）。
+:::
+:::scene 这一课是「病例集」。前面所有课讲的是正常情况下应该怎样，这一课讲不正常时怎么查。**核心方法论只有一条：先判断问题属于哪一类，再动手。** 新人最常见的错误是看到报错就去改命令，改完更糟，然后再改回去——来回折腾几小时，问题还在。这一课给你八类典型故障的排查路径。
+:::
 
 ### 一、CTS 故障排查的正确顺序
 
@@ -71,6 +59,18 @@ gui_ctd_open
 
 **工程经验** 如果报告口径、数据库版本或活动 View 不一致，优化前后的数字不能直接比较。
 
+:::term Cell Delay | 单元延迟
+信号穿过 buffer / inverter 内部所需的延迟。级数越多、驱动越弱，cell delay 累积越大。
+:::
+
+:::term Wire Delay | 线延迟
+信号沿金属线传输的延迟，由电阻和电容决定（RC delay）。线越长、层越窄，wire delay 越大。
+:::
+
+:::term Gating Check Violation | 门控时序违例
+门控单元 EN 端相对时钟的 setup/hold 不满足，可能导致时钟被切出半截脉冲（毛刺）。
+:::
+
 ### 二、案例一：Clock Tree 没有完整建立，部分 Sink 缺失
 
 :::fig stage3-l29-2.png | 图 2：示意一个时钟分支没有覆盖预期 Sink。
@@ -81,6 +81,7 @@ gui_ctd_open
 #### 2.1 先检查报告
 
 ```tcl
+# 查所有时钟树的 sink 数、latency、skew，先确认树建全了
 report_ccopt_clock_trees \
     -file reports/clock_trees_missing_sink.rpt
 report_ccopt_skew_groups \
@@ -117,6 +118,7 @@ gui_ctd_open
 #### 3.1 先查看 Skew Group
 
 ```tcl
+# 按 group 查 skew，定位是哪个组不达标
 report_ccopt_skew_groups \
     -file reports/skew_debug.rpt
 gui_ctd_open
@@ -185,6 +187,7 @@ Cluster 阶段适合先检查最大 Insertion Delay 路径是否合理，尤其�
 #### 5.1 Setup 违例：数据太晚
 
 ```tcl
+# 报 setup（慢角），看违例路径分布
 timeDesign -postCTS \
     -outDir reports/setup_before_fix
 ```
@@ -207,6 +210,7 @@ optDesign -postCTS \
 #### 5.2 Hold 违例：数据太早
 
 ```tcl
+# 报 hold（快角），判断是否需要插 delay buffer
 timeDesign -postCTS -hold \
     -outDir reports/hold_before_fix
 ```
@@ -324,6 +328,7 @@ report_timing \
 #### 8.1 先确认活动视图
 
 ```tcl
+# 列出所有 view，确认是否只有一个 view 失败
 report_analysis_views
 report_clocks
 report_analysis_coverage
@@ -515,82 +520,28 @@ puts "CTS DEBUG REVIEW FINISHED: $run_id"
 
 **执行提醒** 完整 CCOpt 和 CCOpt-CTS 的后续优化策略不同。若使用完整 ccopt_design，额外 Setup 优化通常不需要；但 Setup / Hold / DRV 报告仍必须检查。Hold Fix / DRV Fix 只能在独立分支中按项目 Flow 执行。
 
-### 十五、课后实操练习
-
-请使用项目指定的 CTS 数据库副本进行 Debug，不要覆盖唯一的 CTS 成果数据库。
-
+:::lab 上机练一遍
 1. 恢复数据库，记录 Top Name、Run ID、Innovus 20.10 版本和当前阶段（Pre-CTS / Post-CTS）。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 2. 保存 before_debug.enc。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 3. 运行 report_clocks、report_analysis_views 和 report_analysis_coverage。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 4. 生成 report_ccopt_clock_trees 和 report_ccopt_skew_groups 基线报告。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 5. 选择一个缺 Sink 或 Sink 数量不符合预期的 Clock Tree，写出可能根因。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 6. 选择一个 Skew 超标的 Skew Group，记录 Min / Max Sink 和两条路径。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 7. 使用 CTD 高亮最大 / 最小 Insertion Delay 路径。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 8. 对一条 Insertion Delay 异常路径分解 Cell Delay 和 Wire Delay。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 9. 运行 timeDesign -postCTS，记录 Setup WNS / TNS / 最差路径。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 10. 运行 timeDesign -postCTS -hold，记录 Hold WNS / TNS / 最差路径。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 11. 检查一条 Clock DRV，判断属于 Transition、Capacitance 还是 Fanout。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 12. 检查一个 ICG 的 CLK / EN / GCLK，并确认 EN 端 Gating Check。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 13. 检查一个失败 MMMC View，判断问题来自约束还是实际路径。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 14. 运行 report_ccopt_worst_chain，阅读 Constraint Window、Chosen Window 和 Slack。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 15. 选定一个最小修复动作，在独立分支中执行并保存 Log。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 16. 重新跑 Setup / Hold / DRV / Clock Tree / Skew Group 报告。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 17. 比较修复前后 QoR，确认没有把问题转移到其他 View / Group。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 18. 保存修复数据库、脚本、报告、Log 和 Debug 结论。
 
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
+验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
+:::
 #### 知识检测
 
 | 题号 | 问题 | 参考答案要点 |
@@ -609,6 +560,91 @@ puts "CTS DEBUG REVIEW FINISHED: $run_id"
 | 12 | Clock Gating EN 是不是普通 CTS Sink？ | 不是，它是控制数据端，需做 Gating Setup / Hold 检查 |
 | 13 | 为什么 DRV 修复后仍要重新检查 Skew？ | Buffer / Resize / 物理变化可能改变时钟路径和延迟 |
 | 14 | 为什么每次只改一个主要变量？ | 方便判断根因、验证效果和回滚 |
+
+:::pitfall 看到报错就改命令，不先归类
+**现象**：skew 超标，先改 target_skew；不管用，改 clustering；还不行，加 buffer。折腾一下午，问题还在。
+
+**事实**：不同故障的表象可能一样（都表现为「时序不好」），但根因完全不同。
+
+**正确的第一步是归类**：
+
+| 现象 | 可能归属 |
+|---|---|
+| 某些 sink 完全没时钟 | 树没建全（漏了 generated clock / 被 stop pin 挡住） |
+| skew 突然从 40ps 变 200ps | 某个分支异常（物理距离远 / 负载突变） |
+| latency 整体变长 | 拓扑问题或走了低层 |
+| 只有时序违例、树指标都好 | 约束或数据路径问题，不是树的问题 |
+| 只有一个 view 失败 | 约束、库、或该 view 的设置问题 |
+
+**后果**：不归类就改命令，等于在不知道病因的情况下换药——偶尔碰对，多数时候更糟。
+
+**做法**：**先问「这是哪一类」，再问「这一类怎么查」。**
+:::
+
+:::pitfall latency 过大时直接加 buffer
+**现象**：insertion delay 2.1ns，要求 1.2ns，第一反应是「树太长，加 buffer 分段」。
+
+**事实**：要区分是 **cell delay 大**还是 **wire delay 大**：
+
+| 哪个大 | 说明 | 修法 |
+|---|---|---|
+| **cell delay 大** | buffer 级数太多，或驱动太弱 | **减少** buffer / 换强驱动 |
+| **wire delay 大** | 线太长，或走了窄层 | 加 buffer 分段 / 换高层 / 优化布点 |
+
+**后果**：如果是 cell delay 大（buffer 已经太多），再加 buffer 只会更糟——级数更多、延迟更大。
+
+**怎么查**：报告里把 cell delay 和 net delay 分开列，看哪一项占大头。
+:::
+
+:::pitfall 只有一个 MMMC view 失败，就去改时钟树
+**现象**：三个 corner 里两个都过，只有 ff_m40c 的 hold 违例，于是去调整棵树。
+
+**事实**：树是同一棵，两个 view 都好说明树本身没问题。**单个 view 失败通常是那个 view 自己的问题**：
+- 该 view 的 sdc 写错了（约束缺失或过严）；
+- 该 view 绑定的 lib 不对（用错了工艺角）；
+- 该 view 的 uncertainty 设置不合理。
+
+**后果**：为迁就一个可能有错的 view 去改动整棵树，把原本两个正常的 view 弄坏。
+
+**做法**：**先查那个 view 的配置**（sdc、lib、uncertainty），确认配置没错再怀疑树。
+:::
+
+:::pitfall sink 数量对不上就去重跑 CTS
+**现象**：某棵树应该有 5000 个 sink，报告只有 3200 个，直接重跑。
+
+**事实**：重跑解决不了「为什么少了」这个问题。常见原因：
+
+| 原因 | 怎么查 |
+|---|---|
+| generated clock 没定义 | 查 SDC 里有没有该时钟 |
+| 被 stop pin 挡住 | 查有没有误设 stop pin |
+| 该时钟域部分逻辑在别的 block | 正常（不在本 block 范围内） |
+| 时钟名拼错，工具没识别 | 查 `get_ccopt_clock_trees` 列表 |
+
+**后果**：不查原因就重跑，跑完还是缺。而且可能误以为「工具不行」而改参数，越改越乱。
+
+**做法**：先跑 `get_ccopt_clock_tree_sinks` 看实际抓到多少，再对照网表预期，找出缺的那部分在哪。
+:::
+
+:::quiz
+CTS 故障排查的正确第一步是什么？为什么不能直接改命令？| 第一步是判断问题属于哪一类（树没建全 / skew 异常 / latency 过长 / 时序违例 / DRV / gating / 单 view 失败）。因为不同故障表象可能一样但根因完全不同，直接改命令等于不知病因就换药，多数时候会更糟。
+latency 过长时，怎么判断是 cell delay 大还是 wire delay 大？两者修法有何不同？| 看报告里 cell delay 和 net delay 各占多少。cell delay 大说明 buffer 级数太多或驱动弱，要减少 buffer 或换强驱动；wire delay 大说明线长或走了窄层，要加 buffer 分段、换高层、优化布点。方向完全相反。
+为什么只有单个 MMMC view 失败时，不该去改时钟树？| 因为树是同一棵，其他 view 都好说明树本身没问题。单个 view 失败通常是那个 view 自己的配置问题（sdc 写错、lib 绑错、uncertainty 不合理）。为迁就一个可能有错的 view 改树，会把正常 view 弄坏。
+某棵树的 sink 数量比预期少，应该怎么查？| 查四件事：generated clock 有没有定义、有没有误设 stop pin 挡住、该时钟域是否部分在别的 block（正常情况）、时钟名是否拼错导致工具没识别。先跑 get_ccopt_clock_tree_sinks 看实际抓到多少，再对照预期找缺口。
+skew 突然从 40ps 变成 200ps，最可能是什么原因？| 某个分支出现异常：可能物理距离突然变远（macro 挪动导致绕线变化）、负载突变、或某个 sink 被错误加入/移出 group。要用 Clock Tree Graph 定位是哪个分支、差多少。
+CTS 后 hold 违例，怎么判断要不要插 delay buffer？| 先看违例幅度和分布：个别路径小幅违例可以直接插 delay buffer；大面积违例说明时钟树分配有结构问题，要回头改树。同时要看 setup 余量够不够——插 delay buffer 会消耗 setup。
+为什么说「先归类再动手」比「凭经验直接改」更可靠？| 因为后端的故障表象高度相似（都表现为时序不好或指标不达标），凭经验容易误判。归类之后，每一类都有明确的排查入口和修法，路径是确定的。这也是新人快速上手的关键方法。
+:::
+
+:::check
+- 能说出 CTS 故障排查的第一步是归类，而不是改命令
+- 能按现象判断问题属于六类中的哪一类
+- 能区分 cell delay 与 wire delay，并说出相反的修法
+- 知道单 view 失败应先查该 view 的配置，而不是动树
+- 会查 sink 数量缺失的四种原因
+- 能判断 skew 突增该从哪个分支查起
+- 知道插 delay buffer 修 hold 会消耗 setup 余量
+:::
 
 ### 十六、本课总结与下一课
 

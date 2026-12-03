@@ -11,20 +11,10 @@ summary: 先用修路来理解：一座城市已经有完整的道路网络，�
 
 ## 第 34 课时｜OptCTS 高级优化：Clock Tree ECO 与 PPA 收敛 {#l34}
 
-本课学习目标：
-
-- 理解 Clock Tree ECO 与重新运行 CTS 的区别。
-- 使用 Buffer Tree / CTD 定位需要修改的时钟分支。
-- 掌握 ecoAddRepeater、ecoChangeCell、ecoDeleteRepeater 的用途。
-- 掌握 ECO GUI 中 Add Repeater、Change Cell、Del Repeater、Display Buffer Tree 的操作顺序。
-- 理解共享 Clock Branch 对多个 Skew Group 的影响。
-- 掌握 Useful Skew effort 与 maxAllowedDelay 的控制方法。
-- 评估 Clock Buffer 数量、面积、功耗和电气规则之间的权衡。
-- 建立 ECO 前后 QoR 对比、回滚和归档流程。
-
-**课程定位** 本课是 OptCTS 的第二课时，重点从全局优化进入局部精细优化。命令和 GUI 主要依据 Innovus 19.11 Legacy Tcl 用户指南，实际执行以你安装的 Innovus 20.10 本机 man / 项目 Flow 为准。
-
-**图片真实性说明** 本课使用 7 张原创教学示意图，以及你之前提供的真实 Innovus 20.10 主界面截图。AI 图片生成工具本次调用失败，不能重试，因此本课没有 AI 图片；没有将原创示意图冒充真实芯片照片。
+:::goal 能说出 Clock Tree ECO 和重跑 CTS 各自适用的场景；能先用 Buffer Tree 看清结构再动手，而不是直接改；能使用 ecoAddRepeater / ecoChangeCell / ecoDeleteRepeater 三条命令，并说出各自参数的作用；能预判一次 ECO 会影响哪些 skew group（因为分支共享）；能在 ECO 之后复验四项（skew、latency、setup/hold、DRV），确认没有按下葫芦浮起瓢。
+:::
+:::scene 时序优化跑完了，大部分都好了，就剩几条路径。**重跑整个 CTS 要几小时，还可能把好的地方弄坏。** 这时候用 ECO：直接改物理树上的几个 buffer，几分钟见效。但 ECO 有个陷阱——时钟树是共享结构，你可能在修 A 的时候把 B 弄坏了。这一课讲三条 ECO 命令，以及动手前怎么预判影响范围。
+:::
 
 ### 一、Clock Tree ECO 是什么？
 
@@ -55,6 +45,10 @@ summary: 先用修路来理解：一座城市已经有完整的道路网络，�
 | 风险 | 全局结构发生变化 | 局部修改可能破坏原有平衡 |
 
 **重要提醒** 局部 ECO 并不意味着只有局部时序会发生变化。上游 Buffer 被修改后，多个下游 Sink 可能同时受到影响。
+
+:::term Exclusive Segment | 独占段
+从某个分支点往下、只有某一个 sink 或 group 使用的那段路径。在这段上做修改只影响它自己，是 ECO 最安全的作用区。
+:::
 
 ### 二、Clock Tree ECO 操作之前，必须先做什么？
 
@@ -115,6 +109,14 @@ report_ccopt_skew_groups \
 | Clock Power | 当前功耗分析结果 |
 
 **前提条件** Cadence 19.11 用户指南对 Interactive ECO 的基本前提包括设计已完成 Placement 和 Routing、设计已加载到当前会话。如果你的 Post-CTS 数据库尚未完成完整信号布线，必须先确认项目 Flow 是否允许当前阶段执行对应的 ECO Place / Route 操作。
+
+:::term Buffer Tree | 缓冲树视图
+工具里显示时钟树分支结构的视图：从根到各 sink，每一级插了什么 buffer、用什么驱动、延迟多少。**动手改之前必须先看它**，否则不知道该在哪一级插入或删除。
+:::
+
+:::term Shared Branch | 共享分支
+多个 skew group 共用的上游时钟路径。改共享分支上的任何东西，**所有依赖它的 group 都会受影响**——这是 ECO 最容易出意外的地方。
+:::
 
 ### 三、先查看 Buffer Tree：不要盲目修改
 
@@ -311,6 +313,7 @@ Useful Skew 可以通过调整 Launch / Capture Clock Arrival 来帮助关键数
 #### 8.1 查看当前 Useful Skew 设置
 
 ```tcl
+# 查看当前 useful skew 模式（做 ECO 前确认基线状态）
 getUsefulSkewMode
 ```
 
@@ -519,78 +522,27 @@ setOptMode -usefulSkewCCOpt standard
 
 **命令边界** Interactive ECO 命令的参数和后续布线行为受 Innovus 版本、UI 模式、数据库状态和 ECO 类型影响。Post-Mask ECO 另有命令限制；本课示例不适用于直接修改 Post-Mask 数据库。执行前核对本机 man ecoAddRepeater、man ecoChangeCell、man ecoDeleteRepeater、man ecoPlace、man ecoRoute。
 
-### 十三、课后实操练习
-
-请使用第三十一课 / 第三十课保存的可恢复数据库副本，按项目允许的阶段执行，不要覆盖唯一的 CTS 成果。
-
+:::lab 上机练一遍
 1. 恢复 Post-CTS 数据库，记录 Top、Run ID、Innovus 20.10 版本和当前布线状态。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 2. 保存 before_clock_eco.enc。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 3. 运行 Setup / Hold / Clock Tree / Skew Group 基线报告。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 4. 在 CTD 中定位一个 Insertion Delay 异常的 Clock Branch。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 5. 使用 Display Buffer Tree 查看该分支的上下游连接。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 6. 记录该 Buffer 是否属于多个 Skew Group 或共享 Clock Branch。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 7. 选择一个明确需要分担负载的 Clock Net，评估 ecoAddRepeater 的适用性。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 8. 先使用 Eval / What-if 检查新增 Buffer 的时序影响。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 9. 在独立数据库分支中执行一次受控 Buffer ECO。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 10. 完成 ECO Place / Route，并检查合法性。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 11. 选择一个驱动能力不合适的 Buffer，评估 ecoChangeCell。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 12. 选择一个已经确认冗余的 Buffer，评估 ecoDeleteRepeater。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 13. 使用 setUsefulSkewMode -maxAllowedDelay 限制 Slack Borrowing，并记录变化。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 14. 检查所有受影响的 Skew Group、Setup / Hold 和 DRV。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 15. 比较 Clock Area、Buffer Count、Power、WNS / TNS 和 Congestion。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 16. 若结果退化，回滚数据库并记录原因。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 17. 保存最终数据库、ECO 命令、Log、报告和结论。
 
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
+验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
+:::
 #### 知识检测
 
 | 题号 | 问题 | 参考答案要点 |
@@ -607,6 +559,78 @@ setOptMode -usefulSkewCCOpt standard
 | 10 | Useful Skew 为什么可能降低 Clock Area / Power？ | 避免对有过多 Slack 的 Sink 做不必要的平衡。 |
 | 11 | 为什么 40nm 不能直接认为 Inverter 比 Buffer 更好？ | 工艺、库和设计目标不同，实际效率需要 Liberty 数据验证。 |
 | 12 | ECO 成功最少要检查哪些指标？ | Setup、Hold、Skew、Insertion Delay、DRV、Area、Power 和物理合法性。 |
+
+:::pitfall 不看 Buffer Tree 就直接加 buffer
+**现象**：某个 sink 的 skew 大，直接 `ecoAddRepeater` 在那条分支上加了一个。
+
+**事实**：不同位置的插入效果完全不同：
+
+| 插在哪 | 影响 |
+|---|---|
+| 靠近根（共享段） | 影响所有下游 sink，可能整组都变晚 |
+| 靠近该 sink（独占段） | 只影响它自己 |
+| 插在已经驱动不足的 buffer 之后 | 可能让 transition 更差 |
+
+**后果**：在共享段插了一个，把整个组都推晚了，原本好的反而违例。
+
+**做法**：先 `gui_ctd_open` 打开 Buffer Tree，确认这条分支从哪里开始独占（不再共享），**在独占段之后动手**。
+:::
+
+:::pitfall 改共享分支，只盯着目标 group
+**现象**：为了让某个 group 的 skew 变小，在共享的上游分支上换了个强驱动 buffer。目标 group 好了，别的 group 开始违例。
+
+**事实**：共享分支上的任何改动，**所有依赖它的 substree 都会受影响**。
+
+**后果**：修一个坏三个，而且因为影响分散在多个 group，很难一眼看出是这个 ECO 导致的。
+
+**做法**：
+- 改之前先看这个分支被哪几个 group 共享；
+- 改之后**所有相关 group 的报告都要看**；
+- 如果共享太深、影响面太大，考虑改 group 目标（spec）而不是动物理树。
+:::
+
+:::pitfall 删 buffer 时误删成对的 inverter
+**现象**：想清理冗余 buffer，用 `ecoDeleteRepeater` 删了一个 inverter，结果逻辑反了。
+
+**事实**：有些地方为了不用 buffer（库里可能禁用），会用**两个 inverter 背靠背**代替 buffer。只删其中一个，信号就反相了。
+
+**后果**：功能错误。而且这种错在时序报告里看不出来（延迟也许还更好），只有功能仿真或 LVS 才能发现。
+
+**做法**：删 inverter 时加 `-invPair` 参数，让它把成对的一起删。删完检查那根 net 的逻辑极性。
+:::
+
+:::pitfall ECO 后不复验全局
+**现象**：目标问题修好了，直接存库交付。
+
+**事实**：ECO 改的是共享结构，可能引入新问题。
+
+**必须复验四项**：
+- skew（**所有** group，不只是改的那个）
+- insertion delay（有没有整体变长）
+- setup / hold（延迟变了时序跟着变）
+- DRV（新加的 buffer 可能带来 transition/cap 问题）
+
+**后果**：局部修好、全局变差，而你以为 ECO 是安全的。
+:::
+
+:::quiz
+Clock Tree ECO 和重跑 CTS 各适用什么场景？| ECO 适合局部、少量路径的问题（几条路径 skew 大、某个分支延迟异常），快且风险小。重跑适合结构性问题（大部分分支都不对、macro 位置大改导致树失效），局部改已经救不回来。
+为什么必须先用 Buffer Tree 看清结构再动手？| 因为插入位置决定了影响范围：靠近根（共享段）会影响所有下游 sink，靠近 sink（独占段）只影响它自己。不看就动手，很容易在共享段操作，把整组都改坏。
+什么是共享分支？为什么它是 ECO 的最大风险？| 共享分支是多个 skew group 共用的上游路径。改它上面的任何东西，所有依赖它的 group 都会受影响。风险在于影响面分散、难归因，容易「修一个坏三个」。
+ecoAddRepeater、ecoChangeCell、ecoDeleteRepeater 各做什么？| ecoAddRepeater 插入新的 buffer/inverter（增加延迟或驱动）；ecoChangeCell 把现有单元换成另一种（改驱动能力或 VT）；ecoDeleteRepeater 删除冗余单元（减少延迟和面积）。
+删 inverter 时为什么必须加 -invPair？| 因为有些地方用两个 inverter 背靠背代替 buffer。只删一个会让信号反相，导致功能错误。这个错时序报告看不出来（延迟可能还更好），只有功能仿真或 LVS 能发现。
+ECO 之后必须复验哪四项？| skew（所有 group，不只看改的那个）、insertion delay（是否整体变长）、setup/hold（延迟变了时序跟着变）、DRV（新单元可能带来 transition/cap 问题）。
+一次 ECO 影响多个 group 时，该怎么决定做不做？| 先看这个分支被几个 group 共享、各自余量多少。如果共享深、其余 group 余量紧，就不该在共享段动手——改 spec（调目标）比改物理树更安全，或者退到更靠下的分支去改。
+:::
+
+:::check
+- 能判断什么时候用 ECO、什么时候必须重跑
+- 知道动手前必须先看 Buffer Tree，确认独占段在哪
+- 能区分共享分支与独占段，并预判影响范围
+- 会用三条 ECO 命令，并知道 -invPair 的必要性
+- 能判断共享太深时应该改 spec 而不是改树
+- 掌握 ECO 后必验的四项
+:::
 
 ### 十四、本课总结与 OptCTS 阶段完成
 

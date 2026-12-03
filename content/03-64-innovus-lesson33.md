@@ -11,22 +11,10 @@ summary: Routing 是把连接关系变成金属线与 Via。本课除 Track/GCel
 
 ## 第 35 课时｜Routing 基础与 Global Route 实战 {#l35}
 
-本课学习目标：
-
-- 理解芯片 Routing 的完整流程。
-- 理解 Metal Layer、Routing Track、Via 的作用。
-- 理解 GCell 和 Global Routing Grid。
-- 区分 Global Route 与 Detailed Route。
-- 理解 Routing Guide 的作用。
-- 学会查看 Congestion Map。
-- 学会判断 Horizontal / Vertical Routing Capacity。
-- 区分 Signal Net、Clock Net、Power Net。
-- 了解 Innovus 20.10 的 Global Route 操作。
-- 生成 Global Route 报告并判断是否具备进入 Detailed Route 的条件。
-
-**课程定位** 第 30～32 课完成 CTS / OptCTS。本课正式进入 Routing 阶段，先学习布线资源、全局布线和拥塞判断；下一课将深入 Detailed Route、Track Assignment、Via、DRC Search & Repair。
-
-**图片真实性说明** 本课使用你之前提供的真实 Innovus 20.10 主界面截图标注 Route 菜单、All Colors 和 Layer 面板；其余八张图为原创教学示意图。AI 图片生成工具本次返回错误，不能重试，因此没有 AI 图片，也没有使用虚构芯片照片。
+:::goal 能说清 Route 在流程里的位置（CTS 之后为什么要布线、布完还要验什么）；能解释 Metal Layer 的方向性（为什么奇数层横向、偶数层纵向）；能说清 Track、GCell、Guide 三个层次各是什么；能区分 globalRoute / sroute / nanoroute 三个引擎的分工，以及顺序为什么不能乱；能读懂 congestion map 并判断能不能进 detail route；能用 short/open 的判据判断这一版布线行不行。
+:::
+:::scene 时钟树建好了，现在要把**几十万根线**连起来——按网表说谁连谁，用金属和 Via 在立体结构里走通。这是后端最耗算力、最容易出问题的一步。**布不通的根因往往在很早的阶段**（FP 尺寸、macro 摆位、密度），但问题要到这一步才暴露。所以这一课不只讲「怎么布」，更讲「布不通时怎么回查」。
+:::
 
 ### 一、Routing 是什么？先看完整布线流程
 
@@ -45,6 +33,18 @@ Routing（布线）就是根据网表中的连接关系，把需要连接的 Pin
 本课主要学习 Global Route。它不是把线真正画到具体 Track 上，而是先解决“从哪里走、哪条路资源够不够”的问题。
 
 **最重要的区别** Global Route 是路线规划；Detailed Route 才把金属线和 Via 真正落到芯片版图上。
+
+:::term Track | 布线轨道
+每一层金属上，线可以落下的**标准位置线**。线的间距由工艺决定，只能落在轨道上。所以「这一片能走几根线」是可以算出来的（区域宽度 ÷ track pitch）。
+:::
+
+:::term GCell | 全局布线单元
+Global Route 把芯片切成的小方格（通常几个 μm 见方）。它不关心具体走哪条 track，只规划「从哪个格子到哪个格子」，用于粗粒度的容量评估。
+:::
+
+:::term Routing Guide | 布线引导
+Global Route 的产出：告诉 Detailed Router「这根线大概走这条走廊」。它不是实际金属，只是范围提示。
+:::
 
 ### 二、Metal Layer、Via：芯片中的立体道路
 
@@ -297,6 +297,7 @@ short 多（上千）  + 散布全片          → 修不动，回头改 FP / �
 **让工具自动修的两条设置**：
 
 ```tcl
+# 打开布线器的两项自动修复：天线违例修复 + 自动插天线二极管
 setNanoRouteMode -drouteFixAntenna true        # 允许布线时修复天线违例
 setNanoRouteMode -routeInsertAntennaDiode true # 允许自动插入天线二极管
 ```
@@ -573,70 +574,25 @@ puts "GLOBAL ROUTE FINISHED: $run_id"
 
 **本课脚本边界** 本模板不执行 detailRoute 或 routeDesign。下一课再学习 Detailed Route、Search-and-Repair、Via / Track 冲突和 DRC 收敛。
 
-### 十五、课后实操练习
-
-请使用项目指定的 Post-CTS / OptCTS 数据库副本练习，不要覆盖唯一的成果数据库。
-
+:::lab 上机练一遍
 1. 恢复项目允许进入 Routing 的数据库副本，记录 Top、Run ID、Innovus 20.10 版本。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 2. 确认 Placement、CTS / OptCTS、PG 和 Track 定义已完成。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 3. 记录项目允许使用的 Bottom / Top Routing Layer。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 4. 查看 Tech LEF 中 Metal Layer 的 Preferred Direction、Pitch、Width 和 Spacing。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 5. 在 Layout View 中打开 Metal / Via 图层，观察层可见性。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 6. 解释 Metal Layer、Via、Routing Track 三者的区别。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 7. 查看 GCell Grid，解释 GCell 与 Track 的不同。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 8. 检查当前 Routing Layer Range、NDR、Blockage 和 PG Stripe。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 9. 执行 globalRoute 并保存 groute Checkpoint。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 10. 读取 Log 中的 Congestion Analysis Table。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 11. 打开 Horizontal Congest 和 Vertical Congest Map。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 12. 定位一个局部 Hotspot，记录所在区域和拥塞层。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 13. 分析热点可能来自 Macro Channel、Placement Density、PG Stripe 还是 Layer Limit。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 14. 检查 Open Net / Track 相关警告。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 15. 保存 Global Route 数据库、Log、Congestion 截图和分析结论。
 
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
+验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
+:::
 #### 知识检测
 
 | 题号 | 问题 | 参考答案要点 |
@@ -653,6 +609,79 @@ puts "GLOBAL ROUTE FINISHED: $run_id"
 | 10 | Global Route 后如何保存数据库？ | saveDesign groute 或项目指定的 Checkpoint 名称。 |
 | 11 | 怎样在 GUI 显示 Congestion Map？ | Physical View → All Colors → View Only → Congestion → Horizontal / Vertical Congest。 |
 | 12 | Global Route 成功是否代表 DRC 已通过？ | 不是；还要执行 Detailed Route 和后续 DRC / Timing 检查。 |
+
+:::pitfall 把 congestion map 的颜色当成「严重程度」
+**现象**：看拥塞图，觉得「就一小块红的，问题不大」，直接进 detail route。
+
+**事实**：颜色是**给人看的直观图，不精确**。判断能不能走，要看 overflow 的具体数字。
+
+**判据**：
+
+| 工艺 | 可接受 overflow |
+|---|---|
+| 40nm 等成熟工艺 | **< 1%** |
+| 先进工艺（3nm 等） | 0.1% ~ 0.2% |
+
+**后果**：凭颜色判断容易踩线——「看起来只有一点橙」的地方，overflow 可能已经 3%，进 detail route 必然绕不通。
+
+**做法**：颜色只用来**定位在哪里**，数字才用来判断**严重不严重**。
+:::
+
+:::pitfall 先跑 detail route 再想电源
+**现象**：急着看布线效果，先 `detailRoute`，再回头补 PG。
+
+**事实**：电源线**优先级最高、线宽最宽**，必须先占位置。信号线先布了，电源就挤不进去。
+
+**后果**：只能拆掉信号线重布，前面几小时的算力白费；或者强行塞进去导致大量 DRC。
+
+**正确顺序**：`sroute`（电源）→ `globalRoute`（信号走廊）→ `detailRoute`（实际金属）。**这是硬约束，不是优化建议。**
+:::
+
+:::pitfall short 上千了还在一个个修
+**现象**：route 完 short 有 1500 个，逐个看、逐个修，修了三天还没完。
+
+**事实**：short 数量本身就是判断依据：
+
+| short 数 | 含义 | 该做什么 |
+|---|---|---|
+| 几十个 | 走通了，局部冲突 | 定向修，值得 |
+| 一两百 | 勉强走通 | 局部改 + 降密度 |
+| **上千** | **根本没走通** | **回头改 FP / 降密度** |
+
+**后果**：上千个 short 硬修修不完——因为那片区域本来就绕不通，你拆一条它换路还是堵。
+
+**做法**：先对照 place 阶段的 congestion map，如果 short 全在当时的红色区域，就直接回上游改。
+:::
+
+:::pitfall 以为 Global Route 通过就万事大吉
+**现象**：Global Route 完 overflow 是 0.3%，全部达标，觉得没问题了。
+
+**事实**：Global Route 只看 GCell 层面的容量，**不检查 pin access**（能不能真的接到单元引脚）、不检查细节 DRC、不检查 track 分配冲突。
+
+**后果**：Global Route 很漂亮，detail route 时大量 pin access 失败和 DRC，因为真实约束严得多。
+
+**做法**：Global Route 达标只是「可以试 detail」，不是「布通了」。真正的结论要看 detail route 之后的 DRC 和 open。
+:::
+
+:::quiz
+Route 的三种引擎（sroute / globalRoute / nanoroute）分别做什么？顺序为什么不能乱？| sroute 走电源线（special net），globalRoute 规划信号走廊，nanoroute 走实际金属和 Via。顺序不能乱是因为电源优先级最高、线宽最宽，必须先占位置；信号先布了电源就挤不进去。
+Track、GCell、Guide 三个层次分别是什么？| Track 是每层金属上线的标准位置（决定这一片能走几根）；GCell 是 global route 切的小方格（粒度为几 μm，用于容量评估）；Guide 是 global route 的输出，告诉 detail router 大概走哪条走廊（不是实际金属）。
+congestion map 的颜色能判断严重程度吗？| 不能精确判断。颜色只是直观图，用来定位「哪里有拥塞」。严重程度要看 overflow 数字：成熟工艺 <1%，先进工艺 0.1%~0.2%。
+short 数量本身说明了什么？什么情况下该放弃硬修？| 几十个说明走通了、只剩局部冲突，值得定向修；一两百说明勉强走通；**上千说明根本没走通**，这时硬修修不完，必须回头改 FP 或降密度。
+Global Route 通过是否说明布线成功了？为什么？| 不是。Global Route 只看 GCell 层面的容量，不检查 pin access（能否真的接到引脚）、不检查细节 DRC、不检查 track 冲突。它达标只说明「可以试 detail」，真正结论要看 detail route 后的 DRC 和 open。
+route 阶段大量 short，第一步该做什么？| 对照 place 阶段的 congestion map，看 short 是否集中在当时的红色区域。如果是，说明根因是上游拥塞，要回头改 FP 或降密度，而不是在 route 里死磕。
+为什么不能先跑 detailRoute 再补电源？| 因为电源线优先级最高、线宽最宽，必须先占位置。信号线先布了，电源就挤不进去，只能拆掉信号重布，白费算力；强行塞会大量 DRC。
+:::
+
+:::check
+- 能说出 Route 在流程中的位置，以及它后面还要验什么
+- 能解释金属层的方向性以及为什么
+- 能区分 Track / GCell / Guide 三个层次
+- 能说清三个引擎的分工，知道顺序为什么不可调换
+- 会读 congestion map 定位，用 overflow 数字判断
+- 知道 short 上千就说明没走通，该回上游而不是硬修
+- 理解 Global Route 通过不等于布线成功
+:::
 
 ### 十六、本课总结与下一课
 

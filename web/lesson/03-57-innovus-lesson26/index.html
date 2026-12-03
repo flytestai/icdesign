@@ -202,23 +202,33 @@
       <p class="hero-en">Lesson 26: Clock Tree Report Analysis and QoR</p>
       <p class="hero-sum">这四个指标不能混为一谈。例如，一棵树的 Sink Arrival 都是 1.2 ns 左右，Latency 看起来比较大，但如果不同 Sink 之间只差 20 ps，那么 Skew 仍然很小。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈20 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈27 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="20"><section class="ch" id="l28" data-ch="l28" data-title="第 28 课时｜Clock Tree 报告分析与 QoR 评估">
+    <article id="article" data-est-min="27"><section class="ch" id="l28" data-ch="l28" data-title="第 28 课时｜Clock Tree 报告分析与 QoR 评估">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l28"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
-  <p>本课学习目标：</p>
-<ul><li>学会读取 Clock Tree Report。</li><li>理解 Clock Latency 和 Insertion Delay。</li><li>理解 Clock Skew 的计算方法。</li><li>区分 Source Latency、Network Latency 和 Clock Arrival Time。</li><li>学会分析 Clock Buffer / Inverter 数量。</li><li>学会分析 Clock Tree Level。</li><li>理解 Clock Tree 面积与功耗之间的关系。</li><li>学习不同 PVT / RC Corner 下的时钟延迟比较。</li><li>掌握 CTS QoR（Quality of Results）评估。</li><li>建立判断 CTS 是否收敛的完整验收标准。</li></ul>
-<p><strong>课程定位</strong> 本课重点不是重新跑 CTS，而是读懂 CTS 结果：时钟树结构是否合理、延迟是否可接受、Skew 是否达到目标、各 Corner 是否一致，以及面积 / 功耗是否符合预算。</p>
-<p><strong>图片真实性说明</strong> 本课使用你提供的真实 Innovus 20.10 主界面截图标注 Clock / Timing 菜单；其余十张图为原创教学绘制示意图。AI 图片生成服务本次返回错误，未能生成 AI 图片。没有真实载入的设计数据库或 GDS，因此不把示意图冒充真实芯片版图。</p>
+  <div class="goal"><span>本章目标</span>能读懂 Clock Tree 报告里的四个核心指标（latency、skew、transition、buffer 数）并说出各自的意义；能区分 Source Latency 与 Network Latency，知道 CTS 后为什么要更新 Source Latency；能手算 skew（同一 group 内最大到达时间减最小）；能看 histogram 判断延迟分布是否健康（是整体偏还是个别离群）；能判断一棵树「建得好不好」而不只是「有没有违例」。</div>
+<div class="scene"><div class="scene-h">工作场景 · CTS 跑完了，报告有几十页。<strong>大部分人是先看「有没有红字」，没有就往下走。</strong> 但时钟树的质量远不止「不违例」——insertion delay 是不是太长、buffer 是不是插太多、skew 分布是整体偏还是个别离群。这一课教你把报告读成「树的体检报告」，而不是「有没有报错」。</div><div class="scene-b"></div></div>
 <h3>一、先认识四个核心指标</h3>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l26-1.png" data-fig="stage3-l26-1.png"><img src="/fig/stage3-l26-1.png" alt="图 1：Source Latency + Network / Insertion Delay 构成 Sink 的时钟到达时间示意。" loading="lazy" decoding="async"></a><figcaption>图 1：Source Latency + Network / Insertion Delay 构成 Sink 的时钟到达时间示意。</figcaption></figure>
 <div class="tbl"><table><thead><tr><th>指标</th><th>通俗理解</th><th>实际含义</th></tr></thead><tbody><tr><td>Latency</td><td>时钟走到寄存器花了多久</td><td>时钟到达延迟</td></tr><tr><td>Insertion Delay</td><td>从时钟树起点到 Sink 花了多久</td><td>时钟树网络插入延迟</td></tr><tr><td>Skew</td><td>两个寄存器收到时钟的时间差</td><td>时钟到达时间差</td></tr><tr><td>Tree Level</td><td>时钟经过多少层级</td><td>时钟树的结构深度</td></tr></tbody></table></div>
 <p>这四个指标不能混为一谈。例如，一棵树的 Sink Arrival 都是 1.2 ns 左右，Latency 看起来比较大，但如果不同 Sink 之间只差 20 ps，那么 Skew 仍然很小。</p>
 <p><strong>记忆口诀</strong> Latency 看绝对到达时间；Skew 看不同 Sink 之间的相对差值；Insertion Delay 看时钟树网络本身的延迟。</p>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Source Latency</span><span class="term-zh">源潜伏期</span></div>
+  <div class="term-b"><p>从<strong>时钟源点</strong>（通常是芯片时钟输入 pad）到<strong>时钟树的根</strong>之间的延迟。这段通常不在 CTS 控制范围内（由 pad 和前置逻辑决定），但会影响整体时序。</p></div>
+</div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Network Latency</span><span class="term-zh">网络潜伏期</span></div>
+  <div class="term-b"><p>从<strong>树的根</strong>到<strong>各个 sink</strong> 的延迟。这是 CTS 真正负责的部分——插多少 buffer、走多长的线，都体现在这里。</p></div>
+</div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Insertion Delay Histogram</span><span class="term-zh">插入延迟直方图</span></div>
+  <div class="term-b"><p>把所有 sink 的到达时间分布画成柱状图。<strong>看的是分布形状</strong>：集中在一个窄区间说明树很均衡；分散成几个峰说明有分支明显偏离。</p></div>
+</div>
 <h3>二、Source Latency、Network Latency 与 Clock Arrival</h3>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l26-2.png" data-fig="stage3-l26-2.png"><img src="/fig/stage3-l26-2.png" alt="图 2：Source Latency Update 前后，平均 Clock Arrival 保持一致的教学示意。" loading="lazy" decoding="async"></a><figcaption>图 2：Source Latency Update 前后，平均 Clock Arrival 保持一致的教学示意。</figcaption></figure>
 <p>在理想时钟分析中，时钟延迟可以由 SDC 中的 Source Latency 和 Network Latency 描述。</p>
@@ -324,42 +334,52 @@
 <p>下面模板只生成报告和保存数据库，不会执行新的 CTS 或修改时钟树。请先恢复 CTS 完成后的数据库副本。</p>
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># =========================================================</span><span class="ln cmt"># Innovus 20.10 Legacy Tcl</span><span class="ln cmt"># Clock Tree Report / QoR Review</span><span class="ln cmt"># 教学模板：具体选项以本机 man / help 为准</span><span class="ln cmt"># =========================================================</span><span class="ln ">set run_id &quot;cts_qor_review_01&quot;</span><span class="ln ">set rpt_dir &quot;reports/$run_id&quot;</span><span class="ln ">set chk_dir &quot;checkpoints/$run_id&quot;</span><span class="ln ">file mkdir $rpt_dir</span><span class="ln ">file mkdir $chk_dir</span><span class="ln cmt"># 1. Save the reviewed CTS database</span><span class="ln ">saveDesign &quot;$chk_dir/before_cts_qor_review.enc&quot;</span><span class="ln cmt"># 2. Post-CTS timing</span><span class="ln ">timeDesign -postCTS \</span><span class="ln ">    -outDir &quot;$rpt_dir/postcts_timing&quot;</span><span class="ln cmt"># 3. Clock tree statistics</span><span class="ln ">report_ccopt_clock_trees \</span><span class="ln ">    -file &quot;$rpt_dir/clock_trees.rpt&quot;</span><span class="ln cmt"># Optional: histograms and special pins</span><span class="ln ">report_ccopt_clock_trees \</span><span class="ln ">    -histograms \</span><span class="ln ">    -list_special_pins \</span><span class="ln ">    -file &quot;$rpt_dir/clock_trees_detail.rpt&quot;</span><span class="ln cmt"># 4. Skew groups and insertion delay</span><span class="ln ">report_ccopt_skew_groups \</span><span class="ln ">    -file &quot;$rpt_dir/skew_groups.rpt&quot;</span><span class="ln ">report_ccopt_skew_groups \</span><span class="ln ">    -histograms \</span><span class="ln ">    -file &quot;$rpt_dir/skew_groups_hist.rpt&quot;</span><span class="ln cmt"># 5. Detailed clock tree structure</span><span class="ln cmt"># Replace clk_core with an actual clock tree name.</span><span class="ln ">report_ccopt_clock_tree_structure \</span><span class="ln ">    -clock_trees {clk_core} \</span><span class="ln ">    -update_timing \</span><span class="ln ">    -show_sinks \</span><span class="ln ">    -file &quot;$rpt_dir/clock_tree_structure.rpt&quot;</span><span class="ln cmt"># 6. Pin insertion delay distribution</span><span class="ln ">report_ccopt_pin_insertion_delays \</span><span class="ln ">    -file &quot;$rpt_dir/pin_insertion_delays.rpt&quot;</span><span class="ln cmt"># 7. Open the Clock Tree Debugger for visual review</span><span class="ln ">gui_ctd_open</span><span class="ln cmt"># 8. Save the report-reviewed database</span><span class="ln ">saveDesign &quot;$chk_dir/after_cts_qor_review.enc&quot;</span><span class="ln ">puts &quot;CTS QOR REVIEW FINISHED: $run_id&quot;</span></code></pre></div>
 <p><strong>命令说明</strong> report_ccopt_clock_tree_structure 的 -update_timing / -show_sinks、report_ccopt_clock_trees 的 -histograms / -list_special_pins，以及 report_ccopt_skew_groups 的 -histograms，均参考 Innovus 19.11 文档。实际执行前请用 Innovus 20.10 本机 man 核对。</p>
-<h3>十六、课后实操练习</h3>
-<p>请使用第二十五课 Multi-Clock CTS 完成后的数据库副本，不要覆盖唯一的 CTS 成果数据库。</p>
-<ol><li>恢复 Post-CTS 数据库，记录 Top Name、Run ID、Innovus 20.10 版本。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>保存 before_cts_qor_review.enc。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>运行 timeDesign -postCTS，保存 Post-CTS Timing 报告。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>运行 report_ccopt_clock_trees，记录每棵 Clock Tree 的统计信息。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>运行 report_ccopt_skew_groups，记录所有 Skew Group 的 Sink 数量、Min ID、Max ID、Avg ID 和 Skew。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>找出 Skew 最大的一个 Skew Group，记录其最大 / 最小 Insertion Delay Sink。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>运行 report_ccopt_clock_tree_structure，记录 Total FF 和 Max Level。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>使用 -update_timing / -show_sinks 查看指定 Clock Tree 的 Cell、Slew、Cap 和 Sink 信息。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>运行 report_ccopt_pin_insertion_delays，查看 Sink Insertion Delay 的分布。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>打开 gui_ctd_open，选择最大 / 最小 Insertion Delay Sink，观察树路径。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>对比至少两个 Delay Corner 的 Early / Late Insertion Delay。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>记录 Clock Buffer / Inverter 数量、Tree Level 和 Clock Area 统计。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>使用项目认可的 Power Analysis 流程检查 Clock Network Power。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>复查 Post-CTS Setup / Hold WNS / TNS 和 DRV。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>按项目目标判断 CTS QoR 是否通过，未通过项写出根因和下一步处理计划。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>保存 after_cts_qor_review.enc、所有报告、Log 和关键 CTD 截图。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<div class="lab"><div class="lab-h"><span class="lab-tag">动手</span>上机练一遍</div><div class="lab-b"><ol><li>恢复 Post-CTS 数据库，记录 Top Name、Run ID、Innovus 20.10 版本。</li><li>保存 before_cts_qor_review.enc。</li><li>运行 timeDesign -postCTS，保存 Post-CTS Timing 报告。</li><li>运行 report_ccopt_clock_trees，记录每棵 Clock Tree 的统计信息。</li><li>运行 report_ccopt_skew_groups，记录所有 Skew Group 的 Sink 数量、Min ID、Max ID、Avg ID 和 Skew。</li><li>找出 Skew 最大的一个 Skew Group，记录其最大 / 最小 Insertion Delay Sink。</li><li>运行 report_ccopt_clock_tree_structure，记录 Total FF 和 Max Level。</li><li>使用 -update_timing / -show_sinks 查看指定 Clock Tree 的 Cell、Slew、Cap 和 Sink 信息。</li><li>运行 report_ccopt_pin_insertion_delays，查看 Sink Insertion Delay 的分布。</li><li>打开 gui_ctd_open，选择最大 / 最小 Insertion Delay Sink，观察树路径。</li><li>对比至少两个 Delay Corner 的 Early / Late Insertion Delay。</li><li>记录 Clock Buffer / Inverter 数量、Tree Level 和 Clock Area 统计。</li><li>使用项目认可的 Power Analysis 流程检查 Clock Network Power。</li><li>复查 Post-CTS Setup / Hold WNS / TNS 和 DRV。</li><li>按项目目标判断 CTS QoR 是否通过，未通过项写出根因和下一步处理计划。</li><li>保存 after_cts_qor_review.enc、所有报告、Log 和关键 CTD 截图。</li></ol>
+<p>验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。</p></div></div>
 <h4>知识检测</h4>
 <div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>参考答案要点</th></tr></thead><tbody><tr><td>1</td><td>Latency 和 Skew 有什么区别？</td><td>Latency 看绝对到达延迟；Skew 看不同 Sink 之间的到达时间差</td></tr><tr><td>2</td><td>Insertion Delay 通常描述什么？</td><td>Clock Tree Root 到 Sink 的网络插入延迟</td></tr><tr><td>3</td><td>Source Latency 和 Network Latency 有什么区别？</td><td>前者是时钟定义点到源 / Root 的延迟；后者是时钟网络延迟</td></tr><tr><td>4</td><td>Source Latency Update 的作用是什么？</td><td>保持 CTS 前后每个 Clock 的平均 Arrival Time 一致，维持 I/O 和跨时钟 Timing 一致</td></tr><tr><td>5</td><td>简单 Global Skew 怎么计算？</td><td>Max Insertion Delay − Min Insertion Delay</td></tr><tr><td>6</td><td>为什么不能把不同 Corner 的 Min / Max 混在一起计算 Skew？</td><td>分析条件和延迟模型不同，必须按相同 Corner / Early / Late 口径比较</td></tr><tr><td>7</td><td>report_ccopt_skew_groups 能看到什么？</td><td>Skew Group Sink 数量、Min / Max / Avg Insertion Delay、Skew 和路径</td></tr><tr><td>8</td><td>report_ccopt_clock_trees 用来做什么？</td><td>查看每棵 Clock Tree 和全部 Clock Tree 的统计信息，包括 Transition Violations</td></tr><tr><td>9</td><td>report_ccopt_clock_tree_structure 能看到什么？</td><td>Total FF、Max Level、Cell、Slew、Cap、Location 等结构信息</td></tr><tr><td>10</td><td>为什么 Max Level 不等于 Buffer 总数量？</td><td>Level 表示树的深度，Buffer 数量是整棵树所有相关单元的总计</td></tr><tr><td>11</td><td>为什么 Buffer 越多不一定越好？</td><td>面积、功耗、时钟负载和拥塞可能增加</td></tr><tr><td>12</td><td>为什么只看一个 Corner 不够？</td><td>不同 PVT / RC 下 Cell / Wire Delay 不同，必须覆盖项目要求的全部 View</td></tr><tr><td>13</td><td>CTS QoR 需要检查哪些方面？</td><td>Skew / ID、DRV、Tree Structure、Area / Power、MMMC Corners、Setup / Hold</td></tr><tr><td>14</td><td>为什么 ccopt_design 执行成功不代表 CTS 完全收敛？</td><td>仍需检查目标是否满足、违规、物理质量和所有时序视图</td></tr></tbody></table></div>
+<div class="pit"><div class="pit-h">常见坑 · 只看 skew 数字，不看 latency 有多长</div><div class="pit-b"><p><strong>现象</strong>：报告显示 skew 只有 30ps，非常好，直接往下走。</p>
+<p><strong>事实</strong>：skew 小不代表树建得好。可能整体 latency 是 2ns（本该 800ps）——工具为了「让所有分支都对齐」，把整棵树都拉长来迁就最慢的那个分支。</p>
+<p><strong>后果</strong>：</p>
+<ul><li>insertion delay 太长，占用了宝贵的时序余量（时钟到得晚，数据就要更快）；</li><li>功耗和面积都浪费（多插了大量 buffer）；</li><li>跨域路径的 latency 差变大。</li></ul>
+<p><strong>正确做法</strong>：<strong>skew 和 insertion delay 一起看</strong>。skew 达标但 latency 明显超预期，说明树的拓扑有问题（某个分支特别难平衡，拖着整棵树走）。</p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · 看 histogram 只看平均值，不看分布形状</div><div class="pit-b"><p><strong>现象</strong>：报告说平均 insertion delay 1.2ns，觉得正常。</p>
+<p><strong>事实</strong>：平均值会掩盖分布。直方图的形状才是关键信息：</p>
+<div class="tbl"><table><thead><tr><th>形状</th><th>含义</th><th>处理</th></tr></thead><tbody><tr><td>集中在窄峰</td><td>树很均衡</td><td>好</td></tr><tr><td>双峰 / 多峰</td><td>有几组分支明显偏离</td><td>要查这几组为什么</td></tr><tr><td>长尾</td><td>少数 sink 特别晚</td><td>查这些 sink 的物理位置或负载</td></tr><tr><td>整体偏右（都很晚）</td><td>树整体太长</td><td>拓扑或层选择有问题</td></tr></tbody></table></div>
+<p><strong>后果</strong>：只看平均值，会漏掉「少数离群 sink」这类问题——而那恰恰是最难修、最影响时序的。</p>
+<p><strong>做法</strong>：打开 histogram 看形状，找离群点，逐个追查它们的位置和连接。</p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · 用 buffer 数量多少判断树好不好</div><div class="pit-b"><p><strong>现象</strong>：buffer 插了 8000 个，觉得「好像有点多」，但不知道多不多。</p>
+<p><strong>事实</strong>：buffer 数量的合理值取决于 sink 数量和树深，孤立地看没意义。要看的是：</p>
+<div class="tbl"><table><thead><tr><th>指标</th><th>怎么判断</th></tr></thead><tbody><tr><td>buffer / sink 比值</td><td>通常 1:5 ~ 1:15 之间</td></tr><tr><td>树的平均深度</td><td>一般 8~15 级，超过 20 级要警惕</td></tr><tr><td>每级平均驱动</td><td>每级 buffer 推多少负载</td></tr></tbody></table></div>
+<p><strong>后果</strong>：只盯着绝对数量，要么过度担心（其实合理），要么漏掉真正的问题（树太深）。</p>
+<p><strong>做法</strong>：和 sink 数、树深一起看，算出比值再判断。</p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · CTS 后 Source Latency 自动更新了，以为是 bug</div><div class="pit-b"><p><strong>现象</strong>：CTS 前后对比报告，发现 source latency 从 500ps 变成了 800ps，觉得工具改了什么不该改的东西。</p>
+<p><strong>事实</strong>：这是<strong>正常且必要</strong>的行为。CTS 前 source latency 是「估计值」；CTS 后工具知道了真实的树延迟，会更新它以保证时序计算一致。</p>
+<p><strong>后果</strong>：如果不知道这件事，会去追查「谁改了 source latency」，白费时间；或者手动改回去，反而破坏一致性。</p>
+<p><strong>做法</strong>：接受这个自动更新，但<strong>要核对更新后的值是否合理</strong>（有没有突然变很大）。</p></div></div>
+<div class="quiz"><div class="quiz-h">自测</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>Clock Tree 报告的四个核心指标是什么？各自说明什么？</div>
+  <div class="q-a">Latency（时钟到 sink 的总延迟，说明快慢）、Skew（不同 sink 到达时间差，说明整齐度）、Transition（边沿爬升时间，说明信号质量）、Buffer 数量（说明资源代价）。四个要一起看，单看一个会误判。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>Source Latency 与 Network Latency 的区别是什么？</div>
+  <div class="q-a">Source Latency 是从时钟源点（pad）到树的根；Network Latency 是从根到各个 sink。后者是 CTS 真正负责的部分，前者通常由 pad 和前置逻辑决定。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>为什么 CTS 后 Source Latency 会自动更新？需要担心吗？</div>
+  <div class="q-a">因为 CTS 前它是估计值，CTS 后工具知道了真实树延迟会更新它以保证时序计算一致。这是正常行为不用改回去，但要核对更新后的值是否合理。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>skew 很小是否说明树建得好？为什么？</div>
+  <div class="q-a">不一定。可能工具为了让所有分支对齐，把整棵树都拉长了（latency 变成 2ns 而非 800ps）。skew 小但 latency 过长会浪费时序余量、增加功耗面积、拉大跨域 latency 差。要两个一起看。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>insertion delay histogram 要看什么？不同形状说明什么？</div>
+  <div class="q-a">看分布形状而不是平均值。集中窄峰=树均衡；双峰/多峰=有几组分支偏离；长尾=少数 sink 特别晚；整体偏右=树整体太长。形状能暴露平均值掩盖的离群问题。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>怎么判断 buffer 数量是否合理？</div>
+  <div class="q-a">不能只看绝对数。要算 buffer/sink 比值（通常 1:5~1:15）、看树的平均深度（8~15 级正常，超 20 级警惕）、看每级平均驱动能力。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>手算 skew 的方法是什么？</div>
+  <div class="q-a">同一 skew group 内，找出所有 sink 的到达时间，用最大值减去最小值。注意是同一 group 内，且要指明是哪个 corner 算出来的。</div>
+</div></div>
+<div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul><li>能说出四个核心指标并解释各自意义</li><li>能区分 Source Latency 与 Network Latency，知道 CTS 后为什么要更新前者</li><li>能手算 skew，并知道要看哪个 group、哪个 corner</li><li>知道 skew 小不等于树好，必须同时看 latency</li><li>会看 histogram 的形状判断是整体偏还是个别离群</li><li>能用 buffer/sink 比值和树深判断资源是否合理</li><li>能给出「这棵树建得好不好」的综合判断，而不只看有没有违例</li></ul></div>
 <h3>十七、本课总结与下一课</h3>
 <ul><li>能够区分 Clock Latency、Insertion Delay、Clock Arrival 和 Clock Skew。</li><li>理解 Source Latency Update 的目的。</li><li>能够读取 report_ccopt_skew_groups 的 Min / Max / Avg ID 和 Skew。</li><li>能够读取 report_ccopt_clock_trees 的统计信息。</li><li>能够通过 report_ccopt_clock_tree_structure 分析 Total FF、Max Level、Cell、Slew 和 Cap。</li><li>能够使用 Histogram 分析 Insertion Delay 分布。</li><li>能够通过 CTD 查看树结构和 Insertion Delay Scale。</li><li>能够比较不同 PVT / RC Corner 的时钟延迟。</li><li>能够从时序、电气、结构、面积、功耗和 MMMC 视图综合评估 CTS QoR。</li></ul>
 <p>下一课：CTS 第 11 / 14 课时 第二十七讲：Clock Tree 优化实战——降低 Skew、Insertion Delay 与 Clock Power。重点学习如何从报告定位问题，选择 Buffer / Inverter、Clock Route Type、目标约束和 Useful Skew 调整策略，并验证优化前后的 PPA 变化。</p>

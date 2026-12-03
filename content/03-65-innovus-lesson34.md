@@ -11,21 +11,10 @@ summary: Global Route 只规划 Net 经过哪些 GCell；Detailed Route 才把�
 
 ## 第 36 课时｜Detailed Route 详细布线实战 {#l36}
 
-本课学习目标：
-
-- 理解 Detailed Route 如何把 Global Route 的粗略路径变成真实 Wire / Via。
-- 理解 Pin Access 与 Track Assignment 的关系。
-- 掌握 Iteration 0 初始详细布线。
-- 掌握 Search & Repair 的 Iteration 1 和 Iteration 2–19。
-- 认识 Short、Spacing、Notch、Min Area、Via Enclosure 等常见 DRC。
-- 学会定位 Open Net 并使用 check_tracks / verifyConnectivity 排查。
-- 理解 Single-Cut / Multi-Cut Via 与 Post-Route Via Optimization。
-- 掌握 Detailed Route 后的 DRC / Connectivity 检查。
-- 建立分阶段保存数据库和观察布线收敛的习惯。
-
-**课程定位** 第三十三课学习 Global Route 和 Congestion。本课进入 Detailed Route，重点讲实际金属线、Via、Pin Access、Search & Repair 和 DRC 收敛。
-
-**图片真实性说明** 本课使用你之前提供的真实 Innovus 20.10 主界面截图标注 Route 菜单；其余八张图为原创教学示意图。AI 图片生成服务本次返回错误，不能重试，因此本课没有 AI 图片，也没有把示意图冒充真实芯片照片。
+:::goal 能说清 Detailed Route 相比 Global Route 多做的那件事（把走廊变成具体 track 和 Via）；能解释 Pin Access 为什么会失败，以及它和 track 分配的关系；能说清 Iteration 0 和 Search & Repair 的区别（初次铺线 vs 反复修冲突）；能读懂 DRC 类型（short / spacing / notch / min area / via enclosure）分别是什么问题；能判断 DRC 该定向修还是回头改上游。
+:::
+:::scene Global Route 给了走廊，但版图上还一根线都没有。**Detailed Route 要真正落到「第几层、哪条 track、从哪儿打 Via」**。这一步最耗算力（几小时到几天），也最容易暴露出前面所有阶段积累的问题：pin 挤得接不进去、某片密度太高线走不动、macro 出线通道不够。这一课讲它怎么工作、以及 DRC 出来怎么处理。
+:::
 
 ### 一、Detailed Route 是什么？
 
@@ -70,6 +59,18 @@ verify_drc -limit 1000000
 ```
 
 **注意** check_tracks 只能诊断一部分 Track / Pin Access 问题，不代表所有 Open Net 都能自动定位。详细布线前应先确认 LEF / DEF / Tech LEF 与项目约束。
+
+:::term Pin Access | 引脚接入
+布线器要连到标准单元的引脚，必须找到能落 Via 的空间。如果引脚周围被别的线或单元挡住，就接不进去——这是 detailed route 最常见也最麻烦的失败原因。
+:::
+
+:::term Track Assignment | 轨道分配
+把 Global Route 的走廊具体落到某一层的某条 track 上。这一步决定每根线走哪条「车道」，分配冲突会造成后续 spacing 违例。
+:::
+
+:::term Search and Repair | 搜索与修复
+布线器的迭代修复机制：找到冲突（short/spacing），拆掉局部的线，重新走一遍，反复多轮。轮数越多结果越好，但耗时也越长。
+:::
 
 ### 三、Pin Access：为什么 Router 找不到 Pin 的入口？
 
@@ -170,6 +171,7 @@ Search & Repair 会寻找短路、间距违规等问题，并在局部区域内�
 #### 6.1 第一次 Search & Repair：Iteration 1
 
 ```tcl
+# 只跑第 0~1 轮：先确保线铺满，不做深度修复
 setNanoRouteMode -drouteEndIteration 1
 detailRoute
 saveDesign droute1
@@ -180,6 +182,7 @@ saveDesign droute1
 #### 6.2 后续 Search & Repair：Iteration 2–19
 
 ```tcl
+# 跑到第 19 轮：给布线器足够轮次做 Search & Repair
 setNanoRouteMode -drouteEndIteration 19
 detailRoute
 saveDesign droute19
@@ -400,78 +403,27 @@ puts "DETAILED ROUTE FLOW FINISHED: $run_id"
 
 **重要** Iteration 0 / 1 / 2–19 / default 的分阶段命令是教学与 Debug 观察流程。项目推荐 Flow 可能使用 routeDesign 或 globalDetailRoute Supercommand；不要在同一数据库中不加判断地重复运行两套完整布线流程。
 
-### 十三、课后实操练习
-
-请使用第三十三课保存的 groute 数据库副本完成练习，不要覆盖唯一的 Global Route 成果。
-
+:::lab 上机练一遍
 1. 恢复 groute 数据库，记录 Top、Run ID、Innovus 20.10 版本。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 2. 保存 groute_before_detail.enc。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 3. 运行 check_tracks，记录 Pin / Track / Blockage 相关问题。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 4. 运行 verify_drc，记录布线前 DRC 基线。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 5. 执行 Iteration 0 初始 Detailed Route，并保存 droute0。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 6. 检查 Log 中 Metal1 / Metal2 是否出现大量违规。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 7. 选择一个 Pin Access 问题，检查 LEF Shape、Track Alignment 和 PG Stripe。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 8. 执行 Iteration 1 Search & Repair，保存 droute1。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 9. 记录 Iteration 1 前后的 DRC Total / Short / Spacing / Open Net。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 10. 执行 Iteration 2–19 Search & Repair，保存 droute19。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 11. 观察 Switch Box 搜索范围逐步扩大时，违规分布如何变化。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 12. 检查一条 Open Net，运行 check_tracks 和 verifyConnectivity。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 13. 检查 Single-Cut / Multi-Cut Via 选择是否符合项目工艺规则。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 14. 确认 DRC-clean 后，再评估 Post-Route Via Optimization。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 15. 执行最终 verify_drc 和 verifyConnectivity。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 16. 比较各阶段 DRC / Open Net / Wire / Via 统计。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 17. 保存最终数据库、Log、DRC 报告、Connectivity 报告和分析结论。
 
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
+验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
+:::
 #### 知识检测
 
 | 题号 | 问题 | 参考答案要点 |
@@ -488,6 +440,83 @@ puts "DETAILED ROUTE FLOW FINISHED: $run_id"
 | 10 | DRC Total 多轮不下降说明什么？ | 可能有数据问题、Pin Access 问题或拥塞，需要定位根因。 |
 | 11 | Global Route 成功是否等于 Detailed Route DRC-clean？ | 不是；详细布线还要解决实际几何冲突。 |
 | 12 | 最终布线至少要检查哪些内容？ | DRC、Connectivity、Open Net、Timing、Via / Wire 统计和项目签核要求。 |
+
+:::pitfall 以为 DRC 都是布线器的问题，直接加重试次数
+**现象**：DRC 有 800 个，把 iteration 次数从默认提到 50，希望「多试几次就好了」。
+
+**事实**：iteration 只能解决**局部路径冲突**。如果 DRC 的根因是 pin access 失败（引脚被挡住）、密度过高、或 macro 通道不够，加多少轮都修不掉。
+
+**判断方法**：看 DRC 的类型和分布：
+
+| 现象 | 说明 | 正确做法 |
+|---|---|---|
+| DRC 集中在少数几个 macro 周围 | pin access 问题 | 改 macro halo / 调整朝向 |
+| DRC 散布全片、密度高的区域 | 密度问题 | 回 place 降密度 |
+| DRC 集中在某条边界 | 边界绕线和 port 打架 | 打 blockage 或调 port |
+| DRC 是零散的、各处都有几个 | 局部冲突 | **这时加 iteration 才有效** |
+
+**后果**：盲目加 iteration，跑了一整天 DRC 还是那么多，白费算力。
+:::
+
+:::pitfall Pin Access 失败时去改布线参数
+**现象**：大量 pin access 错误，反复调 `setNanoRouteMode` 的各种参数。
+
+**事实**：pin access 失败的根因几乎都在**物理布局**，不在布线参数：
+
+| 原因 | 怎么修 |
+|---|---|
+| 引脚周围被别的 stdcell 挡住 | 加 cell padding 或局部降密度 |
+| 引脚上方被 macro 或 PG 压住 | 调 macro 位置或 halo |
+| 引脚所在层被 blockage 封住 | 检查并删除多余 blockage |
+| 单元本身 pin 密度太高（小单元多） | 换单元或降局部密度 |
+
+**后果**：改布线参数是治标，跑完还是失败；只有改布局才是治本。
+
+**记住**：**pin access 是布局问题，不是布线问题。**
+:::
+
+:::pitfall short 和 open 一起修，不分主次
+**现象**：报告显示 200 个 short、50 个 open，同时去修。
+
+**事实**：**open 优先**。open 是「该连的没连上」，逻辑直接断掉；short 是「不该连的连上了」，可能短路但也可能只是相邻拥挤。
+
+**后果**：先修 short 可能占掉空间，让 open 更难连；而且 open 是功能问题，优先级本来更高。
+
+**正确顺序**：先修 open（保证连通性）→ 再修 short（保证不短路）→ 最后修 spacing 等细节 DRC。
+:::
+
+:::pitfall 不保存中间 checkpoint，直接跑满所有 iteration
+**现象**：一次跑 20 轮，跑了两天，结果发现某个参数配错，全部重来。
+
+**事实**：iterative 布线耗时长，中间结果也有价值。
+
+**做法**：
+- Iteration 0 完成就存一版（这是「已铺满线」的基线）；
+- 每 3~5 轮存一次；
+- 发现结果不再改善就停（继续跑是浪费）。
+
+**好处**：参数错了可以退回重来；也可以对比不同轮数的效果。
+:::
+
+:::quiz
+Detailed Route 相比 Global Route 多做的那件事是什么？| Global Route 只规划「大概走哪条走廊」（GCell 级），Detailed Route 要落成真实金属：选具体哪一层、哪条 track、从哪儿打 Via。它还要保证满足所有 DRC 规则和 pin access。
+Pin Access 失败的常见原因是什么？为什么改布线参数没用？| 常见原因是引脚周围被 stdcell 挡住、上方被 macro 或 PG 压住、所在层被 blockage 封住、或单元 pin 密度太高。这些都是**布局问题**，改布线参数是治标，只有调整布局（加 padding、降密度、调 macro、删 blockage）才治本。
+Iteration 0 和 Search & Repair 的区别是什么？| Iteration 0 是初次铺线，把所有 net 按 guide 布出来，结果必然有很多冲突；Search & Repair 是后续迭代，逐个找冲突、拆掉局部重走，反复多轮。前者保证「有路」，后者负责「修好」。
+DRC 什么时候该加 iteration，什么时候不该？| 当 DRC 是零散分布、各处都有几个时，是局部路径冲突，加 iteration 有效。当 DRC 集中在 macro 周围（pin access）、或散布在高密度区（密度问题）、或集中在边界（绕线打架）时，加多少轮都没用，必须回上游改布局。
+short 和 open 应该先修哪个？为什么？| 先修 open。open 是「该连的没连上」，逻辑直接断开，是功能问题；short 是「不该连的连上了」。先修 short 会占掉空间让 open 更难连，而且 open 优先级本来就更高。
+为什么建议 Iteration 0 完成后就保存 checkpoint？| 因为 iterative 布线耗时长，Iteration 0 是「已铺满线」的基线，后续修复都基于它。存了它可以：参数错了退回重来、对比不同轮数的效果、避免全部重跑。
+怎么判断 DRC 该定向修还是回上游改？| 看分布：集中在几处（macro 周围、某条边界）→ 定向修或局部调整；散布全片且在密度高的区域 → 回上游降密度；零散各处都有几个 → 加 iteration 让它自己修。
+:::
+
+:::check
+- 能说清 detailed route 相比 global route 多做的工作
+- 能列出 pin access 失败的四种原因，并知道这属于布局问题
+- 能区分 Iteration 0（铺满）与 Search & Repair（修好）
+- 能读懂 short / spacing / notch / min area / via enclosure 各是什么
+- 知道 open 优先于 short 修
+- 能根据 DRC 分布判断该加轮次还是回上游
+- 会保存 Iteration 0 和中间的 checkpoint
+:::
 
 ### 十四、本课总结与下一课
 

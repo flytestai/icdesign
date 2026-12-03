@@ -13,14 +13,17 @@ summary: 工具全称 Cadence Innovus Implementation System。本课从零讲清
 
 课时定位：阶段三：40nm INNOVUS 项目实操；Innovus 的使用（2 课时）第 1 / 2 课时。
 
-#### 一、课程目标
+#### 一、本课学完你能做什么
 
-- 了解 Innovus 在后端设计流程中的作用与特点。
-- 掌握 Innovus 的启动、工作环境配置与基本界面。
-- 学会基本的设计数据加载与查看操作（read、check、浏览）。
-- 为后续 Floorplan、Power、Placement 等操作打好基础。
+:::goal 能用一条命令带参数启动 Innovus 并解释每个参数的作用；能说出真实项目 data/rpts/logs/scripts 四个目录各存什么、flow 与 scripts 谁写谁用；会用 bsub/bjobs/bkill 在集群上提交、查看、终止任务；能在启动后找到 innovus.cmd / .log / .logv 三个文件并说出各自用途；会用 saveDesign 存数据库、source 读回；能用 z/f/q/k 四个快捷键完成缩放、自适应、查属性、量距离；能说出工具箱、结构浏览、违例窗口三个窗口各自回答什么问题。
+:::
 
-#### 二、本课内容大纲
+#### 二、这一课解决什么实际问题
+
+:::scene 你第一天进公司，leader 发给你一个服务器账号和一句「先熟悉一下环境」。你登录上去，看到 data、rpts、logs、scripts 一堆目录不知道哪个该动；想跑工具，不知道该直接敲 innovus 还是提交到集群；跑起来了界面一堆窗口，不知道哪个是看结果的；出了问题想找日志，不知道 innovus.log 和 innovus.logv 有什么区别。这一课就是把这四件事一次说清——**让你第一周就能自己开工，不用每件事都去问人。**
+:::
+
+#### 三、本课内容大纲
 
 - Innovus 工具简介与流程中的位置
 - 启动 Innovus 与工作环境配置
@@ -29,7 +32,11 @@ summary: 工具全称 Cadence Innovus Implementation System。本课从零讲清
 - 基本查看操作（缩放、选择、查看属性等）
 - 小结与课后练习
 
-#### 三、Innovus 简介
+#### 四、Innovus 简介
+
+:::term Innovus | Cadence Innovus Implementation System
+Cadence 公司开发的**数字芯片物理实现（P&R）工具**，工作位置在 RTL 之后、GDSII 之前。它负责把综合出来的门级网表，变成有物理位置、有金属连线的版图。业界同类的另一个主流工具是 Synopsys 的 IC Compiler II（ICC2）。
+:::
 
 工具全称：Cadence Innovus Implementation System。它是 Cadence 公司开发的数字芯片物理实现工具，面向先进工艺的数字后端实现，工作位置通常在 RTL 之后、GDSII 之前。
 
@@ -63,9 +70,13 @@ summary: 工具全称 Cadence Innovus Implementation System。本课从零讲清
 | 4 | 物理验证、时序签核 | Calibre / Tempus 等 |
 | 5 | 最终版图交付 | GDSII |
 
+:::term GDSII | Graphic Data System II
+芯片版图的**最终交付格式**，也是流片厂（Foundry）真正拿去制作掩模的文件。它描述的是每一层几何图形（多边形、路径），不含任何逻辑意义——对 Foundry 来说，你的设计只是一堆坐标和图形。
+:::
+
 本阶段重点：本阶段学习的是第三部分：后端物理实现。Innovus 的核心任务是把逻辑设计变成物理设计。
 
-#### 四、使用 Innovus 之前需要准备哪些文件
+#### 五、使用 Innovus 之前需要准备哪些文件
 
 Innovus 不是打开软件就能直接进行布局布线的工具。它需要读取前面流程产生的数据。
 
@@ -80,6 +91,14 @@ Innovus 不是打开软件就能直接进行布局布线的工具。它需要读
 :::fig stage3-l123-4.png | 图 1-3  LEF 与 LIB 的信息分工
 :::
 
+:::term LEF | Library Exchange Format
+描述单元的**物理信息**：长多宽、多高、引脚在哪个位置、用哪层金属。它不含任何时序内容。没有 LEF，工具就不知道这个单元该占多大地方。
+:::
+
+:::term LIB | Liberty（时序库）
+描述单元的**时序与功耗信息**：每个输入到输出的延迟是多少、建立/保持时间要求多少、功耗多大。它不含物理图形。没有 LIB，工具就没法算时序。
+:::
+
 **4.1 LEF 和 LIB 的区别**
 
 - LEF：告诉 Innovus 单元长什么样、尺寸多大、引脚在哪里，包含物理抽象信息。
@@ -87,15 +106,20 @@ Innovus 不是打开软件就能直接进行布局布线的工具。它需要读
 
 例如一个 DFF 单元：LEF 描述 DFF 的物理尺寸以及 CLK、D、Q 引脚的位置；LIB 描述该 DFF 的时序特性，例如 CLK 到 Q 的延迟。
 
-#### 五、Innovus 的启动和环境准备
+#### 六、Innovus 的启动和环境准备
 
 **5.1 准备 Linux 工作环境**
 
 打开 Linux 终端，进入项目目录。以下路径均为教学示例，需要替换为自己的实际项目路径。
 
-```tcl
+```shell
+# 进入自己的练习目录（路径按你实际情况改）
 cd ~/work/innovus_lab
+
+# 确认当前所在位置 —— 这一步是防止在错误目录启动工具
 pwd
+
+# 看看目录里有什么
 ls
 ```
 
@@ -119,12 +143,13 @@ innovus -version
 **5.4 启动 Innovus**
 
 ```shell
+# 最简单的启动方式（不带任何参数，日志名会用默认的 innovus.log）
 innovus
 ```
 
 部分环境也可能使用特定启动选项，例如 Innovus Stylus Common UI 模式；具体以实验室配置和软件版本为准。
 
-#### 六、认识 Innovus 图形界面
+#### 七、认识 Innovus 图形界面
 
 Innovus 常见使用方式包括 GUI 图形界面和 Tcl 脚本模式。实际工作中经常结合使用：通过 Tcl 脚本执行 Floorplan、CTS、Route 等流程，再通过 GUI 查看布局和检查问题。
 
@@ -142,7 +167,7 @@ Innovus 常见使用方式包括 GUI 图形界面和 Tcl 脚本模式。实际�
 :::fig stage3-l123-5.png | 图 1-4  第 1 课原始教学总览图：课程目标、Innovus 流程、启动方式、GUI 与输入数据
 :::
 
-#### 七、项目目录组织示例
+#### 八、项目目录组织示例
 
 ```text
 innovus_lab/
@@ -249,6 +274,8 @@ innovus -cpus 2
 **启动后想改核心数** 不需要重启工具：
 
 ```tcl
+# 启动后想改 CPU 核心数，不用重启工具
+# -localCpu 指的是「本机」用几个核
 setMultiCpuUsage -localCpu 2
 ```
 
@@ -265,6 +292,10 @@ setMultiCpuUsage -localCpu 2
 | `innovus.logv` | **详细版**日志，比 .log 细得多 | .log 里看不出原因时，去 .logv 里翻 |
 
 **实用技巧** 如果一次跑成功了想做成脚本，不用回忆，直接把 `innovus.cmd` 里的命令复制出来，去掉没用的（比如 `gui_show` 这类纯界面命令），就是一份能跑的脚本。
+
+:::term ENC | Encounter Database
+Innovus（前身叫 Encounter）的**数据库目录格式**。注意它不是一个文件，而是一个目录，里面装着设计的完整状态：版图、网表、约束、工具设置全在里面。所以拷贝要给整个目录，删也要删整个目录。
+:::
 
 **7.6 数据保存与读取：saveDesign / restoreDesign**
 
@@ -345,7 +376,36 @@ restoreDesign data/floorplan_01.enc.dat 当前tile名称
 
 **给初学者的一句话** 这三个窗口不需要一开始就全部用熟。**先把「违例窗口」用明白**——因为整个后端工作，本质上就是「发现问题 → 修 → 再看违例窗口」。其他两个窗口是用着用着自然就熟了。
 
-#### 八、本课知识点总结
+#### 九、最容易踩的三个坑
+
+:::pitfall 把 innovus.log 当成唯一的日志
+**现象**：程序跑出问题了，只看 `innovus.log`，结果里面只有「ERROR: cannot open file」，看不出为什么打不开。
+
+**事实**：Innovus 启动会产生**三个**文件，分工不同。
+- `innovus.cmd`：你**敲过的命令**（按顺序记）——想知道「我刚才干了什么」看这个；
+- `innovus.log`：工具的**行为日志**（读了哪个文件、报了什么警告）——常规排查看这个；
+- `innovus.logv`：**详细版**日志，比 .log 细得多——`.log` 里看不出原因时，翻这个。
+
+**记住**：**报错看不懂就先看 .logv**。它记录的东西多一个量级，绝大多数「莫名其妙」的报错在里面都有上下文。
+:::
+
+:::pitfall 直接在项目目录里启动，把数据库搞乱
+**现象**：在 `data/` 里敲了 `innovus`，跑完 `saveDesign data/x.enc`，结果路径变成 `data/data/x.enc`，之前的备份被覆盖。
+
+**事实**：Innovus 启动时会**以当前所在目录为工作根**，所有相对路径都相对它算。
+
+**正确做法**：先 `cd` 到专门的工作目录（课程里是 `work/`，真实项目里是本次运行自己的 run 目录），再启动工具。**不要在 `data/` 里启动**——那是存数据的地方，不是干活的地方。
+:::
+
+:::pitfall 以为引脚位置对了就算线连上了
+**现象**：IO Pin 摆好了，`editPin` 也跑完了，以为对外连接已经完成。结果 LVS 报「port 未连接」。
+
+**事实**：Port 在版图上是**逻辑名字**，不是实体。要让工具能连线，还得给它在版图上铺一段金属（叫 terminal）。**只摆 port 不铺 terminal，工具连不上线。**
+
+**这一条的详细解释见第 3 课时**（Port / Pin / Terminal 三层区别）。这一课只要记住：**摆好只是第一步，还有物理实现那一步。**
+:::
+
+#### 十、本课知识点总结
 
 | 知识点 | 必须掌握的内容 |
 |---|---|
@@ -366,7 +426,7 @@ restoreDesign data/floorplan_01.enc.dat 当前tile名称
 | 快捷键 | z / f / u / q / k 五个最常用的 |
 | 三个窗口 | 工具箱 / 结构浏览 / 违例窗口 |
 
-#### 九、课后练习
+#### 十一、课后练习
 
 - □ 能够进入 Linux 终端。
 - □ 能够进入自己的 Innovus 项目目录。
@@ -384,7 +444,45 @@ restoreDesign data/floorplan_01.enc.dat 当前tile名称
 - □ 选中一个 cell，按 q 看到它的属性栏。
 - □ 用 k 量两个点之间的距离，再 shift+k 删掉尺子。
 
-#### 十、思考题
+:::lab 在真机上跑一遍完整流程
+按顺序做完这 8 步，全程都在自己的练习目录里，不要碰别人的数据：
+
+1. `cd` 到练习目录，`pwd` 确认位置——**这是为了防止你在 data 目录里启动工具**；
+2. `which innovus` 和 `innovus -version`，确认环境配好了；
+3. 用 `innovus -log day1.log -cpus 2` 启动，注意日志名不是默认的 innovus.log；
+4. 在界面上用 `z` 放大、`shift+z` 缩小、`f` 恢复全图；
+5. 选中任意一个 cell 按 `q`，看属性栏里有哪些字段；
+6. 按 `k` 量两点距离，再 `shift+k` 删掉尺子；
+7. 退出后 `ls` 一下，找到 innovus.cmd、day1.log、innovus.logv 三个文件，打开各看一眼；
+8. 重新启动，`saveDesign data/test_day1.enc`，退出后 `ls data/`，确认生成的是一个目录。
+
+验收标准：第 7 步能说出三个日志文件各自的差别；第 8 步看到的是目录不是文件。
+:::
+
+:::quiz
+Innovus 在 RTL 到 GDSII 流程中处于哪一步？它的输入和输出各是什么？| 处于「后端物理实现」这一步，位置在逻辑综合之后、物理验证与签核之前。输入是综合出来的门级网表（外加 LEF/LIB/SDC 等库与约束），输出是可以交给 Foundry 的版图（GDSII）以及 DEF、SPEF 等中间数据。
+LEF 和 LIB 各自描述什么？少了其中一个会怎样？| LEF 描述物理信息（单元多大、引脚在哪、用哪层金属），LIB 描述时序与功耗信息（延迟、建立保持时间、功耗）。缺 LEF 工具不知道单元占多大地方，摆不下去；缺 LIB 工具算不了时序。两个必须同时有。
+真实项目里 data / rpts / logs / scripts 四个目录各存什么？| data 存 db 数据、网表、SDC、lib、lef、techfile；rpts 存各类报告（时序、DRC、LVS）；logs 存工具运行日志；scripts 存各环节 Tcl 脚本。work 目录只在课程练习里出现，真实生产环境没有。
+flow 和 scripts 有什么区别？谁负责写？| flow 是跑整个 PR 流程的总脚本，把各阶段串起来，通常由专门部门或资深工程师维护；scripts 是每个环节的脚本（floorplan.tcl、cts.tcl 等），由一线后端工程师自己写，然后挂到 flow 上调用。
+公司为什么不让你直接敲 innovus，而要提交到集群？| 因为芯片规模大，Innovus 跑一次要十几 GB 内存和几十分钟以上，本机扛不住，而且一个人占着机器别人就没法用。提交到集群后工具在空闲机器上跑，你这边可以继续做别的事。
+bsub、bjobs、bkill、bqueues 各干什么？用 bkill 有什么风险？| bsub 提交任务，bjobs 查任务状态，bkill 终止任务，bqueues 看队列使用情况。bkill 的风险是杀错别人的任务——集群上几十个人同时跑，杀错会让对方一晚上的工作白费。
+innovus.cmd、innovus.log、innovus.logv 三个文件各记录什么？什么时候看哪个？| cmd 记录你敲过的所有命令（想复现操作或查「我刚干了什么」看它）；log 记录工具行为（读了什么文件、报了什么警告，常规排查看它）；logv 是详细版日志，比 log 细得多（报错看不懂时翻它）。
+saveDesign 存出来的为什么是目录不是文件？只拷走里面一个文件会怎样？| 因为 .enc 是 Innovus 的数据库格式，里面装着版图、网表、约束、工具设置等完整状态，不是单个文件能承载的。只拷一个文件会得到一个残缺的库，source 时缺东西、读不回来。
+按 q 键能查对象属性，这件事在 debug 时为什么特别重要？| 版图上任何一个东西（cell、net、pin）选中后按 q 都能看到它的名字、位置、连接关系、所在层。debug 时最常见的疑问是「这个东西到底是什么」，按 q 是最快的查法，比去 Design Browser 里一层层翻快得多。
+:::
+
+:::check
+- 能用 `innovus -log xxx.log -cpus 2` 启动，并说出三个参数各是什么
+- 能说出 data / rpts / logs / scripts 各存什么，以及为什么真实项目没有 work 目录
+- 会用 bsub 提交、bjobs -w 查看、bkill 终止，知道杀错任务的后果
+- 启动后能立刻找到 innovus.cmd / .log / .logv，并说出各自看什么
+- 会用 saveDesign 存库、source 读回，理解 .enc 是目录
+- 能用 z / shift+z / f 缩放自适应，q 查属性，k 量距离
+- 能说出工具箱、结构浏览、违例窗口三个窗口各自回答什么问题
+- 能解释 LEF 与 LIB 的分工，缺一个会怎样
+:::
+
+#### 十二、思考题
 
 - Innovus 为什么需要 LEF 文件？
 - LEF 和 LIB 分别描述什么信息？

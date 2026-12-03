@@ -202,24 +202,34 @@
       <p class="hero-en">Lesson 16: Placement Closeout and CTS Handoff</p>
       <p class="hero-sum">Placement 阶段结束，不是只要标准单元“看起来放满了”就可以进入 CTS。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈21 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈28 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="21"><section class="ch" id="l18" data-ch="l18" data-title="第 18 课时｜Placement 收尾、Pre-CTS 验收与 CTS 交接">
+    <article id="article" data-est-min="28"><section class="ch" id="l18" data-ch="l18" data-title="第 18 课时｜Placement 收尾、Pre-CTS 验收与 CTS 交接">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l18"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
-  <p>本课学习目标：</p>
-<ul><li>完成 Placement 最终合法性检查，识别 Unplaced、Overlap、Off-grid 和 Pin Access 问题。</li><li>通过 Early Global Route、Density Map 和 H / V Overflow 判断布局可布线性。</li><li>按活动 Analysis View 检查 Pre-CTS Setup、WNS、TNS、DRV 和 Timing Coverage。</li><li>理解 Pre-CTS Ideal Clock 与 CTS 后 Propagated Clock 的区别。</li><li>整理 Placement 数据库、优化后网表、DEF、约束、模式和检查报告。</li><li>在新会话中恢复数据库，验证交接结果可复现。</li><li>建立 CTS 前 Gate Review，明确已关闭问题、Waiver 和 NOT RUN 项。</li></ul>
-<p><strong>课程定位</strong> 这是 Placement 阶段最后一课。重点不是继续盲目优化，而是用证据判断当前 Placement 是否达到项目规定的 CTS 入口条件。</p>
-<p><strong>图片真实性说明</strong> 本课使用你提供的真实 Innovus 20.10 主界面截图标注 Place / Clock / Timing / Verify 菜单；其他图均为教学绘制示意图。AI 图片生成服务本次出错，因此没有 AI 图片，也没有把教学图冒充真实芯片版图。</p>
+  <div class="goal"><span>本章目标</span>完成 Placement 最终合法性检查，识别 Unplaced、Overlap、Off-grid 和 Pin Access 问题；通过 Early Global Route、Density Map 和 H / V Overflow 判断布局可布线性；按活动 Analysis View 检查 Pre-CTS Setup、WNS、TNS、DRV 和 Timing Coverage；能解释 Pre-CTS Ideal Clock 与 CTS 后 Propagated Clock 的区别；整理 Placement 数据库、优化后网表、DEF、约束、模式和检查报告；在新会话中恢复数据库，验证交接结果可复现；建立 CTS 前 Gate Review，明确已关闭问题、Waiver 和 NOT RUN 项。</div>
+<div class="scene"><div class="scene-h">工作场景 · Placement 做完了，要交给 CTS。<strong>但「做完了」和「可以交」是两回事。</strong> 这一课是 placement 的收尾关卡：四道验收门、每门查什么、什么算过、什么可以 waiver、什么必须硬性解决。过不了这一关就进 CTS，问题会在时钟树阶段被放大十倍——因为 CTS 会插入大量 buffer，把原本就紧的地方彻底挤爆。</div><div class="scene-b"></div></div>
 <h3>一、Placement 阶段结束时，究竟要交付什么？</h3>
 <p>Placement 阶段结束，不是只要标准单元“看起来放满了”就可以进入 CTS。后续 CTS 会在当前标准单元和 Macro 的物理位置基础上建立时钟网络；如果 Placement 不合法、局部拥塞严重、时序约束不完整或数据库不能恢复，CTS 就会在错误的起点上继续工作。</p>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l16-1.png" data-fig="stage3-l16-1.png"><img src="/fig/stage3-l16-1.png" alt="图 1：Placement 收尾闭环：冻结候选版本、检查、保存、恢复并交接。" loading="lazy" decoding="async"></a><figcaption>图 1：Placement 收尾闭环：冻结候选版本、检查、保存、恢复并交接。</figcaption></figure>
 <p>本课把验收拆成四个问题：</p>
 <div class="tbl"><table><thead><tr><th>问题</th><th>需要证明什么</th><th>主要证据</th></tr></thead><tbody><tr><td>1. 合法吗？</td><td>标准单元处于合法 Row / Site，无未解释重叠、Off-grid 等问题</td><td>实例状态统计、checkPlace、checkDesign -place</td></tr><tr><td>2. 可布吗？</td><td>密度和 Early Global Route 拥塞在项目预算内，热点有解释</td><td>Density Map、H / V Overflow、Hotspot 报告</td></tr><tr><td>3. 时序结果可信吗？</td><td>SDC / MMMC / 时钟覆盖正确，WNS / TNS / DRV 已按阶段目标评估</td><td>timeDesign -preCTS、check_timing、Coverage、Constraint 报告</td></tr><tr><td>4. 能复现吗？</td><td>数据库、网表、DEF、约束和设置可追溯；新会话恢复成功</td><td>ENC、Netlist、DEF、Manifest、Restore 验证</td></tr></tbody></table></div>
 <p><strong>注意</strong> 这四项分别回答不同问题。checkPlace 通过不代表可布通；WNS 为正不代表约束覆盖完整；数据库保存成功也不代表它能在新会话中恢复。</p>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Ideal Clock</span><span class="term-zh">理想时钟</span></div>
+  <div class="term-b"><p>place 阶段工具对时钟的假设：同一个时钟域的所有触发器<strong>在同一时刻收到时钟沿</strong>，没有任何延迟差异。这是一个简化模型，方便前期优化。</p></div>
+</div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Propagated Clock</span><span class="term-zh">传播时钟</span></div>
+  <div class="term-b"><p>CTS 之后时钟变成真实的：有时钟树、有延迟、有 skew，每个 sink 的到达时间都不同。这时序分析才是真实情况，hold 分析也才有意义。</p></div>
+</div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Gate Review</span><span class="term-zh">关卡评审</span></div>
+  <div class="term-b"><p>阶段结束前的正式审核：逐项确认条件达标、记录未关闭的问题、对可接受的问题做书面豁免（waiver）。目的是<strong>不让问题无声地滚到下一阶段</strong>。</p></div>
+</div>
 <h3>二、CTS 前四道验收 Gate</h3>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l16-2.png" data-fig="stage3-l16-2.png"><img src="/fig/stage3-l16-2.png" alt="图 2：CTS 前四道验收 Gate。每一道都需要报告证据。" loading="lazy" decoding="async"></a><figcaption>图 2：CTS 前四道验收 Gate。每一道都需要报告证据。</figcaption></figure>
 <h4>2.1 Gate 1：Placement Legality</h4>
@@ -300,30 +310,51 @@
 <p><strong>验收结论怎么写</strong> 可以写 READY FOR CTS（满足项目入口条件）、READY WITH APPROVED WAIVERS（有批准的限定例外）、NOT READY（仍有 Blocking 项）。不要把 Pre-CTS 时序验收写成 Timing Signoff。</p>
 <h3>十一、常见问题与排查</h3>
 <div class="tbl"><table><thead><tr><th>现象</th><th>可能原因</th><th>处理方向</th></tr></thead><tbody><tr><td>Unplaced 数量不为 0</td><td>Row / Site 缺失、Hard Blockage、Fence / Region 容量不足</td><td>按 Cell Type / Hierarchy 分组定位，必要时回 Floorplan 修正</td></tr><tr><td>checkPlace 有重叠 / Off-grid</td><td>合法化未完成、Site / Row 不匹配、Cell Padding 过大</td><td>检查 LEF、Row、Blockage 和 Placement 约束后重新布局</td></tr><tr><td>Density 正常但 Overflow 高</td><td>宏间通道、Pin Access、PG 或 Routing Layer 瓶颈</td><td>查看 Hotspot 和 Layer Breakdown，不能只降全局密度</td></tr><tr><td>WNS 改善但 TNS 恶化</td><td>少数最差路径改善，但更多路径轻微变差</td><td>按 Path Group 对比 WNS / TNS / Violating Paths</td></tr><tr><td>WNS 为正但 Coverage 很差</td><td>SDC 缺失、时钟未定义、View 未激活</td><td>修正约束并从 Placement / Optimization 重新运行</td></tr><tr><td>Pre-CTS Hold 有大量负 Slack</td><td>Ideal Clock 假设下的暂时结果</td><td>记录为阶段性信息，CTS 后用 Propagated Clock 重新检查</td></tr><tr><td>恢复后报告不一致</td><td>旧报告、旧数据库、模式或约束不一致</td><td>新目录重新生成完整证据集，核对时间戳和 Run ID</td></tr><tr><td>Macro 位置变化</td><td>Macro 没有 Fixed，或运行了会移动 Macro 的流程</td><td>恢复 Floorplan / Powerplan 基线，确认 Macro 状态和 PG 网格</td></tr></tbody></table></div>
-<h3>十二、课后实操练习</h3>
-<p>请使用第十五课完成的 Placement 数据库，在 Innovus 20.10 中完成一次 CTS 前验收。若当前仍为 Not in Memory，请先恢复数据库。</p>
-<ol><li>恢复 Placement 候选数据库，记录 Top Name、实例数量和 Run ID。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>统计 fixed / placed / unplaced 实例数量，确认是否还有 Unplaced。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>运行 checkPlace 和 checkDesign -place，记录违规类型与数量。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>运行 verifyConnectivity，确认项目实际 VDD / VSS PG 网络连接。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>运行 reportDensityMap、earlyGlobalRoute、reportCongestion -overflow 和 -hotSpot。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>运行 timeDesign -preCTS，按每个活动 Setup View / Path Group 记录 WNS、TNS 和 Violating Paths。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>运行 check_timing、report_analysis_coverage 和 report_constraint，确认 Coverage / DRV。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>保存 accepted.enc、accepted.v、accepted.def、CTS Spec、约束和验收报告。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>在新会话恢复数据库，重新运行关键检查并对比报告。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>填写 CTS Gate Review，明确 PASS / WAIVER / NOT RUN / OPEN ITEM。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<div class="lab"><div class="lab-h"><span class="lab-tag">动手</span>上机练一遍</div><div class="lab-b"><ol><li>恢复 Placement 候选数据库，记录 Top Name、实例数量和 Run ID。</li><li>统计 fixed / placed / unplaced 实例数量，确认是否还有 Unplaced。</li><li>运行 checkPlace 和 checkDesign -place，记录违规类型与数量。</li><li>运行 verifyConnectivity，确认项目实际 VDD / VSS PG 网络连接。</li><li>运行 reportDensityMap、earlyGlobalRoute、reportCongestion -overflow 和 -hotSpot。</li><li>运行 timeDesign -preCTS，按每个活动 Setup View / Path Group 记录 WNS、TNS 和 Violating Paths。</li><li>运行 check_timing、report_analysis_coverage 和 report_constraint，确认 Coverage / DRV。</li><li>保存 accepted.enc、accepted.v、accepted.def、CTS Spec、约束和验收报告。</li><li>在新会话恢复数据库，重新运行关键检查并对比报告。</li><li>填写 CTS Gate Review，明确 PASS / WAIVER / NOT RUN / OPEN ITEM。</li></ol>
+<p>验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。</p></div></div>
 <h4>知识检测</h4>
 <div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>参考答案要点</th></tr></thead><tbody><tr><td>1</td><td>checkPlace 主要检查什么？</td><td>已放置 / 固定单元的 Placement 相关违规，并生成报告和 Marker</td></tr><tr><td>2</td><td>为什么 checkPlace 通过仍不能代表可布线？</td><td>它不等于 Early Global Route 的 H/V Overflow 和热点检查</td></tr><tr><td>3</td><td>为什么 WNS 为正仍可能不能交给 CTS？</td><td>可能有未约束路径、未激活 View 或 Coverage 不完整</td></tr><tr><td>4</td><td>Pre-CTS 与 Post-CTS 的时钟假设有什么区别？</td><td>Pre-CTS 通常为 Ideal Clock；Post-CTS 使用 Propagated Clock / 实际树延迟</td></tr><tr><td>5</td><td>为什么要交付 accepted.v 和 accepted.def？</td><td>优化可能改变网表；DEF 便于审阅布局物理状态</td></tr><tr><td>6</td><td>为什么必须在新会话恢复数据库？</td><td>证明保存的状态可恢复且报告对应当前候选版本</td></tr><tr><td>7</td><td>NOT RUN 能不能当作 PASS？</td><td>不能；未执行的检查没有提供通过证据</td></tr><tr><td>8</td><td>READY FOR CTS 是否代表 Timing Signoff？</td><td>不是；CTS、Routing、Post-Route 和 Signoff 仍需继续分析</td></tr></tbody></table></div>
+<div class="pit"><div class="pit-h">常见坑 · 认为「WNS 在 -100ps 以内就可以放行」</div><div class="pit-b"><p><strong>现象</strong>：place 完 WNS 是 -80ps，觉得在容忍范围内，直接交 CTS。</p>
+<p><strong>事实</strong>：-100ps 这个经验值是针对<strong>整体收敛趋势</strong>说的，不是每一条路径的通行证。真正要看的是：</p>
+<div class="tbl"><table><thead><tr><th>检查项</th><th>为什么</th></tr></thead><tbody><tr><td><strong>TNS</strong></td><td>WNS 一条 -80ps 可能对应 TNS -10ns（上百条超标）</td></tr><tr><td><strong>哪个 path group</strong></td><td>reg2reg 的 -80ps 危险，in2out 的 -80ps 可能无所谓</td></tr><tr><td><strong>趋势</strong></td><td>上一版是 -60ps，这版 -80ps，在恶化</td></tr></tbody></table></div>
+<p><strong>后果</strong>：只看 WNS 放行，CTS 插完时钟树后 TNS 放大，变成一堆收敛不了的路径，那时改动代价已经很大。</p>
+<p><strong>做法</strong>：WNS + TNS + path group 分布 + 与上一版的趋势，四个一起看。</p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · 只看 unplaced 数量，不看 off-grid 和 pin access</div><div class="pit-b"><p><strong>现象</strong>：<code>checkPlace</code> 报「0 unplaced」，觉得布局完全合法。</p>
+<p><strong>事实</strong>：合法性有多个维度，unplaced 只是其中之一：</p>
+<div class="tbl"><table><thead><tr><th>问题</th><th>后果</th><th>检查方式</th></tr></thead><tbody><tr><td><strong>Unplaced</strong></td><td>单元没摆上去，功能缺失</td><td>checkPlace 直接报</td></tr><tr><td><strong>Overlap</strong></td><td>单元重叠，物理上不可能</td><td>checkPlace 报</td></tr><tr><td><strong>Off-grid</strong></td><td>不在 Row/Site 网格上，光刻出问题</td><td>需要单独看</td></tr><tr><td><strong>Pin Access</strong></td><td>引脚被堵住，后面布不出线</td><td>需要 Early Global Route 才暴露</td></tr></tbody></table></div>
+<p><strong>后果</strong>：unplaced=0 就放行，到 route 阶段发现大量 pin access 失败和 DRC，那时已经无法通过挪单元解决。</p>
+<p><strong>做法</strong>：四类都查，尤其 pin access 要靠 EGR（Early Global Route）提前暴露。</p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · 交接只给数据库，不做新会话恢复验证</div><div class="pit-b"><p><strong>现象</strong>：<code>saveDesign</code> 存完就交，觉得交付完成。</p>
+<p><strong>事实</strong>：很多状态在内存里，没进数据库。对方新开会话 load 出来，可能与你看到的不一致。</p>
+<p><strong>后果</strong>：对方基于错误的起点做 CTS，做到一半发现设置不对，全部返工。</p>
+<p><strong>做法</strong>：交付前必须自己走一遍：退出 → 重开 → load 数据库 → 逐项核对（设计名、单元数、约束、模式、报告）。<strong>这一步花 5 分钟，能省对方一天。</strong></p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · 把没查的项标成「通过」</div><div class="pit-b"><p><strong>现象</strong>：Gate Review 清单里有些项没跑（比如 MMMC 某个 corner），但为了赶进度直接打勾。</p>
+<p><strong>事实</strong>：Gate Review 的价值在于「诚实记录」。把 NOT RUN 标成 PASS，等于把一个未知风险伪装成已解决。</p>
+<p><strong>后果</strong>：这个 corner 的问题要到 signoff 阶段才暴露，而那时所有阶段的优化都是基于不完整的信息做的——可能需要全流程重跑。</p>
+<p><strong>做法</strong>：状态只有三种，如实标：<strong>PASS（查过且过）/ WAIVER（查过不过但可接受，需说明理由）/ NOT RUN（没查）</strong>。NOT RUN 是合法的状态，撒谎不是。</p></div></div>
+<div class="quiz"><div class="quiz-h">自测</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>Ideal Clock 和 Propagated Clock 的区别是什么？为什么这个区别重要？</div>
+  <div class="q-a">Ideal Clock 是 place 阶段的假设：同一时钟域所有触发器同时收到时钟沿，无延迟差异。Propagated Clock 是 CTS 之后的真实情况：有时钟树、有延迟、有 skew。区别重要是因为 hold 分析只在 propagated 下才有意义——ideal 下 Tlaunch=Tcapture，hold 天然满足。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>CTS 前要过哪四道验收门？</div>
+  <div class="q-a">布局合法性（unplaced/overlap/off-grid/pin access）、可布线性（Early Global Route + Density Map + overflow）、时序（Pre-CTS setup/WNS/TNS/DRV 按活动 view）、交付完整性（数据库、网表、DEF、约束、报告齐全且可复现）。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>WNS 在 -100ps 以内是否就可以放行？为什么？</div>
+  <div class="q-a">不可以。-100ps 是针对整体收敛趋势的经验值。还要看 TNS（可能上百条超标）、看是哪个 path group（reg2reg 危险、in2out 可能无所谓）、看与上一版的趋势（在恶化还是改善）。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>unplaced 为 0 是否说明布局完全合法？</div>
+  <div class="q-a">不是。合法性有多个维度：unplaced、overlap、off-grid（不在网格上）、pin access（引脚被堵）。后两个 checkPlace 不一定报，pin access 要跑 Early Global Route 才暴露。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>为什么交接前必须做新会话恢复验证？</div>
+  <div class="q-a">因为很多状态在内存里没进数据库。对方新开会话 load 出来可能与你看的不一样，基于错误起点做 CTS 会返工。验证方法是退出重开、load、逐项核对。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>Gate Review 的状态应该怎么标？把没查的标成 PASS 有什么问题？</div>
+  <div class="q-a">只有三种：PASS（查过且过）、WAIVER（不过但可接受，需理由）、NOT RUN（没查）。把 NOT RUN 标成 PASS 等于把未知风险伪装成已解决，问题会在 signoff 暴露，而所有优化都基于不完整信息做的。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>CTS 之后为什么 hold 分析才变得有意义？</div>
+  <div class="q-a">因为 place 阶段时钟是 ideal，Tlaunch = Tcapture，hold 条件天然满足，报出来的违例通常是模型配错。CTS 之后时钟有了真实延迟和 skew，Tlaunch ≠ Tcapture，hold 才可能真的违例。</div>
+</div></div>
+<div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul><li>能说出 CTS 前的四道验收门，以及每道门查什么</li><li>能说清 Ideal Clock 与 Propagated Clock 的区别，以及为什么 hold 分析要在后者下做</li><li>知道 WNS 在容忍范围内不等于可以放行，要配合 TNS / path group / 趋势</li><li>知道 unplaced=0 不等于布局合法，还有 off-grid 和 pin access</li><li>会跑 Early Global Route 提前暴露可布线性问题</li><li>能做新会话恢复验证，知道要核对哪些项</li><li>会用 PASS / WAIVER / NOT RUN 三种状态如实记录 Gate Review</li></ul></div>
 <h3>十三、本课总结与下一课</h3>
 <ul><li>能够使用 checkPlace、checkDesign -place 和 verifyConnectivity 完成 Placement 最终合法性复查。</li><li>能够使用 Density Map、Early Global Route 和 H / V Overflow 判断可布线性。</li><li>能够按活动 Analysis View 检查 Pre-CTS WNS / TNS、DRV 和 Timing Coverage。</li><li>理解 Ideal Clock 与 Propagated Clock 的区别，知道 Pre-CTS 不是 Timing Signoff。</li><li>能够保存 ENC、优化后 Netlist、DEF、CTS Spec、约束、模式和报告。</li><li>能够在新会话恢复数据库，证明交接结果可复现。</li><li>能够填写 CTS 前 Gate Review，并明确 Waiver、NOT RUN 和 Open Item。</li></ul>
 <p><strong>下一阶段：进入 CTS 模块（全课程第 19 课时）</strong> CTS 模块第 1 课：Clock Tree Synthesis（CTS）基础与时钟树结构。学习 Clock Source、Clock Buffer、Clock Branch、Sink、Insertion Delay、Latency、Skew、Clock Transition，以及 Innovus 20.10 CCOpt / CTS 基本流程。</p>

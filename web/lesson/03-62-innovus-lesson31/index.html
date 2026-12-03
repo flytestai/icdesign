@@ -202,18 +202,16 @@
       <p class="hero-en">Lesson 31: OptCTS Optimization Practice</p>
       <p class="hero-sum">CTS 建立时钟树以后，时钟已经能够到达各个寄存器，但这不代表所有数据路径都满足时序。Post-CTS Optimization 要根据真实时钟到达时间继续优化数据路径、电气规则和必要的时钟偏斜。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈23 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈29 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="23"><section class="ch" id="l33" data-ch="l33" data-title="第 33 课时｜OptCTS 优化实战：时钟树与数据路径联合优化">
+    <article id="article" data-est-min="29"><section class="ch" id="l33" data-ch="l33" data-title="第 33 课时｜OptCTS 优化实战：时钟树与数据路径联合优化">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l33"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
-  <p>本课学习目标：</p>
-<ul><li>理解 CTS 与 OptCTS / Post-CTS Optimization 的区别。</li><li>建立 Post-CTS 优化前的 Timing / DRV 基线。</li><li>掌握 Setup 优化的基本命令和适用条件。</li><li>掌握 Hold Fix 的执行、风险和复验方法。</li><li>理解 Useful Skew 如何改变 Launch / Capture Clock Arrival。</li><li>学习 Post-CTS DRV 修复和 Fanout 修复设置。</li><li>理解 Incremental Optimization 与 Area Reclaim。</li><li>形成优化前后 QoR 对比和数据库回滚习惯。</li></ul>
-<p><strong>课程定位</strong> 第 30 课已经完成 CTS 全流程验收。本课进入 OptCTS 的第一课时，重点是 Post-CTS Timing Optimization 的基本方法。第二课时再深入 Clock Tree ECO、Useful Skew 边界和 PPA 收敛。</p>
-<p><strong>图片真实性说明</strong> 本课使用你之前提供的真实 Innovus 20.10 主界面截图标注 Clock / Timing / Place 菜单；其余七张图为原创教学示意图。AI 图片生成服务本次调用失败，因此未生成 AI 图片，也没有把示意图冒充真实芯片照片。</p>
+  <div class="goal"><span>本章目标</span>能说清 CTS 和 OptCTS 的分工（建树 vs 在树上做时序优化）；能解释为什么优化前必须先建基线（不然改了什么都不知道）；能区分 setup 优化和 hold 优化的手段，以及两者为什么会互相拆台；能说清 useful skew 在 OptCTS 里的作用和边界；能判断一次 OptCTS 是「真的变好」还是「拆东墙补西墙」（看四项对比）。</div>
+<div class="scene"><div class="scene-h">工作场景 · 上一课把树建好了。但「树建好」只保证了时钟送得到，不代表数据能按时到达。<strong>时序优化是另一件事</strong>：同样的树，通过调驱动、插/删 buffer、以及挪动时钟相位，可以把 setup 和 hold 都推到合格。这一课讲在树上做优化，核心难点是 <strong>setup 和 hold 天然对立</strong>——修一个必然伤另一个。</div><div class="scene-b"></div></div>
 <h3>一、OptCTS 是什么？为什么 CTS 后还要优化？</h3>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l31-1.png" data-fig="stage3-l31-1.png"><img src="/fig/stage3-l31-1.png" alt="图 1：OptCTS 同时关注 Clock Network 与 Data Path。" loading="lazy" decoding="async"></a><figcaption>图 1：OptCTS 同时关注 Clock Network 与 Data Path。</figcaption></figure>
 <p>CTS 建立时钟树以后，时钟已经能够到达各个寄存器，但这不代表所有数据路径都满足时序。Post-CTS Optimization 要根据真实时钟到达时间继续优化数据路径、电气规则和必要的时钟偏斜。</p>
@@ -222,6 +220,14 @@
 <p>想象两个寄存器 F1 和 F2：时钟已经送到 F1 和 F2，但 F1 到 F2 的数据路径太长，数据赶不上捕获时钟；或者数据路径太短，数据过早变化。</p>
 <ul><li>Setup 问题：数据太晚，需要加快数据路径，或在时序允许范围内调整时钟到达。</li><li>Hold 问题：数据太早，需要增加数据路径延迟，或评估时钟偏斜。</li><li>DRV 问题：Transition / Cap / Fanout 超限，需要修复电气负载。</li><li>Area Reclaim：时序裕量允许时，尝试减小过强单元、回收面积。</li></ul>
 <p><strong>核心概念</strong> OptCTS 不是重新无条件建一棵时钟树，而是在已建立的时钟网络基础上，让 Clock Path 与 Data Path 更好地配合。</p>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Baseline</span><span class="term-zh">基线</span></div>
+  <div class="term-b"><p>优化前记录的一组关键数字（WNS、TNS、违例数、DRV 数、面积、buffer 数）。<strong>没有基线就无法判断优化是否有效</strong>——只看优化后的绝对值，可能还不如之前。</p></div>
+</div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Incremental Optimization</span><span class="term-zh">增量优化</span></div>
+  <div class="term-b"><p>只对受影响的局部做优化，不重跑整片。比全量优化快得多，风险也小，适合已经收敛得差不多、只有少数路径需要调整的情况。</p></div>
+</div>
 <h3>二、先区分完整 CCOpt 与 CCOpt-CTS：决定是否需要额外 Setup Optimization</h3>
 <p>这一步非常重要。不同 CTS Flow 的后续命令不能混用。</p>
 <div class="tbl"><table><thead><tr><th>流程</th><th>CTS 命令</th><th>CTS 后 Setup 优化</th></tr></thead><tbody><tr><td>完整 CCOpt</td><td>ccopt_design</td><td>通常不需要额外 Post-CTS Setup Optimization，因为 CCOpt 已结合 CTS 和 Post-CTS 风格的数据路径优化。</td></tr><tr><td>CCOpt-CTS</td><td>ccopt_design -cts</td><td>独立 CTS / Global Skew Balancing；根据报告和项目 Flow，通常还要执行 Post-CTS Setup / Hold / DRV 优化。</td></tr></tbody></table></div>
@@ -238,11 +244,15 @@
 <h4>3.3 优化前记录什么？</h4>
 <div class="tbl"><table><thead><tr><th>类别</th><th>必须记录</th></tr></thead><tbody><tr><td>Setup</td><td>WNS、TNS、Violating Paths、最差 Startpoint / Endpoint</td></tr><tr><td>Hold</td><td>WNS、TNS、Violating Paths、最差 Hold Endpoint</td></tr><tr><td>Clock</td><td>Skew Group、Min / Max ID、Insertion Delay、最差 Sink</td></tr><tr><td>DRV</td><td>Max Transition、Max Capacitance、Max Fanout 违规数量</td></tr><tr><td>PPA</td><td>Cell Area、Clock Cell Area、Power（若已有可靠报告）</td></tr><tr><td>环境</td><td>Run ID、Top、SDC、MMMC、Liberty、RC Corner、Innovus 版本</td></tr></tbody></table></div>
 <p><strong>先定位再优化</strong> 若 Post-CTS Slack 突然大幅恶化，先确认 Propagated Clock、Clock Uncertainty、Skew 是否符合预期；如果负裕量集中在 ICG 端点，要检查 Clock Gating Check，而不是直接把它当成普通 Reg-to-Reg 路径。</p>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Effort Level</span><span class="term-zh">优化力度</span></div>
+  <div class="term-b"><p>工具优化某个路径组时投入的努力程度（low / medium / high）。设 high 会投入更多算力和优化动作，效果更好但更慢、代价更大。通常只对关键组设 high。</p></div>
+</div>
 <h3>四、Setup Optimization：让数据按时到达</h3>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l31-3.png" data-fig="stage3-l31-3.png"><img src="/fig/stage3-l31-3.png" alt="图 3：Setup 优化可以加快数据路径，也可能利用允许范围内的时钟偏斜。" loading="lazy" decoding="async"></a><figcaption>图 3：Setup 优化可以加快数据路径，也可能利用允许范围内的时钟偏斜。</figcaption></figure>
 <p>Setup 关注数据是否能在捕获寄存器的采样边沿之前到达。Post-CTS 后真实 Launch / Capture Clock Path 已经进入时序计算。</p>
 <h4>4.1 先检查 Post-CTS Setup</h4>
-<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">timeDesign -postCTS \</span><span class="ln ">    -outDir reports/postcts_setup_before</span></code></pre></div>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 报 setup 时序（慢角），作为 setup 优化的基线</span><span class="ln ">timeDesign -postCTS \</span><span class="ln ">    -outDir reports/postcts_setup_before</span></code></pre></div>
 <h4>4.2 若采用 CCOpt-CTS，按项目 Flow 执行 Setup 优化</h4>
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 仅用于 CCOpt-CTS 或项目明确要求的 Post-CTS Setup 修复</span><span class="ln ">optDesign -postCTS \</span><span class="ln ">    -outDir reports/postcts_setup_opt</span></code></pre></div>
 <p>Post-CTS 优化可能对关键数据路径执行 Cell Sizing、Buffer Insertion / Removal、局部重构，并利用 Useful Skew 改善时序。实际采用哪些变换由优化引擎、约束和设计状态决定。</p>
@@ -253,11 +263,11 @@
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l31-4.png" data-fig="stage3-l31-4.png"><img src="/fig/stage3-l31-4.png" alt="图 4：Hold Fix 常通过插入 Delay Buffer 增加数据路径延迟。" loading="lazy" decoding="async"></a><figcaption>图 4：Hold Fix 常通过插入 Delay Buffer 增加数据路径延迟。</figcaption></figure>
 <p>Hold 检查关注数据在捕获边沿之后是否保持稳定。Hold Fix 通常通过插入 Delay Cell / Buffer 或 Resize 增加数据路径延迟。</p>
 <h4>5.1 先报告 Hold</h4>
-<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">timeDesign -postCTS -hold \</span><span class="ln ">    -outDir reports/postcts_hold_before</span></code></pre></div>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 报 hold 时序（快角），作为 hold 优化的基线</span><span class="ln ">timeDesign -postCTS -hold \</span><span class="ln ">    -outDir reports/postcts_hold_before</span></code></pre></div>
 <h4>5.2 执行 Hold Fix</h4>
-<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">optDesign -postCTS -hold \</span><span class="ln ">    -outDir reports/postcts_hold_opt</span></code></pre></div>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 只做 hold 优化，不碰 setup，避免互相破坏</span><span class="ln ">optDesign -postCTS -hold \</span><span class="ln ">    -outDir reports/postcts_hold_opt</span></code></pre></div>
 <h4>5.3 输出未修复违例原因</h4>
-<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">optDesign -postCTS -hold \</span><span class="ln ">    -holdVioData reports/hold_vio_data.rpt</span></code></pre></div>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 只做 hold 优化，不碰 setup，避免互相破坏</span><span class="ln ">optDesign -postCTS -hold \</span><span class="ln ">    -holdVioData reports/hold_vio_data.rpt</span></code></pre></div>
 <p>注意：<code>-holdVioData</code> 是用于生成剩余 Hold 违例诊断数据的选项；是否可与项目当前命令组合使用，请在 Innovus 20.10 本机 <code>man optDesign</code> 核对。</p>
 <h4>5.4 Hold Fix 的工程建议</h4>
 <ul><li>Hold Uncertainty 必须真实；过大的 Hold Uncertainty 可能造成插入大量 Buffer。</li><li>确认 Delay Cell / Buffer 在 CTS / Hold Fix 可用单元列表中。</li><li>不要只提供非常弱的 Buffer；过弱单元对布线绕行和 SI 更敏感。</li><li>大量 Hold 违例通常建议在 Post-CTS 阶段先处理一部分，因为此时比 Route 后更容易修复。</li><li>少量 Hold 违例是否留到 Post-Route，由项目验收标准决定。</li><li>Hold Fix 后必须重新跑 Setup，因为新增延迟可能恶化 Setup。</li></ul>
@@ -279,7 +289,7 @@
 <p>Post-CTS Optimization 的目标还包括修复剩余 Design Rule Violations（DRV）。</p>
 <div class="tbl"><table><thead><tr><th>优化类型</th><th>主要目标</th><th>常见动作</th></tr></thead><tbody><tr><td>Timing</td><td>改善 Setup / 关键路径</td><td>Cell Sizing、Buffering、Useful Skew</td></tr><tr><td>DRV</td><td>满足 Transition / Cap / Fanout</td><td>Driver Strength、Buffer、Load / Fanout 处理</td></tr><tr><td>Area Reclaim</td><td>时序允许时回收面积</td><td>Downsize、移除冗余单元、增量重优化</td></tr></tbody></table></div>
 <h4>7.1 只修 DRV</h4>
-<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">optDesign -postCTS -drv \</span><span class="ln ">    -outDir reports/postcts_drv_opt</span></code></pre></div>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 修 DRV（transition / cap / fanout）</span><span class="ln ">optDesign -postCTS -drv \</span><span class="ln ">    -outDir reports/postcts_drv_opt</span></code></pre></div>
 <h4>7.2 Fanout 修复需要单独注意</h4>
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 如果项目需要修复 Fanout Load，</span><span class="ln cmt"># 按 Flow 在相关 optDesign 阶段前启用</span><span class="ln ">setOptMode -fixFanoutLoad true</span></code></pre></div>
 <p>Cadence 指南说明，默认 <code>optDesign</code> 不会修复 Fanout Violations；如需修复，需要在优化流程前启用 <code>setOptMode -fixFanoutLoad true</code>。</p>
@@ -290,7 +300,7 @@
 <h4>8.1 增量优化</h4>
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 在项目允许、且已保存 Checkpoint 的情况下</span><span class="ln ">optDesign -postCTS -incr \</span><span class="ln ">    -outDir reports/postcts_incremental</span></code></pre></div>
 <h4>8.2 时序允许时回收面积</h4>
-<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">setOptMode -reclaimArea true</span><span class="ln ">optDesign -postCTS -incr \</span><span class="ln ">    -outDir reports/postcts_area_reclaim</span></code></pre></div>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 让优化器顺手回收多余面积（可用更小的单元替代）</span><span class="ln ">setOptMode -reclaimArea true</span><span class="ln ">optDesign -postCTS -incr \</span><span class="ln ">    -outDir reports/postcts_area_reclaim</span></code></pre></div>
 <p>Cadence Innovus 19.11 用户指南给出的增量面积回收示例是先设置 <code>setOptMode -reclaimArea true</code>，再执行 <code>optDesign -postCTS -incr</code>。</p>
 <h4>8.3 什么时候不应该做 Area Reclaim？</h4>
 <ul><li>Setup WNS 已接近项目下限，没有足够裕量。</li><li>Hold 仍有大量未修复违例。</li><li>当前路径对 Cell Sizing 非常敏感。</li><li>剩余 DRV 尚未解决。</li><li>项目 PPA 预算允许保留当前面积，且不值得承担时序回退风险。</li></ul>
@@ -314,42 +324,54 @@
 <p>模板默认先生成基线报告。Setup、Hold、DRV、Useful Skew 和 Area Reclaim 的命令全部分开，实际执行时只选择项目需要的步骤。</p>
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># =========================================================</span><span class="ln cmt"># Innovus 20.10 Legacy Tcl</span><span class="ln cmt"># OptCTS / Post-CTS Optimization Teaching Template</span><span class="ln cmt"># Verify every option with local man and project flow.</span><span class="ln cmt"># =========================================================</span><span class="ln ">set run_id &quot;optcts_01&quot;</span><span class="ln ">set rpt_dir &quot;reports/$run_id&quot;</span><span class="ln ">set chk_dir &quot;checkpoints/$run_id&quot;</span><span class="ln ">file mkdir $rpt_dir</span><span class="ln ">file mkdir $chk_dir</span><span class="ln cmt"># 1. Save baseline</span><span class="ln ">saveDesign &quot;$chk_dir/postCTS_before_opt.enc&quot;</span><span class="ln cmt"># 2. Baseline timing / DRV</span><span class="ln ">timeDesign -postCTS \</span><span class="ln ">    -outDir &quot;$rpt_dir/setup_before&quot;</span><span class="ln ">timeDesign -postCTS -hold \</span><span class="ln ">    -outDir &quot;$rpt_dir/hold_before&quot;</span><span class="ln ">report_ccopt_clock_trees \</span><span class="ln ">    -file &quot;$rpt_dir/clock_trees_before.rpt&quot;</span><span class="ln ">report_ccopt_skew_groups \</span><span class="ln ">    -file &quot;$rpt_dir/skew_groups_before.rpt&quot;</span><span class="ln cmt"># 3. Choose ONE required optimization type.</span><span class="ln cmt"># Setup optimization:</span><span class="ln cmt"># Use only for CCOpt-CTS or project-approved flow.</span><span class="ln cmt"># optDesign -postCTS \</span><span class="ln cmt">#     -outDir &quot;$rpt_dir/setup_opt&quot;</span><span class="ln cmt"># Hold optimization:</span><span class="ln cmt"># optDesign -postCTS -hold \</span><span class="ln cmt">#     -outDir &quot;$rpt_dir/hold_opt&quot;</span><span class="ln cmt"># DRV-only optimization:</span><span class="ln cmt"># optDesign -postCTS -drv \</span><span class="ln cmt">#     -outDir &quot;$rpt_dir/drv_opt&quot;</span><span class="ln cmt"># Incremental Useful Skew optimization:</span><span class="ln cmt"># setOptMode -usefulSkew true -usefulSkewCCOpt true</span><span class="ln cmt"># optDesign -postCTS -incr \</span><span class="ln cmt">#     -outDir &quot;$rpt_dir/incr_useful_skew&quot;</span><span class="ln cmt"># Area reclaim - only when timing margin permits:</span><span class="ln cmt"># setOptMode -reclaimArea true</span><span class="ln cmt"># optDesign -postCTS -incr \</span><span class="ln cmt">#     -outDir &quot;$rpt_dir/area_reclaim&quot;</span><span class="ln cmt"># 4. Re-run timing after any physical optimization</span><span class="ln ">timeDesign -postCTS \</span><span class="ln ">    -outDir &quot;$rpt_dir/setup_after&quot;</span><span class="ln ">timeDesign -postCTS -hold \</span><span class="ln ">    -outDir &quot;$rpt_dir/hold_after&quot;</span><span class="ln ">report_ccopt_clock_trees \</span><span class="ln ">    -file &quot;$rpt_dir/clock_trees_after.rpt&quot;</span><span class="ln ">report_ccopt_skew_groups \</span><span class="ln ">    -file &quot;$rpt_dir/skew_groups_after.rpt&quot;</span><span class="ln cmt"># 5. Save reviewed result</span><span class="ln ">saveDesign &quot;$chk_dir/postCTS_after_opt.enc&quot;</span><span class="ln ">puts &quot;OPTCTS REVIEW FINISHED: $run_id&quot;</span></code></pre></div>
 <p><strong>命令选择说明</strong> 若第 32 课使用完整 ccopt_design，额外 Setup Optimization 通常不需要；若使用 ccopt_design -cts，则按项目 Flow 评估 optDesign -postCTS。Hold / DRV 是否修复，以报告和项目标准为准。不要把模板中的所有优化命令全部取消注释后一次执行。</p>
-<h3>十三、课后实操练习</h3>
-<p>请使用第 32 课保存的 Post-CTS Checkpoint 副本完成练习，不要覆盖唯一的 CTS 成果。</p>
-<ol><li>恢复 Post-CTS 数据库，记录 Top、Run ID、Innovus 20.10 版本。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>保存 postCTS_before_opt.enc。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>运行 timeDesign -postCTS，记录 Setup WNS / TNS。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>运行 timeDesign -postCTS -hold，记录 Hold WNS / TNS。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>运行 report_ccopt_clock_trees 和 report_ccopt_skew_groups。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>确认本项目使用的是完整 ccopt_design 还是 ccopt_design -cts。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>选择一条 Setup 负裕量路径，记录 Startpoint / Endpoint / Slack。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>选择一条 Hold 负裕量路径，记录 Startpoint / Endpoint / Slack。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>选择一个 Clock DRV，判断是 Transition、Capacitance 还是 Fanout。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>在独立分支中只执行一种优化：Setup、Hold 或 DRV。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>如果项目允许，单独评估 Incremental Useful Skew。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>如果 Setup / Hold 裕量充足，单独评估 Area Reclaim。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>每次优化后重新生成 Setup / Hold / DRV / Clock Tree 报告。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>比较优化前后 WNS / TNS、Hold Violation、Skew、Area、Power。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>若结果退化，恢复原始 Checkpoint 并记录原因。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>保存优化数据库、脚本、Log 和报告。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<div class="lab"><div class="lab-h"><span class="lab-tag">动手</span>上机练一遍</div><div class="lab-b"><ol><li>恢复 Post-CTS 数据库，记录 Top、Run ID、Innovus 20.10 版本。</li><li>保存 postCTS_before_opt.enc。</li><li>运行 timeDesign -postCTS，记录 Setup WNS / TNS。</li><li>运行 timeDesign -postCTS -hold，记录 Hold WNS / TNS。</li><li>运行 report_ccopt_clock_trees 和 report_ccopt_skew_groups。</li><li>确认本项目使用的是完整 ccopt_design 还是 ccopt_design -cts。</li><li>选择一条 Setup 负裕量路径，记录 Startpoint / Endpoint / Slack。</li><li>选择一条 Hold 负裕量路径，记录 Startpoint / Endpoint / Slack。</li><li>选择一个 Clock DRV，判断是 Transition、Capacitance 还是 Fanout。</li><li>在独立分支中只执行一种优化：Setup、Hold 或 DRV。</li><li>如果项目允许，单独评估 Incremental Useful Skew。</li><li>如果 Setup / Hold 裕量充足，单独评估 Area Reclaim。</li><li>每次优化后重新生成 Setup / Hold / DRV / Clock Tree 报告。</li><li>比较优化前后 WNS / TNS、Hold Violation、Skew、Area、Power。</li><li>若结果退化，恢复原始 Checkpoint 并记录原因。</li><li>保存优化数据库、脚本、Log 和报告。</li></ol>
+<p>验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。</p></div></div>
 <h4>知识检测</h4>
 <div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>参考答案要点</th></tr></thead><tbody><tr><td>1</td><td>CTS 和 OptCTS / Post-CTS Optimization 有什么区别？</td><td>CTS 建立时钟网络；Post-CTS Optimization 在真实时钟路径下继续优化 Setup / Hold / DRV 和 PPA。</td></tr><tr><td>2</td><td>为什么完整 ccopt_design 后通常不需要额外 Setup Optimization？</td><td>完整 CCOpt 已将 CTS 和 Post-CTS 风格的数据路径优化结合起来。</td></tr><tr><td>3</td><td>optDesign -postCTS 的主要作用是什么？</td><td>修复剩余 DRV、Setup 等 Post-CTS 优化问题；具体动作由模式和配置决定。</td></tr><tr><td>4</td><td>optDesign -postCTS -hold 做什么？</td><td>修复 Hold 违例，可能插入 Delay Cell / Buffer 或 Resize。</td></tr><tr><td>5</td><td>为什么 Hold Fix 后要重新跑 Setup？</td><td>新增数据延迟可能让 Setup 变差。</td></tr><tr><td>6</td><td>为什么 Hold Uncertainty 不能随意设置得很大？</td><td>可能导致工具插入大量 Delay Buffer。</td></tr><tr><td>7</td><td>Post-CTS Useful Skew 默认是否可用？</td><td>Innovus 16.1 起 Post-CTS Optimization 默认利用 Useful Skew；仍要确认当前版本和配置。</td></tr><tr><td>8</td><td>增量 Post-CTS Useful Skew 的示例命令是什么？</td><td>setOptMode -usefulSkew true -usefulSkewCCOpt true；optDesign -postCTS -incr。</td></tr><tr><td>9</td><td>optDesign -postCTS -drv 的作用是什么？</td><td>只修复 DRV。</td></tr><tr><td>10</td><td>默认 optDesign 是否修复 Fanout？</td><td>默认不修；项目需要时按 Flow 设置 setOptMode -fixFanoutLoad true。</td></tr><tr><td>11</td><td>Area Reclaim 应在什么时候做？</td><td>Timing / Hold / DRV 稳定且有足够裕量时，才评估增量面积回收。</td></tr><tr><td>12</td><td>为什么每次只改一个主要变量？</td><td>便于判断改动效果、定位副作用和回滚。</td></tr></tbody></table></div>
+<div class="pit"><div class="pit-h">常见坑 · 优化前不建基线，改完不知道有没有变好</div><div class="pit-b"><p><strong>现象</strong>：跑了一轮优化，WNS 是 -60ps，觉得还行，交付。</p>
+<p><strong>事实</strong>：-60ps 可能比优化前更差（之前是 -30ps）。没有基线，你根本不知道这轮优化是正收益还是负收益。</p>
+<p><strong>基线要记什么</strong>：</p>
+<div class="tbl"><table><thead><tr><th>项</th><th>为什么</th></tr></thead><tbody><tr><td>WNS / TNS</td><td>判断时序有没有改善</td></tr><tr><td>违例路径数</td><td>判断工作量增减</td></tr><tr><td>DRV 各类数量</td><td>防止修时序把 DRV 弄坏</td></tr><tr><td>buffer 数量 / 面积</td><td>判断付出了多少代价</td></tr><tr><td>每个 view 分别记</td><td>防止「一个 view 变好、另一个变坏」被平均掉</td></tr></tbody></table></div>
+<p><strong>做法</strong>：优化前跑一遍完整报告，存成文件，优化后逐项对比。</p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · 只修 setup，不管 hold 变差</div><div class="pit-b"><p><strong>现象</strong>：setup 优化完，WNS 从 -80ps 到 -10ps，很满意。交付后发现 hold 大面积违例。</p>
+<p><strong>事实</strong>：setup 优化的手段（换大驱动、降阈值电压、加有用偏斜）大多会让数据<strong>到得更早</strong>，而 hold 最怕数据太早。</p>
+<p><strong>后果</strong>：setup 修好了，hold 崩了。再修 hold 又会消耗 setup 余量，来回拉锯。</p>
+<p><strong>正确顺序</strong>：</p>
+<ol><li>先修 DRV；</li><li>再修 hold（加延迟）；</li><li><strong>最后修 setup</strong>（因为 setup 有更多手段，且放最后不容易被破坏）。</li></ol>
+<p><strong>关键</strong>：<strong>每修完一样，其余两项都要复报</strong>，不能只盯着当前这一项。</p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · 用 useful skew 修 setup 但不看边界</div><div class="pit-b"><p><strong>现象</strong>：发现 useful skew 能救关键路径的 setup，就大范围使用。</p>
+<p><strong>事实</strong>：useful skew 是把某个 sink 的时钟挪动。时钟共享，挪一个会影响同分支的其他 sink。</p>
+<p><strong>后果</strong>：</p>
+<ul><li>救了这条路径，把同组另一条路径弄违例；</li><li>累积多次后时钟树严重不均衡；</li><li>被提前时钟的那个 sink，hold 变差。</li></ul>
+<p><strong>正确用法</strong>：</p>
+<ul><li>只在真正关键的少数路径用；</li><li>用 <code>useful_skew_bound</code> 限制挪动幅度；</li><li>用完必须复验整组的 setup <strong>和</strong> hold。</li></ul></div></div>
+<div class="pit"><div class="pit-h">常见坑 · 每次都跑全量优化，不做增量</div><div class="pit-b"><p><strong>现象</strong>：layout 已经收敛得差不多了，只发现几条路径要调，还是跑一遍完整的 OptCTS。</p>
+<p><strong>事实</strong>：全量优化会把<strong>整片重新优化</strong>，可能把之前辛苦调好的地方也改掉，引入新问题。</p>
+<p><strong>后果</strong>：修了三条路径，弄坏三十条；而且全量跑得慢，迭代效率低。</p>
+<p><strong>做法</strong>：已经基本收敛时用 incremental 模式，只动受影响的局部。全量优化只在时序大面积不达标时用。</p></div></div>
+<div class="quiz"><div class="quiz-h">自测</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>CTS 和 OptCTS 的分工是什么？</div>
+  <div class="q-a">CTS 负责把时钟树建出来（保证时钟送得到、skew 可控）；OptCTS 在已建好的树上做时序优化（通过调驱动、插删 buffer、挪时钟相位，让 setup 和 hold 都合格）。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>为什么优化前必须建立基线？</div>
+  <div class="q-a">因为不记基线就无法判断优化是否有效。优化后看到 WNS -60ps 觉得还行，但可能优化前是 -30ps，这轮反而是负收益。基线要记 WNS/TNS、违例数、DRV、buffer 数、面积，且要按 view 分别记。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>setup 优化和 hold 优化为什么会互相拆台？</div>
+  <div class="q-a">因为 setup 优化的手段（换大驱动、降 VT、有用偏斜）大多让数据到得更早，而 hold 最怕数据太早。所以修 setup 会伤 hold，修 hold（加延迟）又会伤 setup。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>正确的优化顺序是什么？为什么 setup 放最后？</div>
+  <div class="q-a">DRV → hold → setup。因为 setup 的手段最多、最灵活，放最后不容易被后续操作破坏；而 DRV 和 hold 的修复都会改变延迟。每步之后其余项都要复报。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>useful skew 为什么不能大范围用？</div>
+  <div class="q-a">因为时钟是共享的。挪一个 sink 的时钟，同分支其他 sink 也跟着挪，可能把别人弄违例。而且被提前的 sink hold 会变差。只能在少数关键路径用，并用 bound 限制幅度。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>什么时候该用增量优化而不是全量？</div>
+  <div class="q-a">当设计已经基本收敛、只有少数路径需要调整时。全量优化会把整片重新优化，可能把调好的地方也改掉、引入新问题，而且慢。全量只在大面积不达标时用。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>怎么判断一次 OptCTS 是「真的变好」？</div>
+  <div class="q-a">对比基线看四项：时序（WNS/TNS/违例数）是否改善、DRV 是否没有增加、面积和 buffer 数增加多少、以及每个 view 是否都没有变差。只看单一指标容易误判成「拆东墙补西墙」。</div>
+</div></div>
+<div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul><li>能说清 CTS 与 OptCTS 的分工</li><li>知道优化前必须建基线，并能列出要记的五类数据</li><li>能把基线按 view 分别记，防止平均掩盖</li><li>能说出 setup 与 hold 为什么互相对立</li><li>掌握正确顺序 DRV → hold → setup，且每步后复报其余项</li><li>知道 useful skew 的边界，会用 bound 限制并复验</li><li>能判断该用增量还是全量优化</li></ul></div>
 <h3>十四、本课总结与下一课</h3>
 <ul><li>理解 CTS 与 Post-CTS Optimization 的职责区别。</li><li>能够判断完整 CCOpt 与 CCOpt-CTS 的后续优化差异。</li><li>能够建立 Post-CTS Setup / Hold / DRV 基线。</li><li>掌握 optDesign -postCTS、-hold、-drv 的适用场景。</li><li>理解 Useful Skew 对 Setup / Hold 的双向影响。</li><li>能够进行增量 Post-CTS 优化和 Area Reclaim 风险评估。</li><li>能够比较优化前后的 WNS / TNS、Skew、DRV、Area 和 Power。</li><li>建立可恢复、可复现的 OptCTS 优化流程。</li></ul>
 <p>下一课：OptCTS 第 2 / 2 课时 第三十二讲：OptCTS 高级优化——Clock Tree ECO、Useful Skew 深度控制、Clock Buffer 调整与 PPA 收敛。重点学习如何局部修改时钟树、如何限制 Slack Borrowing、如何处理共享分支，以及怎样在不破坏 Setup / Hold 的情况下优化面积和功耗。</p>

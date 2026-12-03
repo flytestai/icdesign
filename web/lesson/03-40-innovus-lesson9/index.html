@@ -202,19 +202,16 @@
       <p class="hero-en">Lesson 9: Powerplan Basics and PG Network</p>
       <p class="hero-sum">Powerplan（电源规划）是在物理设计中建立 VDD / VSS 供电网络的过程。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈26 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈34 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="26"><section class="ch" id="l9" data-ch="l9" data-title="第 9 课时｜Powerplan 基础与电源网络规划">
+    <article id="article" data-est-min="34"><section class="ch" id="l9" data-ch="l9" data-title="第 9 课时｜Powerplan 基础与电源网络规划">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l9"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
-  <p>本课学习目标：</p>
-<ul><li>理解芯片电源网络（PG Network）的基本概念与结构。</li><li>掌握 Powerplan 的整体流程与设计思路。</li><li>学会在 Innovus 20.10 中创建 Power Ring（电源环）。</li><li>学会创建 Power Stripe（电源条带）并理解关键参数。</li><li>通过实例完成电源网络规划的基础操作。</li></ul>
-<p><strong>本课范围</strong> 本课先学习逻辑 PG 网络连接、Core Power Ring 和 Core Power Stripe 的基础规划。Macro 专用供电、PG Via 阵列、Special Route、Follow Pin、完整连通性和 IR Drop 分析放在下一课 Part 2。</p>
-<p><strong>图片来源说明</strong> 本课使用你上传的 Innovus 20.10 主界面截图标注 Power 菜单入口；其余彩色芯片布局图明确标注为 AI 生成概念图或教学示意图，不冒充真实 GDS / 实际芯片照片。</p>
-<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l9-1.png" data-fig="stage3-l9-1.png"><img src="/fig/stage3-l9-1.png" alt="图 1：AI 生成的 Power Ring / Stripe 电源网格概念图（非真实 GDS）" loading="lazy" decoding="async"></a><figcaption>图 1：AI 生成的 Power Ring / Stripe 电源网格概念图（非真实 GDS）</figcaption></figure>
+  <div class="goal"><span>本章目标</span>能说出 Follow Pin / Power Ring / Power Stripe 三种结构各自给谁供电、三者怎么接力；能解释 EM 为什么会把线「吃掉」（侵蚀与堆积）、为什么金属必须留两层给 top；能在 Innovus 里建立 Global Net Connection、画出 Core Ring 与 Stripe 并让它们真正连通；能用 verifyConnectivity 查 VDD/VSS 有没有 open、用 verify_drc 查几何违规；能说出删电源线时 -use 和 -shape 两个参数必须同时给的原因。</div>
+<div class="scene"><div class="scene-h">工作场景 · 这一步之前，版图上是一块「没有电」的地——单元摆上去也不工作，因为没人给它们送 VDD 和 VSS。Powerplan 就是给整块芯片铺一套供电网：从外部的 pad 进来，绕一圈 Ring，穿过 Stripe，最后贴到每一行单元的 Follow Pin 上。<strong>这一步做错了后面全废</strong>——供电不够，芯片跑不起来；线打得太宽，信号线没地方走。</div><div class="scene-b"></div></div>
 <h3>一、为什么需要 Powerplan？</h3>
 <p>Powerplan（电源规划）是在物理设计中建立 VDD / VSS 供电网络的过程。它要把电源从芯片供电入口分配到 Core 内部的标准单元和 Macro，并保证网络具备足够的导电能力、合理的压降和可制造性。</p>
 <ul><li>降低 IR Drop（电压降），避免单元实际工作电压低于设计要求。</li><li>降低电流拥挤和局部电迁移（EM）风险。</li><li>让 Core 内不同区域获得相对均匀、可靠的供电。</li><li>为后续 Placement、CTS、Routing 和 Signoff 提供电源基础。</li></ul>
@@ -223,6 +220,22 @@
 <h4>1.2 Powerplan 与 IR Drop / EM</h4>
 <p>IR Drop 是电源网络电阻造成的电压下降；电流越大、路径电阻越大，压降通常越明显。EM（Electromigration，电迁移）与金属中的电流密度和使用条件有关，电源线过窄或电流过大可能增加可靠性风险。</p>
 <p><strong>本课不做数值签核</strong> 本课讲电源网络结构和基础建网，不会仅凭 Ring / Stripe 的外观判断 IR Drop 或 EM 是否合格。真实项目需要结合功耗、电流、工艺规则和后续 Power Integrity 分析。</p>
+<div class="term open">
+  <div class="term-h"><span class="term-en">PG Network</span><span class="term-zh">Power/Ground 网络</span></div>
+  <div class="term-b"><p>芯片内部的<strong>供电配电网</strong>，由 VDD（电源）和 VSS（地）两套网络构成。它不是一根线，而是一整套从粗到细的结构：Ring → Stripe → Follow Pin，一路接力把电送到每个单元。</p></div>
+</div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Follow Pin</span><span class="term-zh">跟随引脚</span></div>
+  <div class="term-b"><p>沿着<strong>每一行标准单元</strong>横向延伸的电源轨。名字的来源是它「跟着每一行单元走」——单元排到哪，它就跟随到哪，把这一行的 VDD/VSS 引脚串起来。</p></div>
+</div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Power Ring</span><span class="term-zh">电源环</span></div>
+  <div class="term-b"><p>绕着 Core 外围一圈的粗金属框，主要给 <strong>macro（SRAM 等）</strong> 供电。因为 macro 的电源引脚分布在它自己边缘，不像 stdcell 那样统一在行首行尾，所以要绕一圈让每个引脚都能就近接上。</p></div>
+</div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Special Route</span><span class="term-zh">特殊布线</span></div>
+  <div class="term-b"><p>专门布<strong>电源地（special net）</strong> 的布线方式，用 <code>sroute</code> 命令。它和普通信号布线分开做，因为电源线宽、规则特殊、优先级最高，混在一起布会把电源规则改坏。</p></div>
+</div>
 <h3>二、电源网络的基本结构</h3>
 <p>典型的数字芯片 PG 网络通常分层连接：供电入口 → Core Ring → Power Stripe → Via / Via Stack → 标准单元 Power Rail / Macro PG Pin。不同项目的 Pad Ring、Core Ring、Block Ring、Power Domain 和金属层分配会有所不同。</p>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l9-2.png" data-fig="stage3-l9-2.png"><img src="/fig/stage3-l9-2.png" alt="图 2：电源网络分层结构示意图（层号为教学示例，实际以 PDK 为准）" loading="lazy" decoding="async"></a><figcaption>图 2：电源网络分层结构示意图（层号为教学示例，实际以 PDK 为准）</figcaption></figure>
@@ -251,6 +264,14 @@
 <p>意思是：工艺有 15 层金属，但你做模块级（block level）时，<strong>不能把 15 层全占了，要往上留两层给顶层（top level）用</strong>。</p>
 <div class="tbl"><table><thead><tr><th>为什么留</th><th>说明</th></tr></thead><tbody><tr><td>顶层要连线</td><td>模块之间的连线、电源主干，都走最上面几层</td></tr><tr><td>顶层要修 ECO</td><td>上层留空，后面改线才动得了</td></tr><tr><td>顶层要打 bump</td><td>倒装封装的 bump 在最上层</td></tr></tbody></table></div>
 <p><strong>教训</strong> 做 block 时如果贪心把高层都用掉，到顶层集成时会发现「没有层可以走线了」。<strong>这是模块级和顶层级协作的规矩，不是可选项。</strong></p>
+<div class="term open">
+  <div class="term-h"><span class="term-en">IR Drop</span><span class="term-zh">电压降</span></div>
+  <div class="term-b"><p>电流流过金属线时，因为线有电阻，电压会沿线下降。从电源源头到用电器件，压降累积起来可能导致器件电压不足、速度变慢甚至不工作。分<strong>静态</strong>（平均电流）和<strong>动态</strong>（瞬时开关电流）两种。</p></div>
+</div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">EM</span><span class="term-zh">Electromigration 电迁移</span></div>
+  <div class="term-b"><p>电流长期通过金属线，电子流会把金属原子「推」着走——某些地方变薄断裂（open），某些地方堆积成丘碰到旁边（short）。<strong>这是慢性病</strong>：短期看不出，跑几个月才失效，是芯片召回的主要原因之一。</p></div>
+</div>
 <h3>二之一、Powerplan 跑完必须做两项检查</h3>
 <p>这是文档里非常实在的一条：<strong>打完 PG 不能直接往下走，必须验证。</strong></p>
 <p><strong>检查一：DRC</strong></p>
@@ -329,24 +350,50 @@
 <div class="tbl"><table><thead><tr><th>现象</th><th>可能原因</th><th>排查方向</th></tr></thead><tbody><tr><td>globalNetConnect 统计为 0</td><td>PG Pin 名称不匹配或实例范围不对</td><td>检查 LEF Pin 名、实例和 Net 名称</td></tr><tr><td>Ring 没有生成或位置异常</td><td>Core Boundary / Offset / Layer 参数不正确</td><td>确认 Core、Margin、Layer Direction 和参数单位</td></tr><tr><td>Ring / Stripe 出现 DRC</td><td>Width、Spacing、Via 或 Corner 规则不满足</td><td>按 PDK DRC 和 Via Rule 调整</td></tr><tr><td>Stripe 跑出 Core 或覆盖 Macro</td><td>Start / Stop / Offset / 区域约束不合适</td><td>检查 Core Box、Macro 位置和条带起点终点</td></tr><tr><td>Stripe 太稀疏</td><td>Pitch 太大，Core 内部供电分布不充分</td><td>结合电流预算、IR Drop 分析和金属资源调整</td></tr><tr><td>Stripe 太密集</td><td>占用过多信号布线资源，可能引发拥塞</td><td>降低密度或调整 PG 层分配</td></tr><tr><td>Ring / Stripe 看起来交叉但未连通</td><td>Via / Special Route 尚未完成</td><td>下一课完成 Via 与 sroute 后再做完整 PG 连通性检查</td></tr></tbody></table></div>
 <h4>9.1 本课检查清单</h4>
 <ul><li>VDD / VSS 名称与设计的实际 PG Net 一致。</li><li>标准单元和 Macro 的 PG Pin 名称已经核对。</li><li>Ring 的四边金属层方向与 Technology LEF 一致。</li><li>Ring 的 Width / Spacing / Offset 满足 PDK 与项目约束。</li><li>Stripe 的方向、Pitch、Width、Spacing 和 Offset 符合规划。</li><li>Ring / Stripe 没有明显越界、重叠或违反设计意图的形状。</li><li>数据库已经保存，关键 Tcl 命令和参数有记录。</li></ul>
-<h3>十、课后实操练习</h3>
-<p>请在你的 Innovus 20.10 环境中，使用一个已完成 Floorplan 和 Macro Placement 的设计数据库完成练习。若当前仍为 Not in Memory，请先恢复设计数据库。</p>
-<ol><li>确认设计的电源网络名称，并从 LEF 中查出标准单元的 VDD / VSS PG Pin 名称。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>使用 globalNetConnect 将 VDD / VSS PG Pin 映射到全局网络。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>运行 checkDesign -powerGround，查看是否存在未连接或错误映射的 PG Pin。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>根据 PDK 的金属层方向，选定一组 Core Ring 的 Top / Bottom / Left / Right 层。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>使用 addRing 创建 Core Ring，并在 Layout Window 中检查闭合形状。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>使用 addStripe 创建一组垂直 Stripe，观察 Pitch、Width、Spacing 和 Offset 的变化。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>保存数据库，并记录使用的金属层、Ring 参数和 Stripe 参数。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<div class="lab"><div class="lab-h"><span class="lab-tag">动手</span>上机练一遍</div><div class="lab-b"><ol><li>确认设计的电源网络名称，并从 LEF 中查出标准单元的 VDD / VSS PG Pin 名称。</li><li>使用 globalNetConnect 将 VDD / VSS PG Pin 映射到全局网络。</li><li>运行 checkDesign -powerGround，查看是否存在未连接或错误映射的 PG Pin。</li><li>根据 PDK 的金属层方向，选定一组 Core Ring 的 Top / Bottom / Left / Right 层。</li><li>使用 addRing 创建 Core Ring，并在 Layout Window 中检查闭合形状。</li><li>使用 addStripe 创建一组垂直 Stripe，观察 Pitch、Width、Spacing 和 Offset 的变化。</li><li>保存数据库，并记录使用的金属层、Ring 参数和 Stripe 参数。</li></ol>
+<p>验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。</p></div></div>
 <h4>知识检测</h4>
 <div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>参考答案要点</th></tr></thead><tbody><tr><td>1</td><td>Power Ring 的主要作用是什么？</td><td>围绕 Core 提供 VDD / VSS 的外围低阻抗主干</td></tr><tr><td>2</td><td>Power Stripe 的主要作用是什么？</td><td>将外围 Ring 的电源分配到 Core 内部</td></tr><tr><td>3</td><td>globalNetConnect 是否会直接画出金属线？</td><td>不会，它建立 PG Pin 与全局 PG Net 的逻辑映射</td></tr><tr><td>4</td><td>Top / Bottom Ring 与 Left / Right Ring 的金属方向如何选择？</td><td>按 Technology LEF Preferred Direction 选择，常见是上下水平、左右垂直</td></tr><tr><td>5</td><td>Spacing 和 Set-to-set distance 有什么区别？</td><td>Spacing 是相邻条带间距；Set-to-set distance 是重复 PG 组之间的距离</td></tr><tr><td>6</td><td>看到 Ring 和 Stripe 就代表供电完成了吗？</td><td>不是，还要 Via、Special Route、Follow Pin、Macro PG 和完整检查</td></tr></tbody></table></div>
+<div class="pit"><div class="pit-h">常见坑 · 删电源线时只给了一个参数，把信号线也删了</div><div class="pit-b"><p><strong>现象</strong>：想删掉画坏的 Ring，敲了 <code>editDelete -shape RING</code>，结果时钟的 ring 也没了；或者敲 <code>editDelete -use POWER</code>，连 Follow Pin 全删掉了。</p>
+<p><strong>事实</strong>：<code>editDelete</code> 有两个维度的过滤参数，<strong>必须同时给</strong>：</p>
+<div class="tbl"><table><thead><tr><th>参数</th><th>取值</th><th>作用</th></tr></thead><tbody><tr><td><code>-use</code></td><td>POWER / CLOCK / SIGNAL</td><td>删哪一类用途的线</td></tr><tr><td><code>-shape</code></td><td>RING / STRIPE / FOLLOWPIN</td><td>删哪种形状的线</td></tr></tbody></table></div>
+<p><strong>后果</strong>：只给 <code>-shape</code> 会跨用途删（时钟 ring 和电源 ring 形状一样）；只给 <code>-use</code> 会连 Follow Pin 一起删（它们都是 POWER）。时钟线删掉要重跑 CTS，代价极大。</p>
+<p><strong>记住</strong>：<strong><code>-use</code> 和 <code>-shape</code> 一起写，删之前先用 <code>-help</code> 确认一遍。</strong></p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · 打完 PG 不查连通性就往下走</div><div class="pit-b"><p><strong>现象</strong>：Ring 和 Stripe 画完了，版图上看着很漂亮，直接进 placement。</p>
+<p><strong>事实</strong>：看着连上 ≠ 真的连上。工具需要专门命令验证。</p>
+<p><strong>两项必查</strong>：</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 1) 连通性：VDD/VSS 有没有 floating 或 open</span><span class="ln ">verifyConnectivity -net {VDD VSS} -error 99999</span><span class="ln "> </span><span class="ln cmt"># 2) 几何规则</span><span class="ln ">verify_drc -limit 99999</span></code></pre></div>
+<p><strong>为什么 <code>-error</code> / <code>-limit</code> 要设大</strong> 默认只报前几条，你会以为只有 5 个问题，实际有 500 个。</p>
+<p><strong>后果</strong>：电源 open 在时序分析里<strong>看不出来</strong>（工具只当那里电压偏低），一直要到芯片做出来才发现某片区域根本不供电。<strong>这类错误是致命的。</strong></p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · 把 15 层金属全用光，没给顶层留</div><div class="pit-b"><p><strong>现象</strong>：Powerplan 时觉得「层越多供电越好」，把高层金属全用来打 Stripe。</p>
+<p><strong>事实</strong>：Metal Stack 是 1P15M（15 层），但 <strong>block level 不能全占，要留最上面两层给 top</strong>。</p>
+<p><strong>为什么</strong>：</p>
+<ol><li>模块之间的连线要走顶层；</li><li>顶层要修 ECO，需要有余量；</li><li>倒装封装的 bump 在最上层。</li></ol>
+<p><strong>后果</strong>：你在 block 里把高层吃干净，到顶层集成时发现「没有层可以走线了」，整个项目卡住。</p>
+<p><strong>记住</strong>：<strong>这是协作规矩，不是优化建议。</strong></p></div></div>
+<div class="quiz"><div class="quiz-h">自测</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>Follow Pin、Power Ring、Power Stripe 分别给谁供电？三者怎么接力？</div>
+  <div class="q-a">Follow Pin 沿每一行给标准单元供电；Power Ring 绕在 Core 外围主要给 macro 供电；Stripe 纵横穿过 Core 把电从 Ring 送到各区域。接力顺序是：外部 pad → Ring → Stripe → Follow Pin → 单元引脚。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>EM 是怎么损坏金属线的？为什么说它是「慢性病」？</div>
+  <div class="q-a">电流长期流过，电子流把金属原子推着走，某些地方变薄断裂（open），某些地方堆积成丘碰到邻近线（short）。说它慢性是因为短期看不出任何问题，跑几个月才失效，属于可靠性失效。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>IR Drop 造成的后果是什么？</div>
+  <div class="q-a">电压沿线累积下降，到用电器件时电压不足，导致器件速度变慢甚至不工作。静态 IR Drop 看平均电流，动态 IR Drop 看瞬时开关电流，两者都要控制。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>为什么 block level 不能把 15 层金属用完？</div>
+  <div class="q-a">要留最上面两层给 top：模块间连线要走顶层、顶层要修 ECO 需要余量、倒装封装的 bump 在最上层。占光了顶层集成时就没有层可用了。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>verifyConnectivity 在查什么？为什么电源的 open 不能靠时序分析发现？</div>
+  <div class="q-a">查 VDD/VSS 是否真正连通，有无 floating 或 open。时序分析看不出电源 open，因为工具只会认为那里电压偏低、速度慢，不会判定「没电」，所以必须专门验证。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>editDelete 删电源线时为什么必须同时给 -use 和 -shape？</div>
+  <div class="q-a">因为这两个是不同的过滤维度。只给 -shape RING 会连时钟 ring 一起删（形状相同）；只给 -use POWER 会连 Follow Pin 一起删（都是 POWER）。删错了重跑 CTS 代价极大。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>为什么 Metal Stack 要「预留两层给 top」？</div>
+  <div class="q-a">顶层要承担模块间连线、ECO 修改余量、以及倒装封装的 bump 连接。这是模块级与顶层级协作的基本规矩。</div>
+</div></div>
+<div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul><li>能说出三种电源结构各给谁供电，以及完整的接力链</li><li>能解释 EM 的侵蚀与堆积两种失效形式，以及为什么是慢性病</li><li>能说清 IR Drop 的静态与动态两种口径</li><li>知道 block level 要留顶层金属给 top，并说出三个原因</li><li>会用 verifyConnectivity 查连通、verify_drc 查几何，且知道要把 limit 设大</li><li>能说出 editDelete 的 -use 与 -shape 为什么必须同时给</li><li>能在 Innovus 里建 Global Net Connection、画 Ring 与 Stripe</li></ul></div>
 <h3>十一、本课总结与下一课</h3>
 <ul><li>理解 Powerplan 的作用，以及 IR Drop / EM 的基本风险。</li><li>理解 VDD、VSS、PG Pin 和 PG Net 的关系。</li><li>掌握 Core Ring 的作用、层方向和关键参数。</li><li>掌握 Power Stripe 的作用、方向、Width、Spacing、Pitch 和 Offset。</li><li>能够使用 globalNetConnect、addRing 和 addStripe 完成基础规划。</li><li>知道 Ring / Stripe 的形状创建不代表 PG 网络已经完整连通。</li></ul>
 <p>下一课：Floorplan 第 8 / 10 课时 Powerplan 进阶（Part 2）：PG Via、Special Route、Follow Pin、Macro PG 连接与电源网络检查。下一课将把本课创建的 Ring / Stripe 真正连接起来，并学习连通性、DRC 和 IR Drop 的基础检查。</p>

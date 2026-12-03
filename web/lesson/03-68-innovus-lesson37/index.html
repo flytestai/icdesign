@@ -202,18 +202,16 @@
       <p class="hero-en">Lesson 37: OptRoute Practice</p>
       <p class="hero-sum">本课在已布线的设计上做增量优化。除 optDesign -postRoute 与 Incremental Route 外，补充 ECO 三条核心命令：ecoAddRepeater 插 buffer（含 fix_drv_0308_01 式的命名规范）、ecoDeleteRepeater 删除（含 -invPair 防误删）、ecoChangeCell 换单元；以及 report_timing 六种用法与「用 -through 复现报告里同一条路径」的技巧。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈30 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈37 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="30"><section class="ch" id="l39" data-ch="l39" data-title="第 39 课时｜OptRoute 实战：Post-Route ECO 与增量布线">
+    <article id="article" data-est-min="37"><section class="ch" id="l39" data-ch="l39" data-title="第 39 课时｜OptRoute 实战：Post-Route ECO 与增量布线">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l39"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
-  <p>本课学习目标：</p>
-<ul><li>理解 OptRoute 是布线后的优化阶段，而不是一个可以不加区分地执行的单一命令。</li><li>区分 optDesign -postRoute、ecoRoute、globalDetailRoute 和完整 routeDesign 的作用。</li><li>掌握 Post-Route ECO 前保存数据库、Timing / DRC 基线的方法。</li><li>理解 Incremental Route 如何只处理修改、未连通或有违规的 Net。</li><li>掌握 Setup / Hold / DRV 的定向优化方法。</li><li>学会根据 DRC Marker 定位 Net、Layer、坐标和局部修复范围。</li><li>理解 ECO 后为什么必须重新提取 RC、重新分析 Timing。</li><li>学会对比 WNS / TNS、Hold、DRC、Open Net、Area、Power 和 Wire Length。</li><li>建立可回滚、可复现的 OptRoute 收敛流程。</li></ul>
-<p><strong>课程定位</strong> 根据课程目录，OptRoute 为 1 个课时。本课承接第 33～36 课的 Global Route、Detailed Route、Post-Route Optimization 和 Chip Finishing，重点练习布线完成后的增量优化。</p>
-<p><strong>图片真实性说明</strong> 本课使用你此前提供的真实 Innovus 20.10 主界面截图标注 Route / Timing / Verify 菜单；另外使用 8 张原创彩色教学示意图。AI 图片生成服务本次返回错误，不能重试，因此没有 AI 图片，也没有把原创示意图冒充真实芯片照片。</p>
+  <div class="goal"><span>本章目标</span>能说清 OptRoute 和之前 Route 的关系（不是重布，是在已布线基础上做局部优化）；能解释 optDesign -postRoute 与 incremental route 各自改什么；能在 ECO 前保存基线和数据库，并在改完之后对比四项指标；能读懂 DRC marker 的五个字段，判断该修哪一条；能处理 ECO 后常见的三类问题（open / short / 修改过的 net）。</div>
+<div class="scene"><div class="scene-h">工作场景 · 布完了、DRC 也修了一轮，但离签核还有距离：时序没到、还有些 DRC。<strong>全部重布代价太大</strong>（几小时甚至几天），而且会把已经好的地方弄坏。OptRoute 就是在已布好的线上做局部优化：调驱动、局部重布、定向修 DRC。这一课的核心是「精准下刀」，不动大范围。</div><div class="scene-b"></div></div>
 <h3>一、OptRoute 是什么？先理解它和 Route 的区别</h3>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l37-1.png" data-fig="stage3-l37-1.png"><img src="/fig/stage3-l37-1.png" alt="图 1：OptRoute 先保存基线，再定位问题，执行局部优化和增量布线，最后重新检查。" loading="lazy" decoding="async"></a><figcaption>图 1：OptRoute 先保存基线，再定位问题，执行局部优化和增量布线，最后重新检查。</figcaption></figure>
 <p>前面 Route 阶段主要完成 Global Route、Detailed Route 和 Post-Route 检查。OptRoute 则针对已经布线的设计，处理剩余的 Setup / Hold / DRV / DRC / Open Net 等问题。</p>
@@ -231,6 +229,10 @@
 <h4>2.3 必须记录的基线指标</h4>
 <div class="tbl"><table><thead><tr><th>指标</th><th>记录内容</th></tr></thead><tbody><tr><td>Setup</td><td>WNS / TNS / Violating Endpoints / Worst Path</td></tr><tr><td>Hold</td><td>WNS / TNS / Violating Endpoints / Worst Path</td></tr><tr><td>DRV</td><td>Max Transition / Max Capacitance / Fanout</td></tr><tr><td>Routing</td><td>DRC Count / Open Nets / Wire Length / Via Count</td></tr><tr><td>Physical</td><td>Cell Area / Buffer Count / Congestion</td></tr><tr><td>Power / SI</td><td>Dynamic / Leakage Power、SI Delta Delay、Glitch</td></tr><tr><td>版本</td><td>Top、SDC、MMMC、RC Corner、PDK、Innovus Build</td></tr></tbody></table></div>
 <p><strong>操作纪律</strong> 保存点必须来自已经完成 Detailed Route 的数据库。不要在唯一的 droute / chip finishing 成果上直接试验。</p>
+<div class="term open">
+  <div class="term-h"><span class="term-en">EcoRoute</span><span class="term-zh">ECO 布线</span></div>
+  <div class="term-b"><p>专门为「手工改过的连接」重新布线。当你在 ECO 里插了 buffer 或改了 net，需要用 ecoroute 把那些新连接布出来，而不影响其它线。</p></div>
+</div>
 <h3>三、optDesign -postRoute：优化器内部到底做了什么？</h3>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l37-2.png" data-fig="stage3-l37-2.png"><img src="/fig/stage3-l37-2.png" alt="图 2：Post-Route 优化会分析真实 RC、修复违规、执行 ECO Routing，再检查结果。" loading="lazy" decoding="async"></a><figcaption>图 2：Post-Route 优化会分析真实 RC、修复违规、执行 ECO Routing，再检查结果。</figcaption></figure>
 <p>Cadence Innovus 19.11 用户指南说明，Post-Route Optimization 会进行 RC Extraction 和 Delay Calculation，调用 NanoRoute 执行 ECO Routing。如果 ECO Routing 后的 Timing 比预期差，工具还会自动调用增量优化，尝试恢复 Setup / DRV。</p>
@@ -240,6 +242,14 @@
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># Setup / DRV 优化</span><span class="ln ">optDesign -postRoute</span><span class="ln cmt"># Hold 优化</span><span class="ln ">optDesign -postRoute -hold</span><span class="ln cmt"># Setup + Hold 合并执行</span><span class="ln ">optDesign -postRoute -setup -hold</span></code></pre></div>
 <p>Cadence 指南指出，<code>optDesign -postRoute</code> 会先处理 Setup / DRV 等问题；<code>-hold</code> 用于 Hold 修复。Setup 和 Hold 也可以合并运行以减少运行时间。</p>
 <p><strong>关键提醒</strong> Post-Route 优化尽量不要引入不必要的拓扑改变。修复一条路径可能造成其他路径新的违例，因此每轮都要检查整体 QoR。</p>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Incremental Route</span><span class="term-zh">增量布线</span></div>
+  <div class="term-b"><p>只对<strong>受影响的 net</strong>重新布线（被改过、有 open、或修 DRC 时拆过的），其它线完全不动。比全量重布快得多，风险也小。</p></div>
+</div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">DRC Marker</span><span class="term-zh">违例标记</span></div>
+  <div class="term-b"><p>工具在版图上标出的违例位置，带五类字段（类型、层、坐标、涉及对象、严重度）。<strong>读懂 marker 才知道该修哪条线</strong>，而不是盲目全修。</p></div>
+</div>
 <h3>四、Incremental Route：只重新布线受影响的 Net</h3>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l37-3.png" data-fig="stage3-l37-3.png"><img src="/fig/stage3-l37-3.png" alt="图 3：Full Route 影响范围大；Incremental Route 重点处理修改、Open 或违规网络。" loading="lazy" decoding="async"></a><figcaption>图 3：Full Route 影响范围大；Incremental Route 重点处理修改、Open 或违规网络。</figcaption></figure>
 <p>Incremental Route（增量布线）是 OptRoute 的核心概念之一。它尽量保留未受影响的既有布线，只处理修改过、未完成连接或存在违规的网络。</p>
@@ -287,7 +297,7 @@
 <h3>八之一、三条 ECO 命令：插、删、换</h3>
 <p>ECO 阶段 90% 的动作，就是这三条命令。文档把它们讲得很清楚，这里补全。</p>
 <p><strong>8.4 ecoAddRepeater：插入一个 buffer 或 inverter</strong></p>
-<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">ecoAddRepeater \</span><span class="ln ">    -cell BUF_X2 \                          # 用哪个单元</span><span class="ln ">    -loc 120.5 340.2 \                      # 插在哪个物理位置</span><span class="ln ">    -name fix_drv_0308_01 \                 # 给这个新实例起名字</span><span class="ln ">    -net net_1234 \                         # 在哪根 net 上插</span><span class="ln ">    -newNetName net_1234_buf \              # 插完后新产生的 net 名字</span><span class="ln ">    -term u_core/u_reg/Q                    # 或者指定在某个 pin 上插</span></code></pre></div>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 插一个 buffer 或 inverter（修 DRV / hold / 断长线）</span><span class="ln ">ecoAddRepeater \</span><span class="ln ">    -cell BUF_X2 \                          # 用哪个单元</span><span class="ln ">    -loc 120.5 340.2 \                      # 插在哪个物理位置</span><span class="ln ">    -name fix_drv_0308_01 \                 # 给这个新实例起名字</span><span class="ln ">    -net net_1234 \                         # 在哪根 net 上插</span><span class="ln ">    -newNetName net_1234_buf \              # 插完后新产生的 net 名字</span><span class="ln ">    -term u_core/u_reg/Q                    # 或者指定在某个 pin 上插</span></code></pre></div>
 <div class="tbl"><table><thead><tr><th>参数</th><th>含义</th><th>能不能省</th></tr></thead><tbody><tr><td><code>-cell</code></td><td>插入什么单元（BUF_X2、INV_X4 等）</td><td>不能省</td></tr><tr><td><code>-loc</code></td><td>插在哪（物理坐标 x y）</td><td>不能省（不然不知道该放哪）</td></tr><tr><td><code>-name</code></td><td>新实例的名字</td><td><strong>强烈建议给</strong>（见下面的命名规范）</td></tr><tr><td><code>-net</code></td><td>在哪根 net 上插</td><td><code>-net</code> 和 <code>-term</code> 二选一</td></tr><tr><td><code>-newNetName</code></td><td>插入后新 net 的名字</td><td>可以省，工具自动起名</td></tr><tr><td><code>-term</code></td><td>在某个 pin 上插</td><td><code>-net</code> 和 <code>-term</code> 二选一</td></tr></tbody></table></div>
 <p><strong>关于 <code>-name</code> 的命名规范（文档给的实用建议）</strong></p>
 <blockquote><p><code>fix_drv_0308_01</code> 含义：在 3 月 8 日，为了修复 drv 问题插入的第一个单元。</p></blockquote>
@@ -297,11 +307,11 @@
 <div class="tbl"><table><thead><tr><th>名字</th><th>一眼看出</th></tr></thead><tbody><tr><td><code>fix_drv_0308_01</code></td><td>3月8日修 DRV 插的</td></tr><tr><td><code>fix_hold_0315_07</code></td><td>3月15日修 hold 插的</td></tr><tr><td><code>opt_setup_0320_03</code></td><td>3月20日优化 setup 插的</td></tr><tr><td><code>BUF_X2_12345</code></td><td><strong>什么都看不出来</strong></td></tr></tbody></table></div>
 <p><strong>这就是文档里说的「debug 一些单元在什么时候插入的、为了修复什么问题才添加的这个缓冲器」</strong>——靠命名，不靠回忆。</p>
 <p><strong>8.5 ecoDeleteRepeater：删掉插入的单元</strong></p>
-<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">ecoDeleteRepeater \</span><span class="ln ">    -inst {fix_drv_0308_01 fix_drv_0308_02} \   # 要删的实例名（可以多个）</span><span class="ln ">    -invPair                                     # 删除成对的 inverter</span></code></pre></div>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 删除之前插入的单元（-invPair 保证成对删除，防止反相）</span><span class="ln ">ecoDeleteRepeater \</span><span class="ln ">    -inst {fix_drv_0308_01 fix_drv_0308_02} \   # 要删的实例名（可以多个）</span><span class="ln ">    -invPair                                     # 删除成对的 inverter</span></code></pre></div>
 <div class="tbl"><table><thead><tr><th>参数</th><th>含义</th></tr></thead><tbody><tr><td><code>-inst</code></td><td>要删的实例，可以给一个列表</td></tr><tr><td><code>-invPair</code></td><td>如果是「一对 inverter 背靠背」（相当于 buffer），一起删掉</td></tr></tbody></table></div>
 <p><strong>为什么要 <code>-invPair</code></strong> 有时候为了避免用 buffer（有些库里 buffer 不能用），会用两个反相器背靠背代替。删的时候如果只删一个，会留下一个孤单的反相器，把信号反了——<strong>设计就错了</strong>。所以这条参数是防止误删的。</p>
 <p><strong>8.6 ecoChangeCell：换一个单元</strong></p>
-<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">ecoChangeCell -inst u_core/u_buf_12 -cell BUF_X4</span></code></pre></div>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 把某个实例换成另一种单元（改驱动能力或 VT）</span><span class="ln ">ecoChangeCell -inst u_core/u_buf_12 -cell BUF_X4</span></code></pre></div>
 <div class="tbl"><table><thead><tr><th>场景</th><th>用法</th></tr></thead><tbody><tr><td>驱动不够 → 换大驱动</td><td><code>BUF_X2</code> 换成 <code>BUF_X4</code></td></tr><tr><td>功耗太高 → 换小驱动</td><td><code>BUF_X4</code> 换成 <code>BUF_X2</code></td></tr><tr><td>换阈值电压</td><td><code>SVT</code> 换 <code>LVT</code>（快但漏电大）或 <code>HVT</code>（慢但省电）</td></tr></tbody></table></div>
 <p><strong>这三条命令的共同点：只改动指定对象，不动别的</strong></p>
 <p>这是 ECO 的核心价值——<strong>最小扰动</strong>。你不能因为要修一条 net，就让工具把整片重新优化一遍（那会把已经收敛的时序全打乱）。ECO 就是「精准下刀」。</p>
@@ -318,13 +328,13 @@
 <div class="tbl"><table><thead><tr><th>参数</th><th>作用</th><th>什么时候用</th></tr></thead><tbody><tr><td><code>-path_type full_clock</code></td><td>展开完整时钟路径</td><td>查「时钟为什么到得晚」</td></tr><tr><td><code>-net</code></td><td>显示 net 而不只是 cell</td><td>查「哪一段线延迟大」</td></tr><tr><td><code>-from</code></td><td>指定起点</td><td>已知某条路径有问题，要看细节</td></tr><tr><td><code>-to</code></td><td>指定终点</td><td>同上</td></tr><tr><td><code>-from ... -to ...</code></td><td>精确指定一条路径</td><td>最常用</td></tr></tbody></table></div>
 <p><strong>8.9 一个关键技巧：报出和 rpt 文件里一模一样的路径</strong></p>
 <p>文档给了这个技巧，非常实用：</p>
-<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">report_timing -from &lt;起点&gt; -to &lt;终点&gt; -through &lt;穿过点&gt;</span></code></pre></div>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 精确复现报告里的那一条路径（-through 指定必经点）</span><span class="ln ">report_timing -from &lt;起点&gt; -to &lt;终点&gt; -through &lt;穿过点&gt;</span></code></pre></div>
 <p><strong>为什么需要 <code>-through</code></strong> 因为从 A 到 B 可能有多条路径（经过不同的中间逻辑）。如果只给 <code>-from</code> 和 <code>-to</code>，工具会报它认为最差的那条，<strong>未必是 rpt 文件里那条</strong>。</p>
 <p>加上 <code>-through</code>（指定必须经过某个点），就能<strong>精确定位到报告里的那一条</strong>。</p>
 <div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">场景：rpt 文件里说某条路径违例 -80ps，你想在工具里复现它</span><span class="ln ">做法：从 rpt 里读出 startpoint、endpoint、还有路径中间的一个点</span><span class="ln ">      report_timing -from &lt;start&gt; -to &lt;end&gt; -through &lt;中间点&gt;</span><span class="ln ">结果：报出来的就是同一条，数字应该一致</span></code></pre></div>
 <p><strong>这个技巧的用处</strong>：<strong>验证「报告和工具说的是同一件事」</strong>。如果复现不出来，说明你看的不是同一条路径，之前的分析全白做。</p>
 <p><strong>8.10 checkPlace：布局有没有问题</strong></p>
-<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">checkPlace</span></code></pre></div>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 检查布局合法性（overlap、VT mismatch、不在 row 上）</span><span class="ln ">checkPlace</span></code></pre></div>
 <p>这一条命令检查整体布局是否合法：</p>
 <div class="tbl"><table><thead><tr><th>检查项</th><th>问题表现</th></tr></thead><tbody><tr><td><strong>overlap</strong></td><td>两个 cell 叠在一起</td></tr><tr><td><strong>VT mismatch</strong></td><td>单元阈值电压不匹配（同一区域混用了不该混的）</td></tr><tr><td><strong>不在 row 上</strong></td><td>cell 没 legalize</td></tr></tbody></table></div>
 <p><strong>什么时候跑</strong> place 之后必跑一次，ECO 之后也要跑（因为 ECO 插了 buffer，可能打破布局合法性）。</p>
@@ -350,40 +360,54 @@
 <p>本模板以 Post-Route 优化和 Incremental Route 为主。修改动作默认分开执行；不要把所有命令一次性取消注释。</p>
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># =========================================================</span><span class="ln cmt"># Innovus 20.10 Legacy Tcl</span><span class="ln cmt"># OptRoute / Incremental Route Teaching Template</span><span class="ln cmt"># Verify all commands with local man and project flow.</span><span class="ln cmt"># =========================================================</span><span class="ln ">set run_id &quot;optroute_01&quot;</span><span class="ln ">set rpt_dir &quot;reports/$run_id&quot;</span><span class="ln ">set chk_dir &quot;checkpoints/$run_id&quot;</span><span class="ln ">file mkdir $rpt_dir</span><span class="ln ">file mkdir $chk_dir</span><span class="ln cmt"># 1. Save baseline</span><span class="ln ">saveDesign &quot;$chk_dir/before_optroute.enc&quot;</span><span class="ln cmt"># 2. Baseline timing / physical checks</span><span class="ln ">timeDesign -postRoute \</span><span class="ln ">    -outDir &quot;$rpt_dir/setup_before&quot;</span><span class="ln ">timeDesign -postRoute -hold \</span><span class="ln ">    -outDir &quot;$rpt_dir/hold_before&quot;</span><span class="ln ">verify_drc -report &quot;$rpt_dir/drc_before.rpt&quot;</span><span class="ln ">verifyConnectivity -type all \</span><span class="ln ">    -report &quot;$rpt_dir/connectivity_before.rpt&quot;</span><span class="ln cmt"># 3. Choose ONE optimization action.</span><span class="ln cmt"># A. Post-Route setup / DRV optimization</span><span class="ln cmt"># optDesign -postRoute</span><span class="ln cmt"># B. Post-Route hold optimization</span><span class="ln cmt"># optDesign -postRoute -hold</span><span class="ln cmt"># C. Combined setup + hold</span><span class="ln cmt"># optDesign -postRoute -setup -hold</span><span class="ln cmt"># D. Incremental ECO route</span><span class="ln cmt"># ecoRoute</span><span class="ln cmt"># E. Alternative ECO route mode</span><span class="ln cmt"># setNanoRouteMode -routeWithEco true</span><span class="ln cmt"># globalDetailRoute</span><span class="ln cmt"># 4. Update RC after physical changes</span><span class="ln ">extractRC</span><span class="ln cmt"># 5. Re-run timing</span><span class="ln ">timeDesign -postRoute \</span><span class="ln ">    -outDir &quot;$rpt_dir/setup_after&quot;</span><span class="ln ">timeDesign -postRoute -hold \</span><span class="ln ">    -outDir &quot;$rpt_dir/hold_after&quot;</span><span class="ln cmt"># 6. Verify</span><span class="ln ">verify_drc -report &quot;$rpt_dir/drc_after.rpt&quot;</span><span class="ln ">verifyConnectivity -type all \</span><span class="ln ">    -report &quot;$rpt_dir/connectivity_after.rpt&quot;</span><span class="ln cmt"># 7. Save reviewed result</span><span class="ln ">saveDesign &quot;$chk_dir/after_optroute.enc&quot;</span><span class="ln ">puts &quot;OPTROUTE REVIEW FINISHED: $run_id&quot;</span></code></pre></div>
 <p><strong>命令边界</strong> <code>optDesign -postRoute</code> 本身会进行 RC / Delay 分析并调用 NanoRoute 做 ECO Routing；独立 <code>ecoRoute</code> 适合单独执行增量布线。若执行了物理修改，再按项目 Flow 更新寄生并复验。不要在同一数据库中盲目重复完整 Route。</p>
-<h3>十三、课后实操练习</h3>
-<p>请使用第三十六课保存的最终 Routed 数据库副本练习，不要覆盖唯一的 Chip Finishing 成果。</p>
-<ol><li>恢复最终 Routed 数据库，记录 Top、Run ID、Innovus 20.10 Build、SDC / MMMC 和 RC Corner。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>保存 before_optroute.enc。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>运行 Setup / Hold / DRC / Connectivity 基线报告。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>在 Timing Report / GTD 中定位一条 Setup 或 Hold 问题路径。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>记录 Startpoint、Endpoint、Path Group、Cell Delay、Net Delay 和 Slack。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>如果是 DRC 问题，记录 Marker Type、Layer、Net、坐标和 Rule Name。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>判断问题属于 Cell Delay、Net Delay、SI、Open Net、Short 还是 Spacing。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>选择一个最小范围的修复动作，不要一次修改多类对象。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>在独立副本上执行 optDesign -postRoute 或 optDesign -postRoute -hold。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>如果只需要增量布线，评估 ecoRoute 或 routeWithEco + globalDetailRoute。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>修复后重新提取 RC 并运行 Setup / Hold Timing。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>运行 verify_drc 和 verifyConnectivity，记录修复前后数量。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>比较 WNS / TNS、Hold、DRC、Open Net、Area、Power、Wire Length 和 Via Count。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>如果 QoR 变差，恢复上一版 Checkpoint 并记录原因。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
-<ol><li>保存最终数据库、命令脚本、Log、Timing / DRC / Connectivity 报告和 QoR 对比表。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________</p>
+<div class="lab"><div class="lab-h"><span class="lab-tag">动手</span>上机练一遍</div><div class="lab-b"><ol><li>恢复最终 Routed 数据库，记录 Top、Run ID、Innovus 20.10 Build、SDC / MMMC 和 RC Corner。</li><li>保存 before_optroute.enc。</li><li>运行 Setup / Hold / DRC / Connectivity 基线报告。</li><li>在 Timing Report / GTD 中定位一条 Setup 或 Hold 问题路径。</li><li>记录 Startpoint、Endpoint、Path Group、Cell Delay、Net Delay 和 Slack。</li><li>如果是 DRC 问题，记录 Marker Type、Layer、Net、坐标和 Rule Name。</li><li>判断问题属于 Cell Delay、Net Delay、SI、Open Net、Short 还是 Spacing。</li><li>选择一个最小范围的修复动作，不要一次修改多类对象。</li><li>在独立副本上执行 optDesign -postRoute 或 optDesign -postRoute -hold。</li><li>如果只需要增量布线，评估 ecoRoute 或 routeWithEco + globalDetailRoute。</li><li>修复后重新提取 RC 并运行 Setup / Hold Timing。</li><li>运行 verify_drc 和 verifyConnectivity，记录修复前后数量。</li><li>比较 WNS / TNS、Hold、DRC、Open Net、Area、Power、Wire Length 和 Via Count。</li><li>如果 QoR 变差，恢复上一版 Checkpoint 并记录原因。</li><li>保存最终数据库、命令脚本、Log、Timing / DRC / Connectivity 报告和 QoR 对比表。</li></ol>
+<p>验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。</p></div></div>
 <h4>知识检测</h4>
 <div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>参考答案要点</th></tr></thead><tbody><tr><td>1</td><td>OptRoute 是一个固定的单一命令吗？</td><td>不是；它是布线后优化阶段，通常由 optDesign -postRoute、ecoRoute 等组成。</td></tr><tr><td>2</td><td>optDesign -postRoute 主要做什么？</td><td>Post-Route Setup / DRV 优化，执行 RC / Delay 分析并调用 NanoRoute 做 ECO Routing。</td></tr><tr><td>3</td><td>optDesign -postRoute -hold 用于什么？</td><td>Post-Route Hold 修复。</td></tr><tr><td>4</td><td>Incremental Route 和 Full Route 的区别是什么？</td><td>Incremental Route 尽量只处理修改、不完整或违规 Net；Full Route 处理范围更大。</td></tr><tr><td>5</td><td>ecoRoute 的作用是什么？</td><td>执行 Incremental / Final ECO Routing，自动处理不完整或有违规的网络。</td></tr><tr><td>6</td><td>setNanoRouteMode -routeWithEco true 后可执行什么？</td><td>globalDetailRoute，执行 ECO 模式的增量布线。</td></tr><tr><td>7</td><td>为什么 ECO 前必须保存 Checkpoint？</td><td>便于回滚、比较和保证唯一成果不被破坏。</td></tr><tr><td>8</td><td>为什么不能只看 Setup WNS？</td><td>还要检查 Hold、DRV、DRC、Open Net、Area、Power 和 Congestion。</td></tr><tr><td>9</td><td>DRC Marker 需要记录哪些信息？</td><td>Violation Type、Layer、Net、Coordinate、Rule Name。</td></tr><tr><td>10</td><td>Post-Route 优化后为什么要重新提取 RC？</td><td>物理 Wire / Via / Buffer 变化会改变寄生，旧 RC 不代表新数据库。</td></tr><tr><td>11</td><td>什么时候不应该重跑完整 routeDesign？</td><td>已有完整布线且只需局部 ECO 时，应评估 Incremental Route，避免不必要的大范围扰动。</td></tr><tr><td>12</td><td>什么样的结果才算 OptRoute 收敛？</td><td>目标问题修复，所有活动 Views 满足要求，无新增不可接受 DRC / Open，PPA 在预算内且结果可追溯。</td></tr></tbody></table></div>
+<div class="pit"><div class="pit-h">常见坑 · 在唯一数据库上直接做 ECO，不先存备份</div><div class="pit-b"><p><strong>现象</strong>：想在已有布线结果上修几条路径，直接跑 <code>optDesign -postRoute</code>。改完发现时序反而变差了，想退回来——回不去了。</p>
+<p><strong>事实</strong>：ECO 类操作会<strong>大量修改布线和单元</strong>，很难逆向。一次失败就损失几小时甚至一整天的布线结果。</p>
+<p><strong>正确做法</strong>：</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 动手前必存</span><span class="ln ">saveDesign data/pre_optroute.enc</span></code></pre></div>
+<p>并且<strong>每次试不同策略都从同一个基线开始</strong>，不要在失败的结果上继续调。</p>
+<p><strong>记住</strong>：<strong>ECO 前不存备份，等于拿唯一的成果去赌博。</strong></p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · 把所有 DRC 都当同一类去修</div><div class="pit-b"><p><strong>现象</strong>：DRC 有 300 个，写个脚本批量修，修完还是 300 个。</p>
+<p><strong>事实</strong>：DRC 有不同成因，修法完全不同：</p>
+<div class="tbl"><table><thead><tr><th>DRC 类型</th><th>根因</th><th>修法</th></tr></thead><tbody><tr><td><strong>short</strong></td><td>两条线撞在一起</td><td>拆开、挪线、或局部重布</td></tr><tr><td><strong>spacing</strong></td><td>线间距不够</td><td>挪线或降层</td></tr><tr><td><strong>notch</strong></td><td>同一条线自己贴太近</td><td>调整走线形状</td></tr><tr><td><strong>min area</strong></td><td>金属面积不足</td><td>加 patch</td></tr><tr><td><strong>via enclosure</strong></td><td>Via 周围金属包围不足</td><td>加宽该处金属</td></tr></tbody></table></div>
+<p><strong>后果</strong>：用统一策略批量修，对某些类型完全无效，白跑一轮。</p>
+<p><strong>做法</strong>：先按类型分组统计，再针对每类用对应手段。工具通常支持按类型筛选 marker。</p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · 修 setup 时把 hold 弄坏了</div><div class="pit-b"><p><strong>现象</strong>：setup 优化完，WNS 从 -120ps 到 -20ps，很满意。复验发现 hold 从 +10ps 变成 -60ps。</p>
+<p><strong>事实</strong>：OptRoute 阶段修 setup 的常用手段（换大驱动、降 VT、缩短路径）都会让数据<strong>到得更早</strong>，直接压缩 hold 余量。</p>
+<p><strong>后果</strong>：setup 好了 hold 崩了，再修 hold 又伤 setup——来回拉锯，最后两边都不理想。</p>
+<p><strong>正确做法</strong>：</p>
+<ul><li>修 setup 前先记录 hold 的余量（baseline）；</li><li>每次修完都要复报 hold；</li><li>如果 hold 余量本来就紧，先修 hold 再修 setup。</li></ul>
+<p><strong>记住</strong>：<strong>setup 和 hold 是一对跷跷板，任何一端动作都要看另一端。</strong></p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · 用全量 routeDesign 来修几个 DRC</div><div class="pit-b"><p><strong>现象</strong>：剩 20 个 DRC，重跑一遍完整的 <code>routeDesign</code>。</p>
+<p><strong>事实</strong>：全量重布会把整片线全部拆掉重来，<strong>之前辛苦调好的时序和 DRC 全部作废</strong>，而且耗时是增量修复的几十倍。</p>
+<p><strong>后果</strong>：花几小时重布，结果可能比之前更差（布线器的初始解不带你的手工修改）。</p>
+<p><strong>正确做法</strong>：少量 DRC 用 <strong>incremental route</strong> 或逐条定向修。全量重布只在「布线结果整体不可用」时用。</p></div></div>
+<div class="quiz"><div class="quiz-h">自测</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>OptRoute 和之前的 Route 是什么关系？</div>
+  <div class="q-a">OptRoute 不是重布，而是在已布好的线基础上做局部优化：调驱动、局部重布受影响的 net、定向修 DRC 和时序。区别在于「精准下刀」——只动有问题的部分，不动已经好的。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>optDesign -postRoute 和 incremental route 各自改什么？</div>
+  <div class="q-a">optDesign -postRoute 做的是时序/DRC 优化（换驱动、插删 buffer、微调线），可能触发局部重布；incremental route 专门只对受影响的 net 重新布线（被改过的、有 open 的、拆过线的），不碰其它线。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>为什么 ECO 前必须保存数据库和基线？</div>
+  <div class="q-a">因为 ECO 会大量修改布线和单元，很难逆向。失败一次就损失几小时成果。存了备份才能「每次从同一基线重试」，也才能对比改前改后是否真的变好。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>DRC marker 的五个字段是什么？为什么要读懂它？</div>
+  <div class="q-a">类型、层、坐标、涉及对象、严重度。读懂才知道「该修哪条线、为什么错」，而不是盲目全修。不同类型的 DRC 修法完全不同（short 要拆线、spacing 要挪线、min area 要加 patch）。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>为什么不能对全部 DRC 用统一策略批量修？</div>
+  <div class="q-a">因为不同 DRC 类型的成因和修法完全不同。用统一手段修，对某些类型完全无效（比如用挪线去修 min area），跑一轮还是那么多。要先按类型分组再分别处理。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>修 setup 时为什么容易把 hold 弄坏？</div>
+  <div class="q-a">因为修 setup 的手段（换大驱动、降 VT）让数据到得更早，而 hold 最怕数据太早。所以每次修完必须复报 hold，hold 余量本来就紧时要先修 hold。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>什么时候该用全量 routeDesign，什么时候不该？</div>
+  <div class="q-a">只在布线结果整体不可用时用（大面积绕不通、整体质量差）。剩少量 DRC 时不该用——全量会把整片拆了重来，作废之前的时序和手工修改，而且耗时几十倍。</div>
+</div></div>
+<div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul><li>能说清 OptRoute 是局部优化而非重布</li><li>能区分 optDesign -postRoute 与 incremental route 的作用</li><li>知道 ECO 前必须存数据库和基线，并会从同一基线重试</li><li>能读懂 DRC marker 五个字段，按类型分组处理</li><li>知道不同 DRC 类型修法不同，不能统一批量修</li><li>理解 setup/hold 跷跷板，每次改动后都要复验另一端</li><li>能判断少量 DRC 该用增量修复而不是全量重布</li></ul></div>
 <h3>十四、本课总结与阶段进度</h3>
 <ul><li>理解 OptRoute 是布线后的优化阶段，不是单一命令。</li><li>掌握 Post-Route Setup / Hold / DRV 优化命令。</li><li>理解 optDesign -postRoute 内部的 RC、Delay 和 ECO Routing 行为。</li><li>掌握 ecoRoute 与 routeWithEco + globalDetailRoute 的增量布线入口。</li><li>能够根据 DRC Marker 定位局部问题并选择最小扰动修复。</li><li>能够同时检查 Setup / Hold、DRV、DRC、Open Net 和 QoR。</li><li>建立 ECO 前后 Checkpoint、报告和回滚流程。</li><li>能够对比优化前后的 WNS / TNS、面积、功耗、线长和违规数量。</li></ul>
 <p><strong>OptRoute 课时完成</strong> 第 39 课 OptRoute（1 课时）完成。接下来按照课程目录进入 ChipFinish 的后续实操内容；前面第 38 课已先行讲解了 Chip Finishing 的主要概念，本课之后将继续结合真实数据库做最终收敛与交付练习。</p>

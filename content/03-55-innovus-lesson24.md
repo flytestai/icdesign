@@ -11,22 +11,10 @@ summary: ECO 是 Engineering Change Order，工程变更。
 
 ## 第 26 课时｜Clock Tree ECO 与局部时钟树优化 {#l26}
 
-本课学习目标：
-
-- 理解 Clock Tree ECO 的作用和适用场景。
-- 区分 Clock Tree Specification 调整与物理 Clock Repair。
-- 学会分析局部 Skew 和 Insertion Delay 异常。
-- 理解 Clock Buffer / Inverter 的替换和调整。
-- 学习局部时钟树重新平衡的基本原理。
-- 理解 Clock Tree ECO 对其他 Skew Group 的影响。
-- 学习 ECO 前后的 Clock Tree 报告对比。
-- 掌握局部时钟树优化后的 Setup / Hold 检查。
-- 学习 Innovus 20.10 中的实际检查步骤。
-- 建立 Clock Tree ECO 的安全操作流程。
-
-**课程定位** 本课不把 Clock Tree ECO 当作一条神奇的单独命令，而是学习一套受控流程：诊断、判断根因、选择配置层或物理层修复、更新布线、重新验收。
-
-**图片真实性说明** 本课使用你提供的真实 Innovus 20.10 主界面截图标注 ECO / Clock / Timing 菜单；其余九张图为原创教学绘制示意图。AI 图片生成服务本次报错，未生成 AI 图片。没有实际 CTS 数据库 / GDS，因此不会把示意图冒充真实芯片版图。
+:::goal 能说清 Clock Tree ECO 和「重跑一次 CTS」的区别，知道什么情况该用 ECO、什么情况必须重跑；能区分「改 Spec（改目标）」和「改物理树（动 buffer）」这两类动作，不会混着用；能判断局部 skew 异常该从哪查（是某分支太长，还是某个 sink 天生偏）；能说清为什么改一个 skew group 会影响别的分支（树是共享的）；能评估一次 ECO 的代价（面积、功耗、对别处的影响）。
+:::
+:::scene CTS 跑完了，整体看着还行，但有几个局部问题：某两条路径之间 skew 大、某个分支 insertion delay 明显偏长。**重跑整个 CTS 代价太大**（几小时算力、而且可能把已经好的地方弄坏）。这一课讲 ECO——只动有问题的那一小块，不动全局。核心难点是：**时钟树是共享的，你动一根分支，整棵树都要重新平衡**。
+:::
 
 ### 一、什么是 Clock Tree ECO？
 
@@ -58,6 +46,18 @@ ECO 是 Engineering Change Order，工程变更。Clock Tree ECO 指在已有时
 
 **核心原则** 局部 ECO 的价值是减少对已合格结构的扰动；但共享上游 Buffer、共享 Sink 或重叠 Skew Group 可能使局部修改影响其他路径，所以不能只检查目标分支。
 
+:::term Clock Tree ECO | 时钟树工程变更
+在已有时钟树上做**局部修改**，只动有问题的分支，不重跑整个 CTS。相比重跑，速度快、风险小，但需要非常小心：因为树是共享结构，局部修改会牵动全局平衡。
+:::
+
+:::term Skew Group | 偏斜分组
+CCOpt 里把若干 sink 划成一组，要求组内成员之间 skew 小。不同 group 的树可能部分共享。**改一个 group 的约束，可能影响共享路径上的其他 group**。
+:::
+
+:::term Clock Tree Graph | 时钟树图
+时钟树的图形化表示，显示从根到各 sink 的分支结构、每级 buffer、以及各点的到达时间。诊断局部问题的第一入口。
+:::
+
 ### 二、先诊断：局部 Skew / Insertion Delay 异常
 
 :::fig stage3-l24-2.png | 图 2：对比两个 Sink 的时钟到达时间，先找出异常分支。
@@ -68,6 +68,7 @@ ECO 是 Engineering Change Order，工程变更。Clock Tree ECO 指在已有时
 #### 2.1 先生成时钟树报告
 
 ```tcl
+# 报时钟树整体情况：skew、insertion delay、buffer 数量
 report_ccopt_clock_trees \
     -file reports/eco_clock_trees_before.rpt
 report_ccopt_skew_groups \
@@ -77,6 +78,7 @@ report_ccopt_skew_groups \
 #### 2.2 再生成 Post-CTS Timing 报告
 
 ```tcl
+# 报 Post-CTS 时序（确认 ECO 没把 setup/hold 弄坏）
 timeDesign -postCTS \
     -outDir reports/eco_setup_before
 timeDesign -postCTS -hold \
@@ -261,6 +263,7 @@ clock_post_route_repair \
 #### 9.1 打开 CTD
 
 ```tcl
+# 打开 Clock Tree Debugger，看树结构和各点到达时间
 gui_ctd_open
 ```
 
@@ -296,6 +299,7 @@ Innovus 19.10 命令参考说明，gui_ctd_highlight 可以从 Clock Root 高亮
 #### 10.1 ECO 前保存报告
 
 ```tcl
+# 报时钟树整体情况：skew、insertion delay、buffer 数量
 report_ccopt_clock_trees \
     -file reports/eco_before_clock_trees.rpt
 report_ccopt_skew_groups \
@@ -309,6 +313,7 @@ timeDesign -postCTS -hold \
 #### 10.2 ECO 后再次生成相同报告
 
 ```tcl
+# 报时钟树整体情况：skew、insertion delay、buffer 数量
 report_ccopt_clock_trees \
     -file reports/eco_after_clock_trees.rpt
 report_ccopt_skew_groups \
@@ -424,74 +429,26 @@ puts "CLOCK TREE ECO REVIEW TEMPLATE FINISHED: $run_id"
 
 **重要** 模板默认不会自动执行物理 ECO。先诊断，再由项目负责人批准修改；完成物理修复和布线更新后，再取消注释相应报告与保存步骤。
 
-### 十四、课后实操练习
-
-请使用第二十三课物理检查通过的 Post-CTS 数据库副本。不要覆盖唯一的 CTS 成果数据库。
-
+:::lab 上机练一遍
 1. 恢复 Post-CTS 数据库，确认 Top Name、Run ID 和 Innovus 20.10 版本。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 2. 保存 before_clock_eco.enc。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 3. 生成 report_ccopt_clock_trees 和 report_ccopt_skew_groups 基线报告。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 4. 运行 timeDesign -postCTS 和 timeDesign -postCTS -hold。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 5. 打开 CCOpt Clock Tree Debugger，选取一个 Skew Group。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 6. 找到该组中最大 / 最小 Clock Arrival 的 Sink。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 7. 用 gui_ctd_highlight 高亮异常 Sink 的 Clock Path。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 8. 记录该路径上的 Clock Buffer / Inverter / Net 和物理位置。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 9. 检查目标 Sink 是否属于多个 Skew Group。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 10. 判断问题属于 Clock Tree Spec 定义、Cell Delay、Wire Delay 还是 Clock DRV。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 11. 如果是 Sink / Ignore Pin 定义错误，编写 modify_ccopt_skew_group 修改脚本，但先不执行。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 12. 如果需要物理 Clock Repair，先检查本机 man clock_post_route_repair 和项目 Flow。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 13. 在项目批准的修复分支中执行 ECO，并保存修复 Log。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 14. 重新生成所有相关 Skew Group、Clock Tree、Setup / Hold 报告。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 15. 比较目标组与其他组，确认没有新的 Skew / DRV / Setup / Hold 问题。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 16. 保存 after_clock_eco.enc、报告、Log 和 CTD 关键路径截图。
 
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
+验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
+:::
 #### 知识检测
 
 | 题号 | 问题 | 参考答案要点 |
@@ -508,6 +465,87 @@ puts "CLOCK TREE ECO REVIEW TEMPLATE FINISHED: $run_id"
 | 10 | ECO 后为什么要检查所有相关 Skew Group？ | 共享上游节点或重叠 Skew Group 可能受到影响 |
 | 11 | ECO 后为什么要重新跑 Setup / Hold？ | 时钟单元、布线和 Clock Arrival 发生变化 |
 | 12 | 什么情况下不应该执行物理 ECO？ | 根因是约束或 Sink 定义错误、尚未备份、或项目 Flow 未批准 |
+
+:::pitfall 把「改 Spec」当成「改树」
+**现象**：想让某个分支晚一点到，改了 `modify_ccopt_skew_group` 的 skew 目标，然后直接报时序，发现一点没变。
+
+**事实**：改 Spec 只是**改目标**，不会立刻移动任何 buffer。目标是「下次建树/优化时工具要努力的方向」。
+
+**两类动作的区别**：
+
+| 动作 | 改什么 | 生效时机 |
+|---|---|---|
+| 改 Spec（skew target 等） | **目标值** | 需要再跑一次平衡/优化才生效 |
+| 改物理树（ecoAddRepeater 等） | **实际的 buffer 和连线** | 立刻生效 |
+
+**后果**：只改目标不重跑，等于什么都没做，还以为是没生效。
+
+**做法**：想改目标 → 改完必须触发一次重新平衡；想立刻见效 → 直接用 ECO 命令动物理树。
+:::
+
+:::pitfall 只调一个 skew group，不管它对别的影响
+**现象**：某个 group 的 skew 收不住，把它的 target 调松，这个 group 好了，但别的地方开始违例。
+
+**事实**：不同 skew group 的树**部分共享**（共同的上游主干）。你改下游的平衡，上游的负载分布也会变。
+
+**后果**：按下葫芦浮起瓢，最后整体反而更差。
+
+**做法**：
+1. 改之前先在 Clock Tree Graph 里看这两个 group **共享了哪一段**；
+2. 改完不只是看目标 group，**所有相关 group 的报告都要重看**；
+3. 如果共享路径很深，考虑改物理树（在分叉点之后加/减 buffer）而不是改目标。
+:::
+
+:::pitfall 局部 skew 异常就直接加 buffer
+**现象**：看到某个分支晚，直接在那条分支上加 buffer 把它拉长。
+
+**事实**：先要判断**为什么**它晚。可能是：
+
+| 原因 | 表现 | 正确修法 |
+|---|---|---|
+| 分支物理太长 | 该分支 net delay 特别大 | 加 buffer 分段，或改用更好的层 |
+| 该分支 sink 少但驱动力弱 | 该分支 cell delay 大 | 换驱动更强的 buffer |
+| 上游主干负载不均 | 多个分支都在同一段拖累 | 在分叉点调整，而不是末端加 |
+| 约束本身有问题 | 目标定得不合理 | 改目标，不是改树 |
+
+**后果**：不诊断就加 buffer，可能越加越糟（树更深、延迟更大、还占面积）。
+
+**做法**：先在 Clock Tree Graph 定位是 net delay 大还是 cell delay 大，再决定动哪儿。
+:::
+
+:::pitfall ECO 之后不复验全局
+**现象**：ECO 把目标问题修好了，直接交。
+
+**事实**：ECO 改动了共享结构，可能在其他地方引入新问题。
+
+**必须复验四项**：
+- skew（所有 group，不只是改的那个）
+- insertion delay（整体有没有变长）
+- setup / hold（延迟变了，时序跟着变）
+- DRV（新加的 buffer 可能带来 transition / cap 问题）
+
+**后果**：局部修好了，全局变差，而你以为 ECO 是安全的。
+:::
+
+:::quiz
+Clock Tree ECO 和重跑 CTS 分别适合什么场景？| ECO 适合局部问题（某几条路径 skew 大、某个分支延迟异常），速度快、风险小。重跑适合结构性问题（大部分分支都不对、或者前面改了 macro 位置导致树完全失效），局部改已经救不回来了。
+「改 Spec」和「改物理树」有什么区别？| 改 Spec 是改目标值（工具下次优化时的努力方向），不会立刻动任何 buffer，必须再跑一次平衡才生效。改物理树是直接加/删/换 buffer 和连线，立刻生效但影响真实结构。
+为什么改一个 skew group 会影响其他 group？| 因为不同 group 的树部分共享（共同的上游主干）。改下游的平衡会改变上游的负载分布，从而影响共享路径上的其他分支。
+局部 skew 异常时，怎么判断该加 buffer 还是别的方法？| 先在 Clock Tree Graph 里定位：如果是 net delay 特别大（分支物理太长）→ 加 buffer 分段或换层；如果是 cell delay 大（驱动弱）→ 换强驱动；如果是上游负载不均 → 在分叉点调整；如果是约束本身不合理 → 改目标而不是改树。
+Clock Tree ECO 之后必须复验哪几项？| skew（所有 group）、insertion delay（是否变长）、setup/hold（延迟变了时序跟着变）、DRV（新 buffer 可能带来 transition/cap 问题）。不能只看改动的那个 group。
+什么时候应该用 clock_post_route_repair？| 在 route 之后，因为布线引入了真实的 RC 和串扰，导致时钟时序变差时。它做的是布线后的时钟修复，和建树阶段的 ECO 是不同阶段的事。
+为什么说 ECO 比重新建树「风险小但需要更小心」？| 风险小是因为只动局部、算力省、不会推翻已收敛的结果。需要更小心是因为树是共享结构，局部改动会牵动全局平衡，稍不注意就按下葫芦浮起瓢。
+:::
+
+:::check
+- 能判断什么情况用 ECO、什么情况必须重跑 CTS
+- 能区分「改 Spec（目标）」与「改物理树（结构）」两类动作
+- 能说清为什么改一个 skew group 会波及其他 group
+- 会在 Clock Tree Graph 里定位 net delay 大还是 cell delay 大
+- 能根据诊断结果选择加 buffer / 换驱动 / 调分叉 / 改目标
+- 知道 ECO 后必须复验 skew、insertion delay、setup/hold、DRV 四项
+- 能说出 clock_post_route_repair 的适用阶段
+:::
 
 ### 十五、本课总结与下一课
 

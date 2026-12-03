@@ -11,20 +11,10 @@ summary: CTS 的任务是把 Ideal Clock 变成实际的时钟网络。它会在
 
 ## 第 22 课时｜正式运行 CTS 与结果初步分析 {#l22}
 
-本课学习目标：
-
-- 理解 ccopt_design -cts 与完整 ccopt_design 的执行区别。
-- 掌握 CTS 运行前数据库备份和前置检查。
-- 理解 Clustering、Virtual Balancing、Physical Implementation 三个内部阶段。
-- 在正确的 Post-CTS 约束和活动视图下执行 CTS。
-- 生成 Clock Tree、Skew Group 和 Post-CTS Timing 报告。
-- 检查 Clock Buffer 数量、Tree Level、Area、Insertion Delay 和 Skew。
-- 使用 CCOpt Clock Tree Debugger 进行树状检查和 Layout Cross-Probing。
-- 识别常见 CTS 失败原因，并学会从同一 Pre-CTS Checkpoint 恢复重跑。
-
-**课程定位** 本课从配置阶段进入 CTS 实际执行。正式运行会修改数据库并插入大量时钟单元，因此必须先备份。所有参数、阈值和通过标准均以项目 PDK / CTS 规范为准。
-
-**图片真实性说明** 本课使用你提供的真实 Innovus 20.10 主界面截图标注 Clock / Route / Timing 菜单；其余八张图为原创教学绘制示意图。没有你的 CTS 运行数据库，因此没有真实 Clock Tree / GDS 截图。AI 图片生成服务本次报错，未生成 AI 图片。
+:::goal 能解释 ccopt_design -cts 与完整 ccopt_design 的执行区别；能独立完成 CTS 运行前数据库备份和前置检查；能解释 Clustering、Virtual Balancing、Physical Implementation 三个内部阶段；在正确的 Post-CTS 约束和活动视图下执行 CTS；生成 Clock Tree、Skew Group 和 Post-CTS Timing 报告；检查 Clock Buffer 数量、Tree Level、Area、Insertion Delay 和 Skew；使用 CCOpt Clock Tree Debugger 进行树状检查和 Layout Cross-Probing；识别常见 CTS 失败原因，并学会从同一 Pre-CTS Checkpoint 恢复重跑。
+:::
+:::scene 前置条件确认完了，参数也配好了，现在真正按下「执行」。这一课讲三件事：**跑之前必须先备份**（CTS 失败率高，没备份就得从头做）、**工具内部在三个阶段做什么**（知道这个才能判断失败在哪一步）、**跑完怎么验**（光看「完成」两个字不算数）。CTS 是后端流程里最容易一次跑不对的一步，所以「能重跑」和「知道错在哪」比「一次做对」更实际。
+:::
 
 ### 一、CTS 正式运行闭环
 
@@ -82,6 +72,18 @@ ccopt_design
 **不要混跑** 两种方式应根据项目 Flow 选择其一。不要在同一份已经完成 CTS 的数据库上，再把另一种命令当成第二次完整 CTS 运行。
 
 Cadence Innovus User Guide 19.11 明确区分：ccopt_design -cts 是独立 CTS；不带 -cts 的 ccopt_design 执行 Clock Concurrent Optimization，并结合 Post-CTS 数据路径优化。
+
+:::term Clustering | 聚类
+CCOpt 的第一个阶段：把物理位置相近、可以共用 buffer 的 sink **分组**。目的是减少 buffer 总数、缩短连线，同时保证各组负载均衡。
+:::
+
+:::term Virtual Balancing | 虚拟平衡
+第二个阶段：在**逻辑层面**规划树的结构（分几级、每级插几个 buffer、目标延迟多少），此时还没有落到具体的物理位置。
+:::
+
+:::term Physical Implementation | 物理实现
+第三个阶段：把逻辑规划落实成真实的版图——放置 buffer、连金属线、打 Via。这一步才真正占用版图资源。
+:::
 
 ### 三、理解 CTS 内部三个阶段
 
@@ -438,62 +440,23 @@ puts "CTS RUN FINISHED: $run_id"
 
 不要执行 update_io_latency CCOpt / CCOpt-CTS 会自动更新 Source Latency。运行后再额外执行 update_io_latency 可能产生无效时序结果。
 
-### 十三、课后实操练习
-
-请在第十九课配置完成的 Placement 数据库副本上运行 CTS。首次操作建议选择项目 Flow 已经确认的执行模式，不要自行更改项目的 CTS 方法。
-
+:::lab 上机练一遍
 1. 恢复第十九课的 Placement / CCOpt 配置数据库，确认 Top Name、Run ID 和 Innovus 版本。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 2. 保存 checkpoints/preCTS_before_ccopt.enc。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 3. 确认 Post-CTS SDC 已加载，但时钟仍处于 Ideal Clock 模式。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 4. 确认 Setup / Hold Views、CPPR、OCV / AOCV 和 Post-CTS Uncertainty 正确。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 5. 运行 ccopt_design -check_prerequisites，保存检查 Log。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 6. 根据项目 Flow 选择 ccopt_design -cts 或 ccopt_design，只执行一种。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 7. 检查 CTS Log 是否正常结束，记录 Buffer / Inverter 插入和主要 Warning。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 8. 生成 report_ccopt_clock_trees 和 report_ccopt_skew_groups。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 9. 运行 timeDesign -postCTS -expandedViews。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 10. 运行 timeDesign -postCTS -hold。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 11. 打开 CCOpt Clock Tree Debugger，检查一条最大 Insertion Delay 路径。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 12. 对比 Pre-CTS / Post-CTS WNS、TNS、Hold、Skew、Insertion Delay 和 Clock Tree Area。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 13. 保存 Post-CTS 数据库、报告、Log 和关键路径截图。
 
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
+验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
+:::
 #### 知识检测
 
 | 题号 | 问题 | 参考答案要点 |
@@ -508,6 +471,84 @@ puts "CTS RUN FINISHED: $run_id"
 | 8 | 为什么不能只看 WNS？ | 还要看 TNS、Hold、Skew、Insertion Delay、DRV、Tree Area 和 Coverage |
 | 9 | Clock Tree Debugger 的主要作用是什么？ | 以树状结构查看时钟路径、Insertion Delay，并与 Layout 交叉定位 |
 | 10 | CTS 失败后应该从哪里重新运行？ | 恢复同一份 Pre-CTS Checkpoint，修复根因后重跑 |
+
+:::pitfall 直接在当前数据库上跑 CTS，没有备份
+**现象**：前置检查都过了，直接 `ccopt_design`。跑完发现 skew 很差，想回到之前的状态重新配参数——发现回不去了。
+
+**事实**：CTS 会**大量修改数据库**：插入成千上万个 buffer、改变连接、占用版图资源。这些修改是很难逆向的。
+
+**后果**：没备份就只能从 placement 的 checkpoint 重新开始，前面 place 之后的优化（如果有）全白做。
+
+**正确做法**：
+```tcl
+# 跑 CTS 之前先存一版，这是硬性要求
+saveDesign data/pre_cts_backup.enc
+```
+而且**每次试不同参数都应该从同一个 pre-CTS checkpoint 开始**，不能在上一次失败的结果上继续调。
+:::
+
+:::pitfall 用 `ccopt_design -cts` 后以为 CTS 就完成了
+**现象**：跑了 `ccopt_design -cts`，看到「完成」，就去报时序了。
+
+**事实**：两个命令做的事不同：
+
+| 命令 | 做什么 | 后续 |
+|---|---|---|
+| `ccopt_design -cts` | 只建时钟树 | 需要另外跑 `optDesign -postCTS` 优化 |
+| `ccopt_design`（无参数） | 建树 + 内建优化 | 相对完整，但也要检查 |
+
+**后果**：用 `-cts` 只建树没优化，报告里 DRV 和时序都很差，误以为 CTS 失败了，其实是少了优化步骤。
+
+**判断方法**：看 flow 里是怎么调的，以及跑完的报告里有没有做 setup/hold 优化记录。
+:::
+
+:::pitfall 只看「CTS 完成」不看 buffer 数量和树深度
+**现象**：命令跑完没报错，直接往下走。
+
+**事实**：「跑完了」和「跑得好」是两件事。要检查一组关键指标：
+
+| 指标 | 异常表现 | 说明什么 |
+|---|---|---|
+| **Clock buffer 数量** | 异常多（几万个） | 约束太严或聚类没做好 |
+| **Tree level** | 特别深（20+ 级） | 负载分布不好，或目标设得太苛刻 |
+| **Clock area** | 占芯片面积比例过高 | 同上 |
+| **Insertion delay** | 比预期长很多 | 树太长，或走了低层金属 |
+| **Skew** | 收不到目标 | 平衡失败，要看是哪个 group |
+
+**后果**：不检查就往下走，这些问题会在 OptCTS 和 route 阶段放大，届时更难修。
+
+**做法**：跑完立刻看这五个数，和上一版或经验值对比。
+:::
+
+:::pitfall CTS 失败后在上一次的坏结果上继续调参数
+**现象**：第一版 skew 很差，改了个参数又跑一遍，还是差；再改再跑。
+
+**事实**：第二次跑是在**已经被改过的数据库**上进行的，起点已经不干净。而且第二次的聚类结果可能和第一次完全不同，你无法判断是参数起作用还是随机差异。
+
+**后果**：调了十几次都找不到规律，最后不知道哪个参数真正有效。
+
+**正确做法**：**每次都从同一个 pre-CTS checkpoint 重新开始**，只改一个变量，这样才能定位到真正起作用的参数。
+:::
+
+:::quiz
+`ccopt_design -cts` 和 `ccopt_design`（无参数）的区别是什么？| `-cts` 只建时钟树，不做后续优化，需要另外跑 optDesign -postCTS；无参数的完整流程会建树并做内建优化。用 -cts 后如果不做优化，报告里 DRV 和时序会很差。
+CTS 内部三个阶段分别做什么？| Clustering：把物理位置相近的 sink 分组，减少 buffer 数量和连线；Virtual Balancing：在逻辑层面规划树结构（分几级、插几个 buffer、目标延迟）；Physical Implementation：落实成真实版图（放 buffer、连线、打 Via）。
+为什么跑 CTS 之前必须备份数据库？| 因为 CTS 会大量修改数据库（插成千上万个 buffer、改连接、占资源），这些修改很难逆向。没备份就只能从 placement checkpoint 重来，前面的优化全白做。
+CTS 跑完要检查哪几个关键指标？异常分别说明什么？| Clock buffer 数量（异常多说明约束太严或聚类差）、Tree level（过深说明负载分布不好）、Clock area 占比（过高同上）、Insertion delay（过长说明树太长或走了低层）、Skew（收不到目标说明平衡失败）。
+CTS 失败后为什么不能在上一次结果上继续调参数？| 因为起点已经不干净（数据库被改过），而且聚类结果可能完全不同，无法判断是参数起作用还是随机差异。必须每次从同一个 pre-CTS checkpoint 重跑，只改一个变量。
+为什么说「跑完了」不等于「跑得好」？| 命令不报错只说明流程走通了。真正的质量要看 buffer 数量、树深度、clock area、insertion delay、skew 五个指标。这些不检查，问题会在后面阶段放大。
+Clustering 阶段为什么要按物理位置分组？| 物理位置相近的 sink 可以共用同一级 buffer，减少 buffer 总数、缩短连线长度、降低功耗。如果不管位置随机分组，buffer 会插得又多又散。
+:::
+
+:::check
+- 能说清 `-cts` 与完整流程的区别，知道各自后续要做什么
+- 能说出 CTS 内部三个阶段各自的职责
+- 知道跑 CTS 前必须备份，且每次重跑都从同一 checkpoint 开始
+- 能列出跑完必须检查的五个指标，并说出异常说明什么
+- 理解为什么失败后不能在上一次的坏结果上继续调
+- 会看 Skew Group 报告判断是哪个组没平衡好
+- 能用 Clock Tree Debugger 做树状检查
+:::
 
 ### 十四、本课总结与下一课
 

@@ -11,19 +11,9 @@ summary: Powerplan（电源规划）是在物理设计中建立 VDD / VSS 供电
 
 ## 第 9 课时｜Powerplan 基础与电源网络规划 {#l9}
 
-本课学习目标：
-
-- 理解芯片电源网络（PG Network）的基本概念与结构。
-- 掌握 Powerplan 的整体流程与设计思路。
-- 学会在 Innovus 20.10 中创建 Power Ring（电源环）。
-- 学会创建 Power Stripe（电源条带）并理解关键参数。
-- 通过实例完成电源网络规划的基础操作。
-
-**本课范围** 本课先学习逻辑 PG 网络连接、Core Power Ring 和 Core Power Stripe 的基础规划。Macro 专用供电、PG Via 阵列、Special Route、Follow Pin、完整连通性和 IR Drop 分析放在下一课 Part 2。
-
-**图片来源说明** 本课使用你上传的 Innovus 20.10 主界面截图标注 Power 菜单入口；其余彩色芯片布局图明确标注为 AI 生成概念图或教学示意图，不冒充真实 GDS / 实际芯片照片。
-
-:::fig stage3-l9-1.png | 图 1：AI 生成的 Power Ring / Stripe 电源网格概念图（非真实 GDS）
+:::goal 能说出 Follow Pin / Power Ring / Power Stripe 三种结构各自给谁供电、三者怎么接力；能解释 EM 为什么会把线「吃掉」（侵蚀与堆积）、为什么金属必须留两层给 top；能在 Innovus 里建立 Global Net Connection、画出 Core Ring 与 Stripe 并让它们真正连通；能用 verifyConnectivity 查 VDD/VSS 有没有 open、用 verify_drc 查几何违规；能说出删电源线时 -use 和 -shape 两个参数必须同时给的原因。
+:::
+:::scene 这一步之前，版图上是一块「没有电」的地——单元摆上去也不工作，因为没人给它们送 VDD 和 VSS。Powerplan 就是给整块芯片铺一套供电网：从外部的 pad 进来，绕一圈 Ring，穿过 Stripe，最后贴到每一行单元的 Follow Pin 上。**这一步做错了后面全废**——供电不够，芯片跑不起来；线打得太宽，信号线没地方走。
 :::
 
 ### 一、为什么需要 Powerplan？
@@ -49,6 +39,22 @@ Powerplan（电源规划）是在物理设计中建立 VDD / VSS 供电网络的
 IR Drop 是电源网络电阻造成的电压下降；电流越大、路径电阻越大，压降通常越明显。EM（Electromigration，电迁移）与金属中的电流密度和使用条件有关，电源线过窄或电流过大可能增加可靠性风险。
 
 **本课不做数值签核** 本课讲电源网络结构和基础建网，不会仅凭 Ring / Stripe 的外观判断 IR Drop 或 EM 是否合格。真实项目需要结合功耗、电流、工艺规则和后续 Power Integrity 分析。
+
+:::term PG Network | Power/Ground 网络
+芯片内部的**供电配电网**，由 VDD（电源）和 VSS（地）两套网络构成。它不是一根线，而是一整套从粗到细的结构：Ring → Stripe → Follow Pin，一路接力把电送到每个单元。
+:::
+
+:::term Follow Pin | 跟随引脚
+沿着**每一行标准单元**横向延伸的电源轨。名字的来源是它「跟着每一行单元走」——单元排到哪，它就跟随到哪，把这一行的 VDD/VSS 引脚串起来。
+:::
+
+:::term Power Ring | 电源环
+绕着 Core 外围一圈的粗金属框，主要给 **macro（SRAM 等）** 供电。因为 macro 的电源引脚分布在它自己边缘，不像 stdcell 那样统一在行首行尾，所以要绕一圈让每个引脚都能就近接上。
+:::
+
+:::term Special Route | 特殊布线
+专门布**电源地（special net）** 的布线方式，用 `sroute` 命令。它和普通信号布线分开做，因为电源线宽、规则特殊、优先级最高，混在一起布会把电源规则改坏。
+:::
 
 ### 二、电源网络的基本结构
 
@@ -141,6 +147,14 @@ Follow Pin（沿每一行，供这一行的 stdcell）
 | 顶层要打 bump | 倒装封装的 bump 在最上层 |
 
 **教训** 做 block 时如果贪心把高层都用掉，到顶层集成时会发现「没有层可以走线了」。**这是模块级和顶层级协作的规矩，不是可选项。**
+
+:::term IR Drop | 电压降
+电流流过金属线时，因为线有电阻，电压会沿线下降。从电源源头到用电器件，压降累积起来可能导致器件电压不足、速度变慢甚至不工作。分**静态**（平均电流）和**动态**（瞬时开关电流）两种。
+:::
+
+:::term EM | Electromigration 电迁移
+电流长期通过金属线，电子流会把金属原子「推」着走——某些地方变薄断裂（open），某些地方堆积成丘碰到旁边（short）。**这是慢性病**：短期看不出，跑几个月才失效，是芯片召回的主要原因之一。
+:::
 
 ### 二之一、Powerplan 跑完必须做两项检查
 
@@ -471,38 +485,17 @@ saveDesign ../output/powerplan_ring_stripe_part1.enc
 - Ring / Stripe 没有明显越界、重叠或违反设计意图的形状。
 - 数据库已经保存，关键 Tcl 命令和参数有记录。
 
-### 十、课后实操练习
-
-请在你的 Innovus 20.10 环境中，使用一个已完成 Floorplan 和 Macro Placement 的设计数据库完成练习。若当前仍为 Not in Memory，请先恢复设计数据库。
-
+:::lab 上机练一遍
 1. 确认设计的电源网络名称，并从 LEF 中查出标准单元的 VDD / VSS PG Pin 名称。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 2. 使用 globalNetConnect 将 VDD / VSS PG Pin 映射到全局网络。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 3. 运行 checkDesign -powerGround，查看是否存在未连接或错误映射的 PG Pin。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 4. 根据 PDK 的金属层方向，选定一组 Core Ring 的 Top / Bottom / Left / Right 层。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 5. 使用 addRing 创建 Core Ring，并在 Layout Window 中检查闭合形状。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 6. 使用 addStripe 创建一组垂直 Stripe，观察 Pitch、Width、Spacing 和 Offset 的变化。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 7. 保存数据库，并记录使用的金属层、Ring 参数和 Stripe 参数。
 
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
+验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
+:::
 #### 知识检测
 
 | 题号 | 问题 | 参考答案要点 |
@@ -513,6 +506,76 @@ saveDesign ../output/powerplan_ring_stripe_part1.enc
 | 4 | Top / Bottom Ring 与 Left / Right Ring 的金属方向如何选择？ | 按 Technology LEF Preferred Direction 选择，常见是上下水平、左右垂直 |
 | 5 | Spacing 和 Set-to-set distance 有什么区别？ | Spacing 是相邻条带间距；Set-to-set distance 是重复 PG 组之间的距离 |
 | 6 | 看到 Ring 和 Stripe 就代表供电完成了吗？ | 不是，还要 Via、Special Route、Follow Pin、Macro PG 和完整检查 |
+
+:::pitfall 删电源线时只给了一个参数，把信号线也删了
+**现象**：想删掉画坏的 Ring，敲了 `editDelete -shape RING`，结果时钟的 ring 也没了；或者敲 `editDelete -use POWER`，连 Follow Pin 全删掉了。
+
+**事实**：`editDelete` 有两个维度的过滤参数，**必须同时给**：
+
+| 参数 | 取值 | 作用 |
+|---|---|---|
+| `-use` | POWER / CLOCK / SIGNAL | 删哪一类用途的线 |
+| `-shape` | RING / STRIPE / FOLLOWPIN | 删哪种形状的线 |
+
+**后果**：只给 `-shape` 会跨用途删（时钟 ring 和电源 ring 形状一样）；只给 `-use` 会连 Follow Pin 一起删（它们都是 POWER）。时钟线删掉要重跑 CTS，代价极大。
+
+**记住**：**`-use` 和 `-shape` 一起写，删之前先用 `-help` 确认一遍。**
+:::
+
+:::pitfall 打完 PG 不查连通性就往下走
+**现象**：Ring 和 Stripe 画完了，版图上看着很漂亮，直接进 placement。
+
+**事实**：看着连上 ≠ 真的连上。工具需要专门命令验证。
+
+**两项必查**：
+
+```tcl
+# 1) 连通性：VDD/VSS 有没有 floating 或 open
+verifyConnectivity -net {VDD VSS} -error 99999
+
+# 2) 几何规则
+verify_drc -limit 99999
+```
+
+**为什么 `-error` / `-limit` 要设大** 默认只报前几条，你会以为只有 5 个问题，实际有 500 个。
+
+**后果**：电源 open 在时序分析里**看不出来**（工具只当那里电压偏低），一直要到芯片做出来才发现某片区域根本不供电。**这类错误是致命的。**
+:::
+
+:::pitfall 把 15 层金属全用光，没给顶层留
+**现象**：Powerplan 时觉得「层越多供电越好」，把高层金属全用来打 Stripe。
+
+**事实**：Metal Stack 是 1P15M（15 层），但 **block level 不能全占，要留最上面两层给 top**。
+
+**为什么**：
+1. 模块之间的连线要走顶层；
+2. 顶层要修 ECO，需要有余量；
+3. 倒装封装的 bump 在最上层。
+
+**后果**：你在 block 里把高层吃干净，到顶层集成时发现「没有层可以走线了」，整个项目卡住。
+
+**记住**：**这是协作规矩，不是优化建议。**
+:::
+
+:::quiz
+Follow Pin、Power Ring、Power Stripe 分别给谁供电？三者怎么接力？| Follow Pin 沿每一行给标准单元供电；Power Ring 绕在 Core 外围主要给 macro 供电；Stripe 纵横穿过 Core 把电从 Ring 送到各区域。接力顺序是：外部 pad → Ring → Stripe → Follow Pin → 单元引脚。
+EM 是怎么损坏金属线的？为什么说它是「慢性病」？| 电流长期流过，电子流把金属原子推着走，某些地方变薄断裂（open），某些地方堆积成丘碰到邻近线（short）。说它慢性是因为短期看不出任何问题，跑几个月才失效，属于可靠性失效。
+IR Drop 造成的后果是什么？| 电压沿线累积下降，到用电器件时电压不足，导致器件速度变慢甚至不工作。静态 IR Drop 看平均电流，动态 IR Drop 看瞬时开关电流，两者都要控制。
+为什么 block level 不能把 15 层金属用完？| 要留最上面两层给 top：模块间连线要走顶层、顶层要修 ECO 需要余量、倒装封装的 bump 在最上层。占光了顶层集成时就没有层可用了。
+verifyConnectivity 在查什么？为什么电源的 open 不能靠时序分析发现？| 查 VDD/VSS 是否真正连通，有无 floating 或 open。时序分析看不出电源 open，因为工具只会认为那里电压偏低、速度慢，不会判定「没电」，所以必须专门验证。
+editDelete 删电源线时为什么必须同时给 -use 和 -shape？| 因为这两个是不同的过滤维度。只给 -shape RING 会连时钟 ring 一起删（形状相同）；只给 -use POWER 会连 Follow Pin 一起删（都是 POWER）。删错了重跑 CTS 代价极大。
+为什么 Metal Stack 要「预留两层给 top」？| 顶层要承担模块间连线、ECO 修改余量、以及倒装封装的 bump 连接。这是模块级与顶层级协作的基本规矩。
+:::
+
+:::check
+- 能说出三种电源结构各给谁供电，以及完整的接力链
+- 能解释 EM 的侵蚀与堆积两种失效形式，以及为什么是慢性病
+- 能说清 IR Drop 的静态与动态两种口径
+- 知道 block level 要留顶层金属给 top，并说出三个原因
+- 会用 verifyConnectivity 查连通、verify_drc 查几何，且知道要把 limit 设大
+- 能说出 editDelete 的 -use 与 -shape 为什么必须同时给
+- 能在 Innovus 里建 Global Net Connection、画 Ring 与 Stripe
+:::
 
 ### 十一、本课总结与下一课
 

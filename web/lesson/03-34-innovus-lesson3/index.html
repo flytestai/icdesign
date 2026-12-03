@@ -202,17 +202,18 @@
       <p class="hero-en">Lesson 3: Floorplan Basics</p>
       <p class="hero-sum">Floorplan 中文叫布局规划，是在摆标准单元之前先规划好边界、主体区域和活动空间。本课把最容易混的五个概念讲透：Site 为什么必须是整数倍、Row 为什么非站不可（不在 row 上会导致底层 color 错、引发双曝 DRC）、Port/Pin/Terminal 三个词的区别，以及密度过高的因果链。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈18 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈28 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="18"><section class="ch" id="l3" data-ch="l3" data-title="第 3 课时｜Floorplan 基础：Die、Core、Row 与 Site">
+    <article id="article" data-est-min="28"><section class="ch" id="l3" data-ch="l3" data-title="第 3 课时｜Floorplan 基础：Die、Core、Row 与 Site">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l3"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <p>课时定位：阶段三：40nm INNOVUS 项目实操；Floorplan（布局规划）第 1 / 10 课时。</p>
-<h4>一、本课学习目标</h4>
-<ul><li>理解 Floorplan 中 Die、Core、Core Margin、Row、Site 的定义与作用。</li><li>知道它们在物理设计中的关系和布局意义。</li><li>掌握常用的 Floorplan 关键参数，例如利用率。</li><li>在 Innovus 中建立初始芯片布局并检查结果。</li></ul>
+<h4>一、本课学完你能做什么</h4>
+<div class="goal"><span>本章目标</span>能说出 Die / Core / Core Margin / Row / Site 五个概念分别是什么、怎么嵌套；能解释 Site 为什么必须是整数倍、Row 为什么非站不可（包括 color 错引发双曝 DRC 的因果链）；能区分 Port / Pin / Terminal 三层并说清 Port 落地成 Terminal 的必要性；能算出给定面积的 Core Utilization 并判断 45%~50% 是否合理；能在 Innovus 里创建一次合法的 Floorplan 并核对 Die、Core、Row 是否正确。</div>
+<div class="scene"><div class="scene-h">工作场景 · 你拿到一份门级网表，工具能读进来，但版图上是空的——因为还没有「地」。这一课就是给你划这块地：芯片多大（Die）、哪块能摆东西（Core）、周围留多宽（Margin）、单元站在哪（Row/ Site）。<strong>划错了后面全错</strong>：Die 给小了，route 绕不通；Core 给偏了，时序做不下来。而且这时候改动成本最低——等到 placement 之后才发现尺寸不对，就得推倒重来。</div><div class="scene-b"></div></div>
 <h4>二、Floorplan 是什么</h4>
 <p>Floorplan 中文叫布局规划。可以把它理解成：在真正摆放标准单元之前，先给芯片规划好边界、主体区域和活动空间。Die 是整块土地的边界；Core 是真正用于主要物理实现的主体区域；Core Margin 是主体区域周围预留的空间；Row 是标准单元摆放行；Site 是标准单元摆放时遵循的基本网格单位。</p>
 <p>Floorplan 不只是画一个矩形，还需要考虑芯片面积、宏单元位置、IO 位置、电源网络和后续布线空间。良好的 Floorplan 会影响芯片面积、时序、功耗和布线质量。</p>
@@ -231,12 +232,20 @@
 <div class="tbl"><table><thead><tr><th>概念</th><th>含义</th><th>主要用途</th></tr></thead><tbody><tr><td>Die</td><td>芯片整体物理边界</td><td>决定芯片总尺寸</td></tr><tr><td>I/O Boundary</td><td>IO 管脚相关边界</td><td>安排输入输出管脚</td></tr><tr><td>Core Margin</td><td>Die 与 Core 之间的预留区</td><td>为电源环、IO 走线、ESD 等留空间</td></tr><tr><td>Core</td><td>核心布局区域</td><td>放置标准单元、宏单元等主要逻辑对象</td></tr><tr><td>Row</td><td>标准单元行</td><td>在 Core 内排列标准单元</td></tr><tr><td>Site</td><td>基本摆放站点</td><td>定义标准单元摆放网格</td></tr></tbody></table></div>
 <h4>三之一、把 Site / Row / Port / Pin / Terminal 一次讲透</h4>
 <p>上面是标准定义。但真正做 FP 时容易被这几个词绕晕——尤其 <strong>port、pin、terminal</strong> 三个，名字都像「接口」，实际是三件不同的事。这一节把它们讲透。</p>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Site</span><span class="term-zh">摆放站点</span></div>
+  <div class="term-b"><p>标准单元摆放时遵循的<strong>最小网格单位</strong>。可以理解成地面上的地砖格子——单元的宽度必须是 Site 宽度的整数倍，否则摆不上去。Site 的尺寸由工艺库 LEF 里的 SITE 定义决定，<strong>40nm 不代表所有 40nm 库的 Site 都一样大</strong>，必须读实际 LEF。</p></div>
+</div>
 <p><strong>3.6 Site：标准单元的「地基格子」</strong></p>
 <p>Site 是摆放的最小单位。记住一句话就够了：</p>
 <blockquote><p><strong>任何 cell 的宽度，一定是 Site 宽度的整数倍。</strong></p></blockquote>
 <p>为什么？因为标准单元在库里就是按 Site 的整数倍设计的。比如 Site 宽 0.1 μm，那库里只会出现 0.3 μm、0.5 μm 宽的单元，不会出现 0.35 μm 的。</p>
 <figure class="fig-img"><a class="fig-a" href="/fig/proj-image10.png" data-fig="proj-image10.png"><img src="/fig/proj-image10.png" alt="图 3-2 Site 与 cell 的关系。Site 是地面上的格子，cell 必须落在整格上，宽度是格子的整数倍。" loading="lazy" decoding="async"></a><figcaption>图 3-2 Site 与 cell 的关系。Site 是地面上的格子，cell 必须落在整格上，宽度是格子的整数倍。</figcaption></figure>
 <p><strong>如果 Cell 宽度不是整数倍会怎样</strong> 摆不上去。工具会报 legalize 错误，或者自动把它挪到最近的合法位置——挪的过程就可能造成后面的 overlap（重叠）和拥塞。</p>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Row</span><span class="term-zh">标准单元行</span></div>
+  <div class="term-b"><p>Core 内部一行一行的<strong>带状摆放区域</strong>，行高等于标准单元的高度（通常按 track 数算，如 8 track ≈ 1.4μm）。单元必须站在 Row 上，因为只有这样电源轨才能对齐、阱才能连续、光刻图形才规则。</p></div>
+</div>
 <p><strong>3.7 Row：Cell 只能站在 Row 上</strong></p>
 <p>Row 是 Core 里一行一行的带状区域，高度等于标准单元的高度。</p>
 <figure class="fig-img"><a class="fig-a" href="/fig/proj-image11.png" data-fig="proj-image11.png"><img src="/fig/proj-image11.png" alt="图 3-3 Row 约束 cell 的摆放。cell 必须摆在 row 上，行高就等于 stdcell 的高度。" loading="lazy" decoding="async"></a><figcaption>图 3-3 Row 约束 cell 的摆放。cell 必须摆在 row 上，行高就等于 stdcell 的高度。</figcaption></figure>
@@ -248,6 +257,18 @@
 <ul><li><strong>legalize（合法化）</strong>：工具把 cell 挪到合法位置的动作。没 legalize 就是位置非法。</li><li><strong>color</strong>：先进工艺里，同一层金属要分两种「颜色」交替排列（这叫 double patterning，双重曝光）。颜色是按位置算出来的。</li><li><strong>位置不对 → 颜色算错 → 光刻掩模错 → DRC 报错</strong>。</li></ul>
 <p><strong>怎么修</strong> 文档给的方法很实用：</p>
 <div class="tbl"><table><thead><tr><th>情况</th><th>做法</th></tr></thead><tbody><tr><td>数量不多</td><td>手动挪到 row 上（手动 legalize）</td></tr><tr><td>数量较多</td><td>用 <code>Legalize placement</code> 让工具自动全片合法化</td></tr></tbody></table></div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Port</span><span class="term-zh">端口</span></div>
+  <div class="term-b"><p>站在<strong>模块这一层</strong>看的对外信号接口，比如 top 模块的 clk、rst_n、addr[3:0]。它只是逻辑上的名字，在版图上看不见实体。</p></div>
+</div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Pin</span><span class="term-zh">引脚</span></div>
+  <div class="term-b"><p>站在<strong>元件这一层</strong>看的输入输出脚：一个 NAND 门有两个输入脚一个输出脚，一个 SRAM 有一堆地址/数据/控制脚。Port 是模块级的，Pin 是元件级的——这是两者的根本区别。</p></div>
+</div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Terminal</span><span class="term-zh">终端</span></div>
+  <div class="term-b"><p>把 Port 从「逻辑名字」变成「物理实体」的那段金属（metal shape）。铺了 terminal，工具才知道这个口在版图上占哪块地方、在哪一层、能从哪儿接线。</p></div>
+</div>
 <p><strong>3.8 Port、Pin、Terminal：三个词，一件事的三层</strong></p>
 <p>这是最容易混的地方。用一句话先分清：</p>
 <blockquote><p><strong>Port 是模块的门口，Pin 是单元自己的引脚，Terminal 是门口那条实际铺出去的金属。</strong></p></blockquote>
@@ -273,6 +294,10 @@
 <figure class="fig-img"><a class="fig-a" href="/fig/proj-image9.png" data-fig="proj-image9.png"><img src="/fig/proj-image9.png" alt="图 3-8 Innovus 的几种视图。同一份设计，可以按物理版图看、按连接关系看、按层级看，切换视图是为了看清不同的问题。" loading="lazy" decoding="async"></a><figcaption>图 3-8 Innovus 的几种视图。同一份设计，可以按物理版图看、按连接关系看、按层级看，切换视图是为了看清不同的问题。</figcaption></figure>
 <div class="tbl"><table><thead><tr><th>视图</th><th>看到什么</th><th>什么时候用</th></tr></thead><tbody><tr><td>物理视图（Layout）</td><td>版图：cell、macro、走线、电源</td><td>看摆得好不好、有没有挤在一起</td></tr><tr><td>层级视图</td><td>模块的树状结构</td><td>找某个子模块在哪</td></tr><tr><td>连接视图</td><td>net 和它连了哪些引脚</td><td>查某根线为什么绕得远</td></tr></tbody></table></div>
 <p><strong>给初学者</strong> 一开始只会用物理视图就够了。等你开始 debug「为什么这根线绕成这样」，才会真正需要另外两个。</p>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Utilization</span><span class="term-zh">利用率</span></div>
+  <div class="term-b"><p>单元总面积占可放置面积的比例。核心概念是：<strong>它决定你还有多少空间给后面的 buffer 和布线</strong>。place 阶段一般 45%~50%，post-route 不超过 60%——因为每往后走一步都会往里塞东西。</p></div>
+</div>
 <h4>四、Core Utilization（核心利用率）</h4>
 <p><strong>4.1 利用率定义与公式</strong></p>
 <p>Core Utilization 用于衡量 Core 区域的拥挤程度。基础教学计算公式为：</p>
@@ -331,7 +356,48 @@
 <h4>八、常见问题分析</h4>
 <div class="tbl"><table><thead><tr><th>问题</th><th>可能原因及处理</th></tr></thead><tbody><tr><td>Core 太小</td><td>利用率目标可能过高；检查标准单元面积和目标利用率。</td></tr><tr><td>Core 太大</td><td>利用率设置偏低；检查面积预算。</td></tr><tr><td>Core 偏移</td><td>检查 Origin 和边界坐标。</td></tr><tr><td>Row 没有显示</td><td>检查 Layer Control 中 Row 的可见性。</td></tr><tr><td>Margin 不符合预期</td><td>检查选择的是 Core to IO 还是 Core to Die。</td></tr><tr><td>出现 Site 相关警告</td><td>检查 Technology LEF 中 SITE 定义和网格设置。</td></tr><tr><td>点击 OK 后出现错误</td><td>检查 Innovus 日志，不能只看图形窗口。</td></tr></tbody></table></div>
 <h4>九、课后练习与知识检测</h4>
+<div class="lab"><div class="lab-h"><span class="lab-tag">动手</span>在 Innovus 里做一次完整的 Floorplan</div><div class="lab-b"><p>按顺序做完，每一步都要在 Layout Window 里核对结果再往下：</p>
+<ol><li>打开 Innovus，用 <code>read_lef</code> / <code>read_verilog</code> / <code>init_design</code> 把设计导入；</li><li>打开 Floorplan → Specify Floorplan，填 Die 尺寸、Core to IO 间距、Core 利用率、Row 参数；</li><li>点 Apply 后看版图，确认 Die 边框、Core 框、Row 条纹三者都出现；</li><li>用 <code>check_floorplan -report_density</code> 检查密度报告，确认利用率与设定值一致；</li><li>故意把利用率改成 90% 再 Apply 一次，观察 Core 缩小后剩余空间——<strong>体会一下为什么不能用 90%</strong>；</li><li>改回 65% 左右，保存数据库（<code>saveDesign ./output/floorplan_01.enc</code>）；</li><li>关掉工具重开，用 <code>source ./output/floorplan_01.enc</code> 读回来，确认 Row 和 Core 都还在；</li><li>在 Layout Window 里量一下 Core 的实际宽高，和你在对话框里填的数字对一遍。</li></ol>
+<p>验收标准：第 5 步能说出「利用率高 → Core 小 → 后面放不下 buffer」这条因果；第 7 步能读回来。</p></div></div>
 <ul><li>□ 理解 Die 和 Core 的区别。</li><li>□ 能够解释 Core Utilization 的含义并完成计算。</li><li>□ 能够解释 Site 的作用。</li><li>□ 能够说明利用率过高可能带来的布线拥塞风险。</li><li>□ 能够在 Specify Floorplan 中设置本课参数。</li><li>□ 能够在 Layout Window 中检查 Die、Core 和 Row。</li><li>□ 能够使用当前 UI 模式对应的 Tcl 命令创建 Floorplan。</li><li>□ 能够保存当前 Floorplan 数据库。</li></ul>
+<div class="pit"><div class="pit-h">常见坑 · 把 Die 当成了 Core，或者把 Margin 全算成 Power Ring</div><div class="pit-b"><p><strong>现象</strong>：填 Core 尺寸时直接把 Die 的宽高照抄，以为 Core 就是版图那块方框；或者算 Margin 时默认「这圈全是电源环，留 20μm 够了」。</p>
+<p><strong>事实</strong>：Die 是整个芯片边界，Core 是能摆单元的区域，两者之间那圈是 Core Margin。Margin 里要放<strong>电源环、IO 走线、ESD 保护、以及避免 Core 贴边的安全距离</strong>——不止 Ring 一项。</p>
+<p><strong>后果</strong>：Core 按 Die 填，等于没留 Margin，电源环没地方走、IO 引不进来；Margin 按 Ring 一项算，其他几项没位置，后面全挤在一起。</p>
+<p><strong>记住</strong>：<strong>Core = Die − 2 × Margin，且 Margin 是多用途的预留，不是只给 Ring。</strong></p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · 以为不在 Row 上只是「摆得难看」</div><div class="pit-b"><p><strong>现象</strong>：看到版图上有些单元位置参差不齐，觉得只是视觉问题，反正工具能跑。</p>
+<p><strong>事实</strong>：不在 Row 上 = <strong>没有 legalize</strong>，会导致底层 color 算错，引发 base DRC（双曝 double patterning 相关违例）。</p>
+<p><strong>后果</strong>：这个错在版图缩小到全片视野时完全看不出来，只有跑 DRC 才暴露。等到 route 完才发现，改动代价已经很大。</p>
+<p><strong>怎么修</strong>：数量少就手动挪到 Row 上；数量多就用 Legalize placement 自动全片合法化。</p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · 利用率只算总数，不看分布</div><div class="pit-b"><p><strong>现象</strong>：<code>check_floorplan</code> 报出整体利用率 60%，觉得还行，直接往下走。</p>
+<p><strong>事实</strong>：整体 60% 可能意味着「大部分区域 45%，但某个角落 95%」。工具报的是一个平均/汇总值，不是每个区域的真实密度。</p>
+<p><strong>后果</strong>：那个 95% 的角落，后面 place 一放单元就爆，route 一绕就 short。而你看整体数字觉得没问题。</p>
+<p><strong>做法</strong>：除了总利用率，还要看<strong>密度分布图</strong>（Density Map），确认没有局部热点。</p></div></div>
+<div class="quiz"><div class="quiz-h">自测</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>Die 和 Core 的区别是什么？为什么 Die 必须比 Core 大？</div>
+  <div class="q-a">Die 是芯片的物理边界（决定总尺寸），Core 是真正摆放单元的主体区域。中间那圈是 Core Margin，要留给电源环（Power Ring）、IO 走线、ESD 保护等，所以 Die 必须比 Core 大。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>为什么标准单元的宽度必须是 Site 的整数倍？</div>
+  <div class="q-a">因为单元在库里就是按 Site 整数倍设计的（Site 宽 0.1μm，库里只有 0.3、0.5μm 宽的单元）。宽度不是整数倍就摆不到网格上，工具会报 legalize 错误或自动挪位，挪的过程可能造成重叠和拥塞。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>Cell 不在 Row 上会有什么后果？为什么？</div>
+  <div class="q-a">后果是没 legalize，导致底层 color 算错，引发 base DRC（双曝 double patterning 相关）。原因是颜色是按位置算的，位置不在规则网格上，掩模的两种颜色就分错了。数量少可手动挪，数量多用 Legalize placement 自动处理。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>Port、Pin、Terminal 三者的关系是什么？</div>
+  <div class="q-a">Port 是模块级的逻辑接口名字（版图看不见）；Pin 是元件级的引脚（看得见小方块）；Terminal 是把 Port 落到版图上那段金属（看得见一段金属）。链路是：Port → 铺出 Terminal → 上面才是真正能接线的 Pin。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>为什么 Core Utilization 在 place 阶段要留到 45%~50%，而不是摆满？</div>
+  <div class="q-a">因为后面每一步都会往里塞东西：CTS 插时钟树、修 hold 插 buffer、修 DRC 要挪单元。place 就摆满，后面会被堵死。工程经验是 place 45~50%，post-route 不超过 60%。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>Cell Density 过高会连锁导致什么问题？</div>
+  <div class="q-a">密度高 → 绕线资源不足 → 线绕不通 → 出现 short（短路）。所以 route 阶段看到大量 short，第一反应应该是回头看 place 的 density 是否太高，而不是怪布线器。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>Core Margin 是不是全部用来做 Power Ring？</div>
+  <div class="q-a">不是。Margin 是预留的余量，可能给 Power Ring、IO 走线、ESD、以及避免 Core 太靠边的安全距离。具体怎么分要看 IO、供电和布线需求，不能默认全是 Ring。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>添加 FinFET 之后为什么工艺节点名和实际尺寸脱钩了？</div>
+  <div class="q-a">因为这个概念在这里不适用——本课只讲 Die/Core 尺寸，不涉及器件。若被问到，正确答案是：22nm 往下节点名更多是代际代号，不再等于任何单一物理尺寸，实际值一律查 LEF。</div>
+</div></div>
+<div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul><li>能说出 Die / Core / Core Margin / Row / Site 五个概念各是什么，以及它们的包含关系</li><li>能解释 Site 为什么是整数倍、Row 为什么非站不可（含 color 与双曝 DRC 的因果）</li><li>能区分 Port / Pin / Terminal 三层，并说出 Port 落地成 Terminal 的必要性</li><li>能算出给定面积的 Core Utilization，并判断 45%~50% 是否合理</li><li>能用当前 UI 模式对应的命令创建 Floorplan 并保存数据库</li><li>能在 Layout Window 里核对 Die、Core、Row 是否正确</li><li>能说出密度过高导致的连锁后果（绕线资源 → short）</li></ul></div>
 <h4>十、本课最终学习成果</h4>
 <ul><li>理解 Die、Core、Core Margin。</li><li>理解 Row、Site 的作用。</li><li>理解 Core Utilization 的计算方式。</li><li>通过 GUI 设置初始 Floorplan。</li><li>使用 Tcl 创建 Floorplan。</li><li>在 Layout Window 中检查 Die、Core 和 Row。</li><li>保存当前 Floorplan 数据库。</li></ul>
 <h3>附录｜学习者实际 Innovus 20.10 界面</h3>

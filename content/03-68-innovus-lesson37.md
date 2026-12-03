@@ -11,21 +11,10 @@ summary: 本课在已布线的设计上做增量优化。除 optDesign -postRout
 
 ## 第 39 课时｜OptRoute 实战：Post-Route ECO 与增量布线 {#l39}
 
-本课学习目标：
-
-- 理解 OptRoute 是布线后的优化阶段，而不是一个可以不加区分地执行的单一命令。
-- 区分 optDesign -postRoute、ecoRoute、globalDetailRoute 和完整 routeDesign 的作用。
-- 掌握 Post-Route ECO 前保存数据库、Timing / DRC 基线的方法。
-- 理解 Incremental Route 如何只处理修改、未连通或有违规的 Net。
-- 掌握 Setup / Hold / DRV 的定向优化方法。
-- 学会根据 DRC Marker 定位 Net、Layer、坐标和局部修复范围。
-- 理解 ECO 后为什么必须重新提取 RC、重新分析 Timing。
-- 学会对比 WNS / TNS、Hold、DRC、Open Net、Area、Power 和 Wire Length。
-- 建立可回滚、可复现的 OptRoute 收敛流程。
-
-**课程定位** 根据课程目录，OptRoute 为 1 个课时。本课承接第 33～36 课的 Global Route、Detailed Route、Post-Route Optimization 和 Chip Finishing，重点练习布线完成后的增量优化。
-
-**图片真实性说明** 本课使用你此前提供的真实 Innovus 20.10 主界面截图标注 Route / Timing / Verify 菜单；另外使用 8 张原创彩色教学示意图。AI 图片生成服务本次返回错误，不能重试，因此没有 AI 图片，也没有把原创示意图冒充真实芯片照片。
+:::goal 能说清 OptRoute 和之前 Route 的关系（不是重布，是在已布线基础上做局部优化）；能解释 optDesign -postRoute 与 incremental route 各自改什么；能在 ECO 前保存基线和数据库，并在改完之后对比四项指标；能读懂 DRC marker 的五个字段，判断该修哪一条；能处理 ECO 后常见的三类问题（open / short / 修改过的 net）。
+:::
+:::scene 布完了、DRC 也修了一轮，但离签核还有距离：时序没到、还有些 DRC。**全部重布代价太大**（几小时甚至几天），而且会把已经好的地方弄坏。OptRoute 就是在已布好的线上做局部优化：调驱动、局部重布、定向修 DRC。这一课的核心是「精准下刀」，不动大范围。
+:::
 
 ### 一、OptRoute 是什么？先理解它和 Route 的区别
 
@@ -103,6 +92,10 @@ verify_drc -report reports/optroute_01/drc_before.rpt
 
 **操作纪律** 保存点必须来自已经完成 Detailed Route 的数据库。不要在唯一的 droute / chip finishing 成果上直接试验。
 
+:::term EcoRoute | ECO 布线
+专门为「手工改过的连接」重新布线。当你在 ECO 里插了 buffer 或改了 net，需要用 ecoroute 把那些新连接布出来，而不影响其它线。
+:::
+
 ### 三、optDesign -postRoute：优化器内部到底做了什么？
 
 :::fig stage3-l37-2.png | 图 2：Post-Route 优化会分析真实 RC、修复违规、执行 ECO Routing，再检查结果。
@@ -133,6 +126,14 @@ optDesign -postRoute -setup -hold
 Cadence 指南指出，`optDesign -postRoute` 会先处理 Setup / DRV 等问题；`-hold` 用于 Hold 修复。Setup 和 Hold 也可以合并运行以减少运行时间。
 
 **关键提醒** Post-Route 优化尽量不要引入不必要的拓扑改变。修复一条路径可能造成其他路径新的违例，因此每轮都要检查整体 QoR。
+
+:::term Incremental Route | 增量布线
+只对**受影响的 net**重新布线（被改过、有 open、或修 DRC 时拆过的），其它线完全不动。比全量重布快得多，风险也小。
+:::
+
+:::term DRC Marker | 违例标记
+工具在版图上标出的违例位置，带五类字段（类型、层、坐标、涉及对象、严重度）。**读懂 marker 才知道该修哪条线**，而不是盲目全修。
+:::
 
 ### 四、Incremental Route：只重新布线受影响的 Net
 
@@ -312,6 +313,7 @@ ECO 阶段 90% 的动作，就是这三条命令。文档把它们讲得很清�
 **8.4 ecoAddRepeater：插入一个 buffer 或 inverter**
 
 ```tcl
+# 插一个 buffer 或 inverter（修 DRV / hold / 断长线）
 ecoAddRepeater \
     -cell BUF_X2 \                          # 用哪个单元
     -loc 120.5 340.2 \                      # 插在哪个物理位置
@@ -358,6 +360,7 @@ fix_drv_0308_01
 **8.5 ecoDeleteRepeater：删掉插入的单元**
 
 ```tcl
+# 删除之前插入的单元（-invPair 保证成对删除，防止反相）
 ecoDeleteRepeater \
     -inst {fix_drv_0308_01 fix_drv_0308_02} \   # 要删的实例名（可以多个）
     -invPair                                     # 删除成对的 inverter
@@ -373,6 +376,7 @@ ecoDeleteRepeater \
 **8.6 ecoChangeCell：换一个单元**
 
 ```tcl
+# 把某个实例换成另一种单元（改驱动能力或 VT）
 ecoChangeCell -inst u_core/u_buf_12 -cell BUF_X4
 ```
 
@@ -454,6 +458,7 @@ report_timing -from <起点> -to <终点>
 文档给了这个技巧，非常实用：
 
 ```tcl
+# 精确复现报告里的那一条路径（-through 指定必经点）
 report_timing -from <起点> -to <终点> -through <穿过点>
 ```
 
@@ -473,6 +478,7 @@ report_timing -from <起点> -to <终点> -through <穿过点>
 **8.10 checkPlace：布局有没有问题**
 
 ```tcl
+# 检查布局合法性（overlap、VT mismatch、不在 row 上）
 checkPlace
 ```
 
@@ -628,70 +634,25 @@ puts "OPTROUTE REVIEW FINISHED: $run_id"
 
 **命令边界** `optDesign -postRoute` 本身会进行 RC / Delay 分析并调用 NanoRoute 做 ECO Routing；独立 `ecoRoute` 适合单独执行增量布线。若执行了物理修改，再按项目 Flow 更新寄生并复验。不要在同一数据库中盲目重复完整 Route。
 
-### 十三、课后实操练习
-
-请使用第三十六课保存的最终 Routed 数据库副本练习，不要覆盖唯一的 Chip Finishing 成果。
-
+:::lab 上机练一遍
 1. 恢复最终 Routed 数据库，记录 Top、Run ID、Innovus 20.10 Build、SDC / MMMC 和 RC Corner。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 2. 保存 before_optroute.enc。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 3. 运行 Setup / Hold / DRC / Connectivity 基线报告。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 4. 在 Timing Report / GTD 中定位一条 Setup 或 Hold 问题路径。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 5. 记录 Startpoint、Endpoint、Path Group、Cell Delay、Net Delay 和 Slack。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 6. 如果是 DRC 问题，记录 Marker Type、Layer、Net、坐标和 Rule Name。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 7. 判断问题属于 Cell Delay、Net Delay、SI、Open Net、Short 还是 Spacing。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 8. 选择一个最小范围的修复动作，不要一次修改多类对象。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 9. 在独立副本上执行 optDesign -postRoute 或 optDesign -postRoute -hold。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 10. 如果只需要增量布线，评估 ecoRoute 或 routeWithEco + globalDetailRoute。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 11. 修复后重新提取 RC 并运行 Setup / Hold Timing。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 12. 运行 verify_drc 和 verifyConnectivity，记录修复前后数量。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 13. 比较 WNS / TNS、Hold、DRC、Open Net、Area、Power、Wire Length 和 Via Count。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 14. 如果 QoR 变差，恢复上一版 Checkpoint 并记录原因。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 15. 保存最终数据库、命令脚本、Log、Timing / DRC / Connectivity 报告和 QoR 对比表。
 
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
+验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
+:::
 #### 知识检测
 
 | 题号 | 问题 | 参考答案要点 |
@@ -708,6 +669,84 @@ puts "OPTROUTE REVIEW FINISHED: $run_id"
 | 10 | Post-Route 优化后为什么要重新提取 RC？ | 物理 Wire / Via / Buffer 变化会改变寄生，旧 RC 不代表新数据库。 |
 | 11 | 什么时候不应该重跑完整 routeDesign？ | 已有完整布线且只需局部 ECO 时，应评估 Incremental Route，避免不必要的大范围扰动。 |
 | 12 | 什么样的结果才算 OptRoute 收敛？ | 目标问题修复，所有活动 Views 满足要求，无新增不可接受 DRC / Open，PPA 在预算内且结果可追溯。 |
+
+:::pitfall 在唯一数据库上直接做 ECO，不先存备份
+**现象**：想在已有布线结果上修几条路径，直接跑 `optDesign -postRoute`。改完发现时序反而变差了，想退回来——回不去了。
+
+**事实**：ECO 类操作会**大量修改布线和单元**，很难逆向。一次失败就损失几小时甚至一整天的布线结果。
+
+**正确做法**：
+```tcl
+# 动手前必存
+saveDesign data/pre_optroute.enc
+```
+并且**每次试不同策略都从同一个基线开始**，不要在失败的结果上继续调。
+
+**记住**：**ECO 前不存备份，等于拿唯一的成果去赌博。**
+:::
+
+:::pitfall 把所有 DRC 都当同一类去修
+**现象**：DRC 有 300 个，写个脚本批量修，修完还是 300 个。
+
+**事实**：DRC 有不同成因，修法完全不同：
+
+| DRC 类型 | 根因 | 修法 |
+|---|---|---|
+| **short** | 两条线撞在一起 | 拆开、挪线、或局部重布 |
+| **spacing** | 线间距不够 | 挪线或降层 |
+| **notch** | 同一条线自己贴太近 | 调整走线形状 |
+| **min area** | 金属面积不足 | 加 patch |
+| **via enclosure** | Via 周围金属包围不足 | 加宽该处金属 |
+
+**后果**：用统一策略批量修，对某些类型完全无效，白跑一轮。
+
+**做法**：先按类型分组统计，再针对每类用对应手段。工具通常支持按类型筛选 marker。
+:::
+
+:::pitfall 修 setup 时把 hold 弄坏了
+**现象**：setup 优化完，WNS 从 -120ps 到 -20ps，很满意。复验发现 hold 从 +10ps 变成 -60ps。
+
+**事实**：OptRoute 阶段修 setup 的常用手段（换大驱动、降 VT、缩短路径）都会让数据**到得更早**，直接压缩 hold 余量。
+
+**后果**：setup 好了 hold 崩了，再修 hold 又伤 setup——来回拉锯，最后两边都不理想。
+
+**正确做法**：
+- 修 setup 前先记录 hold 的余量（baseline）；
+- 每次修完都要复报 hold；
+- 如果 hold 余量本来就紧，先修 hold 再修 setup。
+
+**记住**：**setup 和 hold 是一对跷跷板，任何一端动作都要看另一端。**
+:::
+
+:::pitfall 用全量 routeDesign 来修几个 DRC
+**现象**：剩 20 个 DRC，重跑一遍完整的 `routeDesign`。
+
+**事实**：全量重布会把整片线全部拆掉重来，**之前辛苦调好的时序和 DRC 全部作废**，而且耗时是增量修复的几十倍。
+
+**后果**：花几小时重布，结果可能比之前更差（布线器的初始解不带你的手工修改）。
+
+**正确做法**：少量 DRC 用 **incremental route** 或逐条定向修。全量重布只在「布线结果整体不可用」时用。
+:::
+
+:::quiz
+OptRoute 和之前的 Route 是什么关系？| OptRoute 不是重布，而是在已布好的线基础上做局部优化：调驱动、局部重布受影响的 net、定向修 DRC 和时序。区别在于「精准下刀」——只动有问题的部分，不动已经好的。
+optDesign -postRoute 和 incremental route 各自改什么？| optDesign -postRoute 做的是时序/DRC 优化（换驱动、插删 buffer、微调线），可能触发局部重布；incremental route 专门只对受影响的 net 重新布线（被改过的、有 open 的、拆过线的），不碰其它线。
+为什么 ECO 前必须保存数据库和基线？| 因为 ECO 会大量修改布线和单元，很难逆向。失败一次就损失几小时成果。存了备份才能「每次从同一基线重试」，也才能对比改前改后是否真的变好。
+DRC marker 的五个字段是什么？为什么要读懂它？| 类型、层、坐标、涉及对象、严重度。读懂才知道「该修哪条线、为什么错」，而不是盲目全修。不同类型的 DRC 修法完全不同（short 要拆线、spacing 要挪线、min area 要加 patch）。
+为什么不能对全部 DRC 用统一策略批量修？| 因为不同 DRC 类型的成因和修法完全不同。用统一手段修，对某些类型完全无效（比如用挪线去修 min area），跑一轮还是那么多。要先按类型分组再分别处理。
+修 setup 时为什么容易把 hold 弄坏？| 因为修 setup 的手段（换大驱动、降 VT）让数据到得更早，而 hold 最怕数据太早。所以每次修完必须复报 hold，hold 余量本来就紧时要先修 hold。
+什么时候该用全量 routeDesign，什么时候不该？| 只在布线结果整体不可用时用（大面积绕不通、整体质量差）。剩少量 DRC 时不该用——全量会把整片拆了重来，作废之前的时序和手工修改，而且耗时几十倍。
+:::
+
+:::check
+- 能说清 OptRoute 是局部优化而非重布
+- 能区分 optDesign -postRoute 与 incremental route 的作用
+- 知道 ECO 前必须存数据库和基线，并会从同一基线重试
+- 能读懂 DRC marker 五个字段，按类型分组处理
+- 知道不同 DRC 类型修法不同，不能统一批量修
+- 理解 setup/hold 跷跷板，每次改动后都要复验另一端
+- 能判断少量 DRC 该用增量修复而不是全量重布
+:::
 
 ### 十四、本课总结与阶段进度
 

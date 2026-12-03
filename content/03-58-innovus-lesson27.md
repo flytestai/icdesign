@@ -11,22 +11,10 @@ summary: 上一课学会看 Clock Tree 报告，本课把数字变成动作。�
 
 ## 第 29 课时｜Clock Tree 优化：降低 Skew 与 Clock Power {#l29}
 
-本课学习目标：
-
-- 掌握 Clock Skew 的常见优化方法。
-- 学会定位造成 Skew 过大的 Clock Branch。
-- 理解 Clock Insertion Delay 的优化方法。
-- 学习 Clock Buffer / Inverter 的驱动能力选择。
-- 理解 Clock Route Type 与 NDR 对时钟树的影响。
-- 学习 CCOpt 的 Target Skew 和 Insertion Delay 目标。
-- 理解 Useful Skew 的优化原理。
-- 学习 Clock Tree 动态功耗优化。
-- 学习 Clock Buffer 数量、面积与功耗之间的平衡。
-- 掌握优化前后的 Setup / Hold / Skew / Power 对比方法。
-
-**课程定位** 本课是 CTS 的调优课，不是让你盲目重跑 CTS。核心流程是：建立基线、定位瓶颈、选择一个优化旋钮、在独立数据库分支试验、比较全部 QoR 指标。
-
-**图片真实性说明** 本课使用你之前提供的真实 Innovus 20.10 主界面截图标注 Clock / Timing / Place 菜单；其余十张图为原创教学绘制示意图。AI 图片生成服务本次返回错误，未能生成 AI 图片。没有真实载入的 CTS 数据库 / GDS，因此不会把示意图冒充真实芯片局部图。
+:::goal 能说出 clock tree 优化的三个目标（降 skew、降 latency、降功耗）以及它们的冲突关系；能诊断 skew 是「某个分支太长」还是「整棵树分配不均」，两条路的修法完全不同；能用 bound sink 调整单个 sink 的延迟，并知道什么情况下该用；能写出 latency 超标的三步排查流程；能解释 useful skew 的原理，以及它的风险边界（不能滥用）；能判断一次优化是否真的更好（不只看 skew，还要看 latency 和功耗）。
+:::
+:::scene 报告读懂了，知道哪里不好，现在要动手改。但 clock tree 优化有个根本矛盾：**降 skew、降 latency、降功耗，这三件事互相打架**。想 skew 小就要多插 buffer 做平衡（功耗上升）；想 latency 短就要少插 buffer（可能平衡不好）。这一课讲怎么在这三个目标之间做取舍，以及具体怎么动手。
+:::
 
 ### 一、Clock Tree 优化的三个目标
 
@@ -90,6 +78,14 @@ timeDesign -postCTS -hold \
 - 判断是局部 Buffer 问题、主干布线问题，还是 Sink / Skew Group 定义问题。
 
 **诊断原则** 先确定根因，再决定是否调整 Buffer、NDR、Target 或 Useful Skew。不要同时改多个属性，否则无法判断哪项改动真正有效。
+
+:::term Useful Skew | 有用偏斜
+故意让某些 sink 的时钟**提前或延后**，帮助对应的数据路径满足时序。本质是「把 skew 当成工具用」而不是消灭它。风险是可能把别处的时序弄坏，需要边界控制。
+:::
+
+:::term Bound Sink | 绑定端点
+用 `set_clock_balance_points` 给指定的 sink 单独设定延迟调整量（正数做长、负数做短）。适合处理个别物理距离很远的 sink，避免它们拖累整棵树。
+:::
 
 ### 三、降低 Clock Skew：先处理真正不平衡的分支
 
@@ -163,6 +159,7 @@ Insertion Delay 可以理解为时钟从 Root 经过 Buffer / Inverter 和 Clock
 **4.6 Latency 两种偏差，判断方向完全相反**
 
 ```tcl
+# 报指定时钟的 latency 分布，看各 sink 的到达时间
 report_clock_timing -type latency -clock FCLK -nosplit
 ```
 
@@ -252,6 +249,7 @@ set_clock_balance_points -clock [get_clocks CLK] \
 **方法二：多个时钟做平**
 
 ```tcl
+# 把有逻辑关联的几个时钟放一组，让它们的 latency 互相对齐
 create_clock_balance_group -objects {clk1 clk2 clk3} -name balance_group1
 ```
 
@@ -331,6 +329,14 @@ test_clk is 880 sinks
 ```
 
 **为什么要写成脚本** 时钟多了手查很慢，而且**每次改设计都要重查**。写成脚本 `source` 一下就出结果。
+
+:::term Clock Repair | 时钟修复
+在已有树上做局部物理修改（加/删/换 buffer）来改善 skew 或 latency。和「改目标重跑平衡」相对——它是直接动物理结构。
+:::
+
+:::term Skew Group Target | 偏斜组目标
+给一个 skew group 单独设的 skew 和 latency 目标。不同组可以设不同值（关键路径组更严），因为不同组的时序要求不同。
+:::
 
 ### 五、Buffer / Inverter 选择：不是越大越好
 
@@ -746,74 +752,26 @@ puts "CCOPT CLOCK TREE OPTIMIZATION FINISHED: $run_id"
 
 **执行安全提醒** 脚本中的 NDR、Layer、Buffer 名称和目标值都是占位符。不要原样执行。先核对 PDK、Liberty、SDC、MMMC、项目 Flow，并且只在独立数据库分支中做试验。
 
-### 十六、课后实操练习
-
-请使用项目指定的 Pre-CTS 数据库副本进行调优实验，不要覆盖唯一的 CTS / Post-CTS 成果。
-
+:::lab 上机练一遍
 1. 恢复 Pre-CTS 数据库，记录 Top Name、Run ID、Innovus 20.10 版本和活动 MMMC Views。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 2. 保存 preCTS_baseline.enc。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 3. 生成基线 Clock Tree / Skew Group / Setup / Hold 报告（如果已有 CTS 基线，使用对应报告副本）。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 4. 选择 Skew 最大的 Skew Group，记录 Min ID、Max ID、Skew 和最差 Sink。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 5. 用 CTD 高亮最差 Sink 的 Clock Path，分解 Cell Delay 和 Wire Delay。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 6. 确认异常来自 Buffer / Inverter、Wire RC、Sink Load 还是 Skew Group 定义。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 7. 检查当前 CTS 可用 Buffer / Inverter Cell 列表和 Liberty 属性。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 8. 对照 PDK 检查 Trunk / Leaf NDR、Preferred Layer、Shield Net 和 PG Stripe 资源。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 9. 在实验分支中只修改一项主要参数，例如 Buffer Cell List 或 Trunk Route Type。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 10. 如果需要，按项目规范设置 target_max_trans、target_skew 或 target_insertion_delay。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 11. 检查 Useful Skew Effort 设置，并确认 Setup / Hold 目标。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 12. 运行项目批准的 Cluster / Trial / Full CCOpt 流程。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 13. 重新生成 report_ccopt_clock_trees 和 report_ccopt_skew_groups。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 14. 比较优化前后 Skew、Insertion Delay、Buffer 数量、Area、Power 和 Congestion。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 15. 重新检查所有活动 View 的 Setup / Hold / DRV。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 16. 保存优化数据库、完整 Log、配置脚本、报告和关键 CTD 截图。
 
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
+验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
+:::
 #### 知识检测
 
 | 题号 | 问题 | 参考答案要点 |
@@ -832,6 +790,90 @@ puts "CCOPT CLOCK TREE OPTIMIZATION FINISHED: $run_id"
 | 12 | CCOpt 的 cluster / trial / full 有什么区别？ | 聚类缓冲、虚拟试验平衡、完整实现优化 |
 | 13 | 为什么调优时每次只改一个主要变量？ | 方便判断 QoR 改善或退化的真正原因 |
 | 14 | 怎样判断 Clock Tree 优化成功？ | 全部相关 View 的 Timing / DRV 满足项目目标，PPA 和物理资源在预算内 |
+
+:::pitfall 一看到 skew 超标就盲目加 buffer
+**现象**：skew 是 120ps，要求 80ps，直接在长分支上加几个 buffer。
+
+**事实**：先要分清是哪种情况：
+
+| 情况 | 特征 | 正确做法 |
+|---|---|---|
+| **某个分支特别长** | 该分支 latency 明显高于其他 | 加 buffer 分段，或改用更好的层 |
+| **整棵树分配不均** | 各分支差异大但都不算长 | 调 target_skew、重跑聚类 |
+| **个别 sink 物理太远** | 只有一两个 sink 特别晚 | bound sink 单独处理 |
+| **约束本身不合理** | 达标值根本做不到 | 改目标，不是改树 |
+
+**后果**：不分情况就加 buffer，可能越加越糟：树更深、latency 更大、功耗上升，而 skew 还是收不住。
+
+**做法**：先在 Clock Tree Graph 里定位是哪个分支、差多少、为什么差，再决定动哪儿。
+:::
+
+:::pitfall 把 target_skew 设得极小，以为能逼工具做好
+**现象**：把 target_skew 从 80ps 改成 20ps，希望工具拼命优化。
+
+**事实**：target_skew 是**目标**，不是魔法。设得太小、物理上做不到时，工具会：
+- 疯狂插 buffer 试图平衡；
+- latency 大幅增加；
+- 功耗和面积暴涨；
+- 最后还是达不到，或者勉强达到但代价极大。
+
+**后果**：树变得又深又长，功耗超标，而 skew 未必真到 20ps。
+
+**正确认识**：target 要设成**可达且合理**的值。具体数值看项目规范和时钟周期（一般不超过周期的 5%~10%）。
+:::
+
+:::pitfall 滥用 useful skew
+**现象**：发现 useful skew 能救 setup，于是对所有关键路径都加。
+
+**事实**：useful skew 是「把一个 sink 的时钟挪动，让它的数据路径更容易满足」。但时钟是共享的——**为一个 sink 挪时钟，同一分支上的其他 sink 也跟着挪了**。
+
+**后果**：
+- 救了这条路径的 setup，把同组的另一条路径弄违例；
+- 累积多次后，时钟树变得严重不均衡；
+- hold 可能变差（时钟提前的那个 sink）。
+
+**正确用法**：
+1. 只在真正关键、且**同组内没有其他紧约束路径**的地方用；
+2. 用 `set_ccopt_property useful_skew_bound` 控制挪动幅度；
+3. 用完之后必须复验整组的 setup 和 hold。
+:::
+
+:::pitfall 优化后只看 skew，不看 latency 和功耗
+**现象**：skew 从 120ps 降到 60ps，觉得大成功，收工。
+
+**事实**：这次优化可能付出了巨大代价：
+
+| 代价 | 怎么查 |
+|---|---|
+| latency 变长 | 对比优化前后的 insertion delay |
+| 功耗上升 | 对比 clock buffer 数量和总功耗 |
+| 面积增加 | 对比 clock area |
+| 树变深 | 对比 tree level |
+
+**后果**：skew 达标了，但 latency 长了 500ps、buffer 多了 3000 个，整体时序反而更难收敛。
+
+**做法**：优化前后做**四项对比**（skew、latency、buffer 数、面积），确认是「真的变好」而不是「拆东墙补西墙」。
+:::
+
+:::quiz
+clock tree 优化的三个目标是什么？它们为什么互相冲突？| 降 skew（更整齐）、降 latency（更快）、降功耗（更省）。冲突在于：降 skew 要多插 buffer 做平衡，功耗和 latency 都上升；降 latency 要少插 buffer，平衡就做不好。
+skew 超标时，怎么判断是「分支太长」还是「分配不均」？| 看 Clock Tree Graph 和 latency 报告：如果某个分支的 latency 明显高于其他（比如别人 800ps 它 1200ps），是分支太长，修法是分段加 buffer 或换层；如果各分支差异大但都不长，是分配不均，要调 target_skew 或重跑聚类。
+bound sink 适合什么场景？用它的好处是什么？| 适合个别 sink 物理距离特别远的情况。好处是单独处理这个 sink，不让它拖累整棵树——否则工具为了平衡它，会把整棵树都拉长。
+为什么不建议把 target_skew 设得极小？| 因为设得太小物理上做不到，工具会疯狂插 buffer、latency 暴增、功耗面积暴涨，最后还是达不到。target 应该是可达且合理的值（一般不超过时钟周期的 5%~10%）。
+useful skew 的原理是什么？为什么不能滥用？| 原理是故意挪动某个 sink 的时钟，让它的数据路径更容易满足时序。不能滥用是因为时钟是共享的——为一个 sink 挪时钟，同分支的其他 sink 也跟着挪，可能把别人的 setup 或 hold 弄坏。
+优化后应该对比哪几项确认「真的变好」？| skew（是否真的降了）、latency（有没有变长）、buffer 数量（功耗代价）、clock area（面积代价）。四项一起看，避免拆东墙补西墙。
+latency 超标时的三步排查是什么？| 第一步找最长路径，看是否兜圈或物理距离太远；第二步看分段报告，判断是 net delay 大（线长）还是 cell delay 大（级数多）；第三步检查是否 buffer 插太多（约束过严导致）。
+:::
+
+:::check
+- 能说出三个优化目标及其冲突关系，懂得做取舍
+- 能诊断 skew 超标属于「分支太长」「分配不均」「个别 sink 远」还是「约束不合理」
+- 会根据诊断结果选加 buffer / 调 target / bound sink / 改目标
+- 知道 target_skew 不是越小越好，能说出合理范围
+- 能解释 useful skew 的原理与风险，知道用后必须复验
+- 会做优化前后的四项对比（skew/latency/buffer/area）
+- 能按三步排查 latency 超标
+:::
 
 ### 十七、本课总结与下一课
 

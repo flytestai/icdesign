@@ -202,18 +202,16 @@
       <p class="hero-en">Lesson 13: Placement Basics and Global Placement</p>
       <p class="hero-sum">Placement 中文叫标准单元布局。本课除全局/合法化/详细布局三段流程外，补充三块硬知识：Scan Reorder 为什么必须在 place 后重排扫描链、Multibit Banking 怎么省面积、group_path 四类分组与 pathmargin 借力技巧；末尾给出用 Tcl 脚本算总面积并反推 Die 尺寸的完整方法（Innovus 与 ICC2 两版系数）。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈37 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈47 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="37"><section class="ch" id="l15" data-ch="l15" data-title="第 15 课时｜Placement 基础：标准单元全局布局">
+    <article id="article" data-est-min="47"><section class="ch" id="l15" data-ch="l15" data-title="第 15 课时｜Placement 基础：标准单元全局布局">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l15"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
-  <p>本课学习目标：</p>
-<ul><li>理解 Placement 的完整流程。</li><li>理解 Global Placement、Legalization、Detailed Placement 的区别。</li><li>认识 Standard Cell、Row、Site 和 Placement Density。</li><li>理解 Timing-driven 与 Congestion-driven Placement。</li><li>学会在 Innovus 20.10 中查看和启动 Placement。</li><li>学会使用 place_opt_design 等命令完成基础布局。</li><li>学会查看布局密度、拥塞和合法性检查结果。</li></ul>
-<p><strong>课程定位</strong> 这是 Placement 阶段第一课。重点是建立标准单元布局的整体概念，理解全局布局与合法化，并完成一次基础 Placement。Setup / Hold 的详细分析将在后续课时展开。</p>
-<p><strong>图片真实性说明</strong> 本课使用你提供的真实 Innovus 20.10 主界面截图标注 Place 菜单；其他图片为教学绘制示意图，不冒充真实芯片 GDS 或 AI 生成图。AI 图片生成工具本次发生错误，未能生成 AI 图片。</p>
+  <div class="goal"><span>本章目标</span>能说出 Global / Legalization / Detailed 三个阶段各在做什么，以及为什么不能一步到位；能解释 Scan Reorder 为什么必须在 place 之后做（物理位置变了，链的顺序也得变）；能说出 group_path 四类分组与 effortLevel 的意义；能解释 pathmargin 这个「虚报目标」技巧为什么有效、代价是什么；能用脚本算出全设计单元总面积并反推 Die 尺寸；能判断 place 之后的密度、拥塞、WNS 是否达标。</div>
+<div class="scene"><div class="scene-h">工作场景 · Floorplan 给了一块空地和一堆 macro，现在要把几十万个标准单元「撒」到这块地上。听起来像往地上撒豆子，其实要考虑：时序最紧的那条路径两端要挨近、时钟线要短、别把某个区域挤爆、电源要好接。<strong>这一课就是把「撒豆子」变成「有目的地摆」。</strong> 而且摆得好不好，直接决定后面 CTS 和 route 能不能收敛。</div><div class="scene-b"></div></div>
 <h3>一、Placement 是什么？为什么需要 Placement？</h3>
 <p>Placement 中文叫标准单元布局。在 Floorplan 阶段，虽然已经确定了 Core、Macro、IO 和电源网络，但是设计网表中的大量 Standard Cell 还没有最终物理位置。Placement 工具需要根据逻辑连接关系、标准单元面积、时序约束、Core 可用面积、Macro 和 Blockage 的位置、电源网络和布线资源，为标准单元寻找合适的位置。</p>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l13-1.png" data-fig="stage3-l13-1.png"><img src="/fig/stage3-l13-1.png" alt="图 1：Placement 从 Floorplan 数据库开始，经过布局和检查，形成合法布局结果。" loading="lazy" decoding="async"></a><figcaption>图 1：Placement 从 Floorplan 数据库开始，经过布局和检查，形成合法布局结果。</figcaption></figure>
@@ -222,6 +220,18 @@
 <h4>1.1 Placement 主要解决什么问题？</h4>
 <p>举一个简单例子：假设设计中有四个标准单元 A、B、C、D，逻辑连接关系为 A → B → C → D。如果四个单元相距很远，就可能导致连接线变长、寄生电阻和电容增加、信号延迟增加、关键路径 Setup Slack 变差，以及布线资源占用增加。</p>
 <p><strong>Placement 的目标</strong> Placement 不只是把单元放进去，而是要在面积、线长、时序和拥塞之间取得平衡。</p>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Global Placement</span><span class="term-zh">全局布局</span></div>
+  <div class="term-b"><p>第一阶段，<strong>只管位置不管合法</strong>。工具按时序、拥塞、线长等目标算出每个单元「大概该在哪」，允许重叠、允许落在 Row 之外。这一阶段产出的是「理想位置」。</p></div>
+</div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Legalization</span><span class="term-zh">合法化</span></div>
+  <div class="term-b"><p>第二阶段，把全局布局的结果<strong>挪到合法的物理位置上</strong>：放进 Row、对齐 Site、消除重叠。这个动作会破坏一部分优化效果，所以合法化之后还要再优化一轮。</p></div>
+</div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Detailed Placement</span><span class="term-zh">详细布局</span></div>
+  <div class="term-b"><p>第三阶段，<strong>局部微调</strong>。在合法化基础上做小范围移动，进一步优化线长和时序，但移动幅度受限制（不能破坏合法性）。</p></div>
+</div>
 <h3>二、认识 Standard Cell、Row 和 Site</h3>
 <p>在进行 Placement 前，必须理解三个基本对象：Standard Cell（标准单元）、Row（标准单元行）和 Site（标准单元放置的最小网格单位）。</p>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l13-2.png" data-fig="stage3-l13-2.png"><img src="/fig/stage3-l13-2.png" alt="图 2：标准单元、Row、Site 的关系示意图。" loading="lazy" decoding="async"></a><figcaption>图 2：标准单元、Row、Site 的关系示意图。</figcaption></figure>
@@ -250,6 +260,18 @@
 <h4>3.4 三者的区别总结</h4>
 <div class="tbl"><table><thead><tr><th>对比</th><th>Global Placement</th><th>Legalization</th><th>Detailed Placement</th></tr></thead><tbody><tr><td>主要任务</td><td>计算整体位置</td><td>消除非法位置</td><td>局部改善布局</td></tr><tr><td>关注重点</td><td>线长、密度、时序</td><td>Row、Site、重叠</td><td>线长、局部拥塞</td></tr><tr><td>中间重叠</td><td>可能存在</td><td>不允许</td><td>不允许</td></tr><tr><td>网格合法</td><td>不一定</td><td>必须</td><td>必须</td></tr></tbody></table></div>
 <p>Cadence Innovus User Guide 对 Placement 和合法化有相应说明，且工具可以把这些步骤集成在自动布局流程中。</p>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Scan Chain</span><span class="term-zh">扫描链</span></div>
+  <div class="term-b"><p>DFT（可测性设计）把芯片里所有触发器串成一条长链，让测试机能从外部灌数据、从末端读结果。芯片没有扫描链就没法量产测试。</p></div>
+</div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Scan Reorder</span><span class="term-zh">扫描链重组</span></div>
+  <div class="term-b"><p>在物理位置确定后，<strong>按位置重新排列链的连接顺序</strong>。链的逻辑功能不变（还是那条链），但走线长度大幅下降。不做这一步，链上相邻的两个触发器可能被摆在芯片对角。</p></div>
+</div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Multibit Banking</span><span class="term-zh">多比特单元合并</span></div>
+  <div class="term-b"><p>把多个<strong>完全相同</strong>的单元合并成一个多比特单元，共享部分内部结构。省面积、省连线、省时钟功耗，代价是灵活性下降（合并后的单元必须摆在一起）。</p></div>
+</div>
 <h3>三之一、Scan Reorder：布局中间为什么还要重排扫描链</h3>
 <p>Placement 流程不是「跑一下 place_opt_design 就完了」。完整的流程里有一步叫 <strong>Scan Reorder（扫描链重组）</strong>，很多教程不提，但实际 flow 里一定有。</p>
 <p><strong>3.5 先认识 Scan Chain 是什么</strong></p>
@@ -286,7 +308,7 @@
 <p><strong>四个基本分组</strong>（<code>reg2reg</code> 表示「寄存器到寄存器」）：</p>
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># reg2reg：寄存器 → 寄存器（芯片内部逻辑，最重要）</span><span class="ln ">group_path -name reg2reg -from [all_registers] -to [all_registers]</span><span class="ln "> </span><span class="ln cmt"># in2reg：输入端口 → 寄存器（受外部信号影响）</span><span class="ln ">group_path -name in2reg  -from [all_inputs]    -to [all_registers]</span><span class="ln "> </span><span class="ln cmt"># reg2out：寄存器 → 输出端口（要满足外部接收方的要求）</span><span class="ln ">group_path -name reg2out -from [all_registers] -to [all_outputs]</span><span class="ln "> </span><span class="ln cmt"># in2out：输入直接到输出（纯组合逻辑，通常简单）</span><span class="ln ">group_path -name in2out  -from [all_inputs]    -to [all_outputs]</span></code></pre></div>
 <p><strong>然后给每个组设优化力度</strong>：</p>
-<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">setPathGroupOptions reg2reg -effortLevel high   # 内部逻辑最重要，高力度</span><span class="ln ">setPathGroupOptions in2reg  -effortLevel low    # 端口相关的，低力度</span><span class="ln ">setPathGroupOptions reg2out -effortLevel low</span><span class="ln ">setPathGroupOptions in2out  -effortLevel low</span></code></pre></div>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 按组分配优化力度：reg2reg 给 high，其余给 low</span><span class="ln ">setPathGroupOptions reg2reg -effortLevel high   # 内部逻辑最重要，高力度</span><span class="ln ">setPathGroupOptions in2reg  -effortLevel low    # 端口相关的，低力度</span><span class="ln ">setPathGroupOptions reg2out -effortLevel low</span><span class="ln ">setPathGroupOptions in2out  -effortLevel low</span></code></pre></div>
 <div class="tbl"><table><thead><tr><th>组</th><th>为什么这样设力度</th></tr></thead><tbody><tr><td><strong>reg2reg</strong></td><td>芯片性能主要由它决定，必须优先</td></tr><tr><td>in2reg / reg2out</td><td>通常有约定好的外部延迟预算，不需要过度优化</td></tr><tr><td>in2out</td><td>纯组合路径，通常好满足；难度大的另说</td></tr></tbody></table></div>
 <p><strong>除了这四个，还有几个常见的组</strong>（文档列出的）：</p>
 <div class="tbl"><table><thead><tr><th>组名</th><th>含义</th></tr></thead><tbody><tr><td><code>reg2mem</code></td><td>寄存器 → 存储器</td></tr><tr><td><code>mem2reg</code></td><td>存储器 → 寄存器</td></tr><tr><td><code>reg2cg</code></td><td>寄存器 → 时钟门控单元（对时钟树质量很关键）</td></tr><tr><td><code>mem2mem</code></td><td>存储器之间</td></tr></tbody></table></div>
@@ -333,16 +355,16 @@
 <p>前面讲「利用率该多少」。但真做项目时有前置问题：<strong>我怎么知道这个模块该给多大面积？</strong></p>
 <p>文档给了一套可以直接用的 Tcl 脚本。</p>
 <p><strong>先算所有单元总面积</strong></p>
-<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">set all_cells [dbGet top.insts.name * -p]     # 抓到所有实例（含 mem 和 stdcell）</span><span class="ln ">set all_cells_area 0                          # 累加器从 0 开始</span><span class="ln ">foreach cell $all_cells {</span><span class="ln ">    set cell_area [dbGet ${cell}.area]        # 取这个实例的面积</span><span class="ln ">    set all_cells_area [expr $all_cells_area + $cell_area]</span><span class="ln ">}</span><span class="ln ">echo &quot;The total area of all cells is $all_cells_area um^2.&quot;</span></code></pre></div>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 统计全设计所有单元（含 macro 与 stdcell）的面积合计</span><span class="ln ">set all_cells [dbGet top.insts.name * -p]     # 抓到所有实例（含 mem 和 stdcell）</span><span class="ln ">set all_cells_area 0                          # 累加器从 0 开始</span><span class="ln ">foreach cell $all_cells {</span><span class="ln ">    set cell_area [dbGet ${cell}.area]        # 取这个实例的面积</span><span class="ln ">    set all_cells_area [expr $all_cells_area + $cell_area]</span><span class="ln ">}</span><span class="ln ">echo &quot;The total area of all cells is $all_cells_area um^2.&quot;</span></code></pre></div>
 <div class="tbl"><table><thead><tr><th>代码</th><th>作用</th><th>关键点</th></tr></thead><tbody><tr><td><code>dbGet top.insts.name * -p</code></td><td>取所有实例名</td><td><code>-p</code> 返回原始值而非对象句柄</td></tr><tr><td><code>foreach cell $all_cells</code></td><td>逐个遍历</td><td>每个元素是一个实例名</td></tr><tr><td><code>dbGet ${cell}.area</code></td><td>查该实例面积</td><td><strong><code>${cell}</code> 的花括号不能省</strong>，否则变量名解析出错</td></tr><tr><td><code>expr ... + ...</code></td><td>加法</td><td>Tcl 做算术必须用 <code>expr</code></td></tr></tbody></table></div>
 <p><strong>再单独算 macro 面积</strong></p>
-<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">set all_macros [dbGet top.insts.cell.subClass block -p2]   # subClass 是 block 的就是 macro</span><span class="ln ">set all_macros_area 0</span><span class="ln ">foreach macrocell $all_macros {</span><span class="ln ">    set macro_area [dbGet ${macrocell}.area]</span><span class="ln ">    set all_macros_area [expr $all_macros_area + $macro_area]</span><span class="ln ">}</span><span class="ln ">echo &quot;The total area of all macro cells is $all_macros_area um^2.&quot;</span></code></pre></div>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 单独统计 macro 的面积（subClass 为 block 的实例）</span><span class="ln ">set all_macros [dbGet top.insts.cell.subClass block -p2]   # subClass 是 block 的就是 macro</span><span class="ln ">set all_macros_area 0</span><span class="ln ">foreach macrocell $all_macros {</span><span class="ln ">    set macro_area [dbGet ${macrocell}.area]</span><span class="ln ">    set all_macros_area [expr $all_macros_area + $macro_area]</span><span class="ln ">}</span><span class="ln ">echo &quot;The total area of all macro cells is $all_macros_area um^2.&quot;</span></code></pre></div>
 <p><strong><code>subClass block</code> 是什么</strong> 库里的单元分类：<code>block</code> 就是 Macro/SRAM（大块不可拆），其余是标准单元。</p>
 <p><strong>stdcell 面积直接相减</strong></p>
-<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">set all_stdcells_area [expr $all_cells_area - $all_macros_area]</span><span class="ln ">echo &quot;The total area of all std cells is $all_stdcells_area um^2.&quot;</span></code></pre></div>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># stdcell 面积 = 总面积 - macro 面积（不用再遍历一遍）</span><span class="ln ">set all_stdcells_area [expr $all_cells_area - $all_macros_area]</span><span class="ln ">echo &quot;The total area of all std cells is $all_stdcells_area um^2.&quot;</span></code></pre></div>
 <p>不用再遍历一遍，相减更快且不会漏。</p>
 <p><strong>算出该给多大面积（落脚点）</strong></p>
-<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">set total_estimate_area [expr $all_stdcells_area / 0.6 + $all_macros_area / 0.7]</span><span class="ln ">echo &quot;The estimated area is $total_estimate_area um^2.&quot;</span></code></pre></div>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 由面积反推需要的 Die 面积：stdcell 按 60% 利用率，macro 按 70%</span><span class="ln ">set total_estimate_area [expr $all_stdcells_area / 0.6 + $all_macros_area / 0.7]</span><span class="ln ">echo &quot;The estimated area is $total_estimate_area um^2.&quot;</span></code></pre></div>
 <div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">需要的总面积 = stdcell 面积 ÷ 0.6  +  macro 面积 ÷ 0.7</span><span class="ln ">                    ↑                    ↑</span><span class="ln ">              stdcell 按 60% 利用率    macro 按 70% 利用率</span></code></pre></div>
 <p><strong>为什么 macro 的系数（0.7）比 stdcell（0.6）高</strong> macro 是硬块，面积实打实，不需要像 stdcell 那样留大量通道；但也不能 100%——macro 之间必须留 channel（第 7 课时算过怎么算）。</p>
 <p><strong>怎么用这套结果</strong></p>
@@ -351,6 +373,14 @@
 <p><strong>ICC2 版本的差异</strong>（换工具时用）</p>
 <div class="tbl"><table><thead><tr><th>项目</th><th>Innovus</th><th>ICC2</th></tr></thead><tbody><tr><td>查对象</td><td><code>dbGet</code></td><td><code>get_cells</code> / <code>get_attr</code></td></tr><tr><td>遍历</td><td><code>foreach</code></td><td><code>foreach_in_collection</code></td></tr><tr><td>利用率系数</td><td>stdcell 0.6 / macro 0.7</td><td>stdcell 0.65 / macro 0.82</td></tr></tbody></table></div>
 <p><strong>这不是谁对谁错</strong>，是两个工具的默认假设不同。用哪个工具就按哪个系数，或用你公司规范里的值。</p>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Group Path</span><span class="term-zh">路径分组</span></div>
+  <div class="term-b"><p>把时序路径按类型分组（reg2reg、in2reg、reg2out、in2out 等），每组可以单独设优化力度。工具优化时不是一视同仁，而是按组的 effortLevel 分配算力。</p></div>
+</div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Path Margin</span><span class="term-zh">路径余量</span></div>
+  <div class="term-b"><p>临时给某组路径<strong>加严目标</strong>的手法。原本违例 -20ps，故意告诉工具目标是 -120ps，工具拼命优化到 -80ps，再撤掉 margin，实际已经超额完成。代价是可能过度优化（面积功耗增加）。</p></div>
+</div>
 <h3>五、Timing-driven 与 Congestion-driven Placement</h3>
 <p>现代 Placement 工具不仅考虑单元之间的连接距离，还会考虑时序和拥塞。</p>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l13-5.png" data-fig="stage3-l13-5.png"><img src="/fig/stage3-l13-5.png" alt="图 5：Timing-driven 与 Congestion-driven Placement 的权衡示意。" loading="lazy" decoding="async"></a><figcaption>图 5：Timing-driven 与 Congestion-driven Placement 的权衡示意。</figcaption></figure>
@@ -405,26 +435,54 @@
 <div class="tbl"><table><thead><tr><th>现象</th><th>可能原因</th><th>排查方向</th></tr></thead><tbody><tr><td>大量标准单元 Unplaced</td><td>没有 Row / Site，或可放置面积不足</td><td>检查 Core、Rows、Blockage、Region 和 Site</td></tr><tr><td>Macro 被移动</td><td>Macro 没有按项目要求 fixed</td><td>查询 Macro pStatus，核对 Floorplan 约束</td></tr><tr><td>局部密度很高</td><td>局部逻辑聚集、Blockage 使有效面积减少</td><td>查看 Density Map，检查 Partial / Soft Blockage</td></tr><tr><td>Global Placement 后仍有重叠</td><td>尚未完成合法化，或存在约束冲突</td><td>确认流程是否执行 Legalization，运行 checkPlace</td></tr><tr><td>大量 Off-grid / Site 违规</td><td>LEF Site、Row 或坐标不匹配</td><td>检查 LEF、Row、Placement Grid 和实例尺寸</td></tr><tr><td>拥塞热点明显</td><td>局部单元过密、宏间通道过窄、PG 资源占用</td><td>结合 Density Map、Channel、Blockage 和 PG 资源分析</td></tr><tr><td>时序结果异常</td><td>SDC / MMMC 缺失或分析视图不正确</td><td>检查时钟、约束、Library 和 Active Views</td></tr></tbody></table></div>
 <h4>9.1 判断 Placement 是否可以继续</h4>
 <ul><li>标准单元已完成放置，Unplaced 实例数量有合理解释。</li><li>checkPlace 中没有未处理的重叠、Off-grid、Site、Region / Fence 等违规。</li><li>Density Map 没有无法接受的局部热点。</li><li>拥塞估计和日志 Overflow 已检查，异常区域有分析记录。</li><li>Macro、Halo、Blockage 和 PG 结构没有被意外破坏。</li><li>Placement 后数据库已保存，关键报告和 Log 已归档。</li></ul>
-<h3>十、课后实操练习</h3>
-<p>请使用第十二课交付的 Floorplan 数据库，在 Innovus 20.10 中完成一次基础 Placement。当前如果仍显示 Not in Memory，请先恢复数据库。</p>
-<ol><li>恢复 Floorplan checkpoint，确认设计名称、Core Box 和 Macro 数量正确。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>通过 GUI 显示 Row、StdCell、Macro、Blockage 和 Power 对象。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>使用 getPlaceMode 查看当前 Placement 设置，并记录非默认设置。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>运行 place_opt_design，观察 Log 中 Global Placement 和 Legalization 的执行情况。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>运行 checkPlace，记录 Placed / Fixed / Unplaced 数量和违规类型。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>运行 reportDensityMap，观察局部密度分布并记录热点位置。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>检查 Macro 是否保持原有位置和 fixed 状态，确认 PG / Blockage 没有被意外破坏。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>保存 placement_01.enc，并归档 Placement Log、checkPlace 报告和 Density Map 截图。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<div class="lab"><div class="lab-h"><span class="lab-tag">动手</span>上机练一遍</div><div class="lab-b"><ol><li>恢复 Floorplan checkpoint，确认设计名称、Core Box 和 Macro 数量正确。</li><li>通过 GUI 显示 Row、StdCell、Macro、Blockage 和 Power 对象。</li><li>使用 getPlaceMode 查看当前 Placement 设置，并记录非默认设置。</li><li>运行 place_opt_design，观察 Log 中 Global Placement 和 Legalization 的执行情况。</li><li>运行 checkPlace，记录 Placed / Fixed / Unplaced 数量和违规类型。</li><li>运行 reportDensityMap，观察局部密度分布并记录热点位置。</li><li>检查 Macro 是否保持原有位置和 fixed 状态，确认 PG / Blockage 没有被意外破坏。</li><li>保存 placement_01.enc，并归档 Placement Log、checkPlace 报告和 Density Map 截图。</li></ol>
+<p>验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。</p></div></div>
 <h4>知识检测</h4>
 <div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>参考答案要点</th></tr></thead><tbody><tr><td>1</td><td>Global Placement 与 Legalization 的主要区别是什么？</td><td>前者计算整体布局位置；后者把单元调整到合法 Row / Site 并消除重叠</td></tr><tr><td>2</td><td>Site 的作用是什么？</td><td>定义标准单元合法放置的最小网格单位</td></tr><tr><td>3</td><td>为什么平均利用率不能代表所有局部区域都不拥塞？</td><td>局部 Bin 密度可能远高于全局平均值</td></tr><tr><td>4</td><td>Timing-driven Placement 可能带来什么副作用？</td><td>关键单元聚集，可能增加局部密度和拥塞</td></tr><tr><td>5</td><td>place_opt_design 主要完成什么？</td><td>标准单元 Placement 与集成的 Pre-CTS 优化流程</td></tr><tr><td>6</td><td>checkPlace 和 reportDensityMap 的作用有什么不同？</td><td>前者检查放置合法性；后者显示局部密度分布</td></tr><tr><td>7</td><td>为什么 Placement 前要检查 SDC / MMMC？</td><td>否则时序驱动布局可能缺少正确的时序目标</td></tr></tbody></table></div>
+<div class="pit"><div class="pit-h">常见坑 · 把 place 阶段的 hold 违例当真</div><div class="pit-b"><p><strong>现象</strong>：跑完 place，看报告发现 hold 有一堆负 slack，赶紧去修。</p>
+<p><strong>事实</strong>：place 阶段时钟还是 <strong>ideal</strong>（工具假设时钟同时到达所有寄存器），这时候 hold 天生就满足，如果报出 hold 违例，通常是约束或模型配错了。</p>
+<p><strong>为什么 hold 与频率无关</strong> 从公式推导就能看出来：</p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">hold 条件：Tlaunch + Tck2q + Tdatapath &gt; Tcapture + Thold + Tuncertainty</span><span class="ln ">                                        ↑ 注意 Tcycle 被消掉了</span></code></pre></div>
+<p>因为 hold 比较的是「下一个数据」和「当前捕获沿」，两边都加了同一个周期，相减时抵消。<strong>所以降低频率不会改善 hold。</strong></p>
+<p><strong>记住</strong>：<strong>place 阶段不看 hold，hold 的问题留到 Post-CTS 修</strong>（那时时钟是真实的，才有意义）。</p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · 用平均密度判断「还能不能放进更多单元」</div><div class="pit-b"><p><strong>现象</strong>：<code>checkPlace</code> 报平均密度 55%，觉得还有空间，继续往里塞。</p>
+<p><strong>事实</strong>：平均 55% 可能意味着「大部分区域 50%，某几个角落 95%」。工具报的是汇总值，不反映分布。</p>
+<p><strong>后果</strong>：那个 95% 的角落，CTS 一插 buffer 就爆，route 一绕就 short，而你看总数字觉得没问题。</p>
+<p><strong>做法</strong>：看 <strong>Density Map</strong>（密度热图），确认没有局部尖峰；必要时用 partial blockage 局部降密度。</p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · 死磕 WNS 却不管 TNS</div><div class="pit-b"><p><strong>现象</strong>：WNS 是 -0.05ns，觉得很轻微，直接往下走。</p>
+<p><strong>事实</strong>：同样是 -0.05ns，TNS 可能是 -0.06ns（只有一条路径略超，好修），也可能是 -8ns（上百条路径超标，难修）。</p>
+<p><strong>后果</strong>：看着 WNS 数值小就以为没事，实际后面 CTS 之后 TNS 会放大，变成一堆收敛不了的路径。</p>
+<p><strong>判断方法</strong>：<strong>先看 TNS 判断工作量，再看 WNS 判断最差程度。</strong> TNS 超过 -5ns 通常是结构性问题，要回头改 FP 或降密度，不是修几条路径能解决的。</p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · 为了修 setup 把单元都换成大驱动</div><div class="pit-b"><p><strong>现象</strong>：setup 违例，把所有关键路径上的 buffer 全换成 X8、X16。</p>
+<p><strong>事实</strong>：大驱动单元面积大、漏电大。全换大驱动会让面积暴涨、功耗上升，而且可能把别处的密度挤爆。</p>
+<p><strong>后果</strong>：setup 修好了，但面积超预算、功耗超标、密度爆掉导致 route 绕不通——一个问题换成三个问题。</p>
+<p><strong>正确做法</strong>：优先用 <strong>Path Margin</strong> 让工具多努力一轮；其次才考虑局部换驱动；换的时候只动真正关键的那几条路径。</p></div></div>
+<div class="quiz"><div class="quiz-h">自测</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>Global Placement、Legalization、Detailed Placement 三个阶段各做什么？为什么不能一步到位？</div>
+  <div class="q-a">Global 只管位置不管合法（按时序/拥塞/线长算理想位置，允许重叠）；Legalization 把它挪到合法位置（进 Row、对齐 Site、消重叠）；Detailed 做局部微调。不能一步到位是因为「最优位置」往往不合法，而强行合法化会破坏优化效果，所以要分阶段、合法化后再优化一轮。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>Scan Reorder 为什么必须在 place 之后做？</div>
+  <div class="q-a">因为扫描链的连接顺序是 DFT 按逻辑排的，和物理位置无关。place 之后位置确定了，按位置重排链的顺序才能让连线变短。不做的话，链上相邻的触发器可能被摆在芯片对角，拉一条横穿全片的长线。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>Multibit Banking 的收益和代价分别是什么？</div>
+  <div class="q-a">收益：多个相同单元合并成一个多比特单元，共享内部结构，省面积、省连线（时钟线从 4 根变 1 根）、省时钟功耗。代价：合并后的单元必须摆在一起，失去分别优化的灵活度。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>group_path 的四类基本分组是什么？哪一组该给高力度？</div>
+  <div class="q-a">reg2reg（寄存器到寄存器）、in2reg（输入到寄存器）、reg2out（寄存器到输出）、in2out（输入直通输出）。reg2reg 该给 high，因为芯片性能主要由它决定；其他三组通常有约定的外部延迟预算，给 low 就够。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>Path Margin 这个技巧的原理是什么？为什么有效？代价是什么？</div>
+  <div class="q-a">原理是工具按你给的目标优化。你虚报一个更严的目标（-120ps），工具就拼命优化，实际修到 -80ps，撤掉 margin 后回头看不违例了。有效是因为「骗」工具多干活。代价是可能过度优化，面积和功耗增加，所以只在关键路径局部用。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>为什么 place 阶段不看 hold？</div>
+  <div class="q-a">因为此时时钟是 ideal 的，工具假设时钟同时到达所有寄存器，Tlaunch = Tcapture，hold 条件天然满足。而且从公式看 Tcycle 被抵消，hold 与频率无关。真正有意义的 hold 分析要等 CTS 之后时钟变真实。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>WNS 和 TNS 分别告诉你什么？为什么要一起看？</div>
+  <div class="q-a">WNS 告诉你最差的那一条有多差（判断能不能救），TNS 告诉你一共有多少违例（判断要花多少工作量）。两者数值可能差很多：WNS 一样但 TNS 差 100 倍，工作量差十倍。只看 WNS 会严重误判。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>为什么不能靠「全部换大驱动」修 setup？</div>
+  <div class="q-a">大驱动单元面积大、漏电大。全换会让面积暴涨、功耗超标、密度挤爆导致 route 绕不通。一个问题换成三个问题。应该优先用 pathmargin 让工具多努力，其次局部换真正关键的路径。</div>
+</div></div>
+<div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul><li>能说出三个布局阶段各做什么，以及为什么不能合并</li><li>能解释 Scan Reorder 的必要性，以及不做会导致什么</li><li>能说出 Multibit Banking 的收益与代价</li><li>能列出 group_path 四类分组，并说出哪组给 high effort</li><li>能解释 pathmargin 的原理与代价，知道该在什么范围用</li><li>能用脚本算出总面积并反推 Die 尺寸</li><li>知道 place 阶段不看 hold，并能用公式说明原因</li><li>会同时看 WNS 和 TNS 判断收敛工作量</li><li>会看 Density Map 而不是只看平均密度</li></ul></div>
 <h3>十一、本课总结与下一课</h3>
 <ul><li>理解 Placement 在 Floorplan、Powerplan、CTS 和 Route 之间的位置。</li><li>掌握 Standard Cell、Row、Site 的基本关系。</li><li>理解 Global Placement、Legalization 和 Detailed Placement 的区别。</li><li>理解全局利用率、局部 Density Map 与拥塞的区别。</li><li>理解 Timing-driven 和 Congestion-driven Placement 的权衡。</li><li>能够在 Innovus 20.10 中使用 place_opt_design、checkPlace 和 reportDensityMap。</li><li>能够保存 Placement checkpoint 并整理基础检查结果。</li></ul>
 <p>下一课：Placement 第 2 / 4 课时 Placement Density、目标密度设置、拥塞分析与 Placement Mode 调整。下一课将深入学习 Density Map、局部热点、拥塞驱动布局和如何调整 placer 参数。</p>

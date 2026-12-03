@@ -11,22 +11,10 @@ summary: 不同模块可能使用不同的时钟频率、相位和工作模式�
 
 ## 第 27 课时｜多时钟域、Generated Clock 与 Clock Gating {#l27}
 
-本课学习目标：
-
-- 理解 Multi-Clock Design 和 Clock Domain。
-- 区分 Primary Clock 与 Generated Clock。
-- 理解 Generated Clock 的源时钟、分频和相位关系。
-- 理解 Clock Gating Cell 的工作原理。
-- 学习 Clock Gate 的时钟输入、输出和控制端。
-- 区分 Stop Pin、Ignore Pin 和 Exclude Pin。
-- 理解多个 MMMC Mode 下的时钟树配置。
-- 学习多个 Skew Group 的组织和检查。
-- 掌握 Innovus 20.10 多时钟 CTS 的检查流程。
-- 建立 Multi-Clock CTS 的配置、运行和验收方法。
-
-**课程定位** 本课聚焦多时钟架构下的 SDC 约束、Clock Tree Graph、Skew Group 和 Clock Gating。先保证时钟关系正确，再让 CCOpt 建立物理时钟树。
-
-**图片真实性说明** 本课使用你提供的真实 Innovus 20.10 主界面截图标注 Clock / Timing 菜单；其余九张图为原创教学绘制示意图。AI 图片生成服务本次报错，未能生成 AI 图片。没有实际 CTS 数据库 / GDS，因此不会把示意图冒充真实芯片局部照片。
+:::goal 能解释为什么一颗芯片需要多个时钟域，以及跨域时会带来什么时序问题；能写出 create_generated_clock 并指明源时钟、分频比、相位关系；能说清 Clock Gating 单元的工作原理和它省下的功耗来自哪里；能解释为什么门控单元的控制端（EN）也要检查时序，以及检查的是什么；能区分 Stop Pin / Ignore Pin / Exclude Pin 三种 pin 类型，知道设错会怎样；能说清多时钟域下 CTS 要额外注意什么（域内平衡、域间关系）。
+:::
+:::scene 前面讲的都是「一棵时钟树、一个时钟域」。真实芯片不是这样：CPU 跑 1.5GHz、总线跑 500MHz、外设 48MHz、还有各种分频和门控产生的时钟。**每棵树要各自平衡，而且它们之间还有相位关系要维护。** 这一课讲多时钟域在 CTS 里意味着什么，以及门控时钟（clock gating）这个省功耗的结构为什么会让 CTS 变复杂。
+:::
 
 ### 一、Multi-Clock：一颗芯片为什么有多个时钟？
 
@@ -66,6 +54,7 @@ Primary Clock 通常来自芯片外部的时钟输入，或者在设计中被指
 #### 2.1 定义 Primary Clock
 
 ```tcl
+# 定义主时钟：名字、周期 2ns（500MHz）、占空比 50%
 create_clock \
     -name clk_sys \
     -period 10.0 \
@@ -77,6 +66,7 @@ create_clock \
 #### 2.2 定义 Generated Clock
 
 ```tcl
+# 定义派生时钟：必须指明源时钟和分频比
 create_generated_clock \
     -name clk_div2 \
     -source [get_pins u_div2/CK] \
@@ -124,6 +114,18 @@ report_clocks
 ```
 
 **不要把 ICG 当成分频器** Clock Gating 只是允许或屏蔽时钟脉冲，通常不改变主时钟的基本周期；Generated Clock 的 divide_by / multiply_by 则用于描述真正的频率或边沿变换。
+
+:::term Clock Domain | 时钟域
+由同一个时钟驱动的所有逻辑。跨时钟域的信号需要同步处理（否则亚稳态），后端要保证同域内平衡好、跨域关系不被打乱。
+:::
+
+:::term Clock Gating Cell | 门控单元
+用来「关掉某个模块的时钟」的单元（本质是个受控的与门/锁存器+与门）。模块不工作时关掉时钟，省下整条时钟线的翻转功耗——时钟网络通常占芯片总功耗的 20%~40%。
+:::
+
+:::term Gating Check | 门控检查
+检查门控单元控制端（EN）的时序：EN 必须在时钟的「低电平期间」稳定，不能在时钟高电平中途变化，否则会切出半截脉冲（毛刺），导致下游触发器采错。
+:::
 
 ### 四、Clock Gating：为什么芯片需要时钟门控？
 
@@ -462,74 +464,26 @@ puts "MULTI-CLOCK CTS REVIEW FINISHED: $run_id"
 
 **非常重要** 不要同时运行 ccopt_design -cts 和完整 ccopt_design。选用哪一种取决于项目 Flow。也不要在没有确认 ICG / Pin 类型的情况下取消注释所有可选配置。
 
-### 十五、课后实操练习
-
-请使用第二十四课 Clock Tree ECO 完成后的数据库副本。不要覆盖唯一的 CTS 成果数据库。
-
+:::lab 上机练一遍
 1. 恢复 Post-CTS 数据库，记录 Top Name、Run ID、Innovus 20.10 版本。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 2. 保存 preCTS_multiclock.enc 或本课分析分支 Checkpoint。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 3. 运行 report_clocks，记录所有 Primary Clock 和 Generated Clock。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 4. 选择一个 Divider，核对其 Master Clock、Source Pin、Output Pin 和 divide_by 比例。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 5. 计算一个 divide_by 2 Generated Clock 的理论周期和频率。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 6. 检查 ICG 实例，记录 CLK、EN、GCLK 的真实 Liberty Pin 名称。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 7. 确认 ICG 是否具有正确的 gating setup / hold timing arcs。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 8. 检查控制 ICG EN 的 Fan-in Register 到 EN 的 Timing Path。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 9. 确认 CCOpt 能正确识别 Clock Gating Cells。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 10. 检查特殊时钟 Pin 的 Stop / Ignore / Exclude 定义。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 11. 分别查看 func / scan / test 等 Constraint Mode 下的 Mux Case Analysis。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 12. 生成 create_ccopt_clock_tree_spec，并检查 Clock Tree / Skew Group 结构。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 13. 执行项目批准的 ccopt_design 模式，保存 Innovus Log。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 14. 生成 report_ccopt_clock_trees 和 report_ccopt_skew_groups。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 15. 在所有相关 Mode / Corner 下运行 Setup / Hold Timing。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 16. 保存最终数据库、时钟树报告、Skew Group 报告和关键路径截图。
 
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
+验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
+:::
 #### 知识检测
 
 | 题号 | 问题 | 参考答案要点 |
@@ -548,6 +502,75 @@ puts "MULTI-CLOCK CTS REVIEW FINISHED: $run_id"
 | 12 | 为什么不能把 ICG 输出随便定义成独立 Primary Clock？ | 它通常是主时钟门控后的传播分支，错误定义会破坏时钟关系 |
 | 13 | 为什么 CCOpt 前不应提前 set_propagated_clock？ | CCOpt 会负责切换到 propagated clock 并更新 source latency |
 | 14 | 为什么不能只检查一个 Mode 的 Skew？ | 其他 Mode / Corner 可能选择不同路径并产生不同结果 |
+
+:::pitfall 忘记定义 generated clock，工具把它当成独立主时钟
+**现象**：设计里有 div_clk（主时钟二分频），SDC 只定义了主时钟。CTS 跑完发现跨这两个时钟的路径时序很奇怪。
+
+**事实**：没有 `create_generated_clock`，工具不知道 div_clk 和主时钟的**相位关系**。它会当成一个完全独立的时钟处理。
+
+**后果**：
+- 跨域路径的时序算错（可能假通过）；
+- 两棵树分别建、各自定目标，做完发现互相不对齐；
+- hold 分析完全失真。
+
+**做法**：所有分频/倍频/门控后产生的时钟，都必须用 `create_generated_clock -source <源时钟> -divide_by N` 显式定义。
+:::
+
+:::pitfall 把 Stop Pin 和 Ignore Pin 混用
+**现象**：某个模块内部的时钟不想让顶层平衡，随手设了个 pin 类型，结果下游触发器没时钟了。
+
+**事实**：三种 pin 的行为完全不同：
+
+| 类型 | 行为 | 用错后果 |
+|---|---|---|
+| **Stop Pin** | 树到此停止，不再往下长 | 误设 → 下游没时钟，**功能失效** |
+| **Ignore Pin** | 完全忽略它，当不存在 | 误设 → 该 sink 不参与平衡，skew 变大 |
+| **Exclude Pin** | 从这个点往后排除 | 视具体实现 |
+
+**后果**：Stop Pin 设错是最严重的——下游直接没有时钟，芯片不工作，而且这种错误在版图上完全看不出来。
+
+**做法**：设之前先确认「这个点后面还要不要往内建树」。要停才用 Stop；只是不想参与平衡用 Ignore。
+:::
+
+:::pitfall 门控单元的 EN 端时序不检查
+**现象**：CTS 时只关注时钟线的 skew 和 transition，EN 端没管。
+
+**事实**：门控单元的 EN 必须在**时钟低电平期间稳定**。如果 EN 在时钟高电平中途翻转，输出会切出半截脉冲（毛刺）。
+
+**后果**：下游触发器收到一个宽度不足的时钟脉冲，可能采错值或进入亚稳态。这类问题**极难复现**（取决于 EN 翻转的时刻），仿真也容易漏。
+
+**做法**：跑 gating check（`report_ccopt_clock_tree ... -gating` 或专用命令），确认 EN 的 setup/hold 都满足。
+:::
+
+:::pitfall 多时钟域只平衡域内，不管域间
+**现象**：每个时钟域内的 skew 都调得很好，但跨域路径时序不合格。
+
+**事实**：域内 skew 小不代表域间关系对。跨域路径的时序取决于两个域的**latency 之差**。
+
+**后果**：两个域各自都很整齐，但一个 latency 是 800ps、另一个是 1200ps，跨域路径就凭空多了 400ps 的不确定性。
+
+**做法**：多时钟域设计要额外关注 **balance group**——把有逻辑关联的时钟放进同一组，让它们的 latency 对齐（用 `create_clock_balance_group`）。
+:::
+
+:::quiz
+一颗芯片为什么需要多个时钟域？| 因为不同模块的需求不同：CPU 要高频，总线中等，外设低频；不同模块可能要独立降频省电；还有分频、倍频、门控产生的各种时钟。统一用一个时钟会让低频模块白白耗电，也无法满足不同接口的速率要求。
+create_generated_clock 必须写明什么？不写会怎样？| 必须写明源时钟（-source）、分频或倍频关系（-divide_by / -multiply_by）、以及可选的相位。不写的话工具会把它当独立主时钟，跨域时序算错、两棵树各自为目标、hold 分析失真。
+Clock Gating 省下的功耗来自哪里？为什么效果显著？| 来自关掉不工作模块的时钟翻转。时钟网络通常占芯片总功耗的 20%~40%（因为时钟线长、电容大、每个周期都翻转），关掉一部分效益非常明显。
+门控单元的 EN 端为什么要检查时序？检查的是什么？| 因为 EN 必须在时钟低电平期间稳定。如果 EN 在时钟高电平中途翻转，输出会切出半截脉冲（毛刺），下游触发器收到宽度不足的时钟会采错或进入亚稳态。检查的是 EN 相对于时钟的 setup/hold。
+Stop Pin、Ignore Pin、Exclude Pin 有什么区别？哪个设错后果最严重？| Stop Pin 让树停止不再往下长；Ignore Pin 完全忽略该点当不存在；Exclude Pin 从该点往后排除。Stop Pin 设错最严重——下游直接没时钟，功能失效，而且版图上完全看不出来。
+多时钟域 CTS 除了域内平衡还要注意什么？| 域间关系。用 create_clock_balance_group 把有逻辑关联的时钟放一组，让它们的 latency 对齐。否则各域虽整齐，但 latency 差很大，跨域路径会凭空多出不确定性。
+为什么说 clock gating 让 CTS 变复杂了？| 因为门控单元本身在时钟路径上（增加一级延迟），它的 EN 端有时序要求（要额外检查），而且工具要正确识别它为 gating cell 而不是普通 buffer。它还让树的拓扑出现「一个节点驱动多个下游」的特殊结构。
+:::
+
+:::check
+- 能解释芯片为什么需要多个时钟域
+- 能写出 create_generated_clock 并指明源时钟与分频关系
+- 能说清不定义 generated clock 会导致哪些错误
+- 能解释 clock gating 省功耗的原理与占比
+- 能说清 EN 端为什么要检查时序、检查什么
+- 能区分 Stop / Ignore / Exclude 三种 pin，知道 Stop 设错的严重后果
+- 知道多时钟域要用 balance group 对齐域间 latency
+:::
 
 ### 十六、本课总结与下一课
 

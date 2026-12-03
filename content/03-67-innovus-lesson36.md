@@ -11,22 +11,10 @@ summary: Detailed Route 完成，只能说明信号线已经基本铺设出来�
 
 ## 第 38 课时｜Routing 收尾与 Chip Finishing {#l38}
 
-本课学习目标：
-
-- 理解 Chip Finishing 为什么不是简单的“收尾”，而是会改变版图和寄生的物理实现阶段。
-- 区分 Filler、EndCap、WellTap、Decap、Metal Fill 和 Via Fill。
-- 理解 Metal / Cut Density 的窗口检查和工艺约束。
-- 掌握 setViaFill / setMetalFill / addViaFill / addMetalFill 的推荐顺序。
-- 理解 Metal Fill 对 RC / Timing 的影响，以及 post-fill trimming 的风险。
-- 区分 Innovus 原生 DRC / Connectivity 检查与 Foundry Signoff DRC / LVS。
-- 理解 EM / IR 分析的目的和 Voltus 等专用工具的角色。
-- 掌握 Post-Fill Timing、RC 更新和最终验证流程。
-- 能够导出 GDSII / OASIS、DEF、Verilog、SPEF 等交付文件。
-- 建立最终数据库、报告、Waiver 和 Handoff Manifest 的可追溯管理习惯。
-
-**课程定位** 第三十三课学习 Global Route，第三十四课学习 Detailed Route，第三十五课学习 Post-Route Optimization。本课完成 Route 阶段最后的 Chip Finishing 与 Handoff。
-
-**图片真实性说明** 本课使用你之前提供的真实 Innovus 20.10 主界面截图标注 Place / Route / Verify 菜单；其余八张图为原创教学示意图。AI 图片生成服务本次返回错误，不能重试，因此没有 AI 图片，也没有把原创示意图冒充真实芯片照片。
+:::goal 能说清 Chip Finishing 为什么不能算「收尾」（它会改版图、改寄生、改时序）；能区分 Filler / EndCap / WellTap / Decap 四种物理单元各防什么问题；能解释 Metal Fill 为什么必须做（CMP 平坦度）以及它为什么会影响时序；能说出 Metal Fill 和 Via Fill 的推荐顺序及原因；能判断 Fill 之后是否需要重跑 STA 和 DRC。
+:::
+:::scene 线布通了、DRC 也过了，看着可以交付。但 Foundry 会拒绝——**因为芯片的金属密度不均匀**。密度低的区域在化学机械抛光（CMP）时会被过度磨薄，导致上面的层塌陷。Chip Finishing 就是补这些「空」：填空隙的单元、填金属、填 Via。而这些填补动作会**改变寄生参数、进而改变时序**，所以它不是收尾，是又一轮物理改动。
+:::
 
 ### 一、Chip Finishing 是什么？为什么 Route 完成还不能交付？
 
@@ -46,6 +34,22 @@ Chip Finishing 是在已完成布线的设计基础上，检查并补齐必要�
 | Handoff | 导出最终版图、网表、约束和报告 | GDS / OASIS / DEF / Verilog / SPEF |
 
 **最重要的原则** Chip Finishing 会改变物理版图，也可能改变电气寄生。任何 Fill、Trim、ECO 或重新布线之后，都要针对新的数据库重新检查。
+
+:::term Filler Cell | 填充单元
+放在标准单元之间的空隙里，没有逻辑功能。作用是保证阱和电源轨连续、维持密度、方便制造。
+:::
+
+:::term EndCap Cell | 边缘单元
+打在 Core 和 macro 的**四周边缘**上，防止边缘效应（过刻蚀、应力不均）影响最外侧的单元。
+:::
+
+:::term WellTap Cell | 阱接触单元
+给阱（well）提供**衬底接触**，防止闩锁效应（latch-up）。闩锁会让 VDD 和 VSS 之间形成低阻通路，轻则功能异常重则烧毁。
+:::
+
+:::term Decap Cell | 去耦电容单元
+本质上是一个「电容」，放在电源和地之间。局部电路突然需要大电流时，它就近提供电荷，减小瞬时电压跌落（动态 IR Drop）。
+:::
 
 ### 二、Physical-only Cells：Filler、EndCap、WellTap、Decap 有什么区别？
 
@@ -523,90 +527,30 @@ puts "CHIP FINISHING REVIEW FINISHED: $run_id"
 
 Signoff Metal Fill 提醒 部分项目会使用 Pegasus / PVS 的 Signoff Metal Fill，而不是仅使用 Innovus Native Fill。若使用外部 Signoff Fill，需按项目流程 StreamOut、运行 Fill Deck、将 Fill 数据加载 / 合并并做 Post-Fill 验证。
 
-### 十五、课后实操练习
-
-请使用第三十五课 Post-Route Optimization 完成并验收的数据库副本练习，不要覆盖唯一的 Routed Checkpoint。
-
+:::lab 上机练一遍
 1. 恢复最终 Routed 数据库，记录 Top、Run ID、Innovus 20.10 版本、SDC / MMMC 和 RC Corner。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 2. 保存 routed_before_finish.enc，并记录 Setup / Hold / DRV 基线。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 3. 检查 EndCap 是否已按 Floorplan / Placement Flow 插入。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 4. 检查 WellTap 的数量、间距、Power / Ground 连接和项目规则。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 5. 检查 Filler Cell List、Prefix、Row Gap 和多电压 Power Domain 设置。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 6. 如需增加 Decap，先记录目标区域、目标总电容和 Power / IR 分析依据。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 7. 查看 Tech LEF / Foundry Deck 中 Metal Density 与 Cut Density 规则。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 8. 记录 Metal Fill 的 Window Size / Step / Min / Max Density / Spacing。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 9. 按项目流程先配置 Via Fill，再配置 Metal Fill。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 10. 插入 Via Fill / Metal Fill 或运行外部 Signoff Fill Flow。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 11. 运行 verifyMetalDensity / verifyCutDensity，定位违规窗口。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 12. 运行 Post-Fill RC Extraction / Timing，比较 Fill 前后 WNS / TNS。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 13. 若 Timing 退化，评估 trimMetalFillNearNet，并复验 Density / DRC。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 14. 运行 verify_drc、verifyConnectivity、verifyProcessAntenna。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 15. 准备 LVS Source Netlist / Physical Netlist，运行项目指定的外部 LVS Deck。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 16. 使用 Voltus 或项目指定工具运行 Static / Dynamic IR 与 EM 检查。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 17. 记录所有 PASS / FAIL / NOT RUN / WAIVER 项目和责任人。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 18. 从最终验证通过的同一个 Checkpoint 导出 GDS / OASIS、DEF、Verilog、SPEF 和报告。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 19. 检查 GDS Map、Macro GDS Merge、Units、DEF Routing 和输出文件大小。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
 20. 保存最终 Checkpoint、Log、Signoff 报告、Map File、Rule Deck 版本和 Handoff Manifest。
 
-完成情况：□ 已完成   □ 未完成    备注：________________________________________
-
+验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
+:::
 #### 知识检测
 
 | 题号 | 问题 | 参考答案要点 |
@@ -625,6 +569,83 @@ Signoff Metal Fill 提醒 部分项目会使用 Pegasus / PVS 的 Signoff Metal 
 | 12 | 为什么 Post-Fill 必须更新 RC？ | Fill 改变金属环境，必须让寄生数据对应最终版图。 |
 | 13 | StreamOut 的 Map File 为什么重要？ | 它决定数据库 Layer / Datatype 如何映射到 GDS / OASIS，遗漏会导致图层未输出。 |
 | 14 | 最终 Handoff 为什么必须绑定同一个 Checkpoint？ | 确保 GDS、DEF、Netlist、SPEF 和报告对应同一版物理设计。 |
+
+:::pitfall 把 Metal Fill 当成「加就完事」，之后不重跑 STA
+**现象**：跑完 metal fill，DRC 全绿，直接签核。
+
+**事实**：Metal Fill 会在信号线旁边插入大量**悬浮金属**，它们和信号线之间产生耦合电容，**改变了寄生参数**。
+
+**后果**：填之前时序是达标的，填完之后 setup/hold 可能违例——因为线电容变大了。而你如果在填之前签核了，签的就是错的数据。
+
+**正确顺序**：
+```text
+extractRC → STA（基线）
+    ↓
+addMetalFill / addViaFill
+    ↓
+extractRC（重新提取！）→ STA（复验）
+    ↓
+DRC
+```
+**记住**：**Fill 之后必须重新提取 RC 并重跑 STA。**
+:::
+
+:::pitfall 四种物理单元分不清，乱填
+**现象**：以为 Filler、EndCap、WellTap、Decap 都是「填空的」，随便填一种就行。
+
+**事实**：四种单元防的是完全不同的问题：
+
+| 单元 | 防什么 | 不填的后果 |
+|---|---|---|
+| **Filler** | 阱/电源轨不连续 | DRC 报「well not connected」 |
+| **EndCap** | 边缘刻蚀/应力不均 | 最外侧单元性能偏差甚至失效 |
+| **WellTap** | 闩锁效应（latch-up） | 可能短路烧毁 |
+| **Decap** | 动态 IR Drop | 局部电压跌落导致功能错误 |
+
+**后果**：漏填 WellTap → 闩锁风险；漏填 EndCap → 边缘良率问题。这些都不是「版图看着不整齐」的问题，是真实的失效风险。
+
+**做法**：按 flow 里的顺序全部填上，每填一类都查对应的检查（well connectivity、latch-up 规则等）。
+:::
+
+:::pitfall Metal Density 只看全局平均值
+**现象**：报告说全片金属密度 62%，在规范内，觉得没问题。
+
+**事实**：Foundry 查的是**分窗口（window-based）密度**——把版图切成固定大小的窗口（如 100μm × 100μm），每个窗口都要达标。全局平均达标，某些窗口可能严重偏低。
+
+**后果**：CMP 时低密度窗口区域被过度磨薄，上层塌陷，造成良率损失甚至断路。而你的全局数字是合格的，问题查不出来。
+
+**做法**：用工具的分窗口密度检查（density check），逐窗口看有没有不达标，针对性地补 fill。
+:::
+
+:::pitfall 把 Via Fill 放在 Metal Fill 之后
+**现象**：先填金属，再填 Via。
+
+**事实**：Via 连接上下两层金属。先填金属的话，Via 要连的那两层的位置已经定了，可能没有合适的位置放 Via。
+
+**后果**：Via Fill 找不到合适位置，或填出来的 Via 悬空（连不到目标层），反而引入 DRC。
+
+**正确顺序**：**先 Via Fill，再 Metal Fill**（让 Metal Fill 去配合已经放好的 Via）。
+:::
+
+:::quiz
+Chip Finishing 为什么不能算「收尾」？| 因为它会实质改变版图：插入大量填充单元和金属，改变寄生参数，进而改变时序。所以它不是「收拾一下就走」，而是又一轮物理改动，做完必须重新提取 RC 并复跑 STA 和 DRC。
+Filler、EndCap、WellTap、Decap 各防什么问题？| Filler 保证阱和电源轨连续；EndCap 防边缘刻蚀和应力不均；WellTap 防闩锁效应（VDD-VSS 低阻通路导致短路烧毁）；Decap 提供局部电荷储能，防动态 IR Drop。
+Metal Fill 为什么必须做？不做会怎样？| 因为 Foundry 要求金属密度均匀，否则 CMP（化学机械抛光）时低密度区域会被过度磨薄、上层塌陷。不做 fill 就通不过 Foundry 的密度检查，芯片做不出来。
+Metal Fill 为什么会影响时序？| 因为插入的悬浮金属与信号线之间形成耦合电容，改变了线的寄生电容。电容变大导致延迟变大，可能让原本达标的路变成违例。
+Metal Density 为什么必须分窗口检查？| 因为 Foundry 查的是 window-based 密度（如 100μm 见方的小块），每块都要达标。全局平均达标但某块严重偏低，那块 CMP 时会磨过头，造成良率问题。
+Via Fill 和 Metal Fill 的顺序为什么是「先 Via 后 Metal」？| 因为 Via 连接上下层金属。先填金属会把两层的位置定死，Via 可能找不到合适位置或填成悬空。先放 Via，再让 Metal Fill 去配合它。
+填完 Fill 之后为什么必须重跑 STA 和 DRC？| 重跑 STA 是因为寄生参数变了（耦合电容增加）；重跑 DRC 是因为新增的金属和 Via 可能引入新的间距/包围违例。两者都不能省。
+:::
+
+:::check
+- 能解释 Chip Finishing 为什么不是「收尾」，而会改变时序
+- 能区分 Filler / EndCap / WellTap / Decap 四种单元及各自防的问题
+- 能说出 Metal Fill 的必要性（CMP 平坦度）
+- 能解释 Metal Fill 通过耦合电容影响时序的机制
+- 知道密度要分窗口检查，不能只看全局平均
+- 掌握 Fill 的正确顺序（先 Via 后 Metal）
+- 知道 Fill 之后必须重新 extractRC + 重跑 STA + 重跑 DRC
+:::
 
 ### 十六、本课总结与下一课
 

@@ -11,21 +11,10 @@ summary: CTS 不是打开数据库就直接运行 ccopt_design。正式运行前
 
 ## 第 20 课时｜CTS 前置条件与时钟约束检查 {#l20}
 
-本课学习目标：
-
-- 掌握 SDC 中 create_clock 的基本用法。
-- 掌握 create_generated_clock 的使用场景。
-- 学会检查 Clock Period、Waveform、Latency 和 Uncertainty。
-- 理解 Clock Sink 的识别原则。
-- 理解 MMMC Setup / Hold Analysis View。
-- 学会筛选 CTS 可使用的 Clock Buffer / Inverter。
-- 认识 Clock Gating Cell 与 CTS 的关系。
-- 使用 Innovus 20.10 检查 CCOpt 配置。
-- 完成 CTS 正式运行前的配置检查。
-
-**课程定位** 本课正式进入 CTS 准备工作。先确认时钟约束和 CTS 配置正确，再运行 ccopt_design。本课不执行完整 CTS。
-
-**图片真实性说明** 本课使用你提供的真实 Innovus 20.10 主界面截图标注 Clock 菜单；其余七张为教学绘制的时序、MMMC、Sink 和配置示意图，不冒充真实芯片 GDS 或真实 CTS 结果。AI 图片生成不是本课必要素材，因此未使用 AI 图片。
+:::goal 能写出正确的 create_clock（周期、波形、名称）；能判断什么时候需要 create_generated_clock，以及它和主时钟的关系；能检查 SDC 里的时钟约束有没有问题（周期对不上、时钟名在网表里不存在、generated clock 的源没定义）；能说清 CTS 前必须确认的五项前置条件；能解释为什么 CTS 需要 MMMC 的多 view 支持；能筛出 CTS 可用的 clock buffer / inverter 列表，并知道为什么有些单元不能用于时钟树。
+:::
+:::scene CTS 是后端流程里**最不能返工**的一步。它一旦建错，后面 OptCTS、route 全建立在错的基础上；而且时钟树改起来比布局改起来难十倍。所以在跑 `ccopt_design` 之前，必须把前置条件逐条确认——**SDC 对不对、时钟名在网表里存不存在、buffer 列表能不能用、MMMC 有没有配全**。这一课就是跑之前的那张检查表。
+:::
 
 ### 一、CTS 开始前必须具备哪些条件？
 
@@ -57,6 +46,18 @@ CTS 不是打开数据库就直接运行 ccopt_design。正式运行前，至少
 | Post-CTS | Propagated Clock | 已经建立实际时钟树，分析会考虑 Buffer 和 Clock Wire 的传播延迟 |
 
 **重要原则** CTS 前通常保持项目要求的 Ideal Clock 分析模式。CTS 完成后，再使用实际传播时钟进行分析。
+
+:::term create_clock | 定义主时钟
+SDC 里用来定义主时钟的命令。要写清三件事：时钟名（`-name`）、周期（`-period`，单位通常是 ns）、波形（`-waveform`，上升沿和下降沿的时刻）。**这是所有时序分析的起点**，周期写错全盘皆错。
+:::
+
+:::term Generated Clock | 派生时钟
+由主时钟经分频、倍频、或经过某个逻辑单元后产生的时钟（比如 div_clk、经过 ICG 的门控时钟）。用 `create_generated_clock` 定义，必须指明它的源时钟和分频关系，工具才能正确算出相位关系。
+:::
+
+:::term Clock Uncertainty | 时钟不确定性
+给时钟加的一个「保险余量」，覆盖 jitter（抖动）、skew 余量、以及模型误差。setup 和 hold 各有自己的 uncertainty，写小了时序会假通过，写大了会过度悲观。
+:::
 
 ### 二、SDC 主时钟：create_clock
 
@@ -217,6 +218,14 @@ set_case_analysis 1 [get_ports scan_mode]
 ```
 
 实际 scan_mode 端口名称、MUX 结构和 Case Analysis 必须根据网表和测试模式确定，不能直接照抄。
+
+:::term MMMC | Multi-Mode Multi-Corner
+一套配置机制，让同一个设计在**多个场景**下同时分析：不同工艺角（SS/TT/FF）、不同电压、不同温度、不同工作模式（功能/扫描/低功耗）。每个组合叫一个 view，一个 view 绑定一套 lib 和 sdc。
+:::
+
+:::term Analysis View | 分析视图
+MMMC 里的一个具体场景（比如 `ss_125c_func` = 慢角 + 高温 + 功能模式）。CTS 必须在所有相关 view 下都平衡好，不能只在一个 view 下调好就交。
+:::
 
 ### 五、MMMC：CTS 为什么需要多模式多角分析？
 
@@ -384,6 +393,7 @@ set_ccopt_property inverter_cells {
 #### 7.3 查看当前 CTS 单元配置
 
 ```tcl
+# 查看 CTS 当前使用的 buffer 列表
 get_ccopt_property buffer_cells
 get_ccopt_property inverter_cells
 get_ccopt_property clock_gating_cells
@@ -392,6 +402,7 @@ get_ccopt_property clock_gating_cells
 #### 7.4 检查为什么单元被过滤
 
 ```tcl
+# 查看某个单元被排除出时钟树的原因
 report_ccopt_cell_filtering_reasons \
     -cell_type buffer \
     -file reports/cts_buffer_filter.rpt
@@ -440,6 +451,7 @@ set_ccopt_property clock_gating_cells {
 #### 8.3 检查 Clock Gate
 
 ```tcl
+# 查看某个单元被排除出时钟树的原因
 report_ccopt_cell_filtering_reasons \
     -cell_type clock_gate \
     -file reports/cts_clock_gate_filter.rpt
@@ -489,6 +501,7 @@ create_ccopt_clock_tree_spec \
 如果使用 -file 输出 Tcl Spec，按照对应流程将其加载一次：
 
 ```tcl
+# 把之前生成并人工检查过的 spec 读回来
 source reports/ccopt_spec.tcl
 ```
 
@@ -589,6 +602,7 @@ set_ccopt_property clock_gating_cells {
 #### 11.4 第四步：检查单元筛选结果
 
 ```tcl
+# 查看某个单元被排除出时钟树的原因
 report_ccopt_cell_filtering_reasons \
     -cell_type buffer \
     -file reports/buffer_filter.rpt
@@ -603,6 +617,7 @@ report_ccopt_cell_filtering_reasons \
 #### 11.5 第五步：生成 Clock Tree Spec
 
 ```tcl
+# 由当前 SDC 自动生成 clock tree specification
 create_ccopt_clock_tree_spec \
     -file reports/ccopt_spec.tcl
 source reports/ccopt_spec.tcl
@@ -611,6 +626,7 @@ source reports/ccopt_spec.tcl
 #### 11.6 第六步：检查时钟树和 Sink
 
 ```tcl
+# 列出所有时钟树名称
 get_ccopt_clock_trees *
 get_ccopt_skew_groups *
 get_ccopt_clock_tree_sinks
@@ -651,58 +667,22 @@ get_ccopt_property clock_gating_cells
 
 **官方建议** 如果在生成 Spec 之后才修改重要的 Sink Type，原有 Spec 就可能不再符合最新配置，需要重新生成和复查。不要随意手工修改生成的 Spec 文件。
 
-### 十三、课后实操练习
-
-本课请先使用第十六课交付的 Placement 数据库，不要直接运行完整 CTS。
-
+:::lab 上机练一遍
 1. 恢复 Placement accepted.enc，确认 Top Name 和数据库状态。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 2. 打开真实 Innovus 20.10 的 Clock 菜单，记录菜单入口。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 3. 在 SDC 中找到主时钟 create_clock，记录 Clock Name、Period、Waveform。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 4. 找到设计中的分频器，检查是否存在对应 create_generated_clock。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 5. 运行 report_clocks，检查主时钟和派生时钟是否完整。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 6. 检查 MMMC Browser，记录所有活动 Setup / Hold View。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 7. 从 40nm Liberty / LEF 中找出候选 Clock Buffer 和 Clock Inverter。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 8. 确认是否存在合法的 Clock Gating Cell，并检查 Test Enable 相关要求。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 9. 运行 report_ccopt_cell_filtering_reasons，分析候选单元过滤原因。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 10. 完成 Clock Sink 特殊 Pin 检查，确认是否需要调整 sink_type。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 11. 生成 ccopt_spec.tcl 并检查 Clock Tree 和 Skew Group。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 12. 整理 CTS 配置检查报告，暂不运行 ccopt_design。
 
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
+验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
+:::
 #### 知识检测
 
 | 题号 | 问题 | 参考答案要点 |
@@ -719,6 +699,70 @@ get_ccopt_property clock_gating_cells
 | 10 | 为什么不能随意修改 sink_type？ | 会改变时钟树追踪边界和 Sink 平衡关系 |
 | 11 | create_ccopt_clock_tree_spec 的作用是什么？ | 根据活动时序约束生成时钟树规范 |
 | 12 | 生成 Spec 后是否应该直接运行 ccopt_design？ | 不是，应先检查 Tree、Skew Group、Sink 和 Cell 配置 |
+
+:::pitfall SDC 里的时钟名在网表里不存在
+**现象**：SDC 写得好好的，CTS 跑完报告说「port clk 找不到」，或者时序报告里全是 unconstrained。
+
+**事实**：`create_clock -name clk [get_ports CLK]` 里的 `CLK` 必须和网表里的**实际端口名完全一致**（大小写敏感）。名字对不上，这个时钟就等于没定义。
+
+**后果**：所有被这个时钟驱动的路径都变成「无约束」——时序分析根本不检查，报告看起来一片绿，实际上什么都没验。
+
+**怎么查**：跑 CTS 前先 `get_ports *clk*` 看看实际叫什么，或读 `init_design` 的 warning 里有没有「clock not found」。
+:::
+
+:::pitfall 忘记定义 generated clock，分频时钟被当成主时钟
+**现象**：设计里有 div_clk（二分频），SDC 只定义了主时钟，CTS 把 div_clk 的树也当成独立时钟建。
+
+**事实**：`create_generated_clock` 不只是「起个名字」，它告诉工具这个时钟和主时钟的**相位关系**。不定义的话，工具不知道 div_clk 的沿应该对齐到主时钟的哪里。
+
+**后果**：跨这两个时钟域的路径时序算错——可能假通过，也可能假违例。而且 CTS 会分别给两棵树定目标，做完发现两边对不齐。
+
+**做法**：所有分频、倍频、门控后产生的时钟，都要用 `create_generated_clock` 显式定义，并指明 `-source`（源时钟）和 `-divide_by`（分频比）。
+:::
+
+:::pitfall clock buffer 列表里混进了不能用于时钟树的单元
+**现象**：CTS 跑出来 clock transition 很差，或者 skew 怎么调都不收敛。
+
+**事实**：不是所有 buffer 都能做时钟树。以下几类要排除：
+- **驱动太弱的**：带不动时钟网络的大负载；
+- **HVT 单元**：速度慢，延迟大且不稳定；
+- **clock gating 单元**：它们本身在时钟路径上，不能被当成普通 buffer 用；
+- **有特殊功能标记的**（dont_use）。
+
+**后果**：混进去之后，工具建出来的树延迟差异巨大，skew 收不住，而且很难查明原因。
+
+**做法**：CTS 前显式给出可用列表（`set_ccopt_property buffer_cells {...}`），只放经过筛选的、驱动适中的 SVT/LVT buffer 和 inverter。
+:::
+
+:::pitfall 只在 setup view 下调好就交 CTS
+**现象**：CTS 在慢角（setup）下调得很漂亮，skew 达标，直接往下走。
+
+**事实**：MMMC 里有多个 view。CTS 需要在**所有相关 view 下都平衡**——尤其是 hold 用的快角。
+
+**后果**：慢角下完美的树，到快角下可能 hold 大面积违例。因为快角单元延迟小，各分支的差异被放大。
+
+**做法**：CTS 目标要同时看 setup view 和 hold view。跑完必须逐 view 检查 skew 和 latency 是否都在范围内。
+:::
+
+:::quiz
+create_clock 必须写清哪三件事？写错了会怎样？| 时钟名、周期（-period）、波形（-waveform，上升/下降沿时刻）。周期写错全盘皆错——所有时序分析都基于周期，周期偏小会假违例，偏大会假通过，芯片做出来跑不到目标频率。
+create_generated_clock 和 create_clock 的区别是什么？什么时候必须用前者？| create_clock 定义主时钟（从端口进来）；create_generated_clock 定义由主时钟派生出来的时钟（分频、倍频、门控后）。所有非直接从端口进来的时钟都必须用 generated 定义，因为它要指明与主时钟的相位关系。
+SDC 里的时钟名和网表端口名对不上会有什么后果？| 这个时钟等于没定义，被它驱动的所有路径都变成「无约束」，时序分析根本不检查。报告看起来一片绿，实际上什么都没验。要先 get_ports 查实际名字。
+为什么 CTS 需要 MMMC 多 view 支持？| 因为同一个设计要在多个工艺角/电压/温度/模式下签核。CTS 建的树必须在所有相关 view 下都平衡——只在慢角调好，到快角可能 hold 大面积违例。
+哪些单元不能用于时钟树？为什么？| 驱动太弱的（带不动大负载）、HVT（慢且延迟不稳定）、clock gating 单元（本身在时钟路径上）、以及标了 dont_use 的。混进去会导致树的延迟差异巨大，skew 收不住且难查。
+Clock Uncertainty 写得太小或太大各有什么问题？| 写太小：没覆盖足够抖动和模型误差，时序假通过，硅片上出问题；写太大：过度悲观，工具拼命优化，面积功耗浪费，甚至做不收敛。
+CTS 前必须确认哪几件事？| SDC 时钟定义正确（名字对得上、generated clock 齐全）、clock buffer 列表经过筛选、MMMC 所有 view 配置齐全、sink 识别正确、数据库是 placement 验收通过的版本。缺一项都可能白跑。
+:::
+
+:::check
+- 能写出正确的 create_clock，说清周期/波形各自的作用
+- 能判断哪些时钟必须用 create_generated_clock（分频/倍频/门控）
+- 能检查 SDC 时钟名与网表端口是否一致
+- 能说清 Clock Uncertainty 设大设小各有什么问题
+- 能解释 CTS 为什么需要多 view，只在 setup view 调好会出什么问题
+- 能筛出可用的 clock buffer / inverter 列表，并说出几类不能用的单元
+- 能列出 CTS 前的五项前置条件并逐条确认
+:::
 
 ### 十四、本课总结与下一课
 

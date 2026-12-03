@@ -202,18 +202,16 @@
       <p class="hero-en">Lesson 19: CCOpt Spec and CTS Parameter Configuration</p>
       <p class="hero-sum">上一课生成过 CCOpt Spec，本课讲怎么配。除 NDR、Route Type、Shielding 外，补充：2W1S/2W2S/4W2S 命名怎么读、加宽与加距各解决什么问题、主干用 2W2S 而末端只需 2W1S 的原因、clock gating 的原理与代价，以及 Stop/Ignore/Non-stop 三种特殊 pin 的区别。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈31 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈38 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="31"><section class="ch" id="l21" data-ch="l21" data-title="第 21 课时｜CCOpt Spec 与 CTS 参数配置">
+    <article id="article" data-est-min="38"><section class="ch" id="l21" data-ch="l21" data-title="第 21 课时｜CCOpt Spec 与 CTS 参数配置">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l21"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
-  <p>本课学习目标：</p>
-<ul><li>理解 CCOpt Clock Tree Specification 和 Route Type 的关系。</li><li>掌握 NDR 的双倍线宽、双倍间距和 Via 生成概念。</li><li>配置 Leaf / Trunk / Top 三类 Clock Route Type。</li><li>理解 Preferred Routing Layer 是偏好范围而不是绝对硬限制。</li><li>理解 VSS Shielding 的作用、资源代价和检查方式。</li><li>区分 target_max_trans 与 target_skew 的作用。</li><li>生成、加载、检查 CCOpt Spec。</li><li>完成一份可审阅的 CTS 配置 Tcl 模板。</li></ul>
-<p><strong>课程定位</strong> 本课重点是配置，不直接运行完整 CTS。真实 PDK 的 NDR、金属层、VSS 网名、Buffer 名称和时序目标必须由你的项目资料确认。</p>
-<p><strong>图片真实性说明</strong> 本课使用你提供的真实 Innovus 20.10 主界面截图标注 Clock / Route / Timing 菜单；其余七张图为原创教学绘制示意图。没有真实设计 GDS / 已布线时钟树数据可供展示，本课不把示意图冒充真实芯片局部图。AI 图片生成服务本次报错，因此未生成 AI 图片。</p>
+  <div class="goal"><span>本章目标</span>能解释 CCOpt Clock Tree Specification 和 Route Type 的关系；能说清 NDR 的双倍线宽、双倍间距和 Via 生成概念；配置 Leaf / Trunk / Top 三类 Clock Route Type；能解释 Preferred Routing Layer 是偏好范围而不是绝对硬限制；能解释 VSS Shielding 的作用、资源代价和检查方式；区分 target_max_trans 与 target_skew 的作用；生成、加载、检查 CCOpt Spec；完成一份可审阅的 CTS 配置 Tcl 模板。</div>
+<div class="scene"><div class="scene-h">工作场景 · 上一课确认了前置条件都对，现在要告诉工具「怎么建这棵树」——用什么线宽、走哪几层、skew 目标多少、要不要加屏蔽。这些设置集合起来就是 CCOpt Spec。<strong>这一课的价值在于：这些参数不是拍脑袋，每一个都对应一个物理后果</strong>（线宽→电阻→延迟，间距→串扰，层→RC）。学完你能说出每个参数改大改小会怎样。</div><div class="scene-b"></div></div>
 <h3>一、CCOpt Clock Tree Specification 是什么？</h3>
 <p>上一课我们已经用 create_ccopt_clock_tree_spec 生成过 CCOpt Spec。本课进一步学习：Spec 中的时钟树要按照什么规则布线，以及 CTS 允许使用哪些 Routing Rule。</p>
 <p>CCOpt 的配置主要由两部分组成：</p>
@@ -253,6 +251,18 @@
 <div class="tbl"><table><thead><tr><th>Pin 类型</th><th>含义</th><th>什么时候用</th></tr></thead><tbody><tr><td><strong>Stop Pin</strong></td><td>时钟树<strong>到此为止</strong>，不再往下长</td><td>这个 pin 后面自己有时钟树（如另一个模块的 root）</td></tr><tr><td><strong>Ignore Pin</strong></td><td><strong>完全忽略</strong>，当它不存在</td><td>这个 pin 不参与平衡计算</td></tr><tr><td><strong>Non-stop Pin</strong></td><td><strong>穿过不停</strong>，继续往下长</td><td>中间的分支点，不是真正的终点</td></tr></tbody></table></div>
 <p><strong>为什么需要区分</strong> 默认工具会以为「所有时钟 pin 都是终点，都要做平衡」。但实际设计里有些 pin 不该参与平衡——比如某个模块内部自己有时钟树，你在顶层就只需要把时钟送到它的入口，不需要再往里平衡。</p>
 <p><strong>设错了会怎样</strong> 例如把 Non-stop pin 误设成 Stop pin，工具会在那里停下，导致下游触发器没有时钟，功能直接失效。</p>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Leaf Net</span><span class="term-zh">末端时钟网络</span></div>
+  <div class="term-b"><p>时钟树最靠近 sink 的那一段（从最后一级 buffer 到触发器的 CK 脚）。线短、负载集中，对 transition 敏感但对电阻不敏感，所以通常只需 2W1S。</p></div>
+</div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Trunk Net</span><span class="term-zh">主干时钟网络</span></div>
+  <div class="term-b"><p>时钟树中间的分支段，承载多个分支的负载。线较长，需要更好的电阻和串扰控制，常用 2W2S。</p></div>
+</div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Top Net</span><span class="term-zh">顶层时钟网络</span></div>
+  <div class="term-b"><p>从时钟源到第一个分支点的那一段，承载整棵树的总电流。最需要抗串扰和抗 EM，常用 2W2S 甚至 4W2S。</p></div>
+</div>
 <h3>三、在 Innovus 中创建 NDR</h3>
 <p>如果 PDK 的 Technology LEF 已经定义好 CTS NDR，可以直接使用现有规则；如果项目流程要求在 Innovus 中创建 NDR，可以使用 add_ndr。</p>
 <h4>3.1 先检查是否已有 NDR</h4>
@@ -272,11 +282,11 @@
 <p>create_route_type 创建一个 Route Type 对象。Route Type 可以绑定：</p>
 <ul><li>Non-Default Rule（NDR）</li><li>Bottom / Top Preferred Routing Layer</li><li>Shield Net（例如项目实际 VSS）</li><li>Preferred Routing Layer Effort</li></ul>
 <h4>4.1 创建 Leaf Route Type</h4>
-<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">create_route_type -name cts_leaf_rt \</span><span class="ln ">    -non_default_rule CTS_2W1S \</span><span class="ln ">    -bottom_preferred_layer M4 \</span><span class="ln ">    -top_preferred_layer M5</span></code></pre></div>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 给末端时钟网络建一个 route type：2W1S + 高层 + 不加屏蔽</span><span class="ln ">create_route_type -name cts_leaf_rt \</span><span class="ln ">    -non_default_rule CTS_2W1S \</span><span class="ln ">    -bottom_preferred_layer M4 \</span><span class="ln ">    -top_preferred_layer M5</span></code></pre></div>
 <h4>4.2 创建 Trunk Route Type</h4>
-<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">create_route_type -name cts_trunk_rt \</span><span class="ln ">    -non_default_rule CTS_2W2S \</span><span class="ln ">    -bottom_preferred_layer M5 \</span><span class="ln ">    -top_preferred_layer M7 \</span><span class="ln ">    -shield_net VSS</span></code></pre></div>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 主干网络：2W2S，需要更好的串扰控制</span><span class="ln ">create_route_type -name cts_trunk_rt \</span><span class="ln ">    -non_default_rule CTS_2W2S \</span><span class="ln ">    -bottom_preferred_layer M5 \</span><span class="ln ">    -top_preferred_layer M7 \</span><span class="ln ">    -shield_net VSS</span></code></pre></div>
 <h4>4.3 创建 Top Route Type</h4>
-<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">create_route_type -name cts_top_rt \</span><span class="ln ">    -non_default_rule CTS_2W2S \</span><span class="ln ">    -bottom_preferred_layer M6 \</span><span class="ln ">    -top_preferred_layer M8 \</span><span class="ln ">    -shield_net VSS</span></code></pre></div>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 顶层网络：2W2S 及以上，最怕串扰，通常再加屏蔽</span><span class="ln ">create_route_type -name cts_top_rt \</span><span class="ln ">    -non_default_rule CTS_2W2S \</span><span class="ln ">    -bottom_preferred_layer M6 \</span><span class="ln ">    -top_preferred_layer M8 \</span><span class="ln ">    -shield_net VSS</span></code></pre></div>
 <p>以上 M4 / M5 / M6 / M7 / M8、VSS 和 NDR 名称全部是教学占位示例，不能直接复制到你的项目。</p>
 <div class="tbl"><table><thead><tr><th>Route Type 参数</th><th>含义</th><th>工程检查</th></tr></thead><tbody><tr><td>-name</td><td>Route Type 对象名</td><td>名称必须唯一、便于追溯</td></tr><tr><td>-non_default_rule</td><td>绑定已存在的 NDR</td><td>确认 NDR 名称存在且层范围有效</td></tr><tr><td>-bottom_preferred_layer</td><td>偏好使用的最低 Routing Layer</td><td>确认层名在 Technology LEF 中存在</td></tr><tr><td>-top_preferred_layer</td><td>偏好使用的最高 Routing Layer</td><td>确认没有超出项目可用信号层范围</td></tr><tr><td>-shield_net</td><td>指定屏蔽用的 Special Net</td><td>确认 VSS / VDD 是项目真实 PG 网</td></tr></tbody></table></div>
 <p>Preferred Layer 是 Soft Limit Innovus Text Command Reference 19.10 说明 bottom_preferred_layer 是 soft limit：必要时 NanoRoute 仍可能使用更低层以完成布线。top / bottom preferred layer 是偏好范围，不应理解成绝对硬性禁用范围。</p>
@@ -299,6 +309,14 @@
 <h4>6.3 Shielding 的代价</h4>
 <div class="tbl"><table><thead><tr><th>收益</th><th>代价 / 风险</th></tr></thead><tbody><tr><td>降低耦合干扰</td><td>占用额外 Routing Track</td></tr><tr><td>改善 Clock Trunk 的 SI 稳定性</td><td>可能增加局部拥塞</td></tr><tr><td>保护关键时钟网络</td><td>需要 VSS / VDD Shield 具有良好连接</td></tr><tr><td>降低部分时序波动</td><td>Shield Via / Tap 不足可能导致屏蔽不完整</td></tr></tbody></table></div>
 <p><strong>特别提醒</strong> 不要把普通信号网名误当作 Shield Net。-shield_net 应使用项目真实可用的 Special Power / Ground Net，并确认电源网格、Via 和 tapping 条件。</p>
+<div class="term open">
+  <div class="term-h"><span class="term-en">target_skew</span><span class="term-zh">时序偏斜目标</span></div>
+  <div class="term-b"><p>CTS 的目标 skew 值。设小会逼工具做更多平衡工作（插更多 buffer、绕更长线），设太大会导致时序难以收敛。工程上是「按项目规范达标」，不是越小越好。</p></div>
+</div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">target_max_trans</span><span class="term-zh">最大转换时间目标</span></div>
+  <div class="term-b"><p>时钟信号的边沿爬升/下降时间上限。太严会逼工具插大量 buffer 导致树变长；太松则信号边沿缓，触发器采样可能出错。通常时钟路径要求比数据路径更严。</p></div>
+</div>
 <h3>七、Leaf / Trunk / Top：把 Route Type 分配给正确的网络</h3>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l19-5.png" data-fig="stage3-l19-5.png"><img src="/fig/stage3-l19-5.png" alt="图 5：Leaf / Trunk / Top 时钟网络和下游 Sink Fanout 的概念图。" loading="lazy" decoding="async"></a><figcaption>图 5：Leaf / Trunk / Top 时钟网络和下游 Sink Fanout 的概念图。</figcaption></figure>
 <p>CCOpt 将时钟树网络按结构划分为 Leaf、Trunk 和可选的 Top。Leaf 是直接连接一个或多个 Clock Sink 的网络；Trunk 默认是非 Leaf 的时钟树网络；Top 需要配置 routing_top_min_fanout 才会启用。</p>
@@ -320,7 +338,7 @@
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 示例：Leaf / Trunk 可以设置不同的目标</span><span class="ln ">set_ccopt_property target_max_trans 100ps -net_type leaf</span><span class="ln ">set_ccopt_property target_max_trans 120ps -net_type trunk</span></code></pre></div>
 <p>以上数值只是演示。实际 target_max_trans 必须结合 Liberty 最大转换时间、SDC、时钟频率、Buffer 库能力和项目 CTS 预算确定。</p>
 <h4>8.3 查看当前属性</h4>
-<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">get_ccopt_property target_max_trans</span><span class="ln ">get_ccopt_property -help target_max_trans</span></code></pre></div>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 查看当前 target_max_trans 取值，以及这个属性的完整说明</span><span class="ln ">get_ccopt_property target_max_trans</span><span class="ln ">get_ccopt_property -help target_max_trans</span></code></pre></div>
 <p><strong>别把它当成最终 DRV 报告</strong> target_max_trans 是 CTS 算法目标，不等于 CTS 之后所有 Clock Net 已经通过 Max Transition Signoff。真正结果仍需在 CTS 完成后查看 Clock Tree 报告和时序 / DRV 检查。</p>
 <h3>九、target_skew：必须区分 CCOpt 与 CCOpt-CTS</h3>
 <p>这是本课非常重要的版本 / 模式知识点。</p>
@@ -352,34 +370,47 @@
 <h4>13.1 实际界面操作步骤</h4>
 <ul><li>启动 Innovus 20.10。</li><li>恢复第十六课验收通过的 Placement 数据库副本。</li><li>确认底部不再显示 Not in Memory。</li><li>点击顶部 Clock 菜单，查看 CCOpt / Clock Tree Debugger 相关入口。</li><li>点击顶部 Route 菜单，熟悉后续 Clock Routing / NanoRoute 入口。</li><li>点击 Timing 菜单，确认时序报告和 MMMC Browser 入口。</li><li>在当前课时不运行 ccopt_design；先通过 Tcl 完成 Route Type 和 Spec 配置。</li></ul>
 <p>你提供的截图只显示主菜单栏，没有载入设计或展开下拉菜单。因此本课只标注真实菜单入口，不伪造实际 Route Type 表单、Clock Tree Spec 对话框或真实时钟布线窗口。</p>
-<h3>十四、课后实操练习</h3>
-<p>请使用第十六课验收通过的 Placement 数据库副本。先完成 NDR / Route Type / Spec 配置，不运行完整 CTS。</p>
-<ol><li>恢复 Placement 数据库，记录 Top Name、Run ID 和 Innovus 版本。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>运行 dbGet head.rules.name，确认当前数据库是否已有 CTS NDR。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>查看真实 Technology LEF，记录可用于 Clock Leaf / Trunk 的金属层名称。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>根据项目金属层计划，建立一条 Leaf NDR 和一条 Trunk NDR。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>创建 cts_leaf_rt 和 cts_trunk_rt Route Type。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>如果项目确实需要 Top Net，再确定 routing_top_min_fanout 阈值并创建 cts_top_rt。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>确认 VSS / VDD 是真实 Special PG Net，并判断 Trunk 是否需要 Shielding。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>分别绑定 Leaf / Trunk / Top Route Type。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>查看 target_max_trans 和 target_skew 的帮助，记录它们适用的执行模式。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>生成 reports/ccopt.spec 并审阅 Clock Tree / Skew Group / Route Type 配置。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>运行 ccopt_design -check_prerequisites，记录所有 Warning / Error。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>保存 CTS Config Tcl、CCOpt Spec、Prerequisite Report 和 Innovus Log。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<div class="lab"><div class="lab-h"><span class="lab-tag">动手</span>上机练一遍</div><div class="lab-b"><ol><li>恢复 Placement 数据库，记录 Top Name、Run ID 和 Innovus 版本。</li><li>运行 dbGet head.rules.name，确认当前数据库是否已有 CTS NDR。</li><li>查看真实 Technology LEF，记录可用于 Clock Leaf / Trunk 的金属层名称。</li><li>根据项目金属层计划，建立一条 Leaf NDR 和一条 Trunk NDR。</li><li>创建 cts_leaf_rt 和 cts_trunk_rt Route Type。</li><li>如果项目确实需要 Top Net，再确定 routing_top_min_fanout 阈值并创建 cts_top_rt。</li><li>确认 VSS / VDD 是真实 Special PG Net，并判断 Trunk 是否需要 Shielding。</li><li>分别绑定 Leaf / Trunk / Top Route Type。</li><li>查看 target_max_trans 和 target_skew 的帮助，记录它们适用的执行模式。</li><li>生成 reports/ccopt.spec 并审阅 Clock Tree / Skew Group / Route Type 配置。</li><li>运行 ccopt_design -check_prerequisites，记录所有 Warning / Error。</li><li>保存 CTS Config Tcl、CCOpt Spec、Prerequisite Report 和 Innovus Log。</li></ol>
+<p>验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。</p></div></div>
 <h4>知识检测</h4>
 <div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>参考答案要点</th></tr></thead><tbody><tr><td>1</td><td>NDR 是什么？</td><td>Non-Default Rule，针对特定网络使用不同于默认规则的线宽 / 间距 / Via 规则</td></tr><tr><td>2</td><td>2W1S 表示什么？</td><td>双倍线宽、默认间距的教学命名示例</td></tr><tr><td>3</td><td>为什么宽线 NDR 建议考虑 -generate_via？</td><td>线宽改变后默认 Via 可能不适配，自动生成 Via 可改善连接</td></tr><tr><td>4</td><td>create_route_type 的作用是什么？</td><td>把 NDR、Preferred Layer 和 Shielding 组合成路由属性对象</td></tr><tr><td>5</td><td>为什么定义 Route Type 后还要 set_ccopt_property route_type？</td><td>必须把 Route Type 绑定到 Leaf / Trunk / Top 网络类型</td></tr><tr><td>6</td><td>Top Net 什么时候启用？</td><td>设置 routing_top_min_fanout 后，满足 transitive sink fanout 阈值的 Trunk Net 才分类为 Top</td></tr><tr><td>7</td><td>Preferred Layer 是硬限制吗？</td><td>不是，通常是 Soft Limit，必要时 Router 可能越界</td></tr><tr><td>8</td><td>Shielding 的主要收益和代价是什么？</td><td>降低耦合干扰；代价是占用额外金属和 Via 资源</td></tr><tr><td>9</td><td>target_max_trans 控制什么？</td><td>CTS 允许的时钟网络最大 Slew / Transition 目标</td></tr><tr><td>10</td><td>target_skew 对完整 ccopt_design 是否生效？</td><td>Innovus Legacy 文档说明完整 ccopt_design 会忽略该属性；用于 ccopt_design -cts</td></tr><tr><td>11</td><td>create_ccopt_clock_tree_spec -file 后还需要什么？</td><td>检查文件并 source 一次，才会把 Tcl Spec 加载到当前 Session</td></tr><tr><td>12</td><td>为什么本课不直接运行 ccopt_design？</td><td>真实 PDK NDR、Layer、Shield、Buffer 和时序目标尚需项目确认</td></tr></tbody></table></div>
+<div class="pit"><div class="pit-h">常见坑 · 全线都用 4W2S，觉得「越宽越好」</div><div class="pit-b"><p><strong>现象</strong>：为了让时钟质量好，把 leaf、trunk、top 全设成 4W2S。</p>
+<p><strong>事实</strong>：4W2S 意味着线宽是默认的 4 倍、间距 2 倍，占用大量布线资源。</p>
+<p><strong>后果</strong>：时钟线把轨道吃光，信号线没地方走，route 阶段 short 爆发。而且 leaf 段本来就短，加宽带来的电阻收益微乎其微，纯粹浪费。</p>
+<p><strong>正确做法</strong>：</p>
+<ul><li><strong>Top / Trunk</strong> → 2W2S（甚至 4W2S），因为线长、负载重、最怕串扰；</li><li><strong>Leaf</strong> → 2W1S 就够，线短，加宽无意义。</li></ul>
+<p><strong>记住</strong>：<strong>加严是局部的，不是全面的。</strong></p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · 把 Preferred Routing Layer 当成「只能用这几层」</div><div class="pit-b"><p><strong>现象</strong>：设了 preferred layer 是 M5~M7，结果时钟线还是走了 M3，觉得设置没生效。</p>
+<p><strong>事实</strong>：<code>preferred</code> 是<strong>偏好</strong>，不是硬限制。当偏好层被占满或绕不通时，工具会退到其他层。</p>
+<p><strong>后果</strong>：你以为时钟全在高层、RC 可控，实际有线跑到了低层，电阻大、延迟大，skew 因此变差。</p>
+<p><strong>怎么确认</strong>：设完之后用 <code>report_ccopt_clock_tree</code> 或看 route 结果，核对实际使用的层分布。要真正限制必须用 <code>set_ccopt_property -layer</code> 之类的强约束（具体命令看工具版本）。</p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · 加了 shielding 但没算资源代价</div><div class="pit-b"><p><strong>现象</strong>：为了让时钟抗串扰，给所有时钟线都加 VSS shielding。</p>
+<p><strong>事实</strong>：shielding 是「上下各打一条地线」，<strong>一根时钟线要占 3 条轨道</strong>。</p>
+<p><strong>后果</strong>：时钟网络占用三倍资源，信号线严重不够，route 绕不通；而且屏蔽线本身也要接电源，增加 PG 负担。</p>
+<p><strong>正确做法</strong>：只在 <strong>Top / Trunk</strong> 这些长距离、易受干扰的段落加屏蔽；leaf 段线太短，加屏蔽收益极小。</p></div></div>
+<div class="quiz"><div class="quiz-h">自测</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>CCOpt Spec 是什么？它和 Route Type、NDR 的关系是什么？</div>
+  <div class="q-a">CCOpt Spec 是「怎么建时钟树」的完整配置集合。NDR 定义线宽和间距规则（如 2W2S），Route Type 把 NDR + 金属层 + 屏蔽组合成一个可复用的方案，Spec 则把 Route Type 分配给不同层级的时钟网络（Top/Trunk/Leaf）并设定 skew、transition 等目标。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>2W2S 里的 W 和 S 分别解决什么问题？</div>
+  <div class="q-a">W（width，线宽）解决电阻：线宽加倍电阻减半，延迟降低，也更抗 EM。S（spacing，间距）解决串扰：间距加倍，耦合电容降低，邻线干扰减少。两者解决的是不同问题。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>为什么 Top/Trunk 用 2W2S 而 Leaf 只要 2W1S？</div>
+  <div class="q-a">Top/Trunk 线长、负载重、承载整棵树或大分支的电流，最怕电阻和串扰，所以要加宽加距。Leaf 段从最后一级 buffer 到触发器，线很短，电阻收益微乎其微，加宽纯属浪费资源。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>Preferred Routing Layer 是硬限制吗？设了会不会一定生效？</div>
+  <div class="q-a">不是硬限制，是偏好。当偏好层被占满或绕不通时，工具会退到其他层。所以要事后核对实际使用层的分布，不能假设设置一定生效。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>为什么加 shielding 要慎重？代价是什么？</div>
+  <div class="q-a">shielding 在时钟线上下各打一条 VSS，一根时钟线占 3 条轨道。代价是布线资源翻三倍、PG 负担增加。所以只在长距离易受干扰的 Top/Trunk 段加，leaf 段不值得。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>target_max_trans 设得太严会有什么后果？</div>
+  <div class="q-a">工具为了满足 transition 会拼命插 buffer，时钟树变长、insertion delay 变大、功耗上升，甚至可能因为插太多 buffer 反而让 skew 更难收敛。应该在满足要求的前提下适度放宽。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>NDR 命名里的 2W1S、2W2S、4W2S 分别适合什么场景？</div>
+  <div class="q-a">2W1S 适合 leaf（线短，只需略降电阻）；2W2S 适合 trunk 和 top（需要同时控电阻和串扰）；4W2S 适合最顶层的极长主干或特别敏感的段落（代价是布线资源占用大）。</div>
+</div></div>
+<div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul><li>能说清 CCOpt Spec、Route Type、NDR 三者的层次关系</li><li>能读懂 2W1S / 2W2S / 4W2S 命名，并说出 W 和 S 各解决什么问题</li><li>能说明为什么 Top/Trunk 要 2W2S 而 Leaf 只要 2W1S</li><li>知道 Preferred Routing Layer 是偏好不是硬限制，会事后核对</li><li>能说出 shielding 的资源代价，知道该加在哪一段</li><li>能区分 target_max_trans 与 target_skew 的作用，知道设太严的后果</li><li>会生成并检查 CCOpt Spec</li></ul></div>
 <h3>十五、本课总结与下一课</h3>
 <ul><li>理解 CCOpt Spec、Route Type 和 NDR 的关系。</li><li>能够创建 2W1S / 2W2S 教学 NDR，并知道何时复用 LEF 中已有规则。</li><li>能够创建 Leaf / Trunk / Top Route Type。</li><li>理解 Preferred Routing Layer 是软偏好范围。</li><li>理解 VSS Shielding 的收益、资源代价和 PG 连接要求。</li><li>能够按 net_type 将 Route Type 分配给 Leaf / Trunk / Top。</li><li>区分 target_max_trans 和 target_skew 的功能及执行模式。</li><li>能够生成、加载、检查 CCOpt Spec。</li><li>能够运行 ccopt_design -check_prerequisites 而不启动 CTS。</li></ul>
 <p>下一课：CTS 第 4 / 14 课时 第二十讲：Innovus 20.10 正式运行 CTS（ccopt_design -cts / ccopt_design）与结果初步分析。学习运行前备份、执行模式选择、CTS 进度日志、Clock Buffer 插入结果、Clock Tree / Skew Group 报告和 Post-CTS Timing。</p>

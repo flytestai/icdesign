@@ -11,22 +11,10 @@ summary: 上一课 CTS 建好真实时钟树，本课修 hold。除 Hold Buffer 
 
 ## 第 23 课时｜Post-CTS 优化与 Hold 修复 {#l23}
 
-本课学习目标：
-
-- 理解 CTS 后 Setup / Hold 为什么会发生变化。
-- 掌握 Setup 与 Hold 的基本计算关系。
-- 理解 Clock Skew 对 Setup / Hold 的影响。
-- 学习 Hold Violation 的产生原因。
-- 理解 Hold Buffer 和 Delay Cell 的作用。
-- 学习 optDesign -postCTS 与 Hold 修复流程。
-- 理解 Hold 修复为什么可能影响 Setup。
-- 学习 Post-CTS DRV 检查。
-- 掌握修复前后 WNS、TNS、Violation 数量的对比。
-- 建立一套 Post-CTS 优化和验收流程。
-
-**课程定位** 本课从 CTS 结果分析进入 Post-CTS 优化。重点是 Hold 修复，同时保护 Setup、DRV、面积和功耗。
-
-**图片真实性说明** 本课使用你提供的真实 Innovus 20.10 主界面截图标注 Clock / Timing 菜单；其余九张图为原创教学绘制示意图，不冒充 AI 图片或真实芯片 GDS。AI 图片生成服务本次返回错误，未生成 AI 图片。
+:::goal 能解释为什么 CTS 之后 hold 才第一次成为真问题（时钟从 ideal 变真实）；能说清 hold 违例的本质是「数据来得太早」而不是「太晚」；能判断该用 hold buffer 还是 delay cell，以及各自代价；能说清修 hold 为什么会把 setup 弄坏，以及怎么避免；能按「先修 DRV、再修 hold、回头看 setup」的顺序做 Post-CTS 收敛；能用修复前后的 WNS/TNS/违例数对比判断是否真的变好。
+:::
+:::scene CTS 建完时钟树，时钟终于变成真实的了：每个触发器的时钟到达时间都不一样。**这时候一个之前一直隐身的敌人出现了——hold 违例。** place 阶段它一直不存在（因为时钟理想），现在突然大面积冒出来。这一课讲清 hold 是怎么来的、怎么修、以及修它为什么又会把 setup 弄坏。
+:::
 
 ### 一、为什么 CTS 后还要做 Post-CTS Optimization？
 
@@ -44,6 +32,18 @@ summary: 上一课 CTS 建好真实时钟树，本课修 hold。除 Hold Buffer 
 Hold 修复的直观理解：如果数据像一辆车一样太快到达终点，而接收端的保持窗口还没有结束，就需要在数据路径上增加受控延迟。
 
 **本课核心** Hold 修复不是让所有路径越慢越好，而是在满足 Hold 的同时，尽量不损害 Setup，并控制面积、功耗和拥塞。
+
+:::term Hold Violation | 保持时间违例
+数据**来得太早**，在时钟沿之后还继续变化，把本该被采到的值冲掉了。本质是「数据跑得比时钟快」——数据路径太短或时钟路径太长。
+:::
+
+:::term Hold Buffer | 保持缓冲器
+串在数据路径上用来**增加延迟**的 buffer。让数据到得晚一点，从而满足 hold 要求。它不改变逻辑功能，只是加延迟。
+:::
+
+:::term Delay Cell | 延迟单元
+专门用来制造延迟的单元，比普通 buffer 的可控性更好（有各种延迟档位）。修 hold 时常用，但面积和漏电比 buffer 大。
+:::
 
 ### 二、Setup 与 Hold：数据到达时间窗口
 
@@ -331,6 +331,7 @@ Hold 修复之后经常出现新问题：时钟线的串扰。这时需要 shiel
 #### 9.1 第一步：修复前生成 Hold 报告
 
 ```tcl
+# 报 Post-CTS 的 hold 时序，-hold 指定查 hold
 timeDesign -postCTS -hold \
     -outDir reports/postCTS_hold_before
 ```
@@ -338,6 +339,7 @@ timeDesign -postCTS -hold \
 #### 9.2 第二步：执行 Hold Optimization
 
 ```tcl
+# 只做 hold 优化（不碰 setup），避免把 setup 弄坏
 optDesign -postCTS -hold \
     -outDir reports/postCTS_hold_opt
 ```
@@ -347,6 +349,7 @@ optDesign -postCTS -hold \
 #### 9.3 第三步：修复后重新生成 Hold 报告
 
 ```tcl
+# 报 Post-CTS 的 hold 时序，-hold 指定查 hold
 timeDesign -postCTS -hold \
     -outDir reports/postCTS_hold_after
 ```
@@ -354,6 +357,7 @@ timeDesign -postCTS -hold \
 #### 9.4 第四步：重新检查 Setup
 
 ```tcl
+# 报 Post-CTS 的 setup 时序（默认查 setup）
 timeDesign -postCTS \
     -outDir reports/postCTS_setup_after
 ```
@@ -506,62 +510,23 @@ puts "POST-CTS HOLD REVIEW FINISHED: $run_id"
 
 **完整 CCOpt 流程提醒** 如果第二十课选择完整 ccopt_design，额外的 Post-CTS Setup 优化通常不是必需的；但仍应检查 Hold，并按项目流程执行 optDesign -postCTS -hold。
 
-### 十五、Post-CTS Hold Fix 课后实操练习
-
-请在第二十课保存的 Post-CTS 数据库副本上操作。不要直接覆盖唯一的 CTS 成果数据库。
-
+:::lab 上机练一遍
 1. 恢复第二十课 Post-CTS Checkpoint，确认 Top Name、Run ID 和数据库状态。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 2. 保存 before_hold_fix.enc，记录当前数据库版本。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 3. 确认活动 Hold View、RC Corner、OCV / AOCV、CPPR 和 Clock Propagation 设置正确。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 4. 运行 timeDesign -postCTS -hold，保存优化前 Hold 报告。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 5. 选取一条最差 Hold Path，记录 Startpoint、Endpoint、Data Early、Launch Early、Capture Late 和 Hold Slack。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 6. 检查该路径是否为短数据路径，是否存在不利 Capture Late Skew。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 7. 确认 Delay Cell / Buffer 候选单元在 Liberty / LEF 和活动 MMMC Views 中可用。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 8. 确认 Hold Uncertainty 合理，Setup / Hold Multicycle 约束一致。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 9. 按项目 Flow 执行 optDesign -postCTS -hold。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 10. 重新运行 timeDesign -postCTS -hold 和 timeDesign -postCTS。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 11. 比较 Hold WNS / TNS / Violating Paths，以及 Setup WNS / TNS。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 12. 检查新增 Buffer / Delay Cell 数量、面积和 Transition / Cap DRV。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 13. 保存 after_hold_fix.enc、报告、HoldVioData 和 Innovus Log。
 
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
+验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
+:::
 #### 知识检测
 
 | 题号 | 问题 | 参考答案要点 |
@@ -578,6 +543,87 @@ puts "POST-CTS HOLD REVIEW FINISHED: $run_id"
 | 10 | 为什么 Post-CTS Hold Fix 前要按流程移除 Cell Padding？ | Cadence 19.11 指南明确要求 Post-CTS Hold Fix 前移除 Padding |
 | 11 | Hold Fix 后为什么还要重新跑 Setup？ | 确认数据路径增加延迟后 Setup 仍满足项目目标 |
 | 12 | 为什么 Post-CTS 不一定要求 Hold Slack 全部为 0？ | 大量违例可先修严重路径，少量剩余按项目 Flow 在 Post-Route 继续处理 |
+
+:::pitfall 用降频来解决 hold 违例
+**现象**：hold 大面积违例，想着「降低时钟频率应该能缓解」。
+
+**事实**：hold 与频率**完全无关**。从公式看：
+
+```text
+hold: Tlaunch + Tck2q + Tdatapath > Tcapture + Thold + Tuncertainty
+                                        注意：没有 Tcycle
+setup: Trequire = Tcapture + Tcycle − Tsetup
+                              ↑ 只有 setup 有这个
+```
+
+hold 比较的是「下一个数据」和「当前捕获沿」，两边都含 Tcycle，减掉了。
+
+**后果**：降频对 hold 一点用没有，反而让 setup 变松、掩盖了真正的 hold 问题。
+
+**记住**：**setup 与频率有关（降频可救），hold 与频率无关（只能加延迟）。**
+:::
+
+:::pitfall 修 hold 时只盯着 hold，最后把 setup 修坏了
+**现象**：hold 修到全绿，回头一看 setup 大面积违例了。
+
+**事实**：修 hold 的做法是**在数据路径上加延迟**（插 buffer）。而 setup 要的是数据**早点**到——两者是直接冲突的方向。
+
+**后果**：hold 修好、setup 坏掉；再去修 setup、hold 又坏。来回拉锯，越修越差。
+
+**正确顺序**：
+1. 先修 DRV（transition/cap/fanout）；
+2. 再修 hold（加延迟）；
+3. **最后回头看 setup**，因为前两步都会消耗 setup 余量。
+
+**判断标准**：修 hold 之后必须重新看 setup 的 WNS/TNS，不能只看 hold 绿了就完事。
+:::
+
+:::pitfall 在时钟路径上加 buffer 修某个 sink 的 hold
+**现象**：某个触发器的 hold 违例，顺手在它的时钟路径上加了个 buffer（让它晚点采样）。
+
+**事实**：改时钟路径会影响**整棵树**的平衡。你给一个 sink 加延迟，工具为了平衡会调整其他分支，可能造成新的 skew 问题。
+
+**正确做法**：修 hold 优先在**数据路径**上加延迟（这是局部操作，不影响时钟树）。只有确认是时钟树本身分配不均（某些 sink 天生偏早）时，才用 `set_clock_balance_points` 做定点调整。
+
+**记住**：**数据路径的修改是局部的，时钟路径的修改是全局的。**
+:::
+
+:::pitfall 只看 WNS 判断「修好了」
+**现象**：修完 hold，WNS 从 -80ps 变成 -10ps，觉得大好。
+
+**事实**：WNS 只告诉你最差的那条。要看三个数一起：
+
+| 指标 | 意义 |
+|---|---|
+| WNS | 最差单条 |
+| **TNS** | 整体工作量（可能仍很大） |
+| **违例数** | 有多少条路要修 |
+| **cell 面积变化** | 插了多少 buffer |
+
+**后果**：WNS 看着好了，但 TNS 还是 -5ns，说明只是把最差的那条修了点，整体还是一团糟。
+
+**做法**：四个数一起对比修复前后，尤其要看 TNS 和面积——**修 hold 是要付出面积代价的**，要确认代价可接受。
+:::
+
+:::quiz
+为什么说 hold 违例在 CTS 之后才第一次成为真问题？| 因为 place 阶段时钟是 ideal 的（假设同时到达所有寄存器），Tlaunch=Tcapture，hold 条件天然满足。CTS 之后时钟有了真实延迟和 skew，Tlaunch≠Tcapture，hold 才可能真的违例。
+hold 违例的本质是什么？和 setup 违例的方向有什么不同？| hold 是「数据来得太早」——在时钟沿之后还继续变化，冲掉本该采到的值。setup 是「数据来得太晚」——赶不上时钟沿。两者方向相反，所以修法也相反（setup 要提前，hold 要延后）。
+为什么降频不能解决 hold 违例？| 因为 hold 公式里 Tcycle 被抵消了：hold 比较「下一个数据」和「当前捕获沿」，两边都含 Tcycle。降频对 hold 完全无效，只对 setup 有帮助。
+修 hold 为什么会导致 setup 变差？| 修 hold 是在数据路径上加延迟（插 buffer），而 setup 需要数据早点到。加延迟正好是和 setup 作对。所以修 hold 必然消耗 setup 余量。
+正确的 Post-CTS 修复顺序是什么？为什么这样排？| 先修 DRV（transition/cap/fanout）→ 再修 hold → 最后回头看 setup。因为 DRV 修复会改变延迟，hold 修复会加延迟，两者都消耗 setup 余量，所以 setup 放在最后确认。
+修 hold 应该在数据路径还是时钟路径上动手？为什么？| 优先数据路径。数据路径的修改是局部的，只影响这一条；时钟路径的修改会影响整棵树平衡，可能引发新问题。只有确认是时钟树分配不均时才动时钟路径（用 set_clock_balance_points 定点调整）。
+判断「hold 修好了」应该看哪几个数？| WNS（最差单条）、TNS（整体工作量）、违例数（还有多少条）、cell 面积变化（插了多少 buffer 的代价）。只看 WNS 会误判——可能只是把最差那条修了点，整体还是一团糟。
+:::
+
+:::check
+- 能用公式说明为什么 hold 与频率无关、为什么 CTS 后 hold 才成为真问题
+- 能说清 hold 违例的本质（数据太早）与 setup 的方向差异
+- 知道修 hold 该在数据路径而非时钟路径动手，并说出原因
+- 能说出正确的修复顺序（DRV → hold → setup）及排序理由
+- 理解修 hold 会消耗 setup 余量，必须回看 setup
+- 会同时看 WNS / TNS / 违例数 / 面积四个数判断修复效果
+- 能区分 hold buffer 与 delay cell 的适用场景和代价
+:::
 
 ### 十六、本课总结与下一课
 

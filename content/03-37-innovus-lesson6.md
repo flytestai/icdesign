@@ -16,16 +16,22 @@ summary: 上一课已经学习了通过 Pin Editor 或 editPin 把端口放到�
 
 **本课核心任务** 把上一课手工放置的 IO Pin 变成可复用、可维护的约束文件；掌握总线顺序、Pin Group 和自动化分配的基本方法。
 
-### 本课学习目标
+:::goal 能解释 IO Assignment File 的作用，以及它与 DEF、Floorplan 文件的区别；能说出 Block-level module pin 约束文件中的 version、iopin、edge、space、pin、layer、width、depth、offset、place_status；能说清 Pin Group 的用途，理解 Pin Group 与 Pin Guide 的区别；能独立完成 Bus Pin 的顺序控制和相邻摆放思路；能够通过 Innovus 20.10 的 File 菜单加载、保存 IO 文件；能解释 assignIoPins 的自动分配条件、fixed Pin 行为和合法性检查。
+:::
+:::scene 上一课你用 editPin 摆好了 Pin。但真实项目里，Pin 的位置往往不是你自己定的——**是顶层（top）团队定好，以文件形式发给你**，因为你的模块要嵌进整个芯片，Pin 位置必须和顶层的走线接得上。这一课讲的就是怎么读这份「别人给你的约束文件」，以及怎么让它自动生效。
+:::
 
-- 理解 IO Assignment File 的作用，以及它与 DEF、Floorplan 文件的区别。
-- 认识 Block-level module pin 约束文件中的 version、iopin、edge、space、pin、layer、width、depth、offset、place_status。
-- 掌握 Pin Group 的用途，理解 Pin Group 与 Pin Guide 的区别。
-- 掌握 Bus Pin 的顺序控制和相邻摆放思路。
-- 能够通过 Innovus 20.10 的 File 菜单加载、保存 IO 文件。
-- 理解 assignIoPins 的自动分配条件、fixed Pin 行为和合法性检查。
+:::term IO Assignment File | IO 分配文件
+一份文本文件，用命令描述「哪个 port 摆在哪条边、什么顺序、多宽、多深、什么状态」。它和 DEF 的区别是：**这是给人写、给人改的**，DEF 是工具交换数据用的。
+:::
 
-**版本说明** 你使用的是 Innovus 20.10。本课命令采用 Legacy Tcl 风格。公开可核对的详细字段说明来自 Cadence Innovus User Guide Product Version 19.11；因此本课会标注版本参考范围。实际执行前可在本机用 help / man 命令核对 20.10 的具体选项。
+:::term Pin Group | 引脚组
+把一组相关的 Pin 绑在一起，要求它们**相邻摆放**。典型场景：一个总线的 8 根线必须挨在一起，不然走线要散开、时序和面积都受影响。
+:::
+
+:::term Pin Guide | 引脚引导
+只给工具一个**大致范围**的提示，最终摆在哪由工具定。和 Pin Group 的区别：Group 是硬约束（必须相邻），Guide 是软提示（尽量在这个范围）。
+:::
 
 ### 一、为什么需要 IO Pin 约束文件？
 
@@ -370,38 +376,17 @@ saveFPlan 和 saveDesign 的具体使用方式需结合当前流程脚本；本�
 
 **排错顺序** 先检查端口名与边界 → 再检查 layer / width / depth / spacing → 再检查 placement status → 最后检查自动分配与合法化报告。
 
-### 十、课后实操练习
-
-请以一个包含 addr[3:0]、din[3:0]、dout[3:0]、clk、rst_n、done 的教学模块为对象，完成以下练习。
-
+:::lab 上机练一遍
 1. 在 Verilog 顶层端口列表中确认全部端口名称、方向和位宽。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 2. 创建 top.io，至少为一个边上的 addr[3:0] 定义顺序、layer、width、depth、offset 和 place_status。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 3. 在 init_design.tcl 中设置 init_io_file，或在设计载入后使用 loadIoFile 加载 top.io。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 4. 在 Layout Window 中检查 Bus 顺序和 Pin 位置。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 5. 通过 File → Save → I/O File 或 saveIoFile 保存最终约束。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 6. 执行 checkPinAssignment，并阅读 pinLegality.rpt。
-
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
 7. 说明 assignIoPins 为什么不应该在尚未有 placement 信息时盲目运行。
 
-完成情况：□ 已完成   □ 未完成    备注：________________________________________________
-
+验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
+:::
 #### 知识检测
 
 | 题号 | 问题 | 参考答案 |
@@ -412,6 +397,62 @@ saveFPlan 和 saveDesign 的具体使用方式需结合当前流程脚本；本�
 | 4 | loadIoFile 加载的 I/O Pin 默认是什么状态？ | fixed |
 | 5 | assignIoPins 运行前需要什么条件？ | 设计应已有 placement 信息 |
 | 6 | IO Pin 合法性检查命令是什么？ | checkPinAssignment |
+
+:::pitfall 把 Pin Group 当成 Pin Guide 用
+**现象**：想让某组 Pin 挨在一起，写了个 Guide，结果自动分配后它们散在边上一大片。
+
+**事实**：两者约束强度完全不同。
+
+| | 约束性质 | 工具行为 |
+|---|---|---|
+| Pin Group | **硬约束** | 必须相邻，做不到就报错 |
+| Pin Guide | **软提示** | 尽量靠近，做不到也会摆 |
+
+**后果**：该用 Group 的地方用了 Guide，总线被拆散，走线四散，时序和面积都变差，而你还以为「工具没听我的话」。
+
+**记住**：**总线必须相邻 → Pin Group；只是希望集中 → Pin Guide。**
+:::
+
+:::pitfall 以为 offset 的单位是 μm
+**现象**：IO 文件里写 `offset 100`，以为从边角偏移 100μm，结果 Pin 挤在最边上。
+
+**事实**：IO 约束文件里 `offset` 和 `space` 的单位通常是 **Track 数**，不是 μm。写 100 表示「跳过 100 个 Track」。
+
+**后果**：单位搞错，Pin 位置全偏，而且看着还挺整齐——因为偏得一致。
+
+**做法**：先确认文件头和项目规范里写的单位，用一两个 Pin 试摆、量一下实际距离再批量。
+:::
+
+:::pitfall 加载 IO 文件后没检查就继续
+**现象**：`loadIoFile` 跑完，没报错，直接往下做。
+
+**事实**：加载成功只说明**语法对**，不说明**结果对**。可能有三类问题不报错：
+1. 某个 port 在网表里不存在（文件是旧版）→ 这条被静默忽略；
+2. Pin 叠在一起（overlap）→ 需要跑合法性检查；
+3. 某个 Pin 被挤到非法位置（不在 Track 上）→ 要检查。
+
+**做法**：加载后必须跑一次 Pin 合法性检查 + 逐个边看版图，确认 Pin 数量、顺序、位置都对。
+:::
+
+:::quiz
+IO Assignment File 和 DEF 有什么区别？| IO 文件是给人写、给人改的文本约束（描述「应该摆哪」），DEF 是工具间交换完整设计数据用的。IO 文件轻量、可读、可版本管理；DEF 包含完整物理信息但你不会去手改它。
+Pin Group 和 Pin Guide 的约束强度有什么不同？| Pin Group 是硬约束，要求这组 Pin 必须相邻，工具做不到就报错；Pin Guide 只是软提示，给个大致范围，工具可以不完全遵守。总线这种必须挨在一起的要 Group。
+为什么总线的 Pin 必须相邻摆放？| 因为总线里的线是一起用的，相邻摆放让它们能并排走线、长度接近、时序一致；散开了就要各自绕远，长度差异大导致 skew，面积也浪费。
+block-level module 的 pin 约束为什么不由你自己定？| 因为你的模块要嵌进整个芯片（top），Pin 位置必须和 top 的走线、其他模块对得上。所以由 top 团队统一定好发给你，你只是执行方。
+assignIoPins 自动分配时，已经 fixed 的 Pin 会被移动吗？| 不会。fixed 的 Pin 是锁定状态，自动分配会绕开它们，只在剩余空间里摆其他 Pin。这也是为什么摆好的 Pin 要立刻设 fixed。
+加载 IO 文件不报错，是否说明 Pin 摆对了？为什么？| 不是。不报错只说明语法正确。可能出现：文件里的 port 在网表里不存在（被静默忽略）、Pin 之间重叠、Pin 位置不在 Track 上——这些都要额外跑合法性检查并在版图上看才能确认。
+offset 和 space 的单位通常是什么？| 通常是 Track 数，不是 μm。写 offset 100 表示跳过 100 个 Track。用前要确认项目规范，否则位置会整体偏掉。
+:::
+
+:::check
+- 能说清 IO Assignment File 与 DEF、Floorplan 文件的区别
+- 能读懂约束文件里的 version / iopin / edge / space / layer / width / depth / offset / place_status
+- 能说出 Pin Group 与 Pin Guide 的约束强度差异，并判断什么场景用哪个
+- 能解释总线 Pin 为什么要相邻
+- 能用 assignIoPins 自动分配，并知道 fixed Pin 不受影响
+- 加载 IO 文件后能跑合法性检查，并在版图上核对数量、顺序、位置
+- 知道 offset / space 的单位通常是 Track 而非 μm
+:::
 
 ### 十一、本课总结与下一课
 

@@ -202,19 +202,32 @@
       <p class="hero-en">Lesson 8: Halo, Blockage and Channel Planning</p>
       <p class="hero-sum">上一课把 Macro 摆到位，本课解决 Macro 周围的空间怎么保护。除 Halo 与四种 Blockage 的选择决策表之外，重点讲拥塞的量化判据：congestion map 颜色怎么读、overflow 不超过 1%、先进工艺 0.1%~0.2%，以及「route 大量 short 要回头查 place 拥塞图」这条因果判断。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈25 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈31 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="25"><section class="ch" id="l8" data-ch="l8" data-title="第 8 课时｜Macro Halo、Blockage 与通道规划">
+    <article id="article" data-est-min="31"><section class="ch" id="l8" data-ch="l8" data-title="第 8 课时｜Macro Halo、Blockage 与通道规划">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l8"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
-  <p>本课学习目标：</p>
-<ul><li>深入理解 Macro Halo 的作用、设置方法与检查方式。</li><li>掌握 Placement Blockage 的类型和应用场景。</li><li>掌握 Routing Blockage 的创建与层级控制。</li><li>学习宏单元之间的通道（Channel）规划方法。</li><li>在 Innovus 20.10 中完成 GUI 与 Tcl 实操。</li><li>通过实际布局案例分析拥塞与布线风险。</li></ul>
-<p><strong>本课核心任务</strong> 在 SRAM / ROM 宏单元周围设置合理的放置保护区，在宏间通道创建必要的 Placement / Routing Blockage，并验证约束是否符合布局和布线意图。</p>
-<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l8-1.png" data-fig="stage3-l8-1.png"><img src="/fig/stage3-l8-1.png" alt="图 1：Halo、Placement Blockage 和 Routing Blockage 的作用区别（教学示意图）" loading="lazy" decoding="async"></a><figcaption>图 1：Halo、Placement Blockage 和 Routing Blockage 的作用区别（教学示意图）</figcaption></figure>
-<p><strong>图片说明</strong> 本课使用你上传的 Innovus 20.10 真实主界面截图作为 GUI 定位图；其他结构图为教学示意，AI 生成的宏间布局概念图会明确标注，不冒充真实 GDS 或真实芯片照片。</p>
+  <div class="goal"><span>本章目标</span>深入理解 Macro Halo 的作用、设置方法与检查方式；能独立完成 Placement Blockage 的类型和应用场景；能独立完成 Routing Blockage 的创建与层级控制；学习宏单元之间的通道（Channel）规划方法；在 Innovus 20.10 中完成 GUI 与 Tcl 实操；通过实际布局案例分析拥塞与布线风险。</div>
+<div class="scene"><div class="scene-h">工作场景 · 上一课把 macro 摆好了。但摆好只是「位置对」，还有一堆问题没解决：macro 周围能不能摆标准单元？两个 macro 中间那条缝能不能走线？某个区域电源线很密，能不能不放单元？这些都要靠<strong>约束</strong>告诉工具。这一课讲三类约束怎么用，以及最常见的失败——<strong>拥塞</strong>怎么量化判断。</div><div class="scene-b"></div></div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Soft Blockage</span><span class="term-zh">软阻挡</span></div>
+  <div class="term-b"><p><strong>只在 place 阶段生效</strong>的禁区。place 时不让摆单元，但 optCTS、route 阶段可以摆进去。适合「先空着，后面优化时允许占用」的场景。</p></div>
+</div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Hard Blockage</span><span class="term-zh">硬阻挡</span></div>
+  <div class="term-b"><p><strong>所有阶段都不允许</strong>摆标准单元的禁区。电源 stripe 密集区、macro 出线通道这类「永远不能放东西」的地方用它。</p></div>
+</div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Partial Blockage</span><span class="term-zh">局部阻挡</span></div>
+  <div class="term-b"><p>带<strong>百分比</strong>的阻挡，限制该区域的单元密度（比如设 50%，表示这个区域内单元最多占一半面积）。用来缓解局部拥塞，而不是完全封死。</p></div>
+</div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Overflow</span><span class="term-zh">溢出量</span></div>
+  <div class="term-b"><p>拥塞的量化指标，表示「想走的线超出能走的轨道」多少，分横向（H）和纵向（V）。工程判据：一般不超过 1%，先进工艺（如 3nm）0.1%~0.2%。</p></div>
+</div>
 <h3>一、为什么需要 Halo 和 Blockage？</h3>
 <p>上一课我们已经把 SRAM / ROM 等 Macro 放到了合适位置。本课要解决的是：Macro 周围的空间怎样保护？标准单元能不能进入宏间通道？信号线是否应该经过某些金属层？</p>
 <p>如果没有合理的 Halo 和 Blockage，可能出现以下问题：</p>
@@ -343,24 +356,49 @@
 <div class="tbl"><table><thead><tr><th>现象</th><th>可能原因</th><th>处理方法</th></tr></thead><tbody><tr><td>Macro 边缘仍然有标准单元靠近</td><td>Halo 没有设置 / 图层未显示 / Halo 选择对象错误</td><td>检查 Halo 类型、实例选择和显示状态</td></tr><tr><td>Soft Blockage 内仍出现 Buffer</td><td>Soft Blockage 允许部分修复单元进入</td><td>确认是否本来就需要保留 Buffer 空间</td></tr><tr><td>Hard Blockage 造成时序恶化</td><td>Buffer / Inverter 无法进入通道</td><td>评估改成 Soft 或 Partial</td></tr><tr><td>Partial Blockage 后密度仍然很高</td><td>density 值理解错误或区域设置不合理</td><td>检查 -density 最大允许密度并重新 Placement</td></tr><tr><td>Route 仍经过指定区域</td><td>Routing Blockage 没有覆盖目标层或区域</td><td>检查 Layer、Box 和 Blockage 属性</td></tr><tr><td>SRAM Pin 无法访问</td><td>Routing Blockage 覆盖了 Pin Access 路径</td><td>缩小阻挡区域 / 调整层，检查 Macro LEF OBS</td></tr><tr><td>创建 Blockage 后原有单元没移动</td><td>Blockage 不会自动移动已有实例</td><td>重新运行 Placement / Legalization 并检查</td></tr><tr><td>通道仍然拥塞</td><td>几何宽度够但 Pin、Via、PG 和信号需求过大</td><td>重新规划宏位置、通道宽度和可用金属层</td></tr></tbody></table></div>
 <h4>8.1 最终检查清单</h4>
 <ul><li>Halo 是否正确关联到目标 Macro，四边距离是否符合规划。</li><li>Placement Blockage 类型是否正确，尤其 Soft / Partial 是否选对。</li><li>Routing Blockage 是否只作用于预期金属层。</li><li>PG 网络是否需要穿过该区域，-exceptpgnet 是否符合设计意图。</li><li>通道净宽是否满足 Pin Access、Via、PG Straps 和 Buffer 需求。</li><li>运行 checkPlace / checkFPlan，并在后续 Global Route 查看拥塞结果。</li></ul>
-<h3>九、课后实操练习</h3>
-<p>请在你的 Innovus 20.10 设计数据库中选择两个 SRAM / ROM Macro 完成练习。若目前没有可用数据库，请先阅读命令结构，不要在 Not in Memory 的空白会话中执行。</p>
-<ol><li>给 u_sram0 添加四边各 5 μm 的 Placement Halo，并在 Layout Window 中确认。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>在两个 SRAM 之间创建一个 Soft Placement Blockage，并记录坐标。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>在同一区域选择 M3 / M4 创建 Routing Blockage。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>说明 -exceptpgnet 的作用，以及什么时候不应该使用它。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>测量两个 Macro 的边界间距 G，并扣除两侧 Halo，计算通道几何净宽。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>运行 checkPlace 和 checkFPlan，记录是否有越界、重叠或其他问题。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
-<ol><li>保存 Floorplan 和设计数据库，并保留一张最终布局截图。</li></ol>
-<p>完成情况：□ 已完成   □ 未完成    备注：________________________________________________</p>
+<div class="lab"><div class="lab-h"><span class="lab-tag">动手</span>上机练一遍</div><div class="lab-b"><ol><li>给 u_sram0 添加四边各 5 μm 的 Placement Halo，并在 Layout Window 中确认。</li><li>在两个 SRAM 之间创建一个 Soft Placement Blockage，并记录坐标。</li><li>在同一区域选择 M3 / M4 创建 Routing Blockage。</li><li>说明 -exceptpgnet 的作用，以及什么时候不应该使用它。</li><li>测量两个 Macro 的边界间距 G，并扣除两侧 Halo，计算通道几何净宽。</li><li>运行 checkPlace 和 checkFPlan，记录是否有越界、重叠或其他问题。</li><li>保存 Floorplan 和设计数据库，并保留一张最终布局截图。</li></ol>
+<p>验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。</p></div></div>
 <h4>知识检测</h4>
 <div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>参考答案要点</th></tr></thead><tbody><tr><td>1</td><td>Halo 和普通 Placement Blockage 最大的区别是什么？</td><td>Halo 与 Macro 关联并随 Macro 移动；普通 Blockage 是独立区域对象</td></tr><tr><td>2</td><td>Soft Placement Blockage 的作用是什么？</td><td>普通 Placement 阶段避开，后续优化 / CTS / ECO 可放特定修复单元</td></tr><tr><td>3</td><td>-density 50 的 Partial Blockage 表示什么？</td><td>区域内最大允许放置密度为 50%，不是把 50% 面积封死</td></tr><tr><td>4</td><td>Routing Blockage 是否会禁止标准单元放置？</td><td>不会，它限制指定金属层的布线</td></tr><tr><td>5</td><td>-exceptpgnet 的作用是什么？</td><td>Routing Blockage 不阻挡 PG 网络，主要限制信号布线</td></tr><tr><td>6</td><td>两个 SRAM 间距 40 μm，两侧 Halo 各 5 μm，几何净宽是多少？</td><td>30 μm；实际可布线容量还要考虑 Pin / PG / Via / OBS 等</td></tr></tbody></table></div>
+<div class="pit"><div class="pit-h">常见坑 · 加了 hard blockage 之后忘了删，route 时线绕不通</div><div class="pit-b"><p><strong>现象</strong>：place 阶段为了推开 cell，在边界打了 hard blockage，效果很好。一路往下做到 route，发现那片区域绕不过去。</p>
+<p><strong>事实</strong>：hard blockage <strong>所有阶段都生效</strong>，包括 route。你把那块地封了，单元进不去，<strong>线也进不去</strong>。</p>
+<p><strong>后果</strong>：route 绕不通，大量 detour 和 short，而且这个错很难查——因为 blockage 在版图上是不可见的辅助对象，不做检查根本想不起来。</p>
+<p><strong>做法</strong>：</p>
+<ol><li>需要「只挡 place」的用 <strong>soft</strong>，不要用 hard；</li><li>确实要用 hard 的，<strong>在 route 之前删掉</strong>；</li><li>交付前检查一遍还有没有遗留 blockage。</li></ol></div></div>
+<div class="pit"><div class="pit-h">常见坑 · 只看 congestion map 的颜色，不看 overflow 数字</div><div class="pit-b"><p><strong>现象</strong>：看了拥塞图，觉得「就一处红的，问题不大」。</p>
+<p><strong>事实</strong>：颜色是给人看的直观图，<strong>不精确</strong>。判断能不能往下走，要看 overflow 的具体数值。</p>
+<p><strong>判据</strong>：</p>
+<div class="tbl"><table><thead><tr><th>工艺</th><th>可接受 overflow</th></tr></thead><tbody><tr><td>40nm 等成熟工艺</td><td><strong>&lt; 1%</strong></td></tr><tr><td>先进工艺（3nm 等）</td><td>0.1% ~ 0.2%</td></tr></tbody></table></div>
+<p><strong>后果</strong>：凭颜色判断容易踩线——「看起来只有一点橙」的区域，overflow 可能已经 3%。</p>
+<p><strong>做法</strong>：<code>reportCongestion -hotSpot -overflow</code> 出数字，和判据比；颜色只用来<strong>定位在哪</strong>，不用来判断<strong>严重不严重</strong>。</p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · route 出大量 short，直接去修 short</div><div class="pit-b"><p><strong>现象</strong>：route 完 short 上千，一个个去看、去修，修了一周还没完。</p>
+<p><strong>事实</strong>：short 不是布线的锅，是<strong>上游拥塞</strong>的锅。文档说得很直接：place 之后 congestion map 的红色区域，一般就是 route 之后短路的扎堆位置。</p>
+<p><strong>后果</strong>：不回去改 floorplan，硬修 short 是修不完的——因为这个位置本来就绕不通，你拆了这条线，它换条路还是堵。</p>
+<p><strong>正确顺序</strong>：</p>
+<ol><li>看 short 集中在哪 → 对照 place 阶段的 congestion map；</li><li>如果在红色区域 → <strong>回头改 FP 或降密度</strong>，不要在 route 里死磕；</li><li>只有在少数离散位置 → 才值得定向修。</li></ol></div></div>
+<div class="quiz"><div class="quiz-h">自测</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>soft、hard、partial、macro_only 四种 blockage，怎么选？</div>
+  <div class="q-a">问「这块地什么时候可以放东西」：永远不能放 → hard；place 时不能放但后面可以 → soft；能放但不要太密 → partial（设百分比）；只是不许放 macro → macro_only。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>soft blockage 的「软」指的是什么？</div>
+  <div class="q-a">指<strong>时间维度</strong>——只在 place 阶段生效，optCTS 和 route 阶段允许占用。不是指「限制强度弱」。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>partial blockage 的 density 50% 是什么意思？</div>
+  <div class="q-a">这个区域内单元总面积不超过该区域面积的 50%。是「占一半地方」而不是「放一半数量的单元」。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>overflow 的工程判据是多少？先进工艺为什么更严？</div>
+  <div class="q-a">成熟工艺（40nm 等）不超过 1%，先进工艺（3nm 等）0.1%~0.2%。先进工艺线更细、每层余量更小，一点溢出就会导致局部完全绕不通。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>route 阶段出现大量 short，第一步应该做什么？为什么？</div>
+  <div class="q-a">第一步是对照 place 阶段的 congestion map，看 short 是不是集中在当时的高拥塞区域。因为 short 的根因通常是上游拥塞，不是布线器能力问题。不回头改 FP 而硬修 short，修不完。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>为什么 hard blockage 在 route 之前必须删掉？</div>
+  <div class="q-a">因为 hard blockage 所有阶段都生效。你把那块地封了，不仅单元进不去，线也进不去，route 会绕不通。需要只挡 place 的应该用 soft。</div>
+</div><div class="q-item open">
+  <div class="q-q"><span class="q-no"></span>Halo 和 Placement Blockage 的区别是什么？</div>
+  <div class="q-a">Halo 是绑在 macro 身上的一圈禁区，跟着 macro 移动，专门给 macro 出线留通道；Placement Blockage 是独立画在版图上的区域，不跟随任何对象，用于封住或限制任意位置。</div>
+</div></div>
+<div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul><li>能用一句话判断四种 Blockage 该选哪个</li><li>能说清 soft 的「软」指时间维度而非强度</li><li>能解释 partial 的 density 百分比含义</li><li>能说出 overflow 判据（&lt;1%，先进工艺 0.1~0.2%）并解释原因</li><li>知道 hard blockage 必须在 route 前删除，否则线也走不通</li><li>能用 reportCongestion -hotSpot -overflow 出数字判断，而不是只看颜色</li><li>遇到 route 大量 short 时知道先回查 place 的 congestion map</li><li>能说清 Halo 与 Placement Blockage 的区别</li></ul></div>
 <h3>十、本课总结与下一课</h3>
 <ul><li>理解 Macro Halo 的作用和四边设置方式。</li><li>掌握 Hard / Soft / Partial / Macro-Only 四种 Placement Blockage。</li><li>掌握 Routing Blockage 的区域与金属层控制。</li><li>会根据 Macro 间距和 Halo 计算通道几何净宽。</li><li>能够在 Innovus 20.10 GUI 中添加 Halo / Placement Blockage / Routing Blockage。</li><li>能够使用 addHaloToBlock、createPlaceBlockage、createRouteBlk、checkPlace 等命令完成练习。</li></ul>
 <p>下一课：Floorplan 第 7 / 10 课时 Powerplan 基础与电源网络规划（Part 1）。下一课开始学习 VDD / VSS、电源 Ring、Power Stripe 和标准单元 / Macro 的供电连接。</p>
