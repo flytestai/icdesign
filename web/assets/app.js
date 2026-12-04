@@ -738,26 +738,33 @@
     fab.addEventListener('click', function () { savePos(true); });
     document.body.appendChild(fab);
     /* 定位目标：返回 {i: 章下标, off: 章内偏移}。优先级 =
-       URL #chapter 锚点 > 本地位置记录 > 进度推导（第一个未完成的章节；全部完成则停在最后一章）。 */
+       URL #chapter 锚点 > 本地位置记录 > 进度推导（第一个未完成的章节；全部完成则停在最后一章）。
+       本地记录反映的就是离开时的真实位置，一律采用（含第 0 章——一课一章的课，
+       章内偏移是唯一有效的位置记忆）；锚点章与本地记录一致时沿用记录的偏移。 */
     function targetIdx() {
-      /* URL 里带 #chapter 锚点（从「继续学习」或「下一章」跳转而来）时优先用它 */
       var hash = (location.hash || '').replace(/^#/, '');
-      if (hash) {
-        for (var h = 0; h < sections.length; h++) {
-          if (sections[h].getAttribute('data-ch') === hash) return { i: h, off: 0 };
+      var recCh = null, recOff = 0;
+      try {
+        var rec = localStorage.getItem(LS_POS);
+        if (rec) {
+          var p = rec.split('|');
+          recCh = p[0];
+          recOff = Math.max(0, parseInt(p[1], 10) || 0);
         }
+      } catch (e) { }
+      function idxOf(ch) {
+        for (var k = 0; k < sections.length; k++) {
+          if (sections[k].getAttribute('data-ch') === ch) return k;
+        }
+        return -1;
       }
-      var rec = null;
-      try { rec = localStorage.getItem(LS_POS); } catch (e) { }
-      if (rec) {
-        var p = rec.split('|');
-        var chName = p[0], chOff = Math.max(0, parseInt(p[1], 10) || 0);
-        for (var i = 0; i < sections.length; i++) {
-          if (sections[i].getAttribute('data-ch') === chName) {
-            if (i > 0) return { i: i, off: chOff };
-            break;                                  // 记在第一章：按进度重新推导
-          }
-        }
+      if (hash) {
+        var hi = idxOf(hash);
+        if (hi >= 0) return { i: hi, off: recCh === hash ? recOff : 0 };
+      }
+      if (recCh) {
+        var ri = idxOf(recCh);
+        if (ri >= 0) return { i: ri, off: recOff };
       }
       for (var j = 0; j < sections.length; j++) {
         if (!isDone(sections[j].getAttribute('data-ch'))) return { i: j, off: 0 };   // 第一个未学
@@ -767,7 +774,9 @@
 
     var anchored = false;
     function anchorTo(idx, notify, off) {
-      if (idx <= 0 || !sections[idx]) return false;
+      if (idx < 0 || !sections[idx]) return false;
+      /* 第 0 章且无偏移：本就在页顶，无需定位；带偏移则要滚到上次的位置 */
+      if (idx === 0 && !off) return false;
       var y = Math.max(0, sections[idx].offsetTop - 80) + Math.max(0, off || 0);
       y = Math.min(y, Math.max(0, document.documentElement.scrollHeight - window.innerHeight));
       if (Math.abs(window.scrollY - y) < 160 && anchored) return false;
