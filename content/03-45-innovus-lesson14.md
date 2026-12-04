@@ -28,6 +28,9 @@ summary: Core Utilization 表示标准单元面积与可放置区域面积之间
 给某个模块额外放大占位面积的系数（比如 1.1 表示按 110% 面积算）。用来给特定模块预留优化空间，避免它被压得太紧。
 :::
 
+:::fig pldensity-p1-overview.jpg | 图 16-1：-NN 本套图解的一页式总览：Placement 密度（局部区域单元占用程度，按 bin / gcell 统计热力图）、目标密度 Target Density（布局优化器的控制目标，过高易拥塞、过低浪费面积）、拥塞分析 Congestion Analysis（比较布线需求 demand 与资源 capacity，定位热点并指导优化）；左下芯片示意标注标准单元、布局单元格与布线通道，适用于全局布局（Global Placement）阶段理解。
+:::
+
 ### 一、Core Utilization 与 Placement Density 的区别
 
 Core Utilization 表示标准单元面积与可放置区域面积之间的整体关系。Placement Density 更关注具体区域内的单元分布情况。
@@ -44,7 +47,7 @@ Core Utilization = Standard Cell Area / Core Placeable Area × 100%
 
 Placement Density 关注局部 Bin 中标准单元占用可放置面积的程度。即使整个 Core 平均利用率只有 60%，某个局部 Bin 也可能达到 90%，从而出现严重拥塞。
 
-:::fig stage3-l14-1.png | 图 1：Density Map 局部热点示意图；百分比为教学数据。
+:::fig stage3-l14-1.png | 图 16-2：：Density Map 局部热点示意图；百分比为教学数据。
 :::
 
 | 对比 | Core Utilization | Placement Density |
@@ -86,14 +89,17 @@ Target Density 是 Global Placement 在优化过程中参考的布局密度目�
 
 **版本说明** Innovus 的密度控制由 placer 的内部模型、模式设置、局部 Density Screen / Blockage 等共同影响。不要把网络资料中的单个密度参数直接当作 Innovus 20.10 的通用命令；先用本机 man setPlaceMode 核对可用选项。
 
+:::fig pldensity-p4-balance.jpg | 图 16-3：-NN 三者的逻辑关系与权衡：目标密度是全局优化目标，Placement 密度是局部结果，拥塞分析是后验评估与反馈，三者形成迭代闭环；典型现象三条——宏单元边缘局部密度集中形成拥塞热点、窄通道容量受限使 overflow 增大、时序关键路径聚集推高布线压力；下方权衡曲线给出面积效率与拥塞风险随目标密度的变化，存在推荐折中区——理想状态是在可接受面积下避免明显的密度热点和拥塞热点。
+:::
+
 ### 三、Innovus 20.10 GUI：打开 Density Map
 
 你提供的真实主界面右侧有 All Colors 面板，其中包含 Overlay 类别。原始截图没有载入设计，因此 Density Map / Congestion 结果尚不可见；本节只标注真实菜单和显示控制入口。
 
-:::fig stage3-l14-2.png | 图 2：用户提供的真实 Innovus 20.10 主界面，标注 Place 菜单和右侧 Overlay。原始状态为 Not in Memory。
+:::fig stage3-l14-2.png | 图 16-4：：用户提供的真实 Innovus 20.10 主界面，标注 Place 菜单和右侧 Overlay。原始状态为 Not in Memory。
 :::
 
-:::fig stage3-l14-3.png | 图 3：Place 菜单与 Overlay 区域放大定位图。
+:::fig stage3-l14-3.png | 图 16-5：：Place 菜单与 Overlay 区域放大定位图。
 :::
 
 #### 3.1 GUI 操作步骤
@@ -135,9 +141,12 @@ Innovus User Guide 19.11 将 getDensityMapMode、reportDensityMap 和 setDensity
 
 ### 五、Density 与 Routing Congestion 的区别
 
+:::fig pldensity-p3-demand.jpg | 图 16-6：-NN 拥塞分析：Demand 与 Capacity 的比较。分析对象是全局布线资源（tracks / capacity）与网络经过某区域的需求（demand）；常见指标：利用率 Utilization = Demand / Capacity，Overflow = max(Demand − Capacity, 0)；看图口诀：蓝/绿低拥塞、黄中等、红为热点，热点往往靠近 pin 密集区、宏单元边缘与窄通道；影响：详细布线失败风险上升，时序、功耗、可制造性恶化；底部是布局结果 → 估算 demand/capacity → 生成热力图 → 定位热点 → 优化布局的五步流程。
+:::
+
 Density 衡量标准单元占用可放置面积的程度；Congestion 衡量某个区域的布线需求是否超过可用 Routing Track 资源。
 
-:::fig stage3-l14-4.png | 图 4：Placement Density 与 Routing Congestion 的区别示意图。
+:::fig stage3-l14-4.png | 图 16-7：：Placement Density 与 Routing Congestion 的区别示意图。
 :::
 
 | 对比 | Placement Density | Routing Congestion |
@@ -153,7 +162,7 @@ Density 衡量标准单元占用可放置面积的程度；Congestion 衡量某�
 
 Overflow 表示某个 GCell / 方向上的估算布线需求超过可用布线容量。Early Global Route 会分别报告水平（H）和垂直（V）方向的拥塞数值。
 
-:::fig stage3-l14-5.png | 图 5：Routing Congestion 热点与 Overflow 概念图；不是实际 Innovus 结果。
+:::fig stage3-l14-5.png | 图 16-8：：Routing Congestion 热点与 Overflow 概念图；不是实际 Innovus 结果。
 :::
 
 Cadence User Guide 19.11 说明 Early Global Route 会在 innovus.log / innovus.logv 中输出 Overflow after earlyGlobalRoute 的 H / V 数值。常见指南提到目标可尝试低于 1%，但最终标准取决于设计和工艺，不能把 1% 当作所有项目的硬性通过阈值。
@@ -232,7 +241,7 @@ congRepair 会结合 Global Route 与增量 Placement 尝试缓解拥塞，但 C
 
 如果热点集中在一个明确的矩形区域，可以考虑创建 Partial Placement Blockage，限制该区域允许的最大放置密度。
 
-:::fig stage3-l14-6.png | 图 6：局部 Density Screen 的作用示意图。
+:::fig stage3-l14-6.png | 图 16-9：：局部 Density Screen 的作用示意图。
 :::
 
 #### 8.1 Partial Blockage 的含义
@@ -262,6 +271,9 @@ deletePlaceBlockage pb_density_hotspot
 **Partial 不等于 Hard** Partial Blockage 允许区域内继续放置单元，只限制密度；Hard Blockage 才是完全禁止放置。不要为了缓解局部拥塞直接把热点区域改成 Hard，除非设计意图确实要求清空该区域。
 
 ### 九、完整实战：Baseline 与 Congestion-aware Placement 对比
+
+:::fig pldensity-p2-opt.jpg | 图 16-10：-NN 常见优化方法与实战思路：优化前（宏边缘密度高、存在拥塞热点与窄通道）与优化后（密度更均衡、热点显著减少）对比；六种常见手段——降低目标密度、单元 padding / spacing、调整 pin 分布与通道宽度、添加 placement blockage、宏单元位置与朝向优化、buffer / timing 优化与重布局；五步推荐分析顺序与三条避免误区（不要只追求高利用率、不要忽略宏单元周围局部拥塞、不要只看全局平均值）；一句话总结：Target Density 决定整体松紧，Placement Density 告诉你哪里过密，Congestion Analysis 告诉你这些过密是否会变成布线问题。
+:::
 
 本练习使用第十三课完成的 Placement 数据库。请先复制数据库或保存 checkpoint，保证可以回退。
 
@@ -314,7 +326,7 @@ timeDesign -preCTS
 saveDesign ../output/place_density_cong_optimized.enc
 ```
 
-:::fig stage3-l14-7.png | 图 7：优化前后指标对比示例；数值全部为虚构教学数据。
+:::fig stage3-l14-7.png | 图 16-11：：优化前后指标对比示例；数值全部为虚构教学数据。
 :::
 
 优化结果不能只看 Density 变低。必须同时比较 H / V Overflow、WNS / TNS、Cell Area、合法性和后续可布线性。
