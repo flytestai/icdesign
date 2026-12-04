@@ -15,14 +15,12 @@
   var LS_UID = 'icl.uid', LS_DONE = 'icl.done', LS_QUEUE = 'icl.queue';
 
   /* ---------------- 排行榜名次奖杯（前三名专用） ----------------
-     三个名次用三种**不同造型**的奖杯，不是同一个杯换颜色：
-       第 1 名 金杯：宽口弧形碗身 + 大双耳 + 杯身五角星 + 三层底座，带放射光芒；
-       第 2 名 银杯：高脚窄碗 + 小耳 + 束腰立柱 + 圆盘底座；
-       第 3 名 铜杯：直筒带箍 + 无耳 + 方形底座。
-     全部用内联 SVG，不依赖 emoji 字体 —— 不同系统上 emoji 长得不一样，
-     「荣誉感」会被系统字体吃掉。
-     画布 64×80（比原来的 24×26 大得多）：小画布塞不下描边、高光、
-     底座层次这些细节，放大后就是一团色块，所以整体重绘。 */
+     设计语言：三档**统一造型** —— 经典宽口弧形碗身 + 细双耳 + 束腰颈 +
+     两级圆角底座，金 / 银 / 铜三种金属渐变区分名次，冠军额外叠一层
+     极淡的径向光晕。旧版三款造型各异 + 星星 / 环纹 / 阶梯底座等细节，
+     缩到侧栏 22px 时糊成一团；新版全程无描边，立体感完全靠
+     「斜向四段金属渐变 + 左侧柔和高光 + 右侧暗部」塑造，
+     大尺寸高级、小尺寸依然干净。 */
   var RANK_META = [
     { k: 'g', name: '金杯', cls: 'rk-gold' },
     { k: 's', name: '银杯', cls: 'rk-silver' },
@@ -34,128 +32,53 @@
     var small = !!opts.small;
     var m = RANK_META[rank - 1];
     if (!m) return '';
-    /* 尺寸放大：榜首 46px（原 34），二三名 40px（原 29）。
-       首页侧栏宽度只有约 300px，small 版必须更小（26 / 22），
-       否则会压到姓名 —— 这里由 JS 直接给尺寸，不靠 CSS 覆盖。 */
+    /* 榜单 46 / 40px；首页侧栏窄（约 300px），small 版 26 / 22px，
+       由 JS 直接给尺寸，不靠 CSS 覆盖。 */
     var size = small ? (rank === 1 ? 26 : 22) : (rank === 1 ? 46 : 40);
     var uid = 'r' + rank + (small ? 's' : 'l') + Math.random().toString(36).slice(2, 7);
-    var gid = uid + 'g', sid = uid + 's', rid = uid + 'r';
-    /* 金属渐变用「斜向 + 三段」：亮 → 中 → 暗，模拟圆柱反光；
-       再叠一层横向高光，比单色渐变立体得多。 */
-    var stops = rank === 1
-      ? '<stop offset="0" stop-color="#fff3c4"/><stop offset=".28" stop-color="#f9d24e"/>' +
-        '<stop offset=".58" stop-color="#e0a91b"/><stop offset="1" stop-color="#9c6a08"/>'
+    var gid = uid + 'g', rid = uid + 'r';
+    /* 金属配色：亮 → 中 → 深 → 暗四段，水平轻斜向渐变模拟圆柱反光。 */
+    var C = rank === 1
+      ? { s: ['#fdf1c1', '#f4cd62', '#d19f13', '#8f6b0e'], sh: '#fffbe6', e: '#7d5e0a' }
       : rank === 2
-        ? '<stop offset="0" stop-color="#ffffff"/><stop offset=".28" stop-color="#dfe7f0"/>' +
-          '<stop offset=".58" stop-color="#b3c2d3"/><stop offset="1" stop-color="#77879c"/>'
-        : '<stop offset="0" stop-color="#f9dcc0"/><stop offset=".28" stop-color="#dc9f63"/>' +
-          '<stop offset=".58" stop-color="#b87333"/><stop offset="1" stop-color="#7d4a1c"/>';
-    var edge = rank === 1 ? '#8a5f06' : rank === 2 ? '#6d7d92' : '#6b3d13';
-    var shine = rank === 1 ? '#fffbe4' : rank === 2 ? '#ffffff' : '#ffeede';
-
-    var art = '';
+        ? { s: ['#ffffff', '#e4eaf1', '#c0ccd9', '#87939f'], sh: '#ffffff', e: '#66748a' }
+        : { s: ['#f7d9bc', '#dda567', '#b0702f', '#7a4719'], sh: '#ffeeda', e: '#6b3c14' };
+    var defs = '<linearGradient id="' + gid + '" x1="0" y1=".05" x2="1" y2=".95">' +
+      '<stop offset="0" stop-color="' + C.s[0] + '"/><stop offset=".3" stop-color="' + C.s[1] + '"/>' +
+      '<stop offset=".62" stop-color="' + C.s[2] + '"/><stop offset="1" stop-color="' + C.s[3] + '"/>' +
+      '</linearGradient>';
     if (rank === 1) {
-      /* ---- 冠军金杯：宽口弧形碗身 + 大双耳 + 杯身星 + 三层阶梯底座 ---- */
-      art =
-        /* 杯口沿（上沿略宽，双线做出厚度） */
-        '<path d="M12.5 14.5 H51.5 V19.6 H12.5 Z" fill="url(#' + gid + ')" stroke="' + edge + '" stroke-width="1.7" stroke-linejoin="round"/>' +
-        '<path d="M14.6 17 H49.4" stroke="' + shine + '" stroke-width="1.1" opacity=".8"/>' +
-        /* 碗身：上宽下收的圆弧，底部收到小半径 */
-        '<path d="M14.6 19.6 H49.4 C49.4 33.5 43.6 43.4 32 45.4 C20.4 43.4 14.6 33.5 14.6 19.6 Z" ' +
-        'fill="url(#' + gid + ')" stroke="' + edge + '" stroke-width="1.9" stroke-linejoin="round"/>' +
-        /* 左侧竖向高光（金属反光的关键） */
-        '<path d="M20.4 22 C20.4 31.5 23 39 27.2 42.2 C23.4 40.4 20.9 33.6 20.9 25.6 Z" fill="' + shine + '" opacity=".62"/>' +
-        /* 右侧暗部，加强圆柱感 */
-        '<path d="M43.4 22.6 C43 31.6 40.2 39 36.4 42.3 C40.8 40 43.8 32 43.8 24 Z" fill="' + edge + '" opacity=".2"/>' +
-        /* 双耳：先粗描边再叠渐变，做出环形厚度 */
-        '<path d="M14.9 22 C6 23 6 35.4 14.9 36.4" fill="none" stroke="' + edge + '" stroke-width="5" stroke-linecap="round"/>' +
-        '<path d="M14.9 22 C6 23 6 35.4 14.9 36.4" fill="none" stroke="url(#' + gid + ')" stroke-width="2.9" stroke-linecap="round"/>' +
-        '<path d="M49.1 22 C58 23 58 35.4 49.1 36.4" fill="none" stroke="' + edge + '" stroke-width="5" stroke-linecap="round"/>' +
-        '<path d="M49.1 22 C58 23 58 35.4 49.1 36.4" fill="none" stroke="url(#' + gid + ')" stroke-width="2.9" stroke-linecap="round"/>' +
-        /* 杯身五角星 */
-        '<path d="M32 24.2 L34.6 30.8 L41.6 31.2 L36.2 35.6 L38 42.4 L32 38.6 L26 42.4 L27.8 35.6 L22.4 31.2 L29.4 30.8 Z" ' +
-        'fill="' + shine + '" stroke="' + edge + '" stroke-width="1" stroke-linejoin="round"/>' +
-        /* 束腰立柱（上宽下窄） */
-        '<path d="M26.4 45.4 H37.6 L35.8 53.4 H28.2 Z" fill="url(#' + gid + ')" stroke="' + edge + '" stroke-width="1.5" stroke-linejoin="round"/>' +
-        /* 三层阶梯底座：颈台 → 斜腰 → 底盘，每层都比上层宽 */
-        '<path d="M21.5 53.4 H42.5 V57.2 H21.5 Z" fill="url(#' + gid + ')" stroke="' + edge + '" stroke-width="1.5" stroke-linejoin="round"/>' +
-        '<path d="M16.5 57.2 H47.5 L50.5 64.4 H13.5 Z" fill="url(#' + gid + ')" stroke="' + edge + '" stroke-width="1.6" stroke-linejoin="round"/>' +
-        '<path d="M10.5 64.4 H53.5 V71.6 H10.5 Z" fill="url(#' + gid + ')" stroke="' + edge + '" stroke-width="1.7" stroke-linejoin="round"/>' +
-        '<path d="M12.8 67.2 H51.2" stroke="' + shine + '" stroke-width="1.2" opacity=".65"/>' +
-        /* 底盘投影，把奖杯「坐实」在台子上 */
-        '<ellipse cx="32" cy="72.4" rx="22" ry="2.6" fill="' + edge + '" opacity=".22"/>';
-    } else if (rank === 2) {
-      /* ---- 亚军银杯：高脚窄碗 + 小耳 + 杯颈 + 阶梯圆台底座 ---- */
-      art =
-        '<path d="M16.5 15.5 H47.5 V20 H16.5 Z" fill="url(#' + gid + ')" stroke="' + edge + '" stroke-width="1.5" stroke-linejoin="round"/>' +
-        '<path d="M18.4 17.6 H45.6" stroke="' + shine + '" stroke-width=".95" opacity=".8"/>' +
-        /* 碗身：比金杯窄、比金杯深，显得优雅 */
-        '<path d="M18.4 20 H45.6 C45.6 32.8 40.6 40.6 32 42.4 C23.4 40.6 18.4 32.8 18.4 20 Z" ' +
-        'fill="url(#' + gid + ')" stroke="' + edge + '" stroke-width="1.7" stroke-linejoin="round"/>' +
-        '<path d="M22.8 22.4 C22.8 30.4 25 36.8 28.4 39.6 C25.2 37.8 23.2 31.4 23.2 25.6 Z" fill="' + shine + '" opacity=".62"/>' +
-        '<path d="M41.2 22.8 C40.8 30.2 38.6 36.4 35.4 39.2 C39 37.2 41.6 30.4 41.6 24.6 Z" fill="' + edge + '" opacity=".18"/>' +
-        /* 小耳 */
-        '<path d="M18.7 22.4 C12.8 23.2 12.8 32.6 18.7 33.4" fill="none" stroke="' + edge + '" stroke-width="3.9" stroke-linecap="round"/>' +
-        '<path d="M18.7 22.4 C12.8 23.2 12.8 32.6 18.7 33.4" fill="none" stroke="url(#' + gid + ')" stroke-width="2.2" stroke-linecap="round"/>' +
-        '<path d="M45.3 22.4 C51.2 23.2 51.2 32.6 45.3 33.4" fill="none" stroke="' + edge + '" stroke-width="3.9" stroke-linecap="round"/>' +
-        '<path d="M45.3 22.4 C51.2 23.2 51.2 32.6 45.3 33.4" fill="none" stroke="url(#' + gid + ')" stroke-width="2.2" stroke-linecap="round"/>' +
-        /* 杯身环纹 + 中央菱形，比金杯克制 */
-        '<path d="M20.6 27.6 H43.4" stroke="' + shine + '" stroke-width="1.1" opacity=".85"/>' +
-        '<path d="M32 28.8 L35 32 L32 35.2 L29 32 Z" fill="' + shine + '" stroke="' + edge + '" stroke-width=".85"/>' +
-        /* 杯颈：细长，是「高脚杯」的关键，缺了就变矮胖 */
-        '<path d="M28.8 42.4 H35.2 L34.2 50.6 H29.8 Z" fill="url(#' + gid + ')" stroke="' + edge + '" stroke-width="1.3" stroke-linejoin="round"/>' +
-        /* 阶梯圆台底座：颈环 → 圆台 → 底盘，底面要厚，否则看着像压扁的圆饼 */
-        '<ellipse cx="32" cy="51" rx="7.2" ry="2.4" fill="url(#' + gid + ')" stroke="' + edge + '" stroke-width="1.3"/>' +
-        '<path d="M24.8 51 C24.8 55.4 28 58 32 58 C36 58 39.2 55.4 39.2 51" ' +
-        'fill="url(#' + gid + ')" stroke="' + edge + '" stroke-width="1.3" stroke-linejoin="round"/>' +
-        '<ellipse cx="32" cy="62.2" rx="16" ry="5.2" fill="url(#' + gid + ')" stroke="' + edge + '" stroke-width="1.5"/>' +
-        /* 底盘侧面加高：从 62.2 拉到 69，厚度感才出得来 */
-        '<path d="M16 62.2 V69 C16 72.2 23.2 74.6 32 74.6 C40.8 74.6 48 72.2 48 69 V62.2" ' +
-        'fill="url(#' + gid + ')" stroke="' + edge + '" stroke-width="1.5" stroke-linejoin="round"/>' +
-        '<ellipse cx="32" cy="69.4" rx="16" ry="5.2" fill="url(#' + gid + ')" stroke="' + edge + '" stroke-width="1.5"/>' +
-        '<path d="M19.6 66.4 C19.6 66.4 24.8 69.6 32 69.6" stroke="' + shine + '" stroke-width="1.2" fill="none" opacity=".55"/>' +
-        '<ellipse cx="32" cy="75.6" rx="18.5" ry="2.4" fill="' + edge + '" opacity=".2"/>';
-    } else {
-      /* ---- 季军铜杯：短耳窄碗 + 束腰 + 方底座，轮廓比前两款更朴素紧凑 ---- */
-      art =
-        /* 杯口沿 */
-        '<path d="M20 16 H44 V20.4 H20 Z" fill="url(#' + gid + ')" stroke="' + edge + '" stroke-width="1.5" stroke-linejoin="round"/>' +
-        '<path d="M21.8 18.1 H42.2" stroke="' + shine + '" stroke-width=".9" opacity=".75"/>' +
-        /* 碗身：直壁略带收腰，和「宽口碗」「高脚窄碗」都不同 */
-        '<path d="M20 20.4 H44 L41.8 37.6 C41.8 40 37.4 41.8 32 41.8 C26.6 41.8 22.2 40 22.2 37.6 Z" ' +
-        'fill="url(#' + gid + ')" stroke="' + edge + '" stroke-width="1.7" stroke-linejoin="round"/>' +
-        '<path d="M23.4 22 C23.4 28 24.1 33.8 25.2 38 C23.8 36.4 22.7 30.4 22.7 25.4 Z" fill="' + shine + '" opacity=".5"/>' +
-        '<path d="M40.6 22.4 C40.4 29 39.5 34.8 38.2 38.2 C40.2 36.4 41.4 30 41.4 24 Z" fill="' + edge + '" opacity=".16"/>' +
-        /* 短耳：铜杯也有耳，只是比金杯小，避免像水桶 */
-        '<path d="M20.3 22.8 C15.5 23.6 15.5 31.2 20.3 32" fill="none" stroke="' + edge + '" stroke-width="3.4" stroke-linecap="round"/>' +
-        '<path d="M20.3 22.8 C15.5 23.6 15.5 31.2 20.3 32" fill="none" stroke="url(#' + gid + ')" stroke-width="1.9" stroke-linecap="round"/>' +
-        '<path d="M43.7 22.8 C48.5 23.6 48.5 31.2 43.7 32" fill="none" stroke="' + edge + '" stroke-width="3.4" stroke-linecap="round"/>' +
-        '<path d="M43.7 22.8 C48.5 23.6 48.5 31.2 43.7 32" fill="none" stroke="url(#' + gid + ')" stroke-width="1.9" stroke-linecap="round"/>' +
-        /* 一道箍：铜杯的标志性纹样 */
-        '<path d="M21.2 26.2 H42.8" stroke="' + edge + '" stroke-width="2.6"/>' +
-        '<path d="M21.2 26.2 H42.8" stroke="url(#' + gid + ')" stroke-width="1.5"/>' +
-        /* 束腰立柱 */
-        '<path d="M27.8 41.8 H36.2 L35 51.2 H29 Z" fill="url(#' + gid + ')" stroke="' + edge + '" stroke-width="1.4" stroke-linejoin="round"/>' +
-        /* 方底座：颈台 → 斜腰 → 底盘 */
-        '<path d="M22.5 51.6 H41.5 V55.4 H22.5 Z" fill="url(#' + gid + ')" stroke="' + edge + '" stroke-width="1.4" stroke-linejoin="round"/>' +
-        '<path d="M17.5 55.4 H46.5 L49 62.6 H15 Z" fill="url(#' + gid + ')" stroke="' + edge + '" stroke-width="1.5" stroke-linejoin="round"/>' +
-        '<path d="M12 62.6 H52 V69.6 H12 Z" fill="url(#' + gid + ')" stroke="' + edge + '" stroke-width="1.6" stroke-linejoin="round"/>' +
-        '<path d="M14.2 65.4 H49.8" stroke="' + shine + '" stroke-width="1.1" opacity=".55"/>' +
-        '<ellipse cx="32" cy="70.4" rx="20.5" ry="2.4" fill="' + edge + '" opacity=".2"/>';
+      /* 冠军独有：杯后光晕，只有冠军有，克制到刚好衬出「最高荣誉」 */
+      defs += '<radialGradient id="' + rid + '" cx=".5" cy=".42" r=".62">' +
+        '<stop offset="0" stop-color="#f7d774" stop-opacity=".32"/>' +
+        '<stop offset=".6" stop-color="#f7d774" stop-opacity=".12"/>' +
+        '<stop offset="1" stop-color="#f7d774" stop-opacity="0"/></radialGradient>';
     }
-
-    var defs = '<linearGradient id="' + gid + '" x1="0" y1="0" x2="1" y2="1">' + stops + '</linearGradient>';
-    if (rank === 1) {
-      /* 冠军独有：杯后光晕（径向渐变）+ 顶部微光，衬托「最高荣誉」 */
-      defs += '<radialGradient id="' + rid + '" cx=".5" cy=".42" r=".58">' +
-        '<stop offset="0" stop-color="#ffe9a0" stop-opacity=".62"/>' +
-        '<stop offset=".55" stop-color="#ffd75e" stop-opacity=".22"/>' +
-        '<stop offset="1" stop-color="#ffd75e" stop-opacity="0"/></radialGradient>';
-    }
+    var g = 'url(#' + gid + ')', e = C.e, sh = C.shine;
+    var art =
+      /* 双耳：细弧线，先画（耳根会被碗身压住，衔接自然） */
+      '<path d="M15 17 C5.5 18 5.5 30.5 16 33.5" fill="none" stroke="' + g + '" stroke-width="2.6" stroke-linecap="round"/>' +
+      '<path d="M49 17 C58.5 18 58.5 30.5 48 33.5" fill="none" stroke="' + g + '" stroke-width="2.6" stroke-linecap="round"/>' +
+      /* 碗身：宽口、下收圆底的经典剪影 */
+      '<path d="M14.5 14 C14.5 30 21 41.5 32 44 C43 41.5 49.5 30 49.5 14 Z" fill="' + g + '"/>' +
+      /* 右侧暗部 + 左侧柔和高光：圆柱金属感的全部来源 */
+      '<path d="M43.5 17 C43.2 28 40 36.5 35.5 40.5 C41 37.2 44.8 28.5 44.6 18.6 Z" fill="' + e + '" opacity=".15"/>' +
+      '<path d="M20.5 17 C20.5 28.5 24.5 36.8 29.5 40.6 C23.6 37.5 19.6 29 19.5 18.5 Z" fill="' + sh + '" opacity=".55"/>' +
+      /* 杯口：沿面 + 内腔两层椭圆，给出厚度与纵深 */
+      '<ellipse cx="32" cy="14" rx="17.5" ry="3" fill="' + g + '"/>' +
+      '<ellipse cx="32" cy="14" rx="14.6" ry="2.1" fill="' + e + '" opacity=".45"/>' +
+      /* 束腰颈 + 颈台 */
+      '<path d="M28.6 44 H35.4 L34.3 51 H29.7 Z" fill="' + g + '"/>' +
+      '<path d="M24.4 51 H39.6 L41.8 55.6 H22.2 Z" fill="' + g + '"/>' +
+      /* 圆角底盘 + 顶面高光线 */
+      '<rect x="15.8" y="55.6" width="32.4" height="8" rx="2.4" fill="' + g + '"/>' +
+      '<path d="M19.5 57.4 H44.5" stroke="' + sh + '" stroke-width="1" opacity=".45"/>' +
+      /* 落地阴影：轻，只求把杯子「放稳」 */
+      '<ellipse cx="32" cy="77.5" rx="16.5" ry="2" fill="' + e + '" opacity=".14"/>';
     return '<svg class="rkb ' + m.cls + (small ? ' sm' : '') + '" viewBox="0 0 64 80" width="' + size +
       '" height="' + Math.round(size * 80 / 64) + '" role="img" aria-label="第 ' + rank + ' 名 ' + m.name +
       '" xmlns="http://www.w3.org/2000/svg"><defs>' + defs + '</defs>' +
-      (rank === 1 ? '<circle cx="32" cy="36" r="31" fill="url(#' + rid + ')"/>' : '') +
+      (rank === 1 ? '<circle cx="32" cy="33" r="30" fill="url(#' + rid + ')"/>' : '') +
       art + '</svg>';
   }
 
