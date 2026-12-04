@@ -16,11 +16,17 @@ summary: Placement 阶段结束，不是只要标准单元“看起来放满了�
 :::scene Placement 做完了，要交给 CTS。**但「做完了」和「可以交」是两回事。** 这一课是 placement 的收尾关卡：四道验收门、每门查什么、什么算过、什么可以 waiver、什么必须硬性解决。过不了这一关就进 CTS，问题会在时钟树阶段被放大十倍——因为 CTS 会插入大量 buffer，把原本就紧的地方彻底挤爆。
 :::
 
+:::fig plwrap-p1-overview.jpg | 图 18-1：Placement 收尾、Pre-CTS 验收与 CTS 交接课程总览。这一阶段为什么关键（影响时序收敛、决定布线可达性、关系 IR / EM 风险、直接影响 CTS 质量），阶段目标（收敛布局质量、稳定供电网络、清理物理违规、为 CTS 提供干净输入），核心流程（Floorplan / Powerplan 初版 → Placement 优化 → Placement 收尾 → Pre-CTS 验收 → CTS 交接）与重点关注指标（Density、Congestion、IR Drop、EM、DRC、时序 QoR）。目标不是「能跑 CTS」，而是「让 CTS 跑得稳、跑得准、少返工」。
+:::
+
 ### 一、Placement 阶段结束时，究竟要交付什么？
+
+:::fig plwrap-p2-checklist.jpg | 图 18-2：Placement 收尾核心检查项全景。布局合法性（Cell 全部 legalize、无重叠无越界、宏单元边界干净、通道连续）、密度与拥塞（全局 density 平衡、热点区域重点疏导、关注 pin access、避免局部过密）、时序基础状态（setup 违例可控、hold 不要恶化、高扇出网络已处理、关键路径可解释）、物理完整性（filler 补齐、tie cell 合规、endcap 完整、tap cell 间距满足要求、spare cell 规划合理）与收尾输出物（DEF / netlist、约束文件、拥塞图、密度图、关键报表）。
+:::
 
 Placement 阶段结束，不是只要标准单元“看起来放满了”就可以进入 CTS。后续 CTS 会在当前标准单元和 Macro 的物理位置基础上建立时钟网络；如果 Placement 不合法、局部拥塞严重、时序约束不完整或数据库不能恢复，CTS 就会在错误的起点上继续工作。
 
-:::fig stage3-l16-1.png | 图 1：Placement 收尾闭环：冻结候选版本、检查、保存、恢复并交接。
+:::fig stage3-l16-1.png | 图 18-3：Placement 收尾闭环：冻结候选版本、检查、保存、恢复并交接。
 :::
 
 本课把验收拆成四个问题：
@@ -48,7 +54,7 @@ CTS 之后时钟变成真实的：有时钟树、有延迟、有 skew，每个 s
 
 ### 二、CTS 前四道验收 Gate
 
-:::fig stage3-l16-2.png | 图 2：CTS 前四道验收 Gate。每一道都需要报告证据。
+:::fig stage3-l16-2.png | 图 18-4：CTS 前四道验收 Gate。每一道都需要报告证据。
 :::
 
 #### 2.1 Gate 1：Placement Legality
@@ -58,6 +64,9 @@ CTS 之后时钟变成真实的：有时钟树、有延迟、有 skew，每个 s
 #### 2.2 Gate 2：Routability
 
 确认 Density Map 和 Early Global Route 的 H / V Overflow、热点区域符合项目预算。平均密度较低也可能因为宏间通道、Pin Access 或 PG Track 资源不足而无法布线。
+
+:::fig plwrap-p3-pgopt.jpg | 图 18-5：Powerplan 联动优化。Placement 后期供电网络不只是「存在」，更要「好用」：检查 Ring 是否连续、Stripe 间距是否均匀、rail 连接是否完整、PG pin 接入是否顺畅；容易出问题的区域包括宏单元周边、通道狭窄区、高密度逻辑区、时钟门控附近和大电流单元聚集区；优化动作有调整 stripe pitch / width、增加局部补强、打通断点连接、优化宏周边通道、必要时重分布单元。验收看 IR Drop、EM Risk、Voltage Stability 与 Current Path，原则是先找热点再补资源、不只看平均值、兼顾布线资源、供电优化要和布局一起看。
+:::
 
 #### 2.3 Gate 3：Timing & DRV
 
@@ -201,7 +210,7 @@ report_constraint -all_violators \
 
 #### 5.4 Pre-CTS 时钟假设
 
-:::fig stage3-l16-3.png | 图 3：Pre-CTS Ideal Clock 与 Post-CTS Propagated Clock 的概念对比。
+:::fig stage3-l16-3.png | 图 18-6：Pre-CTS Ideal Clock 与 Post-CTS Propagated Clock 的概念对比。
 :::
 
 Pre-CTS 时序分析通常使用 Ideal Clock（以及项目声明的 latency / uncertainty）。真实时钟树尚未建立，因此真实插入延迟和 Clock Skew 尚未完整体现。CTS 完成后需要重新运行 Setup / Hold 分析。
@@ -223,12 +232,12 @@ Cadence 建议在 Pre-CTS 优化过程中跟踪每个活动 Path Group 的 WNS /
 
 如果某次拥塞修复让 WNS 变差，应回到同一 Baseline 做对比，确认是否把关键路径单元拉开，或改变了时序视图、模式和优化策略。
 
-:::fig stage3-l16-4.png | 图 4：Placement Final Review 报告字段示例。所有数值均为虚构教学数据，不能作为真实项目验收结果。
+:::fig stage3-l16-4.png | 图 18-7：Placement Final Review 报告字段示例。所有数值均为虚构教学数据，不能作为真实项目验收结果。
 :::
 
 ### 七、Innovus 20.10 GUI：最终检查菜单定位
 
-:::fig stage3-l16-5.png | 图 5：你提供的真实 Innovus 20.10 主界面，标注 Place / Clock / Timing / Verify 菜单及 All Colors 显示区域。原始会话显示 Not in Memory。
+:::fig stage3-l16-5.png | 图 18-8：你提供的真实 Innovus 20.10 主界面，标注 Place / Clock / Timing / Verify 菜单及 All Colors 显示区域。原始会话显示 Not in Memory。
 :::
 
 #### 7.1 GUI 操作步骤
@@ -330,7 +339,10 @@ puts "PLACEMENT REVIEW FILES WRITTEN: $run_id"
 
 ### 九、CTS Handoff：交给 CTS 的不只是一个 ENC
 
-:::fig stage3-l16-6.png | 图 6：CTS Handoff Package：数据库、网表、DEF、约束、CTS Spec 和验收证据。
+:::fig plwrap-p5-handoff.jpg | 图 18-9：CTS 交接需要交什么。交接的本质是把「干净的物理设计输入」交给时钟树综合：设计数据（最新 netlist、DEF、floorplan / blockage 信息、电源网络状态）、时序与约束（SDC 完整一致、clock 定义准确、uncertainty 合理、I/O 约束明确、MMMC 场景齐全）、CTS 相关策略（skew target、latency 目标、buffer / inverter 可用库、NDR / route rule、clock gating 处理策略）、需要提前说明的风险（拥塞敏感区域、宏附近限制、特殊电源域、已知关键路径）。交接完成的标志：数据一致 → 约束确认 → 风险说明 → CTS 启动。交接越清楚，CTS 迭代越少。
+:::
+
+:::fig stage3-l16-6.png | 图 18-10：CTS Handoff Package：数据库、网表、DEF、约束、CTS Spec 和验收证据。
 :::
 
 | 交付内容 | 具体文件 / 信息 | 为什么需要 |
@@ -346,7 +358,7 @@ puts "PLACEMENT REVIEW FILES WRITTEN: $run_id"
 
 #### 9.1 推荐交付目录
 
-:::fig stage3-l16-7.png | 图 7：CTS Handoff 目录结构示意图。
+:::fig stage3-l16-7.png | 图 18-11：CTS Handoff 目录结构示意图。
 :::
 
 ```text
@@ -391,7 +403,13 @@ placement_cts_handoff/
 
 **重要** 文件存在不等于恢复成功。必须在新会话中恢复并复查。若恢复后的 WNS / TNS、实例数量或关键对象与交接报告不一致，应先查明原因，不要直接交给 CTS。
 
+:::fig plwrap-p7-8q.jpg | 图 18-12：交接前必须回答的 8 个问题一页总结：布局是否完全 legal？拥塞热点是否可接受？密度是否均衡？Power Ring / Stripe 是否完整？IR / EM 风险是否已评估？DRC、filler、tap、tie 是否收尾完成？SDC、MMMC、库版本是否一致？CTS 目标与限制是否说清楚？8 项都通过可进入 CTS；有局部问题先做 targeted fix；有系统性问题回到 Placement / Powerplan 重新优化。核心思路：输入干净 CTS 才稳定，供电稳时钟树才好收敛，交接清楚团队协作才高效。
+:::
+
 ### 十、CTS 前 Gate Review 验收清单
+
+:::fig plwrap-p4-gatelist.jpg | 图 18-13：Pre-CTS 验收清单六大面板。布局质量（合法化完成、密度分布合理、拥塞热点可接受、宏周边干净）、供电网络（PG 连接完整、Ring / Stripe 连续、重点区域 IR 风险已评估、无明显 EM 隐患）、时序状态（setup 结果可收敛、hold 无异常恶化、高扇出网络已修复、关键路径清晰）、物理违规（DRC 基本清零、tap / endcap / filler 完整、tie cell 使用规范）、约束与数据（SDC 更新一致、RC / library 版本正确、MMMC 场景齐全、netlist / DEF 对齐）、交接判断（能否直接进 CTS？是否还需回到 Placement 修补？问题是局部还是系统性？）。
+:::
 
 以下清单可作为 Placement 阶段最终评审。通过标准应由项目负责人、时序负责人和 CTS 负责人共同确定。
 
@@ -412,6 +430,9 @@ placement_cts_handoff/
 **验收结论怎么写** 可以写 READY FOR CTS（满足项目入口条件）、READY WITH APPROVED WAIVERS（有批准的限定例外）、NOT READY（仍有 Blocking 项）。不要把 Pre-CTS 时序验收写成 Timing Signoff。
 
 ### 十一、常见问题与排查
+
+:::fig plwrap-p6-pitfalls.jpg | 图 18-14：从 Placement 收尾到 CTS 交接的六个常见坑与实战建议：只看时序不看拥塞（CTS 后布线更差）；Powerplan 平均值很好但局部热点严重（IR / EM 风险被低估）；高扇出网络拖到 CTS 再处理（时钟与数据路径相互干扰）；物理 filler / tap / tie 不完整（后续 DRC 与可靠性问题增多）；约束版本不一致（CTS 结果不可比、难复现）；交接只给文件不给风险说明（后续团队反复返工）。附问题预防关键时点与红 / 黄 / 绿风险等级速览。实战口诀：先看布局，再看供电；先清数据，再交 CTS。
+:::
 
 | 现象 | 可能原因 | 处理方向 |
 |---|---|---|
