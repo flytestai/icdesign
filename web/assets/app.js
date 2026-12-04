@@ -279,6 +279,10 @@
         if (it.lesson === lessonId && it.done) done[key(it.chapter)] = 1;
       });
       saveDone(done); paint();
+      /* 本课全部学完时清掉「上次在读」标记：首页「继续学习」自然回落到主线下一课 */
+      if (sections.length && sections.every(function (s) { return isDone(s.getAttribute('data-ch')); })) {
+        try { localStorage.removeItem('icl.lastLesson'); } catch (e) { }
+      }
       /* 服务器进度到位后再校正落点：本地无位置记录时按进度推导 */
       if (typeof reanchor === 'function') reanchor();
     }).catch(function () { });
@@ -720,7 +724,11 @@
       /* 记录格式：章名|章内偏移。偏移 = 当前滚动位置相对「章顶-80px」的距离，
          下次按同样落点恢复，比只记章首更贴近离开时的样子。 */
       var off = Math.max(0, Math.round(window.scrollY - (s.offsetTop - 80)));
-      try { localStorage.setItem(LS_POS, s.getAttribute('data-ch') + '|' + off); } catch (e) { }
+      try {
+        localStorage.setItem(LS_POS, s.getAttribute('data-ch') + '|' + off);
+        /* 同时登记「上次在读的课」：首页「继续学习」优先回到这一课 */
+        localStorage.setItem('icl.lastLesson', lessonId);
+      } catch (e) { }
     }
     /* 离开页面（点返回首页 / 切走标签页 / 关闭页面）的瞬间强制落盘，
        不受节流限制 —— 保证记下的是「返回当时」的进度。 */
@@ -1081,11 +1089,21 @@
       setInterval(refresh, 15000);
     })();
 
-    /* 首页主按钮改为「继续学习」：按账号真实进度决定去哪 */
+    /* 首页主按钮改为「继续学习」：优先回到上次在读的课（课页内按保存的位置精确定位），
+       没有在读书目（首次来 / 上一课已全部学完）时按账号主线进度决定去哪 */
     (function continueBtn() {
       var btn = document.getElementById('hh-continue');
       var sub = document.getElementById('hh-sub');
       if (!btn) return;
+      var last = null;
+      try { last = localStorage.getItem('icl.lastLesson'); } catch (e) { }
+      if (last) {
+        /* 不带锚点：进入课页后由位置记忆恢复到上次读到的具体位置 */
+        btn.href = '/lesson/' + last + '/';
+        btn.textContent = '继续学习 →';
+        if (sub) sub.textContent = '接着上次的位置';
+        return;
+      }
       fetch(API + '/next').then(function (r) { return r.json(); }).then(function (d) {
         if (!d || !d.lesson) return;
         var href = '/lesson/' + d.lesson + '/';
@@ -1358,7 +1376,16 @@
       if (anchor) {
         var card = document.createElement('div');
         card.className = 'resumecard';
-        if (nDone === 0) {
+        /* 上次在读的课优先：不带锚点，进课页后按保存的位置精确恢复 */
+        var lastLesson = null;
+        try { lastLesson = localStorage.getItem('icl.lastLesson'); } catch (e) { }
+        var lastL = lastLesson && byId[lastLesson];
+        if (lastL) {
+          card.innerHTML = '<span class="rc-t">继续学习</span><b>上次学到：第 ' + lastL.no + ' 课 · ' +
+            esc2(lastL.title) + '</b><span class="rc-p">接着上次的位置</span>' +
+            '<a class="pri" href="/lesson/' + lastL.id + '/">继续学 →</a>' +
+            '<a class="ghost" href="/progress/">看进度</a>';
+        } else if (nDone === 0) {
           card.innerHTML = '<span class="rc-t">第一次来？</span><b>从第 1 课开始，按顺序学，每课都有实战</b>' +
             '<a class="pri" href="/lesson/' + lessons[0].id + '/">开始学习 →</a>' +
             '<a class="ghost" href="/#plan">先看学习路线</a>';
