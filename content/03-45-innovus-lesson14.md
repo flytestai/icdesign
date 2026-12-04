@@ -47,7 +47,7 @@ Core Utilization = Standard Cell Area / Core Placeable Area × 100%
 
 Placement Density 关注局部 Bin 中标准单元占用可放置面积的程度。即使整个 Core 平均利用率只有 60%，某个局部 Bin 也可能达到 90%，从而出现严重拥塞。
 
-:::fig stage3-l14-1.png | 图 16-2：：Density Map 局部热点示意图；百分比为教学数据。
+:::fig stage3-l14-1.png | 图 16-2：Density Map 局部热点示意图；百分比为教学数据。
 :::
 
 | 对比 | Core Utilization | Placement Density |
@@ -96,10 +96,10 @@ Target Density 是 Global Placement 在优化过程中参考的布局密度目�
 
 你提供的真实主界面右侧有 All Colors 面板，其中包含 Overlay 类别。原始截图没有载入设计，因此 Density Map / Congestion 结果尚不可见；本节只标注真实菜单和显示控制入口。
 
-:::fig stage3-l14-2.png | 图 16-4：：用户提供的真实 Innovus 20.10 主界面，标注 Place 菜单和右侧 Overlay。原始状态为 Not in Memory。
+:::fig stage3-l14-2.png | 图 16-4：用户提供的真实 Innovus 20.10 主界面，标注 Place 菜单和右侧 Overlay。原始状态为 Not in Memory。
 :::
 
-:::fig stage3-l14-3.png | 图 16-5：：Place 菜单与 Overlay 区域放大定位图。
+:::fig stage3-l14-3.png | 图 16-5：Place 菜单与 Overlay 区域放大定位图。
 :::
 
 #### 3.1 GUI 操作步骤
@@ -146,7 +146,7 @@ Innovus User Guide 19.11 将 getDensityMapMode、reportDensityMap 和 setDensity
 
 Density 衡量标准单元占用可放置面积的程度；Congestion 衡量某个区域的布线需求是否超过可用 Routing Track 资源。
 
-:::fig stage3-l14-4.png | 图 16-7：：Placement Density 与 Routing Congestion 的区别示意图。
+:::fig stage3-l14-4.png | 图 16-7：Placement Density 与 Routing Congestion 的区别示意图。
 :::
 
 | 对比 | Placement Density | Routing Congestion |
@@ -162,7 +162,7 @@ Density 衡量标准单元占用可放置面积的程度；Congestion 衡量某�
 
 Overflow 表示某个 GCell / 方向上的估算布线需求超过可用布线容量。Early Global Route 会分别报告水平（H）和垂直（V）方向的拥塞数值。
 
-:::fig stage3-l14-5.png | 图 16-8：：Routing Congestion 热点与 Overflow 概念图；不是实际 Innovus 结果。
+:::fig stage3-l14-5.png | 图 16-8：Routing Congestion 热点与 Overflow 概念图；不是实际 Innovus 结果。
 :::
 
 Cadence User Guide 19.11 说明 Early Global Route 会在 innovus.log / innovus.logv 中输出 Overflow after earlyGlobalRoute 的 H / V 数值。常见指南提到目标可尝试低于 1%，但最终标准取决于设计和工艺，不能把 1% 当作所有项目的硬性通过阈值。
@@ -241,7 +241,7 @@ congRepair 会结合 Global Route 与增量 Placement 尝试缓解拥塞，但 C
 
 如果热点集中在一个明确的矩形区域，可以考虑创建 Partial Placement Blockage，限制该区域允许的最大放置密度。
 
-:::fig stage3-l14-6.png | 图 16-9：：局部 Density Screen 的作用示意图。
+:::fig stage3-l14-6.png | 图 16-9：局部 Density Screen 的作用示意图。
 :::
 
 #### 8.1 Partial Blockage 的含义
@@ -326,7 +326,7 @@ timeDesign -preCTS
 saveDesign ../output/place_density_cong_optimized.enc
 ```
 
-:::fig stage3-l14-7.png | 图 16-11：：优化前后指标对比示例；数值全部为虚构教学数据。
+:::fig stage3-l14-7.png | 图 16-11：优化前后指标对比示例；数值全部为虚构教学数据。
 :::
 
 优化结果不能只看 Density 变低。必须同时比较 H / V Overflow、WNS / TNS、Cell Area、合法性和后续可布线性。
