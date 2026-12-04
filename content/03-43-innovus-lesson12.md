@@ -16,6 +16,9 @@ summary: Floorplan 合法性、利用率及拥塞检查。
 :::scene Floorplan 和 Powerplan 都做完了，现在要交出去。**交之前必须自己验一遍**——因为接手的人（可能是 placement 的自己，也可能是同事）会默认你交的是合格的，不会重新验一遍。这一课就是那张验收清单：七个维度、每个维度怎么查、合格线在哪。**漏一项，问题就会在 placement 或 route 阶段才爆出来，那时改动成本已经翻倍。**
 :::
 
+:::fig fp-pp-p1-overview.jpg | 图 14-1 本套图解的一页式总览。Floorplan 规划 → PowerPlan 设计 → 综合检查 → 项目交接四个环节各有关注点（Die/Core 尺寸、宏单元与通道、IO 约束 / Power Ring 与 Stripe、多电源域与 PG 连通、IR Drop 与 EM 风险 / 可布线性与拥塞、时序与 SI、DRC / 数据库与脚本、报告与约束、风险与待办）；左下芯片图例区分功能模块、通道、Power Ring 与 Power Stripe。
+:::
+
 :::term FP Signoff | Floorplan 签核
 FP 阶段结束前的正式验收动作：逐项确认尺寸、Pin、Macro、约束、电源、DRC 都达标，并留下可追溯的记录。不是「看一遍图」，是有清单、有判据、有记录的正式流程。
 :::
@@ -39,14 +42,17 @@ Floorplan 的工作不只是把 Macro 放到 Core 里面，还要让后续 Place
 
 **必须理解** checkFPlan 的结果是 Floorplan 几何 / 数据一致性检查，不代表 Placement 无拥塞、信号可布通、时序达标或 IR Drop / EM 已签核。
 
+:::fig fp-pp-p2-fpcheck.jpg | 图 14-2 Floorplan 核心概念与检查要点。左侧版图标注 Die 边界、Core 区域、IO/Pin 区、通道 Channel、阻塞 Blockage 与 Halo/Keep-out 的骨架关系；右侧是输入与目标、关键决策（长宽比、宏朝向、Pin 规划、预留 CTS/ECO/Feedthrough 空间）、经验提示（利用率常从 60%~75% 起步）与重点检查清单，底部是估算面积 → 确定外框 → 摆放宏单元 → 规划 IO/Blockage → 初步拥塞评估的五步流程。
+:::
+
 ### 二、先从 GUI 做全局版图审查
 
 打开 Layout Window 后，先不要急着跑命令。先通过显示控制面板逐层查看设计对象，确认 Die、Core、Rows、Macro、IO、Blockage、Power、Net、Route 和 Layer 是否符合预期。
 
-:::fig stage3-l12-1.png | 图 14-1 你提供的真实 Innovus 20.10 主界面，标注 Floorplan / Power / Place / Route / Verify 菜单和 All Colors 面板。原始会话为 Not in Memory。
+:::fig stage3-l12-1.png | 图 14-3 你提供的真实 Innovus 20.10 主界面，标注 Floorplan / Power / Place / Route / Verify 菜单和 All Colors 面板。原始会话为 Not in Memory。
 :::
 
-:::fig stage3-l12-2.png | 图 14-2 真实界面菜单与右侧显示控制区域放大图。
+:::fig stage3-l12-2.png | 图 14-4 真实界面菜单与右侧显示控制区域放大图。
 :::
 
 #### 2.1 GUI 检查步骤
@@ -63,7 +69,7 @@ Floorplan 的工作不只是把 Macro 放到 Core 里面，还要让后续 Place
 
 ### 三、Die / Core / Row / Site / Track 几何检查
 
-:::fig stage3-l12-3.png | 图 14-3 Die、Core、IO Pin、Macro、Rows、PG Stripe 和 Blockage 的整体关系示意图（教学绘制）。
+:::fig stage3-l12-3.png | 图 14-5 Die、Core、IO Pin、Macro、Rows、PG Stripe 和 Blockage 的整体关系示意图（教学绘制）。
 :::
 
 #### 3.1 三个边界不要混淆
@@ -119,7 +125,7 @@ checkFPlanSpace -outfile reports/fplan_space_check.rpt
 
 Macro 是 Floorplan 中最重要的预摆放对象之一。进入 Placement 前，必须确认 Hard Macro 没有重叠、越界、偏离合法 Snap Grid，方向符合 LEF 对称性，且位置已经固定。
 
-:::fig stage3-l12-4.png | 图 14-4 Macro 重叠、Macro 越界、IO Pin 未放置、Pin 偏轨 / 通道过窄四类常见问题示意图。
+:::fig stage3-l12-4.png | 图 14-6 Macro 重叠、Macro 越界、IO Pin 未放置、Pin 偏轨 / 通道过窄四类常见问题示意图。
 :::
 
 #### 4.1 Macro 检查清单
@@ -150,7 +156,7 @@ puts "BOX    = [dbGet $m.box]"
 
 #### 4.3 Channel 检查
 
-:::fig stage3-l12-5.png | 图 14-5 物理间距、Halo 和可用 Channel 的关系示意图。
+:::fig stage3-l12-5.png | 图 14-7 物理间距、Halo 和可用 Channel 的关系示意图。
 :::
 
 ```tcl
@@ -188,6 +194,9 @@ checkPinAssignment -outFile reports/pin_assignment_check.rpt
 **阶段性报告与最终报告** 如果 IO Pin 尚未全部放置，中途检查可能报告 Unplaced Pins；这在 Pin Placement 尚未完成时可能是预期状态。只有所有必需 Pin 完成放置后，最终检查报告才可作为交接依据。
 
 ### 六、Power Grid 与 PG 连接复查
+
+:::fig fp-pp-p3-ppcheck.jpg | 图 14-8 PowerPlan 设计要点与检查。版图标注外围 Power Ring、纵横交错的 Power Stripe、标准单元 Rail、宏单元 PG Pin、Via 阵列与 VDD1/VDD2 域的电流流向；右侧是 PowerPlan 五层组成（Pad/Bump 到 Core 的供电路径、Ring、Stripe/Mesh、Rail、Macro PG Hook-up、Via 阵列）与四项设计输入（电流预算、多电源域定义、封装分布、压降与 EM 规则）；底部是关键检查项、常见优化动作（加宽 Ring/Stripe、热点区加 Via、插 Decap）、输出结果与三条设计原则。
+:::
 
 Floorplan 交接前，必须确认电源网络已经完成基础建网和连接。Power Grid 不仅要在 GUI 中可见，还需要 PG Pin 映射、Via、Special Wire 和 DRC 检查报告。
 
@@ -302,10 +311,10 @@ loadFPlan 会把 Floorplan 对象加载到已初始化的设计中，并可能�
 
 ### 九、交付目录与新会话恢复验证
 
-:::fig stage3-l12-6.png | 图 14-6 Floorplan 验收与交接流程示意图。
+:::fig stage3-l12-6.png | 图 14-9 Floorplan 验收与交接流程示意图。
 :::
 
-:::fig stage3-l12-7.png | 图 14-7 Floorplan 交付包目录结构示意图。
+:::fig stage3-l12-7.png | 图 14-10 Floorplan 交付包目录结构示意图。
 :::
 
 #### 9.1 推荐交付目录
@@ -348,7 +357,13 @@ floorplan_handoff/
 
 **交接原则** 文件存在不等于交接成功。必须在新会话中恢复，并核对关键对象、报告设置和外部依赖。
 
+:::fig fp-pp-p6-handoff.jpg | 图 14-11 项目交接内容与签核清单。交接资料包四类：数据库与脚本（Floorplan/PG Tcl、DEF/快照/Block Abstract、版本号）、约束与规格（SDC、IO 约束、电源域定义、封装约束摘要）、报告与结果（面积利用率拥塞、PG 连通性 IR/EM、时序照会 DRC）、说明文档（已知风险与未关闭问题单、设计假设、修订历史）；右上交接前六项必须确认；左下 handoff 建议目录结构；底部五步交接流程（资料整理 → 自检复核 → 评审会 → 正式移交 → 问题跟踪关闭）与交接目标：看得懂、跑得通、查得到、接得稳。
+:::
+
 ### 十、常见问题与处理方法
+
+:::fig fp-pp-p5-issues.jpg | 图 14-12 常见问题与修复思路。五类高频问题各给现象 / 可能根因 / 常见修复：宏间通道过窄、边界 Pin 过度集中、IR Drop 热点、EM 风险或 PG 断点、后续优化空间不足；底部是『看现象 → 定位热点 → 确认根因 → 实施修改 → 回归验证』的建议排查路径与三条排查原则（先处理结构性问题、修改后回归时序与 PG、记录问题-原因-修复前后数据）。
+:::
 
 | 问题现象 | 可能原因 | 处理方法 |
 |---|---|---|
@@ -362,7 +377,10 @@ floorplan_handoff/
 
 ### 十一、Floorplan 阶段验收清单
 
-:::fig fp-flow-checklist.jpg | 图 14-8 左边是 Floorplan 的八步流程，右边是开工前 checklist。**做验收时正好用这张图反过来看**：开工前你逐条确认「有没有做到」，交工前你逐条确认「现在是什么状态」——同一份清单，两个方向用。
+:::fig fp-pp-p4-checklist.jpg | 图 14-13 Floorplan + PowerPlan 综合检查清单。左侧推荐检查顺序五步：先看结构（面积、宏、pin、通道）→ 再看 PG（连通、密度、域划分）→ 再看热点评估（拥塞、IR、EM）→ 结合时序/QoR 判断风险 → 形成问题单与修改优先级；中间七类检查项（物理合法性、面积与利用率、宏单元与通道、Pin 与可布线性、PG 连通性、IR Drop/EM、时序与 QoR、低功耗与签核一致性）各配核心关注点、常看报告与通过标准；右侧四档综合结论建议：可直接进入下一阶段 / 需小修后进入 / 需回退重做局部规划 / 存在高风险需专项评审。
+:::
+
+:::fig fp-flow-checklist.jpg | 图 14-14 左边是 Floorplan 的八步流程，右边是开工前 checklist。**做验收时正好用这张图反过来看**：开工前你逐条确认「有没有做到」，交工前你逐条确认「现在是什么状态」——同一份清单，两个方向用。
 :::
 
 **开工前清单 vs 交工前验收：同一件事的两面**
