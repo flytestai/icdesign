@@ -257,6 +257,8 @@
       if (k.indexOf(lessonId + '/') === 0) delete done[k];
     });
     saveDone(done);
+    /* 位置记忆一并清除：重置后从头推导落点，而不是跳回上次的位置 */
+    try { localStorage.removeItem('icl.pos.' + lessonId); } catch (e) { }
     /* 重新基线：当前位置已在线上方的章不瞬间重记，重新滚过才记录 */
     below = {};
     var line = window.innerHeight * 0.65;
@@ -709,43 +711,65 @@
     var LS_POS = 'icl.pos.' + lessonId;
     var lastPosSave = 0;
 
-    function savePos() {
+    function savePos(force) {
       var now = Date.now();
-      if (now - lastPosSave < 800) return;
+      if (!force && now - lastPosSave < 800) return;
       lastPosSave = now;
       var s = curSection();
-      if (s) { try { localStorage.setItem(LS_POS, s.getAttribute('data-ch')); } catch (e) { } }
+      if (!s) return;
+      /* 记录格式：章名|章内偏移。偏移 = 当前滚动位置相对「章顶-80px」的距离，
+         下次按同样落点恢复，比只记章首更贴近离开时的样子。 */
+      var off = Math.max(0, Math.round(window.scrollY - (s.offsetTop - 80)));
+      try { localStorage.setItem(LS_POS, s.getAttribute('data-ch') + '|' + off); } catch (e) { }
     }
-    /* 定位目标：优先本地位置记录；没有（换设备/清缓存）则按进度推导 =
-       第一个未完成的章节；全部完成则停在最后一章。 */
+    /* 离开页面（点返回首页 / 切走标签页 / 关闭页面）的瞬间强制落盘，
+       不受节流限制 —— 保证记下的是「返回当时」的进度。 */
+    window.addEventListener('pagehide', function () { savePos(true); });
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') savePos(true);
+    });
+    /* 随时返回首页：课页右下角常驻悬浮按钮，点击前先把当前位置落盘 */
+    var fab = document.createElement('a');
+    fab.className = 'fab-home';
+    fab.href = '/';
+    fab.title = '返回首页（记住当前学习进度）';
+    fab.setAttribute('aria-label', '返回首页');
+    fab.textContent = '⌂';
+    fab.addEventListener('click', function () { savePos(true); });
+    document.body.appendChild(fab);
+    /* 定位目标：返回 {i: 章下标, off: 章内偏移}。优先级 =
+       URL #chapter 锚点 > 本地位置记录 > 进度推导（第一个未完成的章节；全部完成则停在最后一章）。 */
     function targetIdx() {
       /* URL 里带 #chapter 锚点（从「继续学习」或「下一章」跳转而来）时优先用它 */
       var hash = (location.hash || '').replace(/^#/, '');
       if (hash) {
         for (var h = 0; h < sections.length; h++) {
-          if (sections[h].getAttribute('data-ch') === hash) return h;
+          if (sections[h].getAttribute('data-ch') === hash) return { i: h, off: 0 };
         }
       }
       var rec = null;
       try { rec = localStorage.getItem(LS_POS); } catch (e) { }
       if (rec) {
+        var p = rec.split('|');
+        var chName = p[0], chOff = Math.max(0, parseInt(p[1], 10) || 0);
         for (var i = 0; i < sections.length; i++) {
-          if (sections[i].getAttribute('data-ch') === rec) {
-            if (i > 0) return i;
+          if (sections[i].getAttribute('data-ch') === chName) {
+            if (i > 0) return { i: i, off: chOff };
             break;                                  // 记在第一章：按进度重新推导
           }
         }
       }
       for (var j = 0; j < sections.length; j++) {
-        if (!isDone(sections[j].getAttribute('data-ch'))) return j;   // 第一个未学
+        if (!isDone(sections[j].getAttribute('data-ch'))) return { i: j, off: 0 };   // 第一个未学
       }
-      return sections.length - 1;                   // 全学完：停最后一章
+      return { i: sections.length - 1, off: 0 };    // 全学完：停最后一章
     }
 
     var anchored = false;
-    function anchorTo(idx, notify) {
+    function anchorTo(idx, notify, off) {
       if (idx <= 0 || !sections[idx]) return false;
-      var y = Math.max(0, sections[idx].offsetTop - 80);
+      var y = Math.max(0, sections[idx].offsetTop - 80) + Math.max(0, off || 0);
+      y = Math.min(y, Math.max(0, document.documentElement.scrollHeight - window.innerHeight));
       if (Math.abs(window.scrollY - y) < 160 && anchored) return false;
       window.scrollTo(0, y);
       anchored = true;
@@ -764,23 +788,24 @@
     }
 
     function restorePos() {
-      anchorTo(targetIdx(), true);
+      var t = targetIdx();
+      anchorTo(t.i, true, t.off);
     }
 
     /* 服务器进度回填后调用：若之前按空进度落在第 1 章，则按真实进度重新定位 */
     reanchor = function () {
-      if (!anchored) { anchorTo(targetIdx(), true); return; }
+      if (!anchored) { var t0 = targetIdx(); anchorTo(t0.i, true, t0.off); return; }
       var cur = curSection();
       var curIdx = sections.indexOf(cur);
       var ti = targetIdx();
-      if (curIdx <= 0 && ti > 0) anchorTo(ti, true);
+      if (curIdx <= 0 && ti.i > 0) anchorTo(ti.i, true, ti.off);
     };
     /* 图片加载后布局会变化，load 后再校准一次（保持同一目标章节，不弹提示） */
     window.addEventListener('load', function () {
       if (!anchored) return;
       var ti = targetIdx();
-      if (ti <= 0) return;
-      window.scrollTo(0, Math.max(0, sections[ti].offsetTop - 80));
+      if (ti.i <= 0) return;
+      window.scrollTo(0, Math.max(0, sections[ti.i].offsetTop - 80) + (ti.off || 0));
     });
 
     function autoTrack() {
