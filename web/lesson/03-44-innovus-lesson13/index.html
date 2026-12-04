@@ -213,7 +213,8 @@
 <div class="scene"><div class="scene-h">工作场景 · Floorplan 给了一块空地和一堆 macro，现在要把几十万个标准单元「撒」到这块地上。听起来像往地上撒豆子，其实要考虑：时序最紧的那条路径两端要挨近、时钟线要短、别把某个区域挤爆、电源要好接。<strong>这一课就是把「撒豆子」变成「有目的地摆」。</strong> 而且摆得好不好，直接决定后面 CTS 和 route 能不能收敛。</div><div class="scene-b"></div></div>
 <h3>一、Placement 是什么？为什么需要 Placement？</h3>
 <p>Placement 中文叫标准单元布局。在 Floorplan 阶段，虽然已经确定了 Core、Macro、IO 和电源网络，但是设计网表中的大量 Standard Cell 还没有最终物理位置。Placement 工具需要根据逻辑连接关系、标准单元面积、时序约束、Core 可用面积、Macro 和 Blockage 的位置、电源网络和布线资源，为标准单元寻找合适的位置。</p>
-<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l13-1.png" data-fig="stage3-l13-1.png"><img src="/fig/stage3-l13-1.png" alt="图 1：Placement 从 Floorplan 数据库开始，经过布局和检查，形成合法布局结果。" loading="lazy" decoding="async"></a><figcaption>图 1：Placement 从 Floorplan 数据库开始，经过布局和检查，形成合法布局结果。</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/place-p5-pdflow.jpg" data-fig="place-p5-pdflow.jpg"><img src="/fig/place-p5-pdflow.jpg" alt="图 15-1：经典 Physical Design 全流程示意（Adam Teman, 2018）：网表进入 P&amp;R 工具后，从 Initial Floorplan and Pad Ring → Placement → Clock Tree Synthesis → Detailed Route → Prepare Tapeout，右上角标出 Physical Design 位于综合之后、Signoff 与 Silicon Validation 之前——Placement 是这条链上承上启下的第二步。" loading="lazy" decoding="async"></a><figcaption>图 15-1：经典 Physical Design 全流程示意（Adam Teman, 2018）：网表进入 P&amp;R 工具后，从 Initial Floorplan and Pad Ring → Placement → Clock Tree Synthesis → Detailed Route → Prepare Tapeout，右上角标出 Physical Design 位于综合之后、Signoff 与 Silicon Validation 之前——Placement 是这条链上承上启下的第二步。</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l13-1.png" data-fig="stage3-l13-1.png"><img src="/fig/stage3-l13-1.png" alt="图 15-2：Placement 从 Floorplan 数据库开始，经过布局和检查，形成合法布局结果。" loading="lazy" decoding="async"></a><figcaption>图 15-2：Placement 从 Floorplan 数据库开始，经过布局和检查，形成合法布局结果。</figcaption></figure>
 <div class="tbl"><table><thead><tr><th>阶段</th><th>主要工作</th></tr></thead><tbody><tr><td>Floorplan</td><td>确定 Die、Core、Macro、IO</td></tr><tr><td>Powerplan</td><td>建立 VDD / VSS 电源网络</td></tr><tr><td>Global Placement</td><td>计算标准单元的整体布局位置</td></tr><tr><td>Legalization</td><td>消除重叠，使单元落到合法 Row / Site</td></tr><tr><td>Detailed Placement</td><td>局部调整，改善线长和布局质量</td></tr><tr><td>Pre-CTS Optimization</td><td>时钟树建立前的时序和设计规则优化</td></tr><tr><td>CTS</td><td>建立时钟树</td></tr></tbody></table></div>
 <p>实际 Innovus 流程可以把 Global Placement、Legalization、Detailed Placement 和 Pre-CTS Optimization 集成在一个命令中，不一定每一步都需要手动执行。</p>
 <h4>1.1 Placement 主要解决什么问题？</h4>
@@ -231,9 +232,10 @@
   <div class="term-h"><span class="term-en">Detailed Placement</span><span class="term-zh">详细布局</span></div>
   <div class="term-b"><p>第三阶段，<strong>局部微调</strong>。在合法化基础上做小范围移动，进一步优化线长和时序，但移动幅度受限制（不能破坏合法性）。</p></div>
 </div>
+<figure class="fig-img"><a class="fig-a" href="/fig/place-p1-coremap.jpg" data-fig="place-p1-coremap.jpg"><img src="/fig/place-p1-coremap.jpg" alt="图 15-3：全局布局后的芯片全景示意：芯片核心区（Core）内标准单元按行排布，四周被存储器、PLL、接口与模拟/IP 等宏单元包围，中部红色区域是拥塞热点——Placement 要在把单元铺进 Core 的同时控制这类热点。" loading="lazy" decoding="async"></a><figcaption>图 15-3：全局布局后的芯片全景示意：芯片核心区（Core）内标准单元按行排布，四周被存储器、PLL、接口与模拟/IP 等宏单元包围，中部红色区域是拥塞热点——Placement 要在把单元铺进 Core 的同时控制这类热点。</figcaption></figure>
 <h3>二、认识 Standard Cell、Row 和 Site</h3>
 <p>在进行 Placement 前，必须理解三个基本对象：Standard Cell（标准单元）、Row（标准单元行）和 Site（标准单元放置的最小网格单位）。</p>
-<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l13-2.png" data-fig="stage3-l13-2.png"><img src="/fig/stage3-l13-2.png" alt="图 2：标准单元、Row、Site 的关系示意图。" loading="lazy" decoding="async"></a><figcaption>图 2：标准单元、Row、Site 的关系示意图。</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l13-2.png" data-fig="stage3-l13-2.png"><img src="/fig/stage3-l13-2.png" alt="图 15-4：标准单元、Row、Site 的关系示意图。" loading="lazy" decoding="async"></a><figcaption>图 15-4：标准单元、Row、Site 的关系示意图。</figcaption></figure>
 <h4>2.1 Standard Cell</h4>
 <p>Standard Cell 是经过标准化设计的基本逻辑单元。常见类型包括：</p>
 <div class="tbl"><table><thead><tr><th>单元类型</th><th>功能</th></tr></thead><tbody><tr><td>INV</td><td>反相器</td></tr><tr><td>NAND</td><td>与非门</td></tr><tr><td>NOR</td><td>或非门</td></tr><tr><td>BUF</td><td>缓冲器</td></tr><tr><td>DFF</td><td>D 触发器</td></tr><tr><td>MUX</td><td>多路选择器</td></tr><tr><td>AOI / OAI</td><td>复合逻辑门</td></tr></tbody></table></div>
@@ -247,7 +249,7 @@
 <p><strong>PDK 提醒</strong> 这里的尺寸仅为教学示例，你的 40nm PDK 必须读取实际 LEF，不能直接使用这些数值。</p>
 <h3>三、Global Placement、Legalization 和 Detailed Placement</h3>
 <p>这是本课最重要的知识点。</p>
-<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l13-3.png" data-fig="stage3-l13-3.png"><img src="/fig/stage3-l13-3.png" alt="图 3：Global Placement 与 Legalization 的区别。" loading="lazy" decoding="async"></a><figcaption>图 3：Global Placement 与 Legalization 的区别。</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l13-3.png" data-fig="stage3-l13-3.png"><img src="/fig/stage3-l13-3.png" alt="图 15-5：Global Placement 与 Legalization 的区别。" loading="lazy" decoding="async"></a><figcaption>图 15-5：Global Placement 与 Legalization 的区别。</figcaption></figure>
 <h4>3.1 Global Placement（全局布局）</h4>
 <p>Global Placement 的主要任务是计算标准单元的整体布局位置。工具会综合考虑单元之间的连接关系、估计线长、目标密度、时序约束、局部拥塞、Macro 和 Blockage 的空间限制。Global Placement 阶段主要关注整体布局质量。此时的中间布局不一定已经满足所有最终放置合法性要求，可能存在临时重叠或尚未精确对齐 Site 的位置。</p>
 <h4>3.2 Legalization（合法化）</h4>
@@ -257,6 +259,7 @@
 <h4>3.3 Detailed Placement（详细布局）</h4>
 <p>Detailed Placement 在合法布局的基础上进行局部优化，例如交换相邻单元、调整单元位置、减少局部线长、改善局部密度、改善 Pin Access、尽可能减少后续布线困难。它主要进行局部调整，而不是重新规划整个设计。</p>
 <h4>3.4 三者的区别总结</h4>
+<figure class="fig-img"><a class="fig-a" href="/fig/place-p3-gpdp.jpg" data-fig="place-p3-gpdp.jpg"><img src="/fig/place-p3-gpdp.jpg" alt="图 15-6：全局布局与详细布局的区别：全局布局允许单元重叠，只给出每个单元的估算最优位置（近似坐标）；详细布局再把它们移到标准单元行上的合法位置——对齐网格与轨道、无重叠、满足单元间距与工艺规则。" loading="lazy" decoding="async"></a><figcaption>图 15-6：全局布局与详细布局的区别：全局布局允许单元重叠，只给出每个单元的估算最优位置（近似坐标）；详细布局再把它们移到标准单元行上的合法位置——对齐网格与轨道、无重叠、满足单元间距与工艺规则。</figcaption></figure>
 <div class="tbl"><table><thead><tr><th>对比</th><th>Global Placement</th><th>Legalization</th><th>Detailed Placement</th></tr></thead><tbody><tr><td>主要任务</td><td>计算整体位置</td><td>消除非法位置</td><td>局部改善布局</td></tr><tr><td>关注重点</td><td>线长、密度、时序</td><td>Row、Site、重叠</td><td>线长、局部拥塞</td></tr><tr><td>中间重叠</td><td>可能存在</td><td>不允许</td><td>不允许</td></tr><tr><td>网格合法</td><td>不一定</td><td>必须</td><td>必须</td></tr></tbody></table></div>
 <p>Cadence Innovus User Guide 对 Placement 和合法化有相应说明，且工具可以把这些步骤集成在自动布局流程中。</p>
 <div class="term open">
@@ -278,7 +281,7 @@
 <div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">正常工作时的触发器：</span><span class="ln ">  D ──┬──[DFF]──&gt; Q</span><span class="ln ">      └── 各连各的逻辑</span><span class="ln "> </span><span class="ln ">扫描测试时（把触发器串成一条链）：</span><span class="ln ">  SI ──[DFF]──[DFF]──[DFF]──[DFF]──&gt; SO</span><span class="ln ">         ↑每个 DFF 的 SI（scan input）接上一个的 Q</span></code></pre></div>
 <p><strong>为什么芯片需要这个</strong> 芯片做出来，几百万个晶体管，你没法一个个去测。Scan Chain 让测试机能<strong>从芯片外部灌入测试数据、从末端读回结果</strong>，只要比对不上，就知道这颗芯片有问题。<strong>没有 scan chain，芯片就没法量产测试。</strong></p>
 <p><strong>3.6 认识触发器的六个引脚</strong></p>
-<figure class="fig-img"><a class="fig-a" href="/fig/proj-image31.png" data-fig="proj-image31.png"><img src="/fig/proj-image31.png" alt="图 15-1 一个带扫描功能的 DFF。除了正常的 D/Q，还有 SI/SO/SE 三个扫描专用引脚，比普通触发器多出一套「测试通路」。" loading="lazy" decoding="async"></a><figcaption>图 15-1 一个带扫描功能的 DFF。除了正常的 D/Q，还有 SI/SO/SE 三个扫描专用引脚，比普通触发器多出一套「测试通路」。</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/proj-image31.png" data-fig="proj-image31.png"><img src="/fig/proj-image31.png" alt="图 15-7：一个带扫描功能的 DFF。除了正常的 D/Q，还有 SI/SO/SE 三个扫描专用引脚，比普通触发器多出一套「测试通路」。" loading="lazy" decoding="async"></a><figcaption>图 15-7：一个带扫描功能的 DFF。除了正常的 D/Q，还有 SI/SO/SE 三个扫描专用引脚，比普通触发器多出一套「测试通路」。</figcaption></figure>
 <div class="tbl"><table><thead><tr><th>引脚</th><th>全称</th><th>作用</th></tr></thead><tbody><tr><td><strong>D</strong></td><td>Data</td><td>正常数据输入</td></tr><tr><td><strong>Q</strong></td><td>Output</td><td>数据输出</td></tr><tr><td><strong>SI</strong></td><td>Scan Input</td><td>扫描数据输入（测试用）</td></tr><tr><td><strong>SO</strong></td><td>Scan Output</td><td>扫描数据输出（测试用）</td></tr><tr><td><strong>SE</strong></td><td>Scan Enable</td><td>扫描使能（切换正常/测试模式）</td></tr><tr><td><strong>CK</strong></td><td>Clock</td><td>时钟</td></tr></tbody></table></div>
 <p><strong>SE 是开关</strong> 它决定这个触发器现在是「正常工作」还是「当扫描链的一节」：</p>
 <div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">SE = 0  → 正常模式：D 进 Q 出，芯片干活</span><span class="ln ">SE = 1  → 测试模式：SI 进 SO 出，触发器串成链</span></code></pre></div>
@@ -290,7 +293,7 @@
 <p><strong>Scan Reorder 做的事</strong>：在物理位置确定后，<strong>把扫描链的连接顺序按物理位置重新排</strong>。让 A 连到离它最近的 B，B 连最近的 C。链的逻辑功能不变（还是那条链），但走线长度大幅下降。</p>
 <p><strong>3.8 Multibit Banking：把多个相同单元合并</strong></p>
 <p>这是另一个 place 阶段的重要优化：</p>
-<figure class="fig-img"><a class="fig-a" href="/fig/proj-image32.png" data-fig="proj-image32.png"><img src="/fig/proj-image32.png" alt="图 15-2 Multibit Banking 的原理。四个相同的单比特触发器，合并成一个四比特单元，面积和连线都减少。" loading="lazy" decoding="async"></a><figcaption>图 15-2 Multibit Banking 的原理。四个相同的单比特触发器，合并成一个四比特单元，面积和连线都减少。</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/proj-image32.png" data-fig="proj-image32.png"><img src="/fig/proj-image32.png" alt="图 15-8：Multibit Banking 的原理。四个相同的单比特触发器，合并成一个四比特单元，面积和连线都减少。" loading="lazy" decoding="async"></a><figcaption>图 15-8：Multibit Banking 的原理。四个相同的单比特触发器，合并成一个四比特单元，面积和连线都减少。</figcaption></figure>
 <p><strong>原理</strong> 把多个<strong>完全相同</strong>的 cell 合并成一个多比特单元：</p>
 <div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">合并前：  [DFF] [DFF] [DFF] [DFF]   ← 四个独立单元，各占一份面积</span><span class="ln ">合并后：  [  DFF ×4（一个单元）  ]   ← 一个单元，共享内部结构</span></code></pre></div>
 <div class="tbl"><table><thead><tr><th>收益</th><th>说明</th></tr></thead><tbody><tr><td>面积减少</td><td>合并的单元共享部分内部结构</td></tr><tr><td>连线减少</td><td>时钟线从 4 根变成 1 根（共享 CK）</td></tr><tr><td>功耗降低</td><td>时钟功耗占芯片功耗很大一块，少 3 根时钟线省很多</td></tr></tbody></table></div>
@@ -326,8 +329,9 @@
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 临时加严约束（举例）</span><span class="ln ">setPathGroupOptions reg2reg -pathmargin 0.1   # 加 100ps 余量</span><span class="ln "> </span><span class="ln cmt"># 跑优化</span><span class="ln ">optDesign -preCTS</span><span class="ln "> </span><span class="ln cmt"># 优化完，去掉加严</span><span class="ln ">setPathGroupOptions reg2reg -pathmargin 0</span></code></pre></div>
 <p><strong>这是个「借力」的技巧</strong>：你没法直接让工具修得更好，但你可以通过虚报目标，骗它多干活。<strong>代价是优化过度可能带来面积和功耗增加</strong>，所以只在关键路径上局部用。</p>
 <h3>四、Placement Density：布局密度是什么？</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/place-p4-quality.jpg" data-fig="place-p4-quality.jpg"><img src="/fig/place-p4-quality.jpg" alt="图 15-9：放置质量的五项评估指标：总线长 WL（各网络互连长度之和）、拥塞（布线资源的需求/供给比）、单元密度（单元面积 / 区域面积）、时序关键路径（最长延迟路径与裕量 T_req − T_path）、电源完整性（IR Drop ΔV=I·R 与电源噪声）；左图为带拥塞热图与关键路径标注的布局全景。" loading="lazy" decoding="async"></a><figcaption>图 15-9：放置质量的五项评估指标：总线长 WL（各网络互连长度之和）、拥塞（布线资源的需求/供给比）、单元密度（单元面积 / 区域面积）、时序关键路径（最长延迟路径与裕量 T_req − T_path）、电源完整性（IR Drop ΔV=I·R 与电源噪声）；左图为带拥塞热图与关键路径标注的布局全景。</figcaption></figure>
 <p>Placement Density（布局密度）描述某个区域内标准单元占用可放置面积的程度。密度太高会让单元挤在一起，造成局部拥塞；密度太低则可能增加连线长度、占用更大面积。</p>
-<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l13-4.png" data-fig="stage3-l13-4.png"><img src="/fig/stage3-l13-4.png" alt="图 4：Placement Density Map 局部密度热图示意。所有百分比均为教学数据，不是实际 Innovus 报告。" loading="lazy" decoding="async"></a><figcaption>图 4：Placement Density Map 局部密度热图示意。所有百分比均为教学数据，不是实际 Innovus 报告。</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l13-4.png" data-fig="stage3-l13-4.png"><img src="/fig/stage3-l13-4.png" alt="图 15-10：Placement Density Map 局部密度热图示意。所有百分比均为教学数据，不是实际 Innovus 报告。" loading="lazy" decoding="async"></a><figcaption>图 15-10：Placement Density Map 局部密度热图示意。所有百分比均为教学数据，不是实际 Innovus 报告。</figcaption></figure>
 <h4>4.1 全局利用率与局部密度</h4>
 <p>可以先用一个简化概念理解：</p>
 <p>平均利用率 ≈ Standard Cell 总面积 / 可放置面积</p>
@@ -339,7 +343,7 @@
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 查看当前 Placement 设置</span><span class="ln ">getPlaceMode</span><span class="ln cmt"># 生成 / 查看 Placement Density Map</span><span class="ln ">reportDensityMap</span></code></pre></div>
 <p>也可以通过 Innovus 主界面的 Density Map 显示选项查看局部密度。具体显示入口以当前版本界面为准。</p>
 <p><strong>不要照抄固定密度目标</strong> 本课热图中的 50%、70%、85%、92% 仅为教学演示，不是 40nm 工艺的统一通过阈值。目标密度应结合 Core 利用率、拥塞、时序和项目经验确定。</p>
-<figure class="fig-img"><a class="fig-a" href="/fig/proj-image37.png" data-fig="proj-image37.png"><img src="/fig/proj-image37.png" alt="图 15-3 不同阶段的利用率参考值。place 阶段 45%～50%，post-route 不超过 60%——利用率随着流程推进是不断上升的。" loading="lazy" decoding="async"></a><figcaption>图 15-3 不同阶段的利用率参考值。place 阶段 45%～50%，post-route 不超过 60%——利用率随着流程推进是不断上升的。</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/proj-image37.png" data-fig="proj-image37.png"><img src="/fig/proj-image37.png" alt="图 15-11：不同阶段的利用率参考值。place 阶段 45%～50%，post-route 不超过 60%——利用率随着流程推进是不断上升的。" loading="lazy" decoding="async"></a><figcaption>图 15-11：不同阶段的利用率参考值。place 阶段 45%～50%，post-route 不超过 60%——利用率随着流程推进是不断上升的。</figcaption></figure>
 <p><strong>各阶段的利用率参考值</strong>（文档给的工程经验）</p>
 <div class="tbl"><table><thead><tr><th>阶段</th><th>典型利用率</th><th>说明</th></tr></thead><tbody><tr><td><strong>Place</strong></td><td><strong>45%～50%</strong></td><td>留足空间给后面插 buffer</td></tr><tr><td><strong>Post-Route</strong></td><td><strong>不超过 60%</strong></td><td>超过 60% 布线会非常困难</td></tr></tbody></table></div>
 <p><strong>为什么利用率会一路上升</strong> 因为每一步都在往里塞东西：place 插 buffer、CTS 插时钟树、post-CTS 修 hold 再插 buffer、route 之后还要修 DRC。<strong>所以 place 阶段必须留足余量，不能一开始就摆满。</strong></p>
@@ -382,7 +386,7 @@
 </div>
 <h3>五、Timing-driven 与 Congestion-driven Placement</h3>
 <p>现代 Placement 工具不仅考虑单元之间的连接距离，还会考虑时序和拥塞。</p>
-<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l13-5.png" data-fig="stage3-l13-5.png"><img src="/fig/stage3-l13-5.png" alt="图 5：Timing-driven 与 Congestion-driven Placement 的权衡示意。" loading="lazy" decoding="async"></a><figcaption>图 5：Timing-driven 与 Congestion-driven Placement 的权衡示意。</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l13-5.png" data-fig="stage3-l13-5.png"><img src="/fig/stage3-l13-5.png" alt="图 15-12：Timing-driven 与 Congestion-driven Placement 的权衡示意。" loading="lazy" decoding="async"></a><figcaption>图 15-12：Timing-driven 与 Congestion-driven Placement 的权衡示意。</figcaption></figure>
 <h4>5.1 Timing-driven Placement（时序驱动）</h4>
 <p>时序驱动布局会优先关注关键路径上的单元及连接关系，尽量减少关键路径的估计连线长度和延迟。</p>
 <p>优点：</p>
@@ -409,8 +413,8 @@
 <p><strong>重要</strong> 你之前提供的真实 Innovus 截图底部显示 Not in Memory。执行本课命令前，必须先载入第十二课交付的 Floorplan 数据库。</p>
 <h3>七、Innovus 20.10 GUI 实际操作</h3>
 <h4>7.1 找到 Place 菜单</h4>
-<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l13-6.png" data-fig="stage3-l13-6.png"><img src="/fig/stage3-l13-6.png" alt="图 6：用户提供的真实 Innovus 20.10 主界面，已标注 Place 菜单入口。原始会话为 Not in Memory。" loading="lazy" decoding="async"></a><figcaption>图 6：用户提供的真实 Innovus 20.10 主界面，已标注 Place 菜单入口。原始会话为 Not in Memory。</figcaption></figure>
-<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l13-7.png" data-fig="stage3-l13-7.png"><img src="/fig/stage3-l13-7.png" alt="图 7：Place 菜单位置放大图。" loading="lazy" decoding="async"></a><figcaption>图 7：Place 菜单位置放大图。</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l13-6.png" data-fig="stage3-l13-6.png"><img src="/fig/stage3-l13-6.png" alt="图 15-13：用户提供的真实 Innovus 20.10 主界面，已标注 Place 菜单入口。原始会话为 Not in Memory。" loading="lazy" decoding="async"></a><figcaption>图 15-13：用户提供的真实 Innovus 20.10 主界面，已标注 Place 菜单入口。原始会话为 Not in Memory。</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l13-7.png" data-fig="stage3-l13-7.png"><img src="/fig/stage3-l13-7.png" alt="图 15-14：Place 菜单位置放大图。" loading="lazy" decoding="async"></a><figcaption>图 15-14：Place 菜单位置放大图。</figcaption></figure>
 <ul><li>先恢复第十二课交付的设计数据库，确认底部不再显示 Not in Memory。</li><li>确认 Core、Rows、Macro、PG 和 Blockage 已经载入。</li><li>点击顶部 Place 菜单，查看当前版本提供的 Placement 相关操作。</li><li>在右侧 All Colors / Display Control 中展开 Instance，打开 StdCell 显示。</li><li>根据需要打开 Row、Blockage、Power、Net 和 Route 显示。</li><li>运行 Placement 后使用 Fit / Zoom 查看全局标准单元分布。</li><li>打开 Density Map 显示选项，检查局部密度热点。</li></ul>
 <p>说明：你提供的原始截图没有展开 Place 下拉菜单，因此本课只标注真实菜单入口，不猜测具体子菜单文字。Placement 的实际执行命令以 Tcl 和本机 20.10 帮助为准。</p>
 <h4>7.2 查看 Density Map</h4>

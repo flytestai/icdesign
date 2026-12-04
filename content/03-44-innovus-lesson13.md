@@ -20,7 +20,10 @@ summary: Placement 中文叫标准单元布局。本课除全局/合法化/详�
 
 Placement 中文叫标准单元布局。在 Floorplan 阶段，虽然已经确定了 Core、Macro、IO 和电源网络，但是设计网表中的大量 Standard Cell 还没有最终物理位置。Placement 工具需要根据逻辑连接关系、标准单元面积、时序约束、Core 可用面积、Macro 和 Blockage 的位置、电源网络和布线资源，为标准单元寻找合适的位置。
 
-:::fig stage3-l13-1.png | 图 1：Placement 从 Floorplan 数据库开始，经过布局和检查，形成合法布局结果。
+:::fig place-p5-pdflow.jpg | 图 15-1：经典 Physical Design 全流程示意（Adam Teman, 2018）：网表进入 P&R 工具后，从 Initial Floorplan and Pad Ring → Placement → Clock Tree Synthesis → Detailed Route → Prepare Tapeout，右上角标出 Physical Design 位于综合之后、Signoff 与 Silicon Validation 之前——Placement 是这条链上承上启下的第二步。
+:::
+
+:::fig stage3-l13-1.png | 图 15-2：Placement 从 Floorplan 数据库开始，经过布局和检查，形成合法布局结果。
 :::
 
 | 阶段 | 主要工作 |
@@ -53,11 +56,14 @@ Placement 中文叫标准单元布局。在 Floorplan 阶段，虽然已经确�
 第三阶段，**局部微调**。在合法化基础上做小范围移动，进一步优化线长和时序，但移动幅度受限制（不能破坏合法性）。
 :::
 
+:::fig place-p1-coremap.jpg | 图 15-3：全局布局后的芯片全景示意：芯片核心区（Core）内标准单元按行排布，四周被存储器、PLL、接口与模拟/IP 等宏单元包围，中部红色区域是拥塞热点——Placement 要在把单元铺进 Core 的同时控制这类热点。
+:::
+
 ### 二、认识 Standard Cell、Row 和 Site
 
 在进行 Placement 前，必须理解三个基本对象：Standard Cell（标准单元）、Row（标准单元行）和 Site（标准单元放置的最小网格单位）。
 
-:::fig stage3-l13-2.png | 图 2：标准单元、Row、Site 的关系示意图。
+:::fig stage3-l13-2.png | 图 15-4：标准单元、Row、Site 的关系示意图。
 :::
 
 #### 2.1 Standard Cell
@@ -94,7 +100,7 @@ N = CellWidth / SiteWidth = 0.8 / 0.2 = 4 Sites
 
 这是本课最重要的知识点。
 
-:::fig stage3-l13-3.png | 图 3：Global Placement 与 Legalization 的区别。
+:::fig stage3-l13-3.png | 图 15-5：Global Placement 与 Legalization 的区别。
 :::
 
 #### 3.1 Global Placement（全局布局）
@@ -118,6 +124,9 @@ Legalization 完成后，单元位置才满足相应的物理放置合法性要�
 Detailed Placement 在合法布局的基础上进行局部优化，例如交换相邻单元、调整单元位置、减少局部线长、改善局部密度、改善 Pin Access、尽可能减少后续布线困难。它主要进行局部调整，而不是重新规划整个设计。
 
 #### 3.4 三者的区别总结
+
+:::fig place-p3-gpdp.jpg | 图 15-6：全局布局与详细布局的区别：全局布局允许单元重叠，只给出每个单元的估算最优位置（近似坐标）；详细布局再把它们移到标准单元行上的合法位置——对齐网格与轨道、无重叠、满足单元间距与工艺规则。
+:::
 
 | 对比 | Global Placement | Legalization | Detailed Placement |
 |---|---|---|---|
@@ -162,7 +171,7 @@ Scan Chain 是 **DFT（Design for Test，可测性设计）** 部门做的一种
 
 **3.6 认识触发器的六个引脚**
 
-:::fig proj-image31.png | 图 15-1 一个带扫描功能的 DFF。除了正常的 D/Q，还有 SI/SO/SE 三个扫描专用引脚，比普通触发器多出一套「测试通路」。
+:::fig proj-image31.png | 图 15-7：一个带扫描功能的 DFF。除了正常的 D/Q，还有 SI/SO/SE 三个扫描专用引脚，比普通触发器多出一套「测试通路」。
 :::
 
 | 引脚 | 全称 | 作用 |
@@ -206,7 +215,7 @@ DFT 部门给的网表里，scan chain 的顺序是**按逻辑排的**，跟物�
 
 这是另一个 place 阶段的重要优化：
 
-:::fig proj-image32.png | 图 15-2 Multibit Banking 的原理。四个相同的单比特触发器，合并成一个四比特单元，面积和连线都减少。
+:::fig proj-image32.png | 图 15-8：Multibit Banking 的原理。四个相同的单比特触发器，合并成一个四比特单元，面积和连线都减少。
 :::
 
 **原理** 把多个**完全相同**的 cell 合并成一个多比特单元：
@@ -347,9 +356,12 @@ setPathGroupOptions reg2reg -pathmargin 0
 
 ### 四、Placement Density：布局密度是什么？
 
+:::fig place-p4-quality.jpg | 图 15-9：放置质量的五项评估指标：总线长 WL（各网络互连长度之和）、拥塞（布线资源的需求/供给比）、单元密度（单元面积 / 区域面积）、时序关键路径（最长延迟路径与裕量 T_req − T_path）、电源完整性（IR Drop ΔV=I·R 与电源噪声）；左图为带拥塞热图与关键路径标注的布局全景。
+:::
+
 Placement Density（布局密度）描述某个区域内标准单元占用可放置面积的程度。密度太高会让单元挤在一起，造成局部拥塞；密度太低则可能增加连线长度、占用更大面积。
 
-:::fig stage3-l13-4.png | 图 4：Placement Density Map 局部密度热图示意。所有百分比均为教学数据，不是实际 Innovus 报告。
+:::fig stage3-l13-4.png | 图 15-10：Placement Density Map 局部密度热图示意。所有百分比均为教学数据，不是实际 Innovus 报告。
 :::
 
 #### 4.1 全局利用率与局部密度
@@ -383,7 +395,7 @@ reportDensityMap
 
 **不要照抄固定密度目标** 本课热图中的 50%、70%、85%、92% 仅为教学演示，不是 40nm 工艺的统一通过阈值。目标密度应结合 Core 利用率、拥塞、时序和项目经验确定。
 
-:::fig proj-image37.png | 图 15-3 不同阶段的利用率参考值。place 阶段 45%～50%，post-route 不超过 60%——利用率随着流程推进是不断上升的。
+:::fig proj-image37.png | 图 15-11：不同阶段的利用率参考值。place 阶段 45%～50%，post-route 不超过 60%——利用率随着流程推进是不断上升的。
 :::
 
 **各阶段的利用率参考值**（文档给的工程经验）
@@ -521,7 +533,7 @@ echo "The estimated area is $total_estimate_area um^2."
 
 现代 Placement 工具不仅考虑单元之间的连接距离，还会考虑时序和拥塞。
 
-:::fig stage3-l13-5.png | 图 5：Timing-driven 与 Congestion-driven Placement 的权衡示意。
+:::fig stage3-l13-5.png | 图 15-12：Timing-driven 与 Congestion-driven Placement 的权衡示意。
 :::
 
 #### 5.1 Timing-driven Placement（时序驱动）
@@ -608,10 +620,10 @@ timeDesign -prePlace
 
 #### 7.1 找到 Place 菜单
 
-:::fig stage3-l13-6.png | 图 6：用户提供的真实 Innovus 20.10 主界面，已标注 Place 菜单入口。原始会话为 Not in Memory。
+:::fig stage3-l13-6.png | 图 15-13：用户提供的真实 Innovus 20.10 主界面，已标注 Place 菜单入口。原始会话为 Not in Memory。
 :::
 
-:::fig stage3-l13-7.png | 图 7：Place 菜单位置放大图。
+:::fig stage3-l13-7.png | 图 15-14：Place 菜单位置放大图。
 :::
 
 - 先恢复第十二课交付的设计数据库，确认底部不再显示 Not in Memory。
