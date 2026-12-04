@@ -70,12 +70,14 @@ INNOVUS_MAINLINE = (
     # 2026-12-04 课程重排（方案B）：预算课提前、UPF 紧随收尾、FP 综合交接
     # 收尾整个 FP+PP 阶段。PowerPlan 模块现在含第 9~14 共 6 个课时。
     ("Innovus 的使用", 2, ["03-32-innovus-lesson1", "03-33-innovus-lesson2"]),
-    ("Floorplan", 6, ["03-34-innovus-lesson3", "03-35-innovus-lesson4",
-                      "03-36-innovus-lesson5", "03-37-innovus-lesson6",
-                      "03-38-innovus-lesson7", "03-39-innovus-lesson8"]),
-    ("PowerPlan", 6, ["03-69-innovus-lesson38", "03-40-innovus-lesson9",
-                      "03-41-innovus-lesson10", "03-42-innovus-lesson11",
-                      "03-70-innovus-lesson39", "03-43-innovus-lesson12"]),
+    # 与课表对齐：floorplan 10 课时 = 课时 3~12（含 Powerplan 实操 9~12）；
+    # powerplan 2 课时 = 课时 13~14（UPF 多域 + 综合交接）。
+    ("Floorplan", 10, ["03-34-innovus-lesson3", "03-35-innovus-lesson4",
+                       "03-36-innovus-lesson5", "03-37-innovus-lesson6",
+                       "03-38-innovus-lesson7", "03-39-innovus-lesson8",
+                       "03-69-innovus-lesson38", "03-40-innovus-lesson9",
+                       "03-41-innovus-lesson10", "03-42-innovus-lesson11"]),
+    ("PowerPlan", 2, ["03-70-innovus-lesson39", "03-43-innovus-lesson12"]),
     ("Placement / Setup 与 Hold", 4, ["03-44-innovus-lesson13", "03-45-innovus-lesson14",
                                        "03-46-innovus-lesson15", "03-47-innovus-lesson16"]),
     ("CTS", 14, ["03-48-innovus-lesson17", "03-49-innovus-lesson18",
@@ -107,13 +109,13 @@ INNOVUS_PERIODS = {
         (None, "03-37-innovus-lesson6", "l6"),
         (None, "03-38-innovus-lesson7", "l7"),
         (None, "03-39-innovus-lesson8", "l8"),
-    ),
-    # 方案B 顺序：预算(9) → 画网(10) → 连接(11) → 收尾(12) → 多域UPF(13) → 综合交接(14)
-    "PowerPlan": (
+        # 方案B 顺序：预算(9) → 画网(10) → 连接(11) → 收尾(12)，归入课表 floorplan 10 课时
         (None, "03-69-innovus-lesson38", "l9"),
         (None, "03-40-innovus-lesson9", "l10"),
         (None, "03-41-innovus-lesson10", "l11"),
         (None, "03-42-innovus-lesson11", "l12"),
+    ),
+    "PowerPlan": (
         (None, "03-70-innovus-lesson39", "l13"),
         (None, "03-43-innovus-lesson12", "l14"),
     ),
