@@ -304,10 +304,11 @@
         if (top3 && rk) {
           trophy = '<i class="lb-trophy">' + ({ 1: '冠军', 2: '亚军', 3: '季军' })[r.rank] + '</i>';
         }
+        var lead = r.rank === 1 ? '<i class="lb-lead">遥遥领先</i>' : '';
         return '<div class="lb-row' + (r.is_me ? ' me' : '') + (top3 ? ' top' + r.rank : '') + '">' +
           '<span class="c-rk">' + cell + '</span>' +
           '<span class="c-nm">' + esc(r.name) + (r.is_me ? '<b class="lb-you">我</b>' : '') +
-          (r.role === 'admin' ? '<i class="lb-adm">管理员</i>' : '') + trophy + '</span>' +
+          (r.role === 'admin' ? '<i class="lb-adm">管理员</i>' : '') + lead + trophy + '</span>' +
           '<span class="c-tm">' + fmtTime(r.seconds) +
           '<i class="lb-today">' + fmtToday(r.today_seconds) + '</i></span>' +
           '</div>';

@@ -1024,7 +1024,8 @@
           return '<a class="hlb-row' + (r.is_me ? ' me' : '') + (top3 ? ' top' + r.rank : '') +
             '" href="/leaderboard/">' +
             '<span class="h-rk">' + rk + '</span>' +
-            '<span class="h-nm">' + esc2(r.name) + (r.is_me ? '<b class="h-you">我</b>' : '') + '</span>' +
+            '<span class="h-nm">' + esc2(r.name) + (r.is_me ? '<b class="h-you">我</b>' : '') +
+            (r.rank === 1 ? '<i class="hlb-lead">遥遥领先</i>' : '') + '</span>' +
             '<span class="h-tm">' + formatStudyTime(r.seconds) +
             '<i class="h-td">' + formatTodayStudy(r.today_seconds) + '</i></span></a>';
         }).join('');
