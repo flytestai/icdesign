@@ -211,17 +211,20 @@
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l17"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <div class="goal"><span>本章目标</span>能解释 Setup Time、Hold Time、Arrival Time、Required Time 和 Slack；能说清 WNS、TNS、Violating Paths 与 Path Group 的含义；能识别 Startpoint、Endpoint 和 Critical Path；能解释 Cell Delay、Net Delay、Buffer Insertion 与 Cell Sizing 对时序的影响；使用 timeDesign -preCTS 生成 Pre-CTS 时序报告；通过 report_timing -net 阅读关键路径；能解释 Pre-CTS Hold 分析的局限，知道 Hold 修复主要在 CTS 后进行；使用 Timing-driven Placement / Pre-CTS Optimization 改善 Setup 路径。</div>
 <div class="scene"><div class="scene-h">工作场景 · 上一课看的是「摆得挤不挤」，这一课看的是「跑得快不快」。同样一版布局，能不能满足时钟频率要求，靠的就是时序分析。这一课从最基础的 setup/hold 讲起，一直到 OCV 这类「为什么要加悲观量」的机制——<strong>这一块是后端所有时序工作的地基，讲不透后面全是背结论</strong>。</div><div class="scene-b"></div></div>
+<figure class="fig-img"><a class="fig-a" href="/fig/pltiming-p1-overview.jpg" data-fig="pltiming-p1-overview.jpg"><img src="/fig/pltiming-p1-overview.jpg" alt="图 17-1：Placement 时序优化课程总览。为什么先看 Powerplan（供电网络影响 IR Drop / EM / 标准单元供电质量，直接关系时序与可制造性），以及 Placement 阶段为什么要做时序优化（降低关键路径延迟、减少 CTS / Route 修复压力、初步识别 Setup 与 Hold 风险）；底部是需求分析 → Powerplan 规划 → Placement → 时序优化 → Setup / Hold 分析 → CTS / Route 收敛的完整流程。" loading="lazy" decoding="async"></a><figcaption>图 17-1：Placement 时序优化课程总览。为什么先看 Powerplan（供电网络影响 IR Drop / EM / 标准单元供电质量，直接关系时序与可制造性），以及 Placement 阶段为什么要做时序优化（降低关键路径延迟、减少 CTS / Route 修复压力、初步识别 Setup 与 Hold 风险）；底部是需求分析 → Powerplan 规划 → Placement → 时序优化 → Setup / Hold 分析 → CTS / Route 收敛的完整流程。</figcaption></figure>
 <h3>一、时序分析的基础：为什么 Placement 需要考虑 Timing？</h3>
 <p>假设一个芯片的工作时钟频率为 500 MHz，则时钟周期为 2 ns。同步数据路径需要在时钟约束规定的时间窗口内完成数据传输。</p>
 <p>Tclk = 1 / f = 1 / 500 MHz = 2 ns</p>
 <p>数据从一个触发器传到另一个触发器，需要经过发射触发器、组合逻辑门、标准单元之间的连接线和捕获触发器。每个逻辑门和连接线都会产生延迟。</p>
-<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l15-1.png" data-fig="stage3-l15-1.png"><img src="/fig/stage3-l15-1.png" alt="图 1：AI 生成的 Setup / Hold 与芯片关键路径概念图，不是实际 Innovus Timing Debug 截图或真实 GDS。" loading="lazy" decoding="async"></a><figcaption>图 1：AI 生成的 Setup / Hold 与芯片关键路径概念图，不是实际 Innovus Timing Debug 截图或真实 GDS。</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l15-1.png" data-fig="stage3-l15-1.png"><img src="/fig/stage3-l15-1.png" alt="图 17-2：AI 生成的 Setup / Hold 与芯片关键路径概念图，不是实际 Innovus Timing Debug 截图或真实 GDS。" loading="lazy" decoding="async"></a><figcaption>图 17-2：AI 生成的 Setup / Hold 与芯片关键路径概念图，不是实际 Innovus Timing Debug 截图或真实 GDS。</figcaption></figure>
 <h4>1.1 时序分析的基本路径</h4>
-<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l15-2.png" data-fig="stage3-l15-2.png"><img src="/fig/stage3-l15-2.png" alt="图 2：Launch FF 到 Capture FF 的数据路径分解示意图。" loading="lazy" decoding="async"></a><figcaption>图 2：Launch FF 到 Capture FF 的数据路径分解示意图。</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l15-2.png" data-fig="stage3-l15-2.png"><img src="/fig/stage3-l15-2.png" alt="图 17-3：Launch FF 到 Capture FF 的数据路径分解示意图。" loading="lazy" decoding="async"></a><figcaption>图 17-3：Launch FF 到 Capture FF 的数据路径分解示意图。</figcaption></figure>
 <p>Tdata = Tcq + ΣTcell + ΣTnet</p>
 <div class="tbl"><table><thead><tr><th>延迟项</th><th>含义</th><th>常见影响因素</th></tr></thead><tbody><tr><td>Tcq</td><td>发射触发器 Clock-to-Q 延迟</td><td>触发器类型、PVT Corner、负载</td></tr><tr><td>Tcell</td><td>组合逻辑单元延迟</td><td>逻辑级数、单元驱动强度、输入 slew / 输出负载</td></tr><tr><td>Tnet</td><td>单元之间的连线延迟</td><td>线长、寄生 R/C、扇出、拥塞、布线层</td></tr></tbody></table></div>
 <p>Placement 决定标准单元的物理位置。如果相连单元距离很远，Net Delay 可能增加，负载电容和信号转换时间也可能变差，最终导致 Setup 违例。</p>
 <p><strong>Placement 与 Timing</strong> Timing-driven Placement 的目标之一，是合理安排关键路径上的单元位置；但不能只追求缩短线长，还要同时考虑密度、拥塞、面积和功耗。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/pltiming-p2-powerparts.jpg" data-fig="pltiming-p2-powerparts.jpg"><img src="/fig/pltiming-p2-powerparts.jpg" alt="图 17-4：Powerplan 核心组成。Power Ring（供电环，围绕 core 边界提供低阻抗主干）、Power Stripe（供电条带，把 VDD / VSS 从外围送到内部，控制间距、宽度与层数）、Power Rail（标准单元供电轨，位于 placement row 内，最终把电源送到每个 cell）三者的分工，以及层选择、宽度、间距和与宏单元 / 通道配合的设计关注点。" loading="lazy" decoding="async"></a><figcaption>图 17-4：Powerplan 核心组成。Power Ring（供电环，围绕 core 边界提供低阻抗主干）、Power Stripe（供电条带，把 VDD / VSS 从外围送到内部，控制间距、宽度与层数）、Power Rail（标准单元供电轨，位于 placement row 内，最终把电源送到每个 cell）三者的分工，以及层选择、宽度、间距和与宏单元 / 通道配合的设计关注点。</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/pltiming-p3-tradeoff.jpg" data-fig="pltiming-p3-tradeoff.jpg"><img src="/fig/pltiming-p3-tradeoff.jpg" alt="图 17-5：Powerplan 设计权衡。Stripe 太少 → 供电路径长、IR Drop 上升、关键单元可能变慢；Stripe 太多 → 占用信号布线通道、拥塞上升、可能影响时钟树绕行。同时关注 EM（大电流密度伤害金属可靠性，可加宽金属 / 增加并联路径）与 floorplan 配合（避开宏单元 pin 密集区、为通道和 block boundary 留余量）。" loading="lazy" decoding="async"></a><figcaption>图 17-5：Powerplan 设计权衡。Stripe 太少 → 供电路径长、IR Drop 上升、关键单元可能变慢；Stripe 太多 → 占用信号布线通道、拥塞上升、可能影响时钟树绕行。同时关注 EM（大电流密度伤害金属可靠性，可加宽金属 / 增加并联路径）与 floorplan 配合（避开宏单元 pin 密集区、为通道和 block boundary 留余量）。</figcaption></figure>
 <div class="term open">
   <div class="term-h"><span class="term-en">Arrival Time</span><span class="term-zh">数据到达时间</span></div>
   <div class="term-b"><p>数据从发射触发器出发，经过组合逻辑，真正到达接收触发器的时刻。等于「时钟到达发射端的时间 + 触发器内部延迟 + 路径延迟」。</p></div>
@@ -235,8 +238,9 @@
   <div class="term-b"><p>要求时间减到达时间。正数表示还有余量（满足），负数表示违例。所有分析的最终结论都落在这一个数上。</p></div>
 </div>
 <h3>二、Setup Time：建立时间</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/pltiming-p5-setup.jpg" data-fig="pltiming-p5-setup.jpg"><img src="/fig/pltiming-p5-setup.jpg" alt="图 17-6：Setup 初步分析。数据必须在采样边沿之前稳定，否则违例；常见原因包括组合逻辑太深、关键路径线太长 RC 过大、驱动能力不足、时钟偏斜不利、工作频率过高。判断思路是 Data Arrival Time &lt; Required Time，修复方向有缩短路径、加大驱动、插 buffer、适度放宽频率或约束。" loading="lazy" decoding="async"></a><figcaption>图 17-6：Setup 初步分析。数据必须在采样边沿之前稳定，否则违例；常见原因包括组合逻辑太深、关键路径线太长 RC 过大、驱动能力不足、时钟偏斜不利、工作频率过高。判断思路是 Data Arrival Time &lt; Required Time，修复方向有缩短路径、加大驱动、插 buffer、适度放宽频率或约束。</figcaption></figure>
 <p>Setup Time 是触发器对输入数据提出的时间要求。简单理解：在时钟捕获沿到来之前，输入数据必须提前稳定一段时间，这段时间就是 Setup Time。</p>
-<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l15-3.png" data-fig="stage3-l15-3.png"><img src="/fig/stage3-l15-3.png" alt="图 3：Setup 时序波形示意图；红色区域表示捕获时钟沿之前的 Setup Window。" loading="lazy" decoding="async"></a><figcaption>图 3：Setup 时序波形示意图；红色区域表示捕获时钟沿之前的 Setup Window。</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l15-3.png" data-fig="stage3-l15-3.png"><img src="/fig/stage3-l15-3.png" alt="图 17-7：Setup 时序波形示意图；红色区域表示捕获时钟沿之前的 Setup Window。" loading="lazy" decoding="async"></a><figcaption>图 17-7：Setup 时序波形示意图；红色区域表示捕获时钟沿之前的 Setup Window。</figcaption></figure>
 <h4>2.1 Setup 的基本关系</h4>
 <p>对一个简单的同频寄存器到寄存器路径，可将 Setup 检查理解为：</p>
 <p>Launch Clock + Tcq(max) + Tdata(max) ≤ Capture Clock + Tperiod − Tsetup − Uncertainty</p>
@@ -249,8 +253,9 @@
 <h4>2.3 Setup 违例常见原因</h4>
 <ul><li>组合逻辑级数过多。</li><li>标准单元驱动能力不足，或单元尺寸过小。</li><li>Net Delay 过大，连线过长或负载过重。</li><li>关键路径经过拥塞区域。</li><li>高扇出网络负载过大。</li><li>时钟周期设置过紧，或 SDC 约束不合理。</li></ul>
 <h3>三、Hold Time：保持时间</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/pltiming-p6-hold.jpg" data-fig="pltiming-p6-hold.jpg"><img src="/fig/pltiming-p6-hold.jpg" alt="图 17-8：Hold 初步分析与 Setup / Hold 对比。Hold 要求数据在采样边沿之后还要保持稳定，路径太快可能过早扰动下一级寄存器，与最小延迟（min delay）相关；对比表列出二者本质（数据太晚 vs 太早）、关注延迟（最大 vs 最小）、常见修复与手段，以及 Placement 阶段提示：先抓关键长路径，别把短路径优化得过快。" loading="lazy" decoding="async"></a><figcaption>图 17-8：Hold 初步分析与 Setup / Hold 对比。Hold 要求数据在采样边沿之后还要保持稳定，路径太快可能过早扰动下一级寄存器，与最小延迟（min delay）相关；对比表列出二者本质（数据太晚 vs 太早）、关注延迟（最大 vs 最小）、常见修复与手段，以及 Placement 阶段提示：先抓关键长路径，别把短路径优化得过快。</figcaption></figure>
 <p>Hold Time 与 Setup Time 不同。Setup 要求数据不能太晚到达；Hold 要求数据不能太早变化。在捕获时钟沿到来之后，输入数据还必须继续保持稳定一段时间。</p>
-<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l15-4.png" data-fig="stage3-l15-4.png"><img src="/fig/stage3-l15-4.png" alt="图 4：Hold 时序波形示意图；红色区域表示捕获时钟沿之后的 Hold Window。" loading="lazy" decoding="async"></a><figcaption>图 4：Hold 时序波形示意图；红色区域表示捕获时钟沿之后的 Hold Window。</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l15-4.png" data-fig="stage3-l15-4.png"><img src="/fig/stage3-l15-4.png" alt="图 17-9：Hold 时序波形示意图；红色区域表示捕获时钟沿之后的 Hold Window。" loading="lazy" decoding="async"></a><figcaption>图 17-9：Hold 时序波形示意图；红色区域表示捕获时钟沿之后的 Hold Window。</figcaption></figure>
 <h4>3.1 Hold 的基本关系</h4>
 <p>Launch Clock + Tcq(min) + Tdata(min) ≥ Capture Clock + Thold + Uncertainty</p>
 <p>Hold 检查使用最小延迟路径；实际计算还要考虑 launch / capture 时钟的 early / late 延迟、时钟偏斜和 OCV。</p>
@@ -259,7 +264,7 @@
 <p>Slack = Arrival − Required = 0.170 − 0.180 = −0.010 ns</p>
 <p><strong>Hold 违例</strong> 数据提前变化了 10 ps。Hold 违例通常与最小数据路径太短、捕获时钟相对更晚或时钟不确定性设置有关。</p>
 <h4>3.3 Setup 与 Hold 核心区别</h4>
-<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l15-5.png" data-fig="stage3-l15-5.png"><img src="/fig/stage3-l15-5.png" alt="图 5：Setup / Hold Slack 公式对比示意图。" loading="lazy" decoding="async"></a><figcaption>图 5：Setup / Hold Slack 公式对比示意图。</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l15-5.png" data-fig="stage3-l15-5.png"><img src="/fig/stage3-l15-5.png" alt="图 17-10：Setup / Hold Slack 公式对比示意图。" loading="lazy" decoding="async"></a><figcaption>图 17-10：Setup / Hold Slack 公式对比示意图。</figcaption></figure>
 <div class="tbl"><table><thead><tr><th>对比</th><th>Setup</th><th>Hold</th></tr></thead><tbody><tr><td>检查类型</td><td>最大延迟（Max Delay）</td><td>最小延迟（Min Delay）</td></tr><tr><td>关注问题</td><td>数据是否太晚</td><td>数据是否太早</td></tr><tr><td>常见原因</td><td>逻辑太深、线太长、驱动弱</td><td>数据路径太短、时钟偏斜</td></tr><tr><td>常见修复方向</td><td>加速数据路径</td><td>增加数据路径延迟</td></tr><tr><td>主要优化阶段</td><td>Pre-CTS / Post-CTS / Post-Route</td><td>重点在 Post-CTS / Post-Route</td></tr></tbody></table></div>
 <p><strong>非常重要</strong> Setup 和 Hold 的优化方向往往相反。Pre-CTS 的 Hold 报告只能作为初步观察，因为真实时钟树和 skew 尚未建立；不要把 Pre-CTS Hold 数值当成最终 Hold Signoff，也不要盲目在 CTS 前插入大量 Hold Buffer。</p>
 <h3>四、Slack、WNS、TNS 和 Violating Paths</h3>
@@ -271,9 +276,9 @@
 <p>WNS = -0.080 ns，因为它是最差的负 Slack。</p>
 <p>TNS = -0.030 - 0.080 - 0.015 = -0.125 ns。</p>
 <p>实际工具报告通常按 Path Group 和 Analysis View 分开统计。阅读 WNS / TNS 时，要确认当前报告的检查类型、Path Group、Corner 和 View。</p>
-<figure class="fig-img"><a class="fig-a" href="/fig/proj-image33.png" data-fig="proj-image33.png"><img src="/fig/proj-image33.png" alt="图 17-2 Timing 分析界面。Setup 检查的核心就是比「数据到达时间」和「数据要求时间」，这个界面把这条路径的每一段延迟都列了出来。" loading="lazy" decoding="async"></a><figcaption>图 17-2 Timing 分析界面。Setup 检查的核心就是比「数据到达时间」和「数据要求时间」，这个界面把这条路径的每一段延迟都列了出来。</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/proj-image33.png" data-fig="proj-image33.png"><img src="/fig/proj-image33.png" alt="图 17-11：Timing 分析界面。Setup 检查的核心就是比「数据到达时间」和「数据要求时间」，这个界面把这条路径的每一段延迟都列了出来。" loading="lazy" decoding="async"></a><figcaption>图 17-11：Timing 分析界面。Setup 检查的核心就是比「数据到达时间」和「数据要求时间」，这个界面把这条路径的每一段延迟都列了出来。</figcaption></figure>
 <p><strong>读报告的顺序</strong> 先看 Setup / Hold 类型，再看 Path Group、WNS、TNS 和 Violating Paths；随后查看具体最差路径。不要只看一个全局 WNS 数字。</p>
-<figure class="fig-img"><a class="fig-a" href="/fig/proj-image36.png" data-fig="proj-image36.png"><img src="/fig/proj-image36.png" alt="图 17-3 TNS 与 summary 报告。WNS 只告诉你最差的那一条，TNS 告诉你整体差多少——两个必须一起看。" loading="lazy" decoding="async"></a><figcaption>图 17-3 TNS 与 summary 报告。WNS 只告诉你最差的那一条，TNS 告诉你整体差多少——两个必须一起看。</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/proj-image36.png" data-fig="proj-image36.png"><img src="/fig/proj-image36.png" alt="图 17-12：TNS 与 summary 报告。WNS 只告诉你最差的那一条，TNS 告诉你整体差多少——两个必须一起看。" loading="lazy" decoding="async"></a><figcaption>图 17-12：TNS 与 summary 报告。WNS 只告诉你最差的那一条，TNS 告诉你整体差多少——两个必须一起看。</figcaption></figure>
 <h4>4.2 只看 WNS 会误判：TNS 才说明「整体有多烂」</h4>
 <p>这是实战里很重要的一个判断：</p>
 <div class="tbl"><table><thead><tr><th>情况</th><th>WNS</th><th>TNS</th><th>说明</th></tr></thead><tbody><tr><td>A</td><td>-0.05 ns</td><td>-0.06 ns</td><td>只有一条路径略微超标，<strong>好修</strong></td></tr><tr><td>B</td><td>-0.05 ns</td><td>-8.0 ns</td><td>同样最差，但<strong>上百条路径超标</strong>，难修</td></tr></tbody></table></div>
@@ -281,17 +286,17 @@
 <div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">WNS 告诉你「最差的有多差」→ 判断能不能救</span><span class="ln ">TNS 告诉你「一共有多少要修」→ 判断要花多少时间</span></code></pre></div>
 <p><strong>实战建议</strong> 看报告先看 TNS。如果 TNS 很大（比如 -5ns 以上），说明是大面积问题，不是修一两条路径能解决的，得回头改 FP 或降密度。</p>
 <h4>4.3 Fanout：为什么一个输出带太多输入会出问题</h4>
-<figure class="fig-img"><a class="fig-a" href="/fig/proj-image34.png" data-fig="proj-image34.png"><img src="/fig/proj-image34.png" alt="图 17-4 fanout（扇出）示意。一个输出驱动多个输入，扇出越大，驱动能力越吃紧。" loading="lazy" decoding="async"></a><figcaption>图 17-4 fanout（扇出）示意。一个输出驱动多个输入，扇出越大，驱动能力越吃紧。</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/proj-image34.png" data-fig="proj-image34.png"><img src="/fig/proj-image34.png" alt="图 17-13：fanout（扇出）示意。一个输出驱动多个输入，扇出越大，驱动能力越吃紧。" loading="lazy" decoding="async"></a><figcaption>图 17-13：fanout（扇出）示意。一个输出驱动多个输入，扇出越大，驱动能力越吃紧。</figcaption></figure>
 <p><strong>Fanout 是什么</strong> 一个输出引脚连了几个输入引脚，就叫扇出几。比如一个 buffer 的输出连了 20 个触发器的 D 端，扇出就是 20。</p>
 <p><strong>扇出过大会怎样</strong></p>
 <div class="tbl"><table><thead><tr><th>后果</th><th>原因</th></tr></thead><tbody><tr><td>transition 变差</td><td>一个单元要推 20 个负载，波形爬不上去</td></tr><tr><td>延迟变大</td><td>负载电容大，充放电慢</td></tr><tr><td>容易违例</td><td>上两条叠加</td></tr></tbody></table></div>
 <p><strong>修法</strong> 插 buffer 把负载分掉：</p>
 <div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">修之前：[BUF] ──┬──&gt; 20 个负载（推不动）</span><span class="ln ">               │</span><span class="ln ">修之后：[BUF] ──┬──[BUF]──&gt; 10 个</span><span class="ln ">               └──[BUF]──&gt; 10 个</span></code></pre></div>
 <p>这就是 <code>max_fanout</code> 这条 DRV 的意义——它是<strong>上限</strong>，超了就得分。</p>
-<figure class="fig-img"><a class="fig-a" href="/fig/proj-image35.png" data-fig="proj-image35.png"><img src="/fig/proj-image35.png" alt="图 17-5 Placement summary 报告。这里汇总了面积、利用率、WNS/TNS、DRV 等关键数字，是判断「这个阶段能不能往下走」的总表。" loading="lazy" decoding="async"></a><figcaption>图 17-5 Placement summary 报告。这里汇总了面积、利用率、WNS/TNS、DRV 等关键数字，是判断「这个阶段能不能往下走」的总表。</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/proj-image35.png" data-fig="proj-image35.png"><img src="/fig/proj-image35.png" alt="图 17-14：Placement summary 报告。这里汇总了面积、利用率、WNS/TNS、DRV 等关键数字，是判断「这个阶段能不能往下走」的总表。" loading="lazy" decoding="async"></a><figcaption>图 17-14：Placement summary 报告。这里汇总了面积、利用率、WNS/TNS、DRV 等关键数字，是判断「这个阶段能不能往下走」的总表。</figcaption></figure>
 <h3>五、Timing Report：关键路径报告怎么看？</h3>
 <p>一份 Timing Report 通常包含 Startpoint、Endpoint、Path Group、Path Type、Arrival Time、Required Time、Slack 和每一级 Cell / Net 延迟。</p>
-<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l15-6.png" data-fig="stage3-l15-6.png"><img src="/fig/stage3-l15-6.png" alt="图 6：教学绘制的 Timing Report 示例；实例名、单元名和数值均为虚构数据。" loading="lazy" decoding="async"></a><figcaption>图 6：教学绘制的 Timing Report 示例；实例名、单元名和数值均为虚构数据。</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l15-6.png" data-fig="stage3-l15-6.png"><img src="/fig/stage3-l15-6.png" alt="图 17-15：教学绘制的 Timing Report 示例；实例名、单元名和数值均为虚构数据。" loading="lazy" decoding="async"></a><figcaption>图 17-15：教学绘制的 Timing Report 示例；实例名、单元名和数值均为虚构数据。</figcaption></figure>
 <div class="tbl"><table><thead><tr><th>字段</th><th>含义</th><th>阅读重点</th></tr></thead><tbody><tr><td>Startpoint</td><td>路径起点</td><td>哪个触发器 / 输入端口发射数据</td></tr><tr><td>Endpoint</td><td>路径终点</td><td>哪个触发器 / 输出端口接收数据</td></tr><tr><td>Path Group</td><td>路径分组</td><td>属于哪个时钟组或接口路径组</td></tr><tr><td>Path Type</td><td>路径类型</td><td>Setup / Hold、Max / Min、Late / Early</td></tr><tr><td>Data Arrival Time</td><td>数据到达时间</td><td>数据经过时钟到 Q、逻辑和连线后到达终点的时间</td></tr><tr><td>Data Required Time</td><td>数据要求时间</td><td>数据最晚 / 最早允许到达的时间边界</td></tr><tr><td>Slack</td><td>时序余量</td><td>负值表示当前检查违例</td></tr><tr><td>Cell / Net Delay</td><td>单元 / 连线延迟</td><td>判断主要问题在 Cell 还是 Net</td></tr></tbody></table></div>
 <h4>5.1 先看 Cell Delay 还是 Net Delay</h4>
 <div class="tbl"><table><thead><tr><th>报告现象</th><th>可能原因</th><th>优先分析方向</th></tr></thead><tbody><tr><td>Cell Delay 占比很大</td><td>逻辑级数多、驱动单元弱、输入 slew 差</td><td>检查逻辑深度、Cell Size、Fanout 和库单元</td></tr><tr><td>Net Delay 占比很大</td><td>线长、负载、拥塞、跨宏连接</td><td>检查 Placement、Congestion、宏间通道和布线层</td></tr><tr><td>单个高扇出 Net 很慢</td><td>一个 Driver 驱动大量 Sink</td><td>评估 Buffer Tree / Replication</td></tr><tr><td>关键路径穿过拥塞区</td><td>可用 Track 不足、局部单元拥挤</td><td>结合 Density Map 和 Congestion Map 调整</td></tr></tbody></table></div>
@@ -320,7 +325,7 @@
 <p>先看一个基本事实：</p>
 <div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">Chip 上不同区域的实际 PVT 不同：</span><span class="ln ">  芯片中心：温度高一点、电压低一点</span><span class="ln ">  芯片边缘：温度低一点</span><span class="ln ">  不同批次的硅片：工艺参数有偏差</span></code></pre></div>
 <p><strong>PVT</strong> = Process（工艺）/ Voltage（电压）/ Temperature（温度）。这三个东西在芯片上<strong>不是处处相同</strong>的。</p>
-<figure class="fig-img"><a class="fig-a" href="/fig/proj-image33.png" data-fig="proj-image33.png"><img src="/fig/proj-image33.png" alt="图 17-1 时序分析中 setup 检查的完整路径。从发射触发器出发，经过组合逻辑，到达接收触发器，每一段延迟都有不确定性。" loading="lazy" decoding="async"></a><figcaption>图 17-1 时序分析中 setup 检查的完整路径。从发射触发器出发，经过组合逻辑，到达接收触发器，每一段延迟都有不确定性。</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/proj-image33.png" data-fig="proj-image33.png"><img src="/fig/proj-image33.png" alt="图 17-16：时序分析中 setup 检查的完整路径。从发射触发器出发，经过组合逻辑，到达接收触发器，每一段延迟都有不确定性。" loading="lazy" decoding="async"></a><figcaption>图 17-16：时序分析中 setup 检查的完整路径。从发射触发器出发，经过组合逻辑，到达接收触发器，每一段延迟都有不确定性。</figcaption></figure>
 <p><strong>OCV 的思路</strong> 既然不确定，那就<strong>按最坏情况算</strong>：给每个延迟加一个「悲观系数」（derate），让分析结果比实际情况更差。如果最坏情况都能过，那实际情况一定过。</p>
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 设置 derate（举例：所有单元延迟按 1.05 倍算）</span><span class="ln ">set_timing_derate -late  1.05    # 算「最晚到达」时，路径延迟 ×1.05</span><span class="ln ">set_timing_derate -early 0.95    # 算「最早到达」时，路径延迟 ×0.95</span></code></pre></div>
 <div class="tbl"><table><thead><tr><th>参数</th><th>用在哪个检查</th><th>为什么</th></tr></thead><tbody><tr><td><code>-late 1.05</code></td><td>setup（查数据太晚）</td><td>假设数据比预期更慢</td></tr><tr><td><code>-early 0.95</code></td><td>hold（查数据太早）</td><td>假设数据比预期更快</td></tr></tbody></table></div>
@@ -383,12 +388,13 @@
 <h4>7.1 常见优化手段</h4>
 <div class="tbl"><table><thead><tr><th>优化方式</th><th>作用</th><th>代价 / 风险</th></tr></thead><tbody><tr><td>Cell Sizing</td><td>把关键路径上的弱驱动单元换成更强驱动单元，降低 Cell Delay</td><td>面积和动态功耗可能增加，前级负载也会增加</td></tr><tr><td>Buffer Insertion</td><td>将长线或高负载 Net 分段，改善驱动与 slew</td><td>增加 Cell Area、功耗和局部拥塞</td></tr><tr><td>Placement Refinement</td><td>移动关键路径单元，缩短关键 Net</td><td>可能影响其他路径和局部密度</td></tr><tr><td>Logic Restructuring</td><td>在允许的优化范围内减少逻辑级数</td><td>可能改变网表结构，需检查等价性与约束</td></tr><tr><td>VT Swap</td><td>将关键路径单元换成更快的阈值版本（若库与流程允许）</td><td>Leakage Power 可能增加</td></tr></tbody></table></div>
 <p>Cell Sizing、Buffer Insertion 和 Placement Refinement 不是免费的优化。每次优化后都要重新检查 WNS / TNS、面积、功耗、DRVs 和拥塞。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/pltiming-p4-optactions.jpg" data-fig="pltiming-p4-optactions.jpg"><img src="/fig/pltiming-p4-optactions.jpg" alt="图 17-17：Placement 阶段的常见时序优化动作。合理摆放（强相关单元靠近、缩短关键路径线长）、Cell Sizing（提升驱动能力）、Buffer / Repeater（长连线中间插入、降低 RC 延迟）、VT Swap（关键路径用低 VT、非关键路径保留低功耗）、Congestion-aware（避免局部过密导致绕线）；右侧为优化前后时序路径示意（Slack 从 -0.12 ns 提升到 +0.18 ns）。" loading="lazy" decoding="async"></a><figcaption>图 17-17：Placement 阶段的常见时序优化动作。合理摆放（强相关单元靠近、缩短关键路径线长）、Cell Sizing（提升驱动能力）、Buffer / Repeater（长连线中间插入、降低 RC 延迟）、VT Swap（关键路径用低 VT、非关键路径保留低功耗）、Congestion-aware（避免局部过密导致绕线）；右侧为优化前后时序路径示意（Slack 从 -0.12 ns 提升到 +0.18 ns）。</figcaption></figure>
 <h4>7.2 Setup 优化与 Hold 修复的区别</h4>
 <ul><li>Setup：通常通过缩短数据路径、提高驱动能力、减小负载和改善布局来加速数据。</li><li>Hold：通常通过增加最小路径延迟来修复，例如插入延迟单元 / Buffer 或调整单元尺寸。</li><li>Hold 修复可能影响 Setup，因此两类检查必须一起观察。</li><li>Hold 修复通常在 CTS 后更有依据，因为真实时钟树和 Clock Skew 已经建立。</li></ul>
 <p><strong>Hold 修复阶段提醒</strong> 本课只学习 Hold 原理和 Pre-CTS 初步检查。真实 Hold 修复主要安排在 Post-CTS / Post-Route 阶段；不要在当前阶段盲目批量插入 Delay Buffer。</p>
 <h3>八、Innovus 20.10 GUI：打开 Timing 分析入口</h3>
-<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l15-7.png" data-fig="stage3-l15-7.png"><img src="/fig/stage3-l15-7.png" alt="图 7：你提供的真实 Innovus 20.10 主界面，已标注顶部 Timing 菜单。原始会话为 Not in Memory。" loading="lazy" decoding="async"></a><figcaption>图 7：你提供的真实 Innovus 20.10 主界面，已标注顶部 Timing 菜单。原始会话为 Not in Memory。</figcaption></figure>
-<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l15-8.png" data-fig="stage3-l15-8.png"><img src="/fig/stage3-l15-8.png" alt="图 8：Timing 菜单位置放大图，保留真实界面像素。" loading="lazy" decoding="async"></a><figcaption>图 8：Timing 菜单位置放大图，保留真实界面像素。</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l15-7.png" data-fig="stage3-l15-7.png"><img src="/fig/stage3-l15-7.png" alt="图 17-18：你提供的真实 Innovus 20.10 主界面，已标注顶部 Timing 菜单。原始会话为 Not in Memory。" loading="lazy" decoding="async"></a><figcaption>图 17-18：你提供的真实 Innovus 20.10 主界面，已标注顶部 Timing 菜单。原始会话为 Not in Memory。</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l15-8.png" data-fig="stage3-l15-8.png"><img src="/fig/stage3-l15-8.png" alt="图 17-19：Timing 菜单位置放大图，保留真实界面像素。" loading="lazy" decoding="async"></a><figcaption>图 17-19：Timing 菜单位置放大图，保留真实界面像素。</figcaption></figure>
 <h4>8.1 GUI 操作步骤</h4>
 <ul><li>先载入第十二课交付的 Floorplan 数据库，并恢复第十三 / 十四课 Placement 结果。</li><li>确认底部不再显示 Not in Memory。</li><li>确认 SDC、MMMC、Liberty 和 RC Corner 已加载。</li><li>点击顶部 Timing 菜单。</li><li>在菜单中查找 Report Timing 或 Debug Timing 相关入口。</li><li>生成 Setup 报告，确认 Path Group、WNS / TNS 和最差路径。</li><li>打开 Debug Timing / Global Timing Debug，选择一条关键路径。</li><li>在 Layout Window 中查看 Startpoint、Endpoint 和中间单元的物理位置。</li></ul>
 <p>说明：你提供的真实截图没有展开 Timing 下拉菜单，因此本课只标注真实 Timing 菜单入口，不伪造 Report Timing 或 Timing Debug 对话框。具体子菜单名称以 Innovus 20.10 本机界面为准。</p>

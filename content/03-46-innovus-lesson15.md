@@ -16,6 +16,9 @@ summary: 本课从时钟周期讲到 WNS/TNS。核心是 OCV 这一块：为什�
 :::scene 上一课看的是「摆得挤不挤」，这一课看的是「跑得快不快」。同样一版布局，能不能满足时钟频率要求，靠的就是时序分析。这一课从最基础的 setup/hold 讲起，一直到 OCV 这类「为什么要加悲观量」的机制——**这一块是后端所有时序工作的地基，讲不透后面全是背结论**。
 :::
 
+:::fig pltiming-p1-overview.jpg | 图 17-1：Placement 时序优化课程总览。为什么先看 Powerplan（供电网络影响 IR Drop / EM / 标准单元供电质量，直接关系时序与可制造性），以及 Placement 阶段为什么要做时序优化（降低关键路径延迟、减少 CTS / Route 修复压力、初步识别 Setup 与 Hold 风险）；底部是需求分析 → Powerplan 规划 → Placement → 时序优化 → Setup / Hold 分析 → CTS / Route 收敛的完整流程。
+:::
+
 ### 一、时序分析的基础：为什么 Placement 需要考虑 Timing？
 
 假设一个芯片的工作时钟频率为 500 MHz，则时钟周期为 2 ns。同步数据路径需要在时钟约束规定的时间窗口内完成数据传输。
@@ -24,12 +27,12 @@ Tclk = 1 / f = 1 / 500 MHz = 2 ns
 
 数据从一个触发器传到另一个触发器，需要经过发射触发器、组合逻辑门、标准单元之间的连接线和捕获触发器。每个逻辑门和连接线都会产生延迟。
 
-:::fig stage3-l15-1.png | 图 1：AI 生成的 Setup / Hold 与芯片关键路径概念图，不是实际 Innovus Timing Debug 截图或真实 GDS。
+:::fig stage3-l15-1.png | 图 17-2：AI 生成的 Setup / Hold 与芯片关键路径概念图，不是实际 Innovus Timing Debug 截图或真实 GDS。
 :::
 
 #### 1.1 时序分析的基本路径
 
-:::fig stage3-l15-2.png | 图 2：Launch FF 到 Capture FF 的数据路径分解示意图。
+:::fig stage3-l15-2.png | 图 17-3：Launch FF 到 Capture FF 的数据路径分解示意图。
 :::
 
 Tdata = Tcq + ΣTcell + ΣTnet
@@ -43,6 +46,12 @@ Tdata = Tcq + ΣTcell + ΣTnet
 Placement 决定标准单元的物理位置。如果相连单元距离很远，Net Delay 可能增加，负载电容和信号转换时间也可能变差，最终导致 Setup 违例。
 
 **Placement 与 Timing** Timing-driven Placement 的目标之一，是合理安排关键路径上的单元位置；但不能只追求缩短线长，还要同时考虑密度、拥塞、面积和功耗。
+
+:::fig pltiming-p2-powerparts.jpg | 图 17-4：Powerplan 核心组成。Power Ring（供电环，围绕 core 边界提供低阻抗主干）、Power Stripe（供电条带，把 VDD / VSS 从外围送到内部，控制间距、宽度与层数）、Power Rail（标准单元供电轨，位于 placement row 内，最终把电源送到每个 cell）三者的分工，以及层选择、宽度、间距和与宏单元 / 通道配合的设计关注点。
+:::
+
+:::fig pltiming-p3-tradeoff.jpg | 图 17-5：Powerplan 设计权衡。Stripe 太少 → 供电路径长、IR Drop 上升、关键单元可能变慢；Stripe 太多 → 占用信号布线通道、拥塞上升、可能影响时钟树绕行。同时关注 EM（大电流密度伤害金属可靠性，可加宽金属 / 增加并联路径）与 floorplan 配合（避开宏单元 pin 密集区、为通道和 block boundary 留余量）。
+:::
 
 :::term Arrival Time | 数据到达时间
 数据从发射触发器出发，经过组合逻辑，真正到达接收触发器的时刻。等于「时钟到达发射端的时间 + 触发器内部延迟 + 路径延迟」。
@@ -58,9 +67,12 @@ Placement 决定标准单元的物理位置。如果相连单元距离很远，N
 
 ### 二、Setup Time：建立时间
 
+:::fig pltiming-p5-setup.jpg | 图 17-6：Setup 初步分析。数据必须在采样边沿之前稳定，否则违例；常见原因包括组合逻辑太深、关键路径线太长 RC 过大、驱动能力不足、时钟偏斜不利、工作频率过高。判断思路是 Data Arrival Time < Required Time，修复方向有缩短路径、加大驱动、插 buffer、适度放宽频率或约束。
+:::
+
 Setup Time 是触发器对输入数据提出的时间要求。简单理解：在时钟捕获沿到来之前，输入数据必须提前稳定一段时间，这段时间就是 Setup Time。
 
-:::fig stage3-l15-3.png | 图 3：Setup 时序波形示意图；红色区域表示捕获时钟沿之前的 Setup Window。
+:::fig stage3-l15-3.png | 图 17-7：Setup 时序波形示意图；红色区域表示捕获时钟沿之前的 Setup Window。
 :::
 
 #### 2.1 Setup 的基本关系
@@ -100,9 +112,12 @@ Slack = Required − Arrival = 1.010 − 1.040 = −0.030 ns
 
 ### 三、Hold Time：保持时间
 
+:::fig pltiming-p6-hold.jpg | 图 17-8：Hold 初步分析与 Setup / Hold 对比。Hold 要求数据在采样边沿之后还要保持稳定，路径太快可能过早扰动下一级寄存器，与最小延迟（min delay）相关；对比表列出二者本质（数据太晚 vs 太早）、关注延迟（最大 vs 最小）、常见修复与手段，以及 Placement 阶段提示：先抓关键长路径，别把短路径优化得过快。
+:::
+
 Hold Time 与 Setup Time 不同。Setup 要求数据不能太晚到达；Hold 要求数据不能太早变化。在捕获时钟沿到来之后，输入数据还必须继续保持稳定一段时间。
 
-:::fig stage3-l15-4.png | 图 4：Hold 时序波形示意图；红色区域表示捕获时钟沿之后的 Hold Window。
+:::fig stage3-l15-4.png | 图 17-9：Hold 时序波形示意图；红色区域表示捕获时钟沿之后的 Hold Window。
 :::
 
 #### 3.1 Hold 的基本关系
@@ -125,7 +140,7 @@ Slack = Arrival − Required = 0.170 − 0.180 = −0.010 ns
 
 #### 3.3 Setup 与 Hold 核心区别
 
-:::fig stage3-l15-5.png | 图 5：Setup / Hold Slack 公式对比示意图。
+:::fig stage3-l15-5.png | 图 17-10：Setup / Hold Slack 公式对比示意图。
 :::
 
 | 对比 | Setup | Hold |
@@ -166,12 +181,12 @@ TNS = -0.030 - 0.080 - 0.015 = -0.125 ns。
 
 实际工具报告通常按 Path Group 和 Analysis View 分开统计。阅读 WNS / TNS 时，要确认当前报告的检查类型、Path Group、Corner 和 View。
 
-:::fig proj-image33.png | 图 17-2 Timing 分析界面。Setup 检查的核心就是比「数据到达时间」和「数据要求时间」，这个界面把这条路径的每一段延迟都列了出来。
+:::fig proj-image33.png | 图 17-11：Timing 分析界面。Setup 检查的核心就是比「数据到达时间」和「数据要求时间」，这个界面把这条路径的每一段延迟都列了出来。
 :::
 
 **读报告的顺序** 先看 Setup / Hold 类型，再看 Path Group、WNS、TNS 和 Violating Paths；随后查看具体最差路径。不要只看一个全局 WNS 数字。
 
-:::fig proj-image36.png | 图 17-3 TNS 与 summary 报告。WNS 只告诉你最差的那一条，TNS 告诉你整体差多少——两个必须一起看。
+:::fig proj-image36.png | 图 17-12：TNS 与 summary 报告。WNS 只告诉你最差的那一条，TNS 告诉你整体差多少——两个必须一起看。
 :::
 
 #### 4.2 只看 WNS 会误判：TNS 才说明「整体有多烂」
@@ -194,7 +209,7 @@ TNS 告诉你「一共有多少要修」→ 判断要花多少时间
 
 #### 4.3 Fanout：为什么一个输出带太多输入会出问题
 
-:::fig proj-image34.png | 图 17-4 fanout（扇出）示意。一个输出驱动多个输入，扇出越大，驱动能力越吃紧。
+:::fig proj-image34.png | 图 17-13：fanout（扇出）示意。一个输出驱动多个输入，扇出越大，驱动能力越吃紧。
 :::
 
 **Fanout 是什么** 一个输出引脚连了几个输入引脚，就叫扇出几。比如一个 buffer 的输出连了 20 个触发器的 D 端，扇出就是 20。
@@ -218,7 +233,7 @@ TNS 告诉你「一共有多少要修」→ 判断要花多少时间
 
 这就是 `max_fanout` 这条 DRV 的意义——它是**上限**，超了就得分。
 
-:::fig proj-image35.png | 图 17-5 Placement summary 报告。这里汇总了面积、利用率、WNS/TNS、DRV 等关键数字，是判断「这个阶段能不能往下走」的总表。
+:::fig proj-image35.png | 图 17-14：Placement summary 报告。这里汇总了面积、利用率、WNS/TNS、DRV 等关键数字，是判断「这个阶段能不能往下走」的总表。
 :::
 
 
@@ -226,7 +241,7 @@ TNS 告诉你「一共有多少要修」→ 判断要花多少时间
 
 一份 Timing Report 通常包含 Startpoint、Endpoint、Path Group、Path Type、Arrival Time、Required Time、Slack 和每一级 Cell / Net 延迟。
 
-:::fig stage3-l15-6.png | 图 6：教学绘制的 Timing Report 示例；实例名、单元名和数值均为虚构数据。
+:::fig stage3-l15-6.png | 图 17-15：教学绘制的 Timing Report 示例；实例名、单元名和数值均为虚构数据。
 :::
 
 | 字段 | 含义 | 阅读重点 |
@@ -294,7 +309,7 @@ Chip 上不同区域的实际 PVT 不同：
 
 **PVT** = Process（工艺）/ Voltage（电压）/ Temperature（温度）。这三个东西在芯片上**不是处处相同**的。
 
-:::fig proj-image33.png | 图 17-1 时序分析中 setup 检查的完整路径。从发射触发器出发，经过组合逻辑，到达接收触发器，每一段延迟都有不确定性。
+:::fig proj-image33.png | 图 17-16：时序分析中 setup 检查的完整路径。从发射触发器出发，经过组合逻辑，到达接收触发器，每一段延迟都有不确定性。
 :::
 
 **OCV 的思路** 既然不确定，那就**按最坏情况算**：给每个延迟加一个「悲观系数」（derate），让分析结果比实际情况更差。如果最坏情况都能过，那实际情况一定过。
@@ -512,6 +527,10 @@ Timing-driven Placement 会结合时序约束、路径 Slack、估计线长和�
 
 Cell Sizing、Buffer Insertion 和 Placement Refinement 不是免费的优化。每次优化后都要重新检查 WNS / TNS、面积、功耗、DRVs 和拥塞。
 
+:::fig pltiming-p4-optactions.jpg | 图 17-17：Placement 阶段的常见时序优化动作。合理摆放（强相关单元靠近、缩短关键路径线长）、Cell Sizing（提升驱动能力）、Buffer / Repeater（长连线中间插入、降低 RC 延迟）、VT Swap（关键路径用低 VT、非关键路径保留低功耗）、Congestion-aware（避免局部过密导致绕线）；右侧为优化前后时序路径示意（Slack 从 -0.12 ns 提升到 +0.18 ns）。
+:::
+
+
 #### 7.2 Setup 优化与 Hold 修复的区别
 
 - Setup：通常通过缩短数据路径、提高驱动能力、减小负载和改善布局来加速数据。
@@ -523,10 +542,10 @@ Cell Sizing、Buffer Insertion 和 Placement Refinement 不是免费的优化。
 
 ### 八、Innovus 20.10 GUI：打开 Timing 分析入口
 
-:::fig stage3-l15-7.png | 图 7：你提供的真实 Innovus 20.10 主界面，已标注顶部 Timing 菜单。原始会话为 Not in Memory。
+:::fig stage3-l15-7.png | 图 17-18：你提供的真实 Innovus 20.10 主界面，已标注顶部 Timing 菜单。原始会话为 Not in Memory。
 :::
 
-:::fig stage3-l15-8.png | 图 8：Timing 菜单位置放大图，保留真实界面像素。
+:::fig stage3-l15-8.png | 图 17-19：Timing 菜单位置放大图，保留真实界面像素。
 :::
 
 #### 8.1 GUI 操作步骤
