@@ -728,13 +728,13 @@
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState === 'hidden') savePos(true);
     });
-    /* 随时返回首页：课页右下角常驻悬浮按钮，点击前先把当前位置落盘 */
+    /* 随时返回首页：课页左下角玻璃质感胶囊，点击前先把当前位置落盘 */
     var fab = document.createElement('a');
     fab.className = 'fab-home';
     fab.href = '/';
     fab.title = '返回首页（记住当前学习进度）';
     fab.setAttribute('aria-label', '返回首页');
-    fab.textContent = '⌂';
+    fab.innerHTML = '<span class="fh-i">⌂</span><span>首页</span>';
     fab.addEventListener('click', function () { savePos(true); });
     document.body.appendChild(fab);
     /* 定位目标：返回 {i: 章下标, off: 章内偏移}。优先级 =
