@@ -1,6 +1,6 @@
 ---
 id: 03-60-innovus-lesson29
-no: 61
+no: 63
 stage: 3
 title: 第 31 课时｜CTS 异常综合排查实战
 en: Lesson 29: CTS Debugging Practice

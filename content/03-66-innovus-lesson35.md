@@ -1,6 +1,6 @@
 ---
 id: 03-66-innovus-lesson35
-no: 67
+no: 69
 stage: 3
 title: 第 37 课时｜Post-Route 优化：RC 提取、SI 串扰与天线修复
 en: Lesson 35: Post-Route Optimization

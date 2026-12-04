@@ -1,15 +1,15 @@
 ---
 id: 03-41-innovus-lesson10
-no: 42
+no: 43
 stage: 3
-title: 第 10 课时｜Powerplan 进阶：PG Via 与 Special Route
+title: 第 11 课时｜Powerplan 进阶：PG Via 与 Special Route
 en: Lesson 10: Powerplan Advanced
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
 summary: 上一课画完 Ring 和 Stripe，本课做连接。核心是 PG Via 与 Special Route：Via 数量怎么估算（I=P/V → Req≤ΔV/I → N≥Rvia/Req，并联越多单 Via 电流越小）、阵列设计八参数、五种实现方式（单个/stacked/staggered/via farm/cross-point reinforcement）、版图细节（Enclosure/Spacing/Cut Array/Metal Overlap/Keepout）、sroute 八步流程、多电压域与 AON 等复杂场景、五类验证（连通性/静态IR/动态IR/EM/DRC）、七种优化手段与设计 Checklist。
 ---
 
-## 第 10 课时｜Powerplan 进阶：PG Via 与 Special Route {#l10}
+## 第 11 课时｜Powerplan 进阶：PG Via 与 Special Route {#l11}
 
 :::goal 能解释 PG Via 为什么必须「打一片」而不是打一个（电流容量与电阻）；能说清 Via Array 与 Via Stack 的区别，以及什么时候需要 stack；能说出 sroute 要连哪几类目标（Follow Pin / Macro Pin / Ring / Stripe / Pad）；能解释 Standard Cell 的 Follow Pin 是怎么形成的、为什么它天然就和单元引脚对齐；能查 Macro 的 PG Pin 名称不一致时怎么映射；能用 verifyPowerVia / verifyConnectivity / verify_drc 三条命令分别检查不同的东西。
 :::
@@ -30,14 +30,14 @@ summary: 上一课画完 Ring 和 Stripe，本课做连接。核心是 PG Via �
 
 **完整连接路径** Core Ring ↔ Power Stripe ↔ PG Via ↔ Follow Pin ↔ Standard Cell PG Pin；Macro 侧则是 Ring / Stripe ↔ PG Via / Special Wire ↔ Macro PG Pin。不同项目的实际层号和拓扑由 PDK、LEF 与电源规划决定。
 
-:::fig pgv-overview.jpg | 图 10-1 本课全貌。左上「为什么要关注」四条（降低垂直阻抗/分散大电流/保障可靠性/落地实现关键）、右上「位置」立体图（PG Via 阵列、Special Route 连接、Macro 电源引脚、Power Ring/Stripe、Std Cell Rails）、左下「核心关注指标」四项、右下「本套将讲解」六块内容。
+:::fig pgv-overview.jpg | 图 11-1 本课全貌。左上「为什么要关注」四条（降低垂直阻抗/分散大电流/保障可靠性/落地实现关键）、右上「位置」立体图（PG Via 阵列、Special Route 连接、Macro 电源引脚、Power Ring/Stripe、Std Cell Rails）、左下「核心关注指标」四项、右下「本套将讲解」六块内容。
 :::
 
 **先说清楚这一课和上一课的分工**
 
 ```text
-上一课（第 9 课）：画金属 —— Ring 和 Stripe 画在哪、多宽、多密
-这一课（第 10 课）：做连接 —— 把画好的金属真正连起来，让电通得到
+上一课（第 10 课）：画金属 —— Ring 和 Stripe 画在哪、多宽、多密
+这一课（第 11 课）：做连接 —— 把画好的金属真正连起来，让电通得到
 ```
 
 **这个区别很重要**：金属画好了不等于电通得到。**中间缺了 Via 和 Special Route，版图上看着有电源网，实际是断开的。**
@@ -91,7 +91,7 @@ summary: 上一课画完 Ring 和 Stripe，本课做连接。核心是 PG Via �
 
 Via 是连接相邻金属层的导电通孔结构，包含 Cut（通孔）以及上下金属层的 Enclosure（包围区域）。PG Via 用于连接同一电源网络在不同金属层上的形状，例如 VDD Stripe 与 VDD Ring。
 
-:::fig pgv-basics.jpg | 图 10-2 PG Via 基础概念。左上「什么是 PG Via」四条（定义与范围/作用/与信号 Via 的区别/关键要素）、右上「典型电流路径」五级剖面（Bump→Top Metal Ring→Stripe/Mesh→PG Via 阵列→Macro Pin/StdCell Rail）、左中六种 Via 类型（单个/Stacked/Array/Rail 接入/Macro Pin 接入）、左下七个必懂术语、右下「设计目标」五条 + 多 Via 并联的分流示意图。
+:::fig pgv-basics.jpg | 图 11-2 PG Via 基础概念。左上「什么是 PG Via」四条（定义与范围/作用/与信号 Via 的区别/关键要素）、右上「典型电流路径」五级剖面（Bump→Top Metal Ring→Stripe/Mesh→PG Via 阵列→Macro Pin/StdCell Rail）、左中六种 Via 类型（单个/Stacked/Array/Rail 接入/Macro Pin 接入）、左下七个必懂术语、右下「设计目标」五条 + 多 Via 并联的分流示意图。
 :::
 
 **这张图最值得看的是右上那条电流路径**
@@ -168,7 +168,7 @@ Macro Pin / Std-Cell Rail（终端供电）
 
 **这解释了后面为什么要"在电流汇聚点加密"**——不是简单堆数量，而是**在电流真正流过的位置加密**。
 
-:::fig stage3-l10-1.png | 图 10-3 AI 生成的 PG Via / Via Array 概念图。颜色用于区分 VDD、VSS 和 Via，不代表实际工艺层颜色。
+:::fig stage3-l10-1.png | 图 11-3 AI 生成的 PG Via / Via Array 概念图。颜色用于区分 VDD、VSS 和 Via，不代表实际工艺层颜色。
 :::
 
 | 名称 | 含义 | 典型用途 |
@@ -221,7 +221,7 @@ M1 [via]
 
 **Via Pillar 怎么解决：一条竖直的柱子，一钻到底**
 
-:::fig pp-viapillar-vs-traditional.png | 图 10-4 左：传统逐层换位，每层横移找位置。右：via pillar，所有层落在同一垂直线。对比看两边的 Via 轨迹——左边是斜的，右边是直的。
+:::fig pp-viapillar-vs-traditional.png | 图 11-4 左：传统逐层换位，每层横移找位置。右：via pillar，所有层落在同一垂直线。对比看两边的 Via 轨迹——左边是斜的，右边是直的。
 :::
 
 > **从顶层粗金属，用一长串首尾对齐、连续叠放的 Via 直接「钻」到 std cell 附近的低层，中间不拐弯、不换位置，像一根竖直的金属柱一样把电送下去。**
@@ -246,7 +246,7 @@ Pillar：R = R_via_total  （大量并联）÷ N                （并联分流�
 
 实际工艺里，Via Pillar 允许（也常常必须）**从上往下逐层收缩**：
 
-:::fig pp-via-array-shrink.png | 图 10-5 真实工艺里 Via Pillar 的逐层收缩。M8→M7 是 4×4 阵列，一路收到 M2→M1 只剩 1×2。因为上层金属宽、下层金属窄，Via 阵列必须跟着金属宽度收窄。
+:::fig pp-via-array-shrink.png | 图 11-5 真实工艺里 Via Pillar 的逐层收缩。M8→M7 是 4×4 阵列，一路收到 M2→M1 只剩 1×2。因为上层金属宽、下层金属窄，Via 阵列必须跟着金属宽度收窄。
 :::
 
 | 层间 | Via 阵列 | 为什么 |
@@ -282,7 +282,7 @@ Via Pillar 的做法是：**从顶层一路用最大的 Via 阵列压下来，�
 
 Via 数量不是"越多越好"，也不是"凭感觉给"。这一节讲**怎么算、怎么布**。
 
-:::fig pgv-array-design.jpg | 图 10-6 Via 阵列设计。左上「关键参数」八项（cut size / rows×columns / pitch / enclosure / stack depth / keepout / 冗余数量 / 局部加密区）、右上「估算思路」四个公式、左下「设计作用与效果」四步演进（单个→2×2→4×4→堆叠 Via Farm，压降 1/4→1/16）、下中「过少/适中/过密」三档对比、右下五条工程经验。
+:::fig pgv-array-design.jpg | 图 11-6 Via 阵列设计。左上「关键参数」八项（cut size / rows×columns / pitch / enclosure / stack depth / keepout / 冗余数量 / 局部加密区）、右上「估算思路」四个公式、左下「设计作用与效果」四步演进（单个→2×2→4×4→堆叠 Via Farm，压降 1/4→1/16）、下中「过少/适中/过密」三档对比、右下五条工程经验。
 :::
 
 **关键参数八项（每一项都影响电阻或 DRC）**
@@ -392,7 +392,7 @@ Req ≈ Rvia / N         # Rvia 是单个 Via 的电阻
 
 #### 2.1.3 版图细节：Enclosure、Spacing、Cut Array 与高风险场景
 
-:::fig pgv-impl-detail.jpg | 图 10-7 版图实现细节。左上「常见实现方式」六种（单个/stacked/staggered/via farm/cross-point reinforcement）、右上「版图细节示意」五张平面图（Enclosure 包围/Spacing 间距/Cut Array 阵列/Metal Overlap 金属重叠/Macro 边缘 Keepout）、左下「高风险场景」七类、右下「规划原则」六条 + 电流密度分布对比热图（左边集中红色，右边均匀绿色）。
+:::fig pgv-impl-detail.jpg | 图 11-7 版图实现细节。左上「常见实现方式」六种（单个/stacked/staggered/via farm/cross-point reinforcement）、右上「版图细节示意」五张平面图（Enclosure 包围/Spacing 间距/Cut Array 阵列/Metal Overlap 金属重叠/Macro 边缘 Keepout）、左下「高风险场景」七类、右下「规划原则」六条 + 电流密度分布对比热图（左边集中红色，右边均匀绿色）。
 :::
 
 **六种实现方式（比前面的分类更细）**
@@ -564,7 +564,7 @@ PG 网络中被成功连通的节点占全部节点的比例。**签核要求 10
 
 Special Route 是 Innovus 用于建立电源 / 地网络物理连接的特殊布线功能。它会根据连接目标、现有 Ring / Stripe、LEF Pin 几何和 Via 规则，生成所需的特殊金属连接与 Via。
 
-:::fig pgv-sroute-flow.jpg | 图 10-8 Special Route 全貌。左上「连接对象」七类（Pad/Bump、Power Ring、Stripe/Mesh、Macro Power Pin、Std Cell Rail、AON Rail、ESD/Pad Ring）、中上「实现流程」八步箭头链、右上「每一步关注点」八项、左下「Floorplan 示例」标注各类对象与 Special Route 连线（高亮）、底部「输出结果」六类交付物。
+:::fig pgv-sroute-flow.jpg | 图 11-8 Special Route 全貌。左上「连接对象」七类（Pad/Bump、Power Ring、Stripe/Mesh、Macro Power Pin、Std Cell Rail、AON Rail、ESD/Pad Ring）、中上「实现流程」八步箭头链、右上「每一步关注点」八项、左下「Floorplan 示例」标注各类对象与 Special Route 连线（高亮）、底部「输出结果」六类交付物。
 :::
 
 **先认清七类连接对象（比你想象的多）**
@@ -579,7 +579,7 @@ Special Route 是 Innovus 用于建立电源 / 地网络物理连接的特殊布
 | **AON Rail** | Always-On 电源轨 | 为 AON 区域提供持续供电，需与相应 PG 网络连接 |
 | **ESD / Pad Ring** | ESD 保护结构或独立的 Pad Ring | 与主电源网络进行低阻连接，保证 ESD 与供电的完整性 |
 
-**注意 AON Rail 这一项**——前面第 9 课讲过 Always-On 电源，这里它是**独立的连接对象**，sroute 必须专门处理它，不能和普通 VDD 混在一起。
+**注意 AON Rail 这一项**——前面第 10 课讲过 Always-On 电源，这里它是**独立的连接对象**，sroute 必须专门处理它，不能和普通 VDD 混在一起。
 
 **左下那张 Floorplan 示例图（带 Special Route 高亮）值得细看**
 
@@ -638,7 +638,7 @@ sroute 需要知道每个 macro 的 PG pin 在哪，才能规划连接路径。*
 | **连通性报告（Connectivity Report）** | 各 PG 网络的连通性验证结果（pass/open 统计） |
 | **DRC 报告（DRC Report）** | DRC 检查结果汇总（含违例类型、数量及修复建议） |
 
-**为什么"约束/脚本"也算交付物** 和第 9 课一样——它记录了「为什么这么连」。三个月后有人问「这条 Special Route 为什么走这条路」，你能从脚本里查到依据。
+**为什么"约束/脚本"也算交付物** 和第 10 课一样——它记录了「为什么这么连」。三个月后有人问「这条 Special Route 为什么走这条路」，你能从脚本里查到依据。
 
 | 连接目标 | 作用 | 典型对象 |
 |---|---|---|
@@ -661,7 +661,7 @@ sroute 需要知道每个 macro 的 PG pin 在哪，才能规划连接路径。*
 
 前面讲的都是"一个 VDD、一片 Core"的简单情况。**真实设计里 sroute 最难的部分，是处理多域、跨域、Always-On 这些特殊场景。**
 
-:::fig pgv-multivdd.jpg | 图 10-9 复杂场景下的 Special Route。左上「芯片平面规划示例」标出 VDD1/VDD2 双域、CPU Macro、SRAM Macro、Analog 区、ISO 隔离单元（红）、LS 电平转换（绿）、Domain Boundary 虚线；右上「宏单元连接」五种方式；左下「多电压域」八条要点；右下「特殊区域注意事项」六条（模拟隔离/时钟稳定供电/ESD/Pad Ring/电源门控/入口 decap）。
+:::fig pgv-multivdd.jpg | 图 11-9 复杂场景下的 Special Route。左上「芯片平面规划示例」标出 VDD1/VDD2 双域、CPU Macro、SRAM Macro、Analog 区、ISO 隔离单元（红）、LS 电平转换（绿）、Domain Boundary 虚线；右上「宏单元连接」五种方式；左下「多电压域」八条要点；右下「特殊区域注意事项」六条（模拟隔离/时钟稳定供电/ESD/Pad Ring/电源门控/入口 decap）。
 :::
 
 **先看那张平面图，认出五个关键符号**
@@ -776,7 +776,7 @@ macro 的 PG pin 不是"想怎么连就怎么连"——LEF 里定义了它的**�
 
 Follow Pin 是沿标准单元 Row 形成的 VDD / VSS 电源轨。它通常位于标准单元 LEF 定义的 PG Pin 层，常见示例为 M1，但真实层号和形状必须以标准单元 LEF 为准。
 
-:::fig stage3-l10-2.png | 图 10-10 Follow Pin 从高层 Stripe 经 Via Stack 连接到标准单元 Row 的教学示意图。
+:::fig stage3-l10-2.png | 图 11-10 Follow Pin 从高层 Stripe 经 Via Stack 连接到标准单元 Row 的教学示意图。
 :::
 
 #### 4.1 使用 sroute 创建 Follow Pin
@@ -808,7 +808,7 @@ sroute -connect corePin \
 
 SRAM、ROM 等 Hard Macro 通常有独立的 Power / Ground Pin。它们的 Pin 名称可能是 VDD / VSS，也可能是 VDDM / VSSM、VPWR / VGND 等。必须先查看 Macro LEF，确认 PG Pin 名称、PORT 几何、所在金属层和可能存在的多个 PG Port。
 
-:::fig stage3-l10-3.png | 图 10-11 SRAM / ROM Macro PG Pin 接入 Ring / Stripe 的教学示意图。
+:::fig stage3-l10-3.png | 图 11-11 SRAM / ROM Macro PG Pin 接入 Ring / Stripe 的教学示意图。
 :::
 
 #### 5.1 如果 Macro PG Pin 名称不同，先建立映射
@@ -855,7 +855,7 @@ sroute -connect blockPin \
 
 执行前确认：设计数据库已载入、上一课创建的 Ring / Stripe 已存在、VDD / VSS PG Pin 映射已完成、Macro 位置已经固定。你之前提供的主界面原始截图底部显示 Not in Memory；如果当前仍是该状态，必须先载入设计数据库。
 
-:::fig stage3-l10-4.png | 图 10-12 用户提供的 Innovus 20.10 真实主界面，红框标注顶部 Route 菜单入口。原始会话状态为 Not in Memory。
+:::fig stage3-l10-4.png | 图 11-12 用户提供的 Innovus 20.10 真实主界面，红框标注顶部 Route 菜单入口。原始会话状态为 Not in Memory。
 :::
 
 #### 6.2 打开 Special Route
@@ -868,7 +868,7 @@ sroute -connect blockPin \
 
 说明：你提供的真实截图只显示主界面菜单，没有展开 Route 下拉菜单或 SRoute 对话框。因此下面的参数图是字段教学示意图，不冒充真实 20.10 对话框。
 
-:::fig stage3-l10-5.png | 图 10-13 SRoute 参数字段教学示意图（非真实软件对话框）。
+:::fig stage3-l10-5.png | 图 11-13 SRoute 参数字段教学示意图（非真实软件对话框）。
 :::
 
 #### 6.3 SRoute GUI 参数设置思路
@@ -950,10 +950,10 @@ saveDesign ../output/powerplan_part2_done.enc
 
 ### 八、PG 网络检查：每个命令检查什么？
 
-:::fig pgv-verify.jpg | 图 10-14 PG Via / Special Route 的验证体系。左上「验证类型」五行表（连通性/静态IR/动态IR/EM/DRC-DFM 各自的目的与输入输出）、右上「热点示例」两张真实热图（IR Drop 热点 Worst Drop 92mV > 规格 80mV；EM 热点 J=1.28×Jmax，位置在 Via 簇后颈缩段）、左下「分析流程」七步、右下「常见根因」七条 + 「签核关注点」六项。
+:::fig pgv-verify.jpg | 图 11-14 PG Via / Special Route 的验证体系。左上「验证类型」五行表（连通性/静态IR/动态IR/EM/DRC-DFM 各自的目的与输入输出）、右上「热点示例」两张真实热图（IR Drop 热点 Worst Drop 92mV > 规格 80mV；EM 热点 J=1.28×Jmax，位置在 Via 簇后颈缩段）、左下「分析流程」七步、右下「常见根因」七条 + 「签核关注点」六项。
 :::
 
-:::fig stage3-l10-6.png | 图 10-15 PG 网络检查顺序示意图。每项检查负责不同问题，不能相互替代。
+:::fig stage3-l10-6.png | 图 11-15 PG 网络检查顺序示意图。每项检查负责不同问题，不能相互替代。
 :::
 
 **五类验证，各自查什么（左上表）**
@@ -1005,7 +1005,7 @@ Via 阵列（电流集中穿过）
 | 6 | **优化** | 调整 via 数量、route 宽度、stripe 间距、规则与放置 |
 | 7 | **复验** | 重新运行验证，确认问题收敛并满足规范 |
 
-**和第 9 课一样，第 5 步「回溯原因」不能跳过**
+**和第 10 课一样，第 5 步「回溯原因」不能跳过**
 
 先知道是 "Via 不够" 还是 "线太窄" 还是 "回流路径太长"，再改。**改了不对症等于白改。**
 
@@ -1065,7 +1065,7 @@ Via 阵列（电流集中穿过）
 
 验证发现超标怎么办？这一节是"药方"。
 
-:::fig pgv-optimize.jpg | 图 10-16 优化策略与检查清单。左上「常用优化手段」七种（加宽主干/减小 Stripe 间距/增加 Via 阵列/热点局部强化/增加冗余连接/优化回流路径/强化宏边缘供电）、右上「常见问题」六行表（问题/主要原因/典型现象）、左下「排查思路」六步、右下「设计 Checklist」七条 + 最佳实践三条。
+:::fig pgv-optimize.jpg | 图 11-16 优化策略与检查清单。左上「常用优化手段」七种（加宽主干/减小 Stripe 间距/增加 Via 阵列/热点局部强化/增加冗余连接/优化回流路径/强化宏边缘供电）、右上「常见问题」六行表（问题/主要原因/典型现象）、左下「排查思路」六步、右下「设计 Checklist」七条 + 最佳实践三条。
 :::
 
 **七种优化手段**
@@ -1144,7 +1144,7 @@ Via 阵列（电流集中穿过）
 
 > **PG Via 与 Special Route 的核心是在低阻、可靠、可实现之间取得平衡。**
 
-**为什么是"平衡"** 和第 9 课逻辑一致：
+**为什么是"平衡"** 和第 10 课逻辑一致：
 
 ```text
 想更低阻 → 加宽加密度 → 占金属 → 信号绕不通 → 拥塞严重（可实现性下降）
@@ -1287,7 +1287,7 @@ verify_drc 全绿是否说明电源网络没问题？为什么？| 不是。veri
 - 掌握 checkDesign -powerGround、verifyPowerVia、verifyConnectivity 和 verify_drc 的检查分工。
 - 知道 PG 连通性通过不代表 IR Drop / EM 已经签核通过。
 
-下一课：Floorplan 第 9 / 10 课时 Powerplan 收尾与电源网络优化：电源网格检查、IR Drop / EM 基础分析、PG 资源占用与结果整理。完成后进入 Placement / Setup & Hold 阶段。
+下一课：第 12 课时 Powerplan 收尾与 IR Drop / EM 基础：电源网格检查、IR Drop / EM 分析、PG 资源占用与结果整理。单域讲完后，第 13 课扩展到多电源域与 UPF。
 
 ### 参考资料与版本说明
 

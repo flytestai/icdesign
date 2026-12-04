@@ -1,6 +1,6 @@
 ---
 id: 03-49-innovus-lesson18
-no: 50
+no: 52
 stage: 3
 title: 第 20 课时｜CTS 前置条件与时钟约束检查
 en: Lesson 18: CTS Prerequisites and Clock Constraint Checks

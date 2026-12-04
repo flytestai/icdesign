@@ -508,7 +508,7 @@ offset 和 space 的单位通常是什么？| 通常是 Track 数，不是 μm�
 - 能够在 Innovus 20.10 中加载和保存 IO 文件。
 - 理解 assignIoPins 的 placement 依赖、fixed Pin 行为和检查流程。
 
-下一课：Floorplan 第 5 / 10 课时 宏单元（Macro）摆放基础与 SRAM / ROM 位置规划。下一课开始从 IO 规划转入宏单元布局，学习宏单元摆放方向、位置、通道和 Halo。
+下一课：第 7 课时 Macro 摆放与 SRAM / ROM 位置规划。下一课开始从 IO 规划转入宏单元布局，学习宏单元摆放方向、位置、通道和 Halo。
 
 ### 参考资料与版本说明
 

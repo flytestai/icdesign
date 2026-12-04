@@ -1,6 +1,6 @@
 ---
 id: 03-62-innovus-lesson31
-no: 63
+no: 65
 stage: 3
 title: 第 33 课时｜OptCTS 优化实战：时钟树与数据路径联合优化
 en: Lesson 31: OptCTS Optimization Practice

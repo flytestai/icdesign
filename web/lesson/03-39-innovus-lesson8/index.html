@@ -239,7 +239,7 @@
 <p><strong>这张图怎么读</strong> 它把本课的三个对象放到了同一张平面示意里，正好对应上面的对照表：</p>
 <ul><li><strong>Macro Halo</strong>：紧贴每个 Macro 的一圈窄条禁区，跟 Macro 绑定移动，作用是保护宏边缘的 Pin Access；</li><li><strong>Placement / Routing Blockage</strong>：独立画在版图上的矩形区域，用来封住电源 stripe 密集区、保护模拟 / PLL 等敏感区域；</li><li><strong>Channel</strong>：两个 Macro 之间预留的走线走廊，宽度要同时容纳信号线、Via、PG Straps 和插 Buffer 的空间。</li></ul>
 <p><strong>图里的五步流程</strong> 就是本课后面实操的骨架：先摆好 Macro（上一课），再设 Halo（第二节）、打 Blockage（第三、四节）、规划通道（第五节），最后用拥塞图验收（四之二节的 overflow 判据）。往下学的时候，可以随时回到这张图确认自己处在哪一步。</p>
-<p><strong>为什么电源规划也出现在这张图里</strong> Halo 和 Blockage 的尺寸不是拍脑袋定的——macro 周围要留出电源 rail 和 strap 的位置，通道里也经常要穿电源线。所以这张图把电源网络画进了平面示意，提醒你：约束的宽度和位置，要和后面的 Powerplan（第 9、10 课）一起考虑，不然 powerplan 一做，Halo 里全是电源线，等于白留。</p>
+<p><strong>为什么电源规划也出现在这张图里</strong> Halo 和 Blockage 的尺寸不是拍脑袋定的——macro 周围要留出电源 rail 和 strap 的位置，通道里也经常要穿电源线。所以这张图把电源网络画进了平面示意，提醒你：约束的宽度和位置，要和后面的 Powerplan（第 9~13 课）一起考虑，不然 powerplan 一做，Halo 里全是电源线，等于白留。</p>
 <h3>二、Macro Halo：原理、尺寸与设置</h3>
 <h4>2.1 Halo 是什么？</h4>
 <p>Halo 是围绕 Hard Macro、Black Box 或 Committed Partition 的放置保留区域。在指定 Halo 距离内，Innovus 不允许普通 Block / Standard Cell 放置，以降低宏边缘拥塞并保护 Pin Access。</p>
@@ -359,7 +359,7 @@
 <h3>七、Tcl 完整实操：给两个 SRAM 建立 Halo 和通道约束</h3>
 <figure class="fig-img"><a class="fig-a" href="/fig/mh-sixsteps.jpg" data-fig="mh-sixsteps.jpg"><img src="/fig/mh-sixsteps.jpg" alt="图 8-14 从 Macro 摆放到拥塞检查的六步流程：初始 Floorplan → 设置 Halo → 定义 Blockage → 规划电源环 → 预留 Channel → 拥塞检查与迭代" loading="lazy" decoding="async"></a><figcaption>图 8-14 从 Macro 摆放到拥塞检查的六步流程：初始 Floorplan → 设置 Halo → 定义 Blockage → 规划电源环 → 预留 Channel → 拥塞检查与迭代</figcaption></figure>
 <p><strong>这张图是本课实操的总纲</strong> 下面的 Tcl 脚本不是六个孤立命令，而是按这六步流程走的。步骤和命令的对应关系：</p>
-<div class="tbl"><table><thead><tr><th>流程步骤</th><th>本课对应操作 / 命令</th><th>所属小节</th></tr></thead><tbody><tr><td>1. 初始 Floorplan（Macro 已摆好）</td><td>上一课完成的摆放结果</td><td>第 7 课</td></tr><tr><td>2. 设置 Halo</td><td><code>addHaloToBlock {5 5 5 5} -cell {...}</code></td><td>2.4</td></tr><tr><td>3. 定义 Blockage</td><td><code>createPlaceBlockage</code> + <code>createRouteBlk</code></td><td>3.2 / 4.2</td></tr><tr><td>4. 规划电源环 / Rail</td><td>Powerplan 流程（预告）</td><td>第 9、10 课</td></tr><tr><td>5. 预留 Channel</td><td>宏间距 G − 两侧 Halo 的净宽计算</td><td>5.1</td></tr><tr><td>6. 拥塞检查与迭代</td><td><code>checkFPlan</code> / <code>checkPlace</code>，后续看 congestion map</td><td>7 / 4.2 节</td></tr></tbody></table></div>
+<div class="tbl"><table><thead><tr><th>流程步骤</th><th>本课对应操作 / 命令</th><th>所属小节</th></tr></thead><tbody><tr><td>1. 初始 Floorplan（Macro 已摆好）</td><td>上一课完成的摆放结果</td><td>第 7 课</td></tr><tr><td>2. 设置 Halo</td><td><code>addHaloToBlock {5 5 5 5} -cell {...}</code></td><td>2.4</td></tr><tr><td>3. 定义 Blockage</td><td><code>createPlaceBlockage</code> + <code>createRouteBlk</code></td><td>3.2 / 4.2</td></tr><tr><td>4. 规划电源环 / Rail</td><td>Powerplan 流程（预告）</td><td>第 9~13 课</td></tr><tr><td>5. 预留 Channel</td><td>宏间距 G − 两侧 Halo 的净宽计算</td><td>5.1</td></tr><tr><td>6. 拥塞检查与迭代</td><td><code>checkFPlan</code> / <code>checkPlace</code>，后续看 congestion map</td><td>7 / 4.2 节</td></tr></tbody></table></div>
 <p><strong>注意最后一步是个环</strong> 拥塞检查不达标时，回到第 2、3 步调整 Halo 宽度或 Blockage 范围，再检查一轮——这就是图里「迭代」的含义。四之二节的 overflow 判据（&lt; 1%）就是判断要不要进入下一轮迭代的标准。</p>
 <p>下面把本课命令串成一个完整练习。所有实例名、坐标、层名称和尺寸都要按实际项目修改。</p>
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># ==========================================</span><span class="ln cmt"># Innovus 20.10 Legacy Tcl - Halo / Blockage</span><span class="ln cmt"># 教学示例：实际项目请替换实例名、坐标和金属层</span><span class="ln cmt"># ==========================================</span><span class="ln cmt"># 1. 给两个 SRAM 添加四边 5um Placement Halo</span><span class="ln ">addHaloToBlock {5 5 5 5} \</span><span class="ln ">    -cell {u_sram0 u_sram1} \</span><span class="ln ">    -ori R0</span><span class="ln cmt"># 2. 在 SRAM 之间建立 Soft Placement Blockage</span><span class="ln ">createPlaceBlockage -type soft \</span><span class="ln ">    -box {92 25 98 75} \</span><span class="ln ">    -name pb_sram_channel</span><span class="ln cmt"># 3. 在指定区域禁止 M3 / M4 信号布线，允许 PG 网络</span><span class="ln ">createRouteBlk -name rb_sram_channel \</span><span class="ln ">    -layer {M3 M4} \</span><span class="ln ">    -box {92 25 98 75} \</span><span class="ln ">    -exceptpgnet</span><span class="ln cmt"># 4. 检查 Floorplan / Placement</span><span class="ln ">checkFPlan</span><span class="ln ">checkPlace</span><span class="ln cmt"># 5. 保存 Floorplan 与设计数据库</span><span class="ln ">saveFPlan ../output/floorplan_macro_blk.fp</span><span class="ln ">saveDesign ../output/floorplan_macro_blk.enc</span></code></pre></div>
@@ -419,7 +419,7 @@
 <div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul><li>能用一句话判断四种 Blockage 该选哪个</li><li>能说清 soft 的「软」指时间维度而非强度</li><li>能解释 partial 的 density 百分比含义</li><li>能说出 overflow 判据（&lt;1%，先进工艺 0.1~0.2%）并解释原因</li><li>知道 hard blockage 必须在 route 前删除，否则线也走不通</li><li>能用 reportCongestion -hotSpot -overflow 出数字判断，而不是只看颜色</li><li>遇到 route 大量 short 时知道先回查 place 的 congestion map</li><li>能说清 Halo 与 Placement Blockage 的区别</li></ul></div>
 <h3>十、本课总结与下一课</h3>
 <ul><li>理解 Macro Halo 的作用和四边设置方式。</li><li>掌握 Hard / Soft / Partial / Macro-Only 四种 Placement Blockage。</li><li>掌握 Routing Blockage 的区域与金属层控制。</li><li>会根据 Macro 间距和 Halo 计算通道几何净宽。</li><li>能够在 Innovus 20.10 GUI 中添加 Halo / Placement Blockage / Routing Blockage。</li><li>能够使用 addHaloToBlock、createPlaceBlockage、createRouteBlk、checkPlace 等命令完成练习。</li></ul>
-<p>下一课：Floorplan 第 7 / 10 课时 Powerplan 基础与电源网络规划（Part 1）。下一课开始学习 VDD / VSS、电源 Ring、Power Stripe 和标准单元 / Macro 的供电连接。</p>
+<p>下一课：第 9 课时 PowerPlan 电源方案预算与供电规划——Powerplan 系列第一课，先算账再画网：从功耗推总电流、电压三段预算，反推金属宽度与 Via 数量。</p>
 <h3>参考资料与版本说明</h3>
 <ol><li>Cadence Innovus User Guide, Product Version 19.11（July 2019），Macro Placement Halo：addHaloToBlock 示例及 Halo 的放置限制说明，第 387 页。</li></ol>
 <ol><li>Cadence Innovus User Guide, Product Version 19.11，Guiding Placement With Blockages：Hard / Soft / Partial / Macro-Only 的语义说明，第 452–453 页。</li></ol>
@@ -455,7 +455,7 @@
       <div class="end-card">
         <h3>本课进度已自动记录 ✓</h3>
         <p>滚动阅读时，看完一章就自动记一章，无需手动标记。进度同步到服务器，换电脑用同一个浏览器还能接着看。</p>
-        <div class="end-nav"><a class="nav-btn" href="/lesson/03-38-innovus-lesson7/">← 上一课<i>第 7 课时｜Macro 摆放与 SRAM / ROM 位置规划</i></a><a class="nav-btn next" href="/lesson/03-40-innovus-lesson9/">下一课 →<i>第 9 课时｜Powerplan 基础与电源网络规划</i></a></div>
+        <div class="end-nav"><a class="nav-btn" href="/lesson/03-38-innovus-lesson7/">← 上一课<i>第 7 课时｜Macro 摆放与 SRAM / ROM 位置规划</i></a><a class="nav-btn next" href="/lesson/03-40-innovus-lesson9/">下一课 →<i>第 10 课时｜Powerplan 基础与电源网络规划</i></a></div>
       </div>
     </div>
   </main>

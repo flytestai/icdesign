@@ -1,6 +1,6 @@
 ---
 id: 03-65-innovus-lesson34
-no: 66
+no: 68
 stage: 3
 title: 第 36 课时｜Detailed Route 详细布线实战
 en: Lesson 34: Detailed Routing in Practice

@@ -1,6 +1,6 @@
 ---
 id: 03-55-innovus-lesson24
-no: 56
+no: 58
 stage: 3
 title: 第 26 课时｜Clock Tree ECO 与局部时钟树优化
 en: Lesson 24: Clock Tree ECO and Local Optimization

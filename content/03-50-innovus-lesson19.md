@@ -1,6 +1,6 @@
 ---
 id: 03-50-innovus-lesson19
-no: 51
+no: 53
 stage: 3
 title: 第 21 课时｜CCOpt Spec 与 CTS 参数配置
 en: Lesson 19: CCOpt Spec and CTS Parameter Configuration

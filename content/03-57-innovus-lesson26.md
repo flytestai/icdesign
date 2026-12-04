@@ -1,6 +1,6 @@
 ---
 id: 03-57-innovus-lesson26
-no: 58
+no: 60
 stage: 3
 title: 第 28 课时｜Clock Tree 报告分析与 QoR 评估
 en: Lesson 26: Clock Tree Report Analysis and QoR

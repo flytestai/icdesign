@@ -1,6 +1,6 @@
 ---
 id: 03-56-innovus-lesson25
-no: 57
+no: 59
 stage: 3
 title: 第 27 课时｜多时钟域、Generated Clock 与 Clock Gating
 en: Lesson 25: Multi-Clock, Generated Clock and Gating

@@ -1,6 +1,6 @@
 ---
 id: 03-59-innovus-lesson28
-no: 60
+no: 62
 stage: 3
 title: 第 30 课时｜CTS 完整验收与 Post-CTS 时序收敛
 en: Lesson 28: CTS Acceptance and Post-CTS Timing Closure

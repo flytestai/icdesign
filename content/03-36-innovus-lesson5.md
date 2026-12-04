@@ -1060,7 +1060,7 @@ Pin 应该怎么分布？依据是什么？| 按信号流向分：输入的放�
 - 认识 Pin Editor 的位置、层、分布方式和间距设置。
 - 掌握 editPin、legalizePin 和 checkPinAssignment 的基础用法。
 
-下一课：Floorplan 第 4 / 10 课时 IO Pin 约束文件、Pin Group / Bus 顺序与自动化分配实战。进一步学习 IO 文件读写、总线管脚顺序控制，以及怎样把 Pin Assignment 固化到项目流程中。
+下一课：第 6 课时 IO Pin 约束文件与自动化分配。进一步学习 IO 文件读写、总线管脚顺序控制（Pin Group / Bus 顺序），以及怎样把 Pin Assignment 固化到项目流程中。
 
 ### 参考资料与适用范围
 

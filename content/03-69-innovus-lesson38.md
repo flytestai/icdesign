@@ -1,21 +1,21 @@
 ---
 id: 03-69-innovus-lesson38
-no: 70
+no: 41
 stage: 3
-title: 第 13 课时｜PowerPlan 电源方案预算与供电规划
+title: 第 9 课时｜PowerPlan 电源方案预算与供电规划
 en: Lesson 38: Power Budget and Supply Planning
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
 summary: 电源网络不是画出来就行，先要算得出能供多少电。本课从功耗估算、电压预算、电流分配一路推到金属宽度与 Via 数量，把 PG 规划变成可计算的工程决策。
 ---
 
-## 第 13 课时｜PowerPlan 电源方案预算与供电规划 {#l13}
+## 第 9 课时｜PowerPlan 电源方案预算与供电规划 {#l9}
 
 先算预算再画网格：功耗 → 电压余量 → 电流 → 金属宽度与 Via 数量
 
 :::goal 能从功耗反推出总电流，并从总电流拆到各分区的支路电流；能把电压余量拆成 Source / Global / Local 三段预算，并说出每段由什么决定；能由允许压降反推等效电阻，再由电阻和方块电阻算出需要的金属宽度；能算出这个宽度需要几个 Via 并联才不违反 EM 规则；能算清 PG 占用了多少布线资源，并判断它和信号布线之间怎么取舍。
 :::
-:::scene 你打开 Innovus，准备画 Ring 和 Stripe。但第一件事就卡住了：**线画多宽？打几条？间距多少？** 凭感觉画，后面 IR Drop 超标就得推翻重来——而这时候版图已经推到 route 阶段了。这一课教你在动笔之前，用几个公式把「需要多宽的线」算出来。**算盘打得响，后面就不返工。**
+:::scene 你打开 Innovus，准备画 Ring 和 Stripe。**本课位置**：本课是 Powerplan 系列的第一课——先算账（本课），再画网（第 10、11 课），然后收尾验证（第 12 课），多域扩展在第 13 课。但第一件事就卡住了：**线画多宽？打几条？间距多少？** 凭感觉画，后面 IR Drop 超标就得推翻重来——而这时候版图已经推到 route 阶段了。这一课教你在动笔之前，用几个公式把「需要多宽的线」算出来。**算盘打得响，后面就不返工。**
 :::
 
 ### 一、为什么 Powerplan 需要先算预算？
@@ -442,7 +442,7 @@ PG 加宽和信号布线资源之间怎么取舍？| 电源线优先占用布线
 - 会填写并使用 PG 供电核算表，保存所有假设。
 - 知道 Early Rail Analysis 的能力边界。
 
-下一课：PowerPlan 第 2 / 2 课时 PowerPlan 多电源域与 UPF 基础：电源域划分、Isolation / Level Shifter / Retention、跨域信号与时序、多域 PG 规划。完成 PowerPlan 模块后进入阶段三最后的 ChipFinish 收尾。
+下一课：第 10 课时 Powerplan 基础与电源网络规划——预算算好了，接下来动手画：Global Net Connection、Core Ring、Power Stripe。预算里的宽度和 Via 数量，将在那一课变成版图上的真实几何。
 
 ### 参考资料与版本说明
 

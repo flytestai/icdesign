@@ -1,6 +1,6 @@
 ---
 id: 03-64-innovus-lesson33
-no: 65
+no: 67
 stage: 3
 title: 第 35 课时｜Routing 基础与 Global Route 实战
 en: Lesson 33: Routing Basics and Global Route

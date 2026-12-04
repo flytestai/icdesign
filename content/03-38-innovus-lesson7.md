@@ -710,7 +710,7 @@ Macro（IP 模块）
 正确算法：通道宽度 ≥ 信号线占用 + PG 线占用 + 余量
 ```
 
-**多电压域那一项**：如果 macro 属于不同的电源域，**它的 PG pin 要接对应域的电源**，不能接错。这和前面第 9、10 课讲的多域防误连是同一件事。
+**多电压域那一项**：如果 macro 属于不同的电源域，**它的 PG pin 要接对应域的电源**，不能接错。这和后面第 10、11 课讲的多域防误连是同一件事。
 
 **这一节的核心结论（也是整课的黄金原则之一）**
 
@@ -1169,7 +1169,7 @@ Halo 是什么？它和 Placement Blockage 有什么区别？| Halo 是 macro �
 - 能够使用 placeInstance、setInstancePlacementStatus 和 addHaloToBlock。
 - 能够使用 checkPlace / checkDesign -place 检查并保存结果。
 
-下一课：Floorplan 第 6 / 10 课时 Macro Halo、Placement Blockage、Routing Blockage 与通道规划深入实战。下一课会重点区分 Placement Keep-out 与 Routing Keep-out，并进一步学习如何为 Macro 周边和宏间通道设置约束。
+下一课：第 8 课时 Macro Halo、Blockage 与通道规划。下一课会重点区分 Placement Keep-out 与 Routing Keep-out，并进一步学习如何为 Macro 周边和宏间通道设置约束。
 
 ### 参考资料与版本说明
 

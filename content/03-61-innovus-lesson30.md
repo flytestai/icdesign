@@ -1,6 +1,6 @@
 ---
 id: 03-61-innovus-lesson30
-no: 62
+no: 64
 stage: 3
 title: 第 32 课时｜CTS 全流程综合实战与阶段考核
 en: Lesson 30: CTS End-to-End Practice and Assessment

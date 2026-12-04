@@ -729,7 +729,7 @@ Core 算出来是 400×400，Margin 各边留 10 μm，Die 尺寸是多少？| D
 - 能够在 Innovus 20.10 中通过 Specify Floorplan 设置参数。
 - 能够使用 Legacy Tcl 命令创建并检查 Floorplan。
 
-下一课：Floorplan 第 3 / 10 课时 IO Boundary、IO Pin 规划与管脚分布基础。将学习 IO Boundary 与 Die Boundary 的关系、IO Pin 位置、四边分配、Pin Editor 以及 IO 检查。
+下一课：第 5 课时 IO Boundary 与 IO Pin 规划。将学习 IO Boundary 与 Die Boundary 的关系、IO Pin 位置、四边分配、Pin Editor 以及 IO 检查。
 
 :::interview 面试题 · 尺寸规划
 ?给定 stdcell 总面积 10000 μm²，目标利用率 50%，Core 面积和边长怎么算？| Core 面积 = 10000 ÷ 0.5 = 20000 μm²。如果是正方形，边长 = √20000 ≈ 141.4 μm。| 如果要长宽比 2:1 呢？答：设宽 W、高 2W，2W² = 20000，W ≈ 100，高 ≈ 200。

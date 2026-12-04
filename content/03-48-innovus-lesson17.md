@@ -1,6 +1,6 @@
 ---
 id: 03-48-innovus-lesson17
-no: 49
+no: 51
 stage: 3
 title: 第 19 课时｜CTS 基础与时钟树结构
 en: Lesson 17: CTS Basics and Clock Tree Structure

@@ -1,15 +1,15 @@
 ---
 id: 03-40-innovus-lesson9
-no: 41
+no: 42
 stage: 3
-title: 第 9 课时｜Powerplan 基础与电源网络规划
+title: 第 10 课时｜Powerplan 基础与电源网络规划
 en: Lesson 9: Powerplan Basics and PG Network
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
 summary: Powerplan 是建立 VDD/VSS 供电网络的过程，公司里一般由 DFP 部门负责脚本，本课目标是看懂结构、判断好坏、知道往哪查。内容覆盖完整体系：为什么需要（稳定供电/降 IR/降 EM/支持时序）、由什么组成（Bump→Ring→Stripe/Mesh→Via→Rail 五级）、三种拓扑怎么选（Stripe/Mesh/局部加强）、八个规划步骤、四个参数估算公式（I=P/V、ΔV=I×R、J=I/A、R=ρL/A）、多电压域与 macro 供电、IR/EM 四类验证与七步排查、七种优化手段与设计 Checklist。
 ---
 
-## 第 9 课时｜Powerplan 基础与电源网络规划 {#l9}
+## 第 10 课时｜Powerplan 基础与电源网络规划 {#l10}
 
 :::goal 能说出 Follow Pin / Power Ring / Power Stripe 三种结构各自给谁供电、三者怎么接力；能解释 EM 为什么会把线「吃掉」（侵蚀与堆积）、为什么金属必须留两层给 top；能在 Innovus 里建立 Global Net Connection、画出 Core Ring 与 Stripe 并让它们真正连通；能用 verifyConnectivity 查 VDD/VSS 有没有 open、用 verify_drc 查几何违规；能说出删电源线时 -use 和 -shape 两个参数必须同时给的原因。
 :::
@@ -54,7 +54,7 @@ Powerplan（电源规划）是在物理设计中建立 VDD / VSS 供电网络的
 - 让 Core 内不同区域获得相对均匀、可靠的供电。
 - 为后续 Placement、CTS、Routing 和 Signoff 提供电源基础。
 
-:::fig pp-why-compose.jpg | 图 9-1 Powerplan 全貌。左上「为什么需要」四条（稳定供电/降 IR/降 EM/支持时序收敛），右上「由什么组成」多层级供电剖面（Bump→Ring→Stripe→Via→Rail→std cell），左下「五个核心指标」，右下「本课讲什么」。
+:::fig pp-why-compose.jpg | 图 10-1 Powerplan 全貌。左上「为什么需要」四条（稳定供电/降 IR/降 EM/支持时序收敛），右上「由什么组成」多层级供电剖面（Bump→Ring→Stripe→Via→Rail→std cell），左下「五个核心指标」，右下「本课讲什么」。
 :::
 
 **这一张图就是整个 Powerplan 的骨架**，值得先看两分钟。它把三件事说清了：
@@ -118,7 +118,7 @@ Rail（每行一条，最细最密）
 
 #### 1.1 VDD、VSS 与 PG Network
 
-:::fig pp-path-terms.jpg | 图 9-2 左侧「什么是 Powerplan」四条定义（定义/范围/作用/关键要素）与中间「典型供电路径」五级箭头；右侧是完整的立体供电路径图（VDD 从 bump 进、VSS 从另一组 bump 出）；左下是十个必懂的术语；右下是设计目标与「电流流动与压降」示意图——Vin 沿线经过 R1/R2/R3 逐段下降，末端 Vout 最低，ΔV = I×R。
+:::fig pp-path-terms.jpg | 图 10-2 左侧「什么是 Powerplan」四条定义（定义/范围/作用/关键要素）与中间「典型供电路径」五级箭头；右侧是完整的立体供电路径图（VDD 从 bump 进、VSS 从另一组 bump 出）；左下是十个必懂的术语；右下是设计目标与「电流流动与压降」示意图——Vin 沿线经过 R1/R2/R3 逐段下降，末端 Vout 最低，ΔV = I×R。
 :::
 
 **先记住一句话**：
@@ -207,7 +207,7 @@ IR Drop 是电源网络电阻造成的电压下降；电流越大、路径电阻
 
 典型的数字芯片 PG 网络通常分层连接：供电入口 → Core Ring → Power Stripe → Via / Via Stack → 标准单元 Power Rail / Macro PG Pin。不同项目的 Pad Ring、Core Ring、Block Ring、Power Domain 和金属层分配会有所不同。
 
-:::fig stage3-l9-2.png | 图 9-3 电源网络分层结构示意图（层号为教学示例，实际以 PDK 为准）
+:::fig stage3-l9-2.png | 图 10-3 电源网络分层结构示意图（层号为教学示例，实际以 PDK 为准）
 :::
 
 | 结构 | 主要作用 | 本课学习重点 |
@@ -224,7 +224,7 @@ IR Drop 是电源网络电阻造成的电压下降；电流越大、路径电阻
 
 初学者最容易搞混的是：电源网络到底有几种「线」？它们各管什么？
 
-:::fig proj-image30.png | 图 9-4 三种电源结构的对比。Follow Pin 贴着一行行单元走，Ring 绕在四周，Stripe 纵横穿过整个 Core。
+:::fig proj-image30.png | 图 10-4 三种电源结构的对比。Follow Pin 贴着一行行单元走，Ring 绕在四周，Stripe 纵横穿过整个 Core。
 :::
 
 | 结构 | 中文 | 形状 | 给谁供电 |
@@ -233,7 +233,7 @@ IR Drop 是电源网络电阻造成的电压下降；电流越大、路径电阻
 | **Power Ring** | 电源环 | 绕着 Core 一圈的粗框 | **Macro（mem）** 为主 |
 | **Power Stripe** | 电源条带 | 纵横穿过 Core 的网格线 | 把电从 Ring 送到各区域 |
 
-:::fig pp-hierarchy-topo.jpg | 图 9-5 左上「五级层次结构」立体图（Bump→Top Metal→Ring→Vertical/Horizontal Stripe→Mesh→Macro Rail→Cell Rail）；右上「三种常见拓扑」对比（条带式 Stripe / 网格式 Mesh / 局部加强式 Local Reinforcement）；左下「各层作用总结」六行表；右下「六条规划原则」+ 电流扩散示意图（左边分配不足形成局部热点，右边网格分配均匀）。
+:::fig pp-hierarchy-topo.jpg | 图 10-5 左上「五级层次结构」立体图（Bump→Top Metal→Ring→Vertical/Horizontal Stripe→Mesh→Macro Rail→Cell Rail）；右上「三种常见拓扑」对比（条带式 Stripe / 网格式 Mesh / 局部加强式 Local Reinforcement）；左下「各层作用总结」六行表；右下「六条规划原则」+ 电流扩散示意图（左边分配不足形成局部热点，右边网格分配均匀）。
 :::
 
 **这张图补上了前面没讲的一个概念：Mesh（网格）**
@@ -328,7 +328,7 @@ Follow Pin（沿每一行，供这一行的 stdcell）
 
 初学者最容易把 Power Rail（Follow Pin）和 Power Stripe 搞混——名字都带 "power"，都长得像线。但它们**在八个维度上几乎完全相反**：
 
-:::fig pp-rail-vs-stripe.png | 图 9-6 Power Rail 与 Power Stripe 的完整对比。左边一列是维度，中间是 Rail，右边是 Stripe——最关键的差异是「谁决定」和「能不能改」这两行。
+:::fig pp-rail-vs-stripe.png | 图 10-6 Power Rail 与 Power Stripe 的完整对比。左边一列是维度，中间是 Rail，右边是 Stripe——最关键的差异是「谁决定」和「能不能改」这两行。
 :::
 
 | 维度 | Power Rail（电源轨） | Power Stripe（电源条带） |
@@ -376,7 +376,7 @@ Rail    = 小区门口的路（窄、密、最后一公里送到家）
 
 知道两者各是什么之后，看它们怎么接起来——这张图把关系画得很清楚：
 
-:::fig pp-stripe-on-rail.png | 图 9-7 横向 VDD stripe 压在 VDD rail 上。蓝色细线是 Rail（M1，每行上下各一条），蓝色粗竖条是 VDD Stripe，橙色是 VSS Stripe，深色小方块是 Via Pillar——它就是打通上下层的那个「柱子」。
+:::fig pp-stripe-on-rail.png | 图 10-7 横向 VDD stripe 压在 VDD rail 上。蓝色细线是 Rail（M1，每行上下各一条），蓝色粗竖条是 VDD Stripe，橙色是 VSS Stripe，深色小方块是 Via Pillar——它就是打通上下层的那个「柱子」。
 :::
 
 **这张图要看出三件事**
@@ -405,7 +405,7 @@ M1  ═══════════ VDD Rail（细，横向）
 
 前面讲的是「怎么把电送过来」。但还有一种思路：**在用电的地方就近存一点电**。
 
-:::fig pp-gui-cadence.png | 图 9-8 Cadence 工具里的一批特殊单元说明（这是早期 Encounter 时代的截图，术语现在仍有参考价值）。右下角手写的 1P15M / 1P13M / 1P21M 是不同项目的 Metal Stack 称呼。
+:::fig pp-gui-cadence.png | 图 10-8 Cadence 工具里的一批特殊单元说明（这是早期 Encounter 时代的截图，术语现在仍有参考价值）。右下角手写的 1P15M / 1P13M / 1P21M 是不同项目的 Metal Stack 称呼。
 :::
 
 **Decap Cell 是什么**
@@ -440,7 +440,7 @@ M1  ═══════════ VDD Rail（细，横向）
 
 **一个容易混的点** Filler、Decap、EndCap、WellTap 这四种单元在**第 38 课（ChipFinishing）**里也会讲。两处的角度不同：
 
-- **第 9 课（Powerplan）**：关心它们对**供电**的作用（decap 缓解 IR、filler 让 Rail 连续）；
+- **第 10 课（Powerplan）**：关心它们对**供电**的作用（decap 缓解 IR、filler 让 Rail 连续）；
 - **第 38 课（ChipFinishing）**：关心它们对**制造**的作用（endcap 防边缘效应、welltap 防闩锁）。
 
 同一个单元，两个阶段都要考虑，只是关心的侧面不同。
@@ -462,7 +462,7 @@ M1  ═══════════ VDD Rail（细，横向）
 某些地方金属堆积 → 碰到旁边的线（short）
 ```
 
-:::fig pp-em-void-hillock.png | 图 9-9 电迁移的物理过程。电子流从右往左推，把金属原子顺着电流方向带走——上游被掏空形成 void（空洞），下游堆积成 hillock（小丘）。void 长到截断金属就变成 open，hillock 顶破介质碰到邻线就变成 short。
+:::fig pp-em-void-hillock.png | 图 10-9 电迁移的物理过程。电子流从右往左推，把金属原子顺着电流方向带走——上游被掏空形成 void（空洞），下游堆积成 hillock（小丘）。void 长到截断金属就变成 open，hillock 顶破介质碰到邻线就变成 short。
 :::
 
 **关键：void 和 hillock 一定成对出现，位置是「上游」和「下游」**
@@ -499,7 +499,7 @@ M1  ═══════════ VDD Rail（细，横向）
 
 **EM 是「慢性病」** 短期完全看不出，跑几个月才失效。这类失效叫**可靠性失效**，是芯片召回的主要原因之一。所以 EM 检查不是「锦上添花」，而是签核必查项。
 
-**这就是为什么 Stripe 宽度和 Via 数量不是「够用就行」** —— 它们有一个**由 EM 规则算出来的下限**（第 13 课会详细算）。线太窄、孔太少，短期没问题，长期必失效。
+**这就是为什么 Stripe 宽度和 Via 数量不是「够用就行」** —— 它们有一个**由 EM 规则算出来的下限**（上一课第 9 课已经算过）。线太窄、孔太少，短期没问题，长期必失效。
 
 #### 1.5 Metal Stack：为什么不能把所有层都用完
 
@@ -625,7 +625,7 @@ editDelete -use {POWER} -shape {RING}
 
 前面几节讲的是「Powerplan 是什么、由哪些层组成」。这一节回答一个更实际的问题：**真正做起来，按什么顺序做？**
 
-:::fig pp-flow8.jpg | 图 9-10 Powerplan 的完整八步流程。左上「输入信息」六项（工艺规则/封装形式/目标VDD/功耗报告/宏单元信息/时序面积目标），中间「八步流程」竖向箭头链，右上「每一步关注点」，左下「芯片 Floorplan 示例」（Macro 位置、Ring、Stripe、Mesh、Power Entry 入口），右下「输出结果」五类成果。
+:::fig pp-flow8.jpg | 图 10-10 Powerplan 的完整八步流程。左上「输入信息」六项（工艺规则/封装形式/目标VDD/功耗报告/宏单元信息/时序面积目标），中间「八步流程」竖向箭头链，右上「每一步关注点」，左下「芯片 Floorplan 示例」（Macro 位置、Ring、Stripe、Mesh、Power Entry 入口），右下「输出结果」五类成果。
 :::
 
 **先看左边：开工前必须拿到六样东西**
@@ -705,7 +705,7 @@ editDelete -use {POWER} -shape {RING}
 
 前面说「第 5 步参数初设决定成败」，但参数到底怎么给？**这一节给公式。**
 
-:::fig pp-params-est.jpg | 图 9-11 左上「参数有哪些」七项（金属层/条带宽度/间距/Ring 宽度/环到核心偏移/Via 阵列/局部加密区）；右上四个估算公式（I=P/V、ΔV≈I×R、J=I/A、R≈ρL/A）；左下「设计作用与效果」四步演进（更宽金属→更短路径→更多并行条带→更多 Via，每步都让 ΔV 和 EM 风险下降）；中下「条带宽度对比」（过窄/适中/过密三种）；右下七条工程经验。
+:::fig pp-params-est.jpg | 图 10-11 左上「参数有哪些」七项（金属层/条带宽度/间距/Ring 宽度/环到核心偏移/Via 阵列/局部加密区）；右上四个估算公式（I=P/V、ΔV≈I×R、J=I/A、R≈ρL/A）；左下「设计作用与效果」四步演进（更宽金属→更短路径→更多并行条带→更多 Via，每步都让 ΔV 和 EM 风险下降）；中下「条带宽度对比」（过窄/适中/过密三种）；右下七条工程经验。
 :::
 
 **四个公式（这是本节的核心）**
@@ -814,7 +814,7 @@ R ≈ ρL / A       （ρ 是电阻率，约 1.7×10⁻⁸ Ω·m；L 是长度�
 
 前面讲的都是「一个 VDD」的简单情况。**真实芯片很少这么简单**——通常有多个电压域、多个 macro、模拟区。
 
-:::fig pp-multivdd-macro.jpg | 图 9-12 左上「芯片平面规划示例」标出 VDD1/VDD2 两个电源域、模拟区（Analog）、隔离边界（Isolation Boundary）、隔离单元（Isolation Cell）、电平转换器（Level Shifter, LS）；右上「宏单元供电」四种方式（Macro Ring/专用 Stripe/与顶层金属对接/边缘热点关注）；左下「多电压域」六条要点；右下「特殊区域注意事项」六条。
+:::fig pp-multivdd-macro.jpg | 图 10-12 左上「芯片平面规划示例」标出 VDD1/VDD2 两个电源域、模拟区（Analog）、隔离边界（Isolation Boundary）、隔离单元（Isolation Cell）、电平转换器（Level Shifter, LS）；右上「宏单元供电」四种方式（Macro Ring/专用 Stripe/与顶层金属对接/边缘热点关注）；左下「多电压域」六条要点；右下「特殊区域注意事项」六条。
 :::
 
 **先看左上那张平面图——这就是真实的多域芯片**
@@ -943,7 +943,7 @@ globalNetConnect VSS -type pgpin -pin VSSM -all -verbose
 
 Power Ring 是围绕 Core 边界建立的闭合金属供电环，通常包含 VDD 和 VSS 两组网络。Ring 为 Core 内部的 Stripe 和其他 PG 结构提供外围供电主干，也可能与 Pad / IO 供电网络相连。
 
-:::fig stage3-l9-3.png | 图 9-13 Core Power Ring 俯视示意图（VDD / VSS 颜色仅作区分）
+:::fig stage3-l9-3.png | 图 10-13 Core Power Ring 俯视示意图（VDD / VSS 颜色仅作区分）
 :::
 
 #### 5.1 Ring 的主要参数
@@ -985,7 +985,7 @@ addRing -nets {VDD VSS} \
 
 Power Stripe 是在 Core 内部按一定间距重复分布的电源金属条带，用于把外围 Ring 的电源进一步分配到 Core 内部。Stripe 的方向可以是垂直或水平，常见做法是根据相邻金属层的 Preferred Direction 规划交错的 PG 网格。
 
-:::fig stage3-l9-4.png | 图 9-14 Power Stripe 的方向、宽度、间距和 Pitch 示意图
+:::fig stage3-l9-4.png | 图 10-14 Power Stripe 的方向、宽度、间距和 Pitch 示意图
 :::
 
 #### 6.1 Stripe 的主要参数
@@ -1045,7 +1045,7 @@ addStripe -nets {VDD VSS} \
 
 开始 Powerplan 前，先确认当前会话已加载正确的设计数据库。你之前上传的 Innovus 主界面截图底部显示过 Not in Memory；如果当前仍是该状态，必须先导入 / 恢复设计，不能在空白会话中添加 Ring / Stripe。
 
-:::fig stage3-l9-5.png | 图 9-15 你提供的 Innovus 20.10 真实主界面，已标注顶部 Power 菜单入口。截图原始状态为 Not in Memory。
+:::fig stage3-l9-5.png | 图 10-15 你提供的 Innovus 20.10 真实主界面，已标注顶部 Power 菜单入口。截图原始状态为 Not in Memory。
 :::
 
 #### 7.2 打开 Power Planning 功能
@@ -1060,7 +1060,7 @@ addStripe -nets {VDD VSS} \
 
 #### 7.3 Add Ring 字段设置
 
-:::fig stage3-l9-6.png | 图 9-16 Add Ring 字段参数示意（非真实软件对话框）
+:::fig stage3-l9-6.png | 图 10-16 Add Ring 字段参数示意（非真实软件对话框）
 :::
 
 - Nets：选择 VDD、VSS。
@@ -1073,7 +1073,7 @@ addStripe -nets {VDD VSS} \
 
 #### 7.4 Add Stripe 字段设置
 
-:::fig stage3-l9-7.png | 图 9-17 Add Stripe 字段参数示意（非真实软件对话框）
+:::fig stage3-l9-7.png | 图 10-17 Add Stripe 字段参数示意（非真实软件对话框）
 :::
 
 - Nets：选择 VDD、VSS。
@@ -1133,7 +1133,7 @@ saveDesign ../output/powerplan_ring_stripe_part1.enc
 
 画完、跑完检查，还不算完。**真正判断"供电够不够"，要做 IR/EM 分析。**
 
-:::fig pp-ir-em-verify.jpg | 图 9-18 左上「四类验证」对照表（静态 IR/动态 IR/EM/SSN 各自的输入与输出）；右上两张热图（左 IR Drop 压降分布 0~120mV，右 EM 电流密度 0~2.5MA/cm²）；左下「七步分析流程」；中下「六类常见根因」；右下「签核七个关注点」。
+:::fig pp-ir-em-verify.jpg | 图 10-18 左上「四类验证」对照表（静态 IR/动态 IR/EM/SSN 各自的输入与输出）；右上两张热图（左 IR Drop 压降分布 0~120mV，右 EM 电流密度 0~2.5MA/cm²）；左下「七步分析流程」；中下「六类常见根因」；右下「签核七个关注点」。
 :::
 
 **四类验证：各自查什么**
@@ -1223,7 +1223,7 @@ EM 关注：小的红色亮点（局部电流过于集中）
 
 验证发现超标之后，怎么办？**这一节是"药方"。**
 
-:::fig pp-optimize-checklist.jpg | 图 9-19 左上「七种优化手段」（增宽主干/减小条带间距/增加 via 阵列/热点局部加密/增加 decap/调整 macro 周边供电/优化回流路径）；右上「常见问题」六行表（问题/原因/症状）；左下「六步排查思路」；右下「设计 Checklist」六条 + 最佳实践。
+:::fig pp-optimize-checklist.jpg | 图 10-19 左上「七种优化手段」（增宽主干/减小条带间距/增加 via 阵列/热点局部加密/增加 decap/调整 macro 周边供电/优化回流路径）；右上「常见问题」六行表（问题/原因/症状）；左下「六步排查思路」；右下「设计 Checklist」六条 + 最佳实践。
 :::
 
 **七种优化手段（按"改什么"分类）**
@@ -1464,7 +1464,7 @@ editDelete 删电源线时为什么必须同时给 -use 和 -shape？| 因为这
 - 能够使用 globalNetConnect、addRing 和 addStripe 完成基础规划。
 - 知道 Ring / Stripe 的形状创建不代表 PG 网络已经完整连通。
 
-下一课：Floorplan 第 8 / 10 课时 Powerplan 进阶（Part 2）：PG Via、Special Route、Follow Pin、Macro PG 连接与电源网络检查。下一课将把本课创建的 Ring / Stripe 真正连接起来，并学习连通性、DRC 和 IR Drop 的基础检查。
+下一课：第 11 课时 Powerplan 进阶：PG Via 与 Special Route——把本课创建的 Ring / Stripe 真正连接起来（Via、sroute、Follow Pin、Macro PG），并学习连通性、DRC 和 IR Drop 的基础检查。
 
 ### 参考资料与版本说明
 

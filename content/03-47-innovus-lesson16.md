@@ -1,6 +1,6 @@
 ---
 id: 03-47-innovus-lesson16
-no: 48
+no: 50
 stage: 3
 title: 第 18 课时｜Placement 收尾、Pre-CTS 验收与 CTS 交接
 en: Lesson 16: Placement Closeout and CTS Handoff

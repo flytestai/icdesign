@@ -1,6 +1,6 @@
 ---
 id: 03-53-innovus-lesson22
-no: 54
+no: 56
 stage: 3
 title: 第 24 课时｜Post-CTS DRV 修复与时钟/数据路径质量
 en: Lesson 22: Post-CTS DRV Fixing and Path Quality

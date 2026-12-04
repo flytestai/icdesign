@@ -1,6 +1,6 @@
 ---
 id: 03-44-innovus-lesson13
-no: 45
+no: 47
 stage: 3
 title: 第 15 课时｜Placement 基础：标准单元全局布局
 en: Lesson 13: Placement Basics and Global Placement

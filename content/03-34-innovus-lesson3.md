@@ -11,7 +11,7 @@ summary: Floorplan 中文叫布局规划，是在摆标准单元之前先规划�
 
 ## 第 3 课时｜Floorplan 基础：Die、Core、Row 与 Site {#l3}
 
-课时定位：阶段三：40nm INNOVUS 项目实操；Floorplan（布局规划）第 1 / 10 课时。
+课时定位：阶段三：40nm INNOVUS 项目实操；Floorplan 与 Powerplan（第 3~14 课时）的第 3 课时。
 
 #### 一、本课学完你能做什么
 

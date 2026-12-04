@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>第 14 课时｜PowerPlan 多电源域与 UPF 基础 · 71 | IC 后端学院</title>
+<title>第 13 课时｜PowerPlan 多电源域与 UPF 基础 · 45 | IC 后端学院</title>
 <meta name="description" content="一颗芯片里不同模块可能需要不同电压，甚至要能单独断电。本课讲清电源域怎么划分、断电时靠什么单元保命、UPF 文件与 Innovus 数据库怎么对齐，以及多域 PG 规划必须提前避开的四个坑。">
 <link rel="icon" href="/assets/logo.svg?v=125ea37f2b53" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/app.css?v=125ea37f2b53">
@@ -195,10 +195,10 @@
     </div>
   </aside>
   <main class="main">
-    <div class="crumb"><a href="/">课程总览</a><span>/</span><a href="/#stage-3">阶段三 · Innovus 40nm 项目实操</a><span>/</span><b>第 14 课时｜PowerPlan 多电源域与 UPF 基础</b></div><div class="lesson-refbar">阶段三课表模块：PowerPlan（2 课时）<a href="/lesson/03-01-innovus-plan/#course-mainline">看完整课表</a></div>
+    <div class="crumb"><a href="/">课程总览</a><span>/</span><a href="/#stage-3">阶段三 · Innovus 40nm 项目实操</a><span>/</span><b>第 13 课时｜PowerPlan 多电源域与 UPF 基础</b></div><div class="lesson-refbar">阶段三课表模块：PowerPlan（2 课时）<a href="/lesson/03-01-innovus-plan/#course-mainline">看完整课表</a></div>
     <div class="hero">
-      <div class="hero-no">71</div>
-      <h1>第 14 课时｜PowerPlan 多电源域与 UPF 基础</h1>
+      <div class="hero-no">45</div>
+      <h1>第 13 课时｜PowerPlan 多电源域与 UPF 基础</h1>
       <p class="hero-en">Lesson 39: Multi-Power-Domain Planning and UPF</p>
       <p class="hero-sum">一颗芯片里不同模块可能需要不同电压，甚至要能单独断电。本课讲清电源域怎么划分、断电时靠什么单元保命、UPF 文件与 Innovus 数据库怎么对齐，以及多域 PG 规划必须提前避开的四个坑。</p>
       <div class="hero-meta">
@@ -208,8 +208,8 @@
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="37"><section class="ch" id="l14" data-ch="l14" data-title="第 14 课时｜PowerPlan 多电源域与 UPF 基础">
-  <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l14"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
+    <article id="article" data-est-min="37"><section class="ch" id="l13" data-ch="l13" data-title="第 13 课时｜PowerPlan 多电源域与 UPF 基础">
+  <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l13"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <p>一颗芯片里为什么要有好几个电源：域划分、隔离单元、电平转换、多域 PG</p>
 <div class="goal"><span>本章目标</span>能解释单电源域设计的局限，以及什么情况下必须划分多个电源域；能独立完成电源域的四种常见划分依据：功能、电压、功耗、噪声；能解释断电域必须配的三种单元：Isolation、Level Shifter、Retention；能说出 UPF 文件在流程里的位置，以及它和电源域划分的关系；能用 Innovus 中检查 UPF 是否读入正确的方法；能解释多域 PG 规划与单域的本质差异：VDD 不再只有一个网络；能识别多电源域最常踩的四个坑，并在 Powerplan 阶段提前规避。</div>
 <div class="scene"><div class="scene-h">工作场景 · 前面两课讲的都是「一个 VDD 供全片」的算法。但真实芯片里，CPU 跑 1.1V、外设接口只能跑 1.0V、待机时某些模块要完全断电——<strong>PG 网络不再是一个 VDD，而是一组互不相通的电源网络</strong>。这一课讲多域设计：域怎么划、断电时电路怎么不崩、UPF 是什么，以及多域 PG 和单域的本质差别。</div><div class="scene-b"></div></div>
@@ -305,7 +305,7 @@
 <p>断电域的电源不是&quot;直接不接&quot;，而是通过一个开关单元控制。</p>
 <div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">VDD（常开，来自 Ring）</span><span class="ln ">   │</span><span class="ln "> [SW] ← CPU_SLEEP_EN（来自常开域）</span><span class="ln ">   │</span><span class="ln ">VDD_CPU（域内网络，驱动域内所有单元）</span></code></pre></div>
 <div class="tbl"><table><thead><tr><th>要求</th><th>说明</th></tr></thead><tbody><tr><td>数量要够</td><td>每个开关有最大载流，电流大就要并联多个</td></tr><tr><td>分布要均匀</td><td>集中在一处会造成局部压降，要沿域边界或域内网格分布</td></tr><tr><td>控制信号要能到</td><td>控制线从常开域过来，不能跨太远</td></tr><tr><td>开关本身要能断干净</td><td>关断漏电要足够小，否则&quot;断电&quot;其实没断</td></tr></tbody></table></div>
-<p><strong>数量估算</strong> 和第 13 课的 Via 计算同一个思路：域内总电流 ÷ 单个开关的载流能力 × 余量。<strong>但开关还要考虑开启时的浪涌电流</strong>——所有开关同时开启的瞬间电流可能远超稳态，所以实际做法常是分级开启（Daisy Chain）。</p>
+<p><strong>数量估算</strong> 和第 9 课的 Via 计算同一个思路：域内总电流 ÷ 单个开关的载流能力 × 余量。<strong>但开关还要考虑开启时的浪涌电流</strong>——所有开关同时开启的瞬间电流可能远超稳态，所以实际做法常是分级开启（Daisy Chain）。</p>
 <h3>七、四个必须提前避开的坑</h3>
 <figure class="fig-img"><a class="fig-a" href="/fig/pg-pd-pitfalls.png" data-fig="pg-pd-pitfalls.png"><img src="/fig/pg-pd-pitfalls.png" alt="图 6：多电源域的四个高频坑。共同点是「仿真可能通过、硅片上才发现」，所以每条都必须在 Powerplan 阶段用工具验证，不能靠肉眼看和「应该没问题」。" loading="lazy" decoding="async"></a><figcaption>图 6：多电源域的四个高频坑。共同点是「仿真可能通过、硅片上才发现」，所以每条都必须在 Powerplan 阶段用工具验证，不能靠肉眼看和「应该没问题」。</figcaption></figure>
 <div class="tbl"><table><thead><tr><th>坑</th><th>现象</th><th>根因</th><th>怎么避</th></tr></thead><tbody><tr><td>① ISO 电源接错</td><td>断电仿真时输出乱跳</td><td>ISO 接到被断的域上</td><td>检查 ISO 的 supply net 是否指向常开域</td></tr><tr><td>② LS 缺一侧电源</td><td>LVS 报 LS 单元电源未连接</td><td>版图上 LS 只连了一个 VDD</td><td>PG 规划时给 LS 位置预留双电源接入</td></tr><tr><td>③ Stripe 跨域短接</td><td>LVS 报两个本该独立的网络短路</td><td>Stripe 画太长穿过域边界</td><td>先定边界再画 PG；用连通性检查验证</td></tr><tr><td>④ 开关数量不足</td><td>域内 IR Drop 超标</td><td>只按稳态电流算，没算浪涌</td><td>按峰值 + 余量算，且开关分散布置</td></tr></tbody></table></div>
@@ -367,7 +367,7 @@
 <div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>参考答案要点</th></tr></thead><tbody><tr><td>1</td><td>单电源域设计在什么情况下就不够用了？</td><td>不同模块需不同电压、待机要断电省电、模拟数字需噪声隔离</td></tr><tr><td>2</td><td>电源域的划分依据有哪四种？</td><td>按功能、按电压、按功耗状态、按噪声</td></tr><tr><td>3</td><td>电压相同但可断电的两个域，边界需要放什么单元？</td><td>只需要 Isolation，不需要 Level Shifter</td></tr><tr><td>4</td><td>电压不同但都常开的两个域，需要放什么？</td><td>Level Shifter；不需要 Isolation（不断电就不用钳位）</td></tr><tr><td>5</td><td>Isolation Cell 的电源必须接哪里？为什么？</td><td>必须接常开域；否则域断电时 ISO 自己也失效</td></tr><tr><td>6</td><td>Level Shifter 为什么叫&quot;双电源单元&quot;？</td><td>输入侧接源域电源，输出侧接目标域电源，两侧都要接电</td></tr><tr><td>7</td><td>Retention 触发器是不是每个寄存器都要用？</td><td>不是；只有断电后必须保值的才用，数据通路寄存器可丢</td></tr><tr><td>8</td><td>UPF 是谁写的？后端能不能自己改？</td><td>低功耗设计者写的；后端不应私自改，有问题退回给设计者</td></tr><tr><td>9</td><td>read_power_intent 之后为什么还要 commit？</td><td>read 只读文件，commit 才让工具真正建立域结构与 supply net</td></tr><tr><td>10</td><td>多域 PG 规划的第一条原则是什么？</td><td>先定域边界再画 PG；边界不清就画必然串域</td></tr><tr><td>11</td><td>Stripe 跨域短接为什么肉眼看不出来？</td><td>端点差零点几微米就短接，全芯片视野下不可见，只能靠工具查</td></tr><tr><td>12</td><td>电源开关的数量按什么电流算？为什么？</td><td>按峰值电流加余量；开关同时开启的浪涌可能远超稳态</td></tr></tbody></table></div>
 <h3>十、本课总结与下一课</h3>
 <ul><li>理解多电源域的三个真实需求来源，不是为复杂而复杂。</li><li>掌握四种域划分依据，以及&quot;同压可断&quot;与&quot;异压常开&quot;两种边界需求的区别。</li><li>理解 Isolation / Level Shifter / Retention 三种单元的作用与供电要求。</li><li>知道 UPF 由设计者提供，后端的职责是验证工具理解正确、插入正确。</li><li>会用 report_power_domain、check_power_intent 核对域与单元。</li><li>理解多域 PG 与单域的本质差异：网络数量、隔离要求、开关单元。</li><li>掌握四个高频坑的成因与规避方法，尤其是 LS 双电源的版图落位。</li><li>会用 12 项检查清单做多域 Powerplan 的自检。</li></ul>
-<p>下一课：PowerPlan 模块完成，进入阶段三最后的 ChipFinish 模块。第 40 课时讲 DFM 可制造性检查：Antenna、Dummy、Density、Latch-up 这些&quot;工厂关心、设计者容易忽略&quot;的项。</p>
+<p>下一课：第 14 课时 Floorplan 综合检查与项目交接——Powerplan 全部讲完，回过头按七个维度做一次 FP + PG 的完整验收，把这个阶段的成果整理成交付物。之后进入 Placement 阶段。</p>
 <h3>参考资料与版本说明</h3>
 <ol><li>Accellera Systems Initiative, *IEEE 1801-2018 Standard for Design and Verification of Low-Power, Energy-Aware Electronic Systems*（UPF 2.1）：电源域、supply net、power switch、isolation 与 level shifter 策略的规范定义。</li></ol>
 <ol><li>Cadence Innovus User Guide, Product Version 19.11（July 2019）：Multi-Voltage / Power Intent 流程章节，read_power_intent、commit_power_intent、check_power_intent、report_power_domain 的用法与限制。</li></ol>
@@ -404,7 +404,7 @@
       <div class="end-card">
         <h3>本课进度已自动记录 ✓</h3>
         <p>滚动阅读时，看完一章就自动记一章，无需手动标记。进度同步到服务器，换电脑用同一个浏览器还能接着看。</p>
-        <div class="end-nav"><a class="nav-btn" href="/lesson/03-69-innovus-lesson38/">← 上一课<i>第 13 课时｜PowerPlan 电源方案预算与供电规划</i></a><a class="nav-btn next" href="/lesson/03-44-innovus-lesson13/">下一课 →<i>第 15 课时｜Placement 基础：标准单元全局布局</i></a></div>
+        <div class="end-nav"><a class="nav-btn" href="/lesson/03-69-innovus-lesson38/">← 上一课<i>第 9 课时｜PowerPlan 电源方案预算与供电规划</i></a><a class="nav-btn next" href="/lesson/03-44-innovus-lesson13/">下一课 →<i>第 15 课时｜Placement 基础：标准单元全局布局</i></a></div>
       </div>
     </div>
   </main>

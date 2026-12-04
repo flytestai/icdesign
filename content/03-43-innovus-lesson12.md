@@ -1,19 +1,19 @@
 ---
 id: 03-43-innovus-lesson12
-no: 44
+no: 46
 stage: 3
-title: 第 12 课时｜Floorplan 综合检查与项目交接
+title: 第 14 课时｜Floorplan 综合检查与项目交接
 en: Lesson 12: Floorplan Review and Handoff
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
 summary: Floorplan 合法性、利用率及拥塞检查。
 ---
 
-## 第 12 课时｜Floorplan 综合检查与项目交接 {#l12}
+## 第 14 课时｜Floorplan 综合检查与项目交接 {#l14}
 
 :::goal 能按七个维度做一次完整的 FP 验收（尺寸与利用率、IO Pin、Macro 摆放、Halo 与通道、Power 网格、DRC 与拥塞、数据库与脚本）；能说出每个维度「用哪个命令查、合格线是什么」；能在 GUI 里快速做一次全片审查（不靠报告也能看出明显问题）；能把这个阶段的成果整理成别人能接手的交付物，并验证新会话能恢复。
 :::
-:::scene Floorplan 做完了，现在要交出去。**交之前必须自己验一遍**——因为接手的人（可能是 placement 的自己，也可能是同事）会默认你交的是合格的，不会重新验一遍。这一课就是那张验收清单：七个维度、每个维度怎么查、合格线在哪。**漏一项，问题就会在 placement 或 route 阶段才爆出来，那时改动成本已经翻倍。**
+:::scene Floorplan 和 Powerplan 都做完了，现在要交出去。**交之前必须自己验一遍**——因为接手的人（可能是 placement 的自己，也可能是同事）会默认你交的是合格的，不会重新验一遍。这一课就是那张验收清单：七个维度、每个维度怎么查、合格线在哪。**漏一项，问题就会在 placement 或 route 阶段才爆出来，那时改动成本已经翻倍。**
 :::
 
 :::term FP Signoff | Floorplan 签核
@@ -43,10 +43,10 @@ Floorplan 的工作不只是把 Macro 放到 Core 里面，还要让后续 Place
 
 打开 Layout Window 后，先不要急着跑命令。先通过显示控制面板逐层查看设计对象，确认 Die、Core、Rows、Macro、IO、Blockage、Power、Net、Route 和 Layer 是否符合预期。
 
-:::fig stage3-l12-1.png | 图 12-1 你提供的真实 Innovus 20.10 主界面，标注 Floorplan / Power / Place / Route / Verify 菜单和 All Colors 面板。原始会话为 Not in Memory。
+:::fig stage3-l12-1.png | 图 14-1 你提供的真实 Innovus 20.10 主界面，标注 Floorplan / Power / Place / Route / Verify 菜单和 All Colors 面板。原始会话为 Not in Memory。
 :::
 
-:::fig stage3-l12-2.png | 图 12-2 真实界面菜单与右侧显示控制区域放大图。
+:::fig stage3-l12-2.png | 图 14-2 真实界面菜单与右侧显示控制区域放大图。
 :::
 
 #### 2.1 GUI 检查步骤
@@ -63,7 +63,7 @@ Floorplan 的工作不只是把 Macro 放到 Core 里面，还要让后续 Place
 
 ### 三、Die / Core / Row / Site / Track 几何检查
 
-:::fig stage3-l12-3.png | 图 12-3 Die、Core、IO Pin、Macro、Rows、PG Stripe 和 Blockage 的整体关系示意图（教学绘制）。
+:::fig stage3-l12-3.png | 图 14-3 Die、Core、IO Pin、Macro、Rows、PG Stripe 和 Blockage 的整体关系示意图（教学绘制）。
 :::
 
 #### 3.1 三个边界不要混淆
@@ -119,7 +119,7 @@ checkFPlanSpace -outfile reports/fplan_space_check.rpt
 
 Macro 是 Floorplan 中最重要的预摆放对象之一。进入 Placement 前，必须确认 Hard Macro 没有重叠、越界、偏离合法 Snap Grid，方向符合 LEF 对称性，且位置已经固定。
 
-:::fig stage3-l12-4.png | 图 12-4 Macro 重叠、Macro 越界、IO Pin 未放置、Pin 偏轨 / 通道过窄四类常见问题示意图。
+:::fig stage3-l12-4.png | 图 14-4 Macro 重叠、Macro 越界、IO Pin 未放置、Pin 偏轨 / 通道过窄四类常见问题示意图。
 :::
 
 #### 4.1 Macro 检查清单
@@ -150,7 +150,7 @@ puts "BOX    = [dbGet $m.box]"
 
 #### 4.3 Channel 检查
 
-:::fig stage3-l12-5.png | 图 12-5 物理间距、Halo 和可用 Channel 的关系示意图。
+:::fig stage3-l12-5.png | 图 14-5 物理间距、Halo 和可用 Channel 的关系示意图。
 :::
 
 ```tcl
@@ -302,10 +302,10 @@ loadFPlan 会把 Floorplan 对象加载到已初始化的设计中，并可能�
 
 ### 九、交付目录与新会话恢复验证
 
-:::fig stage3-l12-6.png | 图 12-6 Floorplan 验收与交接流程示意图。
+:::fig stage3-l12-6.png | 图 14-6 Floorplan 验收与交接流程示意图。
 :::
 
-:::fig stage3-l12-7.png | 图 12-7 Floorplan 交付包目录结构示意图。
+:::fig stage3-l12-7.png | 图 14-7 Floorplan 交付包目录结构示意图。
 :::
 
 #### 9.1 推荐交付目录
@@ -362,7 +362,7 @@ floorplan_handoff/
 
 ### 十一、Floorplan 阶段验收清单
 
-:::fig fp-flow-checklist.jpg | 图 12-8 左边是 Floorplan 的八步流程，右边是开工前 checklist。**做验收时正好用这张图反过来看**：开工前你逐条确认「有没有做到」，交工前你逐条确认「现在是什么状态」——同一份清单，两个方向用。
+:::fig fp-flow-checklist.jpg | 图 14-8 左边是 Floorplan 的八步流程，右边是开工前 checklist。**做验收时正好用这张图反过来看**：开工前你逐条确认「有没有做到」，交工前你逐条确认「现在是什么状态」——同一份清单，两个方向用。
 :::
 
 **开工前清单 vs 交工前验收：同一件事的两面**
@@ -483,7 +483,7 @@ Floorplan 验收要查哪七个维度？| 尺寸与利用率、IO Pin 与约束�
 - 能够保存 .enc、.fp、.fp.spr、Floorplan Tcl、DEF 和检查报告。
 - 能够在新会话恢复数据库并完成 Floorplan 阶段交接。
 
-下一阶段：Placement 基础与标准单元布局 Floorplan 阶段 10 / 10 课时完成。下一课进入 Placement：学习标准单元全局布局、密度目标、拥塞驱动布局、合法化（Legalization）和 Placement 结果检查。
+下一阶段：Placement 基础与标准单元布局。Floorplan 与 Powerplan（第 3~14 课时）全部完成，第 15 课时进入 Placement：学习标准单元全局布局、密度目标、拥塞驱动布局、合法化（Legalization）和 Placement 结果检查。
 
 ### 参考资料与版本说明
 

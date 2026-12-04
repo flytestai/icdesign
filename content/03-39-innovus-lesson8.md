@@ -65,7 +65,7 @@ Halo 是与 Macro 关联的放置保护区域；普通 Placement Blockage 是独
 
 **图里的五步流程** 就是本课后面实操的骨架：先摆好 Macro（上一课），再设 Halo（第二节）、打 Blockage（第三、四节）、规划通道（第五节），最后用拥塞图验收（四之二节的 overflow 判据）。往下学的时候，可以随时回到这张图确认自己处在哪一步。
 
-**为什么电源规划也出现在这张图里** Halo 和 Blockage 的尺寸不是拍脑袋定的——macro 周围要留出电源 rail 和 strap 的位置，通道里也经常要穿电源线。所以这张图把电源网络画进了平面示意，提醒你：约束的宽度和位置，要和后面的 Powerplan（第 9、10 课）一起考虑，不然 powerplan 一做，Halo 里全是电源线，等于白留。
+**为什么电源规划也出现在这张图里** Halo 和 Blockage 的尺寸不是拍脑袋定的——macro 周围要留出电源 rail 和 strap 的位置，通道里也经常要穿电源线。所以这张图把电源网络画进了平面示意，提醒你：约束的宽度和位置，要和后面的 Powerplan（第 9~13 课）一起考虑，不然 powerplan 一做，Halo 里全是电源线，等于白留。
 
 ### 二、Macro Halo：原理、尺寸与设置
 
@@ -455,7 +455,7 @@ Channel 几何净宽 = G − Halo_A − Halo_B
 | 1. 初始 Floorplan（Macro 已摆好） | 上一课完成的摆放结果 | 第 7 课 |
 | 2. 设置 Halo | `addHaloToBlock {5 5 5 5} -cell {...}` | 2.4 |
 | 3. 定义 Blockage | `createPlaceBlockage` + `createRouteBlk` | 3.2 / 4.2 |
-| 4. 规划电源环 / Rail | Powerplan 流程（预告） | 第 9、10 课 |
+| 4. 规划电源环 / Rail | Powerplan 流程（预告） | 第 9~13 课 |
 | 5. 预留 Channel | 宏间距 G − 两侧 Halo 的净宽计算 | 5.1 |
 | 6. 拥塞检查与迭代 | `checkFPlan` / `checkPlace`，后续看 congestion map | 7 / 4.2 节 |
 
@@ -632,7 +632,7 @@ Halo 和 Placement Blockage 的区别是什么？| Halo 是绑在 macro 身上�
 - 能够在 Innovus 20.10 GUI 中添加 Halo / Placement Blockage / Routing Blockage。
 - 能够使用 addHaloToBlock、createPlaceBlockage、createRouteBlk、checkPlace 等命令完成练习。
 
-下一课：Floorplan 第 7 / 10 课时 Powerplan 基础与电源网络规划（Part 1）。下一课开始学习 VDD / VSS、电源 Ring、Power Stripe 和标准单元 / Macro 的供电连接。
+下一课：第 9 课时 PowerPlan 电源方案预算与供电规划——Powerplan 系列第一课，先算账再画网：从功耗推总电流、电压三段预算，反推金属宽度与 Via 数量。
 
 ### 参考资料与版本说明
 

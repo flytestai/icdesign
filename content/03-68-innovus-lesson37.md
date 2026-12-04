@@ -1,6 +1,6 @@
 ---
 id: 03-68-innovus-lesson37
-no: 69
+no: 71
 stage: 3
 title: 第 39 课时｜OptRoute 实战：Post-Route ECO 与增量布线
 en: Lesson 37: OptRoute Practice

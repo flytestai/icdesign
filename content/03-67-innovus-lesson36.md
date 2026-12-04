@@ -1,6 +1,6 @@
 ---
 id: 03-67-innovus-lesson36
-no: 68
+no: 70
 stage: 3
 title: 第 38 课时｜Routing 收尾与 Chip Finishing
 en: Lesson 36: Routing Closeout and Chip Finishing

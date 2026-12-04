@@ -1,6 +1,6 @@
 ---
 id: 03-51-innovus-lesson20
-no: 52
+no: 54
 stage: 3
 title: 第 22 课时｜正式运行 CTS 与结果初步分析
 en: Lesson 20: Running CTS and Initial Result Analysis

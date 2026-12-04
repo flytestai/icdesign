@@ -1,6 +1,6 @@
 ---
 id: 03-54-innovus-lesson23
-no: 55
+no: 57
 stage: 3
 title: 第 25 课时｜Post-CTS Placement 优化与拥塞分析
 en: Lesson 23: Post-CTS Placement and Congestion Analysis
