@@ -528,9 +528,13 @@ def innovus_period_url(period):
     return ""
 
 
+# 进阶选学课时：内容偏方案/架构层，初学者可跳过，主线顺序不变
+INNOVUS_ADVANCED = {"03-69-innovus-lesson38", "03-70-innovus-lesson39"}
+
+
 def innovus_period_status(period):
     if period["updated"]:
-        return "已更新"
+        return "已更新 · 进阶" if period["lesson"] in INNOVUS_ADVANCED else "已更新"
     return "原站资料" if period["lesson"] else "课件待补"
 
 
