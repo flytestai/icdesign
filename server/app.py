@@ -198,6 +198,11 @@ def init_db():
             user_id INTEGER NOT NULL, lesson TEXT NOT NULL, chapter TEXT NOT NULL,
             done INTEGER NOT NULL DEFAULT 1, ts INTEGER NOT NULL,
             PRIMARY KEY(user_id, lesson, chapter))""")
+        # 课内阅读位置（进度条百分比）：返回首页前写入，跨设备续学依据
+        c.execute("""CREATE TABLE IF NOT EXISTS read_pos(
+            user_id INTEGER NOT NULL, lesson TEXT NOT NULL, chapter TEXT NOT NULL,
+            pct REAL NOT NULL DEFAULT 0, ts INTEGER NOT NULL,
+            PRIMARY KEY(user_id, lesson))""")
         c.execute("""CREATE TABLE IF NOT EXISTS notes_u(
             user_id INTEGER NOT NULL, lesson TEXT NOT NULL, body TEXT NOT NULL, ts INTEGER NOT NULL,
             PRIMARY KEY(user_id, lesson))""")
@@ -1587,6 +1592,12 @@ class ProgressIn(BaseModel):
     items: List[Item]
 
 
+class PosIn(BaseModel):
+    lesson: str = Field(..., max_length=48)
+    chapter: str = Field(..., max_length=48)
+    pct: float = 0
+
+
 class NoteIn(BaseModel):
     lesson: str
     body: str = Field("", max_length=8000)
@@ -1692,6 +1703,43 @@ def post_progress(p: ProgressIn, request: Request):
     return {"ok": True, "saved": saved, "rejected": rejected}
 
 
+@app.post("/api/progress/pos")
+def post_read_pos(p: PosIn, request: Request):
+    """记录课内阅读位置（进度条百分比）。
+
+    前端在返回首页 / 切后台 / 关闭页面前调用（sendBeacon / fetch keepalive），
+    滚动过程中也会节流同步。首页「继续学习」与课页恢复位置都以这里为准，
+    跨设备、换浏览器、清缓存都能续学。"""
+    u = current_user(request)
+    if not u:
+        raise HTTPException(401, "not logged in")
+    if not (KEY_RE.match(p.lesson) and KEY_RE.match(p.chapter)):
+        raise HTTPException(400, "bad key")
+    pct = max(0.0, min(100.0, float(p.pct)))
+    now = int(time.time())
+    with closing(db()) as c:
+        c.execute(
+            "INSERT INTO read_pos(user_id,lesson,chapter,pct,ts) VALUES(?,?,?,?,?) "
+            "ON CONFLICT(user_id,lesson) DO UPDATE SET chapter=excluded.chapter, "
+            "pct=excluded.pct, ts=excluded.ts",
+            (u["id"], p.lesson, p.chapter, pct, now))
+        c.commit()
+    return {"ok": True}
+
+
+@app.get("/api/progress/pos")
+def get_read_pos(request: Request):
+    """当前账号所有课的阅读位置（按最近活动倒序，首页「继续学习」取第一条）。"""
+    u = current_user(request)
+    if not u:
+        raise HTTPException(401, "not logged in")
+    with closing(db()) as c:
+        rows = c.execute(
+            "SELECT lesson, chapter, pct, ts FROM read_pos WHERE user_id=? ORDER BY ts DESC",
+            (u["id"],)).fetchall()
+    return {"items": [dict(r) for r in rows]}
+
+
 @app.delete("/api/progress")
 def reset_progress(request: Request):
     """清空当前账号的全部学习进度。"""
@@ -1700,6 +1748,7 @@ def reset_progress(request: Request):
         raise HTTPException(401, "not logged in")
     with closing(db()) as c:
         c.execute("DELETE FROM progress_u WHERE user_id=?", (u["id"],))
+        c.execute("DELETE FROM read_pos WHERE user_id=?", (u["id"],))
         c.commit()
     return {"ok": True}
 
@@ -1714,6 +1763,7 @@ def reset_progress_lesson(lesson: str, request: Request):
         raise HTTPException(400, "bad lesson")
     with closing(db()) as c:
         c.execute("DELETE FROM progress_u WHERE user_id=? AND lesson=?", (u["id"], lesson))
+        c.execute("DELETE FROM read_pos WHERE user_id=? AND lesson=?", (u["id"], lesson))
         c.commit()
     return {"ok": True}
 
