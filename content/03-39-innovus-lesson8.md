@@ -54,6 +54,19 @@ summary: 上一课把 Macro 摆到位，本课解决 Macro 周围的空间怎么
 
 Halo 是与 Macro 关联的放置保护区域；普通 Placement Blockage 是独立的放置约束；Routing Blockage 则限制指定金属层上的布线，三者不能混为一谈。
 
+:::fig mh-overview.jpg | 图 8-1 一张图看懂本课三个对象：平面规划示意（电源环、Macro Halo、宏间 Channel）+ 五步规划流程 + 关键参数与经验取值
+:::
+
+**这张图怎么读** 它把本课的三个对象放到了同一张平面示意里，正好对应上面的对照表：
+
+- **Macro Halo**：紧贴每个 Macro 的一圈窄条禁区，跟 Macro 绑定移动，作用是保护宏边缘的 Pin Access；
+- **Placement / Routing Blockage**：独立画在版图上的矩形区域，用来封住电源 stripe 密集区、保护模拟 / PLL 等敏感区域；
+- **Channel**：两个 Macro 之间预留的走线走廊，宽度要同时容纳信号线、Via、PG Straps 和插 Buffer 的空间。
+
+**图里的五步流程** 就是本课后面实操的骨架：先摆好 Macro（上一课），再设 Halo（第二节）、打 Blockage（第三、四节）、规划通道（第五节），最后用拥塞图验收（四之二节的 overflow 判据）。往下学的时候，可以随时回到这张图确认自己处在哪一步。
+
+**为什么电源规划也出现在这张图里** Halo 和 Blockage 的尺寸不是拍脑袋定的——macro 周围要留出电源 rail 和 strap 的位置，通道里也经常要穿电源线。所以这张图把电源网络画进了平面示意，提醒你：约束的宽度和位置，要和后面的 Powerplan（第 9、10 课）一起考虑，不然 powerplan 一做，Halo 里全是电源线，等于白留。
+
 ### 二、Macro Halo：原理、尺寸与设置
 
 #### 2.1 Halo 是什么？
@@ -62,7 +75,7 @@ Halo 是围绕 Hard Macro、Black Box 或 Committed Partition 的放置保留区
 
 Halo 与 Macro 绑定：如果 Macro 移动，Halo 会跟随 Macro 移动。它不是一块独立固定在 Core 坐标上的 Placement Blockage。
 
-:::fig stage3-l8-2.png | 图 2：Edit Halo / Add Halo 的字段教学示意图（非真实软件截图）
+:::fig stage3-l8-2.png | 图 8-2 Edit Halo / Add Halo 的字段教学示意图（非真实软件截图）
 :::
 
 #### 2.2 Halo 的四个方向
@@ -111,7 +124,7 @@ deleteHaloFromBlock -allBlock
 
 Placement Blockage 用来控制指定区域内哪些类型的实例可以放置。它通常在 Floorplan 阶段建立，用于保护宏间通道、预留特殊单元空间或限制局部密度。
 
-:::fig stage3-l8-3.png | 图 3：Hard、Soft、Partial、Macro-Only Placement Blockage 类型示意
+:::fig stage3-l8-3.png | 图 8-3 Hard、Soft、Partial、Macro-Only Placement Blockage 类型示意
 :::
 
 | 类型 | 工具行为 | 常见用途 |
@@ -166,7 +179,7 @@ deletePlaceBlockage pb_sram_channel
 
 Routing Blockage 用于限制指定区域内特定 Routing Layer 的布线。它不直接禁止 Standard Cell 放置，因此不能用 Routing Blockage 代替 Placement Blockage。
 
-:::fig stage3-l8-4.png | 图 4：Routing Blockage 只限制指定金属层的示意图
+:::fig stage3-l8-4.png | 图 8-4 Routing Blockage 只限制指定金属层的示意图
 :::
 
 #### 4.1 为什么需要 Routing Blockage？
@@ -249,7 +262,7 @@ Congestion（拥塞）= 想走的线 超过了 能走的轨道
 
 用一张图理解：
 
-:::fig proj-image27.png | 图 8-1 Congestion Map。颜色越深表示该区域越拥塞，红色是重灾区。这张图是判断 FP 好坏的第一个依据。
+:::fig proj-image27.png | 图 8-5 Congestion Map。颜色越深表示该区域越拥塞，红色是重灾区。这张图是判断 FP 好坏的第一个依据。
 :::
 
 **颜色怎么读** 从浅到深，代表「需求 / 供给」的比值越来越高：
@@ -309,16 +322,16 @@ route 阶段大量 short 和 open
 
 **所以**：**route 阶段看到大量 short，先回去看 place 的 congestion map，再回去看 FP。**
 
-:::fig proj-image24.png | 图 8-2 打 Placement Blockage 的界面。选区域、选类型、填参数，快捷键 shift+y。
+:::fig proj-image24.png | 图 8-6 打 Placement Blockage 的界面。选区域、选类型、填参数，快捷键 shift+y。
 :::
 
-:::fig proj-image25.png | 图 8-3 Halo 的效果。mem 四周留出一圈禁区，不允许摆 cell，给 mem 的出线留通道。
+:::fig proj-image25.png | 图 8-7 Halo 的效果。mem 四周留出一圈禁区，不允许摆 cell，给 mem 的出线留通道。
 :::
 
-:::fig proj-image26.png | 图 8-4 Routing Blockage 的设置界面。快捷键 shift+b，可以指定在哪几层禁止走线。
+:::fig proj-image26.png | 图 8-8 Routing Blockage 的设置界面。快捷键 shift+b，可以指定在哪几层禁止走线。
 :::
 
-:::fig proj-image29.png | 图 8-5 定义切角坐标的操作。这个在第 4 课讲过原理，这里是界面上的实际填法。
+:::fig proj-image29.png | 图 8-9 定义切角坐标的操作。这个在第 4 课讲过原理，这里是界面上的实际填法。
 :::
 
 **4.10 三条快捷键（省时间）**
@@ -335,7 +348,7 @@ route 阶段大量 short 和 open
 
 Channel 是两个 Macro 之间、Macro 与 Core 边界之间，或 Macro 与其他物理对象之间预留的布线通道。通道宽度不足时，信号线、Via、PG Straps 和 Buffer 会争夺有限资源。
 
-:::fig stage3-l8-5.png | 图 5：两个 SRAM 之间的通道净宽计算示意
+:::fig stage3-l8-5.png | 图 8-10 两个 SRAM 之间的通道净宽计算示意
 :::
 
 #### 5.1 通道净宽计算
@@ -348,6 +361,21 @@ Channel 几何净宽 = G − Halo_A − Halo_B
 
 30 μm 是扣除两侧 Halo 后的几何净宽，不等于 30 μm 全部可用于信号布线。
 
+:::fig mh-channel-dims.jpg | 图 8-11 带具体取值的通道规划示例：水平通道约 16 μm、垂直通道约 12 μm、Macro Halo 10 μm，以及电源网络 M1–M7 的分层占用剖面
+:::
+
+**和本课例子对比着看** 上面的算例是「间距 40 μm、Halo 各 5 μm、净宽 30 μm」；这张图给的是另一套常见取值——水平通道 16 μm、垂直通道 12 μm、Halo 10 μm。两套数字没有谁对谁错，再次说明：**通道宽度和 Halo 没有万能值**，取决于工艺、宏的 Pin 密度和电源结构，练习时取一套自洽的数值即可，真实项目按实测拥塞调整。
+
+**M1–M7 剖面是这张图最有信息量的部分** 它回答了「净宽 30 μm 里到底还剩多少给信号」：
+
+| 金属层 | 通道里通常被谁占用 | 对通道净宽的影响 |
+|---|---|---|
+| M1 / M2 | 标准单元电源 rail、单元内部走线 | 基本不参与通道长线布线 |
+| M3–M5 | 信号主干 + 部分 PG strap | 通道的主力层，扣掉 strap 后才是信号轨道 |
+| M6 / M7（顶层） | 电源环、粗 strap、block 顶层连线 | 常被 PG 占据，信号可用轨道更少 |
+
+所以通道规划的正确心算是：**几何净宽 → 扣 PG 占用 → 扣 Via 落点 → 剩下的才是信号轨道**。只算几何宽度就宣布「够用」，是通道规划最常见的乐观错误——这一点和第六节 GUI 实操、第八节排查表里「通道仍然拥塞」那条现象是同一个根因。
+
 #### 5.2 通道规划还要考虑什么？
 
 - Macro Pin 数量、Pin 所在侧和 Pin Access 方向。
@@ -359,7 +387,7 @@ Channel 几何净宽 = G − Halo_A − Halo_B
 
 #### 5.3 AI 生成的宏间布局概念图
 
-:::fig stage3-l8-6.png | 图 6：AI 生成的 SRAM 宏间通道概念图，仅用于理解布局关系；不是实际 GDS 或真实芯片照片。
+:::fig stage3-l8-6.png | 图 8-12 AI 生成的 SRAM 宏间通道概念图，仅用于理解布局关系；不是实际 GDS 或真实芯片照片。
 :::
 
 真实项目中应以 Innovus Layout Window、Global Route Congestion Map 和最终数据库为准，不应根据 AI 示意图直接照搬坐标或间距。
@@ -374,7 +402,7 @@ Channel 几何净宽 = G − Halo_A − Halo_B
 
 #### 6.2 在真实界面中找到 Floorplan 菜单
 
-:::fig stage3-l8-7.png | 图 7：你提供的 Innovus 20.10 真实主界面，已标注 Floorplan 菜单和右侧 Blockage 显示区域。
+:::fig stage3-l8-7.png | 图 8-13 你提供的 Innovus 20.10 真实主界面，已标注 Floorplan 菜单和右侧 Blockage 显示区域。
 :::
 
 - 确认底部不再显示 Not in Memory。
@@ -416,6 +444,22 @@ Channel 几何净宽 = G − Halo_A − Halo_B
 **界面差异说明** 公开 Lab Manual 18.1 说明了 Edit Halo、交互式创建 Placement / Routing Blockage 和 Attribute Editor 检查方式；菜单位置和快捷键在不同版本 / 配置中可能略有不同。
 
 ### 七、Tcl 完整实操：给两个 SRAM 建立 Halo 和通道约束
+
+:::fig mh-sixsteps.jpg | 图 8-14 从 Macro 摆放到拥塞检查的六步流程：初始 Floorplan → 设置 Halo → 定义 Blockage → 规划电源环 → 预留 Channel → 拥塞检查与迭代
+:::
+
+**这张图是本课实操的总纲** 下面的 Tcl 脚本不是六个孤立命令，而是按这六步流程走的。步骤和命令的对应关系：
+
+| 流程步骤 | 本课对应操作 / 命令 | 所属小节 |
+|---|---|---|
+| 1. 初始 Floorplan（Macro 已摆好） | 上一课完成的摆放结果 | 第 7 课 |
+| 2. 设置 Halo | `addHaloToBlock {5 5 5 5} -cell {...}` | 2.4 |
+| 3. 定义 Blockage | `createPlaceBlockage` + `createRouteBlk` | 3.2 / 4.2 |
+| 4. 规划电源环 / Rail | Powerplan 流程（预告） | 第 9、10 课 |
+| 5. 预留 Channel | 宏间距 G − 两侧 Halo 的净宽计算 | 5.1 |
+| 6. 拥塞检查与迭代 | `checkFPlan` / `checkPlace`，后续看 congestion map | 7 / 4.2 节 |
+
+**注意最后一步是个环** 拥塞检查不达标时，回到第 2、3 步调整 Halo 宽度或 Blockage 范围，再检查一轮——这就是图里「迭代」的含义。四之二节的 overflow 判据（< 1%）就是判断要不要进入下一轮迭代的标准。
 
 下面把本课命令串成一个完整练习。所有实例名、坐标、层名称和尺寸都要按实际项目修改。
 
@@ -459,6 +503,19 @@ deleteHaloFromBlock -allBlock
 **不要直接在正式项目执行清理命令** deleteHaloFromBlock -allBlock 会删除所有 Block Halo。删除前请保存数据库并确认影响范围。
 
 ### 八、常见问题与排查
+
+:::fig mh-good-bad.jpg | 图 8-15 良好实践与不良实践对比：Halo 不足、Blockage 铺得过大、通道被挤占三类典型反例，及各维度的工程建议
+:::
+
+**先看反例，再查自己的设计** 排查表里的每一条现象，都能在这张图的某个不良实践里找到原型：
+
+| 不良实践 | 图中表现 | 对应排查表现象 | 纠正方向 |
+|---|---|---|---|
+| Halo 太窄 | Halo 只有 2 μm 不到，cell 贴着 macro 边缘 | Macro 边缘仍有标准单元靠近 / Pin 无法访问 | 按 Pin 密度加大单边距离（练习值 5 μm 起步） |
+| Blockage 铺得过大 | 一大片 hard blockage 盖住半个通道 | Hard Blockage 造成时序恶化 / route 绕不通 | 只封真正需要保护的区域，能用 soft / partial 就不用 hard |
+| 通道被挤占 | 宏间通道塞满标准单元，Buffer 无处可插 | 通道仍然拥塞 | 用 Soft Blockage 保住 Buffer 插入空间，核对净宽 |
+
+**这张图的用法建议** 它适合当作 FP 评审时的对照清单：把设计里每个 macro 周围、每个宏间通道和图里的「良好实践」逐一比对，偏差最大的那一项，往往就是后面 route 阶段 short 扎堆的位置——也就是四之二节那条因果链的起点。
 
 | 现象 | 可能原因 | 处理方法 |
 |---|---|---|
