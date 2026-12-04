@@ -421,35 +421,3 @@ analyze_power_plan -rail -file reports/early_rail.rpt
 | 10 | 温度升高对 EM 有什么影响？ | EM 限值更严格，需要更多 Via 或更宽金属 |
 | 11 | PG 占用率过高会有什么代价？ | 占用信号轨道、迫使绕线、影响 Pin Access 与通道 |
 | 12 | Early Rail Analysis 能当签核吗？ | 不能；精度有限，正式签核要用 Voltus 等工具 |
-
-### 十一、本课总结与下一课
-
-- 理解 Powerplan 必须先有预算，才谈得上"画得对不对"。
-- 掌握从功耗到平均电流、峰值电流的推导链。
-- 理解 IR Drop 三段预算的划分逻辑与责任归属。
-- 能够由允许压降反推允许电阻、再由电阻反推金属宽度。
-- 理解 EM 电流密度如何决定 Via 数量与并联方式。
-- 能够定量估算 PG 金属占用率并权衡信号资源。
-- 会填写并使用 PG 供电核算表，保存所有假设。
-- 知道 Early Rail Analysis 的能力边界。
-
-下一课：第 10 课时 Floorplan 电源规划：供电网络基础与 Ring / Stripe——预算算好了，接下来动手画：Global Net Connection、Core Ring、Power Stripe。预算里的宽度和 Via 数量，将在那一课变成版图上的真实几何。
-
-### 参考资料与版本说明
-
-1. Cadence Innovus User Guide, Product Version 19.11（July 2019），Flows—Design Implementation Flow：Early Rail Analysis、Power Planning、IR Drop 与 EM 分析章节。
-
-2. Cadence Voltus IC Power Integrity Solution 产品资料：Static / Dynamic IR Drop、Power / Signal EM、多电源域分析的官方能力说明。
-
-3. UC Berkeley EECS 151/251A，From a GCD block to a chip：电源网格的 I×R 关系、PG 对信号轨道的占用估算方法。该实验使用 Sky130 教学工艺，具体层号与数值不能照搬到本课程 40nm PDK。
-
-4. Cadence Community 与公开后端工程资料：PG 宽度与 Via 数量的工程估算惯例、Source / Global / Local 三段压降预算的划分方法。
-
-说明：本课所有功耗、电压、电流、宽度、Via 数量与占用率均为教学示例，用于演示计算过程，不代表真实 40nm 项目数值。IR Drop 允许值、EM 电流密度限值、Via 载流能力必须来自项目 PDK / Foundry 规范。命令示例采用 Legacy Tcl 风格，执行前请在本机 Innovus 20.10 用 help / man 核对；早期分析结果不能替代正式 Signoff。
-:::interview 面试题 · 供电预算
-?给定总功耗和电压，怎么算需要多宽的电源线？| 先算电流 I = P/V，再算允许电阻 R = ΔV/I，然后用方块电阻公式 R = R□ × (L/W) 反推宽度 W = R□ × L / R。R□ 查 PDK，L 是最长供电路径。| 追问：ΔV 怎么定？答：总压降预算按项目规范（通常 5%~10% of VDD），再拆成 Source/Global/Local 三段。
-IR Drop 预算为什么要拆成三段？| 因为压降发生在不同位置，修法完全不同：Source Drop 由封装和焊盘数量决定（版图改不了）、Global Drop 由 Ring/Stripe 的宽和拓扑决定、Local Drop 由末端金属和单元密度决定。不拆开就不知道瓶颈在哪。| 追问：如果 Source 段就吃掉一半预算怎么办？答：回封装团队增加焊盘/bump，版图上再优化也没用。
-Via 数量怎么算？为什么不能只按线宽算？| 查 PDK 的 EM 表拿单个 Via 的允许电流，Via 数 = 支路电流 ÷ 单 Via 允许电流 × 余量。Via 是串联在供电路径上的瓶颈，线够宽但 Via 不够照样烧断。| 追问：Via 数量不够的典型表现？答：IR Drop 指标很好但 EM 检查报一片错，或者芯片用几个月后局部烧断。
-为什么压降要用峰值电流而不是平均电流？| IR Drop（尤其动态）看的是瞬态。所有单元在时钟沿同时翻转的瞬间，电流可能是平均值的数倍。按平均值算会得出「很安全」的错误结论。| 追问：峰值怎么估？答：平均 × 2~3 倍粗估，或从动态分析波形取。
-PG 资源占用和信号布线怎么权衡？| 电源线优先占用布线资源，加宽会让信号轨道减少。要算清 PG 的金属占用率，留足信号余量。局部问题只在那一带加密，不要全片加宽。| 追问：怎么判断是局部还是整体？答：看 IR Drop 分布图，红色集中区域就是局部。
-:::

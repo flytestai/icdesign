@@ -527,34 +527,6 @@ saveDesign data/pre_cts_backup.enc
 - 能用 Clock Tree Debugger 做树状检查
 :::
 
-### 十四、本课总结与下一课
-
-- 理解 ccopt_design -cts 与完整 ccopt_design 的差异。
-- 能够保存 Pre-CTS Checkpoint 并运行 prerequisite 检查。
-- 理解 Clustering、Virtual Balancing 和 Physical Implementation。
-- 能够在正确的 Post-CTS 约束与活动 View 下运行 CTS。
-- 能够生成 Clock Tree 和 Skew Group 报告。
-- 能够检查 Sink 数量、Buffer 数量、Tree Level、Area、Insertion Delay 和 Skew。
-- 能够运行 timeDesign -postCTS 和 Post-CTS Hold 分析。
-- 能够使用 Clock Tree Debugger 查看时钟树和定位最大延迟路径。
-- 能够从 Log 第一条错误开始排查，并从同一 Pre-CTS Checkpoint 安全重跑。
-
-下一课：CTS 第 5 / 14 课时 第二十一讲：Post-CTS Optimization 与 Hold 修复实战。重点学习 Setup / Hold 变化、Clock Skew 对时序的影响、Hold Buffer 插入、Delay Cell 选择、optDesign -postCTS -hold、DRV 修复，以及修复后如何保护 Setup Timing。
-
-### 参考资料与版本说明
-
-1. Cadence Innovus User Guide, Product Version 19.11（July 2019），Flows—Design Implementation Flow：Configuring CCOpt-CTS or CCOpt、Running CCOpt-CTS or CCOpt、Reporting after CCOpt-CTS or CCOpt、PostCTS Optimization。
-
-2. Cadence Innovus User Guide, Product Version 19.11，Design Implementation Capabilities—Clock Tree Synthesis：Flow and Quick Start、Configuration Check、Method、Graph-Based CTS、Clock Tree Debugger、Worst Chain。
-
-3. Cadence Innovus User Guide, Product Version 22.10（September 2022），Flows—Design Implementation Flow：Running Clock Tree Synthesis、Post-CTS Timing Reporting、CCOpt Clock Tree Debugger。
-
-4. pdVerse，Innovus CTS and Post-CTS Qualification（2026-10-05）：CTS 前置检查、Clock Tree / Skew Group 报告、Post-CTS Timing / Hold 检查流程。用于补充实操检查表，具体命令仍以本机帮助为准。
-
-版本说明：用户实际软件为 Innovus 20.10。本课命令采用 Legacy Tcl 风格，主要参考公开的 Innovus 19.11 / 22.10 文档。20.10 补丁、项目脚本和工艺库可能存在差异，执行前请使用本机 help / man 核对。
-
-所有 WNS / TNS、Buffer 数量、Skew、Insertion Delay、Clock Tree Area 和报告数值均为教学说明或虚构示例，不代表用户实际设计。正式通过标准必须使用项目 CTS / Timing Signoff 预算。
-
 ### 附录 A：真实 Innovus 20.10 GUI 菜单定位
 
 本图使用你提供的真实 Innovus 20.10 主界面截图，仅增加 Clock / Route / Timing 菜单标注。原始截图底部显示 Not in Memory，因此只能用于识别菜单位置，不能作为已载入设计或已完成 CTS 的证据。

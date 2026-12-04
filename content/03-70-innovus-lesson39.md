@@ -493,37 +493,3 @@ Powerplan 阶段每完成一个多域设计，逐条过一遍。
 | 10 | 多域 PG 规划的第一条原则是什么？ | 先定域边界再画 PG；边界不清就画必然串域 |
 | 11 | Stripe 跨域短接为什么肉眼看不出来？ | 端点差零点几微米就短接，全芯片视野下不可见，只能靠工具查 |
 | 12 | 电源开关的数量按什么电流算？为什么？ | 按峰值电流加余量；开关同时开启的浪涌可能远超稳态 |
-
-### 十、本课总结与下一课
-
-- 理解多电源域的三个真实需求来源，不是为复杂而复杂。
-- 掌握四种域划分依据，以及"同压可断"与"异压常开"两种边界需求的区别。
-- 理解 Isolation / Level Shifter / Retention 三种单元的作用与供电要求。
-- 知道 UPF 由设计者提供，后端的职责是验证工具理解正确、插入正确。
-- 会用 report_power_domain、check_power_intent 核对域与单元。
-- 理解多域 PG 与单域的本质差异：网络数量、隔离要求、开关单元。
-- 掌握四个高频坑的成因与规避方法，尤其是 LS 双电源的版图落位。
-- 会用 12 项检查清单做多域 Powerplan 的自检。
-
-下一课：第 14 课时 Floorplan 与 PowerPlan 综合检查与项目交接——课表 floorplan 10 课时与 powerplan 2 课时全部讲完，按七个维度做一次 FP + PG 的完整验收，把成果整理成交付物。之后进入 Placement 阶段。
-
-### 参考资料与版本说明
-
-1. Accellera Systems Initiative, *IEEE 1801-2018 Standard for Design and Verification of Low-Power, Energy-Aware Electronic Systems*（UPF 2.1）：电源域、supply net、power switch、isolation 与 level shifter 策略的规范定义。
-
-2. Cadence Innovus User Guide, Product Version 19.11（July 2019）：Multi-Voltage / Power Intent 流程章节，read_power_intent、commit_power_intent、check_power_intent、report_power_domain 的用法与限制。
-
-3. Synopsys *Power Compiler / UPF 流程白皮书*：Isolation、Level Shifter、Retention 三类低功耗单元的功能定义与插入时机（工具无关的通用概念部分）。
-
-4. UC Berkeley EECS 151/251A 低功耗设计实验：多电源域边界单元的教学演示，说明 ISO 与 LS 在断电场景下的必要性。该实验使用 Sky130 教学工艺，具体单元名与参数不能照搬到本课程 40nm PDK。
-
-5. Cadence Community 与公开后端工程资料：多域 PG 规划中 Stripe 跨域短接、LS 双电源接入、power switch 分级开启的工程惯例。
-
-说明：本课所有域划分、电压、单元数量、开关数量均为教学示例，用于演示判断逻辑。真实项目的电源域划分由系统架构决定，UPF 由低功耗设计者提供，ISO clamp 值、LS 规则、Retention 策略必须遵循项目规格。命令示例采用 Legacy Tcl 风格，执行前请在本机 Innovus 20.10 用 help / man 核对；多电压流程的选项在不同版本间差异较大，务必以本机手册为准。
-:::interview 面试题 · 多电源域
-?什么情况下必须划分多个电源域？| 四种依据：功能（不同模块独立控制）、电压（不同模块需要不同电压）、功耗（待机时要关掉不用的模块）、噪声（敏感模拟电路要和数字隔离）。有一项需求就得划域。| 追问：划域有什么代价？答：需要额外加 ISO/LS/Retention 单元，PG 网络变复杂，验证工作量增加。
-Isolation Cell、Level Shifter、Retention Register 各解决什么问题？| ISO 装在断电域输出端，断电时把输出钳在固定电平，防止不定态传出去；LS 装在电压不同的域边界，转换信号摆幅；Retention 断电时存住内容，上电后恢复。| 追问：ISO 的电源必须接哪里？答：常开电源，不能接被断的那个域，否则它自己也断电就没人钳输出了。
-Level Shifter 为什么必须摆在域边界上？| 它需要两个电源：输入侧接 A 域、输出侧接 B 域。摆在边界上时，左右两半分别落在两个域的 PG 覆盖范围内，才能各自接到对应网络。摆深了要拉长线，容易漏接。| 追问：LS 只接一侧电源会怎样？答：LVS 报单元电源未连接，或者功能上电平转换失效。
-多域 PG 和单域 PG 最本质的差别是什么？| 单域只有一个 VDD 网络，随便连都能通。多域有多个必须互相隔离的 VDD 网络，Stripe 不能跨域画、Via 不能跨域打，任何一处误连都会让断电功能失效。| 追问：跨域短接怎么查？答：checkPGConnectivity + LVS，同时看 Stripe 是否画过了域边界。
-电源开关的数量为什么不能只按稳态电流算？| 因为开关开启瞬间有浪涌电流，远超稳态值。只按稳态算，开机瞬间电流过大会导致局部压降超标，甚至触发欠压复位。| 追问：怎么缓解浪涌？答：按峰值加余量算数量、开关分散布置、必要时分级开启（Daisy Chain）削峰。
-:::

@@ -405,27 +405,6 @@ restoreDesign data/floorplan_01.enc.dat 当前tile名称
 **这一条的详细解释见第 3 课时**（Port / Pin / Terminal 三层区别）。这一课只要记住：**摆好只是第一步，还有物理实现那一步。**
 :::
 
-#### 十、本课知识点总结
-
-| 知识点 | 必须掌握的内容 |
-|---|---|
-| Innovus 的作用 | 数字芯片后端物理实现 |
-| LEF | 物理信息 |
-| LIB | 时序和功耗信息 |
-| Verilog | 门级网表 |
-| SDC | 时序约束 |
-| Linux | 能够进入项目目录 |
-| 环境配置 | 知道如何加载 Cadence 环境 |
-| 软件启动 | 能够启动 Innovus |
-| GUI | 能够找到布局窗口和命令窗口 |
-| 真实目录 | data / rpts / logs / scripts 各存什么 |
-| 作业系统 | 会用 bsub / bjobs / bkill / bqueues |
-| 启动参数 | -log / -files / -cpus 各管什么 |
-| 三个日志 | innovus.cmd（命令）/ .log（行为）/ .logv（详细） |
-| 存读数据库 | saveDesign 存成 .enc 目录；source 读回 |
-| 快捷键 | z / f / u / q / k 五个最常用的 |
-| 三个窗口 | 工具箱 / 结构浏览 / 违例窗口 |
-
 #### 十一、课后练习
 
 :::lab 在真机上跑一遍完整流程

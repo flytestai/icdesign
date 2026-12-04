@@ -566,37 +566,3 @@ calibre -rve drc.results
 | 10 | WPE 与 STI Stress 为什么主要影响模拟电路？ | 都会导致阈值/迁移率漂移，数字靠余量吸收，模拟对匹配极其敏感 |
 | 11 | 加保护环是为了解决什么问题？ | Latch-up：收集少数载流子，阻断寄生 PNPN 的正反馈 |
 | 12 | Metal Fill 之后为什么必须重跑 STA？ | Fill 引入耦合电容，寄生参数变了，旧的时序结果不再有效 |
-
-### 十二、本课总结与下一课
-
-- 理解 DRC 与 DFM 的本质区别，以及 DFM 为什么容易被忽略。
-- 掌握天线效应的三道防线与选择逻辑：跳层、二极管、两者结合。
-- 理解 CMP 密度检查的 Window / Step 机制，以及密度的三种问题形态。
-- 知道宽金属开槽的触发条件，以及 PG Stripe 是最常踩这条的地方。
-- 理解 WPE 与 STI Stress 对模拟电路的影响与应对手段。
-- 掌握 Latch-up 与 ESD 的版图要点，以及双孔这个最便宜的良率优化。
-- 理解 RDR 与 DFM 打分：追热点，不追分数。
-- 会用 12 项自查清单在交付前挡住明显问题。
-
-下一课：阶段三的最后一课。第 41 课时讲流片交付与 Signoff 汇总：从最终数据库到一套完整交付包，包括 Signoff 各项清单、交付物格式、评审会怎么开、以及阶段三全流程的收尾回顾。
-
-### 参考资料与版本说明
-
-1. Cadence Innovus User Guide, Product Version 19.11（July 2019）：Chip Finishing 与 DFM 相关章节，verifyProcessAntenna、checkMetalDensity、Filler / Metal Fill 流程、verify_drc 的能力与限制说明。
-
-2. Siemens EDA（原 Mentor）Calibre 文档：Calibre nmDRC / DFM 的规则 deck 组织方式、RVE 结果查看、层次化检查选项。正式签核必须使用 Foundry 提供的官方 deck。
-
-3. 半导体工艺基础公开教材（如 *CMOS VLSI Design*、*Digital Integrated Circuits* 相关章节）：CMP Dishing / Erosion 的成因，Well Proximity Effect 与 STI Stress 的物理机制。
-
-4. UC Berkeley EECS 151/251A 实验资料：天线比例检查与二极管修复的教学演示；该实验使用 Sky130 教学工艺，具体阈值不能照搬到本课程 40nm PDK。
-
-5. Foundry 公开的 DFM / RDR 白皮书与后端工程资料：Recommended Rules 的分类、DFM 评分与热点分析的使用方式、Latch-up / ESD 版图惯例。
-
-说明：本课所有密度目标、天线比例阈值、开槽尺寸、间距要求均为教学示例。真实阈值必须来自项目 PDK 的 DRC / DFM 规则文件与 Foundry 规范，且不同工艺节点、不同 Foundry 差异很大。命令示例采用 Legacy Tcl 风格，执行前请在本机 Innovus 20.10 用 help / man 核对；Innovus 原生检查只作预检，正式签核必须用 Calibre / PVS 跑官方 deck。
-:::interview 面试题 · DFM
-?DRC 和 DFM 的根本区别是什么？| DRC 查「几何画得合不合规则」，是必须满足的及格线；DFM 查「造出来良率如何」，是建议满足的良率线。DRC 全绿不代表能造好，还要过 DFM。| 追问：DFM 不过的典型后果？答：Foundry 退回要求补 fill/开槽，或勉强造出来良率极低。
-天线效应的三道防线是什么？| 一是比例计算（金属面积/栅氧面积不超上限）；二是跳层释放（把长金属跳到更高层，减少收集电荷）；三是二极管保护（插反偏二极管给电荷泄放通路）。| 追问：为什么天线违例不能 waiver？答：会导致栅氧击穿，是永久性物理损坏，不是性能损失。
-CMP 为什么要求金属密度均匀？| CMP 是物理磨削，密度高的地方磨得慢、低的地方磨得快。密度不均会导致低密度区过磨（变薄断线）或高密度区磨不够（残留短路）。| 追问：所以密度检查怎么查？答：分窗口查（如 100μm×100μm），每个窗口都要达标，不能只看全局平均。
-为什么超宽金属必须开槽？| 两个原因：CMP 时大块金属会产生碟形凹陷（中间比边缘磨得深）；宽金属与衬底应力大，可能导致翘曲开裂。开槽能同时缓解两者。| 追问：开槽有什么规则限制？答：槽的宽度、间距、距边缘距离都有最小值要求，开完要验 DRC。
-Latch-up 和 ESD 分别防什么？| Latch-up 是 VDD-VSS 之间形成低阻通路导致短路烧毁，靠 WellTap 单元提供衬底接触防；ESD 是静电放电击穿，靠 ESD 保护单元和 IO 结构防。| 追问：为什么模拟电路对 WPE/STI 应力更敏感？答：模拟电路依赖精确的器件匹配，工艺偏差会导致失调和性能漂移。
-:::
