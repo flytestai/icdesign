@@ -2,14 +2,14 @@
 id: 03-41-innovus-lesson10
 no: 43
 stage: 3
-title: 第 11 课时｜Powerplan 进阶：PG Via 与 Special Route
+title: 第 11 课时｜Floorplan 电源规划：PG Via 与 Special Route
 en: Lesson 10: Powerplan Advanced
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
 summary: 上一课画完 Ring 和 Stripe，本课做连接。核心是 PG Via 与 Special Route：Via 数量怎么估算（I=P/V → Req≤ΔV/I → N≥Rvia/Req，并联越多单 Via 电流越小）、阵列设计八参数、五种实现方式（单个/stacked/staggered/via farm/cross-point reinforcement）、版图细节（Enclosure/Spacing/Cut Array/Metal Overlap/Keepout）、sroute 八步流程、多电压域与 AON 等复杂场景、五类验证（连通性/静态IR/动态IR/EM/DRC）、七种优化手段与设计 Checklist。
 ---
 
-## 第 11 课时｜Powerplan 进阶：PG Via 与 Special Route {#l11}
+## 第 11 课时｜Floorplan 电源规划：PG Via 与 Special Route {#l11}
 
 :::goal 能解释 PG Via 为什么必须「打一片」而不是打一个（电流容量与电阻）；能说清 Via Array 与 Via Stack 的区别，以及什么时候需要 stack；能说出 sroute 要连哪几类目标（Follow Pin / Macro Pin / Ring / Stripe / Pad）；能解释 Standard Cell 的 Follow Pin 是怎么形成的、为什么它天然就和单元引脚对齐；能查 Macro 的 PG Pin 名称不一致时怎么映射；能用 verifyPowerVia / verifyConnectivity / verify_drc 三条命令分别检查不同的东西。
 :::
@@ -1066,7 +1066,7 @@ verify_drc 全绿是否说明电源网络没问题？为什么？| 不是。veri
 - 掌握 checkDesign -powerGround、verifyPowerVia、verifyConnectivity 和 verify_drc 的检查分工。
 - 知道 PG 连通性通过不代表 IR Drop / EM 已经签核通过。
 
-下一课：第 12 课时 Powerplan 收尾与 IR Drop / EM 基础：电源网格检查、IR Drop / EM 分析、PG 资源占用与结果整理。单域讲完后，第 13 课扩展到多电源域与 UPF。
+下一课：第 12 课时 Floorplan 电源规划：收尾与 IR Drop / EM 基础——电源网格检查、IR Drop / EM 分析、PG 资源占用与结果整理。单域讲完后，第 13 课进入课表 powerplan 部分：多电源域与 UPF。
 
 ### 参考资料与版本说明
 

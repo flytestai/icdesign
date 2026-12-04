@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>第 12 课时｜Powerplan 收尾与 IR Drop / EM 基础 · 44 | IC 后端学院</title>
+<title>第 12 课时｜Floorplan 电源规划：收尾与 IR Drop / EM 基础 · 44 | IC 后端学院</title>
 <meta name="description" content="电源网络画完之后要收尾——检查连通性、补齐 Missing Via、修 DRC、确认电源域隔离，这是后面所有分析的前提。本课讲清两件事：IR Drop（电阻性压降，ΔV=I×R，判据 ≤5%~10% VDD，影响功能和时序）与 EM（电流冲蚀金属导致原子迁移，判据 J≤Jlimit，影响寿命），以及为什么两者必须同时达标。含 EM 寿命模型 Black's Equation 的直观解释、七种优化手段对应七类根因、一个真实案例（4.8%→2.0%，加密高层金属+增加 Via 密度）、收尾四步闭环与全流程复盘。">
 <link rel="icon" href="/assets/logo.svg?v=125ea37f2b53" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/app.css?v=125ea37f2b53">
@@ -195,10 +195,10 @@
     </div>
   </aside>
   <main class="main">
-    <div class="crumb"><a href="/">课程总览</a><span>/</span><a href="/#stage-3">阶段三 · Innovus 40nm 项目实操</a><span>/</span><b>第 12 课时｜Powerplan 收尾与 IR Drop / EM 基础</b></div><div class="lesson-refbar">阶段三课表模块：Floorplan（10 课时）<a href="/lesson/03-01-innovus-plan/#course-mainline">看完整课表</a></div>
+    <div class="crumb"><a href="/">课程总览</a><span>/</span><a href="/#stage-3">阶段三 · Innovus 40nm 项目实操</a><span>/</span><b>第 12 课时｜Floorplan 电源规划：收尾与 IR Drop / EM 基础</b></div><div class="lesson-refbar">阶段三课表模块：Floorplan（10 课时）<a href="/lesson/03-01-innovus-plan/#course-mainline">看完整课表</a></div>
     <div class="hero">
       <div class="hero-no">44</div>
-      <h1>第 12 课时｜Powerplan 收尾与 IR Drop / EM 基础</h1>
+      <h1>第 12 课时｜Floorplan 电源规划：收尾与 IR Drop / EM 基础</h1>
       <p class="hero-en">Lesson 11: Powerplan Closeout and IR/EM Basics</p>
       <p class="hero-sum">电源网络画完之后要收尾——检查连通性、补齐 Missing Via、修 DRC、确认电源域隔离，这是后面所有分析的前提。本课讲清两件事：IR Drop（电阻性压降，ΔV=I×R，判据 ≤5%~10% VDD，影响功能和时序）与 EM（电流冲蚀金属导致原子迁移，判据 J≤Jlimit，影响寿命），以及为什么两者必须同时达标。含 EM 寿命模型 Black's Equation 的直观解释、七种优化手段对应七类根因、一个真实案例（4.8%→2.0%，加密高层金属+增加 Via 密度）、收尾四步闭环与全流程复盘。</p>
       <div class="hero-meta">
@@ -208,7 +208,7 @@
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="55"><section class="ch" id="l12" data-ch="l12" data-title="第 12 课时｜Powerplan 收尾与 IR Drop / EM 基础">
+    <article id="article" data-est-min="55"><section class="ch" id="l12" data-ch="l12" data-title="第 12 课时｜Floorplan 电源规划：收尾与 IR Drop / EM 基础">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l12"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <p>电源网络检查、IR Drop / EM 基础分析、PG 资源占用与结果整理</p>
 <div class="goal"><span>本章目标</span>能说出 Powerplan 收尾要交什么（连通性、DRC、报告、数据库）；能解释 IR Drop 的静态与动态两种口径、各自在什么阶段看；能说清 EM 检查关注的是「电流密度 vs 允许值」而不是电压；能判断 PG 资源占用对信号布线的影响，并在加宽与让路之间做取舍；能把本阶段关键结果整理成可交接的清单。</div>
@@ -226,7 +226,7 @@
 <div class="tbl"><table><thead><tr><th>知识点</th><th>学习要求</th></tr></thead><tbody><tr><td>PG 网络收尾</td><td>完成连通性、Missing Via、Short 检查</td></tr><tr><td>IR Drop</td><td>理解静态和动态电压降</td></tr><tr><td>EM</td><td>理解电迁移、金属损伤及风险</td></tr><tr><td>PG 资源占用</td><td>分析 Stripe 宽度、Pitch 和信号布线资源</td></tr><tr><td>电源优化</td><td>学会定位热点和选择整改方法</td></tr><tr><td>项目交付</td><td>整理数据库、脚本和检查报告</td></tr></tbody></table></div>
 <h4>1.2 本课在整个后端流程中的位置</h4>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l11-1.png" data-fig="stage3-l11-1.png"><img src="/fig/stage3-l11-1.png" alt="图 12-2 Powerplan 收尾闭环：检查、分析、优化、复查与交付" loading="lazy" decoding="async"></a><figcaption>图 12-2 Powerplan 收尾闭环：检查、分析、优化、复查与交付</figcaption></figure>
-<p><strong>本课位置</strong> 完成本课后，单电源域的 Powerplan 基本闭环；下一课第 13 课把场景扩展到多电源域与 UPF，最后第 14 课做 Floorplan 综合检查与项目交接，再进入 Placement。</p>
+<p><strong>本课位置</strong> 完成本课后，课表 floorplan 10 课时里的电源规划部分（第 9~12 课）全部闭环；下一课进入课表 powerplan 2 课时：第 13 课多电源域与 UPF，第 14 课综合检查与项目交接，之后进入 Placement。</p>
 <h3>二、电源网络收尾检查：连通性与 DRC</h3>
 <p>完成 Ring、Stripe、sroute、Follow Pin 和 Macro PG 连接后，需要对整个电源网络进行全面检查，避免 Floating PG Pin、Missing Via、Open、Short 或 Special Route DRC。</p>
 <div class="tbl"><table><thead><tr><th>检查项目</th><th>命令示例</th><th>主要检查内容</th></tr></thead><tbody><tr><td>PG Pin 映射</td><td>checkDesign -powerGround</td><td>PG Pin 是否正确映射到 VDD / VSS，是否 Floating</td></tr><tr><td>PG Via</td><td>verifyPowerVia -net {VDD VSS}</td><td>同网金属交叉处是否缺少 Via</td></tr><tr><td>PG 连通性</td><td>verifyConnectivity -net {VDD VSS} -type special</td><td>Special PG 网络是否 Open、是否有未连接 PG Pin</td></tr><tr><td>Special DRC</td><td>verify_drc -check_only special</td><td>Special Wire 的 Short、Spacing、Cut 等规则问题</td></tr></tbody></table></div>
@@ -546,7 +546,7 @@
       <div class="end-card">
         <h3>本课进度已自动记录 ✓</h3>
         <p>滚动阅读时，看完一章就自动记一章，无需手动标记。进度同步到服务器，换电脑用同一个浏览器还能接着看。</p>
-        <div class="end-nav"><a class="nav-btn" href="/lesson/03-41-innovus-lesson10/">← 上一课<i>第 11 课时｜Powerplan 进阶：PG Via 与 Special Route</i></a><a class="nav-btn next" href="/lesson/03-70-innovus-lesson39/">下一课 →<i>第 13 课时｜PowerPlan 多电源域与 UPF 基础</i></a></div>
+        <div class="end-nav"><a class="nav-btn" href="/lesson/03-41-innovus-lesson10/">← 上一课<i>第 11 课时｜Floorplan 电源规划：PG Via 与 Special Route</i></a><a class="nav-btn next" href="/lesson/03-70-innovus-lesson39/">下一课 →<i>第 13 课时｜PowerPlan 多电源域与 UPF 基础</i></a></div>
       </div>
     </div>
   </main>

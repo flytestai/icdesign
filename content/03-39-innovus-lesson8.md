@@ -632,7 +632,7 @@ Halo 和 Placement Blockage 的区别是什么？| Halo 是绑在 macro 身上�
 - 能够在 Innovus 20.10 GUI 中添加 Halo / Placement Blockage / Routing Blockage。
 - 能够使用 addHaloToBlock、createPlaceBlockage、createRouteBlk、checkPlace 等命令完成练习。
 
-下一课：第 9 课时 PowerPlan 电源方案预算与供电规划——Powerplan 系列第一课，先算账再画网：从功耗推总电流、电压三段预算，反推金属宽度与 Via 数量。
+下一课：第 9 课时 Floorplan 电源规划：方案预算与供电规划——电源规划系列第一课，先算账再画网：从功耗推总电流、电压三段预算，反推金属宽度与 Via 数量。
 
 ### 参考资料与版本说明
 

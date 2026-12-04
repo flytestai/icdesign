@@ -2,14 +2,14 @@
 id: 03-42-innovus-lesson11
 no: 44
 stage: 3
-title: 第 12 课时｜Powerplan 收尾与 IR Drop / EM 基础
+title: 第 12 课时｜Floorplan 电源规划：收尾与 IR Drop / EM 基础
 en: Lesson 11: Powerplan Closeout and IR/EM Basics
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
 summary: 电源网络画完之后要收尾——检查连通性、补齐 Missing Via、修 DRC、确认电源域隔离，这是后面所有分析的前提。本课讲清两件事：IR Drop（电阻性压降，ΔV=I×R，判据 ≤5%~10% VDD，影响功能和时序）与 EM（电流冲蚀金属导致原子迁移，判据 J≤Jlimit，影响寿命），以及为什么两者必须同时达标。含 EM 寿命模型 Black's Equation 的直观解释、七种优化手段对应七类根因、一个真实案例（4.8%→2.0%，加密高层金属+增加 Via 密度）、收尾四步闭环与全流程复盘。
 ---
 
-## 第 12 课时｜Powerplan 收尾与 IR Drop / EM 基础 {#l12}
+## 第 12 课时｜Floorplan 电源规划：收尾与 IR Drop / EM 基础 {#l12}
 
 电源网络检查、IR Drop / EM 基础分析、PG 资源占用与结果整理
 
@@ -67,7 +67,7 @@ EM 判据：     J ≤ Jmax（工艺提供的电流密度上限）
 :::fig stage3-l11-1.png | 图 12-2 Powerplan 收尾闭环：检查、分析、优化、复查与交付
 :::
 
-**本课位置** 完成本课后，单电源域的 Powerplan 基本闭环；下一课第 13 课把场景扩展到多电源域与 UPF，最后第 14 课做 Floorplan 综合检查与项目交接，再进入 Placement。
+**本课位置** 完成本课后，课表 floorplan 10 课时里的电源规划部分（第 9~12 课）全部闭环；下一课进入课表 powerplan 2 课时：第 13 课多电源域与 UPF，第 14 课综合检查与项目交接，之后进入 Placement。
 
 ### 二、电源网络收尾检查：连通性与 DRC
 

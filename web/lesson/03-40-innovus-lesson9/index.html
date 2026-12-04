@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>第 10 课时｜Powerplan 基础与电源网络规划 · 42 | IC 后端学院</title>
+<title>第 10 课时｜Floorplan 电源规划：Ring 与 Stripe 绘制 · 42 | IC 后端学院</title>
 <meta name="description" content="Powerplan 是建立 VDD/VSS 供电网络的过程，公司里一般由 DFP 部门负责脚本，本课目标是看懂结构、判断好坏、知道往哪查。内容覆盖完整体系：为什么需要（稳定供电/降 IR/降 EM/支持时序）、由什么组成（Bump→Ring→Stripe/Mesh→Via→Rail 五级）、三种拓扑怎么选（Stripe/Mesh/局部加强）、八个规划步骤、四个参数估算公式（I=P/V、ΔV=I×R、J=I/A、R=ρL/A）、多电压域与 macro 供电、IR/EM 四类验证与七步排查、七种优化手段与设计 Checklist。">
 <link rel="icon" href="/assets/logo.svg?v=125ea37f2b53" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/app.css?v=125ea37f2b53">
@@ -195,10 +195,10 @@
     </div>
   </aside>
   <main class="main">
-    <div class="crumb"><a href="/">课程总览</a><span>/</span><a href="/#stage-3">阶段三 · Innovus 40nm 项目实操</a><span>/</span><b>第 10 课时｜Powerplan 基础与电源网络规划</b></div><div class="lesson-refbar">阶段三课表模块：Floorplan（10 课时）<a href="/lesson/03-01-innovus-plan/#course-mainline">看完整课表</a></div>
+    <div class="crumb"><a href="/">课程总览</a><span>/</span><a href="/#stage-3">阶段三 · Innovus 40nm 项目实操</a><span>/</span><b>第 10 课时｜Floorplan 电源规划：Ring 与 Stripe 绘制</b></div><div class="lesson-refbar">阶段三课表模块：Floorplan（10 课时）<a href="/lesson/03-01-innovus-plan/#course-mainline">看完整课表</a></div>
     <div class="hero">
       <div class="hero-no">42</div>
-      <h1>第 10 课时｜Powerplan 基础与电源网络规划</h1>
+      <h1>第 10 课时｜Floorplan 电源规划：Ring 与 Stripe 绘制</h1>
       <p class="hero-en">Lesson 9: Powerplan Basics and PG Network</p>
       <p class="hero-sum">Powerplan 是建立 VDD/VSS 供电网络的过程，公司里一般由 DFP 部门负责脚本，本课目标是看懂结构、判断好坏、知道往哪查。内容覆盖完整体系：为什么需要（稳定供电/降 IR/降 EM/支持时序）、由什么组成（Bump→Ring→Stripe/Mesh→Via→Rail 五级）、三种拓扑怎么选（Stripe/Mesh/局部加强）、八个规划步骤、四个参数估算公式（I=P/V、ΔV=I×R、J=I/A、R=ρL/A）、多电压域与 macro 供电、IR/EM 四类验证与七步排查、七种优化手段与设计 Checklist。</p>
       <div class="hero-meta">
@@ -208,7 +208,7 @@
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="80"><section class="ch" id="l10" data-ch="l10" data-title="第 10 课时｜Powerplan 基础与电源网络规划">
+    <article id="article" data-est-min="80"><section class="ch" id="l10" data-ch="l10" data-title="第 10 课时｜Floorplan 电源规划：Ring 与 Stripe 绘制">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l10"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <div class="goal"><span>本章目标</span>能说出 Follow Pin / Power Ring / Power Stripe 三种结构各自给谁供电、三者怎么接力；能解释 EM 为什么会把线「吃掉」（侵蚀与堆积）、为什么金属必须留两层给 top；能在 Innovus 里建立 Global Net Connection、画出 Core Ring 与 Stripe 并让它们真正连通；能用 verifyConnectivity 查 VDD/VSS 有没有 open、用 verify_drc 查几何违规；能说出删电源线时 -use 和 -shape 两个参数必须同时给的原因。</div>
 <div class="scene"><div class="scene-h">工作场景 · 这一步之前，版图上是一块「没有电」的地——单元摆上去也不工作，因为没人给它们送 VDD 和 VSS。Powerplan 就是给整块芯片铺一套供电网：从外部的 pad 进来，绕一圈 Ring，穿过 Stripe，最后贴到每一行单元的 Follow Pin 上。<strong>这一步做错了后面全废</strong>——供电不够，芯片跑不起来；线打得太宽，信号线没地方走。</div><div class="scene-b"></div></div>
@@ -579,7 +579,7 @@
 <div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul><li>能说出三种电源结构各给谁供电，以及完整的接力链</li><li>能解释 EM 的侵蚀与堆积两种失效形式，以及为什么是慢性病</li><li>能说清 IR Drop 的静态与动态两种口径</li><li>知道 block level 要留顶层金属给 top，并说出三个原因</li><li>会用 verifyConnectivity 查连通、verify_drc 查几何，且知道要把 limit 设大</li><li>能说出 editDelete 的 -use 与 -shape 为什么必须同时给</li><li>能在 Innovus 里建 Global Net Connection、画 Ring 与 Stripe</li></ul></div>
 <h3>十一、本课总结与下一课</h3>
 <ul><li>理解 Powerplan 的作用，以及 IR Drop / EM 的基本风险。</li><li>理解 VDD、VSS、PG Pin 和 PG Net 的关系。</li><li>掌握 Core Ring 的作用、层方向和关键参数。</li><li>掌握 Power Stripe 的作用、方向、Width、Spacing、Pitch 和 Offset。</li><li>能够使用 globalNetConnect、addRing 和 addStripe 完成基础规划。</li><li>知道 Ring / Stripe 的形状创建不代表 PG 网络已经完整连通。</li></ul>
-<p>下一课：第 11 课时 Powerplan 进阶：PG Via 与 Special Route——把本课创建的 Ring / Stripe 真正连接起来（Via、sroute、Follow Pin、Macro PG），并学习连通性、DRC 和 IR Drop 的基础检查。</p>
+<p>下一课：第 11 课时 Floorplan 电源规划：PG Via 与 Special Route——把本课创建的 Ring / Stripe 真正连接起来（Via、sroute、Follow Pin、Macro PG），并学习连通性、DRC 和 IR Drop 的基础检查。</p>
 <h3>参考资料与版本说明</h3>
 <ol><li>Cadence Innovus User Guide, Product Version 19.11（July 2019），Design Planning Capabilities—Power Planning and Routing，第 344–349 页：addRing、addStripe、global PG network、sroute 等示例。</li></ol>
 <ol><li>Cornell ECE 6745 Lab 7: Back-End Flow：globalNetConnect、addRing、addStripe 的 Innovus 实操命令示例。该实验使用 TSMC 180nm 教学工艺，其数值不可直接复制到本课程 40nm PDK。</li></ol>
@@ -661,7 +661,7 @@
       <div class="end-card">
         <h3>本课进度已自动记录 ✓</h3>
         <p>滚动阅读时，看完一章就自动记一章，无需手动标记。进度同步到服务器，换电脑用同一个浏览器还能接着看。</p>
-        <div class="end-nav"><a class="nav-btn" href="/lesson/03-69-innovus-lesson38/">← 上一课<i>第 9 课时｜PowerPlan 电源方案预算与供电规划</i></a><a class="nav-btn next" href="/lesson/03-41-innovus-lesson10/">下一课 →<i>第 11 课时｜Powerplan 进阶：PG Via 与 Special Route</i></a></div>
+        <div class="end-nav"><a class="nav-btn" href="/lesson/03-69-innovus-lesson38/">← 上一课<i>第 9 课时｜Floorplan 电源规划：方案预算与供电规划</i></a><a class="nav-btn next" href="/lesson/03-41-innovus-lesson10/">下一课 →<i>第 11 课时｜Floorplan 电源规划：PG Via 与 Special Route</i></a></div>
       </div>
     </div>
   </main>

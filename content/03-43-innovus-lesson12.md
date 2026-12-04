@@ -2,14 +2,14 @@
 id: 03-43-innovus-lesson12
 no: 46
 stage: 3
-title: 第 14 课时｜Floorplan 综合检查与项目交接
+title: 第 14 课时｜Floorplan 与 PowerPlan 综合检查与项目交接
 en: Lesson 12: Floorplan Review and Handoff
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
 summary: Floorplan 合法性、利用率及拥塞检查。
 ---
 
-## 第 14 课时｜Floorplan 综合检查与项目交接 {#l14}
+## 第 14 课时｜Floorplan 与 PowerPlan 综合检查与项目交接 {#l14}
 
 :::goal 能按七个维度做一次完整的 FP 验收（尺寸与利用率、IO Pin、Macro 摆放、Halo 与通道、Power 网格、DRC 与拥塞、数据库与脚本）；能说出每个维度「用哪个命令查、合格线是什么」；能在 GUI 里快速做一次全片审查（不靠报告也能看出明显问题）；能把这个阶段的成果整理成别人能接手的交付物，并验证新会话能恢复。
 :::

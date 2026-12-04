@@ -490,7 +490,7 @@ Level Shifter 为什么必须摆在域边界上？| 因为它需要两个电源�
 - 掌握四个高频坑的成因与规避方法，尤其是 LS 双电源的版图落位。
 - 会用 12 项检查清单做多域 Powerplan 的自检。
 
-下一课：第 14 课时 Floorplan 综合检查与项目交接——Powerplan 全部讲完，回过头按七个维度做一次 FP + PG 的完整验收，把这个阶段的成果整理成交付物。之后进入 Placement 阶段。
+下一课：第 14 课时 Floorplan 与 PowerPlan 综合检查与项目交接——课表 floorplan 10 课时与 powerplan 2 课时全部讲完，按七个维度做一次 FP + PG 的完整验收，把成果整理成交付物。之后进入 Placement 阶段。
 
 ### 参考资料与版本说明
 
