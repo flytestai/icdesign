@@ -311,7 +311,7 @@
   <div class="term-h"><span class="term-en">noSnapToGrid</span><span class="term-zh">不做网格吸附</span></div>
   <div class="term-b"><p><code>floorplan -noSnapToGrid</code> 的参数，让工具严格按你给的坐标建边界。不加这个参数，工具会把坐标吸附到最近的网格点——真实项目的尺寸常带小数（如 935.712），吸附后就和上级模块的接口对不上。</p></div>
 </div>
-<h3>五、异形 Die：为什么有时候芯片不是矩形</h3>
+<h3>六、异形 Die：为什么有时候芯片不是矩形</h3>
 <p>前面算出来的都是矩形 Die。但真实项目里经常要做<strong>切角</strong>——把 Die 的某个角切掉一块。</p>
 <p><strong>为什么要切角</strong> 三个真实原因：</p>
 <div class="tbl"><table><thead><tr><th>原因</th><th>说明</th></tr></thead><tbody><tr><td>避开机械结构</td><td>封装里有螺丝柱、定位孔，芯片那个角必须让开</td></tr><tr><td>贴合外形</td><td>芯片要塞进某个产品外壳，形状被外壳限定</td></tr><tr><td>省面积</td><td>某个角根本用不上，切掉能省硅片钱</td></tr></tbody></table></div>
@@ -407,16 +407,16 @@
 <p><strong>怎么确认切对了</strong> 跑一条导出命令看边界点数：</p>
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 导出 floorplan 的 boundary、block、pins 到 tcl 文件</span><span class="ln ">writeFPlanScript -fileName box.tcl -sections {boundary block pins}</span></code></pre></div>
 <p>矩形是 <strong>4 个点</strong>，切掉一个角变成 <strong>6 个点</strong>，切两个角是 <strong>8 个点</strong>。打开 <code>box.tcl</code> 数一下坐标点就知道生效没有。</p>
-<h3>六、Tcl 命令方式完成同样的操作</h3>
+<h3>七、Tcl 命令方式完成同样的操作</h3>
 <p>本课针对 Innovus 20.10 的传统 Legacy 命令接口。不要将 Legacy UI 命令与 Stylus Common UI 命令混合使用。</p>
-<h4>6.1 创建 Floorplan</h4>
+<h4>7.1 创建 Floorplan</h4>
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 创建初始 Floorplan</span><span class="ln ">floorPlan \</span><span class="ln ">    -coreMarginsBy die \</span><span class="ln ">    -site &lt;LEF_SITE_NAME&gt; \</span><span class="ln ">    -r 1.0 0.65 10 10 10 10</span><span class="ln cmt"># 检查 Floorplan 利用率</span><span class="ln ">checkFPlan -reportUtil</span></code></pre></div>
 <div class="tbl"><table><thead><tr><th>参数</th><th>含义</th></tr></thead><tbody><tr><td>-coreMarginsBy die</td><td>Margin 相对于 Die 边界</td></tr><tr><td>-site</td><td>工艺 LEF 中定义的 Site 名称</td></tr><tr><td>1.0</td><td>H/W 长宽比</td></tr><tr><td>0.65</td><td>目标 Core Utilization</td></tr><tr><td>第一个 10</td><td>Left Margin</td></tr><tr><td>第二个 10</td><td>Bottom Margin</td></tr><tr><td>第三个 10</td><td>Right Margin</td></tr><tr><td>第四个 10</td><td>Top Margin</td></tr></tbody></table></div>
 <p><strong>命令替换</strong> &lt;LEF_SITE_NAME&gt; 必须替换成工艺库中的真实 Site 名称，不能原样输入尖括号。</p>
-<h4>6.2 检查 Core 坐标与利用率</h4>
+<h4>7.2 检查 Core 坐标与利用率</h4>
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 查看 Core 坐标</span><span class="ln ">dbGet top.fplan.coreBox</span><span class="ln cmt"># 检查 Floorplan 和利用率</span><span class="ln ">checkFPlan -reportUtil</span><span class="ln cmt"># 将检查报告写入文件</span><span class="ln ">checkFPlan -outFile ../reports/fplan_check.rpt -reportUtil</span></code></pre></div>
 <p>检查报告用于确认 Floorplan 状态、利用率和相关检查结果。实际报告字段以当前版本输出为准。</p>
-<h3>七、常见错误与处理</h3>
+<h3>八、常见错误与处理</h3>
 <div class="tbl"><table><thead><tr><th>常见错误</th><th>可能后果</th><th>处理方法</th></tr></thead><tbody><tr><td>把 65 填进利用率</td><td>参数设置错误或尺寸异常</td><td>填写 0.65</td></tr><tr><td>把 Die 当成 Core</td><td>尺寸计算错误</td><td>区分外层 Die 与内部 Core</td></tr><tr><td>忽略宏单元面积</td><td>Core 可能规划过小</td><td>纳入宏单元及 Halo 规划</td></tr><tr><td>长宽比理解反了</td><td>Core 形状不符合预期</td><td>H/W = 高度 ÷ 宽度</td></tr><tr><td>Margin 设置过小</td><td>电源环或布线空间不足</td><td>结合电源、IO 和工艺规则规划</td></tr><tr><td>忽略 Site 对齐</td><td>最终尺寸可能变化</td><td>检查 Technology LEF 和制造网格</td></tr></tbody></table></div>
 <p><strong>重要提醒</strong> Innovus 最终尺寸可能因 Site 和 Manufacturing Grid 对齐而发生变化。不要只看输入值，还要检查数据库中的最终尺寸。</p>
 <div class="lab"><div class="lab-h"><span class="lab-tag">动手</span>上机练一遍</div><div class="lab-b"><ol><li>标准单元面积为 10,000 μm²，目标利用率 50%，没有宏单元和 Halo，Core 面积是多少？</li><li>Ratio (H/W) 设置为 2，意味着什么？</li><li>Core Width = 100 μm，左右 Margin 各 10 μm，且以 Die 为参考边界，Die Width 是多少？</li><li>有宏单元和 Halo 时，为什么 Core Utilization 与 Cell Utilization 可能不同？</li><li>Core Utilization 输入 65% 时，GUI 应该填写什么？</li></ol>

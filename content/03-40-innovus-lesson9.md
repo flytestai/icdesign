@@ -2,14 +2,14 @@
 id: 03-40-innovus-lesson9
 no: 42
 stage: 3
-title: 第 10 课时｜Floorplan 电源规划：Ring 与 Stripe 绘制
+title: 第 10 课时｜Floorplan 电源规划：供电网络基础与 Ring / Stripe
 en: Lesson 9: Powerplan Basics and PG Network
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
 summary: Powerplan 是建立 VDD/VSS 供电网络的过程，公司里一般由 DFP 部门负责脚本，本课目标是看懂结构、判断好坏、知道往哪查。内容覆盖完整体系：为什么需要（稳定供电/降 IR/降 EM/支持时序）、由什么组成（Bump→Ring→Stripe/Mesh→Via→Rail 五级）、三种拓扑怎么选（Stripe/Mesh/局部加强）、八个规划步骤、四个参数估算公式（I=P/V、ΔV=I×R、J=I/A、R=ρL/A）、多电压域与 macro 供电、IR/EM 四类验证与七步排查、七种优化手段与设计 Checklist。
 ---
 
-## 第 10 课时｜Floorplan 电源规划：Ring 与 Stripe 绘制 {#l10}
+## 第 10 课时｜Floorplan 电源规划：供电网络基础与 Ring / Stripe {#l10}
 
 :::goal 能说出 Follow Pin / Power Ring / Power Stripe 三种结构各自给谁供电、三者怎么接力；能解释 EM 为什么会把线「吃掉」（侵蚀与堆积）、为什么金属必须留两层给 top；能在 Innovus 里建立 Global Net Connection、画出 Core Ring 与 Stripe 并让它们真正连通；能用 verifyConnectivity 查 VDD/VSS 有没有 open、用 verify_drc 查几何违规；能说出删电源线时 -use 和 -shape 两个参数必须同时给的原因。
 :::

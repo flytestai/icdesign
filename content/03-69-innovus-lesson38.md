@@ -442,7 +442,7 @@ PG 加宽和信号布线资源之间怎么取舍？| 电源线优先占用布线
 - 会填写并使用 PG 供电核算表，保存所有假设。
 - 知道 Early Rail Analysis 的能力边界。
 
-下一课：第 10 课时 Powerplan 基础与电源网络规划——预算算好了，接下来动手画：Global Net Connection、Core Ring、Power Stripe。预算里的宽度和 Via 数量，将在那一课变成版图上的真实几何。
+下一课：第 10 课时 Floorplan 电源规划：供电网络基础与 Ring / Stripe——预算算好了，接下来动手画：Global Net Connection、Core Ring、Power Stripe。预算里的宽度和 Via 数量，将在那一课变成版图上的真实几何。
 
 ### 参考资料与版本说明
 

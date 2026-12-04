@@ -239,7 +239,7 @@ Die Height = Core Height + Top Margin + Bottom Margin
 `floorplan -noSnapToGrid` 的参数，让工具严格按你给的坐标建边界。不加这个参数，工具会把坐标吸附到最近的网格点——真实项目的尺寸常带小数（如 935.712），吸附后就和上级模块的接口对不上。
 :::
 
-### 五、异形 Die：为什么有时候芯片不是矩形
+### 六、异形 Die：为什么有时候芯片不是矩形
 
 前面算出来的都是矩形 Die。但真实项目里经常要做**切角**——把 Die 的某个角切掉一块。
 
@@ -554,11 +554,11 @@ writeFPlanScript -fileName box.tcl -sections {boundary block pins}
 
 矩形是 **4 个点**，切掉一个角变成 **6 个点**，切两个角是 **8 个点**。打开 `box.tcl` 数一下坐标点就知道生效没有。
 
-### 六、Tcl 命令方式完成同样的操作
+### 七、Tcl 命令方式完成同样的操作
 
 本课针对 Innovus 20.10 的传统 Legacy 命令接口。不要将 Legacy UI 命令与 Stylus Common UI 命令混合使用。
 
-#### 6.1 创建 Floorplan
+#### 7.1 创建 Floorplan
 
 ```tcl
 # 创建初始 Floorplan
@@ -583,7 +583,7 @@ checkFPlan -reportUtil
 
 **命令替换** <LEF_SITE_NAME> 必须替换成工艺库中的真实 Site 名称，不能原样输入尖括号。
 
-#### 6.2 检查 Core 坐标与利用率
+#### 7.2 检查 Core 坐标与利用率
 
 ```tcl
 # 查看 Core 坐标
@@ -596,7 +596,7 @@ checkFPlan -outFile ../reports/fplan_check.rpt -reportUtil
 
 检查报告用于确认 Floorplan 状态、利用率和相关检查结果。实际报告字段以当前版本输出为准。
 
-### 七、常见错误与处理
+### 八、常见错误与处理
 
 | 常见错误 | 可能后果 | 处理方法 |
 |---|---|---|

@@ -1052,7 +1052,7 @@ Pin 应该怎么分布？依据是什么？| 按信号流向分：输入的放�
 - 能用 editPin 完成分边摆放并检查合法性
 :::
 
-### 八、本课总结与下一课
+### 七、本课总结与下一课
 
 - 理解 IO Boundary 与 Die / Core Boundary 的关系。
 - 理解 Port、IO Pin 和 IO Pad 的区别。
