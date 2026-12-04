@@ -449,22 +449,6 @@ puts "CLOCK TREE ECO REVIEW TEMPLATE FINISHED: $run_id"
 
 验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
 :::
-#### 知识检测
-
-| 题号 | 问题 | 参考答案要点 |
-|---|---|---|
-| 1 | Clock Tree ECO 的目的是什么？ | 在已有时钟树上做受控最小修改，尽量保留其他合格分支 |
-| 2 | Clock Tree Graph 与 Skew Group 有什么区别？ | 前者描述 CTS 管理的物理时钟网络，后者定义平衡约束 |
-| 3 | 为什么局部修改可能影响其他 Skew Group？ | 多个 Skew Group 可以共享 Source / Sink 或上游物理节点 |
-| 4 | modify_ccopt_skew_group 会直接移动 Buffer 吗？ | 不会，只修改内存中的 Clock Tree Specification |
-| 5 | Ignore Pin 的作用是什么？ | 指定 Skew Group 不再考虑到达该 Pin 的延迟，也不继续通过该 Pin 平衡 |
-| 6 | 为什么不能直接 dbSet 修改 Clock Buffer Master？ | 可能破坏 CCOpt 内部对象、实例库合法性、Placement 和 Routing 一致性 |
-| 7 | clock_post_route_repair 用于什么？ | 修复路由步骤后 Clock Tree DRV / Skew，可通过 Resize 或 Buffering |
-| 8 | 为什么 ccopt_design 后不一定需要手工再跑 clock_post_route_repair？ | 该修复已集成在 CCOpt 的时钟布线后处理流程中 |
-| 9 | CTD 的 gui_ctd_highlight 用来做什么？ | 高亮从 Clock Root 到指定 Sink 的时钟路径 |
-| 10 | ECO 后为什么要检查所有相关 Skew Group？ | 共享上游节点或重叠 Skew Group 可能受到影响 |
-| 11 | ECO 后为什么要重新跑 Setup / Hold？ | 时钟单元、布线和 Clock Arrival 发生变化 |
-| 12 | 什么情况下不应该执行物理 ECO？ | 根因是约束或 Sink 定义错误、尚未备份、或项目 Flow 未批准 |
 
 :::pitfall 把「改 Spec」当成「改树」
 **现象**：想让某个分支晚一点到，改了 `modify_ccopt_skew_group` 的 skew 目标，然后直接报时序，发现一点没变。
@@ -527,15 +511,6 @@ puts "CLOCK TREE ECO REVIEW TEMPLATE FINISHED: $run_id"
 **后果**：局部修好了，全局变差，而你以为 ECO 是安全的。
 :::
 
-:::quiz
-Clock Tree ECO 和重跑 CTS 分别适合什么场景？| ECO 适合局部问题（某几条路径 skew 大、某个分支延迟异常），速度快、风险小。重跑适合结构性问题（大部分分支都不对、或者前面改了 macro 位置导致树完全失效），局部改已经救不回来了。
-「改 Spec」和「改物理树」有什么区别？| 改 Spec 是改目标值（工具下次优化时的努力方向），不会立刻动任何 buffer，必须再跑一次平衡才生效。改物理树是直接加/删/换 buffer 和连线，立刻生效但影响真实结构。
-为什么改一个 skew group 会影响其他 group？| 因为不同 group 的树部分共享（共同的上游主干）。改下游的平衡会改变上游的负载分布，从而影响共享路径上的其他分支。
-局部 skew 异常时，怎么判断该加 buffer 还是别的方法？| 先在 Clock Tree Graph 里定位：如果是 net delay 特别大（分支物理太长）→ 加 buffer 分段或换层；如果是 cell delay 大（驱动弱）→ 换强驱动；如果是上游负载不均 → 在分叉点调整；如果是约束本身不合理 → 改目标而不是改树。
-Clock Tree ECO 之后必须复验哪几项？| skew（所有 group）、insertion delay（是否变长）、setup/hold（延迟变了时序跟着变）、DRV（新 buffer 可能带来 transition/cap 问题）。不能只看改动的那个 group。
-什么时候应该用 clock_post_route_repair？| 在 route 之后，因为布线引入了真实的 RC 和串扰，导致时钟时序变差时。它做的是布线后的时钟修复，和建树阶段的 ECO 是不同阶段的事。
-为什么说 ECO 比重新建树「风险小但需要更小心」？| 风险小是因为只动局部、算力省、不会推翻已收敛的结果。需要更小心是因为树是共享结构，局部改动会牵动全局平衡，稍不注意就按下葫芦浮起瓢。
-:::
 
 :::check
 - 能判断什么情况用 ECO、什么情况必须重跑 CTS

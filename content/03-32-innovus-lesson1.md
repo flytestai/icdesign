@@ -443,17 +443,6 @@ restoreDesign data/floorplan_01.enc.dat 当前tile名称
 验收标准：第 7 步能说出三个日志文件各自的差别；第 8 步看到的是目录不是文件。
 :::
 
-:::quiz
-Innovus 在 RTL 到 GDSII 流程中处于哪一步？它的输入和输出各是什么？| 处于「后端物理实现」这一步，位置在逻辑综合之后、物理验证与签核之前。输入是综合出来的门级网表（外加 LEF/LIB/SDC 等库与约束），输出是可以交给 Foundry 的版图（GDSII）以及 DEF、SPEF 等中间数据。
-LEF 和 LIB 各自描述什么？少了其中一个会怎样？| LEF 描述物理信息（单元多大、引脚在哪、用哪层金属），LIB 描述时序与功耗信息（延迟、建立保持时间、功耗）。缺 LEF 工具不知道单元占多大地方，摆不下去；缺 LIB 工具算不了时序。两个必须同时有。
-真实项目里 data / rpts / logs / scripts 四个目录各存什么？| data 存 db 数据、网表、SDC、lib、lef、techfile；rpts 存各类报告（时序、DRC、LVS）；logs 存工具运行日志；scripts 存各环节 Tcl 脚本。work 目录只在课程练习里出现，真实生产环境没有。
-flow 和 scripts 有什么区别？谁负责写？| flow 是跑整个 PR 流程的总脚本，把各阶段串起来，通常由专门部门或资深工程师维护；scripts 是每个环节的脚本（floorplan.tcl、cts.tcl 等），由一线后端工程师自己写，然后挂到 flow 上调用。
-公司为什么不让你直接敲 innovus，而要提交到集群？| 因为芯片规模大，Innovus 跑一次要十几 GB 内存和几十分钟以上，本机扛不住，而且一个人占着机器别人就没法用。提交到集群后工具在空闲机器上跑，你这边可以继续做别的事。
-bsub、bjobs、bkill、bqueues 各干什么？用 bkill 有什么风险？| bsub 提交任务，bjobs 查任务状态，bkill 终止任务，bqueues 看队列使用情况。bkill 的风险是杀错别人的任务——集群上几十个人同时跑，杀错会让对方一晚上的工作白费。
-innovus.cmd、innovus.log、innovus.logv 三个文件各记录什么？什么时候看哪个？| cmd 记录你敲过的所有命令（想复现操作或查「我刚干了什么」看它）；log 记录工具行为（读了什么文件、报了什么警告，常规排查看它）；logv 是详细版日志，比 log 细得多（报错看不懂时翻它）。
-saveDesign 存出来的为什么是目录不是文件？只拷走里面一个文件会怎样？| 因为 .enc 是 Innovus 的数据库格式，里面装着版图、网表、约束、工具设置等完整状态，不是单个文件能承载的。只拷一个文件会得到一个残缺的库，source 时缺东西、读不回来。
-按 q 键能查对象属性，这件事在 debug 时为什么特别重要？| 版图上任何一个东西（cell、net、pin）选中后按 q 都能看到它的名字、位置、连接关系、所在层。debug 时最常见的疑问是「这个东西到底是什么」，按 q 是最快的查法，比去 Design Browser 里一层层翻快得多。
-:::
 
 :::check
 - 能用 `innovus -log xxx.log -cpus 2` 启动，并说出三个参数各是什么

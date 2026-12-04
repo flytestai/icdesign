@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-build="125ea37f2b53">
+<html lang="zh-CN" data-build="75fd87284a48">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>第 34 课时｜OptCTS 高级优化：Clock Tree ECO 与 PPA 收敛 · 66 | IC 后端学院</title>
 <meta name="description" content="先用修路来理解：一座城市已经有完整的道路网络，只有其中一条路出现堵塞，不需要把整座城市的道路全部拆掉重建。芯片时钟树也是一样。">
-<link rel="icon" href="/assets/logo.svg?v=125ea37f2b53" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/app.css?v=125ea37f2b53">
+<link rel="icon" href="/assets/logo.svg?v=75fd87284a48" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/app.css?v=75fd87284a48">
 <script>
 /* 旧页面自愈（内联，必须写在这里）。
    为什么不能用 app.js：app.js 本身也可能被缓存成旧版，那样这段检测
@@ -155,8 +155,8 @@
 </head>
 <body data-page="lesson" data-lesson="03-63-innovus-lesson32">
 <header class="top">
-  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=125ea37f2b53" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
-  <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/quiz/">题库</a><a href="/exam/">验收</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
+  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=75fd87284a48" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
+  <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
   <div class="top-right"><div class="lp"><div class="lp-bar"><i id="lp-bar"></i></div><span id="lp-txt">0%</span></div><span class="lp-time" id="lp-time" title="本课累计学习时长（重学也会累加）"></span><button class="ghost" id="btn-reset" title="清除本课学习进度（重新滚动会再次自动记录）">清除进度</button>
 <div id="userchip" class="userchip" hidden>
   <span class="uc-ava" id="uc-ava" aria-hidden="true"></span>
@@ -191,7 +191,6 @@
     <nav id="toc-nav"></nav>
     <div class="toc-f">
       <a href="/">← 返回课程总览</a>
-      <a href="/quiz/">去题库练这一课</a>
     </div>
   </aside>
   <main class="main">
@@ -202,13 +201,13 @@
       <p class="hero-en">Lesson 32: Advanced OptCTS: Clock Tree ECO and PPA</p>
       <p class="hero-sum">先用修路来理解：一座城市已经有完整的道路网络，只有其中一条路出现堵塞，不需要把整座城市的道路全部拆掉重建。芯片时钟树也是一样。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈33 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈29 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="33"><section class="ch" id="l34" data-ch="l34" data-title="第 34 课时｜OptCTS 高级优化：Clock Tree ECO 与 PPA 收敛">
+    <article id="article" data-est-min="29"><section class="ch" id="l34" data-ch="l34" data-title="第 34 课时｜OptCTS 高级优化：Clock Tree ECO 与 PPA 收敛">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l34"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <div class="goal"><span>本章目标</span>能说出 Clock Tree ECO 和重跑 CTS 各自适用的场景；能先用 Buffer Tree 看清结构再动手，而不是直接改；能使用 ecoAddRepeater / ecoChangeCell / ecoDeleteRepeater 三条命令，并说出各自参数的作用；能预判一次 ECO 会影响哪些 skew group（因为分支共享）；能在 ECO 之后复验四项（skew、latency、setup/hold、DRV），确认没有按下葫芦浮起瓢。</div>
 <div class="scene"><div class="scene-h">工作场景 · 时序优化跑完了，大部分都好了，就剩几条路径。<strong>重跑整个 CTS 要几小时，还可能把好的地方弄坏。</strong> 这时候用 ECO：直接改物理树上的几个 buffer，几分钟见效。但 ECO 有个陷阱——时钟树是共享结构，你可能在修 A 的时候把 B 弄坏了。这一课讲三条 ECO 命令，以及动手前怎么预判影响范围。</div><div class="scene-b"></div></div>
@@ -341,8 +340,6 @@
 <p><strong>命令边界</strong> Interactive ECO 命令的参数和后续布线行为受 Innovus 版本、UI 模式、数据库状态和 ECO 类型影响。Post-Mask ECO 另有命令限制；本课示例不适用于直接修改 Post-Mask 数据库。执行前核对本机 man ecoAddRepeater、man ecoChangeCell、man ecoDeleteRepeater、man ecoPlace、man ecoRoute。</p>
 <div class="lab"><div class="lab-h"><span class="lab-tag">动手</span>上机练一遍</div><div class="lab-b"><ol><li>恢复 Post-CTS 数据库，记录 Top、Run ID、Innovus 20.10 版本和当前布线状态。</li><li>保存 before_clock_eco.enc。</li><li>运行 Setup / Hold / Clock Tree / Skew Group 基线报告。</li><li>在 CTD 中定位一个 Insertion Delay 异常的 Clock Branch。</li><li>使用 Display Buffer Tree 查看该分支的上下游连接。</li><li>记录该 Buffer 是否属于多个 Skew Group 或共享 Clock Branch。</li><li>选择一个明确需要分担负载的 Clock Net，评估 ecoAddRepeater 的适用性。</li><li>先使用 Eval / What-if 检查新增 Buffer 的时序影响。</li><li>在独立数据库分支中执行一次受控 Buffer ECO。</li><li>完成 ECO Place / Route，并检查合法性。</li><li>选择一个驱动能力不合适的 Buffer，评估 ecoChangeCell。</li><li>选择一个已经确认冗余的 Buffer，评估 ecoDeleteRepeater。</li><li>使用 setUsefulSkewMode -maxAllowedDelay 限制 Slack Borrowing，并记录变化。</li><li>检查所有受影响的 Skew Group、Setup / Hold 和 DRV。</li><li>比较 Clock Area、Buffer Count、Power、WNS / TNS 和 Congestion。</li><li>若结果退化，回滚数据库并记录原因。</li><li>保存最终数据库、ECO 命令、Log、报告和结论。</li></ol>
 <p>验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。</p></div></div>
-<h4>知识检测</h4>
-<div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>参考答案要点</th></tr></thead><tbody><tr><td>1</td><td>Clock Tree ECO 和重新运行 CTS 有什么区别？</td><td>ECO 尽量局部修改；重新 CTS 可能影响整棵时钟树。</td></tr><tr><td>2</td><td>ecoAddRepeater 的主要作用是什么？</td><td>在指定 Net 或 Term 上插入 Buffer / Repeater。</td></tr><tr><td>3</td><td>为什么只选部分 Sink 时需要核对 Term？</td><td>Term 必须属于同一 Net，选错会改变非目标分支。</td></tr><tr><td>4</td><td>ecoChangeCell 主要用于什么？</td><td>更换已有单元或调整驱动能力。</td></tr><tr><td>5</td><td>ecoDeleteRepeater 什么时候可以使用？</td><td>确认 Buffer 冗余、删除后不破坏时钟平衡和 DRV 时。</td></tr><tr><td>6</td><td>为什么 ECO 后还要执行 Place / Route？</td><td>新增或修改单元可能改变物理位置和连接布线。</td></tr><tr><td>7</td><td>为什么共享 Buffer 修改后要检查多个 Skew Group？</td><td>共享上游变化会影响多个下游时钟分支。</td></tr><tr><td>8</td><td>setUsefulSkewMode -maxAllowedDelay 的作用是什么？</td><td>限制 Useful Skew 从相邻寄存器借用的 Slack。</td></tr><tr><td>9</td><td>为什么 maxAllowedDelay 不能随便设大？</td><td>可能改善 Setup，却引入其他路径的 Setup / Hold 风险。</td></tr><tr><td>10</td><td>Useful Skew 为什么可能降低 Clock Area / Power？</td><td>避免对有过多 Slack 的 Sink 做不必要的平衡。</td></tr><tr><td>11</td><td>为什么 40nm 不能直接认为 Inverter 比 Buffer 更好？</td><td>工艺、库和设计目标不同，实际效率需要 Liberty 数据验证。</td></tr><tr><td>12</td><td>ECO 成功最少要检查哪些指标？</td><td>Setup、Hold、Skew、Insertion Delay、DRV、Area、Power 和物理合法性。</td></tr></tbody></table></div>
 <div class="pit"><div class="pit-h">常见坑 · 不看 Buffer Tree 就直接加 buffer</div><div class="pit-b"><p><strong>现象</strong>：某个 sink 的 skew 大，直接 <code>ecoAddRepeater</code> 在那条分支上加了一个。</p>
 <p><strong>事实</strong>：不同位置的插入效果完全不同：</p>
 <div class="tbl"><table><thead><tr><th>插在哪</th><th>影响</th></tr></thead><tbody><tr><td>靠近根（共享段）</td><td>影响所有下游 sink，可能整组都变晚</td></tr><tr><td>靠近该 sink（独占段）</td><td>只影响它自己</td></tr><tr><td>插在已经驱动不足的 buffer 之后</td><td>可能让 transition 更差</td></tr></tbody></table></div>
@@ -362,28 +359,6 @@
 <p><strong>必须复验四项</strong>：</p>
 <ul><li>skew（<strong>所有</strong> group，不只是改的那个）</li><li>insertion delay（有没有整体变长）</li><li>setup / hold（延迟变了时序跟着变）</li><li>DRV（新加的 buffer 可能带来 transition/cap 问题）</li></ul>
 <p><strong>后果</strong>：局部修好、全局变差，而你以为 ECO 是安全的。</p></div></div>
-<div class="quiz"><div class="quiz-h">自测</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>Clock Tree ECO 和重跑 CTS 各适用什么场景？</div>
-  <div class="q-a">ECO 适合局部、少量路径的问题（几条路径 skew 大、某个分支延迟异常），快且风险小。重跑适合结构性问题（大部分分支都不对、macro 位置大改导致树失效），局部改已经救不回来。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>为什么必须先用 Buffer Tree 看清结构再动手？</div>
-  <div class="q-a">因为插入位置决定了影响范围：靠近根（共享段）会影响所有下游 sink，靠近 sink（独占段）只影响它自己。不看就动手，很容易在共享段操作，把整组都改坏。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>什么是共享分支？为什么它是 ECO 的最大风险？</div>
-  <div class="q-a">共享分支是多个 skew group 共用的上游路径。改它上面的任何东西，所有依赖它的 group 都会受影响。风险在于影响面分散、难归因，容易「修一个坏三个」。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>ecoAddRepeater、ecoChangeCell、ecoDeleteRepeater 各做什么？</div>
-  <div class="q-a">ecoAddRepeater 插入新的 buffer/inverter（增加延迟或驱动）；ecoChangeCell 把现有单元换成另一种（改驱动能力或 VT）；ecoDeleteRepeater 删除冗余单元（减少延迟和面积）。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>删 inverter 时为什么必须加 -invPair？</div>
-  <div class="q-a">因为有些地方用两个 inverter 背靠背代替 buffer。只删一个会让信号反相，导致功能错误。这个错时序报告看不出来（延迟可能还更好），只有功能仿真或 LVS 能发现。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>ECO 之后必须复验哪四项？</div>
-  <div class="q-a">skew（所有 group，不只看改的那个）、insertion delay（是否整体变长）、setup/hold（延迟变了时序跟着变）、DRV（新单元可能带来 transition/cap 问题）。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>一次 ECO 影响多个 group 时，该怎么决定做不做？</div>
-  <div class="q-a">先看这个分支被几个 group 共享、各自余量多少。如果共享深、其余 group 余量紧，就不该在共享段动手——改 spec（调目标）比改物理树更安全，或者退到更靠下的分支去改。</div>
-</div></div>
 <div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul><li>能判断什么时候用 ECO、什么时候必须重跑</li><li>知道动手前必须先看 Buffer Tree，确认独占段在哪</li><li>能区分共享分支与独占段，并预判影响范围</li><li>会用三条 ECO 命令，并知道 -invPair 的必要性</li><li>能判断共享太深时应该改 spec 而不是改树</li><li>掌握 ECO 后必验的四项</li></ul></div>
 <h3>十四、本课总结与 OptCTS 阶段完成</h3>
 <ul><li>理解 Clock Tree ECO 与重新运行 CTS 的区别。</li><li>能够使用 CTD 和 Display Buffer Tree 定位异常分支。</li><li>掌握 ecoAddRepeater 的整网和指定 Sink 两种基本用法。</li><li>理解 ecoChangeCell 的 Upsize / Downsize 权衡。</li><li>知道 ecoDeleteRepeater 的使用条件和风险。</li><li>能够识别共享 Clock Branch 对多个 Skew Group 的影响。</li><li>掌握 Useful Skew 的 maxAllowedDelay 和 effort 控制。</li><li>能够评估 Clock Buffer 数量、面积、功耗和电气规则。</li><li>建立 ECO 前后 QoR 对比、回滚和归档流程。</li></ul>
@@ -431,9 +406,9 @@
     </div>
   </main>
 </div>
-<script src="/assets/shell.js?v=125ea37f2b53"></script>
-<script src="/assets/tcl.js?v=125ea37f2b53"></script>
-<script src="/assets/app.js?v=125ea37f2b53"></script>
-<script src="/assets/aiwidget.js?v=125ea37f2b53" defer></script>
+<script src="/assets/shell.js?v=75fd87284a48"></script>
+<script src="/assets/tcl.js?v=75fd87284a48"></script>
+<script src="/assets/app.js?v=75fd87284a48"></script>
+<script src="/assets/aiwidget.js?v=75fd87284a48" defer></script>
 </body>
 </html>

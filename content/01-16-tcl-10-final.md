@@ -2,19 +2,19 @@
 id: 01-16-tcl-10-final
 no: 16
 stage: 1
-title: TCL 第 10 讲 · 综合实战 + 结课自测
-en: Tcl 10 - Final Project & Self Test
+title: TCL 第 10 讲 · 综合实战与知识点清单
+en: Tcl 10 - Final Project & Checklist
 hours: 1
 minutes: 60
-tags: [Tcl, 综合实战, EDA, 自测, 结课]
-summary: EDA 风格综合脚本（列表+proc+foreach+命令替换串起全部知识点）、结课自测 10 题（覆盖全部知识点）、知识点全覆盖清单（31 条对照表）、后续学习路线。
+tags: [Tcl, 综合实战, EDA, 结课]
+summary: EDA 风格综合脚本（列表+proc+foreach+命令替换串起全部知识点）、知识点全覆盖清单（31 条对照表）、后续学习路线。
 ---
 
 ## 10.1 EDA 风格综合脚本（文档场景） {#final}
 
 把变量、列表、循环、函数、命令替换**全部用上**——模拟版图工具里批量处理内存单元：
 
-:::goal 读懂并跑通 EDA 综合脚本；通过结课自测 10 题验证全部知识点掌握；对照知识点清单查漏补缺。
+:::goal 读懂并跑通 EDA 综合脚本，能说清每一行用了哪个知识点；对照知识点清单查漏补缺。
 :::
 
 ```tcl
@@ -88,24 +88,7 @@ puts "全部 $total 个单元处理完毕"
 | `[get_cells $mem]` | 命令替换嵌套（EDA 命令） | 第 2 / 3 讲 |
 | `puts "全部 $total 个..."` | 双引号内变量替换 | 第 2 讲 |
 
-## 10.2 结课自测（覆盖全部知识点） {#quiz10}
-
-每题先自己作答，再点开看参考答案：
-
-:::quiz
-环境类：innovus 打不开怎么办？win / exit 是干什么的？| 打开 `~/.bashrc` 增加 `source /opt/cadence/cds.sh` 等工具脚本行，然后 `source .bashrc` 重新加载。`win` 打开 Innovus 版图窗口；`exit` / `close` 关闭。
-变量类：set a.1 100 后如何正确调用它？| 用 `${a.1}` 包裹调用。直接写 `$a.1` 会被解析成"变量 a + 字符串 .1"，报错 can't read "a": no such variable。
-append、incr、expr 各解决什么问题？整数除法的坑是什么？| append 做字符串追加拼接；incr 做整数递增/递减（默认 +1，负数为递减）；expr 做数值运算。坑：整数除整数结果还是整数（5/3=1），想得到小数至少一边要写成浮点数（5.0/3）。
-数组类：array set 第一个参数有什么限制？unset 数组(键) 和 unset 数组的区别？| array set 第一个参数必须是不带括号和 key 的纯数组名。`unset 数组(键)` 只删除单个元素（再访问报 no such element in array）；`unset 数组` 删除整个数组（再访问报 no such array）。
-列表类：lappend 和 lreplace 谁改源数据？lsort 排数字要加什么参数？| lappend 直接修改源数据；lreplace 不修改源数据（返回新列表，需要 set 接住）。lsort 排数字必须加 `-integer`（默认是字符串字典排序），降序加 `-decreasing`。
-取嵌套列表第 2 行第 3 列的两种写法？| ① 双层写法：`lindex [lindex $class_list 1] 2`；② 多级连写：`lindex $class_list 1 2`（由外向内）。
-if 的四大语法铁律？| ① `}` 和 elseif/else 同行且中间有空格；② 条件必须用 {} 包裹且 { 不能换行；③ 全部用英文半角符号；④ TCL 严格一行一条命令，不能用换行切开 if 命令。
-while 三要素是什么？缺了哪个会死循环？| 初始化 → 判断 → 更新。缺了"更新"（如 `incr i`）就死循环；另可用 `while {1}` + `break` 做无限循环。
-args 必须写在参数列表什么位置？| 必须写在参数列表最后；只有 args 时表示可传 0、1、任意多个参数，args 把传入参数打包成一个列表。
-proc 不写 return，返回什么？| 返回最后一条命令的结果。
-:::
-
-## 10.3 知识点全覆盖清单（文档 → 课程对照） {#checklist}
+## 10.2 知识点全覆盖清单（文档 → 课程对照） {#checklist}
 
 对照文档章节逐条检查，全部打勾 = 文档知识点无一遗漏：
 
@@ -143,7 +126,7 @@ proc 不写 return，返回什么？| 返回最后一条命令的结果。
 | 五、5 | global 全局变量 / 局部变量 | 第 9 讲 9.5 |
 | 五、6 | max 综合示例 / proc 核心语法总结 | 第 9 讲 9.6-9.7 |
 
-## 10.4 从这里继续走 {#next}
+## 10.3 从这里继续走 {#next}
 
 学完本课程，你就具备读/写 EDA 工具（Innovus、DC、PT）TCL 脚本的**核心语法**了。
 
@@ -155,6 +138,5 @@ proc 不写 return，返回什么？| 返回最后一条命令的结果。
 
 :::check
 - EDA 综合脚本逐行能说清用了哪个知识点
-- 结课自测 10 题全部答对
 - 知识点清单 31 条全部打勾
 :::

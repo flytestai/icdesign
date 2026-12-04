@@ -6,15 +6,14 @@
 产物
   web/index.html                 首页（学习路线）
   web/lesson/<id>/index.html     每一课
-  web/quiz/index.html            题库（随机抽题 + 错题本）
   web/glossary/index.html        术语总表（全站 :::term 自动汇总）
   web/search/index.html          全站搜索
   web/progress/index.html        进度看板
   web/cheatsheet/index.html      命令速查（content/_cheatsheet.md）
-  web/data/{catalog,quiz,glossary,search}.json
+  web/data/{catalog,glossary,search}.json
 
 设计原则
-1. 单一数据源：目录、题库、术语、搜索索引全部从 content/*.md 解析生成，
+1. 单一数据源：目录、术语、搜索索引全部从 content/*.md 解析生成，
    不存在"页面改了目录没改"的漂移。
 2. 零依赖：只用标准库。
 3. 块语法（写在 md 里，独立成行）：
@@ -24,7 +23,7 @@
    :::term English | 中文
    :::pitfall 坑标题
    :::lab 动手标题
-   :::quiz        （每行 "问题|答案"）
+   :::interview  （面试题，每行 "?问题|参考答案[|追问]"）
    :::check       （每行 "- 过关项"）
    :::note 旁注标题
    :::sandbox 预设名 | 提示语
@@ -297,7 +296,7 @@ def bust(html):
     return html
 
 
-NAV = [("/", "课程"), ("/playground/", "练习场"), ("/quiz/", "题库"), ("/exam/", "验收"), ("/glossary/", "术语"),
+NAV = [("/", "课程"), ("/playground/", "练习场"), ("/glossary/", "术语"),
        ("/abbr/", "缩写"), ("/cheatsheet/", "速查"), ("/search/", "搜索"), ("/progress/", "进度"),
        ("/leaderboard/", "排行")]
 
@@ -378,21 +377,6 @@ def render_term(arg, body):
 </div>"""
 
 
-def render_quiz(arg, body):
-    rows = []
-    for line in body:
-        if "|" not in line:
-            continue
-        q, a = line.split("|", 1)
-        rows.append(f"""<div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>{inline(q.strip())}</div>
-  <div class="q-a">{inline(a.strip())}</div>
-</div>""")
-    if not rows:
-        return ""
-    return f'<div class="quiz"><div class="quiz-h">自测</div>{"".join(rows)}</div>'
-
-
 def render_interview(arg, body):
     """面试题块。
 
@@ -458,8 +442,6 @@ def render_block(name, arg, body):
         return f'<div class="pit"><div class="pit-h">常见坑 · {inline(arg)}</div><div class="pit-b">{md(chr(10).join(body))}</div></div>'
     if name == "lab":
         return f'<div class="lab"><div class="lab-h"><span class="lab-tag">动手</span>{inline(arg)}</div><div class="lab-b">{md(chr(10).join(body))}</div></div>'
-    if name == "quiz":
-        return render_quiz(arg, body)
     if name == "interview":
         return render_interview(arg, body)
     if name == "tip":
@@ -784,16 +766,15 @@ def chapter_est_min(raw):
     """估算一章的预计学习时长（分钟），防刷分与展示共用。
 
     口径：学习场景的慢读 ~220 字/分钟；每个代码块 +0.5 分钟（要跟着敲），
-    每个练习/沙箱/测验块 +1 分钟。下限 1 分钟。
+    每个练习/沙箱块 +1 分钟。下限 1 分钟。
     只数中文字符（代码、缩写不按字数算时长），避免图配多了把时长撑虚。"""
     txt = re.sub(r"```.*?```", "", raw, flags=re.S)          # 代码不按字数
     txt = re.sub(r"^:::[a-z]+[^\n]*$", "", txt, flags=re.M)   # 块标记行
     txt = re.sub(r"^---.*?^---$", "", txt, flags=re.S | re.M)
     cn = len(re.findall(r"[\u4e00-\u9fff]", txt))
     code = len(re.findall(r"^[ \t]*```", raw, re.M)) // 2
-    quiz = len(re.findall(r"^:::quiz", raw, re.M))
     lab = len(re.findall(r"^:::(?:lab|sandbox|tclsh|tclrun|check)", raw, re.M))
-    m = cn / 220.0 + code * 0.5 + quiz * 1.0 + lab * 1.0
+    m = cn / 220.0 + code * 0.5 + lab * 1.0
     return max(1, round(m))
 
 
@@ -824,7 +805,7 @@ def load_all():
 
 # ---------------------------------------------------------------- 数据抽取
 def build_data(lessons):
-    gloss, quiz, index = [], [], []
+    gloss, index = [], []
     for L in lessons:
         no, title, stage = str(L.get("no", "")), L.get("title", ""), int(L.get("stage", 0))
         for ch in L["chapters"]:
@@ -849,33 +830,13 @@ def build_data(lessons):
                     "stage": stage, "stageName": STAGE_SHORT.get(stage, ""),
                     "ch": ch["id"], "chTitle": ch["title"],
                 })
-            # 自测题
-            for m in BLOCK_RE.finditer(raw):
-                if m.group(1) != "quiz":
-                    continue
-                for line in m.group(3).split("\n"):
-                    if "|" not in line:
-                        continue
-                    q, a = line.split("|", 1)
-                    q, a = plain_line(q), a.strip()
-                    a = re.sub(r"`([^`]+)`", r"\1", a)
-                    a = re.sub(r"\*\*([^*]+)\*\*", r"\1", a)
-                    if not q.strip():
-                        continue
-                    quiz.append({
-                        "id": f"{L['id']}-{ch['id']}-{len(quiz)}",
-                        "q": q.strip(), "a": a.strip(),
-                        "lesson": L["id"], "lessonTitle": title, "no": no,
-                        "stage": stage, "stageName": STAGE_SHORT.get(stage, ""),
-                        "ch": ch["id"], "chTitle": ch["title"],
-                    })
             index.append({
                 "lesson": L["id"], "title": title, "no": no, "stage": stage,
                 "stageName": STAGE_SHORT.get(stage, ""),
                 "ch": ch["id"], "chTitle": ch["title"],
                 "text": ch["plain"][:6000],
             })
-    return gloss, quiz, index
+    return gloss, index
 
 
 def load_doc_glossary(existing):
@@ -1119,7 +1080,6 @@ PAGE = HEAD + """
     <nav id="toc-nav"></nav>
     <div class="toc-f">
       <a href="/">← 返回课程总览</a>
-      <a href="/quiz/">去题库练这一课</a>
     </div>
   </aside>
   <main class="main">
@@ -1211,7 +1171,6 @@ HOME = HEAD + """
   <div class="qgrid">
     <a class="qcard qcard-lb" href="/leaderboard/"><b>🏆 学习排行榜</b><span>按累计学习时长排名 · 看看自己排第几</span></a>
     <a class="qcard" href="/playground/"><b>代码练习场</b><span>Linux 命令 + Tcl 代码 · 按课程顺序练 · 浏览器里直接跑</span></a>
-    <a class="qcard" href="/quiz/"><b>题库</b><span>{nquiz} 道自测题 · 随机抽题 · 错题本</span></a>
     <a class="qcard" href="/glossary/"><b>术语表</b><span>{nterm} 条中英对照 · 按阶段筛选</span></a>
     <a class="qcard" href="/abbr/"><b>缩写解码</b><span>PR 里的三字母缩写 · 按场景分七组一页查</span></a>
     <a class="qcard" href="/cheatsheet/"><b>命令速查</b><span>Tcl / Linux 常用命令一页查</span></a>
@@ -1387,7 +1346,7 @@ def innovus_home_rows(plan, by_id):
     return ''.join(rows), total_refs
 
 
-def build_home(lessons, nquiz, nterm, plan):
+def build_home(lessons, nterm, plan):
     by_id = {L["id"]: L for L in lessons}
     by_stage = {}
     for L in lessons:
@@ -1424,14 +1383,14 @@ def build_home(lessons, nquiz, nterm, plan):
         page="home", lesson="home", nav=nav_html("/"),
         right='<a class="ghost" href="#plan">学习路线</a><a class="ghost" href="/progress/">我的进度</a>',
         first=lessons[0]["id"], stages="".join(stages_html), stats=stats,
-        nquiz=nquiz, nterm=nterm, nlesson=len(lessons), nchapter=nch, nhours=nhours,
+        nterm=nterm, nlesson=len(lessons), nchapter=nch, nhours=nhours,
     ).replace("%%AUTHCHIP%%", AUTH_CHIP)
     open(os.path.join(WEB, "index.html"), "w", encoding="utf-8").write(bust(html))
 
 
 # ---------------------------------------------------------------- 子页面
 # 这些页面也计学习时长（与 server/app.py 的 EXTRA_STUDY_PAGES 对应）。
-STUDY_SUBPAGES = ("playground", "quiz", "exam", "glossary", "abbr",
+STUDY_SUBPAGES = ("playground", "glossary", "abbr",
                   "cheatsheet", "search", "progress", "leaderboard")
 
 
@@ -1451,21 +1410,6 @@ def subpage(slug, title, lead, body, active=""):
     open(os.path.join(d, "index.html"), "w", encoding="utf-8").write(bust(html))
 
 
-QUIZ_BODY = """
-<div class="qbar">
-  <div class="qbar-l">
-    <button class="tab on" data-tab="draw" type="button">随机抽题</button>
-    <button class="tab" data-tab="wrong" type="button">错题本 <i id="wrong-n">0</i></button>
-    <button class="tab" data-tab="all" type="button">全部题目</button>
-  </div>
-  <div class="qbar-r">
-    <select id="q-stage"><option value="">全部阶段</option></select>
-    <button class="pri" id="q-start" type="button">开始 10 题</button>
-  </div>
-</div>
-<div id="quiz-panel" class="qpanel"><p class="qempty">点右上角"开始 10 题"，随机抽 10 道；答完点"看答案"自评，答错的会自动进错题本。</p></div>
-"""
-
 GLOSS_BODY = """
 <div class="gbar">
   <input id="g-q" type="search" placeholder="搜英文缩写或中文，例如 DRC / 时钟树 / 布线">
@@ -1484,17 +1428,11 @@ SEARCH_BODY = """
 <div id="s-list" class="slist"></div>
 """
 
-EXAM_BODY = """
-<div class="xnote">每个阶段一套<b>验收卷</b>：从该阶段全部课程的自测题里随机抽题（题多的阶段抽 20 道，题少的全出）。逐题自评计分，<b>80 分过关</b>。过关记录保存在本机浏览器，进度看板上会标"已验收"。建议：学完一个阶段立刻验收——不过关的题会告诉你该回哪一课复习。</div>
-<div id="x-stages" class="xlist"></div>
-<div id="x-panel" class="xpanel" hidden></div>
-"""
-
 LEADERBOARD_BODY = """
 <div class="lb-wrap">
   <div class="lb-hero">
     <h2>学习排行榜</h2>
-    <p>统计课程、题库、验收、术语、练习场等学习页在前台的时长。页面不在前台立即暂停；连续 10 分钟无操作判定挂机，该时段不计入。</p>
+    <p>统计课程、术语、练习场等学习页在前台的时长。页面不在前台立即暂停；连续 10 分钟无操作判定挂机，该时段不计入。</p>
   </div>
   <div class="lb-me" id="lb-me" hidden></div>
   <div class="lb-card">
@@ -1574,9 +1512,7 @@ def build_playground():
             PLAYGROUND_BODY)
 
 
-def build_subpages(lessons, nquiz, nterm):
-    subpage("quiz", "题库", f"{nquiz} 道自测题，按阶段筛选、随机抽题、自动记错题。", QUIZ_BODY)
-    subpage("exam", "阶段验收", "学完一个阶段来验一验：随机抽题、80 分过关、进度看板留痕。", EXAM_BODY)
+def build_subpages(lessons, nterm):
     subpage("glossary", "术语表", f"全站 {nterm} 条术语，英文原名 + 中文 + 白话解释 + 出处。", GLOSS_BODY)
     subpage("search", "搜索", "全站章节级搜索，命中后直接跳到对应小节。", SEARCH_BODY)
     subpage("progress", "学习进度", "按阶段看完成度，知道下一步该学哪一章。", PROGRESS_BODY)
@@ -1634,12 +1570,12 @@ def main():
     by_id = {L["id"]: L for L in lessons}
     plan = study_plan(lessons)
     _CTX["by_id"], _CTX["plan"] = by_id, plan
-    gloss, quiz, index = build_data(lessons)
+    gloss, index = build_data(lessons)
     gloss.extend(load_doc_glossary(gloss))
     for L in lessons:
         build_lesson(L, plan, by_id)
-    build_home(lessons, len(quiz), len(gloss), plan)
-    build_subpages(lessons, len(quiz), len(gloss))
+    build_home(lessons, len(gloss), plan)
+    build_subpages(lessons, len(gloss))
 
     cat = {
         "version": datetime.now().strftime("%Y.%m.%d"),
@@ -1657,7 +1593,7 @@ def main():
             "est_min": sum(int(c.get("est", 1)) for c in L["chapters"]),
         } for L in lessons],
         "counts": {"lessons": len(lessons), "chapters": sum(len(L["chapters"]) for L in lessons),
-                   "quizzes": len(quiz), "terms": len(gloss)},
+                   "terms": len(gloss)},
         # 自动学习路线（课表顺序）+ 每课上下课。前端「继续学习」「上一课/下一课」
         # 和服务端 /api/next 都读这两项，避免首页、课页各处各走一套顺序。
         "route": plan["route"],
@@ -1667,12 +1603,10 @@ def main():
     dump = lambda name, obj: open(os.path.join(DATA, name), "w", encoding="utf-8").write(
         json.dumps(obj, ensure_ascii=False, separators=(",", ":")))
     dump("catalog.json", cat)
-    dump("quiz.json", quiz)
     dump("glossary.json", gloss)
     dump("search.json", index)
 
-    print(f"build ok: {len(lessons)} lessons / {cat['counts']['chapters']} chapters / "
-          f"{len(quiz)} quizzes / {len(gloss)} terms")
+    print(f"build ok: {len(lessons)} lessons / {cat['counts']['chapters']} chapters / {len(gloss)} terms")
     for L in lessons:
         print(f"  {str(L.get('no','')):<5} {L['id']:<26} {len(L['chapters'])} ch")
     return 0

@@ -157,16 +157,6 @@ grep -n "DIRECTION" design.def | head -10
 验收标准：能报出某个单元有几个 input pin、几个 output pin，并从 def 里读出至少两个 port 的名字、方向与所在层。
 :::
 
-:::quiz
-Pin 与 Port 的层级差别是什么？| Pin 属于 Cell 层（标准单元/宏单元自己的引脚，写在 cell lef 里，改不了）；Port 属于 Block 层（整个模块对外的接口，floorplan 时摆放或被顶层指定）。
-DFF 的 CK / D / Q / S 分别是什么？| CK 时钟输入、D 数据输入、Q 数据输出、S 测试扫描相关输入。
-Input / Output 为什么说是相对的？| 同一个信号在驱动方是 Output、在接收方是 Input；箭头朝内是 Input、朝外是 Output，必须先确定站在谁的角度。
-Port 的三个关键属性是什么？| 位置（在边缘哪一段）、顺序（总线内如何排列）、方向（Input/Output）。
-模块翻转或旋转 90 度后，port 会有什么问题？| port 的物理顺序/位置随之改变；若顶层按原朝向连接，拼上去会错位，所以朝向要和顶层锁定一致。
-顶层给 def 文件的场景下，port 位置能自己改吗？| 不能。def 里写死了面积与 port 位置，必须遵守，否则拼不上顶层。
-为什么说 Memory 只需要关心 port？| 它是第三方封装好的宏单元，内部逻辑无需处理，PR 只关心尺寸、pin 分布、朝向和周围通道（内部是禁布区）。
-描述尺寸时应该用哪两个词？lef 的 SIZE 先后顺序是什么？| 用 width（宽）和 height（高）；SIZE 前面是宽（X），后面是高（Y）。
-:::
 
 :::check
 - 能一句话区分 pin（Cell 层）与 port（Block 层）

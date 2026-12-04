@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-build="125ea37f2b53">
+<html lang="zh-CN" data-build="75fd87284a48">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>第 23 课时｜Post-CTS 优化与 Hold 修复 · 55 | IC 后端学院</title>
 <meta name="description" content="上一课 CTS 建好真实时钟树，本课修 hold。除 Hold Buffer 与 Delay Cell 选择外，补充：串扰在什么条件下产生、shielding 为什么用 VSS 且只做主干、clock transition 超标的三步修法、Clock Tree Debugger 与电路图两个视图的分工。">
-<link rel="icon" href="/assets/logo.svg?v=125ea37f2b53" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/app.css?v=125ea37f2b53">
+<link rel="icon" href="/assets/logo.svg?v=75fd87284a48" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/app.css?v=75fd87284a48">
 <script>
 /* 旧页面自愈（内联，必须写在这里）。
    为什么不能用 app.js：app.js 本身也可能被缓存成旧版，那样这段检测
@@ -155,8 +155,8 @@
 </head>
 <body data-page="lesson" data-lesson="03-52-innovus-lesson21">
 <header class="top">
-  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=125ea37f2b53" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
-  <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/quiz/">题库</a><a href="/exam/">验收</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
+  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=75fd87284a48" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
+  <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
   <div class="top-right"><div class="lp"><div class="lp-bar"><i id="lp-bar"></i></div><span id="lp-txt">0%</span></div><span class="lp-time" id="lp-time" title="本课累计学习时长（重学也会累加）"></span><button class="ghost" id="btn-reset" title="清除本课学习进度（重新滚动会再次自动记录）">清除进度</button>
 <div id="userchip" class="userchip" hidden>
   <span class="uc-ava" id="uc-ava" aria-hidden="true"></span>
@@ -191,7 +191,6 @@
     <nav id="toc-nav"></nav>
     <div class="toc-f">
       <a href="/">← 返回课程总览</a>
-      <a href="/quiz/">去题库练这一课</a>
     </div>
   </aside>
   <main class="main">
@@ -202,13 +201,13 @@
       <p class="hero-en">Lesson 21: Post-CTS Optimization and Hold Fixing</p>
       <p class="hero-sum">上一课 CTS 建好真实时钟树，本课修 hold。除 Hold Buffer 与 Delay Cell 选择外，补充：串扰在什么条件下产生、shielding 为什么用 VSS 且只做主干、clock transition 超标的三步修法、Clock Tree Debugger 与电路图两个视图的分工。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈36 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈32 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="36"><section class="ch" id="l23" data-ch="l23" data-title="第 23 课时｜Post-CTS 优化与 Hold 修复">
+    <article id="article" data-est-min="32"><section class="ch" id="l23" data-ch="l23" data-title="第 23 课时｜Post-CTS 优化与 Hold 修复">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l23"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <div class="goal"><span>本章目标</span>能解释为什么 CTS 之后 hold 才第一次成为真问题（时钟从 ideal 变真实）；能说清 hold 违例的本质是「数据来得太早」而不是「太晚」；能判断该用 hold buffer 还是 delay cell，以及各自代价；能说清修 hold 为什么会把 setup 弄坏，以及怎么避免；能按「先修 DRV、再修 hold、回头看 setup」的顺序做 Post-CTS 收敛；能用修复前后的 WNS/TNS/违例数对比判断是否真的变好。</div>
 <div class="scene"><div class="scene-h">工作场景 · CTS 建完时钟树，时钟终于变成真实的了：每个触发器的时钟到达时间都不一样。<strong>这时候一个之前一直隐身的敌人出现了——hold 违例。</strong> place 阶段它一直不存在（因为时钟理想），现在突然大面积冒出来。这一课讲清 hold 是怎么来的、怎么修、以及修它为什么又会把 setup 弄坏。</div><div class="scene-b"></div></div>
@@ -355,8 +354,6 @@
 <p><strong>完整 CCOpt 流程提醒</strong> 如果第二十课选择完整 ccopt_design，额外的 Post-CTS Setup 优化通常不是必需的；但仍应检查 Hold，并按项目流程执行 optDesign -postCTS -hold。</p>
 <div class="lab"><div class="lab-h"><span class="lab-tag">动手</span>上机练一遍</div><div class="lab-b"><ol><li>恢复第二十课 Post-CTS Checkpoint，确认 Top Name、Run ID 和数据库状态。</li><li>保存 before_hold_fix.enc，记录当前数据库版本。</li><li>确认活动 Hold View、RC Corner、OCV / AOCV、CPPR 和 Clock Propagation 设置正确。</li><li>运行 timeDesign -postCTS -hold，保存优化前 Hold 报告。</li><li>选取一条最差 Hold Path，记录 Startpoint、Endpoint、Data Early、Launch Early、Capture Late 和 Hold Slack。</li><li>检查该路径是否为短数据路径，是否存在不利 Capture Late Skew。</li><li>确认 Delay Cell / Buffer 候选单元在 Liberty / LEF 和活动 MMMC Views 中可用。</li><li>确认 Hold Uncertainty 合理，Setup / Hold Multicycle 约束一致。</li><li>按项目 Flow 执行 optDesign -postCTS -hold。</li><li>重新运行 timeDesign -postCTS -hold 和 timeDesign -postCTS。</li><li>比较 Hold WNS / TNS / Violating Paths，以及 Setup WNS / TNS。</li><li>检查新增 Buffer / Delay Cell 数量、面积和 Transition / Cap DRV。</li><li>保存 after_hold_fix.enc、报告、HoldVioData 和 Innovus Log。</li></ol>
 <p>验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。</p></div></div>
-<h4>知识检测</h4>
-<div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>参考答案要点</th></tr></thead><tbody><tr><td>1</td><td>Setup 和 Hold 分别检查什么？</td><td>Setup 防止数据太晚到；Hold 防止数据太早变化</td></tr><tr><td>2</td><td>为什么 CTS 后 Hold 可能恶化？</td><td>真实 Clock Skew / Propagated Clock 进入分析，Capture Clock 可能晚到</td></tr><tr><td>3</td><td>正 Skew 对 Hold 的常见影响是什么？</td><td>Capture Clock 晚到，通常使 Hold 更难满足</td></tr><tr><td>4</td><td>Hold 检查比较哪两条路径？</td><td>Launch Clock Early + Data Early 与 Capture Clock Late + Hold Requirement</td></tr><tr><td>5</td><td>Hold Buffer 通常插在哪条路径？</td><td>数据路径，而不是 CTS 时钟树路径</td></tr><tr><td>6</td><td>为什么 Hold 修复可能损害 Setup？</td><td>增加数据路径延迟会提高最大数据延迟</td></tr><tr><td>7</td><td>optDesign -postCTS -hold 的作用是什么？</td><td>执行 Post-CTS Hold Optimization</td></tr><tr><td>8</td><td>timeDesign -postCTS -hold 的作用是什么？</td><td>报告 Post-CTS Hold Timing，不执行修复</td></tr><tr><td>9</td><td>为什么 Hold Uncertainty 不能设置过大？</td><td>过大会导致大量不必要 Buffer 插入</td></tr><tr><td>10</td><td>为什么 Post-CTS Hold Fix 前要按流程移除 Cell Padding？</td><td>Cadence 19.11 指南明确要求 Post-CTS Hold Fix 前移除 Padding</td></tr><tr><td>11</td><td>Hold Fix 后为什么还要重新跑 Setup？</td><td>确认数据路径增加延迟后 Setup 仍满足项目目标</td></tr><tr><td>12</td><td>为什么 Post-CTS 不一定要求 Hold Slack 全部为 0？</td><td>大量违例可先修严重路径，少量剩余按项目 Flow 在 Post-Route 继续处理</td></tr></tbody></table></div>
 <div class="pit"><div class="pit-h">常见坑 · 用降频来解决 hold 违例</div><div class="pit-b"><p><strong>现象</strong>：hold 大面积违例，想着「降低时钟频率应该能缓解」。</p>
 <p><strong>事实</strong>：hold 与频率<strong>完全无关</strong>。从公式看：</p>
 <div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">hold: Tlaunch + Tck2q + Tdatapath &gt; Tcapture + Thold + Tuncertainty</span><span class="ln ">                                        注意：没有 Tcycle</span><span class="ln ">setup: Trequire = Tcapture + Tcycle − Tsetup</span><span class="ln ">                              ↑ 只有 setup 有这个</span></code></pre></div>
@@ -378,28 +375,6 @@
 <div class="tbl"><table><thead><tr><th>指标</th><th>意义</th></tr></thead><tbody><tr><td>WNS</td><td>最差单条</td></tr><tr><td><strong>TNS</strong></td><td>整体工作量（可能仍很大）</td></tr><tr><td><strong>违例数</strong></td><td>有多少条路要修</td></tr><tr><td><strong>cell 面积变化</strong></td><td>插了多少 buffer</td></tr></tbody></table></div>
 <p><strong>后果</strong>：WNS 看着好了，但 TNS 还是 -5ns，说明只是把最差的那条修了点，整体还是一团糟。</p>
 <p><strong>做法</strong>：四个数一起对比修复前后，尤其要看 TNS 和面积——<strong>修 hold 是要付出面积代价的</strong>，要确认代价可接受。</p></div></div>
-<div class="quiz"><div class="quiz-h">自测</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>为什么说 hold 违例在 CTS 之后才第一次成为真问题？</div>
-  <div class="q-a">因为 place 阶段时钟是 ideal 的（假设同时到达所有寄存器），Tlaunch=Tcapture，hold 条件天然满足。CTS 之后时钟有了真实延迟和 skew，Tlaunch≠Tcapture，hold 才可能真的违例。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>hold 违例的本质是什么？和 setup 违例的方向有什么不同？</div>
-  <div class="q-a">hold 是「数据来得太早」——在时钟沿之后还继续变化，冲掉本该采到的值。setup 是「数据来得太晚」——赶不上时钟沿。两者方向相反，所以修法也相反（setup 要提前，hold 要延后）。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>为什么降频不能解决 hold 违例？</div>
-  <div class="q-a">因为 hold 公式里 Tcycle 被抵消了：hold 比较「下一个数据」和「当前捕获沿」，两边都含 Tcycle。降频对 hold 完全无效，只对 setup 有帮助。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>修 hold 为什么会导致 setup 变差？</div>
-  <div class="q-a">修 hold 是在数据路径上加延迟（插 buffer），而 setup 需要数据早点到。加延迟正好是和 setup 作对。所以修 hold 必然消耗 setup 余量。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>正确的 Post-CTS 修复顺序是什么？为什么这样排？</div>
-  <div class="q-a">先修 DRV（transition/cap/fanout）→ 再修 hold → 最后回头看 setup。因为 DRV 修复会改变延迟，hold 修复会加延迟，两者都消耗 setup 余量，所以 setup 放在最后确认。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>修 hold 应该在数据路径还是时钟路径上动手？为什么？</div>
-  <div class="q-a">优先数据路径。数据路径的修改是局部的，只影响这一条；时钟路径的修改会影响整棵树平衡，可能引发新问题。只有确认是时钟树分配不均时才动时钟路径（用 set_clock_balance_points 定点调整）。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>判断「hold 修好了」应该看哪几个数？</div>
-  <div class="q-a">WNS（最差单条）、TNS（整体工作量）、违例数（还有多少条）、cell 面积变化（插了多少 buffer 的代价）。只看 WNS 会误判——可能只是把最差那条修了点，整体还是一团糟。</div>
-</div></div>
 <div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul><li>能用公式说明为什么 hold 与频率无关、为什么 CTS 后 hold 才成为真问题</li><li>能说清 hold 违例的本质（数据太早）与 setup 的方向差异</li><li>知道修 hold 该在数据路径而非时钟路径动手，并说出原因</li><li>能说出正确的修复顺序（DRV → hold → setup）及排序理由</li><li>理解修 hold 会消耗 setup 余量，必须回看 setup</li><li>会同时看 WNS / TNS / 违例数 / 面积四个数判断修复效果</li><li>能区分 hold buffer 与 delay cell 的适用场景和代价</li></ul></div>
 <h3>十六、本课总结与下一课</h3>
 <ul><li>理解 Setup 与 Hold 的时间窗口和简化计算关系。</li><li>理解 CTS 后真实 Clock Skew 对 Hold 的影响。</li><li>能够从 Hold Path Report 中定位 Early Data 和 Late Capture Clock。</li><li>理解 Hold Buffer / Delay Cell 与 Clock Buffer 的区别。</li><li>掌握 optDesign -postCTS -hold 和 timeDesign -postCTS -hold。</li><li>理解 Hold 修复对 Setup、面积、功耗和拥塞的影响。</li><li>知道如何通过 HoldVioData 和 Innovus Log 排查剩余违例。</li><li>能够比较优化前后的 Hold WNS / TNS、Setup WNS / TNS 和 DRV。</li></ul>
@@ -445,9 +420,9 @@
     </div>
   </main>
 </div>
-<script src="/assets/shell.js?v=125ea37f2b53"></script>
-<script src="/assets/tcl.js?v=125ea37f2b53"></script>
-<script src="/assets/app.js?v=125ea37f2b53"></script>
-<script src="/assets/aiwidget.js?v=125ea37f2b53" defer></script>
+<script src="/assets/shell.js?v=75fd87284a48"></script>
+<script src="/assets/tcl.js?v=75fd87284a48"></script>
+<script src="/assets/app.js?v=75fd87284a48"></script>
+<script src="/assets/aiwidget.js?v=75fd87284a48" defer></script>
 </body>
 </html>

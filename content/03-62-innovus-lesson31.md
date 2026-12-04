@@ -460,22 +460,6 @@ puts "OPTCTS REVIEW FINISHED: $run_id"
 
 验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
 :::
-#### 知识检测
-
-| 题号 | 问题 | 参考答案要点 |
-|---|---|---|
-| 1 | CTS 和 OptCTS / Post-CTS Optimization 有什么区别？ | CTS 建立时钟网络；Post-CTS Optimization 在真实时钟路径下继续优化 Setup / Hold / DRV 和 PPA。 |
-| 2 | 为什么完整 ccopt_design 后通常不需要额外 Setup Optimization？ | 完整 CCOpt 已将 CTS 和 Post-CTS 风格的数据路径优化结合起来。 |
-| 3 | optDesign -postCTS 的主要作用是什么？ | 修复剩余 DRV、Setup 等 Post-CTS 优化问题；具体动作由模式和配置决定。 |
-| 4 | optDesign -postCTS -hold 做什么？ | 修复 Hold 违例，可能插入 Delay Cell / Buffer 或 Resize。 |
-| 5 | 为什么 Hold Fix 后要重新跑 Setup？ | 新增数据延迟可能让 Setup 变差。 |
-| 6 | 为什么 Hold Uncertainty 不能随意设置得很大？ | 可能导致工具插入大量 Delay Buffer。 |
-| 7 | Post-CTS Useful Skew 默认是否可用？ | Innovus 16.1 起 Post-CTS Optimization 默认利用 Useful Skew；仍要确认当前版本和配置。 |
-| 8 | 增量 Post-CTS Useful Skew 的示例命令是什么？ | setOptMode -usefulSkew true -usefulSkewCCOpt true；optDesign -postCTS -incr。 |
-| 9 | optDesign -postCTS -drv 的作用是什么？ | 只修复 DRV。 |
-| 10 | 默认 optDesign 是否修复 Fanout？ | 默认不修；项目需要时按 Flow 设置 setOptMode -fixFanoutLoad true。 |
-| 11 | Area Reclaim 应在什么时候做？ | Timing / Hold / DRV 稳定且有足够裕量时，才评估增量面积回收。 |
-| 12 | 为什么每次只改一个主要变量？ | 便于判断改动效果、定位副作用和回滚。 |
 
 :::pitfall 优化前不建基线，改完不知道有没有变好
 **现象**：跑了一轮优化，WNS 是 -60ps，觉得还行，交付。
@@ -536,15 +520,6 @@ puts "OPTCTS REVIEW FINISHED: $run_id"
 **做法**：已经基本收敛时用 incremental 模式，只动受影响的局部。全量优化只在时序大面积不达标时用。
 :::
 
-:::quiz
-CTS 和 OptCTS 的分工是什么？| CTS 负责把时钟树建出来（保证时钟送得到、skew 可控）；OptCTS 在已建好的树上做时序优化（通过调驱动、插删 buffer、挪时钟相位，让 setup 和 hold 都合格）。
-为什么优化前必须建立基线？| 因为不记基线就无法判断优化是否有效。优化后看到 WNS -60ps 觉得还行，但可能优化前是 -30ps，这轮反而是负收益。基线要记 WNS/TNS、违例数、DRV、buffer 数、面积，且要按 view 分别记。
-setup 优化和 hold 优化为什么会互相拆台？| 因为 setup 优化的手段（换大驱动、降 VT、有用偏斜）大多让数据到得更早，而 hold 最怕数据太早。所以修 setup 会伤 hold，修 hold（加延迟）又会伤 setup。
-正确的优化顺序是什么？为什么 setup 放最后？| DRV → hold → setup。因为 setup 的手段最多、最灵活，放最后不容易被后续操作破坏；而 DRV 和 hold 的修复都会改变延迟。每步之后其余项都要复报。
-useful skew 为什么不能大范围用？| 因为时钟是共享的。挪一个 sink 的时钟，同分支其他 sink 也跟着挪，可能把别人弄违例。而且被提前的 sink hold 会变差。只能在少数关键路径用，并用 bound 限制幅度。
-什么时候该用增量优化而不是全量？| 当设计已经基本收敛、只有少数路径需要调整时。全量优化会把整片重新优化，可能把调好的地方也改掉、引入新问题，而且慢。全量只在大面积不达标时用。
-怎么判断一次 OptCTS 是「真的变好」？| 对比基线看四项：时序（WNS/TNS/违例数）是否改善、DRV 是否没有增加、面积和 buffer 数增加多少、以及每个 view 是否都没有变差。只看单一指标容易误判成「拆东墙补西墙」。
-:::
 
 :::check
 - 能说清 CTS 与 OptCTS 的分工

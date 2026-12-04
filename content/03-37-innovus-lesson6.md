@@ -432,16 +432,6 @@ saveFPlan 和 saveDesign 的具体使用方式需结合当前流程脚本；本�
 
 验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
 :::
-#### 知识检测
-
-| 题号 | 问题 | 参考答案 |
-|---|---|---|
-| 1 | Block-level 信号 Pin 使用 I/O 文件中的哪种结构？ | (iopin ...) |
-| 2 | Pin Group 与 Pin Guide 的区别？ | Pin Group 组织成员相邻；Pin Guide 限定允许区域 / 边 / 层 |
-| 3 | 不使用 -optimizeOrder 时，Pin Group 的成员顺序怎样？ | 按命令中指定的顺序 |
-| 4 | loadIoFile 加载的 I/O Pin 默认是什么状态？ | fixed |
-| 5 | assignIoPins 运行前需要什么条件？ | 设计应已有 placement 信息 |
-| 6 | IO Pin 合法性检查命令是什么？ | checkPinAssignment |
 
 :::pitfall 把 Pin Group 当成 Pin Guide 用
 **现象**：想让某组 Pin 挨在一起，写了个 Guide，结果自动分配后它们散在边上一大片。
@@ -479,15 +469,6 @@ saveFPlan 和 saveDesign 的具体使用方式需结合当前流程脚本；本�
 **做法**：加载后必须跑一次 Pin 合法性检查 + 逐个边看版图，确认 Pin 数量、顺序、位置都对。
 :::
 
-:::quiz
-IO Assignment File 和 DEF 有什么区别？| IO 文件是给人写、给人改的文本约束（描述「应该摆哪」），DEF 是工具间交换完整设计数据用的。IO 文件轻量、可读、可版本管理；DEF 包含完整物理信息但你不会去手改它。
-Pin Group 和 Pin Guide 的约束强度有什么不同？| Pin Group 是硬约束，要求这组 Pin 必须相邻，工具做不到就报错；Pin Guide 只是软提示，给个大致范围，工具可以不完全遵守。总线这种必须挨在一起的要 Group。
-为什么总线的 Pin 必须相邻摆放？| 因为总线里的线是一起用的，相邻摆放让它们能并排走线、长度接近、时序一致；散开了就要各自绕远，长度差异大导致 skew，面积也浪费。
-block-level module 的 pin 约束为什么不由你自己定？| 因为你的模块要嵌进整个芯片（top），Pin 位置必须和 top 的走线、其他模块对得上。所以由 top 团队统一定好发给你，你只是执行方。
-assignIoPins 自动分配时，已经 fixed 的 Pin 会被移动吗？| 不会。fixed 的 Pin 是锁定状态，自动分配会绕开它们，只在剩余空间里摆其他 Pin。这也是为什么摆好的 Pin 要立刻设 fixed。
-加载 IO 文件不报错，是否说明 Pin 摆对了？为什么？| 不是。不报错只说明语法正确。可能出现：文件里的 port 在网表里不存在（被静默忽略）、Pin 之间重叠、Pin 位置不在 Track 上——这些都要额外跑合法性检查并在版图上看才能确认。
-offset 和 space 的单位通常是什么？| 通常是 Track 数，不是 μm。写 offset 100 表示跳过 100 个 Track。用前要确认项目规范，否则位置会整体偏掉。
-:::
 
 :::check
 - 能说清 IO Assignment File 与 DEF、Floorplan 文件的区别

@@ -94,12 +94,6 @@ set age 25   ;# 这是注释
 2. 用 `puts` 输出"我要学 TCL 了"。
 :::
 
-:::quiz
-练习 2 怎么写？| `puts "我要学 TCL 了"`。注意英文双引号；puts 自动换行。
-innovus 打不开第一件事查什么？| `~/.bashrc` 里有没有 source 各家工具脚本，改完 `source .bashrc`。
-TCL 的核心哲学是什么？| 一切都是命令 + 参数。
-`puts` 相当于 Python 的什么？| print()，输出内容并换行。
-:::
 
 :::check
 - 能说出 TCL 和 EDA 工具的关系

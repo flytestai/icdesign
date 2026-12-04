@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-build="125ea37f2b53">
+<html lang="zh-CN" data-build="75fd87284a48">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>第 17 课时｜Placement 时序优化与 Setup / Hold 初步分析 · 49 | IC 后端学院</title>
 <meta name="description" content="本课从时钟周期讲到 WNS/TNS。核心是 OCV 这一块：为什么需要 derate、OCV 缺什么、CPPR 去重复悲观、AOCV 按级数与距离查表、SOCV 用正态分布，四代演进讲清动机；并完整推导 setup/hold 公式，说明为什么 hold 与频率无关、为什么 place 阶段不看 hold。">
-<link rel="icon" href="/assets/logo.svg?v=125ea37f2b53" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/app.css?v=125ea37f2b53">
+<link rel="icon" href="/assets/logo.svg?v=75fd87284a48" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/app.css?v=75fd87284a48">
 <script>
 /* 旧页面自愈（内联，必须写在这里）。
    为什么不能用 app.js：app.js 本身也可能被缓存成旧版，那样这段检测
@@ -155,8 +155,8 @@
 </head>
 <body data-page="lesson" data-lesson="03-46-innovus-lesson15">
 <header class="top">
-  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=125ea37f2b53" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
-  <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/quiz/">题库</a><a href="/exam/">验收</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
+  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=75fd87284a48" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
+  <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
   <div class="top-right"><div class="lp"><div class="lp-bar"><i id="lp-bar"></i></div><span id="lp-txt">0%</span></div><span class="lp-time" id="lp-time" title="本课累计学习时长（重学也会累加）"></span><button class="ghost" id="btn-reset" title="清除本课学习进度（重新滚动会再次自动记录）">清除进度</button>
 <div id="userchip" class="userchip" hidden>
   <span class="uc-ava" id="uc-ava" aria-hidden="true"></span>
@@ -191,7 +191,6 @@
     <nav id="toc-nav"></nav>
     <div class="toc-f">
       <a href="/">← 返回课程总览</a>
-      <a href="/quiz/">去题库练这一课</a>
     </div>
   </aside>
   <main class="main">
@@ -202,13 +201,13 @@
       <p class="hero-en">Lesson 15: Timing-driven Placement and Setup/Hold</p>
       <p class="hero-sum">本课从时钟周期讲到 WNS/TNS。核心是 OCV 这一块：为什么需要 derate、OCV 缺什么、CPPR 去重复悲观、AOCV 按级数与距离查表、SOCV 用正态分布，四代演进讲清动机；并完整推导 setup/hold 公式，说明为什么 hold 与频率无关、为什么 place 阶段不看 hold。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈45 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈41 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="45"><section class="ch" id="l17" data-ch="l17" data-title="第 17 课时｜Placement 时序优化与 Setup / Hold 初步分析">
+    <article id="article" data-est-min="41"><section class="ch" id="l17" data-ch="l17" data-title="第 17 课时｜Placement 时序优化与 Setup / Hold 初步分析">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l17"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <div class="goal"><span>本章目标</span>能解释 Setup Time、Hold Time、Arrival Time、Required Time 和 Slack；能说清 WNS、TNS、Violating Paths 与 Path Group 的含义；能识别 Startpoint、Endpoint 和 Critical Path；能解释 Cell Delay、Net Delay、Buffer Insertion 与 Cell Sizing 对时序的影响；使用 timeDesign -preCTS 生成 Pre-CTS 时序报告；通过 report_timing -net 阅读关键路径；能解释 Pre-CTS Hold 分析的局限，知道 Hold 修复主要在 CTS 后进行；使用 Timing-driven Placement / Pre-CTS Optimization 改善 Setup 路径。</div>
 <div class="scene"><div class="scene-h">工作场景 · 上一课看的是「摆得挤不挤」，这一课看的是「跑得快不快」。同样一版布局，能不能满足时钟频率要求，靠的就是时序分析。这一课从最基础的 setup/hold 讲起，一直到 OCV 这类「为什么要加悲观量」的机制——<strong>这一块是后端所有时序工作的地基，讲不透后面全是背结论</strong>。</div><div class="scene-b"></div></div>
@@ -415,8 +414,6 @@
 <div class="tbl"><table><thead><tr><th>现象</th><th>可能原因</th><th>排查方向</th></tr></thead><tbody><tr><td>没有负 Slack，但设计仍然异常</td><td>时钟 / SDC 缺失，路径未被约束</td><td>检查 unconstrained endpoints、Clock、Input / Output Delay</td></tr><tr><td>WNS 很差但 TNS 不大</td><td>少数路径特别差</td><td>先定位最差路径，检查单点逻辑 / 长 Net</td></tr><tr><td>WNS 略差但 TNS 很大</td><td>大量路径都有轻微负 Slack</td><td>检查路径组、全局拥塞和系统性约束问题</td></tr><tr><td>Cell Delay 占主导</td><td>逻辑级数多、驱动弱、slew 差</td><td>检查 Cell Size、Logic Depth、Fanout 和库单元</td></tr><tr><td>Net Delay 占主导</td><td>长线、拥塞、高负载、跨宏连接</td><td>检查 Placement、Congestion、Channel 和可用金属层</td></tr><tr><td>Pre-CTS Hold 报告有很多负 Slack</td><td>Ideal Clock / 估算 Clock 条件导致的初步结果</td><td>记录但不要当作最终 Hold Signoff；等待 CTS 后重新分析</td></tr><tr><td>优化后 WNS 改善但面积变大</td><td>插入 Buffer / Cell Upsize</td><td>同时比较面积、功耗、DRVs 和拥塞</td></tr><tr><td>优化后时序反而变差</td><td>单元移动导致其他路径退化或拥塞变化</td><td>检查 Slack Jump、物理更新、早期布线与初始布局</td></tr></tbody></table></div>
 <div class="lab"><div class="lab-h"><span class="lab-tag">动手</span>上机练一遍</div><div class="lab-b"><ol><li>确认当前设计的 SDC、MMMC、Clock、Input / Output Delay 已加载。</li><li>运行 getPlaceMode / getOptMode，记录当前 Placement / Optimization 设置。</li><li>保存 preCTS_timing_baseline.enc。</li><li>运行 timeDesign -preCTS -outDir，生成 Setup Timing Summary。</li><li>运行 report_timing -net，记录最差路径的 Startpoint、Endpoint、Path Group 和 Slack。</li><li>判断该路径主要由 Cell Delay 还是 Net Delay 主导。</li><li>在本机支持的前提下运行 Pre-CTS Hold 初步分析，记录它与 Setup 报告的区别。</li><li>在测试副本中选择一种优化方法，执行增量 Placement 或项目规定的 Pre-CTS 优化。</li><li>重新运行 timeDesign -preCTS，对比 WNS、TNS、Violating Paths、面积和拥塞。</li><li>保存优化后的数据库、Timing Report、Log 和关键路径截图。</li></ol>
 <p>验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。</p></div></div>
-<h4>知识检测</h4>
-<div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>参考答案要点</th></tr></thead><tbody><tr><td>1</td><td>Setup Time 的作用是什么？</td><td>要求数据在捕获时钟沿之前提前稳定一段时间</td></tr><tr><td>2</td><td>Hold Time 的作用是什么？</td><td>要求数据在捕获时钟沿之后继续保持稳定一段时间</td></tr><tr><td>3</td><td>Setup Slack 的简化计算公式是什么？</td><td>Required Time − Arrival Time</td></tr><tr><td>4</td><td>Hold Slack 的简化计算公式是什么？</td><td>Arrival Time − Required Time</td></tr><tr><td>5</td><td>WNS 与 TNS 有什么区别？</td><td>WNS 是最差 Slack；TNS 是负 Slack 的累计值</td></tr><tr><td>6</td><td>Cell Delay 与 Net Delay 的区别是什么？</td><td>前者来自单元弧延迟；后者来自互连寄生延迟</td></tr><tr><td>7</td><td>timeDesign -preCTS 的作用是什么？</td><td>检查 Pre-CTS 阶段当前时序并生成报告</td></tr><tr><td>8</td><td>为什么 Pre-CTS Hold 不是最终 Hold Signoff？</td><td>真实时钟树和 Clock Skew 尚未建立</td></tr><tr><td>9</td><td>为什么不能只看 WNS？</td><td>还要看 TNS、Violating Paths、Path Group、DRVs、拥塞和面积</td></tr></tbody></table></div>
 <div class="pit"><div class="pit-h">常见坑 · 以为降低时钟频率就能修 hold 违例</div><div class="pit-b"><p><strong>现象</strong>：hold 违例了，想着「那我频率降一半总行了吧」。</p>
 <p><strong>事实</strong>：从公式推导看，hold 与时钟周期<strong>完全无关</strong>。</p>
 <div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">hold 条件：Tlaunch + Tck2q + Tdatapath &gt; Tcapture + Thold + Tuncertainty</span><span class="ln ">对比 setup：Trequire = Tcapture + Tcycle − Tsetup</span><span class="ln ">                                        ↑ 只有 setup 里有 Tcycle</span></code></pre></div>
@@ -437,31 +434,6 @@
 <p><strong>做法</strong>：加 <code>-through</code> 指定必须经过的中间点：</p>
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">report_timing -from &lt;起点&gt; -to &lt;终点&gt; -through &lt;穿过点&gt;</span></code></pre></div>
 <p><strong>为什么重要</strong>：如果复现不出来，说明你看的不是同一条路径，之前的分析全白做。</p></div></div>
-<div class="quiz"><div class="quiz-h">自测</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>Setup 和 Hold 的本质区别是什么？哪个与时钟频率有关？</div>
-  <div class="q-a">Setup 查「数据来得够不够早」（必须在下一个时钟沿前提前 Tsetup 稳定），Hold 查「数据变得够不够晚」（不能在当前捕获沿后立刻变化）。Setup 与频率有关（周期越长越宽松），Hold 与频率无关（公式里 Tcycle 被抵消）。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>为什么 hold 违例不能靠降频解决？</div>
-  <div class="q-a">因为 hold 比较的是「下一个数据」和「当前捕获沿」，两边都加了同一个周期，相减时抵消。降频对 hold 完全没影响，只能通过在数据路径上加延迟来修。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>WNS 和 TNS 分别是什么？为什么要一起看？</div>
-  <div class="q-a">WNS 是最差的单条路径 slack（判断最差程度、能否救），TNS 是所有负 slack 之和（判断工作量）。WNS 相同但 TNS 可能差百倍，意味着工作量差十倍。只看 WNS 会严重误判收敛难度。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>OCV、CPPR、AOCV、SOCV 各自在解决什么问题？</div>
-  <div class="q-a">OCV 用统一 derate 覆盖偏差；CPPR 去掉时钟共同路径上的重复悲观；AOCV 按级数（反比）和距离（正比）分别给 derate；SOCV 用正态分布按概率覆盖，最接近真实。每一代都在解决上一代的过度悲观。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>为什么说 OCV 对长路径「不公平」？</div>
-  <div class="q-a">因为统一乘 derate 时，每级都乘一次，级数越多被多算的绝对值越大。10 级路径 ×1.05 比 2 级路径 ×1.05 多算了更多时间，但实际偏差不会随级数线性累积（随机偏差会相互抵消）。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>CPPR 具体去掉了什么？</div>
-  <div class="q-a">时钟从源点到分叉点的共同路径，两边的延迟偏差其实是同一个物理量，同时变快或同时变慢。但 OCV 给两边分别乘了 late 和 early 的 derate，造成重复计算。CPPR 把这份多算的悲观加回来。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>place 阶段看到的 hold 违例该怎么对待？</div>
-  <div class="q-a">place 阶段时钟还是 ideal（假设同时到达），hold 天然满足，此时报 hold 违例通常是约束或模型配错。真正有意义的 hold 分析在 CTS 之后。所以 place 阶段不看 hold。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>report_timing 为什么需要 -through 参数？</div>
-  <div class="q-a">因为同一对起点终点之间可能有多条路径。只给 from/to，工具报它认为最差的那条，未必是报告里提到的那条。加 -through 指定必须经过的中间点，才能精确复现报告里的同一条路径。</div>
-</div></div>
 <div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul><li>能用一句话说清 setup 与 hold 的区别，并指出哪个与频率有关</li><li>能用公式说明为什么 hold 与频率无关</li><li>知道 place 阶段不看 hold 的原因</li><li>能区分 WNS 与 TNS 各自的作用，会一起看判断工作量</li><li>能说出 OCV → CPPR → AOCV → SOCV 四代各自解决什么问题</li><li>能解释为什么统一 derate 对长路径不公平</li><li>会说清 CPPR 去掉的是哪部分重复悲观</li><li>会用 report_timing 的 -from / -to / -through 精确复现路径</li></ul></div>
 <h3>十三、本课总结与下一课</h3>
 <ul><li>理解 Setup / Hold 的物理含义与检查方向。</li><li>掌握 Arrival Time、Required Time 和 Slack 的关系。</li><li>理解 WNS、TNS、Violating Paths 和 Path Group。</li><li>能够识别 Startpoint、Endpoint、Cell Delay 和 Net Delay。</li><li>能够使用 timeDesign -preCTS 和 report_timing -net 查看关键路径。</li><li>理解 Timing-driven Placement、Cell Sizing 和 Buffer Insertion 的基本原理。</li><li>知道 Pre-CTS Hold 只是初步观察，正式 Hold 修复主要在 CTS 后进行。</li></ul>
@@ -506,9 +478,9 @@
     </div>
   </main>
 </div>
-<script src="/assets/shell.js?v=125ea37f2b53"></script>
-<script src="/assets/tcl.js?v=125ea37f2b53"></script>
-<script src="/assets/app.js?v=125ea37f2b53"></script>
-<script src="/assets/aiwidget.js?v=125ea37f2b53" defer></script>
+<script src="/assets/shell.js?v=75fd87284a48"></script>
+<script src="/assets/tcl.js?v=75fd87284a48"></script>
+<script src="/assets/app.js?v=75fd87284a48"></script>
+<script src="/assets/aiwidget.js?v=75fd87284a48" defer></script>
 </body>
 </html>

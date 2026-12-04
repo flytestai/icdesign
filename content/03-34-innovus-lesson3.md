@@ -671,16 +671,6 @@ write_db ./output/floorplan_01.enc
 **做法**：除了总利用率，还要看**密度分布图**（Density Map），确认没有局部热点。
 :::
 
-:::quiz
-Die 和 Core 的区别是什么？为什么 Die 必须比 Core 大？| Die 是芯片的物理边界（决定总尺寸），Core 是真正摆放单元的主体区域。中间那圈是 Core Margin，要留给电源环（Power Ring）、IO 走线、ESD 保护等，所以 Die 必须比 Core 大。
-为什么标准单元的宽度必须是 Site 的整数倍？| 因为单元在库里就是按 Site 整数倍设计的（Site 宽 0.1μm，库里只有 0.3、0.5μm 宽的单元）。宽度不是整数倍就摆不到网格上，工具会报 legalize 错误或自动挪位，挪的过程可能造成重叠和拥塞。
-Cell 不在 Row 上会有什么后果？为什么？| 后果是没 legalize，导致底层 color 算错，引发 base DRC（双曝 double patterning 相关）。原因是颜色是按位置算的，位置不在规则网格上，掩模的两种颜色就分错了。数量少可手动挪，数量多用 Legalize placement 自动处理。
-Port、Pin、Terminal 三者的关系是什么？| Port 是模块级的逻辑接口名字（版图看不见）；Pin 是元件级的引脚（看得见小方块）；Terminal 是把 Port 落到版图上那段金属（看得见一段金属）。链路是：Port → 铺出 Terminal → 上面才是真正能接线的 Pin。
-为什么 Core Utilization 在 place 阶段要留到 45%~50%，而不是摆满？| 因为后面每一步都会往里塞东西：CTS 插时钟树、修 hold 插 buffer、修 DRC 要挪单元。place 就摆满，后面会被堵死。工程经验是 place 45~50%，post-route 不超过 60%。
-Cell Density 过高会连锁导致什么问题？| 密度高 → 绕线资源不足 → 线绕不通 → 出现 short（短路）。所以 route 阶段看到大量 short，第一反应应该是回头看 place 的 density 是否太高，而不是怪布线器。
-Core Margin 是不是全部用来做 Power Ring？| 不是。Margin 是预留的余量，可能给 Power Ring、IO 走线、ESD、以及避免 Core 太靠边的安全距离。具体怎么分要看 IO、供电和布线需求，不能默认全是 Ring。
-添加 FinFET 之后为什么工艺节点名和实际尺寸脱钩了？| 因为这个概念在这里不适用——本课只讲 Die/Core 尺寸，不涉及器件。若被问到，正确答案是：22nm 往下节点名更多是代际代号，不再等于任何单一物理尺寸，实际值一律查 LEF。
-:::
 
 :::check
 - 能说出 Die / Core / Core Margin / Row / Site 五个概念各是什么，以及它们的包含关系

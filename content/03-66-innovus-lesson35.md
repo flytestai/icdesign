@@ -533,24 +533,6 @@ timeDesign -postRoute -hold
 
 验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
 :::
-#### 知识检测
-
-| 题号 | 问题 | 参考答案要点 |
-|---|---|---|
-| 1 | 为什么 Post-Route 必须重新做 RC Extraction？ | 真实 Routed Wire / Via 和邻线耦合与 Pre-Route 估算不同。 |
-| 2 | Post-Route Extraction 与 Pre-Route Extraction 有什么区别？ | Post-Route 基于真实 Routed Geometry，并报告 Coupling；Pre-Route 主要是快速估算。 |
-| 3 | low / medium / high / signoff 分别对应什么 Engine？ | Native Detailed / TQuantus / IQuantus / Standalone Quantus。 |
-| 4 | Aggressor 和 Victim 分别是什么？ | Aggressor 是干扰者；Victim 是受到耦合影响的网络。 |
-| 5 | 反向切换为什么可能使 Victim 变慢？ | 相邻 Net 的耦合可能增加 Victim 的增量延迟。 |
-| 6 | Timing-Driven / SI-Driven Routing 的目的是什么？ | 优先考虑关键路径、间距、层选择和耦合，降低 Timing / SI 风险。 |
-| 7 | Antenna Effect 是什么？ | 制造过程中长金属线积累电荷，可能损伤 Gate Oxide。 |
-| 8 | Antenna Repair 的常见方法是什么？ | Layer Hop、缩短金属线、插入 Antenna Diode。 |
-| 9 | Post-Route Via Swap 的前提是什么？ | 完整 Global / Detailed Routed、DRC-clean，且有合法 Multi-Cut / Fat Via。 |
-| 10 | Wire Spreading 可能有什么副作用？ | 增加 Wire Length、占用 Routing Resource，必须重新提取 RC。 |
-| 11 | optDesign -postRoute 和 -hold 分别做什么？ | Post-Route Setup / DRV 优化；Post-Route Hold 优化。 |
-| 12 | 为什么每次 ECO 后都要重新提取 RC？ | Wire / Via / Buffer / Cell 修改会改变真实寄生，旧 RC 不再代表新数据库。 |
-| 13 | 为什么 Post-Route 不应该频繁做大规模拓扑改变？ | 可能出现连锁时序和 DRC 变化，导致难以收敛。 |
-| 14 | 最终 Post-Route 至少需要复验什么？ | RC、Setup / Hold、SI、DRV、DRC、Connectivity、Antenna、MMMC 和 PPA。 |
 
 :::pitfall 布完线不重新提取 RC 就直接报时序
 **现象**：detail route 完成，直接 `timeDesign` 看时序，觉得还行，收工。
@@ -610,14 +592,6 @@ rcOut -spef xxx.spef
 - 用 SI-driven routing 让工具在布线时自己规避。
 :::
 
-:::quiz
-为什么布完线必须重新做 RC Extraction？| 因为布线前用的都是估算的寄生模型。真实金属的电阻电容取决于实际几何（线宽、长度、所在层、与邻线距离），与估算可能差 30% 以上。不重新提取，时序报告就是假的，基于它做的优化决策全错。
-串扰的物理来源是什么？| 两根平行走线之间形成耦合电容。一根线翻转时，通过这个电容把干扰灌到另一根线上。平行长度越长、间距越近，耦合越强。
-Delta Delay 和 Glitch 的区别是什么？哪个更危险？| Delta Delay 是受害线的延迟被改变（变快或变慢），影响时序性能；Glitch 是稳态信号上被灌出毛刺，可能导致功能错误。Glitch 更危险，因为它让本该保持的信号瞬间翻转，可能直接导致芯片失效，而且普通 STA 查不出来。
-天线效应的物理机制是什么？为什么后果严重？| 长金属线在等离子刻蚀中收集电荷，电荷积累到一定程度会击穿 MOS 管的栅氧。栅氧击穿意味着晶体管永久损坏，芯片直接报废。这不是良率问题，是必失效。
-修串扰时为什么不能全局加大 spacing？| 因为会占用大量布线资源，导致别处绕不通或 DRC 爆发，串扰修好了 route 崩了。应该只对真正敏感的线（时钟、关键路径）加间距或屏蔽，一般信号靠错层和缩短平行长度解决。
-Post-Route 阶段做优化，和 place / cts 阶段的优化有什么本质不同？| 本质不同在于寄生参数的真实性：前面阶段用的是估算模型，Post-Route 用的是真实几何提取的 RC。所以这个阶段的时序结论更接近真实，优化也更有意义——但代价是每次优化后都要重新提取才能看到效果。
-:::
 
 :::check
 - 能解释为什么布完线必须重新 extractRC

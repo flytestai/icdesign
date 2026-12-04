@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-build="125ea37f2b53">
+<html lang="zh-CN" data-build="75fd87284a48">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>第 15 课时｜Placement 基础：标准单元全局布局 · 47 | IC 后端学院</title>
 <meta name="description" content="Placement 中文叫标准单元布局。本课除全局/合法化/详细布局三段流程外，补充三块硬知识：Scan Reorder 为什么必须在 place 后重排扫描链、Multibit Banking 怎么省面积、group_path 四类分组与 pathmargin 借力技巧；末尾给出用 Tcl 脚本算总面积并反推 Die 尺寸的完整方法（Innovus 与 ICC2 两版系数）。">
-<link rel="icon" href="/assets/logo.svg?v=125ea37f2b53" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/app.css?v=125ea37f2b53">
+<link rel="icon" href="/assets/logo.svg?v=75fd87284a48" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/app.css?v=75fd87284a48">
 <script>
 /* 旧页面自愈（内联，必须写在这里）。
    为什么不能用 app.js：app.js 本身也可能被缓存成旧版，那样这段检测
@@ -155,8 +155,8 @@
 </head>
 <body data-page="lesson" data-lesson="03-44-innovus-lesson13">
 <header class="top">
-  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=125ea37f2b53" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
-  <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/quiz/">题库</a><a href="/exam/">验收</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
+  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=75fd87284a48" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
+  <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
   <div class="top-right"><div class="lp"><div class="lp-bar"><i id="lp-bar"></i></div><span id="lp-txt">0%</span></div><span class="lp-time" id="lp-time" title="本课累计学习时长（重学也会累加）"></span><button class="ghost" id="btn-reset" title="清除本课学习进度（重新滚动会再次自动记录）">清除进度</button>
 <div id="userchip" class="userchip" hidden>
   <span class="uc-ava" id="uc-ava" aria-hidden="true"></span>
@@ -191,7 +191,6 @@
     <nav id="toc-nav"></nav>
     <div class="toc-f">
       <a href="/">← 返回课程总览</a>
-      <a href="/quiz/">去题库练这一课</a>
     </div>
   </aside>
   <main class="main">
@@ -202,13 +201,13 @@
       <p class="hero-en">Lesson 13: Placement Basics and Global Placement</p>
       <p class="hero-sum">Placement 中文叫标准单元布局。本课除全局/合法化/详细布局三段流程外，补充三块硬知识：Scan Reorder 为什么必须在 place 后重排扫描链、Multibit Banking 怎么省面积、group_path 四类分组与 pathmargin 借力技巧；末尾给出用 Tcl 脚本算总面积并反推 Die 尺寸的完整方法（Innovus 与 ICC2 两版系数）。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈49 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈44 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="49"><section class="ch" id="l15" data-ch="l15" data-title="第 15 课时｜Placement 基础：标准单元全局布局">
+    <article id="article" data-est-min="44"><section class="ch" id="l15" data-ch="l15" data-title="第 15 课时｜Placement 基础：标准单元全局布局">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l15"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <div class="goal"><span>本章目标</span>能说出 Global / Legalization / Detailed 三个阶段各在做什么，以及为什么不能一步到位；能解释 Scan Reorder 为什么必须在 place 之后做（物理位置变了，链的顺序也得变）；能说出 group_path 四类分组与 effortLevel 的意义；能解释 pathmargin 这个「虚报目标」技巧为什么有效、代价是什么；能用脚本算出全设计单元总面积并反推 Die 尺寸；能判断 place 之后的密度、拥塞、WNS 是否达标。</div>
 <div class="scene"><div class="scene-h">工作场景 · Floorplan 给了一块空地和一堆 macro，现在要把几十万个标准单元「撒」到这块地上。听起来像往地上撒豆子，其实要考虑：时序最紧的那条路径两端要挨近、时钟线要短、别把某个区域挤爆、电源要好接。<strong>这一课就是把「撒豆子」变成「有目的地摆」。</strong> 而且摆得好不好，直接决定后面 CTS 和 route 能不能收敛。</div><div class="scene-b"></div></div>
@@ -437,8 +436,6 @@
 <ul><li>标准单元已完成放置，Unplaced 实例数量有合理解释。</li><li>checkPlace 中没有未处理的重叠、Off-grid、Site、Region / Fence 等违规。</li><li>Density Map 没有无法接受的局部热点。</li><li>拥塞估计和日志 Overflow 已检查，异常区域有分析记录。</li><li>Macro、Halo、Blockage 和 PG 结构没有被意外破坏。</li><li>Placement 后数据库已保存，关键报告和 Log 已归档。</li></ul>
 <div class="lab"><div class="lab-h"><span class="lab-tag">动手</span>上机练一遍</div><div class="lab-b"><ol><li>恢复 Floorplan checkpoint，确认设计名称、Core Box 和 Macro 数量正确。</li><li>通过 GUI 显示 Row、StdCell、Macro、Blockage 和 Power 对象。</li><li>使用 getPlaceMode 查看当前 Placement 设置，并记录非默认设置。</li><li>运行 place_opt_design，观察 Log 中 Global Placement 和 Legalization 的执行情况。</li><li>运行 checkPlace，记录 Placed / Fixed / Unplaced 数量和违规类型。</li><li>运行 reportDensityMap，观察局部密度分布并记录热点位置。</li><li>检查 Macro 是否保持原有位置和 fixed 状态，确认 PG / Blockage 没有被意外破坏。</li><li>保存 placement_01.enc，并归档 Placement Log、checkPlace 报告和 Density Map 截图。</li></ol>
 <p>验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。</p></div></div>
-<h4>知识检测</h4>
-<div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>参考答案要点</th></tr></thead><tbody><tr><td>1</td><td>Global Placement 与 Legalization 的主要区别是什么？</td><td>前者计算整体布局位置；后者把单元调整到合法 Row / Site 并消除重叠</td></tr><tr><td>2</td><td>Site 的作用是什么？</td><td>定义标准单元合法放置的最小网格单位</td></tr><tr><td>3</td><td>为什么平均利用率不能代表所有局部区域都不拥塞？</td><td>局部 Bin 密度可能远高于全局平均值</td></tr><tr><td>4</td><td>Timing-driven Placement 可能带来什么副作用？</td><td>关键单元聚集，可能增加局部密度和拥塞</td></tr><tr><td>5</td><td>place_opt_design 主要完成什么？</td><td>标准单元 Placement 与集成的 Pre-CTS 优化流程</td></tr><tr><td>6</td><td>checkPlace 和 reportDensityMap 的作用有什么不同？</td><td>前者检查放置合法性；后者显示局部密度分布</td></tr><tr><td>7</td><td>为什么 Placement 前要检查 SDC / MMMC？</td><td>否则时序驱动布局可能缺少正确的时序目标</td></tr></tbody></table></div>
 <div class="pit"><div class="pit-h">常见坑 · 把 place 阶段的 hold 违例当真</div><div class="pit-b"><p><strong>现象</strong>：跑完 place，看报告发现 hold 有一堆负 slack，赶紧去修。</p>
 <p><strong>事实</strong>：place 阶段时钟还是 <strong>ideal</strong>（工具假设时钟同时到达所有寄存器），这时候 hold 天生就满足，如果报出 hold 违例，通常是约束或模型配错了。</p>
 <p><strong>为什么 hold 与频率无关</strong> 从公式推导就能看出来：</p>
@@ -457,31 +454,6 @@
 <p><strong>事实</strong>：大驱动单元面积大、漏电大。全换大驱动会让面积暴涨、功耗上升，而且可能把别处的密度挤爆。</p>
 <p><strong>后果</strong>：setup 修好了，但面积超预算、功耗超标、密度爆掉导致 route 绕不通——一个问题换成三个问题。</p>
 <p><strong>正确做法</strong>：优先用 <strong>Path Margin</strong> 让工具多努力一轮；其次才考虑局部换驱动；换的时候只动真正关键的那几条路径。</p></div></div>
-<div class="quiz"><div class="quiz-h">自测</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>Global Placement、Legalization、Detailed Placement 三个阶段各做什么？为什么不能一步到位？</div>
-  <div class="q-a">Global 只管位置不管合法（按时序/拥塞/线长算理想位置，允许重叠）；Legalization 把它挪到合法位置（进 Row、对齐 Site、消重叠）；Detailed 做局部微调。不能一步到位是因为「最优位置」往往不合法，而强行合法化会破坏优化效果，所以要分阶段、合法化后再优化一轮。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>Scan Reorder 为什么必须在 place 之后做？</div>
-  <div class="q-a">因为扫描链的连接顺序是 DFT 按逻辑排的，和物理位置无关。place 之后位置确定了，按位置重排链的顺序才能让连线变短。不做的话，链上相邻的触发器可能被摆在芯片对角，拉一条横穿全片的长线。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>Multibit Banking 的收益和代价分别是什么？</div>
-  <div class="q-a">收益：多个相同单元合并成一个多比特单元，共享内部结构，省面积、省连线（时钟线从 4 根变 1 根）、省时钟功耗。代价：合并后的单元必须摆在一起，失去分别优化的灵活度。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>group_path 的四类基本分组是什么？哪一组该给高力度？</div>
-  <div class="q-a">reg2reg（寄存器到寄存器）、in2reg（输入到寄存器）、reg2out（寄存器到输出）、in2out（输入直通输出）。reg2reg 该给 high，因为芯片性能主要由它决定；其他三组通常有约定的外部延迟预算，给 low 就够。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>Path Margin 这个技巧的原理是什么？为什么有效？代价是什么？</div>
-  <div class="q-a">原理是工具按你给的目标优化。你虚报一个更严的目标（-120ps），工具就拼命优化，实际修到 -80ps，撤掉 margin 后回头看不违例了。有效是因为「骗」工具多干活。代价是可能过度优化，面积和功耗增加，所以只在关键路径局部用。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>为什么 place 阶段不看 hold？</div>
-  <div class="q-a">因为此时时钟是 ideal 的，工具假设时钟同时到达所有寄存器，Tlaunch = Tcapture，hold 条件天然满足。而且从公式看 Tcycle 被抵消，hold 与频率无关。真正有意义的 hold 分析要等 CTS 之后时钟变真实。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>WNS 和 TNS 分别告诉你什么？为什么要一起看？</div>
-  <div class="q-a">WNS 告诉你最差的那一条有多差（判断能不能救），TNS 告诉你一共有多少违例（判断要花多少工作量）。两者数值可能差很多：WNS 一样但 TNS 差 100 倍，工作量差十倍。只看 WNS 会严重误判。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>为什么不能靠「全部换大驱动」修 setup？</div>
-  <div class="q-a">大驱动单元面积大、漏电大。全换会让面积暴涨、功耗超标、密度挤爆导致 route 绕不通。一个问题换成三个问题。应该优先用 pathmargin 让工具多努力，其次局部换真正关键的路径。</div>
-</div></div>
 <div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul><li>能说出三个布局阶段各做什么，以及为什么不能合并</li><li>能解释 Scan Reorder 的必要性，以及不做会导致什么</li><li>能说出 Multibit Banking 的收益与代价</li><li>能列出 group_path 四类分组，并说出哪组给 high effort</li><li>能解释 pathmargin 的原理与代价，知道该在什么范围用</li><li>能用脚本算出总面积并反推 Die 尺寸</li><li>知道 place 阶段不看 hold，并能用公式说明原因</li><li>会同时看 WNS 和 TNS 判断收敛工作量</li><li>会看 Density Map 而不是只看平均密度</li></ul></div>
 <h3>十一、本课总结与下一课</h3>
 <ul><li>理解 Placement 在 Floorplan、Powerplan、CTS 和 Route 之间的位置。</li><li>掌握 Standard Cell、Row、Site 的基本关系。</li><li>理解 Global Placement、Legalization 和 Detailed Placement 的区别。</li><li>理解全局利用率、局部 Density Map 与拥塞的区别。</li><li>理解 Timing-driven 和 Congestion-driven Placement 的权衡。</li><li>能够在 Innovus 20.10 中使用 place_opt_design、checkPlace 和 reportDensityMap。</li><li>能够保存 Placement checkpoint 并整理基础检查结果。</li></ul>
@@ -526,9 +498,9 @@
     </div>
   </main>
 </div>
-<script src="/assets/shell.js?v=125ea37f2b53"></script>
-<script src="/assets/tcl.js?v=125ea37f2b53"></script>
-<script src="/assets/app.js?v=125ea37f2b53"></script>
-<script src="/assets/aiwidget.js?v=125ea37f2b53" defer></script>
+<script src="/assets/shell.js?v=75fd87284a48"></script>
+<script src="/assets/tcl.js?v=75fd87284a48"></script>
+<script src="/assets/app.js?v=75fd87284a48"></script>
+<script src="/assets/aiwidget.js?v=75fd87284a48" defer></script>
 </body>
 </html>

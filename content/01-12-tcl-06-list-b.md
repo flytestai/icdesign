@@ -95,12 +95,6 @@ puts "单元：[lindex $parts 1]"
 3. 分别跑 `lsort {9 100 20}` 和 `lsort -integer {9 100 20}`，对比结果。
 :::
 
-:::quiz
-lappend 和 lreplace 谁修改源数据？| lappend 修改源数据；lreplace 不修改，返回新列表要用 set 接住。
-lsort 排数字要加什么参数？| -integer（整数）或 -real（浮点）；默认是字符串字典排序，100 会排在 2 前面。
-lsearch 返回什么？| 元素所在的索引号；找不到返回 -1。
-split 和 join 的关系？| 互逆操作：split 撕开字符串变列表，join 粘合列表变字符串。
-:::
 
 :::check
 - 9 个列表函数能说出用途和语法

@@ -280,19 +280,6 @@ Cadence 建议即使 Setup Slack 已关闭，也要检查 Skew Group 最大 Inse
 
 验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
 :::
-#### 知识检测
-
-| 题号 | 问题 | 参考答案要点 |
-|---|---|---|
-| 1 | CTS 的主要作用是什么？ | 建立时钟 Buffer / Inverter 网络，把 Clock 分配到所有 Sink，并控制 Skew / Transition / Latency |
-| 2 | Clock Root 与 Clock Sink 有什么区别？ | Root 是时钟树追踪起点；Sink 是需要接收时钟的终端 Clock Pin |
-| 3 | Insertion Delay 是什么？ | 时钟从 Clock Root 经过时钟单元和时钟网络到达 Sink 的延迟 |
-| 4 | 按本课定义，正 Skew 表示什么？ | Capture Clock 比 Launch Clock 晚到 |
-| 5 | 正 Skew 对 Setup / Hold 的常见影响是什么？ | 通常有利于 Setup，但可能不利于 Hold |
-| 6 | Leaf / Trunk / Top Net 有什么区别？ | Leaf 连接 Sink；Trunk 为默认非 Leaf 网络；Top 由配置的高 Fanout 阈值识别 |
-| 7 | 为什么时钟网络需要多级 Buffer？ | 控制每级 Fanout、Capacitance、Transition 和驱动延迟 |
-| 8 | ccopt_design 与 ccopt_design -cts 有什么区别？ | 前者执行完整 CCOpt；后者执行独立 CTS / Global Skew Balancing |
-| 9 | 为什么不能直接照抄手册里的 target_skew？ | Skew 目标必须根据项目频率、约束、PVT、库和 CTS 预算确定 |
 
 :::pitfall 以为 skew 越小越好
 **现象**：CTS 参数里把 target_skew 设到很小（比如 20ps），觉得越整齐越好。
@@ -329,15 +316,6 @@ Cadence 建议即使 Setup Slack 已关闭，也要检查 Skew Group 最大 Inse
 **正确认识**：CTS 的本质是**拓扑规划 + 延迟均衡**，buffer 和线型（NDR）是执行手段。
 :::
 
-:::quiz
-CTS 在整个后端流程中处于什么位置？它解决什么问题？| 在 placement 之后、routing 之前。它把「理想时钟」变成「真实时钟树」：规划从时钟源到每一个 sink 的路径，插入 buffer、平衡延迟、控制 skew，让时钟既按时到达又足够整齐。
-Clock Source、Root、Branch、Sink 分别指什么？| Source 是时钟源头（通常是芯片时钟输入 pad）；Root 是时钟树的根节点（时钟进入树的位置）；Branch 是树的分支节点；Sink 是叶子节点，通常是触发器的 CK 引脚。
-Insertion Delay 和 Clock Skew 的区别是什么？| Insertion Delay 是「源到某个 sink 的总延迟」（绝对值，描述快慢）；Clock Skew 是「不同 sink 之间的到达时间差」（相对值，描述整齐度）。前者关心快慢，后者关心一致性。
-Global Skew 和 Local Skew 分别是什么？谁更关心哪个？| Global 是同域任意两点间的最大差，CTS 工具主要优化它；Local 是同域内有逻辑关联的两点之差，时序分析更关心它。因为无关的两点 skew 大对时序没影响。
-为什么说 skew 不是越小越好？| 压 skew 要多插 buffer、绕更长线、多耗功耗，还会推高 insertion delay（要让所有分支等最慢的）。skew 和 insertion delay 是需要权衡的一对目标，工程上是「达标即可」。
-H-Tree 为什么能做到低 skew？实际能做到吗？| H-Tree 是逐级二分的对称结构，保证每个 sink 到根的距离相等，理论上零 skew。实际做不到，因为单元分布不均匀、macro 占位会破坏对称，只能近似。
-CTS 的本质是什么？为什么不能只靠「插 buffer 加强驱动」？| 本质是拓扑规划 + 延迟均衡。各分支物理长度本来就不一样，光加强驱动不能让它们对齐——必须通过调整拓扑（在哪里分叉、每个分支插几级）来实现延迟平衡。
-:::
 
 :::check
 - 能说出 CTS 在流程中的位置，以及它要解决的核心问题

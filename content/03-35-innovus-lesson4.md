@@ -702,14 +702,6 @@ setObjFPlanPolygon Cell myDesign ...                # 再指定坐标
 **记住**：**算完 Core 一定要再推一步 Die，别把两者弄混。**（Margin 该留多少，第 3 课时讲过它不止给 Ring 用。）
 :::
 
-:::quiz
-Core Utilization 和 Cell Utilization 的分母各是什么？什么时候用哪个？| Core Utilization 的分母是 Core 面积（粗口径），Cell Utilization 的分母是可放置净面积（Core 扣掉 macro、blockage、halo）。做尺寸规划用 Core Utilization（45%~50%），判断当前有多挤用 Cell Utilization。
-已知 stdcell 总面积 10000 μm²，目标利用率 50%，Core 面积是多少？如果是正方形，边长多少？| Core 面积 = 10000 ÷ 0.5 = 20000 μm²。正方形边长 = √20000 ≈ 141.4 μm。
-Aspect Ratio = 2 是什么意思？Core 面积 20000 μm² 时宽高各多少？| 表示高度是宽度的 2 倍（H/W = 2）。设宽 W，高 2W，则 2W² = 20000，W ≈ 100 μm，H ≈ 200 μm。
-Core 算出来是 400×400，Margin 各边留 10 μm，Die 尺寸是多少？| Die = 400 + 2×10 = 420 μm，两边都是 420×420。
-长宽比选得太扁长（比如 1:3）会带来什么问题？| 横向（或纵向）的长线变多，绕线长度增加、延迟变大、拥塞加剧，时序更难收敛。除非有 macro 形状或封装限制，否则优先接近 1.0 的方正形状。
-为什么不能只看标准单元面积就定 Chip 尺寸？| 因为还要加上 macro 的面积、以及预留的通道和余量。只按 stdcell 面积算，会把 macro 和通道全忽略掉，Core 一定给小。正确做法是 stdcell 面积 ÷ 利用率 + macro 面积 ÷ macro 利用率（第 15 课时有完整脚本）。
-:::
 
 :::check
 - 能区分 Core Utilization 与 Cell Utilization 的分母，并说出各自使用场景

@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-build="125ea37f2b53">
+<html lang="zh-CN" data-build="75fd87284a48">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>第 29 课时｜Clock Tree 优化：降低 Skew 与 Clock Power · 61 | IC 后端学院</title>
 <meta name="description" content="上一课学会看 Clock Tree 报告，本课把数字变成动作。重点是 latency 超标的诊断流程：先找最长路径看有无兜圈、再看分段 net/cell delay、最后查是不是 buffer 插太多；并给出 bound sink 调 latency、clock balance group 对齐多时钟、clone ICG 缩短 delay 三条命令。">
-<link rel="icon" href="/assets/logo.svg?v=125ea37f2b53" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/app.css?v=125ea37f2b53">
+<link rel="icon" href="/assets/logo.svg?v=75fd87284a48" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/app.css?v=75fd87284a48">
 <script>
 /* 旧页面自愈（内联，必须写在这里）。
    为什么不能用 app.js：app.js 本身也可能被缓存成旧版，那样这段检测
@@ -155,8 +155,8 @@
 </head>
 <body data-page="lesson" data-lesson="03-58-innovus-lesson27">
 <header class="top">
-  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=125ea37f2b53" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
-  <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/quiz/">题库</a><a href="/exam/">验收</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
+  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=75fd87284a48" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
+  <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
   <div class="top-right"><div class="lp"><div class="lp-bar"><i id="lp-bar"></i></div><span id="lp-txt">0%</span></div><span class="lp-time" id="lp-time" title="本课累计学习时长（重学也会累加）"></span><button class="ghost" id="btn-reset" title="清除本课学习进度（重新滚动会再次自动记录）">清除进度</button>
 <div id="userchip" class="userchip" hidden>
   <span class="uc-ava" id="uc-ava" aria-hidden="true"></span>
@@ -191,7 +191,6 @@
     <nav id="toc-nav"></nav>
     <div class="toc-f">
       <a href="/">← 返回课程总览</a>
-      <a href="/quiz/">去题库练这一课</a>
     </div>
   </aside>
   <main class="main">
@@ -202,13 +201,13 @@
       <p class="hero-en">Lesson 27: Clock Tree Optimization</p>
       <p class="hero-sum">上一课学会看 Clock Tree 报告，本课把数字变成动作。重点是 latency 超标的诊断流程：先找最长路径看有无兜圈、再看分段 net/cell delay、最后查是不是 buffer 插太多；并给出 bound sink 调 latency、clock balance group 对齐多时钟、clone ICG 缩短 delay 三条命令。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈46 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈42 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="46"><section class="ch" id="l29" data-ch="l29" data-title="第 29 课时｜Clock Tree 优化：降低 Skew 与 Clock Power">
+    <article id="article" data-est-min="42"><section class="ch" id="l29" data-ch="l29" data-title="第 29 课时｜Clock Tree 优化：降低 Skew 与 Clock Power">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l29"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <div class="goal"><span>本章目标</span>能说出 clock tree 优化的三个目标（降 skew、降 latency、降功耗）以及它们的冲突关系；能诊断 skew 是「某个分支太长」还是「整棵树分配不均」，两条路的修法完全不同；能用 bound sink 调整单个 sink 的延迟，并知道什么情况下该用；能写出 latency 超标的三步排查流程；能解释 useful skew 的原理，以及它的风险边界（不能滥用）；能判断一次优化是否真的更好（不只看 skew，还要看 latency 和功耗）。</div>
 <div class="scene"><div class="scene-h">工作场景 · 报告读懂了，知道哪里不好，现在要动手改。但 clock tree 优化有个根本矛盾：<strong>降 skew、降 latency、降功耗，这三件事互相打架</strong>。想 skew 小就要多插 buffer 做平衡（功耗上升）；想 latency 短就要少插 buffer（可能平衡不好）。这一课讲怎么在这三个目标之间做取舍，以及具体怎么动手。</div><div class="scene-b"></div></div>
@@ -414,8 +413,6 @@
 <p><strong>执行安全提醒</strong> 脚本中的 NDR、Layer、Buffer 名称和目标值都是占位符。不要原样执行。先核对 PDK、Liberty、SDC、MMMC、项目 Flow，并且只在独立数据库分支中做试验。</p>
 <div class="lab"><div class="lab-h"><span class="lab-tag">动手</span>上机练一遍</div><div class="lab-b"><ol><li>恢复 Pre-CTS 数据库，记录 Top Name、Run ID、Innovus 20.10 版本和活动 MMMC Views。</li><li>保存 preCTS_baseline.enc。</li><li>生成基线 Clock Tree / Skew Group / Setup / Hold 报告（如果已有 CTS 基线，使用对应报告副本）。</li><li>选择 Skew 最大的 Skew Group，记录 Min ID、Max ID、Skew 和最差 Sink。</li><li>用 CTD 高亮最差 Sink 的 Clock Path，分解 Cell Delay 和 Wire Delay。</li><li>确认异常来自 Buffer / Inverter、Wire RC、Sink Load 还是 Skew Group 定义。</li><li>检查当前 CTS 可用 Buffer / Inverter Cell 列表和 Liberty 属性。</li><li>对照 PDK 检查 Trunk / Leaf NDR、Preferred Layer、Shield Net 和 PG Stripe 资源。</li><li>在实验分支中只修改一项主要参数，例如 Buffer Cell List 或 Trunk Route Type。</li><li>如果需要，按项目规范设置 target_max_trans、target_skew 或 target_insertion_delay。</li><li>检查 Useful Skew Effort 设置，并确认 Setup / Hold 目标。</li><li>运行项目批准的 Cluster / Trial / Full CCOpt 流程。</li><li>重新生成 report_ccopt_clock_trees 和 report_ccopt_skew_groups。</li><li>比较优化前后 Skew、Insertion Delay、Buffer 数量、Area、Power 和 Congestion。</li><li>重新检查所有活动 View 的 Setup / Hold / DRV。</li><li>保存优化数据库、完整 Log、配置脚本、报告和关键 CTD 截图。</li></ol>
 <p>验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。</p></div></div>
-<h4>知识检测</h4>
-<div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>参考答案要点</th></tr></thead><tbody><tr><td>1</td><td>Clock Tree 优化的三个主要目标是什么？</td><td>降低 Skew、控制 Insertion Delay、降低 Clock Power</td></tr><tr><td>2</td><td>为什么不能只看 Skew？</td><td>还要检查 Setup / Hold、DRV、Area、Power 和 Congestion</td></tr><tr><td>3</td><td>Insertion Delay 主要由哪些部分组成？</td><td>Clock Cell Delay 和 Clock Net Wire Delay</td></tr><tr><td>4</td><td>为什么 Buffer 不是越大越好？</td><td>面积、输入电容、功耗和 EM 风险可能增加</td></tr><tr><td>5</td><td>为什么 40nm 不能直接假设 Inverter 一定比 Buffer 好？</td><td>旧工艺中 Buffer 可能更有效率，需看实际库和设计目标</td></tr><tr><td>6</td><td>Trunk 和 Leaf 的 Route Type 为什么可以不同？</td><td>两者的长度、负载、Sink 资源和 SI 需求不同</td></tr><tr><td>7</td><td>target_max_trans 过紧可能造成什么问题？</td><td>插入更多 Buffer、面积和功耗增加、局部拥塞</td></tr><tr><td>8</td><td>target_insertion_delay = auto 有什么特点？</td><td>允许最小 Clustered ID 轻微上调约 5%，有助于 Clock Power Reduction</td></tr><tr><td>9</td><td>Useful Skew 的目的是什么？</td><td>利用 Launch / Capture Clock Arrival 调整数据路径时序预算</td></tr><tr><td>10</td><td>Useful Skew 为什么必须同时检查 Hold？</td><td>有利于 Setup 的时钟移动可能让其他路径 Hold 变差</td></tr><tr><td>11</td><td>Delay Window 的作用是什么？</td><td>限制每个 Sink 可以提前或延后的时钟到达范围</td></tr><tr><td>12</td><td>CCOpt 的 cluster / trial / full 有什么区别？</td><td>聚类缓冲、虚拟试验平衡、完整实现优化</td></tr><tr><td>13</td><td>为什么调优时每次只改一个主要变量？</td><td>方便判断 QoR 改善或退化的真正原因</td></tr><tr><td>14</td><td>怎样判断 Clock Tree 优化成功？</td><td>全部相关 View 的 Timing / DRV 满足项目目标，PPA 和物理资源在预算内</td></tr></tbody></table></div>
 <div class="pit"><div class="pit-h">常见坑 · 一看到 skew 超标就盲目加 buffer</div><div class="pit-b"><p><strong>现象</strong>：skew 是 120ps，要求 80ps，直接在长分支上加几个 buffer。</p>
 <p><strong>事实</strong>：先要分清是哪种情况：</p>
 <div class="tbl"><table><thead><tr><th>情况</th><th>特征</th><th>正确做法</th></tr></thead><tbody><tr><td><strong>某个分支特别长</strong></td><td>该分支 latency 明显高于其他</td><td>加 buffer 分段，或改用更好的层</td></tr><tr><td><strong>整棵树分配不均</strong></td><td>各分支差异大但都不算长</td><td>调 target_skew、重跑聚类</td></tr><tr><td><strong>个别 sink 物理太远</strong></td><td>只有一两个 sink 特别晚</td><td>bound sink 单独处理</td></tr><tr><td><strong>约束本身不合理</strong></td><td>达标值根本做不到</td><td>改目标，不是改树</td></tr></tbody></table></div>
@@ -437,28 +434,6 @@
 <div class="tbl"><table><thead><tr><th>代价</th><th>怎么查</th></tr></thead><tbody><tr><td>latency 变长</td><td>对比优化前后的 insertion delay</td></tr><tr><td>功耗上升</td><td>对比 clock buffer 数量和总功耗</td></tr><tr><td>面积增加</td><td>对比 clock area</td></tr><tr><td>树变深</td><td>对比 tree level</td></tr></tbody></table></div>
 <p><strong>后果</strong>：skew 达标了，但 latency 长了 500ps、buffer 多了 3000 个，整体时序反而更难收敛。</p>
 <p><strong>做法</strong>：优化前后做<strong>四项对比</strong>（skew、latency、buffer 数、面积），确认是「真的变好」而不是「拆东墙补西墙」。</p></div></div>
-<div class="quiz"><div class="quiz-h">自测</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>clock tree 优化的三个目标是什么？它们为什么互相冲突？</div>
-  <div class="q-a">降 skew（更整齐）、降 latency（更快）、降功耗（更省）。冲突在于：降 skew 要多插 buffer 做平衡，功耗和 latency 都上升；降 latency 要少插 buffer，平衡就做不好。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>skew 超标时，怎么判断是「分支太长」还是「分配不均」？</div>
-  <div class="q-a">看 Clock Tree Graph 和 latency 报告：如果某个分支的 latency 明显高于其他（比如别人 800ps 它 1200ps），是分支太长，修法是分段加 buffer 或换层；如果各分支差异大但都不长，是分配不均，要调 target_skew 或重跑聚类。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>bound sink 适合什么场景？用它的好处是什么？</div>
-  <div class="q-a">适合个别 sink 物理距离特别远的情况。好处是单独处理这个 sink，不让它拖累整棵树——否则工具为了平衡它，会把整棵树都拉长。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>为什么不建议把 target_skew 设得极小？</div>
-  <div class="q-a">因为设得太小物理上做不到，工具会疯狂插 buffer、latency 暴增、功耗面积暴涨，最后还是达不到。target 应该是可达且合理的值（一般不超过时钟周期的 5%~10%）。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>useful skew 的原理是什么？为什么不能滥用？</div>
-  <div class="q-a">原理是故意挪动某个 sink 的时钟，让它的数据路径更容易满足时序。不能滥用是因为时钟是共享的——为一个 sink 挪时钟，同分支的其他 sink 也跟着挪，可能把别人的 setup 或 hold 弄坏。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>优化后应该对比哪几项确认「真的变好」？</div>
-  <div class="q-a">skew（是否真的降了）、latency（有没有变长）、buffer 数量（功耗代价）、clock area（面积代价）。四项一起看，避免拆东墙补西墙。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>latency 超标时的三步排查是什么？</div>
-  <div class="q-a">第一步找最长路径，看是否兜圈或物理距离太远；第二步看分段报告，判断是 net delay 大（线长）还是 cell delay 大（级数多）；第三步检查是否 buffer 插太多（约束过严导致）。</div>
-</div></div>
 <div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul><li>能说出三个优化目标及其冲突关系，懂得做取舍</li><li>能诊断 skew 超标属于「分支太长」「分配不均」「个别 sink 远」还是「约束不合理」</li><li>会根据诊断结果选加 buffer / 调 target / bound sink / 改目标</li><li>知道 target_skew 不是越小越好，能说出合理范围</li><li>能解释 useful skew 的原理与风险，知道用后必须复验</li><li>会做优化前后的四项对比（skew/latency/buffer/area）</li><li>能按三步排查 latency 超标</li></ul></div>
 <h3>十七、本课总结与下一课</h3>
 <ul><li>能够从报告和 CTD 定位造成 Skew 过大的分支。</li><li>能够区分 Cell Delay 和 Wire Delay 对 Insertion Delay 的贡献。</li><li>理解 Buffer / Inverter 的驱动能力、面积、功耗和跨 Corner 权衡。</li><li>掌握 Trunk / Leaf Route Type 与 NDR 的配置思路。</li><li>理解 target_max_trans、target_skew 和 target_insertion_delay 的作用。</li><li>理解 Useful Skew 和 Delay Window 的关系。</li><li>知道为什么 Insertion Delay 不是越小越好。</li><li>能够综合比较 Clock Tree 的 Timing、DRV、Area、Power 和 Congestion。</li><li>建立可复现、可回滚的 CCOpt 调优实验流程。</li></ul>
@@ -505,9 +480,9 @@
     </div>
   </main>
 </div>
-<script src="/assets/shell.js?v=125ea37f2b53"></script>
-<script src="/assets/tcl.js?v=125ea37f2b53"></script>
-<script src="/assets/app.js?v=125ea37f2b53"></script>
-<script src="/assets/aiwidget.js?v=125ea37f2b53" defer></script>
+<script src="/assets/shell.js?v=75fd87284a48"></script>
+<script src="/assets/tcl.js?v=75fd87284a48"></script>
+<script src="/assets/app.js?v=75fd87284a48"></script>
+<script src="/assets/aiwidget.js?v=75fd87284a48" defer></script>
 </body>
 </html>

@@ -543,22 +543,6 @@ setOptMode -usefulSkewCCOpt standard
 
 验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
 :::
-#### 知识检测
-
-| 题号 | 问题 | 参考答案要点 |
-|---|---|---|
-| 1 | Clock Tree ECO 和重新运行 CTS 有什么区别？ | ECO 尽量局部修改；重新 CTS 可能影响整棵时钟树。 |
-| 2 | ecoAddRepeater 的主要作用是什么？ | 在指定 Net 或 Term 上插入 Buffer / Repeater。 |
-| 3 | 为什么只选部分 Sink 时需要核对 Term？ | Term 必须属于同一 Net，选错会改变非目标分支。 |
-| 4 | ecoChangeCell 主要用于什么？ | 更换已有单元或调整驱动能力。 |
-| 5 | ecoDeleteRepeater 什么时候可以使用？ | 确认 Buffer 冗余、删除后不破坏时钟平衡和 DRV 时。 |
-| 6 | 为什么 ECO 后还要执行 Place / Route？ | 新增或修改单元可能改变物理位置和连接布线。 |
-| 7 | 为什么共享 Buffer 修改后要检查多个 Skew Group？ | 共享上游变化会影响多个下游时钟分支。 |
-| 8 | setUsefulSkewMode -maxAllowedDelay 的作用是什么？ | 限制 Useful Skew 从相邻寄存器借用的 Slack。 |
-| 9 | 为什么 maxAllowedDelay 不能随便设大？ | 可能改善 Setup，却引入其他路径的 Setup / Hold 风险。 |
-| 10 | Useful Skew 为什么可能降低 Clock Area / Power？ | 避免对有过多 Slack 的 Sink 做不必要的平衡。 |
-| 11 | 为什么 40nm 不能直接认为 Inverter 比 Buffer 更好？ | 工艺、库和设计目标不同，实际效率需要 Liberty 数据验证。 |
-| 12 | ECO 成功最少要检查哪些指标？ | Setup、Hold、Skew、Insertion Delay、DRV、Area、Power 和物理合法性。 |
 
 :::pitfall 不看 Buffer Tree 就直接加 buffer
 **现象**：某个 sink 的 skew 大，直接 `ecoAddRepeater` 在那条分支上加了一个。
@@ -613,15 +597,6 @@ setOptMode -usefulSkewCCOpt standard
 **后果**：局部修好、全局变差，而你以为 ECO 是安全的。
 :::
 
-:::quiz
-Clock Tree ECO 和重跑 CTS 各适用什么场景？| ECO 适合局部、少量路径的问题（几条路径 skew 大、某个分支延迟异常），快且风险小。重跑适合结构性问题（大部分分支都不对、macro 位置大改导致树失效），局部改已经救不回来。
-为什么必须先用 Buffer Tree 看清结构再动手？| 因为插入位置决定了影响范围：靠近根（共享段）会影响所有下游 sink，靠近 sink（独占段）只影响它自己。不看就动手，很容易在共享段操作，把整组都改坏。
-什么是共享分支？为什么它是 ECO 的最大风险？| 共享分支是多个 skew group 共用的上游路径。改它上面的任何东西，所有依赖它的 group 都会受影响。风险在于影响面分散、难归因，容易「修一个坏三个」。
-ecoAddRepeater、ecoChangeCell、ecoDeleteRepeater 各做什么？| ecoAddRepeater 插入新的 buffer/inverter（增加延迟或驱动）；ecoChangeCell 把现有单元换成另一种（改驱动能力或 VT）；ecoDeleteRepeater 删除冗余单元（减少延迟和面积）。
-删 inverter 时为什么必须加 -invPair？| 因为有些地方用两个 inverter 背靠背代替 buffer。只删一个会让信号反相，导致功能错误。这个错时序报告看不出来（延迟可能还更好），只有功能仿真或 LVS 能发现。
-ECO 之后必须复验哪四项？| skew（所有 group，不只看改的那个）、insertion delay（是否整体变长）、setup/hold（延迟变了时序跟着变）、DRV（新单元可能带来 transition/cap 问题）。
-一次 ECO 影响多个 group 时，该怎么决定做不做？| 先看这个分支被几个 group 共享、各自余量多少。如果共享深、其余 group 余量紧，就不该在共享段动手——改 spec（调目标）比改物理树更安全，或者退到更靠下的分支去改。
-:::
 
 :::check
 - 能判断什么时候用 ECO、什么时候必须重跑

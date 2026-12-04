@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-build="125ea37f2b53">
+<html lang="zh-CN" data-build="75fd87284a48">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>第 33 课时｜OptCTS 优化实战：时钟树与数据路径联合优化 · 65 | IC 后端学院</title>
 <meta name="description" content="CTS 建立时钟树以后，时钟已经能够到达各个寄存器，但这不代表所有数据路径都满足时序。Post-CTS Optimization 要根据真实时钟到达时间继续优化数据路径、电气规则和必要的时钟偏斜。">
-<link rel="icon" href="/assets/logo.svg?v=125ea37f2b53" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/app.css?v=125ea37f2b53">
+<link rel="icon" href="/assets/logo.svg?v=75fd87284a48" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/app.css?v=75fd87284a48">
 <script>
 /* 旧页面自愈（内联，必须写在这里）。
    为什么不能用 app.js：app.js 本身也可能被缓存成旧版，那样这段检测
@@ -155,8 +155,8 @@
 </head>
 <body data-page="lesson" data-lesson="03-62-innovus-lesson31">
 <header class="top">
-  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=125ea37f2b53" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
-  <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/quiz/">题库</a><a href="/exam/">验收</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
+  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=75fd87284a48" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
+  <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
   <div class="top-right"><div class="lp"><div class="lp-bar"><i id="lp-bar"></i></div><span id="lp-txt">0%</span></div><span class="lp-time" id="lp-time" title="本课累计学习时长（重学也会累加）"></span><button class="ghost" id="btn-reset" title="清除本课学习进度（重新滚动会再次自动记录）">清除进度</button>
 <div id="userchip" class="userchip" hidden>
   <span class="uc-ava" id="uc-ava" aria-hidden="true"></span>
@@ -191,7 +191,6 @@
     <nav id="toc-nav"></nav>
     <div class="toc-f">
       <a href="/">← 返回课程总览</a>
-      <a href="/quiz/">去题库练这一课</a>
     </div>
   </aside>
   <main class="main">
@@ -202,13 +201,13 @@
       <p class="hero-en">Lesson 31: OptCTS Optimization Practice</p>
       <p class="hero-sum">CTS 建立时钟树以后，时钟已经能够到达各个寄存器，但这不代表所有数据路径都满足时序。Post-CTS Optimization 要根据真实时钟到达时间继续优化数据路径、电气规则和必要的时钟偏斜。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈31 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈27 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="31"><section class="ch" id="l33" data-ch="l33" data-title="第 33 课时｜OptCTS 优化实战：时钟树与数据路径联合优化">
+    <article id="article" data-est-min="27"><section class="ch" id="l33" data-ch="l33" data-title="第 33 课时｜OptCTS 优化实战：时钟树与数据路径联合优化">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l33"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <div class="goal"><span>本章目标</span>能说清 CTS 和 OptCTS 的分工（建树 vs 在树上做时序优化）；能解释为什么优化前必须先建基线（不然改了什么都不知道）；能区分 setup 优化和 hold 优化的手段，以及两者为什么会互相拆台；能说清 useful skew 在 OptCTS 里的作用和边界；能判断一次 OptCTS 是「真的变好」还是「拆东墙补西墙」（看四项对比）。</div>
 <div class="scene"><div class="scene-h">工作场景 · 上一课把树建好了。但「树建好」只保证了时钟送得到，不代表数据能按时到达。<strong>时序优化是另一件事</strong>：同样的树，通过调驱动、插/删 buffer、以及挪动时钟相位，可以把 setup 和 hold 都推到合格。这一课讲在树上做优化，核心难点是 <strong>setup 和 hold 天然对立</strong>——修一个必然伤另一个。</div><div class="scene-b"></div></div>
@@ -326,8 +325,6 @@
 <p><strong>命令选择说明</strong> 若第 32 课使用完整 ccopt_design，额外 Setup Optimization 通常不需要；若使用 ccopt_design -cts，则按项目 Flow 评估 optDesign -postCTS。Hold / DRV 是否修复，以报告和项目标准为准。不要把模板中的所有优化命令全部取消注释后一次执行。</p>
 <div class="lab"><div class="lab-h"><span class="lab-tag">动手</span>上机练一遍</div><div class="lab-b"><ol><li>恢复 Post-CTS 数据库，记录 Top、Run ID、Innovus 20.10 版本。</li><li>保存 postCTS_before_opt.enc。</li><li>运行 timeDesign -postCTS，记录 Setup WNS / TNS。</li><li>运行 timeDesign -postCTS -hold，记录 Hold WNS / TNS。</li><li>运行 report_ccopt_clock_trees 和 report_ccopt_skew_groups。</li><li>确认本项目使用的是完整 ccopt_design 还是 ccopt_design -cts。</li><li>选择一条 Setup 负裕量路径，记录 Startpoint / Endpoint / Slack。</li><li>选择一条 Hold 负裕量路径，记录 Startpoint / Endpoint / Slack。</li><li>选择一个 Clock DRV，判断是 Transition、Capacitance 还是 Fanout。</li><li>在独立分支中只执行一种优化：Setup、Hold 或 DRV。</li><li>如果项目允许，单独评估 Incremental Useful Skew。</li><li>如果 Setup / Hold 裕量充足，单独评估 Area Reclaim。</li><li>每次优化后重新生成 Setup / Hold / DRV / Clock Tree 报告。</li><li>比较优化前后 WNS / TNS、Hold Violation、Skew、Area、Power。</li><li>若结果退化，恢复原始 Checkpoint 并记录原因。</li><li>保存优化数据库、脚本、Log 和报告。</li></ol>
 <p>验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。</p></div></div>
-<h4>知识检测</h4>
-<div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>参考答案要点</th></tr></thead><tbody><tr><td>1</td><td>CTS 和 OptCTS / Post-CTS Optimization 有什么区别？</td><td>CTS 建立时钟网络；Post-CTS Optimization 在真实时钟路径下继续优化 Setup / Hold / DRV 和 PPA。</td></tr><tr><td>2</td><td>为什么完整 ccopt_design 后通常不需要额外 Setup Optimization？</td><td>完整 CCOpt 已将 CTS 和 Post-CTS 风格的数据路径优化结合起来。</td></tr><tr><td>3</td><td>optDesign -postCTS 的主要作用是什么？</td><td>修复剩余 DRV、Setup 等 Post-CTS 优化问题；具体动作由模式和配置决定。</td></tr><tr><td>4</td><td>optDesign -postCTS -hold 做什么？</td><td>修复 Hold 违例，可能插入 Delay Cell / Buffer 或 Resize。</td></tr><tr><td>5</td><td>为什么 Hold Fix 后要重新跑 Setup？</td><td>新增数据延迟可能让 Setup 变差。</td></tr><tr><td>6</td><td>为什么 Hold Uncertainty 不能随意设置得很大？</td><td>可能导致工具插入大量 Delay Buffer。</td></tr><tr><td>7</td><td>Post-CTS Useful Skew 默认是否可用？</td><td>Innovus 16.1 起 Post-CTS Optimization 默认利用 Useful Skew；仍要确认当前版本和配置。</td></tr><tr><td>8</td><td>增量 Post-CTS Useful Skew 的示例命令是什么？</td><td>setOptMode -usefulSkew true -usefulSkewCCOpt true；optDesign -postCTS -incr。</td></tr><tr><td>9</td><td>optDesign -postCTS -drv 的作用是什么？</td><td>只修复 DRV。</td></tr><tr><td>10</td><td>默认 optDesign 是否修复 Fanout？</td><td>默认不修；项目需要时按 Flow 设置 setOptMode -fixFanoutLoad true。</td></tr><tr><td>11</td><td>Area Reclaim 应在什么时候做？</td><td>Timing / Hold / DRV 稳定且有足够裕量时，才评估增量面积回收。</td></tr><tr><td>12</td><td>为什么每次只改一个主要变量？</td><td>便于判断改动效果、定位副作用和回滚。</td></tr></tbody></table></div>
 <div class="pit"><div class="pit-h">常见坑 · 优化前不建基线，改完不知道有没有变好</div><div class="pit-b"><p><strong>现象</strong>：跑了一轮优化，WNS 是 -60ps，觉得还行，交付。</p>
 <p><strong>事实</strong>：-60ps 可能比优化前更差（之前是 -30ps）。没有基线，你根本不知道这轮优化是正收益还是负收益。</p>
 <p><strong>基线要记什么</strong>：</p>
@@ -349,28 +346,6 @@
 <p><strong>事实</strong>：全量优化会把<strong>整片重新优化</strong>，可能把之前辛苦调好的地方也改掉，引入新问题。</p>
 <p><strong>后果</strong>：修了三条路径，弄坏三十条；而且全量跑得慢，迭代效率低。</p>
 <p><strong>做法</strong>：已经基本收敛时用 incremental 模式，只动受影响的局部。全量优化只在时序大面积不达标时用。</p></div></div>
-<div class="quiz"><div class="quiz-h">自测</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>CTS 和 OptCTS 的分工是什么？</div>
-  <div class="q-a">CTS 负责把时钟树建出来（保证时钟送得到、skew 可控）；OptCTS 在已建好的树上做时序优化（通过调驱动、插删 buffer、挪时钟相位，让 setup 和 hold 都合格）。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>为什么优化前必须建立基线？</div>
-  <div class="q-a">因为不记基线就无法判断优化是否有效。优化后看到 WNS -60ps 觉得还行，但可能优化前是 -30ps，这轮反而是负收益。基线要记 WNS/TNS、违例数、DRV、buffer 数、面积，且要按 view 分别记。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>setup 优化和 hold 优化为什么会互相拆台？</div>
-  <div class="q-a">因为 setup 优化的手段（换大驱动、降 VT、有用偏斜）大多让数据到得更早，而 hold 最怕数据太早。所以修 setup 会伤 hold，修 hold（加延迟）又会伤 setup。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>正确的优化顺序是什么？为什么 setup 放最后？</div>
-  <div class="q-a">DRV → hold → setup。因为 setup 的手段最多、最灵活，放最后不容易被后续操作破坏；而 DRV 和 hold 的修复都会改变延迟。每步之后其余项都要复报。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>useful skew 为什么不能大范围用？</div>
-  <div class="q-a">因为时钟是共享的。挪一个 sink 的时钟，同分支其他 sink 也跟着挪，可能把别人弄违例。而且被提前的 sink hold 会变差。只能在少数关键路径用，并用 bound 限制幅度。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>什么时候该用增量优化而不是全量？</div>
-  <div class="q-a">当设计已经基本收敛、只有少数路径需要调整时。全量优化会把整片重新优化，可能把调好的地方也改掉、引入新问题，而且慢。全量只在大面积不达标时用。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>怎么判断一次 OptCTS 是「真的变好」？</div>
-  <div class="q-a">对比基线看四项：时序（WNS/TNS/违例数）是否改善、DRV 是否没有增加、面积和 buffer 数增加多少、以及每个 view 是否都没有变差。只看单一指标容易误判成「拆东墙补西墙」。</div>
-</div></div>
 <div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul><li>能说清 CTS 与 OptCTS 的分工</li><li>知道优化前必须建基线，并能列出要记的五类数据</li><li>能把基线按 view 分别记，防止平均掩盖</li><li>能说出 setup 与 hold 为什么互相对立</li><li>掌握正确顺序 DRV → hold → setup，且每步后复报其余项</li><li>知道 useful skew 的边界，会用 bound 限制并复验</li><li>能判断该用增量还是全量优化</li></ul></div>
 <h3>十四、本课总结与下一课</h3>
 <ul><li>理解 CTS 与 Post-CTS Optimization 的职责区别。</li><li>能够判断完整 CCOpt 与 CCOpt-CTS 的后续优化差异。</li><li>能够建立 Post-CTS Setup / Hold / DRV 基线。</li><li>掌握 optDesign -postCTS、-hold、-drv 的适用场景。</li><li>理解 Useful Skew 对 Setup / Hold 的双向影响。</li><li>能够进行增量 Post-CTS 优化和 Area Reclaim 风险评估。</li><li>能够比较优化前后的 WNS / TNS、Skew、DRV、Area 和 Power。</li><li>建立可恢复、可复现的 OptCTS 优化流程。</li></ul>
@@ -416,9 +391,9 @@
     </div>
   </main>
 </div>
-<script src="/assets/shell.js?v=125ea37f2b53"></script>
-<script src="/assets/tcl.js?v=125ea37f2b53"></script>
-<script src="/assets/app.js?v=125ea37f2b53"></script>
-<script src="/assets/aiwidget.js?v=125ea37f2b53" defer></script>
+<script src="/assets/shell.js?v=75fd87284a48"></script>
+<script src="/assets/tcl.js?v=75fd87284a48"></script>
+<script src="/assets/app.js?v=75fd87284a48"></script>
+<script src="/assets/aiwidget.js?v=75fd87284a48" defer></script>
 </body>
 </html>

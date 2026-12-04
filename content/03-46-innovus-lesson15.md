@@ -644,19 +644,6 @@ saveDesign ../output/placement_preCTS_timing_opt.enc
 
 验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
 :::
-#### 知识检测
-
-| 题号 | 问题 | 参考答案要点 |
-|---|---|---|
-| 1 | Setup Time 的作用是什么？ | 要求数据在捕获时钟沿之前提前稳定一段时间 |
-| 2 | Hold Time 的作用是什么？ | 要求数据在捕获时钟沿之后继续保持稳定一段时间 |
-| 3 | Setup Slack 的简化计算公式是什么？ | Required Time − Arrival Time |
-| 4 | Hold Slack 的简化计算公式是什么？ | Arrival Time − Required Time |
-| 5 | WNS 与 TNS 有什么区别？ | WNS 是最差 Slack；TNS 是负 Slack 的累计值 |
-| 6 | Cell Delay 与 Net Delay 的区别是什么？ | 前者来自单元弧延迟；后者来自互连寄生延迟 |
-| 7 | timeDesign -preCTS 的作用是什么？ | 检查 Pre-CTS 阶段当前时序并生成报告 |
-| 8 | 为什么 Pre-CTS Hold 不是最终 Hold Signoff？ | 真实时钟树和 Clock Skew 尚未建立 |
-| 9 | 为什么不能只看 WNS？ | 还要看 TNS、Violating Paths、Path Group、DRVs、拥塞和面积 |
 
 :::pitfall 以为降低时钟频率就能修 hold 违例
 **现象**：hold 违例了，想着「那我频率降一半总行了吧」。
@@ -723,16 +710,6 @@ report_timing -from <起点> -to <终点> -through <穿过点>
 **为什么重要**：如果复现不出来，说明你看的不是同一条路径，之前的分析全白做。
 :::
 
-:::quiz
-Setup 和 Hold 的本质区别是什么？哪个与时钟频率有关？| Setup 查「数据来得够不够早」（必须在下一个时钟沿前提前 Tsetup 稳定），Hold 查「数据变得够不够晚」（不能在当前捕获沿后立刻变化）。Setup 与频率有关（周期越长越宽松），Hold 与频率无关（公式里 Tcycle 被抵消）。
-为什么 hold 违例不能靠降频解决？| 因为 hold 比较的是「下一个数据」和「当前捕获沿」，两边都加了同一个周期，相减时抵消。降频对 hold 完全没影响，只能通过在数据路径上加延迟来修。
-WNS 和 TNS 分别是什么？为什么要一起看？| WNS 是最差的单条路径 slack（判断最差程度、能否救），TNS 是所有负 slack 之和（判断工作量）。WNS 相同但 TNS 可能差百倍，意味着工作量差十倍。只看 WNS 会严重误判收敛难度。
-OCV、CPPR、AOCV、SOCV 各自在解决什么问题？| OCV 用统一 derate 覆盖偏差；CPPR 去掉时钟共同路径上的重复悲观；AOCV 按级数（反比）和距离（正比）分别给 derate；SOCV 用正态分布按概率覆盖，最接近真实。每一代都在解决上一代的过度悲观。
-为什么说 OCV 对长路径「不公平」？| 因为统一乘 derate 时，每级都乘一次，级数越多被多算的绝对值越大。10 级路径 ×1.05 比 2 级路径 ×1.05 多算了更多时间，但实际偏差不会随级数线性累积（随机偏差会相互抵消）。
-CPPR 具体去掉了什么？| 时钟从源点到分叉点的共同路径，两边的延迟偏差其实是同一个物理量，同时变快或同时变慢。但 OCV 给两边分别乘了 late 和 early 的 derate，造成重复计算。CPPR 把这份多算的悲观加回来。
-place 阶段看到的 hold 违例该怎么对待？| place 阶段时钟还是 ideal（假设同时到达），hold 天然满足，此时报 hold 违例通常是约束或模型配错。真正有意义的 hold 分析在 CTS 之后。所以 place 阶段不看 hold。
-report_timing 为什么需要 -through 参数？| 因为同一对起点终点之间可能有多条路径。只给 from/to，工具报它认为最差的那条，未必是报告里提到的那条。加 -through 指定必须经过的中间点，才能精确复现报告里的同一条路径。
-:::
 
 :::check
 - 能用一句话说清 setup 与 hold 的区别，并指出哪个与频率有关

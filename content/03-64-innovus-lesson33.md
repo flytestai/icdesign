@@ -593,22 +593,6 @@ puts "GLOBAL ROUTE FINISHED: $run_id"
 
 验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
 :::
-#### 知识检测
-
-| 题号 | 问题 | 参考答案要点 |
-|---|---|---|
-| 1 | Global Route 和 Detailed Route 的区别是什么？ | Global Route 规划 GCell 路径；Detailed Route 在真实 Layer / Track / Via 上完成连接。 |
-| 2 | GCell 是不是 Routing Track？ | 不是；GCell 是全局规划网格，Track 是实际布线通道。 |
-| 3 | Via 的作用是什么？ | 连接不同 Metal Layer。 |
-| 4 | 什么是 Congestion Overflow？ | Routing Demand 超过该区域可用 Routing Capacity。 |
-| 5 | 为什么全局 Congestion 低仍可能难以布线？ | 局部 Hotspot 可能集中在 Macro Channel 或狭窄通道。 |
-| 6 | Innovus 19.11 默认 Congestion Map 中 White 表示什么？ | 约四条或更多 Track Overflow，属于高拥塞。 |
-| 7 | Track 是怎样生成的？ | 工具通常根据 Routing Pitch、Layer Width / Spacing 和 Minimum Via Width 自动生成。 |
-| 8 | 导入 DEF 后 Track 定义错误可以检查什么？ | 按 Flow 检查并在必要时使用 add_tracks 修正。 |
-| 9 | 执行 Global Route 的命令是什么？ | globalRoute。 |
-| 10 | Global Route 后如何保存数据库？ | saveDesign groute 或项目指定的 Checkpoint 名称。 |
-| 11 | 怎样在 GUI 显示 Congestion Map？ | Physical View → All Colors → View Only → Congestion → Horizontal / Vertical Congest。 |
-| 12 | Global Route 成功是否代表 DRC 已通过？ | 不是；还要执行 Detailed Route 和后续 DRC / Timing 检查。 |
 
 :::pitfall 把 congestion map 的颜色当成「严重程度」
 **现象**：看拥塞图，觉得「就一小块红的，问题不大」，直接进 detail route。
@@ -663,15 +647,6 @@ puts "GLOBAL ROUTE FINISHED: $run_id"
 **做法**：Global Route 达标只是「可以试 detail」，不是「布通了」。真正的结论要看 detail route 之后的 DRC 和 open。
 :::
 
-:::quiz
-Route 的三种引擎（sroute / globalRoute / nanoroute）分别做什么？顺序为什么不能乱？| sroute 走电源线（special net），globalRoute 规划信号走廊，nanoroute 走实际金属和 Via。顺序不能乱是因为电源优先级最高、线宽最宽，必须先占位置；信号先布了电源就挤不进去。
-Track、GCell、Guide 三个层次分别是什么？| Track 是每层金属上线的标准位置（决定这一片能走几根）；GCell 是 global route 切的小方格（粒度为几 μm，用于容量评估）；Guide 是 global route 的输出，告诉 detail router 大概走哪条走廊（不是实际金属）。
-congestion map 的颜色能判断严重程度吗？| 不能精确判断。颜色只是直观图，用来定位「哪里有拥塞」。严重程度要看 overflow 数字：成熟工艺 <1%，先进工艺 0.1%~0.2%。
-short 数量本身说明了什么？什么情况下该放弃硬修？| 几十个说明走通了、只剩局部冲突，值得定向修；一两百说明勉强走通；**上千说明根本没走通**，这时硬修修不完，必须回头改 FP 或降密度。
-Global Route 通过是否说明布线成功了？为什么？| 不是。Global Route 只看 GCell 层面的容量，不检查 pin access（能否真的接到引脚）、不检查细节 DRC、不检查 track 冲突。它达标只说明「可以试 detail」，真正结论要看 detail route 后的 DRC 和 open。
-route 阶段大量 short，第一步该做什么？| 对照 place 阶段的 congestion map，看 short 是否集中在当时的红色区域。如果是，说明根因是上游拥塞，要回头改 FP 或降密度，而不是在 route 里死磕。
-为什么不能先跑 detailRoute 再补电源？| 因为电源线优先级最高、线宽最宽，必须先占位置。信号线先布了，电源就挤不进去，只能拆掉信号重布，白费算力；强行塞会大量 DRC。
-:::
 
 :::check
 - 能说出 Route 在流程中的位置，以及它后面还要验什么

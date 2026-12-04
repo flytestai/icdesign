@@ -438,18 +438,6 @@ placement_cts_handoff/
 
 验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
 :::
-#### 知识检测
-
-| 题号 | 问题 | 参考答案要点 |
-|---|---|---|
-| 1 | checkPlace 主要检查什么？ | 已放置 / 固定单元的 Placement 相关违规，并生成报告和 Marker |
-| 2 | 为什么 checkPlace 通过仍不能代表可布线？ | 它不等于 Early Global Route 的 H/V Overflow 和热点检查 |
-| 3 | 为什么 WNS 为正仍可能不能交给 CTS？ | 可能有未约束路径、未激活 View 或 Coverage 不完整 |
-| 4 | Pre-CTS 与 Post-CTS 的时钟假设有什么区别？ | Pre-CTS 通常为 Ideal Clock；Post-CTS 使用 Propagated Clock / 实际树延迟 |
-| 5 | 为什么要交付 accepted.v 和 accepted.def？ | 优化可能改变网表；DEF 便于审阅布局物理状态 |
-| 6 | 为什么必须在新会话恢复数据库？ | 证明保存的状态可恢复且报告对应当前候选版本 |
-| 7 | NOT RUN 能不能当作 PASS？ | 不能；未执行的检查没有提供通过证据 |
-| 8 | READY FOR CTS 是否代表 Timing Signoff？ | 不是；CTS、Routing、Post-Route 和 Signoff 仍需继续分析 |
 
 :::pitfall 认为「WNS 在 -100ps 以内就可以放行」
 **现象**：place 完 WNS 是 -80ps，觉得在容忍范围内，直接交 CTS。
@@ -504,15 +492,6 @@ placement_cts_handoff/
 **做法**：状态只有三种，如实标：**PASS（查过且过）/ WAIVER（查过不过但可接受，需说明理由）/ NOT RUN（没查）**。NOT RUN 是合法的状态，撒谎不是。
 :::
 
-:::quiz
-Ideal Clock 和 Propagated Clock 的区别是什么？为什么这个区别重要？| Ideal Clock 是 place 阶段的假设：同一时钟域所有触发器同时收到时钟沿，无延迟差异。Propagated Clock 是 CTS 之后的真实情况：有时钟树、有延迟、有 skew。区别重要是因为 hold 分析只在 propagated 下才有意义——ideal 下 Tlaunch=Tcapture，hold 天然满足。
-CTS 前要过哪四道验收门？| 布局合法性（unplaced/overlap/off-grid/pin access）、可布线性（Early Global Route + Density Map + overflow）、时序（Pre-CTS setup/WNS/TNS/DRV 按活动 view）、交付完整性（数据库、网表、DEF、约束、报告齐全且可复现）。
-WNS 在 -100ps 以内是否就可以放行？为什么？| 不可以。-100ps 是针对整体收敛趋势的经验值。还要看 TNS（可能上百条超标）、看是哪个 path group（reg2reg 危险、in2out 可能无所谓）、看与上一版的趋势（在恶化还是改善）。
-unplaced 为 0 是否说明布局完全合法？| 不是。合法性有多个维度：unplaced、overlap、off-grid（不在网格上）、pin access（引脚被堵）。后两个 checkPlace 不一定报，pin access 要跑 Early Global Route 才暴露。
-为什么交接前必须做新会话恢复验证？| 因为很多状态在内存里没进数据库。对方新开会话 load 出来可能与你看的不一样，基于错误起点做 CTS 会返工。验证方法是退出重开、load、逐项核对。
-Gate Review 的状态应该怎么标？把没查的标成 PASS 有什么问题？| 只有三种：PASS（查过且过）、WAIVER（不过但可接受，需理由）、NOT RUN（没查）。把 NOT RUN 标成 PASS 等于把未知风险伪装成已解决，问题会在 signoff 暴露，而所有优化都基于不完整信息做的。
-CTS 之后为什么 hold 分析才变得有意义？| 因为 place 阶段时钟是 ideal，Tlaunch = Tcapture，hold 条件天然满足，报出来的违例通常是模型配错。CTS 之后时钟有了真实延迟和 skew，Tlaunch ≠ Tcapture，hold 才可能真的违例。
-:::
 
 :::check
 - 能说出 CTS 前的四道验收门，以及每道门查什么

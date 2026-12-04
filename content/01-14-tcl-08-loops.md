@@ -235,13 +235,6 @@ for {set i 1} {$i <= 100} {incr i} {
 puts "1-100偶数减奇数的值：$result"
 :::
 
-:::quiz
-while 三要素？缺了哪个会死循环？| 初始化→判断→更新；缺了"更新"（如 incr i）就死循环。
-无限循环怎么写？| `while {1}`，配合 break 退出。
-foreach 的双变量写法？| `foreach {k v} [array get p] { ... }`——每轮取 2 个元素依次赋给 k、v。
-三种循环分别用在什么时候？| while 靠条件结束；foreach 遍历列表首选；for 已知次数按索引走。
-source 是干什么的？| 把另一个 TCL 脚本文件的内容载入执行。
-:::
 
 :::check
 - 能背 while 三要素并解释死循环成因

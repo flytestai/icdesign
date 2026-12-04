@@ -1032,16 +1032,6 @@ saveDesign ../output/powerplan_ring_stripe_part1.enc
 
 验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
 :::
-#### 知识检测
-
-| 题号 | 问题 | 参考答案要点 |
-|---|---|---|
-| 1 | Power Ring 的主要作用是什么？ | 围绕 Core 提供 VDD / VSS 的外围低阻抗主干 |
-| 2 | Power Stripe 的主要作用是什么？ | 将外围 Ring 的电源分配到 Core 内部 |
-| 3 | globalNetConnect 是否会直接画出金属线？ | 不会，它建立 PG Pin 与全局 PG Net 的逻辑映射 |
-| 4 | Top / Bottom Ring 与 Left / Right Ring 的金属方向如何选择？ | 按 Technology LEF Preferred Direction 选择，常见是上下水平、左右垂直 |
-| 5 | Spacing 和 Set-to-set distance 有什么区别？ | Spacing 是相邻条带间距；Set-to-set distance 是重复 PG 组之间的距离 |
-| 6 | 看到 Ring 和 Stripe 就代表供电完成了吗？ | 不是，还要 Via、Special Route、Follow Pin、Macro PG 和完整检查 |
 
 :::pitfall 拿到设计就直接画 Ring 和 Stripe
 **现象**：设计导入后立刻开 Power Planning，按经验给个 2μm 宽度、20μm 间距，画完跑检查发现某个区域 IR 超标。
@@ -1117,15 +1107,6 @@ verify_drc -limit 99999
 **记住**：**这是协作规矩，不是优化建议。**
 :::
 
-:::quiz
-Follow Pin、Power Ring、Power Stripe 分别给谁供电？三者怎么接力？| Follow Pin 沿每一行给标准单元供电；Power Ring 绕在 Core 外围主要给 macro 供电；Stripe 纵横穿过 Core 把电从 Ring 送到各区域。接力顺序是：外部 pad → Ring → Stripe → Follow Pin → 单元引脚。
-EM 是怎么损坏金属线的？为什么说它是「慢性病」？| 电流长期流过，电子流把金属原子推着走，某些地方变薄断裂（open），某些地方堆积成丘碰到邻近线（short）。说它慢性是因为短期看不出任何问题，跑几个月才失效，属于可靠性失效。
-IR Drop 造成的后果是什么？| 电压沿线累积下降，到用电器件时电压不足，导致器件速度变慢甚至不工作。静态 IR Drop 看平均电流，动态 IR Drop 看瞬时开关电流，两者都要控制。
-为什么 block level 不能把 15 层金属用完？| 要留最上面两层给 top：模块间连线要走顶层、顶层要修 ECO 需要余量、倒装封装的 bump 在最上层。占光了顶层集成时就没有层可用了。
-verifyConnectivity 在查什么？为什么电源的 open 不能靠时序分析发现？| 查 VDD/VSS 是否真正连通，有无 floating 或 open。时序分析看不出电源 open，因为工具只会认为那里电压偏低、速度慢，不会判定「没电」，所以必须专门验证。
-editDelete 删电源线时为什么必须同时给 -use 和 -shape？| 因为这两个是不同的过滤维度。只给 -shape RING 会连时钟 ring 一起删（形状相同）；只给 -use POWER 会连 Follow Pin 一起删（都是 POWER）。删错了重跑 CTS 代价极大。
-为什么 Metal Stack 要「预留两层给 top」？| 顶层要承担模块间连线、ECO 修改余量、以及倒装封装的 bump 连接。这是模块级与顶层级协作的基本规矩。
-:::
 
 :::check
 - 能说出三种电源结构各给谁供电，以及完整的接力链

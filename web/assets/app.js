@@ -1,4 +1,4 @@
-/* IC 后端学院 · 前端交互：进度同步 / 目录 / 术语卡 / 自测 / 代码复制 */
+/* IC 后端学院 · 前端交互：进度同步 / 目录 / 术语卡 / 代码复制 */
 /* 注：旧页面自愈脚本已移到 build.py 的 HEAD 模板里，以**内联**方式随 HTML 下发。
    放这里没用 —— app.js 自身也会被缓存成旧版，旧版里根本没有这段代码。
    内联脚本只要 HTML 是新的就一定能执行到。 */
@@ -414,7 +414,7 @@
         把额度转给 leader。避免同一段时间被 N 个 tab 各记一遍。
      ============================================================ */
   var PAGE_STUDY = {
-    lesson: 1, playground: 1, quiz: 1, exam: 1, glossary: 1, abbr: 1,
+    lesson: 1, playground: 1, glossary: 1, abbr: 1,
     cheatsheet: 1, search: 1, progress: 1, leaderboard: 1
   };
   var studyKey = isLesson && sections.length ? lessonId :
@@ -1232,14 +1232,6 @@
     t.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
   });
 
-  /* ---------------- 自测答案 ---------------- */
-  document.querySelectorAll('.q-item').forEach(function (q, i) {
-    var btn = q.querySelector('.q-show');
-    if (btn) btn.addEventListener('click', function () { q.classList.add('open'); });
-    var no = q.querySelector('.q-no');
-    if (no) no.textContent = (i + 1 < 10 ? '0' : '') + (i + 1);
-  });
-
   /* ---------------- 复制代码 ---------------- */
   document.querySelectorAll('.code').forEach(function (box) {
     var btn = box.querySelector('.copy');
@@ -1409,7 +1401,7 @@
         var card = document.createElement('div');
         card.className = 'resumecard';
         if (nDone === 0) {
-          card.innerHTML = '<span class="rc-t">第一次来？</span><b>从第 1 课开始，按顺序学，每课都有实战和自测</b>' +
+          card.innerHTML = '<span class="rc-t">第一次来？</span><b>从第 1 课开始，按顺序学，每课都有实战</b>' +
             '<a class="pri" href="/lesson/' + lessons[0].id + '/">开始学习 →</a>' +
             '<a class="ghost" href="/#plan">先看学习路线</a>';
         } else if (target) {
@@ -1417,8 +1409,8 @@
             esc2(target.L.title) + '</b><span class="rc-p">' + nDone + '/' + nAll + ' 章已完成</span>' +
             '<a class="pri" href="/lesson/' + target.L.id + '/#' + target.c.id + '">接着学 →</a>';
         } else {
-          card.innerHTML = '<span class="rc-t">全部学完 🎉</span><b>' + nAll + ' 章全部完成，去做各阶段验收卷</b>' +
-            '<a class="pri" href="/exam/">去验收</a><a class="ghost" href="/progress/">看进度</a>';
+          card.innerHTML = '<span class="rc-t">全部学完 🎉</span><b>' + nAll + ' 章全部完成</b>' +
+            '<a class="pri" href="/progress/">看进度</a><a class="ghost" href="/">回课程页</a>';
         }
         anchor.parentNode.insertBefore(card, anchor);
       }

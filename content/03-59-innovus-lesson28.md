@@ -495,22 +495,6 @@ puts "POST-CTS QUALIFICATION FINISHED: $run_id"
 
 验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
 :::
-#### 知识检测
-
-| 题号 | 问题 | 参考答案要点 |
-|---|---|---|
-| 1 | ccopt_design 和 ccopt_design -cts 有什么区别？ | 完整 CCOpt 含并发数据路径优化；CCOpt-CTS 主要执行 CTS / 平衡 |
-| 2 | 为什么 CTS 后要使用 Propagated Clock？ | 真实时钟树已经插入和布线，STA 应使用实际 Clock Path Delay |
-| 3 | WNS 和 TNS 分别代表什么？ | 最差负裕量；所有负裕量的汇总 |
-| 4 | 为什么 Post-CTS Setup 可能比 Pre-CTS 差？ | 真实 Clock Skew 和 Clock Gating 时钟到达时间开始影响时序 |
-| 5 | Hold Fix 为什么可能影响 Setup？ | 插入 Delay Buffer / Resize 改变数据路径延迟 |
-| 6 | 为什么 Hold 不一定必须在 CTS 阶段全部清零？ | 是否允许残余 Hold 带入 Route 由项目验收标准决定 |
-| 7 | Clock DRV 要检查哪些项目？ | Max Transition、Max Capacitance、Max Fanout |
-| 8 | report_ccopt_clock_trees 用来检查什么？ | Clock Tree 统计和 Transition Violation |
-| 9 | report_ccopt_skew_groups 用来检查什么？ | Skew Group、Min / Max Insertion Delay、Skew 和目标 |
-| 10 | 为什么只看一个 MMMC View 不够？ | 不同 Mode / Corner 的时序条件和最差路径不同 |
-| 11 | checkPlace 的作用是什么？ | 检查 Placement 合法性 |
-| 12 | CTS 验收通过是否代表最终 Signoff 完成？ | 不是；Detailed Route、RC / SI、DRC / LVS 和 Signoff 仍需完成 |
 
 :::pitfall 在 ideal clock 下做验收
 **现象**：跑完报告，一切正常，交了。进 route 后时序全乱。
@@ -559,15 +543,6 @@ report_clock_property [all_clocks] propagated
 **做法**：状态只写三种：**PASS（查过且过）/ WAIVER（查过不过但可接受，写理由）/ NOT RUN（没查）**。NOT RUN 是合法状态，撒谎不是。
 :::
 
-:::quiz
-CTS 验收要查哪几类项目？| 时钟模型确认（是否 propagated）、时钟树完整性（树/sink/skew group 齐全）、insertion delay 与 skew、post-CTS setup、post-CTS hold、DRV（transition/cap/fanout）、MMMC 各 view 覆盖、物理合法性（密度/拥塞），外加数据库与报告保存。
-为什么验收前必须确认是 propagated clock？| 因为在 ideal clock 下，工具假设时钟同时到达所有寄存器，hold 天然满足、setup 偏乐观。如果还在理想模型下验，验出来的「全绿」毫无意义，真实问题全部留给 route 后爆发。
-只在 setup view 下验收会漏掉什么？| 漏掉 hold 的快角问题。setup 在慢角查、hold 在快角查，是两个不同 view。慢角完美可能快角下 hold 大面积违例，因为快角延迟小、数据更容易冲掉 hold。
-skew 达标是否说明时钟树建好了？还可能漏什么？| 不一定。可能只统计了部分 sink——如果某棵树没被识别（比如 generated clock 漏定义），它的 sink 全不在统计里，skew 当然好看。要核对每棵树的 sink 数与预期是否一致。
-验收清单上的状态应该怎么标？把 NOT RUN 标成 PASS 有什么问题？| 只能写 PASS / WAIVER / NOT RUN 三种。把没查的标成 PASS 等于把未知风险伪装成已解决，隐患会留到 route 或 signoff，而后续优化都基于不完整信息。
-MMMC 覆盖为什么这么重要？漏查一个 view 的后果是什么？| 因为同一个设计在不同角落的表现可能截然不同。漏查一个 view，那个角落的问题就完全未知。而 route 阶段所有优化都是基于「已验过的 view」，漏掉的那个会在 signoff 才暴露，可能需要全流程重跑。
-怎么判断一个 CTS 结果是「可以进 route」还是「需要返工」？| 看三件事：所有 view 的 setup/hold 都在可接受范围（不是完美但有余量）、DRV 达标、树结构完整（sink 数对）。三者都有一个不合格且无法 waiver，就应该返工而不是带病进 route。
-:::
 
 :::check
 - 能列出 CTS 验收的七类项目及各自判据

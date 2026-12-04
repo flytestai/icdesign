@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-build="125ea37f2b53">
+<html lang="zh-CN" data-build="75fd87284a48">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>第 26 课时｜Clock Tree ECO 与局部时钟树优化 · 58 | IC 后端学院</title>
 <meta name="description" content="ECO 是 Engineering Change Order，工程变更。">
-<link rel="icon" href="/assets/logo.svg?v=125ea37f2b53" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/app.css?v=125ea37f2b53">
+<link rel="icon" href="/assets/logo.svg?v=75fd87284a48" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/app.css?v=75fd87284a48">
 <script>
 /* 旧页面自愈（内联，必须写在这里）。
    为什么不能用 app.js：app.js 本身也可能被缓存成旧版，那样这段检测
@@ -155,8 +155,8 @@
 </head>
 <body data-page="lesson" data-lesson="03-55-innovus-lesson24">
 <header class="top">
-  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=125ea37f2b53" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
-  <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/quiz/">题库</a><a href="/exam/">验收</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
+  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=75fd87284a48" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
+  <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
   <div class="top-right"><div class="lp"><div class="lp-bar"><i id="lp-bar"></i></div><span id="lp-txt">0%</span></div><span class="lp-time" id="lp-time" title="本课累计学习时长（重学也会累加）"></span><button class="ghost" id="btn-reset" title="清除本课学习进度（重新滚动会再次自动记录）">清除进度</button>
 <div id="userchip" class="userchip" hidden>
   <span class="uc-ava" id="uc-ava" aria-hidden="true"></span>
@@ -191,7 +191,6 @@
     <nav id="toc-nav"></nav>
     <div class="toc-f">
       <a href="/">← 返回课程总览</a>
-      <a href="/quiz/">去题库练这一课</a>
     </div>
   </aside>
   <main class="main">
@@ -202,13 +201,13 @@
       <p class="hero-en">Lesson 24: Clock Tree ECO and Local Optimization</p>
       <p class="hero-sum">ECO 是 Engineering Change Order，工程变更。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈31 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈27 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="31"><section class="ch" id="l26" data-ch="l26" data-title="第 26 课时｜Clock Tree ECO 与局部时钟树优化">
+    <article id="article" data-est-min="27"><section class="ch" id="l26" data-ch="l26" data-title="第 26 课时｜Clock Tree ECO 与局部时钟树优化">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l26"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <div class="goal"><span>本章目标</span>能说清 Clock Tree ECO 和「重跑一次 CTS」的区别，知道什么情况该用 ECO、什么情况必须重跑；能区分「改 Spec（改目标）」和「改物理树（动 buffer）」这两类动作，不会混着用；能判断局部 skew 异常该从哪查（是某分支太长，还是某个 sink 天生偏）；能说清为什么改一个 skew group 会影响别的分支（树是共享的）；能评估一次 ECO 的代价（面积、功耗、对别处的影响）。</div>
 <div class="scene"><div class="scene-h">工作场景 · CTS 跑完了，整体看着还行，但有几个局部问题：某两条路径之间 skew 大、某个分支 insertion delay 明显偏长。<strong>重跑整个 CTS 代价太大</strong>（几小时算力、而且可能把已经好的地方弄坏）。这一课讲 ECO——只动有问题的那一小块，不动全局。核心难点是：<strong>时钟树是共享的，你动一根分支，整棵树都要重新平衡</strong>。</div><div class="scene-b"></div></div>
@@ -319,8 +318,6 @@
 <p><strong>重要</strong> 模板默认不会自动执行物理 ECO。先诊断，再由项目负责人批准修改；完成物理修复和布线更新后，再取消注释相应报告与保存步骤。</p>
 <div class="lab"><div class="lab-h"><span class="lab-tag">动手</span>上机练一遍</div><div class="lab-b"><ol><li>恢复 Post-CTS 数据库，确认 Top Name、Run ID 和 Innovus 20.10 版本。</li><li>保存 before_clock_eco.enc。</li><li>生成 report_ccopt_clock_trees 和 report_ccopt_skew_groups 基线报告。</li><li>运行 timeDesign -postCTS 和 timeDesign -postCTS -hold。</li><li>打开 CCOpt Clock Tree Debugger，选取一个 Skew Group。</li><li>找到该组中最大 / 最小 Clock Arrival 的 Sink。</li><li>用 gui_ctd_highlight 高亮异常 Sink 的 Clock Path。</li><li>记录该路径上的 Clock Buffer / Inverter / Net 和物理位置。</li><li>检查目标 Sink 是否属于多个 Skew Group。</li><li>判断问题属于 Clock Tree Spec 定义、Cell Delay、Wire Delay 还是 Clock DRV。</li><li>如果是 Sink / Ignore Pin 定义错误，编写 modify_ccopt_skew_group 修改脚本，但先不执行。</li><li>如果需要物理 Clock Repair，先检查本机 man clock_post_route_repair 和项目 Flow。</li><li>在项目批准的修复分支中执行 ECO，并保存修复 Log。</li><li>重新生成所有相关 Skew Group、Clock Tree、Setup / Hold 报告。</li><li>比较目标组与其他组，确认没有新的 Skew / DRV / Setup / Hold 问题。</li><li>保存 after_clock_eco.enc、报告、Log 和 CTD 关键路径截图。</li></ol>
 <p>验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。</p></div></div>
-<h4>知识检测</h4>
-<div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>参考答案要点</th></tr></thead><tbody><tr><td>1</td><td>Clock Tree ECO 的目的是什么？</td><td>在已有时钟树上做受控最小修改，尽量保留其他合格分支</td></tr><tr><td>2</td><td>Clock Tree Graph 与 Skew Group 有什么区别？</td><td>前者描述 CTS 管理的物理时钟网络，后者定义平衡约束</td></tr><tr><td>3</td><td>为什么局部修改可能影响其他 Skew Group？</td><td>多个 Skew Group 可以共享 Source / Sink 或上游物理节点</td></tr><tr><td>4</td><td>modify_ccopt_skew_group 会直接移动 Buffer 吗？</td><td>不会，只修改内存中的 Clock Tree Specification</td></tr><tr><td>5</td><td>Ignore Pin 的作用是什么？</td><td>指定 Skew Group 不再考虑到达该 Pin 的延迟，也不继续通过该 Pin 平衡</td></tr><tr><td>6</td><td>为什么不能直接 dbSet 修改 Clock Buffer Master？</td><td>可能破坏 CCOpt 内部对象、实例库合法性、Placement 和 Routing 一致性</td></tr><tr><td>7</td><td>clock_post_route_repair 用于什么？</td><td>修复路由步骤后 Clock Tree DRV / Skew，可通过 Resize 或 Buffering</td></tr><tr><td>8</td><td>为什么 ccopt_design 后不一定需要手工再跑 clock_post_route_repair？</td><td>该修复已集成在 CCOpt 的时钟布线后处理流程中</td></tr><tr><td>9</td><td>CTD 的 gui_ctd_highlight 用来做什么？</td><td>高亮从 Clock Root 到指定 Sink 的时钟路径</td></tr><tr><td>10</td><td>ECO 后为什么要检查所有相关 Skew Group？</td><td>共享上游节点或重叠 Skew Group 可能受到影响</td></tr><tr><td>11</td><td>ECO 后为什么要重新跑 Setup / Hold？</td><td>时钟单元、布线和 Clock Arrival 发生变化</td></tr><tr><td>12</td><td>什么情况下不应该执行物理 ECO？</td><td>根因是约束或 Sink 定义错误、尚未备份、或项目 Flow 未批准</td></tr></tbody></table></div>
 <div class="pit"><div class="pit-h">常见坑 · 把「改 Spec」当成「改树」</div><div class="pit-b"><p><strong>现象</strong>：想让某个分支晚一点到，改了 <code>modify_ccopt_skew_group</code> 的 skew 目标，然后直接报时序，发现一点没变。</p>
 <p><strong>事实</strong>：改 Spec 只是<strong>改目标</strong>，不会立刻移动任何 buffer。目标是「下次建树/优化时工具要努力的方向」。</p>
 <p><strong>两类动作的区别</strong>：</p>
@@ -342,28 +339,6 @@
 <p><strong>必须复验四项</strong>：</p>
 <ul><li>skew（所有 group，不只是改的那个）</li><li>insertion delay（整体有没有变长）</li><li>setup / hold（延迟变了，时序跟着变）</li><li>DRV（新加的 buffer 可能带来 transition / cap 问题）</li></ul>
 <p><strong>后果</strong>：局部修好了，全局变差，而你以为 ECO 是安全的。</p></div></div>
-<div class="quiz"><div class="quiz-h">自测</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>Clock Tree ECO 和重跑 CTS 分别适合什么场景？</div>
-  <div class="q-a">ECO 适合局部问题（某几条路径 skew 大、某个分支延迟异常），速度快、风险小。重跑适合结构性问题（大部分分支都不对、或者前面改了 macro 位置导致树完全失效），局部改已经救不回来了。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>「改 Spec」和「改物理树」有什么区别？</div>
-  <div class="q-a">改 Spec 是改目标值（工具下次优化时的努力方向），不会立刻动任何 buffer，必须再跑一次平衡才生效。改物理树是直接加/删/换 buffer 和连线，立刻生效但影响真实结构。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>为什么改一个 skew group 会影响其他 group？</div>
-  <div class="q-a">因为不同 group 的树部分共享（共同的上游主干）。改下游的平衡会改变上游的负载分布，从而影响共享路径上的其他分支。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>局部 skew 异常时，怎么判断该加 buffer 还是别的方法？</div>
-  <div class="q-a">先在 Clock Tree Graph 里定位：如果是 net delay 特别大（分支物理太长）→ 加 buffer 分段或换层；如果是 cell delay 大（驱动弱）→ 换强驱动；如果是上游负载不均 → 在分叉点调整；如果是约束本身不合理 → 改目标而不是改树。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>Clock Tree ECO 之后必须复验哪几项？</div>
-  <div class="q-a">skew（所有 group）、insertion delay（是否变长）、setup/hold（延迟变了时序跟着变）、DRV（新 buffer 可能带来 transition/cap 问题）。不能只看改动的那个 group。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>什么时候应该用 clock_post_route_repair？</div>
-  <div class="q-a">在 route 之后，因为布线引入了真实的 RC 和串扰，导致时钟时序变差时。它做的是布线后的时钟修复，和建树阶段的 ECO 是不同阶段的事。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>为什么说 ECO 比重新建树「风险小但需要更小心」？</div>
-  <div class="q-a">风险小是因为只动局部、算力省、不会推翻已收敛的结果。需要更小心是因为树是共享结构，局部改动会牵动全局平衡，稍不注意就按下葫芦浮起瓢。</div>
-</div></div>
 <div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul><li>能判断什么情况用 ECO、什么情况必须重跑 CTS</li><li>能区分「改 Spec（目标）」与「改物理树（结构）」两类动作</li><li>能说清为什么改一个 skew group 会波及其他 group</li><li>会在 Clock Tree Graph 里定位 net delay 大还是 cell delay 大</li><li>能根据诊断结果选择加 buffer / 换驱动 / 调分叉 / 改目标</li><li>知道 ECO 后必须复验 skew、insertion delay、setup/hold、DRV 四项</li><li>能说出 clock_post_route_repair 的适用阶段</li></ul></div>
 <h3>十五、本课总结与下一课</h3>
 <ul><li>理解 Clock Tree ECO 的目标是最小化修改并保留已合格结构。</li><li>能够从 Clock Tree / Skew Group 报告定位局部问题。</li><li>理解 Clock Tree Graph 与 Skew Group 的关系。</li><li>掌握 modify_ccopt_skew_group 的 Sink / Ignore Pin 调整语法。</li><li>知道 Skew Group 定义修改不等于物理 ECO。</li><li>理解 clock_post_route_repair 的作用和适用时机。</li><li>能够使用 CTD 和 gui_ctd_highlight 定位目标 Clock Path。</li><li>能够比较 ECO 前后所有相关 Skew Group、Setup、Hold 和 DRV。</li><li>建立安全的 Clock Tree ECO 备份、执行和验收流程。</li></ul>
@@ -410,9 +385,9 @@
     </div>
   </main>
 </div>
-<script src="/assets/shell.js?v=125ea37f2b53"></script>
-<script src="/assets/tcl.js?v=125ea37f2b53"></script>
-<script src="/assets/app.js?v=125ea37f2b53"></script>
-<script src="/assets/aiwidget.js?v=125ea37f2b53" defer></script>
+<script src="/assets/shell.js?v=75fd87284a48"></script>
+<script src="/assets/tcl.js?v=75fd87284a48"></script>
+<script src="/assets/app.js?v=75fd87284a48"></script>
+<script src="/assets/aiwidget.js?v=75fd87284a48" defer></script>
 </body>
 </html>

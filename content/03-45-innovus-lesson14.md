@@ -343,18 +343,6 @@ saveDesign ../output/place_density_cong_optimized.enc
 
 验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
 :::
-#### 知识检测
-
-| 题号 | 问题 | 参考答案要点 |
-|---|---|---|
-| 1 | Core Utilization 和 Placement Density 有什么区别？ | 前者看整体可放置面积利用率；后者看局部 Bin 的单元分布 |
-| 2 | Density Map 能否直接证明可以布通？ | 不能，它只反映放置密度，不等于路由资源充足 |
-| 3 | Routing Overflow 表示什么？ | 估算布线需求超过可用 Track 容量 |
-| 4 | 为什么要运行 Early Global Route？ | 估算 H / V Congestion、线长和寄生参数 |
-| 5 | place_global_cong_effort high 的作用是什么？ | 提高全局布局拥塞优化力度，但可能增加运行时间并影响时序 / 面积 |
-| 6 | Module Padding 1.2 表示什么？ | 该层次模块按约 1.2 倍面积需求分散单元，约增加 20% 空间 |
-| 7 | Partial Blockage 与 Hard Blockage 的区别？ | Partial 限制区域内最大放置密度；Hard 完全禁止放置 |
-| 8 | 优化后只看 Density 是否足够？ | 不够；还要看 Overflow、Timing、Area、合法性和后续布线 |
 
 :::pitfall 把 Target Density 设得很高，以为能省面积
 **现象**：为了面积指标好看，把 Target Density 设到 0.85。
@@ -389,14 +377,6 @@ saveDesign ../output/place_density_cong_optimized.enc
 **记住**：**blockage 是止痛药，不是治病的。** 整体性拥塞必须回上游解决。
 :::
 
-:::quiz
-Core Utilization、Placement Density、Routing Congestion 三者的关系是什么？| Core Utilization 是全局的单元面积占比（一个大数）；Placement Density 是局部区域的单元密度（看分布）；Routing Congestion 是布线资源的紧张程度（密度高到一定程度就转化为拥塞）。因果链是：局部密度过高 → 绕线资源不足 → 出现拥塞。
-Target Density 设得太高会有什么后果？设多少合适？| 设太高工具会把单元挤紧，绕线资源立刻不够，拥塞爆掉，route 阶段 short 和 detour 增加、时序下降。place 阶段一般控制在 0.6~0.7，实际利用率 45%~50%，留余量给后面 CTS 插 buffer。
-为什么不能只看平均密度？| 平均值会把局部热点平均掉。平均 0.55 可能意味着某一片 0.92。那片区域在 CTS 插 buffer 后会爆掉。必须看 Density Map 的局部最大值，局部超 0.8 就要处理。
-Module Padding 是干什么用的？| 给某个模块额外放大占位面积（如 1.1 表示按 110% 算），给这个模块预留优化空间，避免被压得太紧。适合那些后续要插很多 buffer 的关键模块。
-遇到拥塞时直接加 blockage 有什么问题？| blockage 只是把单元推开，被推开的单元会挤到别处制造新拥塞，问题只是搬家。要先判断是局部结构性问题还是整体问题：局部用 partial blockage 或调 macro 位置，整体必须回头加面积或降利用率。
-怎么判断一次 placement 是成功还是失败？| 三个数字一起看：密度（看 Density Map 最大值，不超 0.8）、拥塞（overflow < 1%）、时序（WNS/TNS 在可接受范围，place 阶段 -100ps 左右合理）。三者都过才算可以往下走。
-:::
 
 :::check
 - 能说清 Core Utilization / Placement Density / Congestion 三者的层次关系

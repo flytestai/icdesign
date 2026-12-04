@@ -653,22 +653,6 @@ puts "OPTROUTE REVIEW FINISHED: $run_id"
 
 验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
 :::
-#### 知识检测
-
-| 题号 | 问题 | 参考答案要点 |
-|---|---|---|
-| 1 | OptRoute 是一个固定的单一命令吗？ | 不是；它是布线后优化阶段，通常由 optDesign -postRoute、ecoRoute 等组成。 |
-| 2 | optDesign -postRoute 主要做什么？ | Post-Route Setup / DRV 优化，执行 RC / Delay 分析并调用 NanoRoute 做 ECO Routing。 |
-| 3 | optDesign -postRoute -hold 用于什么？ | Post-Route Hold 修复。 |
-| 4 | Incremental Route 和 Full Route 的区别是什么？ | Incremental Route 尽量只处理修改、不完整或违规 Net；Full Route 处理范围更大。 |
-| 5 | ecoRoute 的作用是什么？ | 执行 Incremental / Final ECO Routing，自动处理不完整或有违规的网络。 |
-| 6 | setNanoRouteMode -routeWithEco true 后可执行什么？ | globalDetailRoute，执行 ECO 模式的增量布线。 |
-| 7 | 为什么 ECO 前必须保存 Checkpoint？ | 便于回滚、比较和保证唯一成果不被破坏。 |
-| 8 | 为什么不能只看 Setup WNS？ | 还要检查 Hold、DRV、DRC、Open Net、Area、Power 和 Congestion。 |
-| 9 | DRC Marker 需要记录哪些信息？ | Violation Type、Layer、Net、Coordinate、Rule Name。 |
-| 10 | Post-Route 优化后为什么要重新提取 RC？ | 物理 Wire / Via / Buffer 变化会改变寄生，旧 RC 不代表新数据库。 |
-| 11 | 什么时候不应该重跑完整 routeDesign？ | 已有完整布线且只需局部 ECO 时，应评估 Incremental Route，避免不必要的大范围扰动。 |
-| 12 | 什么样的结果才算 OptRoute 收敛？ | 目标问题修复，所有活动 Views 满足要求，无新增不可接受 DRC / Open，PPA 在预算内且结果可追溯。 |
 
 :::pitfall 在唯一数据库上直接做 ECO，不先存备份
 **现象**：想在已有布线结果上修几条路径，直接跑 `optDesign -postRoute`。改完发现时序反而变差了，想退回来——回不去了。
@@ -728,15 +712,6 @@ saveDesign data/pre_optroute.enc
 **正确做法**：少量 DRC 用 **incremental route** 或逐条定向修。全量重布只在「布线结果整体不可用」时用。
 :::
 
-:::quiz
-OptRoute 和之前的 Route 是什么关系？| OptRoute 不是重布，而是在已布好的线基础上做局部优化：调驱动、局部重布受影响的 net、定向修 DRC 和时序。区别在于「精准下刀」——只动有问题的部分，不动已经好的。
-optDesign -postRoute 和 incremental route 各自改什么？| optDesign -postRoute 做的是时序/DRC 优化（换驱动、插删 buffer、微调线），可能触发局部重布；incremental route 专门只对受影响的 net 重新布线（被改过的、有 open 的、拆过线的），不碰其它线。
-为什么 ECO 前必须保存数据库和基线？| 因为 ECO 会大量修改布线和单元，很难逆向。失败一次就损失几小时成果。存了备份才能「每次从同一基线重试」，也才能对比改前改后是否真的变好。
-DRC marker 的五个字段是什么？为什么要读懂它？| 类型、层、坐标、涉及对象、严重度。读懂才知道「该修哪条线、为什么错」，而不是盲目全修。不同类型的 DRC 修法完全不同（short 要拆线、spacing 要挪线、min area 要加 patch）。
-为什么不能对全部 DRC 用统一策略批量修？| 因为不同 DRC 类型的成因和修法完全不同。用统一手段修，对某些类型完全无效（比如用挪线去修 min area），跑一轮还是那么多。要先按类型分组再分别处理。
-修 setup 时为什么容易把 hold 弄坏？| 因为修 setup 的手段（换大驱动、降 VT）让数据到得更早，而 hold 最怕数据太早。所以每次修完必须复报 hold，hold 余量本来就紧时要先修 hold。
-什么时候该用全量 routeDesign，什么时候不该？| 只在布线结果整体不可用时用（大面积绕不通、整体质量差）。剩少量 DRC 时不该用——全量会把整片拆了重来，作废之前的时序和手工修改，而且耗时几十倍。
-:::
 
 :::check
 - 能说清 OptRoute 是局部优化而非重布

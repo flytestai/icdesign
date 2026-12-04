@@ -215,16 +215,6 @@ Middle End Engineer。夹在前后端之间：DFT（扫描链插入）、formal�
 验收标准：能不看资料说清 netlist 和 GDSII 的差别（一个有坐标一个没有）、能说出 block 与 top 各交付什么、能说出三种线分别对应流程里的哪一步。
 :::
 
-:::quiz
-PR 的输入和输出分别是什么？| 输入是综合后的 netlist（网表）；输出是 GDSII（版图），以及 def、报告、时序数据库等配套文件。
-PD、DE、ME 分别指什么？| PD = Physical Design Engineer（后端/物理设计）；DE = Design Engineer（前端，写 RTL、做综合）；ME = Middle End Engineer（中端，DFT、formal、MMMC 等）。
-block 和 tile 有什么区别？| 没有区别，是同一个东西的两种叫法，指分给某个人的那块模块设计。
-为什么 mem/SRAM 必须人摆，stdcell 可以自动摆？| mem 是第三方 IP，引脚位置固定、面积大、上方常禁止走线；stdcell 等高、按行排、有统一 lib/lef 描述，工具能自动摆放和优化。
-physical cell 是什么？举两个例子。| 只有物理信息、没有逻辑功能的单元，不进网表，PR 阶段按规则补入。例如 tap cell、endcap、decap、filler。
-布线有哪三种线？分别对应流程里哪一步？| 供电、时钟、信号。供电对应 powerplan，时钟对应 cts，信号对应 route。
-SOC 是什么？从 top 视角看它的子模块算什么？| System on Chip 片上系统，把 CPU/GPU/DDR/USB/PCIe 等功能集成到一颗芯片；从 top 看，每个子模块就是一个大号的 stdcell 或 macro。
-简历里写项目经历，至少要有哪几个要素？| 模块名（如 DDR 控制器 block）+ 规模（面积/门数）+ 频率 + 你负责的工序（floorplan/CTS/route/时序收敛）。
-:::
 
 :::check
 - 能用一句话说出 PR 是"把 netlist 变成 GDSII"

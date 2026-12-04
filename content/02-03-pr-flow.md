@@ -306,20 +306,6 @@ Application Engineer，工具厂商派到客户现场的技术支持。**工具�
 验收标准：九步顺序不能错；能解释"为什么 powerplan 必须在 placement 之前"；能说出 pre/post 报告名的含义。
 :::
 
-:::quiz
-PR 九个阶段按顺序是什么？| init → floorplan → powerplan → placement → cts → optcts → route → optroute → chipfinish。
-为什么 powerplan 要排在 placement 前面？| 电源线又宽又占层，先把它们的位置占好，后面的信号线才知道还剩多少布线资源；反过来先绕信号，电源线就没地方走了。
-floorplan 阶段最重要的产出是什么？为什么它对 block 级设计特别关键？| def 文件（die 大小、mem 坐标、port 位置）。block 的边界由 top 通过 def 下发，port 位置错了块内接口逻辑要重做。
-global route 和 detail route 有什么区别？| global route 是网格级粗估，用来提前发现拥塞；detail route 才落到具体金属层和 track，是真正的绕线。
-"run" 是什么？举两个日常说法。| 针对某一版设计从头跑一遍流程看数据是否变好。例如"跑一版 place 看看""这个 run 挂了"。
-完整项目链路 PR → FINALPR → ECO → BTO → MTO 各是什么？| PR 是主流程（约 7 个月、4 版网表）；FINALPR 定版；ECO 做最小改动修补（PT/PV/PA，约 2 个月）；BTO 是流片前数据准备；MTO 是掩膜投产。
-postRoute_timing.rpt 是什么报告？| route 结束之后的时序报告。pre 表示之前、post 表示之后。
-place / cts / route 之后的三个优化分别叫什么？各修什么？| prects opt（布局优化，估算时钟下修 setup 并压面积/缓解拥塞）、postcts opt（时钟树优化，真实时钟下修 setup/hold）、postRoute opt（布线优化，真实 RC 下修最后违例与 DRC）。
-从多版结果里挑 Final PR，看哪三个指标？| Congestion（拥塞）、Density（密度）、Timing（时序），目标是挑一版没有明显短板的。
-ECO 阶段为什么"不能大改布局"？那它在干什么？| Final PR 一定，物理版图就锁死（memory 不能挪）；ECO 在固定版图上做最小改动：PT 修时序、PV 修物理验证、PA 修功耗，并跑 IR drop 检查。
-die 和 core 有什么区别？core 里的中空区是什么？| die 是芯片物理边界，core 是其中真正摆单元的区域（四周留给电源环/IO）；core 里的中空区禁止摆放任何单元。
-partial density 是什么？什么时候用？| 局部密度上限（如 30%/60%），常用在 macro 周围，因为那里引脚多走线密集，cell 摆太满必然拥塞。
-:::
 
 :::check
 - 能不看书按顺序说出九个阶段，并给每个阶段配一个产出物

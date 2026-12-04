@@ -424,22 +424,6 @@ puts "DETAILED ROUTE FLOW FINISHED: $run_id"
 
 验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
 :::
-#### 知识检测
-
-| 题号 | 问题 | 参考答案要点 |
-|---|---|---|
-| 1 | Iteration 0 的作用是什么？ | 建立初始详细布线数据库，不做 Search & Repair。 |
-| 2 | Iteration 1 的作用是什么？ | 第一次局部 Search & Repair。 |
-| 3 | 为什么 Iteration 2–19 的搜索范围会逐步扩大？ | Switch Box 随迭代扩大，以便在更大局部区域修复冲突。 |
-| 4 | M1 / M2 大量违规优先检查什么？ | Pin Access、Track 设置、Cell Overlap、LEF Pin Shape。 |
-| 5 | check_tracks 能检查什么？ | 部分 Pin 太深入 Blockage、Track 未对齐、PG Stripe 遮挡等问题。 |
-| 6 | verifyConnectivity 检查什么？ | Open、Unconnected Wire、Loop、Partial Routing 等连通性问题。 |
-| 7 | Short 和 Spacing 有什么区别？ | Short 是不同 Net 发生电气连接；Spacing 是金属间距不足。 |
-| 8 | Multi-Cut Via 有什么作用？ | 增加连接冗余和制造可靠性，但必须满足工艺规则。 |
-| 9 | Post-Route Via Optimization 前必须满足什么？ | Global / Detailed Route 完成且 DRC-clean，并有合法 Via 定义。 |
-| 10 | DRC Total 多轮不下降说明什么？ | 可能有数据问题、Pin Access 问题或拥塞，需要定位根因。 |
-| 11 | Global Route 成功是否等于 Detailed Route DRC-clean？ | 不是；详细布线还要解决实际几何冲突。 |
-| 12 | 最终布线至少要检查哪些内容？ | DRC、Connectivity、Open Net、Timing、Via / Wire 统计和项目签核要求。 |
 
 :::pitfall 以为 DRC 都是布线器的问题，直接加重试次数
 **现象**：DRC 有 800 个，把 iteration 次数从默认提到 50，希望「多试几次就好了」。
@@ -498,15 +482,6 @@ puts "DETAILED ROUTE FLOW FINISHED: $run_id"
 **好处**：参数错了可以退回重来；也可以对比不同轮数的效果。
 :::
 
-:::quiz
-Detailed Route 相比 Global Route 多做的那件事是什么？| Global Route 只规划「大概走哪条走廊」（GCell 级），Detailed Route 要落成真实金属：选具体哪一层、哪条 track、从哪儿打 Via。它还要保证满足所有 DRC 规则和 pin access。
-Pin Access 失败的常见原因是什么？为什么改布线参数没用？| 常见原因是引脚周围被 stdcell 挡住、上方被 macro 或 PG 压住、所在层被 blockage 封住、或单元 pin 密度太高。这些都是**布局问题**，改布线参数是治标，只有调整布局（加 padding、降密度、调 macro、删 blockage）才治本。
-Iteration 0 和 Search & Repair 的区别是什么？| Iteration 0 是初次铺线，把所有 net 按 guide 布出来，结果必然有很多冲突；Search & Repair 是后续迭代，逐个找冲突、拆掉局部重走，反复多轮。前者保证「有路」，后者负责「修好」。
-DRC 什么时候该加 iteration，什么时候不该？| 当 DRC 是零散分布、各处都有几个时，是局部路径冲突，加 iteration 有效。当 DRC 集中在 macro 周围（pin access）、或散布在高密度区（密度问题）、或集中在边界（绕线打架）时，加多少轮都没用，必须回上游改布局。
-short 和 open 应该先修哪个？为什么？| 先修 open。open 是「该连的没连上」，逻辑直接断开，是功能问题；short 是「不该连的连上了」。先修 short 会占掉空间让 open 更难连，而且 open 优先级本来就更高。
-为什么建议 Iteration 0 完成后就保存 checkpoint？| 因为 iterative 布线耗时长，Iteration 0 是「已铺满线」的基线，后续修复都基于它。存了它可以：参数错了退回重来、对比不同轮数的效果、避免全部重跑。
-怎么判断 DRC 该定向修还是回上游改？| 看分布：集中在几处（macro 周围、某条边界）→ 定向修或局部调整；散布全片且在密度高的区域 → 回上游降密度；零散各处都有几个 → 加 iteration 让它自己修。
-:::
 
 :::check
 - 能说清 detailed route 相比 global route 多做的工作

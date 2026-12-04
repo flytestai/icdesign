@@ -683,22 +683,6 @@ get_ccopt_property clock_gating_cells
 
 验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
 :::
-#### 知识检测
-
-| 题号 | 问题 | 参考答案要点 |
-|---|---|---|
-| 1 | create_clock 的作用是什么？ | 定义主时钟的源、周期和波形 |
-| 2 | create_generated_clock 的作用是什么？ | 定义由主时钟派生出来的新时钟 |
-| 3 | 为什么分频器输出需要 Generated Clock？ | 让工具正确识别分频关系和时钟生成路径 |
-| 4 | MMMC 的四个核心对象是什么？ | Library Set、Constraint Mode、Delay Corner、Analysis View |
-| 5 | 为什么 CTS 前通常使用 Ideal Clock？ | 真实时钟树尚未建立 |
-| 6 | 普通 DFF 的 CK Pin 通常属于哪种 Sink Type？ | 通常由 CCOpt 自动识别，默认 auto |
-| 7 | Through 与 Ignore 有什么区别？ | Through 继续追踪时钟树；Ignore 不继续追踪且不平衡该 Pin |
-| 8 | 为什么 Buffer 需要同时检查 LEF 和 Liberty？ | 必须同时具备合法物理信息和有效时序模型 |
-| 9 | report_ccopt_cell_filtering_reasons 有什么作用？ | 查看候选 CTS 单元被过滤的原因 |
-| 10 | 为什么不能随意修改 sink_type？ | 会改变时钟树追踪边界和 Sink 平衡关系 |
-| 11 | create_ccopt_clock_tree_spec 的作用是什么？ | 根据活动时序约束生成时钟树规范 |
-| 12 | 生成 Spec 后是否应该直接运行 ccopt_design？ | 不是，应先检查 Tree、Skew Group、Sink 和 Cell 配置 |
 
 :::pitfall SDC 里的时钟名在网表里不存在
 **现象**：SDC 写得好好的，CTS 跑完报告说「port clk 找不到」，或者时序报告里全是 unconstrained。
@@ -744,15 +728,6 @@ get_ccopt_property clock_gating_cells
 **做法**：CTS 目标要同时看 setup view 和 hold view。跑完必须逐 view 检查 skew 和 latency 是否都在范围内。
 :::
 
-:::quiz
-create_clock 必须写清哪三件事？写错了会怎样？| 时钟名、周期（-period）、波形（-waveform，上升/下降沿时刻）。周期写错全盘皆错——所有时序分析都基于周期，周期偏小会假违例，偏大会假通过，芯片做出来跑不到目标频率。
-create_generated_clock 和 create_clock 的区别是什么？什么时候必须用前者？| create_clock 定义主时钟（从端口进来）；create_generated_clock 定义由主时钟派生出来的时钟（分频、倍频、门控后）。所有非直接从端口进来的时钟都必须用 generated 定义，因为它要指明与主时钟的相位关系。
-SDC 里的时钟名和网表端口名对不上会有什么后果？| 这个时钟等于没定义，被它驱动的所有路径都变成「无约束」，时序分析根本不检查。报告看起来一片绿，实际上什么都没验。要先 get_ports 查实际名字。
-为什么 CTS 需要 MMMC 多 view 支持？| 因为同一个设计要在多个工艺角/电压/温度/模式下签核。CTS 建的树必须在所有相关 view 下都平衡——只在慢角调好，到快角可能 hold 大面积违例。
-哪些单元不能用于时钟树？为什么？| 驱动太弱的（带不动大负载）、HVT（慢且延迟不稳定）、clock gating 单元（本身在时钟路径上）、以及标了 dont_use 的。混进去会导致树的延迟差异巨大，skew 收不住且难查。
-Clock Uncertainty 写得太小或太大各有什么问题？| 写太小：没覆盖足够抖动和模型误差，时序假通过，硅片上出问题；写太大：过度悲观，工具拼命优化，面积功耗浪费，甚至做不收敛。
-CTS 前必须确认哪几件事？| SDC 时钟定义正确（名字对得上、generated clock 齐全）、clock buffer 列表经过筛选、MMMC 所有 view 配置齐全、sink 识别正确、数据库是 placement 验收通过的版本。缺一项都可能白跑。
-:::
 
 :::check
 - 能写出正确的 create_clock，说清周期/波形各自的作用

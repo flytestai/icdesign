@@ -456,24 +456,6 @@ puts "CTS QOR REVIEW FINISHED: $run_id"
 
 验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
 :::
-#### 知识检测
-
-| 题号 | 问题 | 参考答案要点 |
-|---|---|---|
-| 1 | Latency 和 Skew 有什么区别？ | Latency 看绝对到达延迟；Skew 看不同 Sink 之间的到达时间差 |
-| 2 | Insertion Delay 通常描述什么？ | Clock Tree Root 到 Sink 的网络插入延迟 |
-| 3 | Source Latency 和 Network Latency 有什么区别？ | 前者是时钟定义点到源 / Root 的延迟；后者是时钟网络延迟 |
-| 4 | Source Latency Update 的作用是什么？ | 保持 CTS 前后每个 Clock 的平均 Arrival Time 一致，维持 I/O 和跨时钟 Timing 一致 |
-| 5 | 简单 Global Skew 怎么计算？ | Max Insertion Delay − Min Insertion Delay |
-| 6 | 为什么不能把不同 Corner 的 Min / Max 混在一起计算 Skew？ | 分析条件和延迟模型不同，必须按相同 Corner / Early / Late 口径比较 |
-| 7 | report_ccopt_skew_groups 能看到什么？ | Skew Group Sink 数量、Min / Max / Avg Insertion Delay、Skew 和路径 |
-| 8 | report_ccopt_clock_trees 用来做什么？ | 查看每棵 Clock Tree 和全部 Clock Tree 的统计信息，包括 Transition Violations |
-| 9 | report_ccopt_clock_tree_structure 能看到什么？ | Total FF、Max Level、Cell、Slew、Cap、Location 等结构信息 |
-| 10 | 为什么 Max Level 不等于 Buffer 总数量？ | Level 表示树的深度，Buffer 数量是整棵树所有相关单元的总计 |
-| 11 | 为什么 Buffer 越多不一定越好？ | 面积、功耗、时钟负载和拥塞可能增加 |
-| 12 | 为什么只看一个 Corner 不够？ | 不同 PVT / RC 下 Cell / Wire Delay 不同，必须覆盖项目要求的全部 View |
-| 13 | CTS QoR 需要检查哪些方面？ | Skew / ID、DRV、Tree Structure、Area / Power、MMMC Corners、Setup / Hold |
-| 14 | 为什么 ccopt_design 执行成功不代表 CTS 完全收敛？ | 仍需检查目标是否满足、违规、物理质量和所有时序视图 |
 
 :::pitfall 只看 skew 数字，不看 latency 有多长
 **现象**：报告显示 skew 只有 30ps，非常好，直接往下走。
@@ -531,15 +513,6 @@ puts "CTS QOR REVIEW FINISHED: $run_id"
 **做法**：接受这个自动更新，但**要核对更新后的值是否合理**（有没有突然变很大）。
 :::
 
-:::quiz
-Clock Tree 报告的四个核心指标是什么？各自说明什么？| Latency（时钟到 sink 的总延迟，说明快慢）、Skew（不同 sink 到达时间差，说明整齐度）、Transition（边沿爬升时间，说明信号质量）、Buffer 数量（说明资源代价）。四个要一起看，单看一个会误判。
-Source Latency 与 Network Latency 的区别是什么？| Source Latency 是从时钟源点（pad）到树的根；Network Latency 是从根到各个 sink。后者是 CTS 真正负责的部分，前者通常由 pad 和前置逻辑决定。
-为什么 CTS 后 Source Latency 会自动更新？需要担心吗？| 因为 CTS 前它是估计值，CTS 后工具知道了真实树延迟会更新它以保证时序计算一致。这是正常行为不用改回去，但要核对更新后的值是否合理。
-skew 很小是否说明树建得好？为什么？| 不一定。可能工具为了让所有分支对齐，把整棵树都拉长了（latency 变成 2ns 而非 800ps）。skew 小但 latency 过长会浪费时序余量、增加功耗面积、拉大跨域 latency 差。要两个一起看。
-insertion delay histogram 要看什么？不同形状说明什么？| 看分布形状而不是平均值。集中窄峰=树均衡；双峰/多峰=有几组分支偏离；长尾=少数 sink 特别晚；整体偏右=树整体太长。形状能暴露平均值掩盖的离群问题。
-怎么判断 buffer 数量是否合理？| 不能只看绝对数。要算 buffer/sink 比值（通常 1:5~1:15）、看树的平均深度（8~15 级正常，超 20 级警惕）、看每级平均驱动能力。
-手算 skew 的方法是什么？| 同一 skew group 内，找出所有 sink 的到达时间，用最大值减去最小值。注意是同一 group 内，且要指明是哪个 corner 算出来的。
-:::
 
 :::check
 - 能说出四个核心指标并解释各自意义

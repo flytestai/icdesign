@@ -443,22 +443,6 @@ puts "POST-CTS PHYSICAL REVIEW FINISHED: $run_id"
 
 验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
 :::
-#### 知识检测
-
-| 题号 | 问题 | 参考答案要点 |
-|---|---|---|
-| 1 | Placement Density 和 Congestion 有什么区别？ | Density 看单元占地；Congestion 看布线需求与 Track Supply |
-| 2 | 为什么 Density 低也可能 Congestion 高？ | Macro Channel、Pin Cluster、PG Stripe 或 Clock NDR 可能造成资源不足 |
-| 3 | 为什么要检查 Clock Buffer 的物理分布？ | Buffer 可能集中并占用局部放置和布线空间 |
-| 4 | Hard / Soft / Partial Blockage 有什么区别？ | 分别是硬性禁放、初始 Placement 限制但部分后续操作可用、按比例限制密度 |
-| 5 | refinePlace 的作用是什么？ | 对需要合法化的单元进行细化摆放 |
-| 6 | checkPlace 的作用是什么？ | 检查 Placement 合法性 |
-| 7 | reportDensityMap 用来做什么？ | 显示标准单元密度分布和热点 |
-| 8 | earlyGlobalRoute 是 Detailed Routing 吗？ | 不是，是快速估算路由拥塞和寄生参数的早期路由 |
-| 9 | 为什么 Early Global Route 后不能做 Signoff SI？ | 估算路线不是正式详细布线，且不保证 DRC clean |
-| 10 | congRepair 为什么要谨慎？ | 会使用 Global Route + Incremental Placement，可能损害 Timing |
-| 11 | 全局 Overflow 低是否代表一定可布？ | 不一定，仍可能有局部严重 Hotspot |
-| 12 | 进入 Detailed Routing 前要保存什么？ | Post-CTS 数据库、Density / Congestion / Timing / Clock Tree 报告和 Log |
 
 :::pitfall 只看 clock buffer 总数，不看分布
 **现象**：报告说插了 8000 个 clock buffer，觉得数量合理，就没再管。
@@ -506,15 +490,6 @@ puts "POST-CTS PHYSICAL REVIEW FINISHED: $run_id"
 **记住**：**blockage 是止痛药，不是治病的。**
 :::
 
-:::quiz
-CTS 之后为什么还要再动一次布局？| 因为 CTS 插入了成千上万个 clock buffer，打破了之前调好的布局：密度分布变了、拥塞位置变了、原本宽松的区域可能爆掉。必须重新整理才能进 route。
-判断 clock buffer 分布是否合理，应该看什么？不能只看什么？| 看分布图（热图），判断有没有局部集中。不能只看总数——总数合理不代表分布合理，可能绝大部分挤在一角，导致局部密度爆掉、skew 变差、散热不均。
-CTS 后密度从 50% 涨到 62%，这个变化需要处理吗？为什么？| 需要。涨 12 个点意味着余量被吃掉一大半。进 route 后还要插东西（修 DRC、修天线），没空间会立刻卡。CTS 后密度通常应控制在 65% 以下，局部不超 80%。
-clock 线和 PG stripe 为什么会冲突？应该在哪一步解决？| 因为两者都偏好高层金属（电阻小）。PG 在 Powerplan 阶段就占了位置，CTS 时想挤进去就冲突。应该在 **Powerplan 阶段**就给时钟预留层或避开路径，而不是等 CTS 后才发现。
-遇到拥塞热点直接打 blockage 有什么问题？| blockage 只是把单元推开，推开的单元会挤到别处制造新热点。而且 hard blockage 在 route 阶段会阻碍走线。要先判断是局部还是整体问题：局部用 partial 降密度或调 buffer 位置，整体要回头加面积。
-进 detailed route 前要验收哪些物理质量项？| 布局合法性（无 unplaced/overlap/off-grid）、密度（全局 <65%，局部 <80%）、拥塞（overflow <1%）、clock buffer 分布合理、clock 与 PG 无冲突、DRV 达标、以及时序（setup/hold）都没恶化。
-Post-CTS 的 placement 优化和最初的 placement 有什么不同？| 最初的 placement 是从零开始摆所有单元，自由度大；Post-CTS 的优化是在已有布局上做局部调整，自由度小得多（不能大改，否则会破坏时钟树和时序），重点是疏开过密区域、理顺 clock buffer 与 macro 的关系。
-:::
 
 :::check
 - 能解释 CTS 后为什么必须再做一次布局整理

@@ -201,17 +201,6 @@ puts "逻辑慢 300ps 后 setup slack=[expr {$required - $arrival2}] ps"
 验收标准：三问都能答，并能说出"setup 看最慢路径、hold 看最快路径"在这个算例里怎么体现。
 :::
 
-:::quiz
-setup 与 hold 的 slack 公式分别是什么？| setup: required(下一时钟沿 - setup) − arrival(最晚到)；hold: arrival(最早到) − required(当前沿 + hold)。两者都必须 ≥ 0。
-为什么 setup 查最慢、hold 查最快？| setup 是"来不及"，最坏发生在器件/线都最慢时；hold 是"太早"，最坏发生在器件/线都最快时。
-FF / SS / TT 分别是什么意思？| Fast-Fast（NMOS、PMOS 都快，delay 最小）、Slow-Slow（都慢，delay 最大）、Typical-Typical（典型，中间）。
-Cmax 与 Cmin 分别由什么几何条件造成？| Cmax：W、T 大且 H、S 小（金属截面大、离得近）→ 电容最大；Cmin：W、T 小且 H、S 大 → 电容最小。
-WCS 和 BCF 各是什么组合？用来查什么？| WCS = SS + 低压 + 高温 + RCmax，查 setup；BCF = FF + 高压 + 低温 + RCmin，查 hold。
-FF corner 一般在什么电压温度下出现？SS 呢？| FF 通常高压 + 低温（如 -40℃）延时最小；SS 通常低压 + 高温（如 125℃）延时最大。
-为什么只查 TT 不够？| 制造有偏差，芯片会落在 FF~SS 之间；只查典型等于假设每颗都完美，量产必挂。
-OCV 与 POCV 的区别是什么？| OCV 用固定百分比（如 20%）给延迟加悲观余量；POCV 用统计分布按单元敏感度累加，更精确、过悲观更少。
-为什么 hold 违例比 setup 更致命？| hold 与频率无关，降频也修不好；一旦流片有 hold 问题基本是废片，只能在流片前靠插 delay 修掉。
-:::
 
 :::check
 - 能写出 setup / hold 的 slack 判据，并说出"早了晚了都是错"

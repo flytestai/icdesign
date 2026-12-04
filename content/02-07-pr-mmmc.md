@@ -320,15 +320,6 @@ grep -n "create_constraint_mode" scripts/viewDefinition.tcl
 验收标准：能报出这份配置有几种模式、几个 view，setup 用了哪几个、hold 用了哪几个，以及有没有 DFT 模式。
 :::
 
-:::quiz
-MMMC 两个 M 一个 C 分别是什么？| Multi-Mode（多模式）、Multi-Corner（多端角）。模式=芯片在干什么，端角=芯片在什么物理条件下工作。
-func / 超频 / DFT 三种模式有什么区别？| func 是正常工作；超频是提高电压和频率的性能极限模式；DFT 是测试模式，DFT 部门插入 scan chain，用扫描链把内部状态扫进扫出。
-为什么 DFT 模式需要单独一套 sdc？| 因为扫描链是一条全新的长路径，时钟结构和频率都不同，约束要求完全不一样。
-setup 和 hold 各用哪种 corner？为什么？| setup 用慢 corner（慢库 + 最坏 RC），因为要检查信号最晚到达；hold 用快 corner（快库 + 最好 RC），因为要检查信号最早到达。
-viewDefinition.tcl 里五层结构是什么引用关系？| library_set + rc_corner → delay_corner；sdc → constraint_mode；delay_corner + constraint_mode → analysis_view；最后 set_analysis_view 指定 setup/hold 各用哪些 view。
-为什么 view 不是越多越好？| 每个 view 都要单独算时序并取最坏，view 越多每轮优化越慢；实际按需挑选 4~8 个即可。
-只配一套环境会有什么后果？| 报告只在一种条件下好看，漏掉低温 corner、DFT 模式等场景，流片后在这些条件下失效，且工具不会提醒你。
-:::
 
 :::check
 - 能说出模式与端角两个维度各描述什么，并给出 3 种模式、2 种端角的例子

@@ -686,14 +686,6 @@ Warning 与 Error：Warning 不等于 Error。部分纯物理单元可能没有�
 **做法**：Design Browser 里看数量 → 和综合报告对 → 跑 `checkDesign -netlist` → 三者都过才算导入成功。
 :::
 
-:::quiz
-导入设计必须准备哪几类文件？各自作用是什么？| 六类：门级 Verilog 网表（逻辑连接）、Technology LEF（工艺层定义）、Cell LEF（单元尺寸与引脚）、时序库 LIB（延迟与约束）、SDC（时序约束）、MMMC（多模式多角配置）。缺网表没东西可摆，缺 LEF 摆不出形状，缺 LIB 算不出时序，缺 SDC 不知道查什么。
-为什么 technology LEF 必须先于 cell LEF 读入？| 因为 cell LEF 里描述引脚用的层名（M1、M2…）是由 technology LEF 定义的。tech 没读进来，这些层就不存在，cell LEF 里的图形无从解析，会报一堆 layer 未定义错误。
-init_design 后只报 WARNING 不报 ERROR，可以忽略吗？为什么？| 不可以。导入阶段的致命问题大多只报 WARNING：缺 LEF 的 cell 摆不出来、缺 LIB 的 cell 延迟算成 0、SDC 里时钟名对不上导致约束完全没生效。这些都能让设计「看起来正常」但实际全错。
-怎么判断一次导入是真的成功了？| 三个数字对得上：Ports 数、StdCells 数、Net 数，与前端给的报告一致；再跑 checkDesign -netlist 无重大告警。三者都过才算成功，不能只看图上有东西。
-MMMC 是什么？为什么导入时要一并读进来？| Multi-Mode Multi-Corner，多模式多角配置。一个设计要同时在多个工艺/电压/温度组合下签核（慢角查 setup、快角查 hold），MMMC 组织这些 view 并告诉工具用哪套库和约束。导入时不读，后面时序分析就没有可用的分析条件。
-如果 Design Browser 里的 StdCells 数量比综合报告少，最可能是什么原因？| 最可能是某些单元的 LEF 或 LIB 没读全，工具认不出来就跳过了。也可能是网表版本和报告不是同一版。要先查 missing cell 的 Warning，再核对网表版本。
-:::
 
 :::check
 - 能列出导入设计要准备的六类文件，并说出各自作用

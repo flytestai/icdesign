@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-build="125ea37f2b53">
+<html lang="zh-CN" data-build="75fd87284a48">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MMMC：多模式多端角，工具到底在几种世界里跑时序 · 29 | IC 后端学院</title>
 <meta name="description" content="一颗芯片不能只按"正常工作、典型电压、室温"来验。这一课讲清多模式（func / 超频 / DFT）与多端角（工艺、电压、温度、RC）为什么要组合，把 viewDefinition.tcl 里的 library set、rc corner、delay corner、constraint mode、analysis view 五层结构拆开，最后说清 setup 和 hold 各看哪个 view、配错了会出什么事故。">
-<link rel="icon" href="/assets/logo.svg?v=125ea37f2b53" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/app.css?v=125ea37f2b53">
+<link rel="icon" href="/assets/logo.svg?v=75fd87284a48" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/app.css?v=75fd87284a48">
 <script>
 /* 旧页面自愈（内联，必须写在这里）。
    为什么不能用 app.js：app.js 本身也可能被缓存成旧版，那样这段检测
@@ -155,8 +155,8 @@
 </head>
 <body data-page="lesson" data-lesson="02-07-pr-mmmc">
 <header class="top">
-  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=125ea37f2b53" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
-  <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/quiz/">题库</a><a href="/exam/">验收</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
+  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=75fd87284a48" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
+  <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
   <div class="top-right"><div class="lp"><div class="lp-bar"><i id="lp-bar"></i></div><span id="lp-txt">0%</span></div><span class="lp-time" id="lp-time" title="本课累计学习时长（重学也会累加）"></span><button class="ghost" id="btn-reset" title="清除本课学习进度（重新滚动会再次自动记录）">清除进度</button>
 <div id="userchip" class="userchip" hidden>
   <span class="uc-ava" id="uc-ava" aria-hidden="true"></span>
@@ -191,7 +191,6 @@
     <nav id="toc-nav"></nav>
     <div class="toc-f">
       <a href="/">← 返回课程总览</a>
-      <a href="/quiz/">去题库练这一课</a>
     </div>
   </aside>
   <main class="main">
@@ -202,13 +201,13 @@
       <p class="hero-en">MMMC: Multi-Mode Multi-Corner Analysis</p>
       <p class="hero-sum">一颗芯片不能只按&quot;正常工作、典型电压、室温&quot;来验。这一课讲清多模式（func / 超频 / DFT）与多端角（工艺、电压、温度、RC）为什么要组合，把 viewDefinition.tcl 里的 library set、rc corner、delay corner、constraint mode、analysis view 五层结构拆开，最后说清 setup 和 hold 各看哪个 view、配错了会出什么事故。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈19 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈16 分钟</span>
         <span class="pill">课表学时 2</span>
         <span class="pill tag">MMMC</span><span class="pill tag">viewDefinition</span><span class="pill tag">corner</span><span class="pill tag">PVT</span><span class="pill tag">RC corner</span><span class="pill tag">DFT</span><span class="pill tag">超频</span><span class="pill tag">analysis view</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="19"><section class="ch" id="why" data-ch="why" data-title="一个设计，很多种&quot;世界&quot;">
+    <article id="article" data-est-min="16"><section class="ch" id="why" data-ch="why" data-title="一个设计，很多种&quot;世界&quot;">
   <div class="ch-h"><span class="ch-n">01</span><h2>一个设计，很多种&quot;世界&quot;</h2><span class="ch-ai" data-ai="why"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <div class="goal"><span>本章目标</span>能说出模式（func / 超频 / DFT）与端角（PVT / RC）两个维度各描述什么；能画出 viewDefinition.tcl 里 library set → rc corner → delay corner → constraint mode → analysis view 的五层引用关系；能立刻回答 setup 用哪个 view、hold 用哪个 view，并解释原因。</div>
 <p>假设你只按一种条件验芯片：正常工作模式、0.81V、125°C、慢速工艺库。会发生什么？</p>
@@ -319,28 +318,6 @@
 <div class="lab"><div class="lab-h"><span class="lab-tag">动手</span>读一份 viewDefinition.tcl，把五层结构标出来</div><div class="lab-b"><p>在练习终端里执行下面几条，边跑边在纸上画结构图：</p>
 <div class="code"><div class="code-h"><span class="code-lang">bash</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 1. 数一数这份配置里各层各有几个对象</span><span class="ln ">grep -c &quot;create_library_set&quot; scripts/viewDefinition.tcl    # 几个库组</span><span class="ln ">grep -c &quot;create_rc_corner&quot; scripts/viewDefinition.tcl      # 几个 RC corner</span><span class="ln ">grep -c &quot;create_delay_corner&quot; scripts/viewDefinition.tcl   # 几个物理条件</span><span class="ln ">grep -c &quot;create_constraint_mode&quot; scripts/viewDefinition.tcl # 几个模式</span><span class="ln ">grep -c &quot;create_analysis_view&quot; scripts/viewDefinition.tcl  # 几个 view</span><span class="ln "> </span><span class="ln cmt"># 2. 看 setup 和 hold 分别用哪些 view（关键的一行）</span><span class="ln ">grep -n -A4 &quot;set_analysis_view&quot; scripts/viewDefinition.tcl</span><span class="ln "> </span><span class="ln cmt"># 3. 看模式名，判断覆盖了哪几种工作状态</span><span class="ln ">grep -n &quot;create_constraint_mode&quot; scripts/viewDefinition.tcl</span></code></pre></div>
 <p>验收标准：能报出这份配置有几种模式、几个 view，setup 用了哪几个、hold 用了哪几个，以及有没有 DFT 模式。</p></div></div>
-<div class="quiz"><div class="quiz-h">自测</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>MMMC 两个 M 一个 C 分别是什么？</div>
-  <div class="q-a">Multi-Mode（多模式）、Multi-Corner（多端角）。模式=芯片在干什么，端角=芯片在什么物理条件下工作。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>func / 超频 / DFT 三种模式有什么区别？</div>
-  <div class="q-a">func 是正常工作；超频是提高电压和频率的性能极限模式；DFT 是测试模式，DFT 部门插入 scan chain，用扫描链把内部状态扫进扫出。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>为什么 DFT 模式需要单独一套 sdc？</div>
-  <div class="q-a">因为扫描链是一条全新的长路径，时钟结构和频率都不同，约束要求完全不一样。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>setup 和 hold 各用哪种 corner？为什么？</div>
-  <div class="q-a">setup 用慢 corner（慢库 + 最坏 RC），因为要检查信号最晚到达；hold 用快 corner（快库 + 最好 RC），因为要检查信号最早到达。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>viewDefinition.tcl 里五层结构是什么引用关系？</div>
-  <div class="q-a">library_set + rc_corner → delay_corner；sdc → constraint_mode；delay_corner + constraint_mode → analysis_view；最后 set_analysis_view 指定 setup/hold 各用哪些 view。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>为什么 view 不是越多越好？</div>
-  <div class="q-a">每个 view 都要单独算时序并取最坏，view 越多每轮优化越慢；实际按需挑选 4~8 个即可。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>只配一套环境会有什么后果？</div>
-  <div class="q-a">报告只在一种条件下好看，漏掉低温 corner、DFT 模式等场景，流片后在这些条件下失效，且工具不会提醒你。</div>
-</div></div>
 <div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul><li>能说出模式与端角两个维度各描述什么，并给出 3 种模式、2 种端角的例子</li><li>能读懂 slh / sll / fhh 这组缩写（速度-电压-温度）</li><li>能画出 viewDefinition.tcl 的五层引用关系</li><li>能说出&quot;一个模式 = 一套 sdc&quot;这句话的含义</li><li>能立刻回答 setup 用慢 view、hold 用快 view，并解释原因</li><li>能列出配错 MMMC 的两个典型现象：只配一个 view、lib 与 rc 温度不匹配</li></ul></div>
   <div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">学完本课 · 下一课 →</button></div>
 </section></article>
@@ -360,9 +337,9 @@
     </div>
   </main>
 </div>
-<script src="/assets/shell.js?v=125ea37f2b53"></script>
-<script src="/assets/tcl.js?v=125ea37f2b53"></script>
-<script src="/assets/app.js?v=125ea37f2b53"></script>
-<script src="/assets/aiwidget.js?v=125ea37f2b53" defer></script>
+<script src="/assets/shell.js?v=75fd87284a48"></script>
+<script src="/assets/tcl.js?v=75fd87284a48"></script>
+<script src="/assets/app.js?v=75fd87284a48"></script>
+<script src="/assets/aiwidget.js?v=75fd87284a48" defer></script>
 </body>
 </html>

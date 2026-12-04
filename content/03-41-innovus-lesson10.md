@@ -957,17 +957,6 @@ Via 阵列（电流集中穿过）
 
 验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
 :::
-#### 知识检测
-
-| 题号 | 问题 | 参考答案要点 |
-|---|---|---|
-| 1 | PG Via 的作用是什么？ | 连接相邻金属层上的同一电源网络 |
-| 2 | Via Array 与 Via Stack 的区别是什么？ | Via Array 是同一层间多 Cut 阵列；Via Stack 是跨多个金属层的连续 Via 组合 |
-| 3 | sroute -connect corePin 主要连接什么？ | 标准单元 Row 的 PG Pin，形成 Follow Pin / Core Wire |
-| 4 | sroute -connect blockPin 主要连接什么？ | SRAM / ROM 等 Block / Macro 的 PG Pin |
-| 5 | 为什么 Macro PG Pin 名称要查 LEF？ | 不同 Macro 的电源 Pin 名称和 PORT 几何可能不同 |
-| 6 | verifyPowerVia 和 verifyConnectivity 有什么区别？ | 前者检查缺失 PG Via；后者检查 Special PG 网络连通性 |
-| 7 | 连通性报告干净是否代表 IR / EM 合格？ | 不代表，还需要电源完整性与 Signoff 分析 |
 
 :::pitfall 以为 Via 随便打几个就行
 **现象**：Ring 和 Stripe 画完，在交叉点随手打几个 Via，觉得"连上了就行"。
@@ -1037,15 +1026,6 @@ globalNetConnect VSS -type pgpin -pin VSSM -inst * -override
 **正确顺序**：先 `verifyConnectivity`（通不通）→ 再 `verify_drc`（画得好不好）→ 最后 `verifyPowerVia`（Via 够不够）。
 :::
 
-:::quiz
-电源 Via 为什么必须打成 array，不能只放一个？| 单个 Via 载流能力只有几十到几百 μA，而电源线要过安培级电流。一个 Via 会因 EM 被烧断。必须用密集的 Via Array 并联，数量按电流和单 Via 载流能力算。
-Via Array 和 Via Stack 有什么区别？| Array 是同一层间密集排布多个 Via，为了并联增加载流能力和降低电阻；Stack 是连续穿多层的串联 Via，为了从低层跨到高层时省面积。两者解决的问题不同。
-Macro 的 PG Pin 名字和设计里的 VDD/VSS 对不上怎么办？| 用 globalNetConnect 建立映射，例如 `globalNetConnect VDD -type pgpin -pin VDDM -inst * -override`。每个不同命名的 macro 都要单独映射一次，漏一个就不供电。
-sroute 需要连哪几类目标？| Follow Pin（标准单元）、Macro Pin（macro 电源引脚）、Ring、Stripe、以及 Pad 连接。要让这些原本分离的结构真正连成一整张网。
-Standard Cell 的 Follow Pin 是怎么形成的？为什么它能天然和单元引脚对齐？| Follow Pin 是沿每一行单元横向延伸的电源轨。它天然对齐是因为单元在库里就是按行高和固定引脚位置设计的——库里的 VDD/VSS 引脚高度固定，所以每一行的轨都能精确对上。
-verify_drc 全绿是否说明电源网络没问题？为什么？| 不是。verify_drc 只查几何规则（间距、宽度、包围），查不出「有没有连上」。PG 打得很规整但某段悬空，DRC 完全不会报。必须另外跑 verifyConnectivity 查连通性。
-三条验证命令的正确执行顺序是什么？| 先 verifyConnectivity（确认通不通）→ 再 verify_drc（确认几何对不对）→ 最后 verifyPowerVia（确认 Via 数量够不够）。先确认接对了，再确认画好了，最后确认电流能力够。
-:::
 
 :::check
 - 能解释电源 Via 为什么必须是阵列而非单个（载流与 EM）

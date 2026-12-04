@@ -225,14 +225,6 @@ lib 和 rc tech 的细节在第 6 课（cell delay 与 net delay 怎么算），
 验收标准：清单不少于 8 项（netlist、tech lef、cell lef、def、lib、rc tech、sdc、MMMC）；能说出 def 与 lef 的区别；能背出 Innovus 与 ICC2 导入/导出 def 的命令差异。
 :::
 
-:::quiz
-init 阶段需要哪几类文件？| design data（netlist）、physical data（tech lef / cell lef / def）、timing data（lib / rc tech / sdc），外加 MMMC 环境（viewDefinition.tcl）。
-netlist 和 def 的核心区别是什么？| netlist 只描述逻辑连接（谁连谁），没有坐标；def 描述这一版设计的实际物理数据（die 大小、单元与端口的具体位置）。
-lef 为什么有两个？| tech lef 描述工艺规则（金属层、宽度、间距、via），与设计无关；cell lef 描述每个单元的形状与引脚。两者作用完全不同。
-top 为什么用 def 而不用 GDS 给 block owner 定边界？| def 轻量、可编辑、工具间通用，适合反复迭代；GDS 信息量大但改动成本高，一般只在定版后交接。
-导出/读入 def 的命令在 Innovus 和 ICC2 里分别是什么？| Innovus：`defOut` / `defIn`；ICC2（及 Fusion Compiler）：`write_def` / `read_def`。
-`Cannot find cell 'INV_X1'` 通常说明什么？| cell lef 没读全，或工艺库版本与网表不匹配；也可能库搜索路径没配对。
-:::
 
 :::check
 - 能不看书列出 init 需要的 8 类文件并说出各自作用

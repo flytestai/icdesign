@@ -105,11 +105,6 @@ puts [dict get $info name]    ;# 取出 zhangsan
 2. 解释为什么 `puts {age=$age}` 不会输出变量值。
 :::
 
-:::quiz
-练习 1 的写法？| `set user_name "Tom"`、`set age 25`，然后 `puts "user=$user_name age=$age"`。
-练习 2 的答案？| 因为 `{}` 是"不读变量"的分组，里面的 `$age` 不会被替换，会原样输出 `age=$age`。想读变量改用双引号 `"age=$age"`。
-`[expr {1 + 2}]` 里的方括号是什么机制？| 命令替换：先执行里面的命令，用结果替换整个 [...]。
-:::
 
 :::check
 - 能不看示例写出 set + puts 的定义与打印

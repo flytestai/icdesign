@@ -154,12 +154,6 @@ foreach key [array names fruit] { puts $key }           ;# 遍历它的键
 foreach key [array names fruit] { puts $fruit($key) }   ;# 遍历它的值
 :::
 
-:::quiz
-`set 数组名(键) 值` 什么时候是新增、什么时候是修改？| 键已存在就是修改，不存在就是新增。
-array set 的第一个参数有什么限制？| 必须是不带括号和 key 的纯数组名，写 person(001) 会直接报错。
-unset 数组(键) 和 unset 数组 的区别？| 前者删单个元素（再访问报 no such element in array），后者删整个数组（再访问报 no such array）。
-array names 和 array get 分别返回什么？| names 返回所有键名；get 返回键和值交替排列的扁平列表。
-:::
 
 :::check
 - 能用两种写法定义数组（逐个 set / array set 批量）

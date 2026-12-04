@@ -457,20 +457,6 @@ puts "CTS RUN FINISHED: $run_id"
 
 验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
 :::
-#### 知识检测
-
-| 题号 | 问题 | 参考答案要点 |
-|---|---|---|
-| 1 | ccopt_design -cts 与 ccopt_design 有什么区别？ | 前者独立 CTS / Global Skew Balancing；后者完整 CCOpt，包含 Clock Concurrent Optimization |
-| 2 | 为什么 CTS 前要保存 Checkpoint？ | CTS 会修改数据库、插入单元并布线；失败后要恢复一致的 Pre-CTS 基线 |
-| 3 | ccopt_design -check_prerequisites 会执行 CTS 吗？ | 不会；只执行 Setup / Library / Design 前置检查 |
-| 4 | 为什么 CCOpt 前要加载 Post-CTS SDC，但保持 Ideal Clock？ | 让工具使用目标 Post-CTS 约束定义时钟树，同时由 CCOpt 自动切换 Propagated Clock |
-| 5 | Clustering 的主要作用是什么？ | 把相近 Sink 分组并插入 Buffer，先满足 Transition / Cap / Length 等 DRV |
-| 6 | Virtual Delay Balancing 是什么？ | 在时序图上分析如何增加虚拟延迟以满足 Skew / Insertion Delay 约束 |
-| 7 | CTS 后为什么要运行 timeDesign -postCTS？ | 基于真实传播时钟分析 Setup / Hold 和时序变化 |
-| 8 | 为什么不能只看 WNS？ | 还要看 TNS、Hold、Skew、Insertion Delay、DRV、Tree Area 和 Coverage |
-| 9 | Clock Tree Debugger 的主要作用是什么？ | 以树状结构查看时钟路径、Insertion Delay，并与 Layout 交叉定位 |
-| 10 | CTS 失败后应该从哪里重新运行？ | 恢复同一份 Pre-CTS Checkpoint，修复根因后重跑 |
 
 :::pitfall 直接在当前数据库上跑 CTS，没有备份
 **现象**：前置检查都过了，直接 `ccopt_design`。跑完发现 skew 很差，想回到之前的状态重新配参数——发现回不去了。
@@ -530,15 +516,6 @@ saveDesign data/pre_cts_backup.enc
 **正确做法**：**每次都从同一个 pre-CTS checkpoint 重新开始**，只改一个变量，这样才能定位到真正起作用的参数。
 :::
 
-:::quiz
-`ccopt_design -cts` 和 `ccopt_design`（无参数）的区别是什么？| `-cts` 只建时钟树，不做后续优化，需要另外跑 optDesign -postCTS；无参数的完整流程会建树并做内建优化。用 -cts 后如果不做优化，报告里 DRV 和时序会很差。
-CTS 内部三个阶段分别做什么？| Clustering：把物理位置相近的 sink 分组，减少 buffer 数量和连线；Virtual Balancing：在逻辑层面规划树结构（分几级、插几个 buffer、目标延迟）；Physical Implementation：落实成真实版图（放 buffer、连线、打 Via）。
-为什么跑 CTS 之前必须备份数据库？| 因为 CTS 会大量修改数据库（插成千上万个 buffer、改连接、占资源），这些修改很难逆向。没备份就只能从 placement checkpoint 重来，前面的优化全白做。
-CTS 跑完要检查哪几个关键指标？异常分别说明什么？| Clock buffer 数量（异常多说明约束太严或聚类差）、Tree level（过深说明负载分布不好）、Clock area 占比（过高同上）、Insertion delay（过长说明树太长或走了低层）、Skew（收不到目标说明平衡失败）。
-CTS 失败后为什么不能在上一次结果上继续调参数？| 因为起点已经不干净（数据库被改过），而且聚类结果可能完全不同，无法判断是参数起作用还是随机差异。必须每次从同一个 pre-CTS checkpoint 重跑，只改一个变量。
-为什么说「跑完了」不等于「跑得好」？| 命令不报错只说明流程走通了。真正的质量要看 buffer 数量、树深度、clock area、insertion delay、skew 五个指标。这些不检查，问题会在后面阶段放大。
-Clustering 阶段为什么要按物理位置分组？| 物理位置相近的 sink 可以共用同一级 buffer，减少 buffer 总数、缩短连线长度、降低功耗。如果不管位置随机分组，buffer 会插得又多又散。
-:::
 
 :::check
 - 能说清 `-cts` 与完整流程的区别，知道各自后续要做什么

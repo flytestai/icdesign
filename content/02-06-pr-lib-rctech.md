@@ -273,15 +273,6 @@ ls -d */ | head -20
 验收标准：能说出这个 lib 的时间单位、`NAND2_X1` 的功能表达式、它的输入引脚电容值，以及它是 ss 组还是 ff 组（从文件名判断）。
 :::
 
-:::quiz
-一个 cell 的延迟由哪两个量决定？| input transition（输入转换时间）和 output load（输出负载电容）。transition 越大、load 越重，延迟越大。
-工具怎么用 lib 算延迟？| 查表 + 插值。按（input transition, output load）两个索引定位表项，落在格点之间做线性插值；索引从 0 开始。
-input transition 这个值是谁给的？| 上一级输出的 transition 传下来的，沿路径逐级传播；源头是输入端口或时钟源的 transition，所以要用 set_input_transition 约束。
-lib 与 rc tech 各算哪种延迟？| lib 算 cell delay（单元延迟）；rc tech 提供寄生 R/C 用于算 net delay（线延迟）。
-`tsc28_lvtssg0p81v125c.lib` 这个文件名能读出什么？| 台积电 28nm、lvt 低阈值电压、ssg 慢速低压、0.81V、125°C。
-电压和温度对 delay 的影响是什么？| 电压越大 delay 越小；常规情况温度越高 delay 越大，但先进工艺存在温度反转效应——低压低温时温度越低 delay 反而越大。
-为什么线延迟需要用 StarRC/QRC 抽取而不是按长度估？| 因为线延迟取决于长度、宽度、金属层、周围耦合环境等多个因素，要靠寄生抽取把版图几何换算成实际 R/C。
-:::
 
 :::check
 - 能说出"路径延迟 = Σ cell delay + Σ net delay"，并指出两部分各由哪份文件提供

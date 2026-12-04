@@ -409,17 +409,6 @@ floorplan_handoff/
 
 验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
 :::
-#### 知识检测
-
-| 题号 | 问题 | 参考答案要点 |
-|---|---|---|
-| 1 | checkFPlan 主要检查什么？ | Floorplan 几何 / 数据一致性，不证明拥塞、时序或可布通 |
-| 2 | checkDesign -floorplan 主要关注什么？ | Off-grid tracks、实例未对齐 Row Site、Unplaced IO Pins、Off-grid / Off-track pre-routes |
-| 3 | 为什么要记录 getFPlanMode 的设置？ | 保证检查结果可复现；不同会话恢复后默认值可能不同 |
-| 4 | report_narrow_channel 的结果能否证明通道一定可布线？ | 不能；它是按指定宽度筛选通道，真实容量还取决于 Track、Pin、PG、Via 和 Blockage |
-| 5 | saveDesign 与 saveFPlan 有什么区别？ | saveDesign 保存完整数据库 checkpoint；saveFPlan 保存 Floorplan 对象 |
-| 6 | writeFPlanScript 是否包含 PG Special Routing？ | 不包含；需要保留完整数据库和相应电源路数据 / 脚本 |
-| 7 | 为什么必须做新会话恢复验证？ | 确认外部依赖可访问、数据库可恢复且关键对象与交付记录一致 |
 
 :::pitfall 只在当前会话里看着没问题，就交出去了
 **现象**：FP 做完了，版图看着挺好，直接让同事接手。同事新开一个会话读数据库，发现 Row 没了、某些设置丢了。
@@ -455,14 +444,6 @@ floorplan_handoff/
 **记住**：**只给结果不给过程，等于把维护成本全转嫁给下一个人。**
 :::
 
-:::quiz
-Floorplan 验收要查哪七个维度？| 尺寸与利用率、IO Pin 与约束、Macro 摆放与朝向、Halo 与通道、Power 网格（Ring / Stripe / Via / Follow Pin）、DRC 与拥塞、数据库与脚本交付。
-为什么交付前必须做「新会话恢复验证」？| 因为很多设置在内存里，没写进数据库（preference、临时设置等）。不验证的话，接手的人看到的和你看到的不一样，问题会在对方手上以莫名其妙的形式出现。验证方法是退出重开、source 数据库、逐项核对。
-只跑报告能不能完成验收？为什么？| 不能。有些问题报告查不出来：macro 摆放分散（DRC 和连通性都过但绕线难）、局部密度爆掉（报告是平均值）、Pin 顺序与信号流方向反了（合法性检查不管逻辑）。必须看图。
-合格的阶段交接要包含哪三样东西？| 数据库（.enc）、能复现的脚本（tcl）、检查清单与结论（每项查了什么、结果如何、有什么已知风险）。只给数据库等于把维护成本转嫁给下一个人。
-为什么说「漏一项验收，问题会在后面才爆」？| 因为 FP 是基础，后面的 placement、CTS、route 都建立在它之上。FP 的问题不会当场暴露，而是在后面被放大——比如 macro 之间 channel 不够，要到 route 才表现为大量 short，那时改动代价已经翻倍。
-怎么快速判断一个 FP 好不好？| 三个快速信号：一是整体看起来整齐（macro 不散乱）；二是跑一次 place 看 congestion map 有没有大面积红色；三是看 cell density 有没有局部尖峰。三者都是「看分布」而不是「看汇总数字」。
-:::
 
 :::check
 - 能列出 FP 验收的七个维度，并说出每个维度用什么命令查

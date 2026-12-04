@@ -772,24 +772,6 @@ puts "CCOPT CLOCK TREE OPTIMIZATION FINISHED: $run_id"
 
 验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
 :::
-#### 知识检测
-
-| 题号 | 问题 | 参考答案要点 |
-|---|---|---|
-| 1 | Clock Tree 优化的三个主要目标是什么？ | 降低 Skew、控制 Insertion Delay、降低 Clock Power |
-| 2 | 为什么不能只看 Skew？ | 还要检查 Setup / Hold、DRV、Area、Power 和 Congestion |
-| 3 | Insertion Delay 主要由哪些部分组成？ | Clock Cell Delay 和 Clock Net Wire Delay |
-| 4 | 为什么 Buffer 不是越大越好？ | 面积、输入电容、功耗和 EM 风险可能增加 |
-| 5 | 为什么 40nm 不能直接假设 Inverter 一定比 Buffer 好？ | 旧工艺中 Buffer 可能更有效率，需看实际库和设计目标 |
-| 6 | Trunk 和 Leaf 的 Route Type 为什么可以不同？ | 两者的长度、负载、Sink 资源和 SI 需求不同 |
-| 7 | target_max_trans 过紧可能造成什么问题？ | 插入更多 Buffer、面积和功耗增加、局部拥塞 |
-| 8 | target_insertion_delay = auto 有什么特点？ | 允许最小 Clustered ID 轻微上调约 5%，有助于 Clock Power Reduction |
-| 9 | Useful Skew 的目的是什么？ | 利用 Launch / Capture Clock Arrival 调整数据路径时序预算 |
-| 10 | Useful Skew 为什么必须同时检查 Hold？ | 有利于 Setup 的时钟移动可能让其他路径 Hold 变差 |
-| 11 | Delay Window 的作用是什么？ | 限制每个 Sink 可以提前或延后的时钟到达范围 |
-| 12 | CCOpt 的 cluster / trial / full 有什么区别？ | 聚类缓冲、虚拟试验平衡、完整实现优化 |
-| 13 | 为什么调优时每次只改一个主要变量？ | 方便判断 QoR 改善或退化的真正原因 |
-| 14 | 怎样判断 Clock Tree 优化成功？ | 全部相关 View 的 Timing / DRV 满足项目目标，PPA 和物理资源在预算内 |
 
 :::pitfall 一看到 skew 超标就盲目加 buffer
 **现象**：skew 是 120ps，要求 80ps，直接在长分支上加几个 buffer。
@@ -855,15 +837,6 @@ puts "CCOPT CLOCK TREE OPTIMIZATION FINISHED: $run_id"
 **做法**：优化前后做**四项对比**（skew、latency、buffer 数、面积），确认是「真的变好」而不是「拆东墙补西墙」。
 :::
 
-:::quiz
-clock tree 优化的三个目标是什么？它们为什么互相冲突？| 降 skew（更整齐）、降 latency（更快）、降功耗（更省）。冲突在于：降 skew 要多插 buffer 做平衡，功耗和 latency 都上升；降 latency 要少插 buffer，平衡就做不好。
-skew 超标时，怎么判断是「分支太长」还是「分配不均」？| 看 Clock Tree Graph 和 latency 报告：如果某个分支的 latency 明显高于其他（比如别人 800ps 它 1200ps），是分支太长，修法是分段加 buffer 或换层；如果各分支差异大但都不长，是分配不均，要调 target_skew 或重跑聚类。
-bound sink 适合什么场景？用它的好处是什么？| 适合个别 sink 物理距离特别远的情况。好处是单独处理这个 sink，不让它拖累整棵树——否则工具为了平衡它，会把整棵树都拉长。
-为什么不建议把 target_skew 设得极小？| 因为设得太小物理上做不到，工具会疯狂插 buffer、latency 暴增、功耗面积暴涨，最后还是达不到。target 应该是可达且合理的值（一般不超过时钟周期的 5%~10%）。
-useful skew 的原理是什么？为什么不能滥用？| 原理是故意挪动某个 sink 的时钟，让它的数据路径更容易满足时序。不能滥用是因为时钟是共享的——为一个 sink 挪时钟，同分支的其他 sink 也跟着挪，可能把别人的 setup 或 hold 弄坏。
-优化后应该对比哪几项确认「真的变好」？| skew（是否真的降了）、latency（有没有变长）、buffer 数量（功耗代价）、clock area（面积代价）。四项一起看，避免拆东墙补西墙。
-latency 超标时的三步排查是什么？| 第一步找最长路径，看是否兜圈或物理距离太远；第二步看分段报告，判断是 net delay 大（线长）还是 cell delay 大（级数多）；第三步检查是否 buffer 插太多（约束过严导致）。
-:::
 
 :::check
 - 能说出三个优化目标及其冲突关系，懂得做取舍

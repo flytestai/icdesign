@@ -986,16 +986,6 @@ saveDesign ../output/macro_place_01.enc
 
 验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
 :::
-#### 知识检测
-
-| 题号 | 问题 | 参考答案要点 |
-|---|---|---|
-| 1 | Hard Macro 的物理尺寸和 Pin 信息主要从哪里读取？ | LEF |
-| 2 | 为什么 Macro Pin 通常要朝向主要连接逻辑？ | 减少绕线、改善 Pin Access 和连接路径 |
-| 3 | Halo 与 Routing Blockage 是否相同？ | 不同；addHaloToBlock 是 Placement Halo |
-| 4 | placeInstance 后为什么还要运行 checkPlace？ | 检查重叠、越界、Off-grid 等合法性问题 |
-| 5 | R90 是否一定能用于任意 Macro？ | 不一定，必须受 LEF SYMMETRY 约束 |
-| 6 | Soft Placement Blockage 与 Hard 的区别？ | Soft 在部分优化 / CTS / ECO 阶段可允许特定修复单元；Hard 完全禁止放置 |
 
 :::pitfall 把 macro 摆在 Core 正中间
 **现象**：觉得"中间位置到哪都近"，把大的 macro 或 SRAM 放在 Core 中央。
@@ -1070,14 +1060,6 @@ saveDesign ../output/macro_place_01.enc
 **判断方法**：选中 macro 按 `q` 看它的 pin 分布，或者看 LEF 里的 PIN 定义；再用 Orientation 把 pin 转到朝内的方向。
 :::
 
-:::quiz
-Hard Macro 和 Standard Cell 最根本的区别是什么？| 标准单元可以被工具随意摆放、随时换驱动能力（cell sizing），是「软」的；Hard Macro 是预先做好的完整功能块，版图和形状固定，只能整体放置和旋转，位置定死后几乎不能再动。
-macro 为什么应该贴边摆，而不是堆在中间？| 三个原因：边缘离电源远、通道窄，本来就不适合放标准单元；贴边后中间形成连续区域给标准单元，密度和绕线都好控；macro 出 pin 朝内，贴边正好让 pin 朝 Core 中心。
-macro 之间的 channel 宽度怎么算？| 线数（两个 macro 在该边出 pin 总数）× 该层 pitch ÷ 走线层数 = 理论最小宽度，再乘 1.5~2 倍安全系数。例如 30 根线、pitch 0.1μm、走 2 层，理论 1.5μm，实际留 2.5~3μm。
-Orientation 的 R0、MX、MY 各是什么？为什么朝向重要？| R0 不转、R90/R180/R270 是旋转角度、MX/MY 是沿 X 轴或 Y 轴镜像。朝向决定 macro 的 pin 朝哪边，朝内则出线短、朝外则要绕远，直接影响线长、时序和拥塞。
-为什么 macro 要按模块分组摆，而不是按大小排？| 因为同模块的 macro 之间有频繁数据交互，摆在一起连线短。按大小排会把同模块的分散到芯片各处，中间要拉横穿全片的长线，延迟大、占资源。
-Halo 是什么？它和 Placement Blockage 有什么区别？| Halo 是 macro 四周不允许摆标准单元的一圈禁区，给 macro 出线和电源留通道，它跟着 macro 移动。Placement Blockage 是独立画在版图上的区域，不跟随任何对象移动。
-:::
 
 :::check
 - 能说清 Hard Macro 与 Standard Cell 的本质区别

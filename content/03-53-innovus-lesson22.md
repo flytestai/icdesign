@@ -472,22 +472,6 @@ puts "POST-CTS DRV REVIEW FINISHED: $run_id"
 
 验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
 :::
-#### 知识检测
-
-| 题号 | 问题 | 参考答案要点 |
-|---|---|---|
-| 1 | DRV 是什么？ | Design Rule Violation，设计规则违例 |
-| 2 | Max Transition 检查什么？ | 信号边沿转换时间是否超过最大允许值 |
-| 3 | Max Capacitance 检查什么？ | 驱动端看到的总负载电容是否超限 |
-| 4 | Max Fanout 检查什么？ | 输出端负载数量或权重是否超过限制 |
-| 5 | DRV 与 DRC 有什么区别？ | DRV 是电气约束；DRC 是物理几何规则 |
-| 6 | 为什么 Max Cap 修复后还要检查前一级？ | 更大 Driver 可能增加前一级输入电容 |
-| 7 | optDesign -postCTS -drv 的作用是什么？ | 只执行 Post-CTS DRV 修复 |
-| 8 | 为什么默认 optDesign 不一定修 Fanout？ | 需要提前设置 setOptMode -fixFanoutLoad true |
-| 9 | Clock Net 有 DRV 时应该怎么处理？ | 先使用 CCOpt / Clock Tree 专项流程定位，不盲目当作普通 Data Net |
-| 10 | DRV 修复后为什么要重新跑 Setup / Hold？ | Buffer / Resize 会改变延迟和负载 |
-| 11 | DRV 清零是否代表 DRC 清零？ | 不是；Detailed Routing 仍要做几何 DRC 检查 |
-| 12 | 进入 Detailed Routing 前需要保存什么？ | Post-CTS 数据库、DRV / Timing 报告、Run ID 和 Log |
 
 :::pitfall 以为把违例单元换成最大驱动就能修 DRV
 **现象**：看到 transition 违例，把相关 buffer 全换成 X16、X20。
@@ -542,15 +526,6 @@ puts "POST-CTS DRV REVIEW FINISHED: $run_id"
 **做法**：按**超标幅度**排序，先修超得最多的。
 :::
 
-:::quiz
-四类基本 DRV 分别是什么？各自在防什么？| max transition（转换时间）：防边沿太缓导致识别错误和短路功耗；max capacitance（负载电容）：防小马拉大车导致延迟变大；max fanout（扇出）：防一个输出带太多输入导致驱动不足；max length（线长）：防长线电阻电容大、延迟大、易受串扰。
-时钟网络和数据网络的 DRV 要求为什么不同？| 时钟对 transition 要求更严（200ps 量级），因为时钟边沿缓会直接导致触发器采样出错；数据可以宽一些（400ps 量级），只需在采样窗口内稳定。所以要用 -clock_path 和 -data_path 分别设置。
-修 DRV 的三种方法，优先级应该怎么排？| 先拆扇出（插 buffer 分担负载，最省面积）→ 再考虑 buffer sizing（换大驱动，代价是面积和漏电）→ sizing 时只动真正必要的级。全换大驱动会让面积功耗暴涨、密度挤爆。
-为什么修完 DRV 必须回头看时序？| 因为修 DRV 的动作（插 buffer、换驱动）都会改变路径延迟，必然影响 setup 和 hold。不回头看，可能 DRV 修好了但时序变差，到 route 阶段才发现改动代价更大。
-看 DRV 报告应该先看什么？为什么不能只看数量？| 先看超标幅度（超了多少百分比），再排序。500 个只超 1% 的轻微违例，危害小于 5 个超 50% 的严重违例。盯着数量会浪费算力修无所谓的，漏掉真正严重的。
-Buffer sizing 和 buffer insertion 有什么区别？各适合什么场景？| Sizing 是把现有单元换成驱动更大的（不增加级数），适合负载略超、路径级数已合理的情况。Insertion 是插新 buffer 分担负载或分段驱动，适合扇出过大、线过长的情况。前者省面积但改善有限，后者效果明显但要占面积。
-什么情况下 DRV 可以 waiver？| 超标幅度很小（1%~2%）、且不在关键路径上、或工艺本身允许的边界情况，可以书面记录为 waiver。但超幅度大、或在时钟路径上的，必须修，不能豁免。
-:::
 
 :::check
 - 能列出四类基本 DRV 并说出各自防的是什么问题

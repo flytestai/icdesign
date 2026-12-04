@@ -548,16 +548,6 @@ deleteHaloFromBlock -allBlock
 
 验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
 :::
-#### 知识检测
-
-| 题号 | 问题 | 参考答案要点 |
-|---|---|---|
-| 1 | Halo 和普通 Placement Blockage 最大的区别是什么？ | Halo 与 Macro 关联并随 Macro 移动；普通 Blockage 是独立区域对象 |
-| 2 | Soft Placement Blockage 的作用是什么？ | 普通 Placement 阶段避开，后续优化 / CTS / ECO 可放特定修复单元 |
-| 3 | -density 50 的 Partial Blockage 表示什么？ | 区域内最大允许放置密度为 50%，不是把 50% 面积封死 |
-| 4 | Routing Blockage 是否会禁止标准单元放置？ | 不会，它限制指定金属层的布线 |
-| 5 | -exceptpgnet 的作用是什么？ | Routing Blockage 不阻挡 PG 网络，主要限制信号布线 |
-| 6 | 两个 SRAM 间距 40 μm，两侧 Halo 各 5 μm，几何净宽是多少？ | 30 μm；实际可布线容量还要考虑 Pin / PG / Via / OBS 等 |
 
 :::pitfall 加了 hard blockage 之后忘了删，route 时线绕不通
 **现象**：place 阶段为了推开 cell，在边界打了 hard blockage，效果很好。一路往下做到 route，发现那片区域绕不过去。
@@ -602,15 +592,6 @@ deleteHaloFromBlock -allBlock
 3. 只有在少数离散位置 → 才值得定向修。
 :::
 
-:::quiz
-soft、hard、partial、macro_only 四种 blockage，怎么选？| 问「这块地什么时候可以放东西」：永远不能放 → hard；place 时不能放但后面可以 → soft；能放但不要太密 → partial（设百分比）；只是不许放 macro → macro_only。
-soft blockage 的「软」指的是什么？| 指**时间维度**——只在 place 阶段生效，optCTS 和 route 阶段允许占用。不是指「限制强度弱」。
-partial blockage 的 density 50% 是什么意思？| 这个区域内单元总面积不超过该区域面积的 50%。是「占一半地方」而不是「放一半数量的单元」。
-overflow 的工程判据是多少？先进工艺为什么更严？| 成熟工艺（40nm 等）不超过 1%，先进工艺（3nm 等）0.1%~0.2%。先进工艺线更细、每层余量更小，一点溢出就会导致局部完全绕不通。
-route 阶段出现大量 short，第一步应该做什么？为什么？| 第一步是对照 place 阶段的 congestion map，看 short 是不是集中在当时的高拥塞区域。因为 short 的根因通常是上游拥塞，不是布线器能力问题。不回头改 FP 而硬修 short，修不完。
-为什么 hard blockage 在 route 之前必须删掉？| 因为 hard blockage 所有阶段都生效。你把那块地封了，不仅单元进不去，线也进不去，route 会绕不通。需要只挡 place 的应该用 soft。
-Halo 和 Placement Blockage 的区别是什么？| Halo 是绑在 macro 身上的一圈禁区，跟着 macro 移动，专门给 macro 出线留通道；Placement Blockage 是独立画在版图上的区域，不跟随任何对象，用于封住或限制任意位置。
-:::
 
 :::check
 - 能用一句话判断四种 Blockage 该选哪个

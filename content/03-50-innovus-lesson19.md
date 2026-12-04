@@ -603,22 +603,6 @@ ccopt_design -check_prerequisites
 
 验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
 :::
-#### 知识检测
-
-| 题号 | 问题 | 参考答案要点 |
-|---|---|---|
-| 1 | NDR 是什么？ | Non-Default Rule，针对特定网络使用不同于默认规则的线宽 / 间距 / Via 规则 |
-| 2 | 2W1S 表示什么？ | 双倍线宽、默认间距的教学命名示例 |
-| 3 | 为什么宽线 NDR 建议考虑 -generate_via？ | 线宽改变后默认 Via 可能不适配，自动生成 Via 可改善连接 |
-| 4 | create_route_type 的作用是什么？ | 把 NDR、Preferred Layer 和 Shielding 组合成路由属性对象 |
-| 5 | 为什么定义 Route Type 后还要 set_ccopt_property route_type？ | 必须把 Route Type 绑定到 Leaf / Trunk / Top 网络类型 |
-| 6 | Top Net 什么时候启用？ | 设置 routing_top_min_fanout 后，满足 transitive sink fanout 阈值的 Trunk Net 才分类为 Top |
-| 7 | Preferred Layer 是硬限制吗？ | 不是，通常是 Soft Limit，必要时 Router 可能越界 |
-| 8 | Shielding 的主要收益和代价是什么？ | 降低耦合干扰；代价是占用额外金属和 Via 资源 |
-| 9 | target_max_trans 控制什么？ | CTS 允许的时钟网络最大 Slew / Transition 目标 |
-| 10 | target_skew 对完整 ccopt_design 是否生效？ | Innovus Legacy 文档说明完整 ccopt_design 会忽略该属性；用于 ccopt_design -cts |
-| 11 | create_ccopt_clock_tree_spec -file 后还需要什么？ | 检查文件并 source 一次，才会把 Tcl Spec 加载到当前 Session |
-| 12 | 为什么本课不直接运行 ccopt_design？ | 真实 PDK NDR、Layer、Shield、Buffer 和时序目标尚需项目确认 |
 
 :::pitfall 全线都用 4W2S，觉得「越宽越好」
 **现象**：为了让时钟质量好，把 leaf、trunk、top 全设成 4W2S。
@@ -654,15 +638,6 @@ ccopt_design -check_prerequisites
 **正确做法**：只在 **Top / Trunk** 这些长距离、易受干扰的段落加屏蔽；leaf 段线太短，加屏蔽收益极小。
 :::
 
-:::quiz
-CCOpt Spec 是什么？它和 Route Type、NDR 的关系是什么？| CCOpt Spec 是「怎么建时钟树」的完整配置集合。NDR 定义线宽和间距规则（如 2W2S），Route Type 把 NDR + 金属层 + 屏蔽组合成一个可复用的方案，Spec 则把 Route Type 分配给不同层级的时钟网络（Top/Trunk/Leaf）并设定 skew、transition 等目标。
-2W2S 里的 W 和 S 分别解决什么问题？| W（width，线宽）解决电阻：线宽加倍电阻减半，延迟降低，也更抗 EM。S（spacing，间距）解决串扰：间距加倍，耦合电容降低，邻线干扰减少。两者解决的是不同问题。
-为什么 Top/Trunk 用 2W2S 而 Leaf 只要 2W1S？| Top/Trunk 线长、负载重、承载整棵树或大分支的电流，最怕电阻和串扰，所以要加宽加距。Leaf 段从最后一级 buffer 到触发器，线很短，电阻收益微乎其微，加宽纯属浪费资源。
-Preferred Routing Layer 是硬限制吗？设了会不会一定生效？| 不是硬限制，是偏好。当偏好层被占满或绕不通时，工具会退到其他层。所以要事后核对实际使用层的分布，不能假设设置一定生效。
-为什么加 shielding 要慎重？代价是什么？| shielding 在时钟线上下各打一条 VSS，一根时钟线占 3 条轨道。代价是布线资源翻三倍、PG 负担增加。所以只在长距离易受干扰的 Top/Trunk 段加，leaf 段不值得。
-target_max_trans 设得太严会有什么后果？| 工具为了满足 transition 会拼命插 buffer，时钟树变长、insertion delay 变大、功耗上升，甚至可能因为插太多 buffer 反而让 skew 更难收敛。应该在满足要求的前提下适度放宽。
-NDR 命名里的 2W1S、2W2S、4W2S 分别适合什么场景？| 2W1S 适合 leaf（线短，只需略降电阻）；2W2S 适合 trunk 和 top（需要同时控电阻和串扰）；4W2S 适合最顶层的极长主干或特别敏感的段落（代价是布线资源占用大）。
-:::
 
 :::check
 - 能说清 CCOpt Spec、Route Type、NDR 三者的层次关系

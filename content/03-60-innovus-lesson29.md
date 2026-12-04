@@ -542,24 +542,6 @@ puts "CTS DEBUG REVIEW FINISHED: $run_id"
 
 验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
 :::
-#### 知识检测
-
-| 题号 | 问题 | 参考答案要点 |
-|---|---|---|
-| 1 | CTS Debug 的正确顺序是什么？ | 确认现象、分类、定位、判断根因、受控修复、重新验收 |
-| 2 | Clock Tree 缺 Sink 时为什么不能直接强制加入？ | 要先确认当前 Mode 下该 Sink 是否应该参与时钟追踪 |
-| 3 | Skew 过大时先比较哪两条路径？ | Min Insertion Delay 与 Max Insertion Delay Sink 的 Root-to-Sink 路径 |
-| 4 | Insertion Delay 过大要区分哪两类延迟？ | Cell Delay 与 Wire Delay |
-| 5 | 为什么 Setup 和 Hold 的修复方向不同？ | Setup 是数据太晚；Hold 是数据太早 |
-| 6 | optDesign -postCTS -hold -holdVioData 有什么作用？ | 执行 Hold Fix 并输出剩余违例的诊断数据 |
-| 7 | NoLegalLoc 通常代表什么？ | 找不到合法位置进行 Resize / Buffer 插入 |
-| 8 | NetDrvFailed 通常代表什么？ | 该修复动作会造成 Transition / Cap DRV 恶化 |
-| 9 | 为什么 CCOpt 完成后仍要看 Worst Chain？ | 查看当前链级 Slack 分配和 Useful Skew 约束窗口 |
-| 10 | report_ccopt_worst_chain 是否显示历史最差链？ | 不是，显示执行时当前最差链；历史信息要查 Log |
-| 11 | 为什么 MMMC 只能某一个 View 失败？ | 该 View 的 PVT / RC / Mode / SDC 时钟关系不同 |
-| 12 | Clock Gating EN 是不是普通 CTS Sink？ | 不是，它是控制数据端，需做 Gating Setup / Hold 检查 |
-| 13 | 为什么 DRV 修复后仍要重新检查 Skew？ | Buffer / Resize / 物理变化可能改变时钟路径和延迟 |
-| 14 | 为什么每次只改一个主要变量？ | 方便判断根因、验证效果和回滚 |
 
 :::pitfall 看到报错就改命令，不先归类
 **现象**：skew 超标，先改 target_skew；不管用，改 clustering；还不行，加 buffer。折腾一下午，问题还在。
@@ -626,15 +608,6 @@ puts "CTS DEBUG REVIEW FINISHED: $run_id"
 **做法**：先跑 `get_ccopt_clock_tree_sinks` 看实际抓到多少，再对照网表预期，找出缺的那部分在哪。
 :::
 
-:::quiz
-CTS 故障排查的正确第一步是什么？为什么不能直接改命令？| 第一步是判断问题属于哪一类（树没建全 / skew 异常 / latency 过长 / 时序违例 / DRV / gating / 单 view 失败）。因为不同故障表象可能一样但根因完全不同，直接改命令等于不知病因就换药，多数时候会更糟。
-latency 过长时，怎么判断是 cell delay 大还是 wire delay 大？两者修法有何不同？| 看报告里 cell delay 和 net delay 各占多少。cell delay 大说明 buffer 级数太多或驱动弱，要减少 buffer 或换强驱动；wire delay 大说明线长或走了窄层，要加 buffer 分段、换高层、优化布点。方向完全相反。
-为什么只有单个 MMMC view 失败时，不该去改时钟树？| 因为树是同一棵，其他 view 都好说明树本身没问题。单个 view 失败通常是那个 view 自己的配置问题（sdc 写错、lib 绑错、uncertainty 不合理）。为迁就一个可能有错的 view 改树，会把正常 view 弄坏。
-某棵树的 sink 数量比预期少，应该怎么查？| 查四件事：generated clock 有没有定义、有没有误设 stop pin 挡住、该时钟域是否部分在别的 block（正常情况）、时钟名是否拼错导致工具没识别。先跑 get_ccopt_clock_tree_sinks 看实际抓到多少，再对照预期找缺口。
-skew 突然从 40ps 变成 200ps，最可能是什么原因？| 某个分支出现异常：可能物理距离突然变远（macro 挪动导致绕线变化）、负载突变、或某个 sink 被错误加入/移出 group。要用 Clock Tree Graph 定位是哪个分支、差多少。
-CTS 后 hold 违例，怎么判断要不要插 delay buffer？| 先看违例幅度和分布：个别路径小幅违例可以直接插 delay buffer；大面积违例说明时钟树分配有结构问题，要回头改树。同时要看 setup 余量够不够——插 delay buffer 会消耗 setup。
-为什么说「先归类再动手」比「凭经验直接改」更可靠？| 因为后端的故障表象高度相似（都表现为时序不好或指标不达标），凭经验容易误判。归类之后，每一类都有明确的排查入口和修法，路径是确定的。这也是新人快速上手的关键方法。
-:::
 
 :::check
 - 能说出 CTS 故障排查的第一步是归类，而不是改命令

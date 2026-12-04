@@ -527,22 +527,6 @@ puts "POST-CTS HOLD REVIEW FINISHED: $run_id"
 
 验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
 :::
-#### 知识检测
-
-| 题号 | 问题 | 参考答案要点 |
-|---|---|---|
-| 1 | Setup 和 Hold 分别检查什么？ | Setup 防止数据太晚到；Hold 防止数据太早变化 |
-| 2 | 为什么 CTS 后 Hold 可能恶化？ | 真实 Clock Skew / Propagated Clock 进入分析，Capture Clock 可能晚到 |
-| 3 | 正 Skew 对 Hold 的常见影响是什么？ | Capture Clock 晚到，通常使 Hold 更难满足 |
-| 4 | Hold 检查比较哪两条路径？ | Launch Clock Early + Data Early 与 Capture Clock Late + Hold Requirement |
-| 5 | Hold Buffer 通常插在哪条路径？ | 数据路径，而不是 CTS 时钟树路径 |
-| 6 | 为什么 Hold 修复可能损害 Setup？ | 增加数据路径延迟会提高最大数据延迟 |
-| 7 | optDesign -postCTS -hold 的作用是什么？ | 执行 Post-CTS Hold Optimization |
-| 8 | timeDesign -postCTS -hold 的作用是什么？ | 报告 Post-CTS Hold Timing，不执行修复 |
-| 9 | 为什么 Hold Uncertainty 不能设置过大？ | 过大会导致大量不必要 Buffer 插入 |
-| 10 | 为什么 Post-CTS Hold Fix 前要按流程移除 Cell Padding？ | Cadence 19.11 指南明确要求 Post-CTS Hold Fix 前移除 Padding |
-| 11 | Hold Fix 后为什么还要重新跑 Setup？ | 确认数据路径增加延迟后 Setup 仍满足项目目标 |
-| 12 | 为什么 Post-CTS 不一定要求 Hold Slack 全部为 0？ | 大量违例可先修严重路径，少量剩余按项目 Flow 在 Post-Route 继续处理 |
 
 :::pitfall 用降频来解决 hold 违例
 **现象**：hold 大面积违例，想着「降低时钟频率应该能缓解」。
@@ -605,15 +589,6 @@ hold 比较的是「下一个数据」和「当前捕获沿」，两边都含 Tc
 **做法**：四个数一起对比修复前后，尤其要看 TNS 和面积——**修 hold 是要付出面积代价的**，要确认代价可接受。
 :::
 
-:::quiz
-为什么说 hold 违例在 CTS 之后才第一次成为真问题？| 因为 place 阶段时钟是 ideal 的（假设同时到达所有寄存器），Tlaunch=Tcapture，hold 条件天然满足。CTS 之后时钟有了真实延迟和 skew，Tlaunch≠Tcapture，hold 才可能真的违例。
-hold 违例的本质是什么？和 setup 违例的方向有什么不同？| hold 是「数据来得太早」——在时钟沿之后还继续变化，冲掉本该采到的值。setup 是「数据来得太晚」——赶不上时钟沿。两者方向相反，所以修法也相反（setup 要提前，hold 要延后）。
-为什么降频不能解决 hold 违例？| 因为 hold 公式里 Tcycle 被抵消了：hold 比较「下一个数据」和「当前捕获沿」，两边都含 Tcycle。降频对 hold 完全无效，只对 setup 有帮助。
-修 hold 为什么会导致 setup 变差？| 修 hold 是在数据路径上加延迟（插 buffer），而 setup 需要数据早点到。加延迟正好是和 setup 作对。所以修 hold 必然消耗 setup 余量。
-正确的 Post-CTS 修复顺序是什么？为什么这样排？| 先修 DRV（transition/cap/fanout）→ 再修 hold → 最后回头看 setup。因为 DRV 修复会改变延迟，hold 修复会加延迟，两者都消耗 setup 余量，所以 setup 放在最后确认。
-修 hold 应该在数据路径还是时钟路径上动手？为什么？| 优先数据路径。数据路径的修改是局部的，只影响这一条；时钟路径的修改会影响整棵树平衡，可能引发新问题。只有确认是时钟树分配不均时才动时钟路径（用 set_clock_balance_points 定点调整）。
-判断「hold 修好了」应该看哪几个数？| WNS（最差单条）、TNS（整体工作量）、违例数（还有多少条）、cell 面积变化（插了多少 buffer 的代价）。只看 WNS 会误判——可能只是把最差那条修了点，整体还是一团糟。
-:::
 
 :::check
 - 能用公式说明为什么 hold 与频率无关、为什么 CTS 后 hold 才成为真问题

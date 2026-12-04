@@ -484,24 +484,6 @@ puts "MULTI-CLOCK CTS REVIEW FINISHED: $run_id"
 
 验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
 :::
-#### 知识检测
-
-| 题号 | 问题 | 参考答案要点 |
-|---|---|---|
-| 1 | Primary Clock 和 Generated Clock 有什么区别？ | Primary 是基础时钟；Generated 是由 Master Clock 经分频 / 倍频 / 相位关系派生 |
-| 2 | 为什么 Generated Clock 必须指定 Master Clock 和 Source？ | 让 STA / CTS 知道它与主时钟的频率和边沿关系 |
-| 3 | 100 MHz 主时钟经过二分频后是多少？ | 50 MHz，周期 20 ns |
-| 4 | Clock Gating 和 Clock Divider 有什么区别？ | Gating 屏蔽时钟脉冲；Divider 改变频率 / 边沿关系 |
-| 5 | 为什么 ICG 内部使用 Latch？ | 让 EN 在安全时段保持稳定，避免时钟输出毛刺 |
-| 6 | 为什么 EN 端需要检查 Timing？ | EN 有 gating setup / hold 要求，控制寄存器可能需要提前到达 |
-| 7 | Stop Pin 的作用是什么？ | 纳入 Clock Tree Graph，默认作为平衡 Sink，并停止向下追踪 |
-| 8 | Ignore Pin 的作用是什么？ | 纳入 Clock Tree Graph，执行 DRV buffering，但不作为 Skew Sink |
-| 9 | Exclude Pin 的作用是什么？ | 从 Clock Tree Graph 中排除，必要时从图中裁剪 |
-| 10 | Clock Tree Graph 与 Skew Group 有什么区别？ | 前者描述物理时钟网络；后者定义平衡约束 |
-| 11 | 为什么不同 Mode 会产生不同 Skew Group？ | 不同 Mode 的 SDC / Case Analysis 和时钟关系可能不同 |
-| 12 | 为什么不能把 ICG 输出随便定义成独立 Primary Clock？ | 它通常是主时钟门控后的传播分支，错误定义会破坏时钟关系 |
-| 13 | 为什么 CCOpt 前不应提前 set_propagated_clock？ | CCOpt 会负责切换到 propagated clock 并更新 source latency |
-| 14 | 为什么不能只检查一个 Mode 的 Skew？ | 其他 Mode / Corner 可能选择不同路径并产生不同结果 |
 
 :::pitfall 忘记定义 generated clock，工具把它当成独立主时钟
 **现象**：设计里有 div_clk（主时钟二分频），SDC 只定义了主时钟。CTS 跑完发现跨这两个时钟的路径时序很奇怪。
@@ -552,15 +534,6 @@ puts "MULTI-CLOCK CTS REVIEW FINISHED: $run_id"
 **做法**：多时钟域设计要额外关注 **balance group**——把有逻辑关联的时钟放进同一组，让它们的 latency 对齐（用 `create_clock_balance_group`）。
 :::
 
-:::quiz
-一颗芯片为什么需要多个时钟域？| 因为不同模块的需求不同：CPU 要高频，总线中等，外设低频；不同模块可能要独立降频省电；还有分频、倍频、门控产生的各种时钟。统一用一个时钟会让低频模块白白耗电，也无法满足不同接口的速率要求。
-create_generated_clock 必须写明什么？不写会怎样？| 必须写明源时钟（-source）、分频或倍频关系（-divide_by / -multiply_by）、以及可选的相位。不写的话工具会把它当独立主时钟，跨域时序算错、两棵树各自为目标、hold 分析失真。
-Clock Gating 省下的功耗来自哪里？为什么效果显著？| 来自关掉不工作模块的时钟翻转。时钟网络通常占芯片总功耗的 20%~40%（因为时钟线长、电容大、每个周期都翻转），关掉一部分效益非常明显。
-门控单元的 EN 端为什么要检查时序？检查的是什么？| 因为 EN 必须在时钟低电平期间稳定。如果 EN 在时钟高电平中途翻转，输出会切出半截脉冲（毛刺），下游触发器收到宽度不足的时钟会采错或进入亚稳态。检查的是 EN 相对于时钟的 setup/hold。
-Stop Pin、Ignore Pin、Exclude Pin 有什么区别？哪个设错后果最严重？| Stop Pin 让树停止不再往下长；Ignore Pin 完全忽略该点当不存在；Exclude Pin 从该点往后排除。Stop Pin 设错最严重——下游直接没时钟，功能失效，而且版图上完全看不出来。
-多时钟域 CTS 除了域内平衡还要注意什么？| 域间关系。用 create_clock_balance_group 把有逻辑关联的时钟放一组，让它们的 latency 对齐。否则各域虽整齐，但 latency 差很大，跨域路径会凭空多出不确定性。
-为什么说 clock gating 让 CTS 变复杂了？| 因为门控单元本身在时钟路径上（增加一级延迟），它的 EN 端有时序要求（要额外检查），而且工具要正确识别它为 gating cell 而不是普通 buffer。它还让树的拓扑出现「一个节点驱动多个下游」的特殊结构。
-:::
 
 :::check
 - 能解释芯片为什么需要多个时钟域

@@ -551,24 +551,6 @@ Signoff Metal Fill 提醒 部分项目会使用 Pegasus / PVS 的 Signoff Metal 
 
 验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
 :::
-#### 知识检测
-
-| 题号 | 问题 | 参考答案要点 |
-|---|---|---|
-| 1 | Filler Cell 与 Metal Fill 有什么区别？ | Filler Cell 填标准单元行间隙；Metal Fill 补金属层密度。 |
-| 2 | WellTap 的作用是什么？ | 按工艺要求把 Well / Substrate 接到电源 / 地，限制井区电阻。 |
-| 3 | Decap 能解决所有 IR Drop 吗？ | 不能；Decap 主要帮助瞬态去耦，不能替代 PG 网格和完整 EM / IR 分析。 |
-| 4 | Metal Density 为什么要按 Window 检查？ | Foundry 对局部窗口内的金属密度设有 Min / Max 要求。 |
-| 5 | Via Fill 和 Metal Fill 的推荐顺序是什么？ | setViaFill → setMetalFill → addViaFill → addMetalFill。 |
-| 6 | Via Fill 能连接 Signal Net 吗？ | 不能；可按规则 Floating 或连接 PG。 |
-| 7 | 为什么 Metal Fill 后要重新跑 Timing？ | Fill 会改变耦合环境和寄生电容，可能影响 Delay / Slew。 |
-| 8 | trimMetalFillNearNet 后还要检查什么？ | Density、DRC、Timing 和相关 Connectivity。 |
-| 9 | verifyConnectivity 通过是否代表 LVS 通过？ | 不是；LVS 需要比较 Layout Extracted Netlist 与 Reference Netlist。 |
-| 10 | Innovus verify_drc 通过是否代表 Foundry Signoff DRC 通过？ | 不一定；必须使用项目指定的 Signoff 工具和 Foundry Deck。 |
-| 11 | EM 和 IR Drop 有什么区别？ | IR 是供电压降；EM 是电流密度引起的金属可靠性风险。 |
-| 12 | 为什么 Post-Fill 必须更新 RC？ | Fill 改变金属环境，必须让寄生数据对应最终版图。 |
-| 13 | StreamOut 的 Map File 为什么重要？ | 它决定数据库 Layer / Datatype 如何映射到 GDS / OASIS，遗漏会导致图层未输出。 |
-| 14 | 最终 Handoff 为什么必须绑定同一个 Checkpoint？ | 确保 GDS、DEF、Netlist、SPEF 和报告对应同一版物理设计。 |
 
 :::pitfall 把 Metal Fill 当成「加就完事」，之后不重跑 STA
 **现象**：跑完 metal fill，DRC 全绿，直接签核。
@@ -627,15 +609,6 @@ DRC
 **正确顺序**：**先 Via Fill，再 Metal Fill**（让 Metal Fill 去配合已经放好的 Via）。
 :::
 
-:::quiz
-Chip Finishing 为什么不能算「收尾」？| 因为它会实质改变版图：插入大量填充单元和金属，改变寄生参数，进而改变时序。所以它不是「收拾一下就走」，而是又一轮物理改动，做完必须重新提取 RC 并复跑 STA 和 DRC。
-Filler、EndCap、WellTap、Decap 各防什么问题？| Filler 保证阱和电源轨连续；EndCap 防边缘刻蚀和应力不均；WellTap 防闩锁效应（VDD-VSS 低阻通路导致短路烧毁）；Decap 提供局部电荷储能，防动态 IR Drop。
-Metal Fill 为什么必须做？不做会怎样？| 因为 Foundry 要求金属密度均匀，否则 CMP（化学机械抛光）时低密度区域会被过度磨薄、上层塌陷。不做 fill 就通不过 Foundry 的密度检查，芯片做不出来。
-Metal Fill 为什么会影响时序？| 因为插入的悬浮金属与信号线之间形成耦合电容，改变了线的寄生电容。电容变大导致延迟变大，可能让原本达标的路变成违例。
-Metal Density 为什么必须分窗口检查？| 因为 Foundry 查的是 window-based 密度（如 100μm 见方的小块），每块都要达标。全局平均达标但某块严重偏低，那块 CMP 时会磨过头，造成良率问题。
-Via Fill 和 Metal Fill 的顺序为什么是「先 Via 后 Metal」？| 因为 Via 连接上下层金属。先填金属会把两层的位置定死，Via 可能找不到合适位置或填成悬空。先放 Via，再让 Metal Fill 去配合它。
-填完 Fill 之后为什么必须重跑 STA 和 DRC？| 重跑 STA 是因为寄生参数变了（耦合电容增加）；重跑 DRC 是因为新增的金属和 Via 可能引入新的间距/包围违例。两者都不能省。
-:::
 
 :::check
 - 能解释 Chip Finishing 为什么不是「收尾」，而会改变时序

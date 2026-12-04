@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-build="125ea37f2b53">
+<html lang="zh-CN" data-build="75fd87284a48">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>第 27 课时｜多时钟域、Generated Clock 与 Clock Gating · 59 | IC 后端学院</title>
 <meta name="description" content="不同模块可能使用不同的时钟频率、相位和工作模式。">
-<link rel="icon" href="/assets/logo.svg?v=125ea37f2b53" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/app.css?v=125ea37f2b53">
+<link rel="icon" href="/assets/logo.svg?v=75fd87284a48" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/app.css?v=75fd87284a48">
 <script>
 /* 旧页面自愈（内联，必须写在这里）。
    为什么不能用 app.js：app.js 本身也可能被缓存成旧版，那样这段检测
@@ -155,8 +155,8 @@
 </head>
 <body data-page="lesson" data-lesson="03-56-innovus-lesson25">
 <header class="top">
-  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=125ea37f2b53" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
-  <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/quiz/">题库</a><a href="/exam/">验收</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
+  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=75fd87284a48" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
+  <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
   <div class="top-right"><div class="lp"><div class="lp-bar"><i id="lp-bar"></i></div><span id="lp-txt">0%</span></div><span class="lp-time" id="lp-time" title="本课累计学习时长（重学也会累加）"></span><button class="ghost" id="btn-reset" title="清除本课学习进度（重新滚动会再次自动记录）">清除进度</button>
 <div id="userchip" class="userchip" hidden>
   <span class="uc-ava" id="uc-ava" aria-hidden="true"></span>
@@ -191,7 +191,6 @@
     <nav id="toc-nav"></nav>
     <div class="toc-f">
       <a href="/">← 返回课程总览</a>
-      <a href="/quiz/">去题库练这一课</a>
     </div>
   </aside>
   <main class="main">
@@ -202,13 +201,13 @@
       <p class="hero-en">Lesson 25: Multi-Clock, Generated Clock and Gating</p>
       <p class="hero-sum">不同模块可能使用不同的时钟频率、相位和工作模式。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈34 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈29 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="34"><section class="ch" id="l27" data-ch="l27" data-title="第 27 课时｜多时钟域、Generated Clock 与 Clock Gating">
+    <article id="article" data-est-min="29"><section class="ch" id="l27" data-ch="l27" data-title="第 27 课时｜多时钟域、Generated Clock 与 Clock Gating">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l27"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <div class="goal"><span>本章目标</span>能解释为什么一颗芯片需要多个时钟域，以及跨域时会带来什么时序问题；能写出 create_generated_clock 并指明源时钟、分频比、相位关系；能说清 Clock Gating 单元的工作原理和它省下的功耗来自哪里；能解释为什么门控单元的控制端（EN）也要检查时序，以及检查的是什么；能区分 Stop Pin / Ignore Pin / Exclude Pin 三种 pin 类型，知道设错会怎样；能说清多时钟域下 CTS 要额外注意什么（域内平衡、域间关系）。</div>
 <div class="scene"><div class="scene-h">工作场景 · 前面讲的都是「一棵时钟树、一个时钟域」。真实芯片不是这样：CPU 跑 1.5GHz、总线跑 500MHz、外设 48MHz、还有各种分频和门控产生的时钟。<strong>每棵树要各自平衡，而且它们之间还有相位关系要维护。</strong> 这一课讲多时钟域在 CTS 里意味着什么，以及门控时钟（clock gating）这个省功耗的结构为什么会让 CTS 变复杂。</div><div class="scene-b"></div></div>
@@ -348,8 +347,6 @@
 <p><strong>非常重要</strong> 不要同时运行 ccopt_design -cts 和完整 ccopt_design。选用哪一种取决于项目 Flow。也不要在没有确认 ICG / Pin 类型的情况下取消注释所有可选配置。</p>
 <div class="lab"><div class="lab-h"><span class="lab-tag">动手</span>上机练一遍</div><div class="lab-b"><ol><li>恢复 Post-CTS 数据库，记录 Top Name、Run ID、Innovus 20.10 版本。</li><li>保存 preCTS_multiclock.enc 或本课分析分支 Checkpoint。</li><li>运行 report_clocks，记录所有 Primary Clock 和 Generated Clock。</li><li>选择一个 Divider，核对其 Master Clock、Source Pin、Output Pin 和 divide_by 比例。</li><li>计算一个 divide_by 2 Generated Clock 的理论周期和频率。</li><li>检查 ICG 实例，记录 CLK、EN、GCLK 的真实 Liberty Pin 名称。</li><li>确认 ICG 是否具有正确的 gating setup / hold timing arcs。</li><li>检查控制 ICG EN 的 Fan-in Register 到 EN 的 Timing Path。</li><li>确认 CCOpt 能正确识别 Clock Gating Cells。</li><li>检查特殊时钟 Pin 的 Stop / Ignore / Exclude 定义。</li><li>分别查看 func / scan / test 等 Constraint Mode 下的 Mux Case Analysis。</li><li>生成 create_ccopt_clock_tree_spec，并检查 Clock Tree / Skew Group 结构。</li><li>执行项目批准的 ccopt_design 模式，保存 Innovus Log。</li><li>生成 report_ccopt_clock_trees 和 report_ccopt_skew_groups。</li><li>在所有相关 Mode / Corner 下运行 Setup / Hold Timing。</li><li>保存最终数据库、时钟树报告、Skew Group 报告和关键路径截图。</li></ol>
 <p>验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。</p></div></div>
-<h4>知识检测</h4>
-<div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>参考答案要点</th></tr></thead><tbody><tr><td>1</td><td>Primary Clock 和 Generated Clock 有什么区别？</td><td>Primary 是基础时钟；Generated 是由 Master Clock 经分频 / 倍频 / 相位关系派生</td></tr><tr><td>2</td><td>为什么 Generated Clock 必须指定 Master Clock 和 Source？</td><td>让 STA / CTS 知道它与主时钟的频率和边沿关系</td></tr><tr><td>3</td><td>100 MHz 主时钟经过二分频后是多少？</td><td>50 MHz，周期 20 ns</td></tr><tr><td>4</td><td>Clock Gating 和 Clock Divider 有什么区别？</td><td>Gating 屏蔽时钟脉冲；Divider 改变频率 / 边沿关系</td></tr><tr><td>5</td><td>为什么 ICG 内部使用 Latch？</td><td>让 EN 在安全时段保持稳定，避免时钟输出毛刺</td></tr><tr><td>6</td><td>为什么 EN 端需要检查 Timing？</td><td>EN 有 gating setup / hold 要求，控制寄存器可能需要提前到达</td></tr><tr><td>7</td><td>Stop Pin 的作用是什么？</td><td>纳入 Clock Tree Graph，默认作为平衡 Sink，并停止向下追踪</td></tr><tr><td>8</td><td>Ignore Pin 的作用是什么？</td><td>纳入 Clock Tree Graph，执行 DRV buffering，但不作为 Skew Sink</td></tr><tr><td>9</td><td>Exclude Pin 的作用是什么？</td><td>从 Clock Tree Graph 中排除，必要时从图中裁剪</td></tr><tr><td>10</td><td>Clock Tree Graph 与 Skew Group 有什么区别？</td><td>前者描述物理时钟网络；后者定义平衡约束</td></tr><tr><td>11</td><td>为什么不同 Mode 会产生不同 Skew Group？</td><td>不同 Mode 的 SDC / Case Analysis 和时钟关系可能不同</td></tr><tr><td>12</td><td>为什么不能把 ICG 输出随便定义成独立 Primary Clock？</td><td>它通常是主时钟门控后的传播分支，错误定义会破坏时钟关系</td></tr><tr><td>13</td><td>为什么 CCOpt 前不应提前 set_propagated_clock？</td><td>CCOpt 会负责切换到 propagated clock 并更新 source latency</td></tr><tr><td>14</td><td>为什么不能只检查一个 Mode 的 Skew？</td><td>其他 Mode / Corner 可能选择不同路径并产生不同结果</td></tr></tbody></table></div>
 <div class="pit"><div class="pit-h">常见坑 · 忘记定义 generated clock，工具把它当成独立主时钟</div><div class="pit-b"><p><strong>现象</strong>：设计里有 div_clk（主时钟二分频），SDC 只定义了主时钟。CTS 跑完发现跨这两个时钟的路径时序很奇怪。</p>
 <p><strong>事实</strong>：没有 <code>create_generated_clock</code>，工具不知道 div_clk 和主时钟的<strong>相位关系</strong>。它会当成一个完全独立的时钟处理。</p>
 <p><strong>后果</strong>：</p>
@@ -368,28 +365,6 @@
 <p><strong>事实</strong>：域内 skew 小不代表域间关系对。跨域路径的时序取决于两个域的<strong>latency 之差</strong>。</p>
 <p><strong>后果</strong>：两个域各自都很整齐，但一个 latency 是 800ps、另一个是 1200ps，跨域路径就凭空多了 400ps 的不确定性。</p>
 <p><strong>做法</strong>：多时钟域设计要额外关注 <strong>balance group</strong>——把有逻辑关联的时钟放进同一组，让它们的 latency 对齐（用 <code>create_clock_balance_group</code>）。</p></div></div>
-<div class="quiz"><div class="quiz-h">自测</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>一颗芯片为什么需要多个时钟域？</div>
-  <div class="q-a">因为不同模块的需求不同：CPU 要高频，总线中等，外设低频；不同模块可能要独立降频省电；还有分频、倍频、门控产生的各种时钟。统一用一个时钟会让低频模块白白耗电，也无法满足不同接口的速率要求。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>create_generated_clock 必须写明什么？不写会怎样？</div>
-  <div class="q-a">必须写明源时钟（-source）、分频或倍频关系（-divide_by / -multiply_by）、以及可选的相位。不写的话工具会把它当独立主时钟，跨域时序算错、两棵树各自为目标、hold 分析失真。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>Clock Gating 省下的功耗来自哪里？为什么效果显著？</div>
-  <div class="q-a">来自关掉不工作模块的时钟翻转。时钟网络通常占芯片总功耗的 20%~40%（因为时钟线长、电容大、每个周期都翻转），关掉一部分效益非常明显。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>门控单元的 EN 端为什么要检查时序？检查的是什么？</div>
-  <div class="q-a">因为 EN 必须在时钟低电平期间稳定。如果 EN 在时钟高电平中途翻转，输出会切出半截脉冲（毛刺），下游触发器收到宽度不足的时钟会采错或进入亚稳态。检查的是 EN 相对于时钟的 setup/hold。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>Stop Pin、Ignore Pin、Exclude Pin 有什么区别？哪个设错后果最严重？</div>
-  <div class="q-a">Stop Pin 让树停止不再往下长；Ignore Pin 完全忽略该点当不存在；Exclude Pin 从该点往后排除。Stop Pin 设错最严重——下游直接没时钟，功能失效，而且版图上完全看不出来。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>多时钟域 CTS 除了域内平衡还要注意什么？</div>
-  <div class="q-a">域间关系。用 create_clock_balance_group 把有逻辑关联的时钟放一组，让它们的 latency 对齐。否则各域虽整齐，但 latency 差很大，跨域路径会凭空多出不确定性。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>为什么说 clock gating 让 CTS 变复杂了？</div>
-  <div class="q-a">因为门控单元本身在时钟路径上（增加一级延迟），它的 EN 端有时序要求（要额外检查），而且工具要正确识别它为 gating cell 而不是普通 buffer。它还让树的拓扑出现「一个节点驱动多个下游」的特殊结构。</div>
-</div></div>
 <div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul><li>能解释芯片为什么需要多个时钟域</li><li>能写出 create_generated_clock 并指明源时钟与分频关系</li><li>能说清不定义 generated clock 会导致哪些错误</li><li>能解释 clock gating 省功耗的原理与占比</li><li>能说清 EN 端为什么要检查时序、检查什么</li><li>能区分 Stop / Ignore / Exclude 三种 pin，知道 Stop 设错的严重后果</li><li>知道多时钟域要用 balance group 对齐域间 latency</li></ul></div>
 <h3>十六、本课总结与下一课</h3>
 <ul><li>理解 Multi-Clock Design 和 Clock Domain。</li><li>能够区分 Primary Clock 与 Generated Clock。</li><li>能够正确描述 Divider 产生的 Generated Clock。</li><li>理解 Clock Gating 的 ICG 结构和 EN 时序检查。</li><li>知道 Clock Gating 不是普通 AND 门，也不是简单分频器。</li><li>掌握 Stop / Ignore / Exclude Pin 的区别。</li><li>理解 MMMC Mode 下 Clock Tree Graph 与 Skew Group 的关系。</li><li>知道如何使用 create_ccopt_clock_tree_spec 生成时钟树规格。</li><li>能够检查所有相关 Mode / Corner 的 Clock Tree、Skew、Setup 和 Hold。</li></ul>
@@ -436,9 +411,9 @@
     </div>
   </main>
 </div>
-<script src="/assets/shell.js?v=125ea37f2b53"></script>
-<script src="/assets/tcl.js?v=125ea37f2b53"></script>
-<script src="/assets/app.js?v=125ea37f2b53"></script>
-<script src="/assets/aiwidget.js?v=125ea37f2b53" defer></script>
+<script src="/assets/shell.js?v=75fd87284a48"></script>
+<script src="/assets/tcl.js?v=75fd87284a48"></script>
+<script src="/assets/app.js?v=75fd87284a48"></script>
+<script src="/assets/aiwidget.js?v=75fd87284a48" defer></script>
 </body>
 </html>

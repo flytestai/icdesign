@@ -111,12 +111,6 @@ PR 要同时实现**两个方向**的目标：
 :::sandbox basic | 本课先用模拟终端热热身：敲 ls 看看输出，输入 help 看全部可用命令
 :::
 
-:::quiz
-Linux 和 Windows 最显著的差别是什么？| Linux 一般没有图形界面、靠命令行交互，且支持多用户、占用资源少、开源免费。
-后端岗位拿到的输入是什么？| 前端产生的 netlist（网表），后端据此开始 PR（Place and Route 布局布线）。
-PR 的两大 EDA 工具分别来自哪家公司？| Innovus 来自 Cadence，ICC2 来自 Synopsys。
-PR 要同时满足哪两个方向的目标？| physical（物理：短路/断路，受 foundary 工艺约束）和 timing（时序：延迟满足要求）。
-:::
 
 :::check
 - 能说出 Linux 与 Windows 的核心区别

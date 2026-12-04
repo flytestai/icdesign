@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-build="125ea37f2b53">
+<html lang="zh-CN" data-build="75fd87284a48">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>第 9 课时｜Floorplan 电源规划：方案预算与供电规划 · 41 | IC 后端学院</title>
 <meta name="description" content="电源网络不是画出来就行，先要算得出能供多少电。本课从功耗估算、电压预算、电流分配一路推到金属宽度与 Via 数量，把 PG 规划变成可计算的工程决策。">
-<link rel="icon" href="/assets/logo.svg?v=125ea37f2b53" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/app.css?v=125ea37f2b53">
+<link rel="icon" href="/assets/logo.svg?v=75fd87284a48" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/app.css?v=75fd87284a48">
 <script>
 /* 旧页面自愈（内联，必须写在这里）。
    为什么不能用 app.js：app.js 本身也可能被缓存成旧版，那样这段检测
@@ -155,8 +155,8 @@
 </head>
 <body data-page="lesson" data-lesson="03-69-innovus-lesson38">
 <header class="top">
-  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=125ea37f2b53" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
-  <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/quiz/">题库</a><a href="/exam/">验收</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
+  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=75fd87284a48" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
+  <nav class="top-nav"><a href="/">课程</a><a href="/playground/">练习场</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
   <div class="top-right"><div class="lp"><div class="lp-bar"><i id="lp-bar"></i></div><span id="lp-txt">0%</span></div><span class="lp-time" id="lp-time" title="本课累计学习时长（重学也会累加）"></span><button class="ghost" id="btn-reset" title="清除本课学习进度（重新滚动会再次自动记录）">清除进度</button>
 <div id="userchip" class="userchip" hidden>
   <span class="uc-ava" id="uc-ava" aria-hidden="true"></span>
@@ -191,7 +191,6 @@
     <nav id="toc-nav"></nav>
     <div class="toc-f">
       <a href="/">← 返回课程总览</a>
-      <a href="/quiz/">去题库练这一课</a>
     </div>
   </aside>
   <main class="main">
@@ -202,13 +201,13 @@
       <p class="hero-en">Lesson 38: Power Budget and Supply Planning</p>
       <p class="hero-sum">电源网络不是画出来就行，先要算得出能供多少电。本课从功耗估算、电压预算、电流分配一路推到金属宽度与 Via 数量，把 PG 规划变成可计算的工程决策。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈34 分钟</span>
+        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈31 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="34"><section class="ch" id="l9" data-ch="l9" data-title="第 9 课时｜Floorplan 电源规划：方案预算与供电规划">
+    <article id="article" data-est-min="31"><section class="ch" id="l9" data-ch="l9" data-title="第 9 课时｜Floorplan 电源规划：方案预算与供电规划">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l9"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <p>先算预算再画网格：功耗 → 电压余量 → 电流 → 金属宽度与 Via 数量</p>
 <div class="goal"><span>本章目标</span>能从功耗反推出总电流，并从总电流拆到各分区的支路电流；能把电压余量拆成 Source / Global / Local 三段预算，并说出每段由什么决定；能由允许压降反推等效电阻，再由电阻和方块电阻算出需要的金属宽度；能算出这个宽度需要几个 Via 并联才不违反 EM 规则；能算清 PG 占用了多少布线资源，并判断它和信号布线之间怎么取舍。</div>
@@ -336,28 +335,6 @@
 <p><strong>事实</strong>：Early Rail 是<strong>简化模型</strong>，精度有限——它不包含真实的电流分布、不做动态分析、对局部热点不敏感。</p>
 <p><strong>后果</strong>：早期看着没事，Signoff 阶段用 Voltus 一跑，某些位置严重超标，而这时版图已经很难改。</p>
 <p><strong>记住</strong>：<strong>Early Rail 用来做早期方向判断（够不够量级），不能当签核依据。</strong> 签核必须用 Voltus 这类精确工具。</p></div></div>
-<div class="quiz"><div class="quiz-h">自测</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>为什么 Powerplan 动手前要先算预算？</div>
-  <div class="q-a">因为线宽、条数、Via 数量都是「由电流和允许压降反推」出来的。凭感觉画，后面 IR Drop 超标就得推翻重来——而那时版图可能已经推到 route 阶段，改动代价翻倍。先算清楚就不返工。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>从功耗怎么算总电流？为什么不直接用平均电流算压降？</div>
-  <div class="q-a">平均电流 = 总功耗 ÷ V_dd。但压降（尤其动态）要看峰值电流，所有单元同时翻转的瞬间电流可能是平均值的数倍。用平均值算会严重低估压降，得出错误的「安全」结论。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>IR Drop 预算通常拆成哪三段？各由什么决定？</div>
-  <div class="q-a">Source Drop（封装 + pad + bump，由封装方案和焊盘数量决定）、Global Drop（Ring 与 Stripe 主干，由线宽和拓扑决定）、Local Drop（到单元的末端金属，由 Follow Pin 和局部密度决定）。三段之和不能超总预算。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>已知允许压降和峰值电流，怎么算需要的金属宽度？</div>
-  <div class="q-a">先算允许电阻 R = ΔV ÷ I_peak，再用方块电阻公式 R = R□ × (L ÷ W) 反推宽度 W = R□ × L ÷ R。其中 R□ 查 PDK，L 是最长供电路径。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>Via 数量怎么算？</div>
-  <div class="q-a">查 PDK 的 EM 表拿到单个 Via 的允许电流，再算：Via 数 = 该支路电流 ÷ 单 Via 允许电流 × 安全余量。Via 是串联瓶颈，数量不够会被 EM 烧断。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>PG 加宽和信号布线资源之间怎么取舍？</div>
-  <div class="q-a">电源线优先占用布线资源，加宽会让信号线可用轨道减少。所以要算清 PG 的金属占用率，留足信号余量。判断方式是：看 IR 超标是整体还是局部——局部只在那一带加密，不要全片加宽。</div>
-</div><div class="q-item open">
-  <div class="q-q"><span class="q-no"></span>为什么 Early Rail Analysis 的结果不能当签核依据？</div>
-  <div class="q-a">它是简化模型，不含真实电流分布、不做动态分析、对局部热点不敏感。早期可能显示很安全，Signoff 用 Voltus 精确分析后才发现某些位置严重超标。它只适合早期判断量级方向。</div>
-</div></div>
 <div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul><li>能从功耗算出平均电流，并知道压降要用峰值而非平均</li><li>能把压降预算拆成 Source / Global / Local 三段，说出各段由什么决定</li><li>能由允许压降反推允许电阻，再由 R□ 和长度算出最小线宽</li><li>能按 EM 表算出需要的 Via 数量</li><li>能估算 PG 金属占用率，判断信号布线余量</li><li>能根据压降分布判断问题在 Source 段还是版图段</li><li>知道 Early Rail 只做方向判断，签核必须用精确工具</li></ul></div>
 <h3>九、常见判断错误</h3>
 <div class="tbl"><table><thead><tr><th>现象</th><th>可能原因</th><th>正确做法</th></tr></thead><tbody><tr><td>IR Drop 超标，加宽 Stripe 也救不回来</td><td>Source Drop 占太多</td><td>回评估封装 / 焊盘数量</td></tr><tr><td>IR 满足但 EM 报错</td><td>只算了压降没算电流密度</td><td>按 EM 规则核算 Via 数量</td></tr><tr><td>局部热点怎么加宽都不降</td><td>负载集中，不是主干问题</td><td>看局部 PG 与单元密度</td></tr><tr><td>加大 Stripe 后时序变差</td><td>信号轨道被吃掉，绕线增加</td><td>重新权衡 PG 与信号资源</td></tr><tr><td>早期分析通过，Signoff 失败</td><td>Early Rail 精度不足</td><td>以 Voltus 结果为准</td></tr><tr><td>不同 Corner 结论相反</td><td>Fast Corner 压降小但 EM 更严</td><td>每个 Corner 单独核算</td></tr></tbody></table></div>
@@ -408,9 +385,9 @@
     </div>
   </main>
 </div>
-<script src="/assets/shell.js?v=125ea37f2b53"></script>
-<script src="/assets/tcl.js?v=125ea37f2b53"></script>
-<script src="/assets/app.js?v=125ea37f2b53"></script>
-<script src="/assets/aiwidget.js?v=125ea37f2b53" defer></script>
+<script src="/assets/shell.js?v=75fd87284a48"></script>
+<script src="/assets/tcl.js?v=75fd87284a48"></script>
+<script src="/assets/app.js?v=75fd87284a48"></script>
+<script src="/assets/aiwidget.js?v=75fd87284a48" defer></script>
 </body>
 </html>
