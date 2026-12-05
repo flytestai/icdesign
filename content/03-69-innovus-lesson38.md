@@ -2,14 +2,14 @@
 id: 03-69-innovus-lesson38
 no: 41
 stage: 3
-title: 第 9 课时｜Floorplan 电源规划：方案预算与供电规划
+title: 第 9 课时｜Floorplan 阶段：供电方案预算与规划
 en: Lesson 38: Power Budget and Supply Planning
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
 summary: 电源网络不是画出来就行，先要算得出能供多少电。本课从功耗估算、电压预算、电流分配一路推到金属宽度与 Via 数量，把 PG 规划变成可计算的工程决策。
 ---
 
-## 第 9 课时｜Floorplan 电源规划：方案预算与供电规划 {#l9}
+## 第 9 课时｜Floorplan 阶段：供电方案预算与规划 {#l9}
 
 先算预算再画网格：功耗 → 电压余量 → 电流 → 金属宽度与 Via 数量
 

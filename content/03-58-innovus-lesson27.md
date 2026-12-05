@@ -89,7 +89,7 @@ timeDesign -postCTS -hold \
 
 ### 三、降低 Clock Skew：先处理真正不平衡的分支
 
-Skew 表示同一个 Skew Group 内不同 Sink 的时钟到达时间差。优化时要先确认比较对象正确。
+Clock Skew 的定义上一课刚讲过——同一个 Skew Group 内不同 Sink 的时钟到达时间差。优化前要先确认比较对象正确。
 
 #### 3.1 常见 Skew 过大的原因
 

@@ -55,6 +55,8 @@ Cadence Innovus 19.11 用户指南说明：完整 CCOpt 通常不需要额外的
 
 **本课重要提醒** 先查看 Run Log 和项目脚本，不要因为本课有 optDesign 示例就对完整 CCOpt 数据库重复做无必要的 Setup 优化。
 
+**术语复习** Propagated Clock 第 18 课已首次定义；这里强调它在验收中的判据地位——模型不对，验的就是假数据。
+
 :::term Propagated Clock | 传播时钟
 CTS 之后时钟沿真实路径传播、有实际延迟的模型。**验收必须在 propagated 下做**——如果还是 ideal，说明树根本没生效，验的是假数据。
 :::

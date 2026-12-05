@@ -219,6 +219,8 @@ set_case_analysis 1 [get_ports scan_mode]
 
 实际 scan_mode 端口名称、MUX 结构和 Case Analysis 必须根据网表和测试模式确定，不能直接照抄。
 
+**术语复习** MMMC 第 2 课已首次定义；本课站在 CTS 前置检查的角度，重点确认它为时钟树综合准备好了哪些场景。
+
 :::term MMMC | Multi-Mode Multi-Corner
 一套配置机制，让同一个设计在**多个场景**下同时分析：不同工艺角（SS/TT/FF）、不同电压、不同温度、不同工作模式（功能/扫描/低功耗）。每个组合叫一个 view，一个 view 绑定一套 lib 和 sdc。
 :::

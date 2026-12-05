@@ -2,14 +2,14 @@
 id: 03-42-innovus-lesson11
 no: 44
 stage: 3
-title: 第 12 课时｜Floorplan 电源规划：收尾与 IR Drop / EM 基础
+title: 第 12 课时｜Floorplan 阶段：电源收尾与 IR Drop / EM 初评
 en: Lesson 11: Powerplan Closeout and IR/EM Basics
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
 summary: 电源网络画完之后要收尾——检查连通性、补齐 Missing Via、修 DRC、确认电源域隔离，这是后面所有分析的前提。本课讲清两件事：IR Drop（电阻性压降，ΔV=I×R，判据 ≤5%~10% VDD，影响功能和时序）与 EM（电流冲蚀金属导致原子迁移，判据 J≤Jlimit，影响寿命），以及为什么两者必须同时达标。含 EM 寿命模型 Black's Equation 的直观解释、七种优化手段对应七类根因、一个真实案例（4.8%→2.0%，加密高层金属+增加 Via 密度）、收尾四步闭环与全流程复盘。
 ---
 
-## 第 12 课时｜Floorplan 电源规划：收尾与 IR Drop / EM 基础 {#l12}
+## 第 12 课时｜Floorplan 阶段：电源收尾与 IR Drop / EM 初评 {#l12}
 
 电源网络检查、IR Drop / EM 基础分析、PG 资源占用与结果整理
 
