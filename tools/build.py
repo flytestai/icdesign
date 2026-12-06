@@ -1438,7 +1438,6 @@ PLAYGROUND_BODY = """
     <select id="pg-example"><option value="">—— 按课程顺序选一组练习 ——</option></select>
     <button id="pg-run" class="pri" type="button">▶ 跑整段</button>
     <button id="pg-step" class="ghost" type="button">⏭ 下一条 (0/0)</button>
-    <button id="pg-copy" class="ghost" type="button" title="把编辑器里的练习代码整段复制到剪贴板">⧉ 复制代码</button>
     <button id="pg-clear" class="ghost" type="button">清空终端</button>
     <button id="pg-reset" class="ghost" type="button">重置环境</button>
   </div>
