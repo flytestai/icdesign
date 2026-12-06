@@ -457,6 +457,40 @@ function resetEnv() {
   syncStep();
 }
 
+/* ---------------- 复制编辑器内容 ----------------
+   Linux / Tcl 两种模式共用同一个编辑器（pg-code），一个按钮全覆盖。
+   优先 Clipboard API（https 下可用），失败降级 execCommand；
+   还不行就提示手动选中复制。 */
+function copyCode() {
+  var ta = codeEl();
+  var text = (ta && ta.value) || '';
+  if (!text.trim()) { showTip('% 编辑器里没有内容可复制'); return; }
+  var btn = el('pg-copy');
+  function ok() {
+    if (!btn) return;
+    btn.textContent = '✓ 已复制';
+    setTimeout(function () { btn.textContent = '⧉ 复制代码'; }, 1500);
+  }
+  function fallback() {
+    var tmp = document.createElement('textarea');
+    tmp.value = text;
+    tmp.style.position = 'fixed';
+    tmp.style.opacity = '0';
+    document.body.appendChild(tmp);
+    tmp.select();
+    var copied = false;
+    try { copied = document.execCommand('copy'); } catch (e) { }
+    document.body.removeChild(tmp);
+    if (copied) ok();
+    else showTip('% 复制失败：请在编辑器里手动全选后 Ctrl/⌘+C 复制');
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(ok, fallback);
+  } else {
+    fallback();
+  }
+}
+
 function focusTerm() {
   var box = state.mode === 'linux' ? el('pg-term') : el('pg-tcl');
   var inp = box && box.querySelector('.sbx-in');
@@ -567,6 +601,7 @@ function mount() {
 
   el('pg-run').addEventListener('click', runAll);
   el('pg-step').addEventListener('click', stepOnce);
+  if (el('pg-copy')) el('pg-copy').addEventListener('click', copyCode);   // 旧缓存页面可能没有该按钮
   el('pg-clear').addEventListener('click', clearTerm);
   el('pg-reset').addEventListener('click', resetEnv);
 
