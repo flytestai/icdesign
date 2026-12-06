@@ -925,7 +925,7 @@ HEAD = """<!DOCTYPE html>
    旧版里根本没有绘制标记的代码。只要标记逻辑放在 app.js 里，
    这个死循环就永远存在。
 
-   所以把最小必要逻辑内联到 HTML：读 localStorage + /api/progress，
+   所以把最小必要逻辑内联到 HTML：读 /api/progress（按账号，服务器唯一数据源），
    给 #stage-3 等区域的课时行打 done 类和「✓ 已完成」徽章。
    app.js 里那份仍然保留（处理导读页表格等更复杂的场景），
    两边都执行也只是重复设置同一个 class，幂等不冲突。 */
@@ -943,7 +943,6 @@ HEAD = """<!DOCTYPE html>
       .then(function (r) {{ return r.ok ? r.json() : null; }})
       .then(function (d) {{
         var done = {{}};
-        try {{ done = JSON.parse(localStorage.getItem('icl.done') || '{{}}'); }} catch (e) {{ }}
         var byId = {{}};
         if (d && d.lessons) {{
           Object.keys(d.lessons).forEach(function (lid) {{
@@ -954,41 +953,11 @@ HEAD = """<!DOCTYPE html>
           d.items.forEach(function (it) {{
             if (it.done) done[it.lesson + '/' + it.chapter] = 1;
           }});
-          try {{ localStorage.setItem('icl.done', JSON.stringify(done)); }} catch (e) {{ }}
         }}
         apply(rows, byId, done);
-        // 接口异常时（未登录 401 等）再退回本地记录判断
-        if (!d || !d.lessons) fallback(rows, done);
+        // 接口异常时（未登录 401 等）无从判断，保持原样不画
       }})
-      .catch(function () {{
-        var done = {{}};
-        try {{ done = JSON.parse(localStorage.getItem('icl.done') || '{{}}'); }} catch (e) {{ }}
-        fallback(rows, done);
-      }});
-  }}
-
-  /* 拿不到章节索引时的兜底：只按本地记录判断「有无已完成章节」。
-     虽然算不出 n/total，但至少能标出「学过了」，不至于一片空白。 */
-  function fallback(rows, done) {{
-    var byLesson = {{}};
-    Object.keys(done).forEach(function (k) {{
-      var i = k.indexOf('/');
-      if (i > 0) {{
-        var lid = k.slice(0, i);
-        byLesson[lid] = (byLesson[lid] || 0) + 1;
-      }}
-    }});
-    Array.prototype.forEach.call(rows, function (row) {{
-      var m = (row.getAttribute('href') || '').match(new RegExp('^/lesson/([^#/]+)'));
-      if (!m) return;
-      var n = byLesson[m[1]] || 0;
-      if (!n) return;
-      row.classList.add('partial');
-      if (!row.querySelector('.lpart')) {{
-        var lh = row.querySelector('.lh');
-        if (lh) lh.insertAdjacentHTML('beforebegin', '<span class="lpart">' + n + ' 章</span>');
-      }}
-    }});
+      .catch(function () {{ }});
   }}
 
   function apply(rows, byId, done) {{

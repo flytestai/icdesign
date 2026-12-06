@@ -3,25 +3,12 @@
   'use strict';
   var API = '/api';
   var page = document.body.getAttribute('data-page') || '';
-  var LS_UID = 'icl.uid', LS_DONE = 'icl.done', LS_WRONG = 'icl.wrong';
 
   function q(s, r) { return (r || document).querySelector(s); }
   function qa(s, r) { return [].slice.call((r || document).querySelectorAll(s)); }
   function esc(s) {
     return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
-  function uid() {
-    var u = localStorage.getItem(LS_UID);
-    if (!u) {
-      u = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-      localStorage.setItem(LS_UID, u);
-    }
-    return u;
-  }
-  function load(k, def) {
-    try { return JSON.parse(localStorage.getItem(k) || def); } catch (e) { return JSON.parse(def); }
-  }
-  function save(k, v) { localStorage.setItem(k, JSON.stringify(v)); }
   function getJSON(url) {
     return fetch(url, { credentials: 'same-origin' }).then(function (r) {
       if (!r.ok) throw new Error(url + ' ' + r.status);
@@ -158,7 +145,8 @@
 
   /* ==================================================== 进度看板 */
   function initProgress() {
-    var done = load(LS_DONE, '{}');
+    /* 进度只来自服务器（按账号隔离），本地不存任何进度 */
+    var done = {};
     var cat = null;
 
     function isDone(lesson, ch) { return !!done[lesson + '/' + ch]; }
@@ -255,17 +243,16 @@
       }
     }
 
-    getJSON('/data/catalog.json').then(function (data) {
-      cat = data;
+    /* 目录与账号进度并行取回，合并后一次性渲染 */
+    Promise.all([
+      getJSON('/data/catalog.json'),
+      getJSON(API + '/progress').catch(function () { return {}; })
+    ]).then(function (rs) {
+      cat = rs[0];
+      ((rs[1] && rs[1].items) || []).forEach(function (it) {
+        if (it.done) done[it.lesson + '/' + it.chapter] = 1;
+      });
       draw();
-      // 合并服务器进度（换浏览器后可恢复）
-      return getJSON(API + '/progress/' + uid()).then(function (d) {
-        (d.items || []).forEach(function (it) {
-          if (it.done) done[it.lesson + '/' + it.chapter] = 1;
-        });
-        save(LS_DONE, done);
-        draw();
-      }).catch(function () { });
     }).catch(function () {
       q('#p-stages').innerHTML = '<p class="qempty">课程目录没加载出来。</p>';
     });

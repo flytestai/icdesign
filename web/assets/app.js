@@ -12,7 +12,7 @@
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
   }
-  var LS_UID = 'icl.uid', LS_DONE = 'icl.done', LS_QUEUE = 'icl.queue';
+  var LS_UID = 'icl.uid';
 
   /* ---------------- 排行榜名次奖杯（前三名专用） ----------------
      设计语言：三档**统一造型** —— 经典宽口弧形碗身 + 细双耳 + 束腰颈 +
@@ -98,12 +98,12 @@
     }
     return u;
   }
-  function loadDone() {
-    try { return JSON.parse(localStorage.getItem(LS_DONE) || '{}'); } catch (e) { return {}; }
-  }
-  function saveDone(d) { localStorage.setItem(LS_DONE, JSON.stringify(d)); }
+  /* 学习进度只存服务器（按账号隔离），本地不再落盘。
+     done 只是本页内存中的工作副本；持久化全部经由 push() 直接上送服务器。
+     saveDone 保留为空实现：调用点无需逐个删除，行为即「不再写本地」。 */
+  function saveDone() { /* no-op：进度持久化只走服务器 */ }
 
-  var done = loadDone();
+  var done = {};
   var lessonId = document.body.getAttribute('data-lesson') || '';
   var isLesson = document.body.getAttribute('data-page') === 'lesson' && !!lessonId;
   var sections = [].slice.call(document.querySelectorAll('section.ch'));
@@ -111,6 +111,40 @@
   var pendingMark = {};                  // 章 → 已读完但当时时长不够，等时长够再补打卡
   var retryAt = {};                      // 章 → 被服务端拒绝后，等 known 涨到多少秒再重试
   var reanchor = null;                   // 服务器进度回填后校正落点（课程页赋值）
+
+  /* ---------------- 账号隔离守卫 ----------------
+     进度/位置/「上次在读」全部只存服务器；本地残留的只有与账号相关的
+     草稿类数据（笔记、学习时长批次、练习代码、题库错题）。
+     boot 时向服务器问一次当前账号：与本设备记录的 forAccount 不一致
+     （换了账号登录）就把前一个账号的本地残留全部擦掉，避免串号。 */
+  (function accountGuard() {
+    var FOR = 'icl.forAccount';
+    function sweep(prefix) {
+      var del = [];
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (k && k.indexOf(prefix) === 0) del.push(k);
+      }
+      del.forEach(function (k) { try { localStorage.removeItem(k); } catch (e) { } });
+    }
+    fetch(API + '/auth/me').then(function (r) { return r.ok ? r.json() : Promise.reject(); })
+      .then(function (u) {
+        if (!u || !u.id) return;
+        var mark = u.id + ':' + (u.account || u.phone || u.name);
+        var prev = null;
+        try { prev = localStorage.getItem(FOR); } catch (e) { }
+        if (prev && prev !== mark) {
+          /* 换账号：擦掉绑定前账号的本地草稿类残留 */
+          ['icl.note.', 'icl.studyq.', 'pg_code_v3_', 'icl.wrong'].forEach(sweep);
+        }
+        /* 旧版本的本地进度键已完成历史使命（进度/位置全部迁服务器），无条件清掉 */
+        ['icl.done', 'icl.queue', 'icl.lastLesson'].forEach(function (k) {
+          try { localStorage.removeItem(k); } catch (e) { }
+        });
+        sweep('icl.pos.');
+        try { localStorage.setItem(FOR, mark); } catch (e) { }
+      }).catch(function () { });
+  })();
 
   /* ---------------- 共享工具：当前所在章 / 轻提示 ---------------- */
   function curSection() {
@@ -213,11 +247,12 @@
       (n ? n + '/' + total + ' 章' : '0 章') + '，读完最后一章即完成打卡</span>';
   }
 
+  /* 打卡上报失败时的重试队列：只存内存（进度以服务器为准，
+     跨页/跨会话不保留 —— 下次进课页服务器合并会补回真实状态） */
+  var pendingQueue = [];
   function queue(payload) {
-    var q = [];
-    try { q = JSON.parse(localStorage.getItem(LS_QUEUE) || '[]'); } catch (e) { }
-    q.push(payload);
-    localStorage.setItem(LS_QUEUE, JSON.stringify(q.slice(-200)));
+    pendingQueue.push(payload);
+    if (pendingQueue.length > 200) pendingQueue.shift();
   }
 
   function push(items) {
@@ -257,8 +292,7 @@
       if (k.indexOf(lessonId + '/') === 0) delete done[k];
     });
     saveDone(done);
-    /* 位置记忆一并清除：重置后从头推导落点，而不是跳回上次的位置 */
-    try { localStorage.removeItem('icl.pos.' + lessonId); } catch (e) { }
+    /* 位置记忆存服务器，DELETE /api/progress/{lesson} 会连带清掉 read_pos */
     /* 重新基线：当前位置已在线上方的章不瞬间重记，重新滚过才记录 */
     below = {};
     var line = window.innerHeight * 0.65;
@@ -278,11 +312,10 @@
       (d.items || []).forEach(function (it) {
         if (it.lesson === lessonId && it.done) done[key(it.chapter)] = 1;
       });
-      saveDone(done); paint();
-      /* 本课全部学完时清掉「上次在读」标记 + 服务器阅读位置清零：
+      paint();
+      /* 本课全部学完时把服务器阅读位置清零：
          首页「继续学习」自然回落到主线下一课 */
       if (sections.length && sections.every(function (s) { return isDone(s.getAttribute('data-ch')); })) {
-        try { localStorage.removeItem('icl.lastLesson'); } catch (e) { }
         try {
           fetch(API + '/progress/pos', { method: 'POST', keepalive: true,
             headers: { 'Content-Type': 'application/json' },
@@ -298,10 +331,9 @@
 
   /* 离线队列补传 */
   (function flush() {
-    var q = [];
-    try { q = JSON.parse(localStorage.getItem(LS_QUEUE) || '[]'); } catch (e) { return; }
-    if (!q.length) return;
-    localStorage.removeItem(LS_QUEUE);
+    if (!pendingQueue.length) return;
+    var q = pendingQueue.slice();
+    pendingQueue.length = 0;
     q.forEach(function (b) {
       fetch(API + '/progress', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b)
@@ -720,8 +752,10 @@
     readbar.innerHTML = '<i></i>';
     document.body.appendChild(readbar);
     var rbi = readbar.querySelector('i');
-    var LS_POS = 'icl.pos.' + lessonId;
     var lastPosSave = 0, lastPosSync = 0;
+    /* 阅读位置只存服务器（按账号隔离）：srvPos 是 /api/progress/pos
+       回来后填充的内存副本 {chapter, pct}，供落点推导使用 */
+    var srvPos = null;
 
     function curPct() {
       var h = document.documentElement.scrollHeight - window.innerHeight;
@@ -752,13 +786,10 @@
       lastPosSave = now;
       var s = curSection();
       if (!s) return;
-      /* 记录格式：章名|进度条百分比|时间戳。百分比跨设备通用（px 偏移随屏宽变化） */
+      /* 只上送服务器：章 + 进度条百分比（百分比跨设备通用，px 偏移随屏宽变化）。
+         「上次在读的课」同样由服务器 read_pos 承载，本地不再写任何键。 */
       var ch = s.getAttribute('data-ch'), pct = curPct();
-      try {
-        localStorage.setItem(LS_POS, ch + '|' + pct + '|' + Math.round(now / 1000));
-        /* 同时登记「上次在读的课」：首页「继续学习」优先回到这一课 */
-        localStorage.setItem('icl.lastLesson', lessonId);
-      } catch (e) { }
+      srvPos = { chapter: ch, pct: pct };
       syncPos(ch, pct, force);
     }
     /* 离开页面（点返回首页 / 切走标签页 / 关闭页面）的瞬间强制落盘+上送服务器，
@@ -777,22 +808,14 @@
     fab.addEventListener('click', function () { savePos(true); });
     document.body.appendChild(fab);
     /* 定位目标：返回 {i: 章下标, pct: 进度条百分比}。优先级 =
-       URL #chapter 锚点 > 本地位置记录 > 进度推导（第一个未完成的章节；全部完成则停在最后一章）。
-       本地记录反映的就是离开时的真实位置，一律采用（含第 0 章——一课一章的课，
-       位置百分比是唯一有效的记忆）；锚点章与本地记录一致时沿用记录的百分比。 */
+       URL #chapter 锚点 > 服务器位置记录(srvPos) > 进度推导（第一个未完成的章节；
+       全部完成则停在最后一章）。服务器记录就是离开时的真实位置，
+       一律采用（含第 0 章——一课一章的课，位置百分比是唯一有效的记忆）；
+       锚点章与记录一致时沿用记录的百分比。 */
     function targetIdx() {
       var hash = (location.hash || '').replace(/^#/, '');
-      var recCh = null, recPct = 0;
-      try {
-        var rec = localStorage.getItem(LS_POS);
-        if (rec) {
-          var p = rec.split('|');
-          recCh = p[0];
-          var v = parseFloat(p[1]);
-          /* 旧格式第 2 段是 px 偏移（可能 >100）：视为无效，落到章顶 */
-          recPct = (isNaN(v) || v <= 0 || v > 100) ? 0 : v;
-        }
-      } catch (e) { }
+      var recCh = (srvPos && srvPos.chapter) || null;
+      var recPct = (srvPos && srvPos.pct) || 0;
       function idxOf(ch) {
         for (var k = 0; k < sections.length; k++) {
           if (sections[k].getAttribute('data-ch') === ch) return k;
@@ -859,17 +882,21 @@
     }
 
     function restorePos() {
+      if (window.scrollY > 400) return;   // 用户已自行开始阅读，不打断
       var t = targetIdx();
       anchorTo(t.i, true, t.pct);
     }
 
-    /* 服务器进度回填后调用：若之前按空进度落在第 1 章，则按真实进度重新定位 */
+    /* 服务器进度回填后调用：若之前按空进度落在第 1 章，则按真实进度重新定位。
+       必须等位置记录（posReady）就绪后再推导，否则会先落到错误位置。 */
     reanchor = function () {
-      if (!anchored) { var t0 = targetIdx(); anchorTo(t0.i, true, t0.pct); return; }
-      var cur = curSection();
-      var curIdx = sections.indexOf(cur);
-      var ti = targetIdx();
-      if (curIdx <= 0 && ti.i > 0) anchorTo(ti.i, true, ti.pct);
+      posReady.then(function () {
+        if (!anchored) { var t0 = targetIdx(); anchorTo(t0.i, true, t0.pct); return; }
+        var cur = curSection();
+        var curIdx = sections.indexOf(cur);
+        var ti = targetIdx();
+        if (curIdx <= 0 && ti.i > 0) anchorTo(ti.i, true, ti.pct);
+      });
     };
     /* 图片加载后布局会变化，load 后再校准一次（保持同一目标，不弹提示） */
     window.addEventListener('load', function () {
@@ -886,35 +913,20 @@
       }
     });
 
-    /* 服务器端阅读位置（跨设备）：比本地记录新、且用户刚开始浏览还没怎么滚时，校正落点 */
-    fetch(API + '/progress/pos').then(function (r) { return r.json(); }).then(function (pd) {
-      var rows = (pd.items || []).filter(function (x) { return x.lesson === lessonId; });
-      if (!rows.length) return;
-      var sp = rows[0];
-      var spct = Math.max(0, Math.min(100, Number(sp.pct) || 0));
-      if (spct <= 0) return;
-      var localTs = 0, localCh = null, localPct = 0;
-      try {
-        var local = localStorage.getItem(LS_POS);
-        if (local) {
-          var lp = local.split('|');
-          localCh = lp[0];
-          var lv = parseFloat(lp[1]);
-          localPct = (isNaN(lv) || lv <= 0 || lv > 100) ? 0 : lv;
-          localTs = parseInt(lp[2], 10) || 0;
+    /* 服务器端阅读位置（跨设备、按账号隔离）：唯一位置来源。
+       取回后填入 srvPos 并立即落点定位；失败则按进度推导落点。
+       posReady 在 reanchor 里被等待，保证「服务器进度合并」先有位置可用。 */
+    var posReady = fetch(API + '/progress/pos')
+      .then(function (r) { return r.json(); })
+      .then(function (pd) {
+        var rows = (pd.items || []).filter(function (x) { return x.lesson === lessonId; });
+        if (rows.length && rows[0].chapter) {
+          var spct = Math.max(0, Math.min(100, Number(rows[0].pct) || 0));
+          srvPos = { chapter: rows[0].chapter, pct: spct };
         }
-      } catch (e) { }
-      if (localCh === sp.chapter && Math.abs(localPct - spct) < 1) return;  // 与本地一致
-      if ((sp.ts || 0) <= localTs) return;                                  // 本地更新
-      if (Math.abs(window.scrollY - (anchoredY || 0)) > 600) return;        // 已开始阅读，不打断
-      var h = document.documentElement.scrollHeight - window.innerHeight;
-      if (h > 0) {
-        window.scrollTo(0, Math.round(h * spct / 100));
-        anchored = true;
-        anchoredY = window.scrollY;
-        showToast('↩ 已同步上次学习位置（本课 ' + Math.round(spct) + '%）');
-      }
-    }).catch(function () { });
+      })
+      .then(function () { restorePos(); })
+      .catch(function () { restorePos(); });
 
     function autoTrack() {
       /* 顶部阅读进度条 */
@@ -1002,7 +1014,7 @@
     });
     setInterval(sweepPending, 1000);
     autoTrack();
-    restorePos();
+    /* 落点定位由 posReady（服务器位置取回）驱动，不再从本地记录同步恢复 */
   }
 
   /* ---------------- 目录 + 滚动高亮 ---------------- */
@@ -1180,9 +1192,9 @@
       setInterval(refresh, 15000);
     })();
 
-    /* 首页主按钮「继续学习」：优先用服务器记录的最近阅读位置（跨设备），
-       其次本机「上次在读」标记，最后按账号主线进度决定去哪。
-       目标链接一律不带锚点——进入课页后由阅读位置记录精确恢复。 */
+    /* 首页主按钮「继续学习」：优先用服务器记录的最近阅读位置（按账号隔离、跨设备），
+       其次按账号主线进度决定去哪。
+       目标链接一律不带锚点——进入课页后由服务器阅读位置精确恢复。 */
     (function continueBtn() {
       var btn = document.getElementById('hh-continue');
       var sub = document.getElementById('hh-sub');
@@ -1193,9 +1205,6 @@
         if (sub) sub.textContent = '接着上次的位置';
       }
       function fallback() {
-        var last = null;
-        try { last = localStorage.getItem('icl.lastLesson'); } catch (e) { }
-        if (last) { useLast(last); return; }
         fetch(API + '/next').then(function (r) { return r.json(); }).then(function (d) {
           if (!d || !d.lesson) return;
           var href = '/lesson/' + d.lesson + '/';
@@ -1434,10 +1443,6 @@
   }
 
   /* 2) 与 3) 都依赖课程目录 */
-  var LS_DONE = 'icl.done';
-  function loadJSON(k, def) {
-    try { return JSON.parse(localStorage.getItem(k) || def); } catch (e) { return JSON.parse(def); }
-  }
   fetch('/data/catalog.json', { credentials: 'same-origin' }).then(function (r) {
     if (!r.ok) throw new Error(r.status);
     return r.json();
@@ -1454,55 +1459,60 @@
     /* 2) 课程页：底部「上一课 / 下一课」已由构建器按主线渲染，这里不再追加
        第二套导航，避免同页出现两条顺序不同的翻页。 */
 
-    /* 3) 首页：续学卡（按主线顺序找下一章没学完的位置） */
+    /* 3) 首页：续学卡。进度与「最近在读」都取自服务器（按账号隔离）：
+       先拉 /api/progress 算总进度与下一章，再拉 /api/progress/pos
+       拿最近阅读位置，最后一次性渲染。 */
     if (page === 'home') {
-      var done = loadJSON(LS_DONE, '{}');
-      var nDone = 0, nAll = 0, target = null;
-      lessons.forEach(function (L) {
-        (L.chapters || []).forEach(function (c) {
-          nAll++;
-          if (done[L.id + '/' + c.id]) nDone++;
-        });
-      });
-      for (var j = 0; j < lessons.length && !target; j++) {
-        var chs = lessons[j].chapters || [];
-        for (var c2 = 0; c2 < chs.length; c2++) {
-          if (!done[lessons[j].id + '/' + chs[c2].id]) { target = { L: lessons[j], c: chs[c2] }; break; }
-        }
-      }
-      var anchor = document.querySelector('.stages');
-      if (anchor) {
-        /* 服务器端最近阅读位置优先（跨设备），其次本机「上次在读」标记，
-           都没有再按主线进度推导。目标链接不带锚点，进课页后精确恢复位置。 */
-        fetch(API + '/progress/pos').then(function (r) { return r.json(); })
-          .catch(function () { return {}; })
-          .then(function (pd) {
-            var card = document.createElement('div');
-            card.className = 'resumecard';
-            var serverLast = pd && pd.items && pd.items[0];
-            var lastLesson = null;
-            try { lastLesson = localStorage.getItem('icl.lastLesson'); } catch (e) { }
-            var lastL = (serverLast && byId[serverLast.lesson]) || (lastLesson && byId[lastLesson]);
-            if (lastL) {
-              card.innerHTML = '<span class="rc-t">继续学习</span><b>上次学到：第 ' + lastL.no + ' 课 · ' +
-                esc2(lastL.title) + '</b><span class="rc-p">接着上次的位置</span>' +
-                '<a class="pri" href="/lesson/' + lastL.id + '/">继续学 →</a>' +
-                '<a class="ghost" href="/progress/">看进度</a>';
-            } else if (nDone === 0) {
-              card.innerHTML = '<span class="rc-t">第一次来？</span><b>从第 1 课开始，按顺序学，每课都有实战</b>' +
-                '<a class="pri" href="/lesson/' + lessons[0].id + '/">开始学习 →</a>' +
-                '<a class="ghost" href="/#plan">先看学习路线</a>';
-            } else if (target) {
-              card.innerHTML = '<span class="rc-t">继续学习</span><b>上次学到：第 ' + target.L.no + ' 课 · ' +
-                esc2(target.L.title) + '</b><span class="rc-p">' + nDone + '/' + nAll + ' 章已完成</span>' +
-                '<a class="pri" href="/lesson/' + target.L.id + '/#' + target.c.id + '">接着学 →</a>';
-            } else {
-              card.innerHTML = '<span class="rc-t">全部学完 🎉</span><b>' + nAll + ' 章全部完成</b>' +
-                '<a class="pri" href="/progress/">看进度</a><a class="ghost" href="/">回课程页</a>';
-            }
-            anchor.parentNode.insertBefore(card, anchor);
+      fetch(API + '/progress').then(function (r) { return r.json(); })
+        .catch(function () { return {}; })
+        .then(function (pd) {
+          var done = {};
+          ((pd && pd.items) || []).forEach(function (it) {
+            if (it.done) done[it.lesson + '/' + it.chapter] = 1;
           });
-      }
+          var nDone = 0, nAll = 0, target = null;
+          lessons.forEach(function (L) {
+            (L.chapters || []).forEach(function (c) {
+              nAll++;
+              if (done[L.id + '/' + c.id]) nDone++;
+            });
+          });
+          for (var j = 0; j < lessons.length && !target; j++) {
+            var chs = lessons[j].chapters || [];
+            for (var c2 = 0; c2 < chs.length; c2++) {
+              if (!done[lessons[j].id + '/' + chs[c2].id]) { target = { L: lessons[j], c: chs[c2] }; break; }
+            }
+          }
+          var anchor = document.querySelector('.stages');
+          if (!anchor) return;
+          return fetch(API + '/progress/pos').then(function (r) { return r.json(); })
+            .catch(function () { return {}; })
+            .then(function (spd) {
+              var card = document.createElement('div');
+              card.className = 'resumecard';
+              var serverLast = spd && spd.items && spd.items[0];
+              var lastL = serverLast && byId[serverLast.lesson];
+              if (lastL) {
+                card.innerHTML = '<span class="rc-t">继续学习</span><b>上次学到：第 ' + lastL.no + ' 课 · ' +
+                  esc2(lastL.title) + '</b><span class="rc-p">接着上次的位置</span>' +
+                  '<a class="pri" href="/lesson/' + lastL.id + '/">继续学 →</a>' +
+                  '<a class="ghost" href="/progress/">看进度</a>';
+              } else if (nDone === 0) {
+                card.innerHTML = '<span class="rc-t">第一次来？</span><b>从第 1 课开始，按顺序学，每课都有实战</b>' +
+                  '<a class="pri" href="/lesson/' + lessons[0].id + '/">开始学习 →</a>' +
+                  '<a class="ghost" href="/#plan">先看学习路线</a>';
+              } else if (target) {
+                card.innerHTML = '<span class="rc-t">继续学习</span><b>上次学到：第 ' + target.L.no + ' 课 · ' +
+                  esc2(target.L.title) + '</b><span class="rc-p">' + nDone + '/' + nAll + ' 章已完成</span>' +
+                  '<a class="pri" href="/lesson/' + target.L.id + '/#' + target.c.id + '">接着学 →</a>';
+              } else {
+                card.innerHTML = '<span class="rc-t">全部学完 🎉</span><b>' + nAll + ' 章全部完成</b>' +
+                  '<a class="pri" href="/progress/">看进度</a><a class="ghost" href="/">回课程页</a>';
+              }
+              anchor.parentNode.insertBefore(card, anchor);
+            });
+        })
+        .catch(function () { /* 目录/进度加载失败时静默：页面其余功能不受影响 */ });
     }
   }).catch(function () { /* 目录加载失败时静默：页面其余功能不受影响 */ });
 
