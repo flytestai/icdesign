@@ -144,23 +144,29 @@
       var st = stageMeta[it.stage] || { id: 0, name: '', color: '#888' };
       // q_html / a_html / extra_html 由构建期用课程页同款 inline() 渲染
       // （**粗体**、`代码`），答案已按句自动分段成 <p>，直接 innerHTML。
+      // 整卡为 details 折叠结构：summary 是题头+题干，默认 open 展开答案。
       var q = it.q_html || esc(it.q);
       var a = it.a_html || (it.a ? '<p>' + esc(it.a) + '</p>' : '');
       var ex = it.extra_html || (it.extra ? '<p>' + esc(it.extra) + '</p>' : '');
-      html += '<article class="iv-card" data-idx="' + row.idx + '">' +
-        '<div class="iv-card-h">' +
-          '<span class="iv-tag" style="background:' + st.color + '">' + esc(st.name) + '</span>' +
-          '<span class="iv-round">' + esc(it.round) + '</span>' +
-          (it.hot ? '<span class="iv-hot">高频</span>' : '') +
-          '<span class="ch-ai">' +
-            '<button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button>' +
-            '<button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button>' +
-          '</span>' +
+      html += '<details class="iv-card" data-idx="' + row.idx + '" open>' +
+        '<summary class="iv-sum">' +
+          '<div class="iv-card-h">' +
+            '<span class="iv-twist" aria-hidden="true"></span>' +
+            '<span class="iv-tag" style="background:' + st.color + '">' + esc(st.name) + '</span>' +
+            '<span class="iv-round">' + esc(it.round) + '</span>' +
+            (it.hot ? '<span class="iv-hot">高频</span>' : '') +
+            '<span class="ch-ai">' +
+              '<button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button>' +
+              '<button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button>' +
+            '</span>' +
+          '</div>' +
+          '<div class="iv-q">' + q + '</div>' +
+        '</summary>' +
+        '<div class="iv-body">' +
+          (a ? '<div class="iv-a"><b>参考答案</b>' + a + '</div>' : '') +
+          (ex ? '<div class="iv-extra"><b>追问 / 加分</b>' + ex + '</div>' : '') +
         '</div>' +
-        '<h3 class="iv-q">' + q + '</h3>' +
-        (a ? '<div class="iv-a"><b>参考答案</b>' + a + '</div>' : '') +
-        (ex ? '<div class="iv-extra"><b>追问 / 加分</b>' + ex + '</div>' : '') +
-        '</article>';
+        '</details>';
     });
     listEl.innerHTML = html;
   }

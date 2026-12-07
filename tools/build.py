@@ -1588,6 +1588,18 @@ INTERVIEW_BODY = """
 """
 
 
+def iv_question(q):
+    """题干规范化：不是问句结尾的统一补「？」；英文问号结尾统一为中文问号。"""
+    q = (q or "").strip()
+    if not q:
+        return q
+    if q[-1] == "?":
+        return q[:-1] + "？"
+    if q[-1] in "？。！：；、）)\"”":
+        return q
+    return q + "？"
+
+
 def iv_paras_html(t):
     """口语化答案排版：按句号切句、每累计约两三句（≥80 字）断成自然段，
     再用 inline() 渲染 **粗体**、`代码` 等行内格式。
@@ -1638,7 +1650,7 @@ def build_interview():
             if hot:
                 line = line[1:].strip()
             parts = split_row(line)
-            rows.append({"hot": hot, "q": parts[0],
+            rows.append({"hot": hot, "q": iv_question(parts[0]),
                          "a": parts[1] if len(parts) > 1 else "",
                          "extra": parts[2] if len(parts) > 2 else ""})
         if len(rows) != len(stages):
