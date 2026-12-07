@@ -384,7 +384,7 @@
      ============================================================ */
   var PAGE_STUDY = {
     lesson: 1, playground: 1, glossary: 1, abbr: 1,
-    cheatsheet: 1, search: 1, progress: 1, leaderboard: 1
+    cheatsheet: 1, interview: 1, search: 1, progress: 1, leaderboard: 1
   };
   var studyKey = isLesson && sections.length ? lessonId :
     (PAGE_STUDY[document.body.getAttribute('data-page')] ? '_' + document.body.getAttribute('data-page') : '');

@@ -1,0 +1,148 @@
+/* ============================================================
+   面试题库页（/interview/）渲染脚本
+   数据源 /data/interview.json（tools/build.py 从 _interview.md 解析），
+   每题带 stage（课程阶段）、round（面试轮次）、hot（高频标记）。
+
+   功能：
+   1) 阶段 pill 导航筛选（带计数与阶段色点）
+   2) 关键词搜索（问题 + 参考答案 + 追问点，命中高亮由浏览器原生处理）
+   3) 每题两张 AI 讲解按钮（简单 / 工作），调 aiwidget 的
+      ICL_AI.explain(mode, {title, text})，把题目 + 参考答案 +
+      追问点一起喂给模型 —— 与课程页 AI 按钮同一套交互。
+
+   页面本身计学习时长（app.js PAGE_STUDY.interview + 服务端
+   EXTRA_STUDY_PAGES 已含 interview），右上角 lp-time 正常走动。
+   ============================================================ */
+(function () {
+  var pillsEl = document.getElementById('ivp-pills');
+  var listEl = document.getElementById('ivp-list');
+  var qEl = document.getElementById('ivp-q');
+  var nEl = document.getElementById('ivp-n');
+  if (!listEl) return;
+
+  var data = null;      // {total, stages:[{id,name,color,count}], items:[...]}
+  var curStage = 0;     // 0 = 全部阶段
+  var kw = '';
+
+  function esc(s) {
+    return String(s || '')
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  // 本页自己的轻提示（复用 app.css 的 .aiw-toast 样式）
+  function toast(msg) {
+    var t = document.createElement('div');
+    t.className = 'aiw-toast';
+    t.textContent = msg;
+    document.body.appendChild(t);
+    requestAnimationFrame(function () { t.classList.add('show'); });
+    setTimeout(function () {
+      t.classList.remove('show');
+      setTimeout(function () { t.remove(); }, 350);
+    }, 2200);
+  }
+
+  fetch('/data/interview.json')
+    .then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    })
+    .then(init)
+    .catch(function () {
+      listEl.innerHTML = '<p class="ivp-err">题库数据加载失败，请刷新重试。</p>';
+    });
+
+  function init(d) {
+    data = d;
+    renderPills();
+    paintCount();
+    render();
+    qEl.addEventListener('input', function () {
+      kw = qEl.value.trim().toLowerCase();
+      render();
+    });
+    pillsEl.addEventListener('click', function (e) {
+      var pill = e.target.closest ? e.target.closest('.ivp-pill') : null;
+      if (!pill) return;
+      curStage = +pill.getAttribute('data-stage') || 0;
+      [].slice.call(pillsEl.querySelectorAll('.ivp-pill')).forEach(function (p) {
+        p.classList.toggle('on', p === pill);
+      });
+      render();
+    });
+    // AI 讲解按钮（与课程页 .ch-ai-btn 同一套按钮，这里的事件源是题卡）
+    listEl.addEventListener('click', function (e) {
+      var btn = e.target.closest ? e.target.closest('.ch-ai-btn') : null;
+      if (!btn) return;
+      e.preventDefault();
+      var card = btn.closest('.iv-card');
+      var it = card && data ? data.items[+card.getAttribute('data-idx')] : null;
+      if (!it) return;
+      if (!window.ICL_AI || !window.ICL_AI.explain) {
+        toast('AI 组件还没加载好，稍等一秒再点');
+        return;
+      }
+      var text = '面试题：' + it.q + '\n参考答案：' + it.a +
+        (it.extra ? '\n追问/加分点：' + it.extra : '');
+      window.ICL_AI.explain(btn.getAttribute('data-mode') || 'simple',
+        { title: it.q, text: text });
+    });
+  }
+
+  function renderPills() {
+    var html = '<button type="button" class="ivp-pill on" data-stage="0">全部 <i>' + data.total + '</i></button>';
+    data.stages.forEach(function (s) {
+      html += '<button type="button" class="ivp-pill" data-stage="' + s.id + '">' +
+        '<i class="ivp-dot" style="background:' + s.color + '"></i>' + esc(s.name) +
+        ' <i>' + s.count + '</i></button>';
+    });
+    pillsEl.innerHTML = html;
+  }
+
+  function paintCount() {
+    // render() 里会重算，这里先占位
+    if (nEl) nEl.textContent = '';
+  }
+
+  function match(it) {
+    if (curStage && it.stage !== curStage) return false;
+    if (!kw) return true;
+    return (it.q + ' ' + it.a + ' ' + (it.extra || '')).toLowerCase().indexOf(kw) >= 0;
+  }
+
+  function render() {
+    if (!data) return;
+    var shown = [];
+    data.items.forEach(function (it, i) {
+      if (match(it)) shown.push({ it: it, idx: i });
+    });
+    if (nEl) nEl.textContent = '共 ' + shown.length + ' 题';
+    if (!shown.length) {
+      listEl.innerHTML = '<p class="ivp-err">没有命中的题目，换个关键词试试。</p>';
+      return;
+    }
+    var stageMeta = {};
+    data.stages.forEach(function (s) { stageMeta[s.id] = s; });
+    var html = '';
+    shown.forEach(function (row) {
+      var it = row.it;
+      var st = stageMeta[it.stage] || { id: 0, name: '', color: '#888' };
+      html += '<article class="iv-card" data-idx="' + row.idx + '">' +
+        '<div class="iv-card-h">' +
+          '<span class="iv-tag" style="background:' + st.color + '">' + esc(st.name) + '</span>' +
+          '<span class="iv-round">' + esc(it.round) + '</span>' +
+          (it.hot ? '<span class="iv-hot">高频</span>' : '') +
+          '<span class="ch-ai">' +
+            '<button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button>' +
+            '<button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button>' +
+          '</span>' +
+        '</div>' +
+        '<h3 class="iv-q">' + esc(it.q) + '</h3>' +
+        (it.a ? '<div class="iv-a"><b>参考答案</b>' + esc(it.a) + '</div>' : '') +
+        (it.extra ? '<div class="iv-extra"><b>追问 / 加分</b>' + esc(it.extra) + '</div>' : '') +
+        '</article>';
+    });
+    listEl.innerHTML = html;
+  }
+})();

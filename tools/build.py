@@ -1568,9 +1568,95 @@ def build_subpages(lessons, nterm):
     build_interview()
 
 
+# 面试题库的阶段归属：与 content/_interview.md 的 21 个 :::interview 块按文件
+# 顺序一一对应，块内逐题给阶段号；构建时逐块断言题数一致、总数必须 98。
+# 归类口径：Tcl/脚本题→1，overflow 等概念题→2，floorplan/CTS/route/PG/
+# H-tree/摆 pin 实操→3，signoff/交付/物理验证→5，STA 时序→6，低功耗/UPF/
+# IR/switch→7，项目经历/车规/职责→8，自我介绍/跳槽/转行→9。
+INTERVIEW_STAGES = (
+    [8],                              # R1 项目概况
+    [5, 5],                           # R1 Special Net 与 Signoff
+    [9, 8, 8, 3, 3, 3, 8, 8],         # R2 背景与项目真实性（题1~8）
+    [5, 3, 3, 1],                     # R2 接口与交付（题9~12）
+    [3, 6, 6, 3, 3, 6],               # R2 时序与实现细节（题13~18）
+    [9, 9, 8, 3, 8],                  # R3 背景与项目（题1~5）
+    [7, 7, 7],                        # R3 电源关断与 Switch（题6~8）
+    [6, 6, 6],                        # R3 时钟树进阶（题9~11）
+    [6, 6, 6, 6],                     # R3 时序收敛与 STA（题12~15）
+    [7, 7],                           # R3 UPF 与低功耗验证（题16~17）
+    [8, 9, 8, 6, 8, 3, 3],            # R4 职责与频率（题1~7）
+    [3, 3, 8, 3, 3, 3, 3],            # R5 H-tree 归属与实现（题1~7）
+    [3, 3, 7, 8, 8, 3, 3],            # R5 多电压域与 7nm（题8~14）
+    [7, 3, 3, 3, 7, 5],               # R5 低功耗检查与 7nm 专项（题15~20）
+    [3, 3, 3, 2],                     # R6 流程依据与判据（题1~4）
+    [9, 8, 6, 6, 6],                  # R7 自我介绍与项目（题1~5）
+    [6, 6, 6, 6],                     # R7 Useful Skew（题6~9）
+    [7, 7, 7, 7, 7, 7],               # R7 低功耗与 IR drop（题10~15）
+    [3, 8, 3, 6, 6],                  # R7 布线约束与关键路径（题16~20）
+    [1, 1, 1, 3],                     # R8 Tcl 脚本与 Pin（题1~4）
+    [8, 8, 3, 6, 3],                  # R9 三星 4nm 项目深挖（题1~5）
+)
+
+INTERVIEW_BODY = """
+<div class="ivp-bar">
+  <div id="ivp-pills" class="ivp-pills"></div>
+  <div class="ivp-search">
+    <input id="ivp-q" type="search" placeholder="搜问题或答案关键词，例如 H-tree / hold / switch / 摆 pin">
+    <span id="ivp-n" class="gn"></span>
+  </div>
+</div>
+<div id="ivp-list" class="ivp-list"><div class="gn" style="padding:20px 0">题库加载中…</div></div>
+<script src="/assets/interview.js" defer></script>
+"""
+
+
 def build_interview():
-    build_static("interview", "_interview.md", "面试实战题库",
-                 "九轮真实 PR 面试的 98 道真题与参考答案，口语化可直接作答。")
+    src = os.path.join(CONTENT, "_interview.md")
+    text = open(src, encoding="utf-8").read()
+    meta, _ = parse_front(text)
+    blocks = [m for m in BLOCK_RE.finditer(text) if m.group(1) == "interview"]
+    if len(blocks) != len(INTERVIEW_STAGES):
+        raise ValueError(
+            f"面试块数 {len(blocks)} 与阶段映射 {len(INTERVIEW_STAGES)} 组不符，"
+            "请同步维护 INTERVIEW_STAGES")
+    items = []
+    for bi, (m, stages) in enumerate(zip(blocks, INTERVIEW_STAGES)):
+        head = (m.group(2) or "").strip() or f"第 {bi+1} 组"
+        rows = []
+        for line in m.group(3).splitlines():
+            line = line.strip()
+            if not line or "|" not in line:
+                continue
+            hot = line.startswith("?")
+            if hot:
+                line = line[1:].strip()
+            parts = split_row(line)
+            rows.append({"hot": hot, "q": parts[0],
+                         "a": parts[1] if len(parts) > 1 else "",
+                         "extra": parts[2] if len(parts) > 2 else ""})
+        if len(rows) != len(stages):
+            raise ValueError(
+                f"面试块「{head}」共 {len(rows)} 题，阶段映射给了 {len(stages)} 项，"
+                "请修正 INTERVIEW_STAGES")
+        for st, row in zip(stages, rows):
+            row["stage"] = st
+            row["round"] = head
+            row["id"] = "iv-%03d" % (len(items) + 1)
+            items.append(row)
+    if len(items) != 98:
+        raise ValueError(f"面试题总数 {len(items)} != 98")
+    counts = {}
+    for it in items:
+        counts[it["stage"]] = counts.get(it["stage"], 0) + 1
+    stages = [{"id": sid, "name": STAGE_SHORT[sid], "color": STAGE_COLOR[sid],
+               "count": counts[sid]} for sid, _, _, _ in STAGES if sid in counts]
+    os.makedirs(DATA, exist_ok=True)
+    open(os.path.join(DATA, "interview.json"), "w", encoding="utf-8").write(
+        json.dumps({"total": len(items), "stages": stages, "items": items},
+                   ensure_ascii=False, separators=(",", ":")))
+    subpage("interview", meta.get("title", "面试实战题库"),
+            "九轮真实 PR 面试的 98 道真题，按课程阶段归类，每题配 AI 简单/工作双模式讲解。",
+            INTERVIEW_BODY)
 
 
 def build_static(slug, filename, dft_title, dft_lead):
