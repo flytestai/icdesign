@@ -170,13 +170,13 @@
       <p class="hero-en">PowerPlan 1: Read and Build a Single-domain Grid</p>
       <p class="hero-sum">从供电入口追到标准单元和 Macro，读懂现有脚本的宽度、间距、节距与过孔设置，并做一次参数对照。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正文、代码和练习估算，实机操作与工具运行另计">阅读估算 ≈19 分钟</span>
+        <span class="pill" title="按正文、代码和练习估算，实机操作与工具运行另计">阅读估算 ≈18 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">PowerPlan</span><span class="pill tag">Ring</span><span class="pill tag">Stripe</span><span class="pill tag">Special Route</span><span class="pill tag">PG Via</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="19"><section class="ch" id="l13" data-ch="l13" data-title="第 13 课时｜PowerPlan：读懂供电路径、参数并完成单域建网">
+    <article id="article" data-est-min="18"><section class="ch" id="l13" data-ch="l13" data-title="第 13 课时｜PowerPlan：读懂供电路径、参数并完成单域建网">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l13"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <div class="note"><div class="note-h">本课实训</div><ul><li>主任务（建议实操 30–40 分钟）：从第 12 课快照恢复，复用项目 PG 脚本完成一套单域建网。只改变一个参数，比较局部结构与信号布线资源。</li><li>交付：<code>l13_pg_built.enc</code>、命令日志、从供电入口到一处标准单元行和一个 Macro 的路径证据、A/B 参数记录。</li><li><a href="/lesson/03-01-innovus-plan/#practice">统一项目与各阶段验收</a></li></ul></div>
 <div class="note"><div class="note-h">leon 项目脚本</div><p><strong>03 段第 59–83 行</strong>　逐段追踪 Metal1 Rail、Macro Ring 与横竖 Stripe。把 width、spacing、set-to-set 和 offset 标到两张图上，说明改一个参数怎样同时影响供电路径和信号布线资源。</p>
@@ -204,55 +204,50 @@
 <p>拿到项目脚本先找到五段：输入与网名、恢复 Floorplan、建网核心、保存版本、输出日志与报告。建立一张工作表，每段记实际文件、调用位置、读入的对象和要生成的证据。</p>
 <div class="tbl"><table><thead><tr><th>脚本线索</th><th>快速判断</th></tr></thead><tbody><tr><td>VDD/VSS 网映射</td><td>对照标准单元库与 Macro 的 PG Pin 名，分别找一处真实对象</td></tr><tr><td>Ring/Stripe/SRoute</td><td>选一侧 Ring 和一个 Stripe 交点，检查金属层、方向、偏移和端点</td></tr><tr><td>输出数据库与报告</td><td>把脚本版本、日志和数据库用同一 Run ID 关联，交给第 14 课</td></tr></tbody></table></div>
 <p>用 Word 给出的脚本结构做一次读码，指出「哪一段改条带参数、哪一段能确认宏引脚是否匹配」。命令与参数以本机项目版本为准。</p>
-<h3>六、供电结构的四种档位：怎么给 40nm 项目选</h3>
-<p>第一节教了「沿电流路径读脚本」。开工前还要回答一个更上游的问题：这个 block 该建什么档位的供电结构。档位选错，后面全是返工。</p>
-<div class="tbl"><table><thead><tr><th>档位</th><th>结构</th><th>适用场景</th><th>40nm 项目用法</th></tr></thead><tbody><tr><td>单环</td><td>Core 周一圈</td><td>极小 block（&lt; 0.2mm²）、低电流</td><td>不用——0.35mm² 的模拟接口块都不够</td></tr><tr><td>环 + 单向条带</td><td>环加一组横 Stripe</td><td>电流密度低的中块</td><td>备用档，仅在 Stripe 走廊受限时</td></tr><tr><td>环 + 横竖网格</td><td>环加横竖 Stripe 交叉成网</td><td>标准块（0.3~1.5mm²）</td><td><strong>主力档</strong>：三个 block 全用此档</td></tr><tr><td>Power Mesh</td><td>高层厚金属全网格 + 密集 Via</td><td>大 die、大电流（&gt; 数 A）</td><td>4nm AI 项目等大 die 用；40nm 不需要</td></tr></tbody></table></div>
-<p><strong>判断依据就一个：电流。</strong> 拿综合后的功耗报告估算 block 平均电流（功耗 ÷ 电压），对照工艺的金属电流密度限值，反推需要多少条 Stripe、每条多宽。0.6mm² 的外设互联块平均电流若在 0.3A 量级，标准环加网格绰绰有余；若将来频率拉高、电流翻倍，就升级 Mesh 档。这套推导写进参数表，第 14 课判读 IR 时要拿它对照。</p>
-<h4>6.1 为什么高层金属留给 Mesh</h4>
-<p>高层金属厚、宽、电阻低（同截面电阻比低层低一个量级），把主干电流交给高层、局部电流交给低层，是供电网络的基本分工：</p>
-<ul><li><strong>M8/M10</strong>：Stripe 主干（横竖交叉），承担从供电入口到 block 各处的输运；</li><li><strong>M4~M6</strong>：中层补充 Stripe，缩短局部路径；</li><li><strong>M1 Rail</strong>：贴 Row 的 Follow Pin，负责「最后一米」把电送进每个单元；</li><li><strong>Via 阵列</strong>：层与层之间的接头，电阻大头，数量决定质量。</li></ul>
-<p>Mesh 档与网格档的本质区别就是高层占比：Mesh 用厚金属铺满、Via 密集，把整条供电路径的等效电阻压到最低。</p>
-<h3>七、GlobalNetConnect：把「网」变成「电」</h3>
-<h4>7.1 为什么建网之前必须先映射</h4>
-<p><code>addRing</code>/<code>addStripe</code>/<code>sroute</code> 建的是<strong>金属形状</strong>；「形状带电」靠的是 globalNetConnect 把库单元的 PG Pin 映射到全局网。顺序反了会得到「有形状没电」的空网——检查时形状都在，verifyPowerConnector 却报大量未连接。</p>
-<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 四条标准映射（40nm 项目模板，网名以项目为准）</span><span class="ln ">globalNetConnect VDD -type pgpin -pin VDD -inst * -override</span><span class="ln ">globalNetConnect VSS -type pgpin -pin VSS -inst * -override</span><span class="ln ">globalNetConnect VDD -type tiehi -inst *</span><span class="ln ">globalNetConnect VSS -type tielo -inst *</span><span class="ln "> </span><span class="ln cmt"># 映射完成后先检查再建网</span><span class="ln ">globalNetConnectStatus -verbose</span></code></pre></div>
-<div class="tbl"><table><thead><tr><th>映射类型</th><th>作用</th><th>漏掉的后果</th></tr></thead><tbody><tr><td>pgpin</td><td>单元电源 Pin 接全局网</td><td>单元没电，rail 连了也白连</td></tr><tr><td>tiehi / tielo</td><td>tie 单元接 VDD/VSS</td><td>tie cell 悬空，前仿真检查报 tie 问题</td></tr></tbody></table></div>
-<h4>7.2 宏的 PG Pin 映射</h4>
-<p>SRAM 等宏的 PG Pin 名与标准单元不同（如 VDDCE、VDDPE、VSSE 各司其职——core 电、外设电、地各一条），必须逐网映射：</p>
-<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># SRAM 三网示例（名字以该宏 LEF 为准，先读 LEF 再写脚本）</span><span class="ln ">globalNetConnect VDD  -type pgpin -pin VDDPE  -inst u_cpu/inst_ram* -override</span><span class="ln ">globalNetConnect VDD  -type pgpin -pin VDDCE  -inst u_cpu/inst_ram* -override</span><span class="ln ">globalNetConnect VSS  -type pgpin -pin VSSE   -inst u_cpu/inst_ram* -override</span></code></pre></div>
-<p><strong>纪律</strong>：宏 PG Pin 名永远以该宏的 LEF 为准，不从别的项目抄。第 5 节读脚本时「PG Pin 映射」一段的核对对象就是这里的映射与 LEF 的一致性。映射漏一个网，第 14 课的 verifyPowerConnector 会把它揪出来——但在 floorplan 阶段就查出来，返工只是重跑一段脚本。</p>
-<h3>八、参数推导：宽度与条距怎么算出来</h3>
-<p>第二节给了「调大调小会怎样」的定性表，这里给出定量推导——面试里「Stripe 宽度怎么定」就是考这一节。</p>
-<h4>8.1 宽度：电流密度反推</h4>
-<p>金属的载流上限由 EM 规则决定：<code>I_max = J_max × W × T</code>（电流密度 × 宽度 × 厚度）。推导路径：</p>
-<ol><li>拿 block 平均电流 I_avg 与峰值电流 I_peak（功耗报告有）；</li><li>按 Stripe 数 N 分摊：每条承担 I_peak ÷ N；</li><li>反解最小宽度 W_min = I_per ÷ (J_max × T)，取工艺手册的下一档标准宽度。</li></ol>
-<p><strong>桌面例题</strong>：0.6mm² 块 I_peak = 0.4A，竖向 Stripe 计划 6 条，M8 的 J_max = 2 mA/μm（40nm 典型值，以 PDK 为准），厚度 1.2 μm → 每条承担 67mA → W_min = 67 ÷ (2 × 1.2) ≈ 28 μm？——显然不对，说明电流估算错了：0.4A 峰值是瞬态，Stripe 主干承担的是平均分量加上同步系数，实际按 I_avg = 0.15A 分摊是 25mA/条 → W_min ≈ 10 μm，取 PDK 下一档 12 μm。<strong>这个例题的真正教训：电流口径（平均/瞬态/同步系数）不搞清楚，推导会差几倍。</strong> 口径与功耗团队对齐，是参数表的必填项。</p>
-<h4>8.2 条距：IR 目标反推</h4>
-<p>条距（set-to-set）决定「从最近的 Stripe 到最远的单元」的供电路径长度，路径越长、Rail 段电阻越大、压降越大。工程做法：</p>
-<ul><li>先按经验档起步（40nm 项目 M8 Stripe 条距 60~100 μm）；</li><li>第 14 课跑静态 IR，热点超标的区域<strong>加密条距而不是加宽</strong>（加密改善路径长度，加宽只改善条带自身电阻）；</li><li>每次加密都要重查信号通道容量（第 11 课的四步法）——Stripe 加密与拥塞是跷跷板。</li></ul>
-<h4>8.3 对称性：为什么条带要对称铺</h4>
-<p>供电结构对称有两个好处：电流分布均匀（不会某角过载）、DRC 与 Via 规则好满足。非对称布局（比如 Stripe 全往一边挤）通常是 offset 参数没对齐 Core 中心。检查对称性最快的方法：把 Stripe 清单按坐标排序，看两端到 Core 边的距离是否相等——不等就调 offset，而不是接受「差不多」。</p>
-<h3>九、Rail 与宏 PG 的连接顺序</h3>
-<p>sroute（Special Route）不是一键全连，顺序错了会产生大量悬空段：</p>
-<ol><li><strong>先 Rail</strong>（Follow Pin）：沿 Row 的 M1 电轨连到 Stripe/Ring 的落点。Rail 是最细的、离单元最近的，先把它们接稳；</li><li><strong>再宏 Ring</strong>：为宏的 PG Pin 画环（或半环），把宏各侧 Pin 汇到环上；</li><li><strong>再宏 Pin 接入</strong>（sroute 的 macro pin 连接）：从宏 Ring/Pin 连到 Stripe；</li><li><strong>最后 Via 阵列</strong>：generateVias 在层交叉处成阵。Via 的数量与摆放规则在第 14 课详查。</li></ol>
-<p><strong>顺序颠倒的典型症状</strong>：先接宏 Pin 后建 Rail，工具找不到 Rail 落点，把宏 Pin 直接拉到 Stripe 上跨了好几层——Via 阵列堆叠、EM 风险集中。出现这种「跨层孤桥」就说明顺序反了，删掉重来。</p>
-<h3>十、单域建网的完整操作链</h3>
-<p>把第一节到第九节收成一条可执行的操作链（GUI 与脚本等价）：</p>
-<div class="tbl"><table><thead><tr><th>步骤</th><th>动作</th><th>产出证据</th></tr></thead><tbody><tr><td>1</td><td>恢复 <code>l12_floorplan.enc</code>，跑 globalNetConnect 四条映射 + 宏映射</td><td>映射状态报告</td></tr><tr><td>2</td><td>核对网名/层/方向/边界（第一节路径表）</td><td>路径核对表</td></tr><tr><td>3</td><td>Add Ring（Core 环，M9/M10）</td><td>环四边连续截图</td></tr><tr><td>4</td><td>Add Stripe（竖 M9、横 M8，按第八节推导参数）</td><td>条带清单 + 对称性检查</td></tr><tr><td>5</td><td>SRoute：先 Rail、再宏、最后接入</td><td>未连接端口清单（应为 0）</td></tr><tr><td>6</td><td>generateVias</td><td>Via 阵列统计</td></tr><tr><td>7</td><td>保存 <code>l13_pg_built.enc</code> + A/B 参数记录</td><td>交接给第 14 课</td></tr></tbody></table></div>
-<div class="lab"><div class="lab-h"><span class="lab-tag">动手</span>上机练一遍</div><div class="lab-b"><ol><li>恢复第 13 课起点快照，跑 7.1 的四条映射与宏映射，<code>globalNetConnectStatus</code> 零悬空。</li><li>按 8.1 的推导路径，用功耗报告算出本项目 Stripe 最小宽度，与脚本实际值对照，误差原因写进参数表。</li><li>按第十节操作链建一套完整单域网格，每步留证据。</li><li>故意把映射漏掉一条（如 tielo），观察 verifyPowerConnector 的报错形态，然后把修复过程记录下来——这是第 14 课判读的「疫苗」。</li><li>做一次对称性检查：Stripe 清单按坐标排序，核对两端距离；不对称就调 offset 重跑。</li><li>完整操作链跑通后保存 <code>l13_pg_built.enc</code>，连同参数表、路径核对表、A/B 记录交第 14 课。</li></ol>
-<p>验收标准：操作链七步证据齐全；映射零悬空；推导值与脚本值差异有解释。</p></div></div>
-<div class="pit"><div class="pit-h">常见坑 · 建网先于映射，「有形状没电」</div><div class="pit-b"><p><strong>现象</strong>：急着 addRing/addStripe，跑完才想起 globalNetConnect 没做，回头补跑。</p>
-<p><strong>事实</strong>：globalNetConnect 建立的是「库 Pin → 全局网」的逻辑映射；sroute 等连接动作按映射决定接谁。顺序颠倒后，先建的形状不带电，verifyPowerConnector 报大面积未连接，rail 看着连好了其实是空壳。</p>
-<p><strong>做法</strong>：把「映射 → 检查 → 建网」写进操作链第一步，顺序永不调整；每次恢复快照重开工作，第一件事就是确认映射状态报告存在且干净。</p></div></div>
-<div class="pit"><div class="pit-h">常见坑 · Stripe 宽度拍脑袋：照抄别的项目的数字</div><div class="pit-b"><p><strong>现象</strong>：别的 40nm 项目 Stripe 用 8 μm，直接抄过来。</p>
-<p><strong>事实</strong>：宽度由这个 block 的电流和 Stripe 数量决定，跟工艺档、频率、功耗预算强相关。别的项目 0.2mm² 低功耗块抄来的 8 μm，放到 1.1mm² 的 CPU 子系统块上根本不够载流。</p>
-<p><strong>后果</strong>：静态 IR 一跑，Stripe 本体压降超标，加密条距也救不回来（问题在条带自身电阻不在路径长度），只能加宽重跑——一次返工一整天。</p>
-<p><strong>做法</strong>：宽度永远从「电流 ÷ 条数 ÷ 电流密度」推导出来；推导过程写进参数表，让下一任能看懂每个数字怎么来的。</p></div></div>
-<div class="pit"><div class="pit-h">常见坑 · Rail 没连完就开始接宏，跨层孤桥埋 EM 雷</div><div class="pit-b"><p><strong>现象</strong>：sroute 一口气全选（Rail、宏 Pin、stripe 全勾），跑完看着「都连上了」。</p>
-<p><strong>事实</strong>：全选时工具按内部顺序处理，宏 Pin 可能在 Rail 就绪前被接到高层 Stripe，形成跨层孤桥——电流本该「Stripe → Rail → 单元」走水平路径，现在垂直硬拉好几层。</p>
-<p><strong>后果</strong>：孤桥处 Via 集中、EM 电流密度超标；第 14 课 EM 报告在这个位置反复亮红灯。</p>
-<p><strong>做法</strong>：sroute 分三步走（Rail → 宏环 → 接入），每步完成后查一次未连接清单再进下一步；发现孤桥立即删除该段重连。</p></div></div>
-<div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul><li>能按电流给 block 选供电档位，并解释为什么高层金属留给 Mesh 主干</li><li>能背出 globalNetConnect 四条映射的类型与漏接后果，理解「先映射后建网」的铁律</li><li>能读出宏 PG Pin 的多网分工（VDDPE/VDDCE/VSSE），从 LEF 核对映射</li><li>能用「电流 ÷ 条数 ÷ 电流密度」推导 Stripe 宽度，并说清电流口径的重要性</li><li>能解释条距与 IR 的关系、加密与加宽的不同适用场景</li><li>能按 Rail → 宏环 → 接入的顺序跑 sroute，识别并修复跨层孤桥</li></ul></div>
+<div class="scene"><div class="scene-h">工作场景 · 有了地、划了车位、开了门，还差一样：通水。芯片的供电网络就是一栋楼的供水系统——自来水厂（供电入口）→ 小区主水管（Ring 环）→ 楼内干管（Stripe 条带）→ 每层的水管（Rail 电轨）→ 每户的水龙头（单元电源脚）。这一课先沿着水流把管道读明白，再亲手给一个楼栋接一次水。</div><div class="scene-b"></div></div>
+<h3>六、先选档位：这栋楼需要多粗的水管</h3>
+<p>第一节教了沿电流读脚本。开工前还要回答更上游的问题：这个 block 该用哪档供水结构？档位选错，后面全是返工。</p>
+<div class="tbl"><table><thead><tr><th>档位</th><th>结构</th><th>什么楼用</th><th>40nm 项目的选择</th></tr></thead><tbody><tr><td>单环</td><td>围一圈主管</td><td>超小楼栋、用水极少</td><td>不用——最小的块都不够</td></tr><tr><td>环 + 单向支管</td><td>环加一组横管</td><td>用水量小的中楼</td><td>备用档</td></tr><tr><td>环 + 横竖管网</td><td>环加横竖干管交叉成网</td><td>标准楼栋</td><td><strong>主力档</strong>：三个 block 全用它</td></tr><tr><td>全楼 Mesh</td><td>高层厚管全铺 + 密集立管</td><td>超大楼、用水巨大</td><td>4nm AI 项目用；40nm 不需要</td></tr></tbody></table></div>
+<p><strong>判断依据就一个字：水（电流）。</strong> 拿综合后的功耗报告算出这个 block 平均用多少电流，对照工艺给每种金属的「载流上限」，反推需要几条干管、每条多粗。这套推导写进参数表，第 14 课验水压时要拿它对照。</p>
+<h4>6.1 为什么最粗的管子要放在高层</h4>
+<p>高层金属厚、可以画得宽、电阻低——同样的截面，高层导线的电阻比低层低一个量级。所以供电网络的分工像水管系统一样自上而下：</p>
+<ul><li><strong>M8/M10</strong>：主干管（Stripe 交叉网），负责把水从水厂输到各处；</li><li><strong>M4~M6</strong>：楼层干管，缩短局部送水距离；</li><li><strong>M1 Rail</strong>：贴着每排车位的水管，负责「最后一步」把水送进每家；</li><li><strong>Via 阵列</strong>：楼层之间的立管——<strong>电阻的大头全在接头处</strong>，立管的数量决定供水质量。</li></ul>
+<h3>七、GlobalNetConnect：先把「户口」上了，再铺管</h3>
+<h4>7.1 为什么铺管之前必须先上户口</h4>
+<p><code>addRing</code>、<code>addStripe</code>、<code>sroute</code> 铺的是<strong>管道形状</strong>；管道里有没有水，靠 globalNetConnect 把每家每户的水龙头（单元电源脚）登记到正确的管网（VDD/VSS）上。顺序反了会得到「有管没水」的空网——形状都在，一查全是没接通。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 四条标准登记（40nm 项目模板，网名以项目为准）</span><span class="ln ">globalNetConnect VDD -type pgpin -pin VDD -inst * -override</span><span class="ln ">globalNetConnect VSS -type pgpin -pin VSS -inst * -override</span><span class="ln ">globalNetConnect VDD -type tiehi -inst *</span><span class="ln ">globalNetConnect VSS -type tielo -inst *</span><span class="ln "> </span><span class="ln cmt"># 登记完先查一遍再铺管</span><span class="ln ">globalNetConnectStatus -verbose</span></code></pre></div>
+<div class="tbl"><table><thead><tr><th>登记类型</th><th>白话意思</th><th>漏了的后果</th></tr></thead><tbody><tr><td>pgpin</td><td>把每家的水龙头接到对应管网</td><td>家里没水，管子铺了也白铺</td></tr><tr><td>tiehi / tielo</td><td>把「定值塞子」接到正确的网上</td><td>塞子悬空，逻辑检查报警</td></tr></tbody></table></div>
+<h4>7.2 宏的电源脚：多表的别墅要分开登记</h4>
+<p>SRAM 等宏是「多表别墅」——电源脚不止一个网（比如 VDDCE 是核心电、VDDPE 是外设电、VSSE 是地），必须逐个登记：</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># SRAM 三网示例（脚名以该宏的 LEF 为准，先读 LEF 再写脚本）</span><span class="ln ">globalNetConnect VDD -type pgpin -pin VDDPE -inst u_cpu/inst_ram* -override</span><span class="ln ">globalNetConnect VDD -type pgpin -pin VDDCE -inst u_cpu/inst_ram* -override</span><span class="ln ">globalNetConnect VSS -type pgpin -pin VSSE  -inst u_cpu/inst_ram* -override</span></code></pre></div>
+<p><strong>纪律一句话</strong>：宏的电源脚名永远以该宏的 LEF 为准，不从别的项目抄。漏登记一个网，第 14 课的连通性检查会揪出来——但那时返工的是一整段管道，现在发现只重跑一行脚本。</p>
+<h3>八、参数怎么定：口径和水压目标说了算</h3>
+<p>第二节给了「调大调小会怎样」的定性表。这里教定量推导——面试里「Stripe 宽度怎么定」考的就是这一节。</p>
+<h4>8.1 管径（宽度）：按最大水流反推</h4>
+<p>每种金属有「载流上限」（超过就会慢慢被电流冲坏，即 EM 问题）。推导三步：</p>
+<ol><li>算出这个 block 的用水量（平均电流 + 峰值电流）；</li><li>除以计划铺的干管数，得到每条管的任务量；</li><li>反解最小宽度，取工艺手册的下一档标准宽度。</li></ol>
+<p><strong>一道例题，重点看坑</strong>：0.6mm² 的块，报告说峰值电流 0.4A，计划 6 条干管——按峰值均摊每条 67mA，算出管径要 28 μm？明显不对。<strong>坑在哪：峰值电流是瞬时的（大家同时动作的瞬间），干管要扛的是「平均 + 同步系数」口径的电流</strong>。改用平均 0.15A 均摊，每条 25mA，管径约 10 μm，取标准档 12 μm。这道题的真正教训：<strong>电流口径没跟功耗团队对齐之前，推导出来的数字可能差几倍</strong>。</p>
+<h4>8.2 管距（条距）：按水压目标反推</h4>
+<p>条距决定「离最近干管最远的那户」的送水距离——路越远、末端水压越低（IR Drop 越大）。工程做法：</p>
+<ul><li>先按经验起步（40nm 项目 M8 条距 60~100 μm）；</li><li>第 14 课验水压，末端不达标的区域<strong>加密条距</strong>（缩短路径），而不是加宽（加宽只让干管自身阻力变小）；</li><li>每次加密都要回头查信号车道（第 11 课的四步算法）——电源加密和信号拥塞是跷跷板，一头压下去另一头就翘起来。</li></ul>
+<h4>8.3 对称性：水管要左右对称铺</h4>
+<p>对称铺有两个好处：水流均匀（不会某个角没水用）、DRC 和立管规则好满足。查对称最快的方法：把条带坐标排个序，看两端到地块边缘的距离是否相等——不等就调 offset，不要接受「差不多」。</p>
+<h3>九、接水顺序：Rail → 宏 → 立管，一步都不能颠倒</h3>
+<p>sroute（接水）不是一键全连，顺序错了会出「跨层孤桥」：</p>
+<ol><li><strong>先接 Rail</strong>（贴车位的 M1 水管）：先把离每家最近的水管接稳；</li><li><strong>再画宏的水环</strong>：给宏的电源脚画一圈环，把各侧的门汇总到环上；</li><li><strong>再接宏的脚</strong>：从宏环/宏脚接到干管；</li><li><strong>最后生成立管（Via 阵列）</strong>：在层交叉处成阵——数量与规格第 14 课详查。</li></ol>
+<p><strong>顺序颠倒的典型症状</strong>：宏的脚在 Rail 没接好前被硬拉到高层干管上，电流本该走「干管 → Rail → 每家」的水平路径，现在垂直硬拉好几层——立管堆成柱子，EM 风险集中。看到「跨层孤桥」就说明顺序反了，删掉重来。</p>
+<h3>十、单域建网的七步操作链</h3>
+<div class="tbl"><table><thead><tr><th>步骤</th><th>动作</th><th>留什么证据</th></tr></thead><tbody><tr><td>1</td><td>恢复 <code>l12_floorplan.enc</code>，跑第七节的登记 + 宏登记</td><td>登记状态报告</td></tr><tr><td>2</td><td>沿水流核对网名/楼层/方向（第一节的路径表）</td><td>路径核对表</td></tr><tr><td>3</td><td>Add Ring（主环，M9/M10）</td><td>环四边连续截图</td></tr><tr><td>4</td><td>Add Stripe（按第八节推导的口径和条距）</td><td>条带清单 + 对称性检查</td></tr><tr><td>5</td><td>sroute：先 Rail、再宏环、再接脚</td><td>未连接清单（应为 0）</td></tr><tr><td>6</td><td>生成立管（Via 阵列）</td><td>立管统计</td></tr><tr><td>7</td><td>存 <code>l13_pg_built.enc</code> + A/B 参数记录</td><td>交第 14 课</td></tr></tbody></table></div>
+<div class="lab"><div class="lab-h"><span class="lab-tag">动手</span>上机练一遍</div><div class="lab-b"><ol><li>恢复本课快照，跑四条登记 + 宏登记，状态报告零悬空。</li><li>按 8.1 推导管径，跟脚本实际值对照，差异原因写进参数表。</li><li>按七步操作链完整建一套单域网格，每步留证据。</li><li>故意漏掉一条登记，看连通性检查报什么错、长什么样——这是第 14 课判读的「疫苗」。</li><li>做对称性检查：条带坐标排序核对两端距离，不对称就调 offset 重跑。</li><li>保存 <code>l13_pg_built.enc</code>，连同参数表、路径核对表交第 14 课。</li></ol>
+<p>验收标准：操作链七步证据齐全；登记零悬空；推导值与实际值的差异有解释。</p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · 先铺管后登记，「有管没水」</div><div class="pit-b"><p><strong>现象</strong>：急着 addRing/addStripe，跑完才想起 globalNetConnect 没做。</p>
+<p><strong>事实</strong>：登记建立的是「每家水龙头属于哪个管网」的户口；接水动作按户口决定接谁。顺序颠倒后，先铺的管道全是空壳，连通性检查报大面积未连接。</p>
+<p><strong>做法</strong>：「登记 → 查户口 → 铺管」写死在操作链第一步；每次恢复存档重新开工，第一件事就是确认登记状态报告还在且干净。</p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · 管径照抄别的项目的数字</div><div class="pit-b"><p><strong>现象</strong>：听说别的 40nm 项目 Stripe 用 8 μm，直接抄。</p>
+<p><strong>事实</strong>：管径由这个 block 的用水量和干管数决定。别的低功耗小楼抄来的 8 μm，放到用水量翻几倍的大块上根本不够。</p>
+<p><strong>后果</strong>：第 14 课验水压，干管自身压降超标，加密条距也救不回来（问题在管径不在路径），只能加宽重跑——返工一整天。</p>
+<p><strong>做法</strong>：管径永远从「用水量 ÷ 条数 ÷ 载流上限」推导；推导过程写进参数表，让下一任看得懂每个数字怎么来的。</p></div></div>
+<div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul><li>能按用水量给 block 选供水档位，说清为什么最粗的管放高层</li><li>能背出 globalNetConnect 四条登记的用途，理解「先上户口再铺管」的铁律</li><li>能读出宏的多网电源脚（VDDPE/VDDCE/VSSE），从 LEF 核对登记</li><li>能用「用水量 ÷ 条数 ÷ 载流上限」推导管径，说出电流口径的坑</li><li>能解释条距和水压的关系，知道加密和加宽分别治什么病</li><li>能按 Rail → 宏环 → 接脚的顺序接水，认出并修掉「跨层孤桥」</li></ul></div>
   <div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">学完本课 · 下一课 →</button></div>
 </section></article>
 

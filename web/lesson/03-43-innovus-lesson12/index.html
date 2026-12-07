@@ -170,13 +170,13 @@
       <p class="hero-en">PowerPlan 2: PG Verification, IR Drop, EM and Handoff</p>
       <p class="hero-sum">顺着端点映射、过孔、连通和几何定位结构故障，在同条件下判断 IR Drop 与 EM 风险并交接 Placement。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正文、代码和练习估算，实机操作与工具运行另计">阅读估算 ≈20 分钟</span>
+        <span class="pill" title="按正文、代码和练习估算，实机操作与工具运行另计">阅读估算 ≈19 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">PowerPlan</span><span class="pill tag">PG Verification</span><span class="pill tag">IR Drop</span><span class="pill tag">EM</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="20"><section class="ch" id="l14" data-ch="l14" data-title="第 14 课时｜PowerPlan：PG 连通、IR Drop / EM 判读与交接">
+    <article id="article" data-est-min="19"><section class="ch" id="l14" data-ch="l14" data-title="第 14 课时｜PowerPlan：PG 连通、IR Drop / EM 判读与交接">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l14"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <div class="note"><div class="note-h">本课实训</div><ul><li>主任务（建议实操 30–40 分钟）：从 <code>l13_pg_built.enc</code> 出发，检查 PG 结构，读一份电源分析报告，提出并验证一次局部修复。</li><li>交付：PG 检查结果、一个热点的前后对照、IR/EM 执行状态、可恢复的 <code>l14_fp_pg.enc</code>。</li><li><a href="/lesson/03-01-innovus-plan/#practice">统一项目与各阶段验收</a></li></ul></div>
 <div class="note"><div class="note-h">leon 项目脚本</div><p><strong>03 段第 85–94 行</strong>　比较 verify_drc、verifyConnectivity 与 checkPlace 的检查域。原稿未主动执行 SRoute 或 IR/EM 分析，抽查一只 Macro PG Pin 和一个 Rail 端点，将已执行项与待补证据分别登记。</p>
@@ -207,58 +207,53 @@
 <p><strong>开路演练</strong>　选一条 Macro PG 端点开路，从该端点追到最近的同网条带。图形相邻时重点找上下层 Via、Macro PORT 能否接入、Special Route 是否选择该类端点。保留复核截图和经过核对的网清单。桌面案例用第 14 课表格完成判断，实际分析标明执行状态。</p>
 <div class="tbl"><table><thead><tr><th>需要移交的三个网络类别</th><th>本轮检查重点</th></tr></thead><tbody><tr><td>PG</td><td>Supply Net、Special Route、PG Via 和端点连通</td></tr><tr><td>Clock</td><td>第 22 课确认所属时钟树、时钟布线规则、Sink</td></tr><tr><td>Signal</td><td>后续第 35–38 课检查资源、DRC、连通和时序</td></tr></tbody></table></div>
 <p>同一设计里三类网络可能共享金属资源。复查报告时先核对类别与命令范围，记录实际受检查的网和端点。</p>
-<h3>六、PG 连通性检查的完整工具链</h3>
-<p>第一节确认了物理结构、第二节区分了三类违例。这一节把「怎么系统地查 PG」补成完整工具链——每条命令查什么、报告怎么读，收进一张表：</p>
-<div class="tbl"><table><thead><tr><th>工具/命令</th><th>查什么</th><th>报告关键指标</th></tr></thead><tbody><tr><td><code>verifyPowerConnector</code></td><td>全局网连通性：每个 PG Pin 是否接到了正确网</td><td>未连接 Pin 清单（目标 0）</td></tr><tr><td><code>getPGViaReport</code> 类查询</td><td>层交叉处 Via 阵列的数量与规格</td><td>每个 交叉点的 Via 数、缺 Via 位置</td></tr><tr><td><code>checkPowerGrid</code>（或等价检查）</td><td>几何合法性：短路、间距、最小面积</td><td>短路清单（目标 0）、间距违规</td></tr><tr><td>静态 IR 初估</td><td>供电网络的电压分布</td><td>最差压降点位置与数值</td></tr><tr><td>EM 初估</td><td>电流密度 vs 限值</td><td>超限 wire/via 清单</td></tr></tbody></table></div>
-<p><strong>跑检顺序</strong>：连通性 → 几何 → IR → EM。顺序不能乱——连通没查清之前跑 IR，工具对悬空网算出的电压分布是垃圾数据；几何有短路时 IR 更是把两网混在一起算。第 2 节的「压降、EM、几何三类区分」在这里落地成执行顺序。</p>
-<h4>6.1 verifyPowerConnector 报告的读法</h4>
-<p>报告把未连接问题分三类，处理路径不同：</p>
-<ol><li><strong>Pin 未映射</strong>（映射表漏网）：回 globalNetConnect 补映射，重跑 sroute 对应段。特征：报错对象是「Pin 名」。</li><li><strong>几何断链</strong>（形状存在但中间断了）：查断点两侧的层与位置，多为 Rail 被 Macro 剪断处没有恢复，或 Stripe 端点没接到 Ring。特征：报错对象是「坐标」。</li><li><strong>Via 缺失</strong>（形状交叉但没接通）：generateVias 的规则没覆盖该交叉，补 Via 规则或手工 generate。特征：报错对象是「交叉点」。</li></ol>
-<p>每次跑完把三类计数填进交接表——第 13 课「故意漏一条映射」的疫苗实验，在这里就能对号入座。</p>
-<h4>6.2 Via 阵列：数量与规格</h4>
-<p>Via 是供电网络的电阻大头。同样的交叉点，单 Via 与 4×4 阵列的等效电阻差一个数量级。判读标准：</p>
-<div class="tbl"><table><thead><tr><th>检查点</th><th>标准</th><th>不达标的修法</th></tr></thead><tbody><tr><td>每个 Rail-Stripe 交叉</td><td>至少满足工艺最小阵列</td><td>generateVias 补规则</td></tr><tr><td>Stripe-Ring 交接</td><td>阵列大小按载流需求，不是最小阵列</td><td>按 8.1 的电流推导放大</td></tr><tr><td>同网交叉覆盖率</td><td>100%（缺一个就是断点隐患）</td><td>逐个补</td></tr><tr><td>异网间距</td><td>满足 PDK 的 cut spacing</td><td>减小阵列或错位</td></tr></tbody></table></div>
-<p><strong>经验</strong>：Via 阵列「宁多勿少」的代价只是面积和少量电阻改善递减；「刚好够」的代价是 EM 裕量为零——corner 一拉紧就超标。40nm 项目对主干交叉点统一用规则允许的最大阵列。</p>
-<h3>七、静态 IR 初判：在实现工具里能看什么</h3>
-<p>签核级的 IR 由 RedHawk 等工具出（第 14 课之后的高级课），但实现阶段就能用静态估算提前排雷——目标是「别把明显的问题带进签核」。</p>
-<h4>7.1 手算路径压降</h4>
-<p>供电路径上每段的压降 = 电流 × 等效电阻。最远的单元（离供电入口最远的那个角）是天然最坏点：</p>
-<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">V_drop ≈ I_local × (R_ring段 + R_stripe段 + R_via阵 + R_rail段)</span></code></pre></div>
-<p><strong>桌面例题</strong>（延续第 13 课例题）：0.6mm² 块，最坏单元距最近竖 Stripe 40 μm，Rail 段 M1 电阻按 0.8 Ω/μm 计 32 Ω，本行电流 2mA → Rail 压降 64mV；Stripe 到 Ring 段 5mV；合计约 70mV，占 0.9V 的 7.8%——<strong>超过 5% 红线，需要加密 Stripe 或加宽 Rail 上游</strong>。手算的价值不在精度而在方向：它告诉你问题在「路径长度」还是「导体电阻」，对应加密还是加宽。</p>
-<h4>7.2 电压 Map 的定性判读</h4>
-<p>实现工具的电压分布图（如有）或功耗工具的粗估图，判读看三点：</p>
-<ol><li><strong>最坏点位置</strong>：是否在「离供电入口最远」的角落——是，属正常结构衰减，加密可解；否（热点在中部），多半是某条 Stripe 断了或 Via 缺失，先查连通性再谈加密。</li><li><strong>热点形状</strong>：沿 Rail 的条状热点 → Rail 宽度不足；块状热点 → 该区域 Stripe 稀疏；点状热点 → 个别 Via 问题。</li><li><strong>对称性</strong>：左右对称的结构应出对称的电压图——不对称几乎总是连通性问题，不是参数问题。</li></ol>
-<p><strong>红线</strong>：静态 IR 初判超标不是「改参数重跑」就能解决的，先按 6.1 查连通，再按口径查电流估算（第 13 课 8.1 的三个口径），最后才动参数。</p>
-<h3>八、EM 初判：把电流密度变成可执行的检查</h3>
-<p>EM（电迁移）是电流长时间冲刷金属导致的原子位移，signoff 靠 RedHawk 的精细模型，实现阶段用「电流密度限值」做初判：</p>
-<h4>8.1 三类 EM 高危位置</h4>
-<div class="tbl"><table><thead><tr><th>位置</th><th>为什么高危</th><th>判读方法</th></tr></thead><tbody><tr><td>Stripe 与 Ring 的交接 Via</td><td>全部电流从竖干转向横干，Via 承受全量</td><td>对照 Via 阵列大小与电流推导（第 13 课 8.1）</td></tr><tr><td>Rail 的窄段</td><td>Macro 剪断处的 Rail 段变短变窄</td><td>查剪断处 Rail 宽度是否保持</td></tr><tr><td>宏 PG Pin 引出段</td><td>宏的峰值电流集中引出</td><td>对照宏 datasheet 的峰值电流与引出段宽度</td></tr></tbody></table></div>
-<h4>8.2 EM 与 IR 的耦合判断</h4>
-<p>EM 超标的位置往往也是 IR 热点（电流大电阻大），但修法不同：</p>
-<ul><li>IR 热点 → 加宽或加密（多给路径）；</li><li>EM 超标 → 分流（加并联 Via、加并联 wire）或缩短载流长度。</li></ul>
-<p><strong>同一个位置的 IR 和 EM 同时超标</strong>，优先修 EM（并联分流会同时降电阻、改善 IR）；只修 IR（单纯加宽单条 wire）可能让 EM 恶化——电流密度集中在更宽的 wire 单位截面未必降。</p>
-<h3>九、PG 交接的验收标准与第 15 课的衔接</h3>
-<p>第 12 课交的是「floorplan 定稿 + PG 输入」，本课交的是「floorplan + PG 完整交接」。验收标准：</p>
-<h4>9.1 交接包清单</h4>
-<div class="tbl"><table><thead><tr><th>交付物</th><th>内容</th><th>红线</th></tr></thead><tbody><tr><td><code>l14_fp_pg.enc</code></td><td>含完整 PG 网格的数据库</td><td>恢复三件自检通过</td></tr><tr><td>连通性报告</td><td>三类未连接计数全 0</td><td>任何未连接打回</td></tr><tr><td>几何检查报告</td><td>短路 0、间距违规 0</td><td>短路未清打回</td></tr><tr><td>Via 阵列表</td><td>主干交叉点阵列规格</td><td>低于最小阵列打回</td></tr><tr><td>静态 IR 初判</td><td>最坏点位置、数值、口径</td><td>超 5% 无改善计划打回</td></tr><tr><td>EM 初判清单</td><td>三类高危位置的检查结果</td><td>主干交接超限打回</td></tr><tr><td>参数表终版</td><td>第 13 课推导 + 本课验证的闭环</td><td>推导值与实际值差异无解释打回</td></tr></tbody></table></div>
-<h4>9.2 给 Placement 留下的「PG 约束」</h4>
-<p>PG 网格定稿后，place 阶段的一切操作都在这套网格下进行。交接时要明确「place 的行为边界」：</p>
-<ol><li><strong>Stripe 走廊永占</strong>：竖向 Stripe 下的区域已 blockage，place 不得重分配（第 10 课建的走廊现在生效）；</li><li><strong>Rail 不可破坏</strong>：ECO 挪单元不得把 Row 内 rail 连续性打破——单元间留缝没问题，整段 rail 被剪要报备；</li><li><strong>Via 保护</strong>：place 的密度优化不得把 Via 阵列上方的空间占满（影响后续 ECO 补 Via）；</li><li><strong>filler/decap 预算</strong>：第 9 课的 decap 计划此刻生效——place 收尾后 addFiller 时按 decap 比例配额。</li></ol>
-<p>第 15 课开跑 place 前会核对这四条——它们就是「PG 交接」与「place 开工」之间的契约。</p>
-<div class="lab"><div class="lab-h"><span class="lab-tag">动手</span>上机练一遍</div><div class="lab-b"><ol><li>恢复 <code>l13_pg_built.enc</code>，按第六节顺序跑完整工具链：连通性 → 几何 → IR 初估 → EM 初估。</li><li>把 verifyPowerConnector 的未连接问题按三类分类处理，三类计数清零。</li><li>抽查 5 个主干交叉点的 Via 阵列，与「最大可用阵列」对照，不足的补齐。</li><li>按第七节手算最坏单元的路径压降，与工具初估值对照，偏差原因写进参数表。</li><li>按第八节排查三类 EM 高危位置，发现 IR 与 EM 同时超标的位置按「先 EM」原则处理。</li><li>按 9.1 清单准备完整交接包，写四条「PG 约束」说明；模拟交给第 15 课请同学反向验收。</li></ol>
-<p>验收标准：三类未连接全 0；手算与工具值偏差有解释；交接包七项齐、红线全绿；同学验收零打回。</p></div></div>
-<div class="pit"><div class="pit-h">常见坑 · 连通没查清就跑 IR，拿着垃圾数据改参数</div><div class="pit-b"><p><strong>现象</strong>：静态 IR 跑出大片热点，第一反应是加密 Stripe、加宽 wire，改了两轮毫无起色。</p>
-<p><strong>事实</strong>：IR 工具按连通网算电压分布。网里有一条 Stripe 实际没接通（Via 缺失），工具把它当成「悬空导体」，围绕它的热点全是假象——真问题是连通，不是参数。</p>
-<p><strong>后果</strong>：参数改了两轮、通道容量被挤占（第 11 课的代价白付），热点纹丝不动，最后才发现是 Via 缺失。</p>
-<p><strong>做法</strong>：跑 IR 的前置条件是连通性三类计数全 0；IR 热点出现在「不该热的位置」（非最远角、中部、不对称）时，第一反应查连通，第二反应查电流口径，最后才动参数。</p></div></div>
-<div class="pit"><div class="pit-h">常见坑 · IR 和 EM 一起超标时先加宽 wire</div><div class="pit-b"><p><strong>现象</strong>：某位置 IR 超标、EM 也超标，直觉是「IR 要加宽」，于是把 wire 加宽一档。</p>
-<p><strong>事实</strong>：IR 的解是「降低电阻」（加宽、加密、补 Via 都行），EM 的解是「分流」（并联路径）。单纯加宽 wire 会把电流密度集中到这条 wire 的单位截面上，EM 反而可能恶化；而且 EM 的根源——电流没有并联路径——没有解决。</p>
-<p><strong>做法</strong>：同时超标先修 EM：加并联 Via 或并联 wire 分流；分流同时降了电阻，IR 通常跟着改善。修完复测两个指标，只对残留的 IR 问题再动加密/加宽。</p></div></div>
-<div class="pit"><div class="pit-h">常见坑 · 把「初判合格」当成「签核会过」</div><div class="pit-b"><p><strong>现象</strong>：实现工具的静态 IR 初判 4.2%，低于 5% 红线，认为 PG 这关过了。</p>
-<p><strong>事实</strong>：初判用的是平均电流和简化模型；签核（RedHawk）用真实活动波形与精细提取，数值只会更差不会更好。4.2% 的初判在签核下可能是 6~7%。</p>
-<p><strong>后果</strong>：带着「初判合格」的虚假安全感进 place/route，签核阶段 IR 爆雷，被迫回 floorplan 加密 PG——那时 Row 里全是单元，加密一条 Stripe 的代价是 floorplan 阶段的十倍。</p>
-<p><strong>做法</strong>：初判的合格线要内控在 3% 以内（给签核留 40% 裕量），并把初判口径写进交接表；「初判合格」表述永远带着口径说明。</p></div></div>
-<div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul><li>能按「连通 → 几何 → IR → EM」的顺序跑完整 PG 检查链，并说出顺序不能乱的原因</li><li>能把未连接问题按映射/断链/Via 三类分类，每类给出处理路径</li><li>能对照四条标准判读 Via 阵列质量，理解「宁多勿少」的代价账</li><li>能手算最坏单元的路径压降，并从结果区分「路径长度问题」与「导体电阻问题」</li><li>能识别三类 EM 高危位置，掌握 IR 与 EM 同时超标时「先 EM 分流」的原则</li><li>能说出给 place 立的四条 PG 约束，理解初判 3% 内控线的意义</li></ul></div>
+<div class="scene"><div class="scene-h">工作场景 · 水路铺完要验收了。装修完的水路验收查四件事：通没通（拧开水龙头有没有水）、漏没漏（管道有没有串水）、水压够不够（最远那户的水流够不够大）、管子耐不耐用（会不会常年冲刷管壁变薄）。芯片电源的验收一模一样：连通性（通没通）、短路（漏没漏）、IR Drop（水压够不够）、EM（耐不耐用）。这一课学会把这四件事查清、判明、交出去。</div><div class="scene-b"></div></div>
+<h3>六、验收工具链：四件事、四步走、顺序不能乱</h3>
+<div class="tbl"><table><thead><tr><th>工具</th><th>查什么（白话）</th><th>报告里看什么</th></tr></thead><tbody><tr><td><code>verifyPowerConnector</code></td><td>通没通：每家的水龙头接到对的管网没有</td><td>未接通清单（目标 0）</td></tr><tr><td>Via 报告</td><td>楼层立管够不够</td><td>每个交叉点的立管数量</td></tr><tr><td>几何检查</td><td>漏没漏：VDD 和 VSS 有没有串水</td><td>短路清单（目标 0）</td></tr><tr><td>静态 IR 初估</td><td>水压够不够</td><td>最差压降点的位置和数值</td></tr><tr><td>EM 初估</td><td>管子耐不耐用</td><td>超限的管道清单</td></tr></tbody></table></div>
+<p><strong>顺序是铁律</strong>：先查通没通，再查漏没漏，然后才轮到水压和耐用。原因很直白——水路没接通就去验水压，工具对着一段断管算出的压力全是假数据；管道串水了（VDD 碰到 VSS），水压数据更是把两个网混成一锅粥。</p>
+<h4>6.1 未接通清单的三类问题，对号入座</h4>
+<p>verifyPowerConnector 报出的「没水」分三类，处理路径完全不同：</p>
+<ol><li><strong>没上户口</strong>（登记漏了网）：报错对象是「脚名」→ 回 globalNetConnect 补登记，重跑对应段。第 13 课故意漏一条登记的疫苗实验，报的就是这个形态。</li><li><strong>管道断了</strong>（形状在但中间断了）：报错对象是「坐标」→ 多为 Rail 被 Macro 剪断处没恢复，或干管端点没接到环上，定位断点接回。</li><li><strong>立管缺失</strong>（管道交叉了但没接通）：报错对象是「交叉点」→ 补立管规则或手工生成。</li></ol>
+<p>每次跑完把三类计数填进交接表——数字全 0 才有资格谈后面两件事。</p>
+<h4>6.2 立管（Via 阵列）：接头是电阻大头</h4>
+<p>同样的交叉点，单颗立管和 4×4 阵列的电阻差一个数量级。判读四条：</p>
+<div class="tbl"><table><thead><tr><th>检查点</th><th>标准</th><th>不达标怎么修</th></tr></thead><tbody><tr><td>Rail 和干管的每个交叉</td><td>至少满足工艺最小阵列</td><td>补立管规则</td></tr><tr><td>干管和环的交接</td><td>按载流需求放大阵列（不是最小）</td><td>按 8.1 的电流推导放大</td></tr><tr><td>同网交叉覆盖率</td><td>100%（缺一个就是断点隐患）</td><td>逐个补</td></tr><tr><td>异网间距</td><td>满足工艺的最小间距</td><td>减阵列或错位</td></tr></tbody></table></div>
+<p><strong>经验</strong>：立管「宁多勿少」的代价只是面积；「刚好够」的代价是耐用性裕量为零——工艺一拉紧就超标。40nm 项目对主干交叉点统一用规则允许的最大阵列。</p>
+<h3>七、水压初判（IR Drop）：手算最远那户的水压</h3>
+<p>签核级的 IR 由 RedHawk 等工具出（后面高级课），但实现阶段就能用一道乘法提前排雷——目标是<strong>别把明显的问题带进签核</strong>。</p>
+<h4>7.1 一道乘法算到底</h4>
+<p>水压损失 = 水流 × 管道阻力。芯片上「离水厂最远的那户」（最远角落的单元）是天然最坏点：</p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">压降 ≈ 本地电流 × (环段电阻 + 干管段电阻 + 立管电阻 + Rail段电阻)</span></code></pre></div>
+<p><strong>桌面例题</strong>（接着第 13 课的例）：0.6mm² 的块，最远单元离最近干管 40 μm，Rail 段电阻按 0.8 Ω/μm 算是 32 Ω，这一行的电流 2mA → Rail 段掉 64mV；干管到环段再掉 5mV；合计约 70mV，占 0.9V 的 <strong>7.8%——超过 5% 红线</strong>。结论：先加密条距（缩短送水路径），而不是加宽 Rail。手算的价值不在精度，在<strong>方向</strong>：它告诉你是「路径太长」还是「管子太细」——对应加密还是加宽，两条完全不同的修法。</p>
+<h4>7.2 电压地图的定性判读</h4>
+<p>看电压分布图，三个问题问下来基本能定性：</p>
+<ol><li><strong>最差点在哪</strong>：在最远的角落 → 正常的路径衰减，加密可解；在中部 → 多半有管道断了，先回第六节查连通，别急着动参数；</li><li><strong>热点长什么样</strong>：沿着 Rail 的条状 → Rail 太细；一大块 → 该区域干管太稀；一个点 → 个别立管的问题；</li><li><strong>左右对称吗</strong>：结构对称的设计，电压图也该对称——不对称几乎必然是连通性问题，不是参数问题。</li></ol>
+<p><strong>内控红线</strong>：初判合格线定在 3% 以内，而不是 5%——因为初判用的是平均电流和简化模型，签核只会更差不会更好。初判 4.2% 谈「合格」是自欺欺人。</p>
+<h3>八、耐用性初判（EM）：三类高危位置</h3>
+<p>EM 是电流长年冲刷金属导致原子慢慢迁移，就像水管内壁被水流常年冲刷变薄。签核靠 RedHawk 的精细模型，实现阶段先盯三类「天然高危」：</p>
+<div class="tbl"><table><thead><tr><th>高危位置</th><th>为什么危险</th><th>怎么判</th></tr></thead><tbody><tr><td>干管和环的交接立管</td><td>全部水流在这里转向，立管承受全量</td><td>对照立管阵列与电流推导（第 13 课 8.1）</td></tr><tr><td>Rail 的窄段</td><td>被 Macro 剪断的 Rail 段又短又窄</td><td>查剪断处 Rail 宽度保住了没</td></tr><tr><td>宏电源脚引出段</td><td>宏的瞬时电流集中从几根线出</td><td>对照宏手册的峰值电流与引出宽度</td></tr></tbody></table></div>
+<h4>8.1 水压和耐用一起超标：先治耐用</h4>
+<p>同一位置 IR 和 EM 同时超标很常见，但修法不同：</p>
+<ul><li><strong>IR 的病根是阻力</strong> → 加宽、加密、补立管（多给路径）；</li><li><strong>EM 的病根是单管独扛</strong> → 分流（加并联立管、并联线）。</li></ul>
+<p><strong>同时超标先修 EM</strong>：并联分流既降了单管电流（治 EM），又降了等效电阻（顺便治 IR）。反过来只加宽单条线，电流还是它独扛，EM 可能更糟——单位截面电流密度没降反升。</p>
+<h3>九、交房：验收清单和给布局的四条家规</h3>
+<p>第 12 课交的是「毛坯房 + 水路图」，本课交的是「水路验收合格的房子」。清单：</p>
+<div class="tbl"><table><thead><tr><th>交付物</th><th>内容</th><th>红线</th></tr></thead><tbody><tr><td><code>l14_fp_pg.enc</code></td><td>含完整水网的数据库</td><td>读档三自检通过</td></tr><tr><td>连通性报告</td><td>三类未接通计数全 0</td><td>任何未接通打回</td></tr><tr><td>几何检查报告</td><td>短路 0</td><td>短路未清打回</td></tr><tr><td>立管清单</td><td>主干交叉点的阵列规格</td><td>低于最小阵列打回</td></tr><tr><td>IR 初判</td><td>最差值、位置、<strong>口径</strong></td><td>超 3% 内控线要有改善计划</td></tr><tr><td>EM 初判清单</td><td>三类高危位置检查结果</td><td>主干交接超限打回</td></tr><tr><td>参数表终版</td><td>第 13 课推导 + 本课验证闭环</td><td>推导与实际差异无解释打回</td></tr></tbody></table></div>
+<h4>9.1 给布局（第 15 课）立四条家规</h4>
+<p>水网定稿后，布局的一切操作都在这套管道下进行。交接时要写明四条：</p>
+<ol><li><strong>条带走廊永占</strong>：竖向干管下的区域已划为过道，布局不得挪用（第 10 课圈的走廊现在生效）；</li><li><strong>Rail 不可破坏</strong>：挪单元别把整段 Rail 剪断——单元之间留缝没关系，Rail 断了要报备；</li><li><strong>立管上方留空</strong>：布局的密度优化别把立管顶上的空间塞满（以后 ECO 要补立管）；</li><li><strong>蓄水池配额</strong>：第 9 课的 Decap 计划此刻生效——布局收尾补 Filler 时按比例配。</li></ol>
+<p>第 15 课开工前会核对这四条——它们就是「水路交接」和「布局开工」之间的契约。</p>
+<div class="lab"><div class="lab-h"><span class="lab-tag">动手</span>上机练一遍</div><div class="lab-b"><ol><li>恢复 <code>l13_pg_built.enc</code>，按第六节顺序跑四道验收：连通 → 几何 → IR → EM。</li><li>把未接通问题按三类对号入座处理，计数清零。</li><li>抽查 5 个主干交叉点的立管阵列，对照「最大可用阵列」，不足的补齐。</li><li>按 7.1 手算最远户的压降，跟工具初估对照，偏差原因写进参数表。</li><li>排查三类 EM 高危位置；遇到 IR、EM 同时超标的位置按「先 EM」原则处理。</li><li>按 9.1 清单备齐交接包、写四条家规；请同学按清单反向验收一次。</li></ol>
+<p>验收标准：三类未接通全 0；手算与工具值偏差有解释；交接包七项齐、红线全绿；同学验收零打回。</p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · 连通没查清就验水压，拿着假数据改参数</div><div class="pit-b"><p><strong>现象</strong>：IR 跑出大片热点，第一反应加密 Stripe、加宽线，改了两轮毫无起色。</p>
+<p><strong>事实</strong>：IR 工具按连通的网算电压。有一条干管其实没接通（立管缺失），工具把它当悬空导体，它周围的热点全是假象——真问题是断管，不是参数。</p>
+<p><strong>后果</strong>：参数改两轮、信号车道被挤占（第 11 课的代价白付），热点纹丝不动，最后才发现是立管缺失。</p>
+<p><strong>做法</strong>：验 IR 的前提是三类未接通全 0；热点出现在「不该热的位置」（中部、非对称）时，第一反应查连通、第二反应查电流口径，最后才动参数。</p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · 「初判 4.2% 合格」——拿平均电流骗自己</div><div class="pit-b"><p><strong>现象</strong>：初判 4.2%，低于 5% 红线，宣布水压过关。</p>
+<p><strong>事实</strong>：初判用平均电流和简化模型；签核（RedHawk）用真实活动波形和精细提取，数值只会更差。4.2% 的初判到签核可能是 6~7%。</p>
+<p><strong>后果</strong>：带着假安全感进布局布线，签核时水压爆雷，被迫回 floorplan 加密电源——那时车位上全是单元，加密一条干管的代价是现在十倍。</p>
+<p><strong>做法</strong>：初判内控线 3%（给签核留四成裕量）；「初判合格」永远带着口径说明出现在交接表里。</p></div></div>
+<div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul><li>能按「通没通 → 漏没漏 → 水压 → 耐用」的顺序跑验收，说出顺序不能乱的原因</li><li>能把未接通问题按户口/断管/立管三类对号入座，各给处理路径</li><li>能按四条标准判读立管阵列，说清「宁多勿少」的代价账</li><li>会用一道乘法手算最远户的压降，并从结果区分「路径长」还是「管子细」</li><li>能识别三类 EM 高危位置，掌握「同时超标先 EM」的原因</li><li>能说出给布局的四条家规，理解初判内控 3% 的意义</li></ul></div>
   <div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">学完本课 · 下一课 →</button></div>
 </section></article>
 

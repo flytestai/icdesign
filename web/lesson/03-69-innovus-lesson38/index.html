@@ -223,63 +223,56 @@
 <p>横向 6 格的 Row 从 10.000 µm 起步，步距与格宽均为 0.180 µm，右端在哪？|第六格起点是 10.900 µm，加一格后最右到 11.080 µm。 两个分开的 3-Site 空档能放一只 5-Site 单元吗？|不能。要在同一合法行段找到至少 5 个连续 Site。 制造网格检查通过，就说明 Pin 可以接出吗？|还要核对目标层轨道、Pin 形状、Via 和邻层的接入条件。 如果脚本用 DECAP8 当 Well Tap，应该先查哪项？|核对实际库 Master 和 PDK 批准的用途与布置间距。</p>
 <div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul><li>能分别解释摆放格、制造网格与轨道。</li><li>能手算最后格起点和真实右端，能用 GUI 交叉核对。</li><li>能记录短行和 Pin 的未解决问题，供下一课使用。</li></ul></div>
 <p><a href="/lesson/03-40-innovus-lesson9/#l10">进入第 10 课 · 挑一块区域放好东侧输出组</a></p>
-<h3>五、Site 家族的完整知识：从一行 Row 看懂整个放置网格</h3>
-<p>前面的章节教了怎么用三个数字定位短行。这一节把 Site 和 Row 的知识补成完整体系——这两个对象是 Placement、CTS、Route 一切合法性判断的几何基础，面试里「Row 是怎么来的」也是高频题。</p>
-<h4>5.1 Site 的五个属性</h4>
-<p>Site 在 LEF 里定义，是标准单元放置的最小网格单位。每个 Site 有五个属性必须能脱口而出：</p>
-<div class="tbl"><table><thead><tr><th>属性</th><th>典型值（40nm 项目）</th><th>作用</th></tr></thead><tbody><tr><td>SITE 名称</td><td>tsmc40 SC（对应库文件名）</td><td>LEF 里 <code>SITE</code> 声明，所有标准单元按它对齐</td></tr><tr><td>Site Width</td><td>0.19~0.2 μm</td><td>横向最小步进；单元宽度必须是它的整数倍</td></tr><tr><td>Site Height</td><td>1.8~2.4 μm（= Row 高）</td><td>纵向步进；倍高单元占 N 行时高度是它的整数倍</td></tr><tr><td>对称性</td><td>SYMMETRY X Y MX R90 等</td><td>决定允许的翻转方向（R0 / MX 交替行的来源）</td></tr><tr><td>CLASS</td><td>CORE</td><td>区分 CORE / IO / BUMP 等不同 Site 用途</td></tr></tbody></table></div>
-<p><strong>为什么单元宽度必须是 Site Width 的整数倍？</strong> 因为合法化时工具只能把单元「吸附」到 Site 网格上。一个宽度不是整数倍的单元永远无法合法放置，综合库一般都保证这一点；但如果你手写 ECO 脚本从别的库抓单元进来，这就是 off-row 的头号来源。</p>
-<h4>5.2 Row 的方向与交替</h4>
-<p>相邻 Row 的方向通常交替：R0（正常）、MX（上下翻转）。这不是随意设置——标准单元的电源轨画在单元的上下边界（VDD 一条、VSS 一条），只有相邻行互为镜像，边界上的电源轨才能「VDD 对 VDD、VSS 对 VSS」对齐，Rail 才能一条直线穿过去。</p>
-<div class="tbl"><table><thead><tr><th>Row 方向</th><th>含义</th><th>电源轨对齐效果</th></tr></thead><tbody><tr><td>R0</td><td>单元方向正常</td><td>行底边接 VSS、顶边接 VDD（以库定义为准）</td></tr><tr><td>MX</td><td>垂直镜像</td><td>行底边接 VDD、顶边接 VSS——与相邻 R0 行正好互补</td></tr><tr><td>R180 / MY</td><td>旋转或水平镜像</td><td>40nm 项目标准流程不使用，见到先查 LEF</td></tr></tbody></table></div>
-<p><strong>动手验证</strong>：在 Innovus 里 <code>getDb</code> 层面查询（或 GUI 里点一行 Row 看属性），确认第一行是 R0 还是 MX，再数一下相邻两行的方向是否交替。如果全是同方向，Rail 结构必然接不上，这是 Floorplan 检查的必查项。</p>
-<h4>5.3 倍高单元（Double-height Cell）</h4>
-<p>低功耗和高速库常有高度为 2×、3× Row 高的单元（如 LVT 的大驱动、某些 Hold 单元）。倍高单元跨越多行，带来三条硬规则：</p>
-<ol><li><strong>必须从偶数行（或固定奇偶对齐）开始</strong>。跨 2 行的单元只能落在「R0+MX」或「MX+R0」的特定组合上，否则上下边电源轨对不上。工具的合法化会自动处理，但手工 ECO 挪动时要留意。</li><li><strong>跨越的行必须连续可用</strong>。如果其中一行被 Macro 或 Blockage 剪断，倍高单元就放不进去——剪 Row 时（<code>cutRow</code>）要先查设计里有没有倍高单元横跨此处。</li><li><strong>Well Tap 覆盖</strong>。阱接触（tap）要求按倍高单元整体计算，插入 tap 时要确认覆盖住整个高度，否则 latch-up 防护失效。</li></ol>
+<div class="scene"><div class="scene-h">工作场景 · 这一课要把 Floorplan 的「地基」讲透。打个比方：标准单元区就像一个大型停车场——Site 是一个标准车位的尺寸，Row 是一排车位，几十万个标准单元就是几十万辆车。Placement 阶段（第 15 课）工具会把车一辆辆「停」进车位；现在要做的，是把停车场的划线、车道、消防设施全部规划好。划错了线，后面每一辆车都停不进去。</div><div class="scene-b"></div></div>
+<h3>五、Site 和 Row：停车场的划线规则</h3>
+<h4>5.1 先说清楚：单元为什么必须「对齐车位」</h4>
+<p><strong>先看问题的本质。</strong> 综合给出的几十万个标准单元，尺寸五花八门——反相器很窄，寄存器很宽。但芯片是机器造出来的，光刻机没法处理「随便摆」：所有单元必须落在一张整齐的网格上，这张网格就是 Site（车位）和 Row（一排车位）。</p>
+<p>说人话就是：<strong>Site 是一个标准车位的宽度和高度；Row 是把成百上千个车位连成的一排；每个单元的宽度必须是车位宽度的整数倍，才能停进去。</strong> 这也是为什么第 15 课的合法化（Legalization）能把工具随手扔的单元「吸附」到正确位置——因为车位网格是死的，吸附有据可依。</p>
+<div class="tbl"><table><thead><tr><th>你需要记住的</th><th>典型值（40nm 项目）</th><th>白话解释</th></tr></thead><tbody><tr><td>Site 宽度</td><td>0.19~0.2 μm</td><td>一个车位的宽度，单元宽度必须是它的整数倍</td></tr><tr><td>Site 高度</td><td>1.8~2.4 μm</td><td>一个车位的高度，等于一排 Row 的高度</td></tr><tr><td>SITE 名字</td><td>tsmc40 SC（随库）</td><td>库文件里声明的车位型号，全设计只能用一种</td></tr><tr><td>CLASS</td><td>CORE</td><td>区分车位用途：核心区车位、IO 车位等</td></tr></tbody></table></div>
+<p><strong>为什么宽度不是车位整数倍的单元是灾难？</strong> 因为工具找不到一个能让它「正正好好」停下的位置——差半个车位，怎么挪都和旁边的车重叠。这通常说明这个单元来自错误的库，或者是手工 ECO 脚本抓错了单元。checkPlace 报 off-row 反复清不掉时，第一个要查的就是这个。</p>
+<h4>5.2 Row 为什么「正反相间」？</h4>
+<p>打开任何设计的 Row 显示，你会看到相邻两行的方向是交替的：一行正常（R0），下一行上下翻转（MX）。这不是工具强迫症，而是<strong>电源轨的需要</strong>。</p>
+<p>标准单元的电源和地，画在单元的<strong>上下两条边</strong>上（就像车头车尾各有一个接口）。一行全是正常方向的车，接口就对不上：上面这排的「电」对着下面这排的「电」，两个 VDD 撞在一起。只有相邻两行互为镜像，VDD 才对着 VDD 的线、VSS 对着 VSS 的线，电源轨（Rail）才能像一条拉通的电线一样穿过去。</p>
+<p><strong>动手看一眼</strong>：在 Innovus 里显示 Row，任意找相邻两行，确认方向是 R0 → MX → R0 交替；再放大两行交界处，你会看到电源轨是连续的一条直线。如果发现两行同方向，Rail 必然断开——这是 Floorplan 检查必查项。</p>
+<h4>5.3 倍高单元：需要两个连排车位的车</h4>
+<p>库里有一些「大车」：高度是普通单元的两倍（常见于大驱动、低漏电的 LVT 单元）。它们要跨两排 Row，于是带来三条规矩：</p>
+<ol><li><strong>必须从「正确奇偶」的行开始</strong>。跨两行的单元，要求第一行是 R0、第二行是 MX（或反过来），电源轨才能接上。落错了奇偶，永远停不进去。</li><li><strong>跨的两行必须都完整</strong>。如果其中一行被 Macro 剪断了一截，倍高单元横跨那一段就放不下。</li><li><strong>阱接触（Tap）要覆盖整个高度</strong>。Tap 是每排 Row 里定期出现的「消防栓」，跨两行的单元需要两排的消防栓都照顾到它。</li></ol>
 <div class="term open">
   <div class="term-h"><span class="term-en">Well Tap</span><span class="term-zh">阱接触单元</span></div>
-  <div class="term-b"><p>插在 Row 里定期出现、把 N 阱/P 阱接到电源轨的物理单元。它的作用是把晶体管的阱电位「钉」在电源上，防止 CMOS 的闩锁效应（latch-up）。40nm 项目要求每个 Row 内 tap 间距不超过工艺规则的上限（常见 15~30 μm 一颗），由 <code>addWellTap</code> 按间距自动铺满。tap 位置在 CTS 之后就不该再动——它会顶掉别的单元位置，把合法化结果搅乱。</p></div>
+  <div class="term-b"><p>每排 Row 里隔一段距离就插一颗的小单元，作用是把晶体管的「阱」牢牢接在电源上，防止一种叫<strong>闩锁（latch-up）</strong>的失效——简单说就是芯片内部形成了不该有的通路，电流失控。工艺规定 Tap 之间的距离不能超过上限（40nm 项目常见 15~30 μm 一颗）。它由 <code>addWellTap</code> 自动铺满全设计，铺完之后位置就不该再动。</p></div>
 </div>
-<h4>5.4 Row 剪切的完整场景</h4>
-<p>第 2~4 节教了怎么「定位短行」，这里把「为什么要剪 Row」补全。剪 Row（<code>cutRow</code> / GUI 的 Cut Row）的场景有四类：</p>
-<div class="tbl"><table><thead><tr><th>场景</th><th>谁来剪</th><th>注意点</th></tr></thead><tbody><tr><td>Macro 占位区</td><td>工具按 Macro footprint + Halo 自动剪</td><td>Halo 大小决定剪掉的范围，别手工补剪</td></tr><tr><td>Region / Fence 排斥区</td><td>工具按约束剪</td><td>约束删除后 Row 不会自动恢复，要重建</td></tr><tr><td>IO 区域穿越 Core</td><td>Floorplan 手工剪</td><td>40nm 项目 die 内无 IO 穿越时可跳过</td></tr><tr><td>PG 结构避让</td><td>一般不剪 Row</td><td>Rail 是贴着 Row 长的，剪 Row 会让 Rail 断开</td></tr></tbody></table></div>
-<p><strong>纪律</strong>：剪 Row 只应该由工具按约束做，手工剪只在明确知道后果时使用。每剪一次都要重新核对「Row 总长度」与「单元总面积」的比值（可放置率）——这是第 12 课交接检查的输入之一。</p>
-<h3>六、布线轨道（Track）的体系知识</h3>
-<h4>6.1 Track 是什么、谁定义的</h4>
-<p>Track 是每层金属上的布线中心线网格，由 LEF 里的 <code>LAYER ... SPACING / PITCH</code> 加 tech lef 的 <code>TRACKS</code> 声明定义。Innovus 里 <code>getTracks</code>、GUI 的 Track 显示开关都能看到。Track 决定了：</p>
-<ul><li><strong>信号线只能沿 Track 走</strong>（含半格偏移的 off-track 情形由工具受限使用）；</li><li><strong>pin 最好落在 Track 交叉点上</strong>——第 11 课的 Pin Access 直接依赖这一点；</li><li><strong>通道容量 = (区域宽度 ÷ pitch) 取整</strong>，拥塞预估就是拿它当分母。</li></ul>
-<h4>6.2 每层的 Track 参数表怎么读</h4>
-<p>读一张 40nm 项目的 Track 表，先看三列：</p>
-<div class="tbl"><table><thead><tr><th>列</th><th>怎么读</th><th>常见值</th></tr></thead><tbody><tr><td>Layer</td><td>金属层名</td><td>M1 ~ M10</td></tr><tr><td>Direction</td><td>该层首选方向（H / V）</td><td>相邻层必须交替</td></tr><tr><td>Pitch</td><td>相邻 Track 的间距</td><td>越先进 pitch 越小；40nm M2~M6 在 0.2 μm 量级</td></tr><tr><td>Offset</td><td>Track 网格的起点偏移</td><td>与 Row 高、Site 对齐相关，改它会连锁影响 pin 落点</td></tr></tbody></table></div>
-<p><strong>方向交替</strong>是铁律：M2 水平、M3 垂直、M4 水平……这样相邻层的过孔才能垂直换层。如果你看到两层同方向，多半是 LEF/tech 文件装错了版本，必须停下来核对，不然后面 Route 会大面积 short。</p>
-<h4>6.3 Track 与宏 Pin 的错位问题</h4>
-<p>宏（SRAM）的 PG Pin 和信号 Pin 是库方定义的，坐标未必落在我们的 Track 网格上。错位带来的后果：</p>
-<ul><li>Pin Access 变差：连线要绕半格才能接上，通道利用率下降；</li><li>严重时个别宏 Pin 永远接不通，DRC 报 open。</li></ul>
-<p><strong>处理顺序</strong>：先确认宏的 LEF 版本与项目一致 → 检查 Track offset 是否可以微调（<code>create_track</code> 加一层补充网格，不动原有网格）→ 最后才考虑单独为这颗宏开特殊布线规则。不要一上来就改全局 Track——它会牵动整个设计的 pin 落点。</p>
-<h4>6.4 NTS（Non-preferred Track）</h4>
-<p>布线允许走非首选方向（例如在水平层走垂直线），叫 non-preferred direction routing。它能救急（绕开拥塞），但会：</p>
-<ul><li>增加同层交叉的 congestion 压力；</li><li>让 DRC 检查的复杂度上升（工艺对 45°/非首选线的规则更严）；</li><li>部分签核提取对 non-preferred 走线的模型精度较差。</li></ul>
-<p>40nm 项目的纪律：实现阶段允许工具按模式用 NTS，但signoff前要用 <code>setNanoRouteMode -routeWithEcoRoute false</code> 一类的模式设置复查报告，确认没有大面积 NTS 残留。把「NTS 使用率」作为交接清单的一项。</p>
-<h3>七、物理单元家族：filler、decap、tap、endcap 的分工</h3>
-<p>Floorplan 与 Placement 阶段会在 Row 里预留/插入四类「不做逻辑」的物理单元，面试和实际项目都爱考它们的分工与插入时机：</p>
-<div class="tbl"><table><thead><tr><th>单元</th><th>作用</th><th>插入时机</th><th>40nm 项目做法</th></tr></thead><tbody><tr><td>Filler（填充单元）</td><td>补齐 Row 连续性、满足 N阱/P阱连续与 dummy poly 规则</td><td>Placement 合法化之后、route 前</td><td><code>addFiller</code> 按库优先级顺序插入</td></tr><tr><td>Decap（去耦电容单元）</td><td>增加局部电荷储备、抑制动态 IR 尖峰</td><td>与 filler 同期或之后</td><td>高活动区域优先铺 decap 型 filler</td></tr><tr><td>Well Tap（阱接触）</td><td>防 latch-up，钉住阱电位</td><td>Floorplan 完成后立刻插</td><td><code>addWellTap -cell ... -inRowOnly</code>，间距按工艺规则</td></tr><tr><td>Endcap / Boundary（边界单元）</td><td>封住 Row 两端、宏边界，保证阱与电源轨连续</td><td>Row 建好后、place 前</td><td><code>addEndCaps</code> 全 Core 铺，宏边界的叫 macro boundary</td></tr></tbody></table></div>
-<p><strong>顺序纪律</strong>：tap 和 endcap 先行（它们占位置，是「永久居民」），filler 和 decap 最后（它们是「补缝材料」）。顺序反了会出现 tap 被顶走、阱不连续的隐患。CTS 之前必须完成 tap/endcap；filler 可以等到 route 收尾再补一次（被 ECO 顶掉的缝）。</p>
-<div class="pit"><div class="pit-h">常见坑 · 把 filler 当成「占位的小垃圾」随手删</div><div class="pit-b"><p><strong>现象</strong>：为了给 ECO 腾位置，<code>deleteFiller</code> 一把梭把大片 filler 全删了。</p>
-<p><strong>事实</strong>：filler 不只是填缝——它承担阱连续、dummy poly 密度、局部 decap 三个物理职责。大片删除会让该区域阱密度检查（density check）直接报错，decap 损失还会抬升局部动态 IR。</p>
-<p><strong>做法</strong>：ECO 只删目标位置附近的 filler；ECO 完成、ECO route 收尾后立即重新 <code>addFiller</code> 补齐，并重跑一次物理检查再保存数据库。</p></div></div>
-<h3>八、与 40nm 项目对齐的自检清单</h3>
-<p>把本课知识收进一张可执行的清单，第 12 课交接时会直接引用：</p>
-<div class="tbl"><table><thead><tr><th>检查项</th><th>合格标准</th><th>检查命令/入口</th></tr></thead><tbody><tr><td>Row 方向交替</td><td>相邻行 R0/MX 交替，无全同行</td><td>GUI 显示 Row，抽查相邻两行</td></tr><tr><td>Rail 对齐</td><td>每行上下边界电源轨与相邻行互补</td><td>放大任意两行交界处</td></tr><tr><td>Tap 覆盖</td><td>全 Core 覆盖、间距合规、倍高单元区域完整</td><td>addWellTap 日志 + 抽查</td></tr><tr><td>Endcap 封边</td><td>所有 Row 两端与宏边界有 boundary 单元</td><td>显示 Std-Cell 层抽查</td></tr><tr><td>Track 方向交替</td><td>相邻金属层 H/V 交替</td><td>getTracks 输出或 Track 显示</td></tr><tr><td>宏 Pin 落 Track</td><td>抽查 3 颗宏的信号 Pin 落点</td><td>点 Pin 看坐标 vs Track</td></tr><tr><td>可放置率</td><td>Row 总长 × Row 高 ≥ 单元总面积 ÷ 目标利用率</td><td>用本课 Tcl 脚本复算</td></tr></tbody></table></div>
-<div class="lab"><div class="lab-h"><span class="lab-tag">动手</span>上机练一遍</div><div class="lab-b"><ol><li>恢复第 9 课起点快照，用 GUI 打开 Row、Site、Track 三层显示。</li><li>抽查任意两行相邻 Row 的方向，确认 R0/MX 交替，截图记录。</li><li>查询 Site 的 Width/Height/SYMMETRY，与库 LEF 里的 SITE 声明对照。</li><li>运行 <code>getTracks</code> 输出 M2~M6 的方向与 pitch，手工抄成一张表。</li><li>检查 Well Tap 与 Endcap 的覆盖：任选三行，沿行走一遍确认 tap 间距与两端 endcap。</li><li>选一颗宏，放大其信号 Pin，确认至少 80% 的 Pin 落在 Track 网格上，记录落点偏差。</li><li>用第 4 节的 Tcl 复算 Row 右端，并顺手算出「可放置率」，记入交接表。</li><li>把以上七项证据（截图/命令输出）按验收模板归档，命名 <code>l9_grid_evidence</code>。</li></ol>
-<p>验收标准：清单 8 项全部有证据；任何一项不达标，回到对应小节修完再归档。</p></div></div>
-<div class="pit"><div class="pit-h">常见坑 · 只看 Row 长度不看 Track，就断定通道够用</div><div class="pit-b"><p><strong>现象</strong>：宏之间留了 2 μm 通道，按 Site 宽度一算能塞十几行单元，觉得肯定够。</p>
-<p><strong>事实</strong>：通道里要跑的是<strong>布线轨道</strong>不是单元。2 μm ÷ M4 pitch（约 0.2 μm）= 10 条 Track，再扣掉 PG 占用的轨道、宏 Pin 引出的轨道，真正可用的信号轨道可能只剩 6 条。</p>
-<p><strong>后果</strong>：place 收敛时工具会硬往这条通道塞线，overflow 出现在 macro 边界，route 阶段绕不过去，被迫回 floorplan 重摆宏——返工成本远高于在 floorplan 阶段多算一步。</p>
-<p><strong>做法</strong>：估算通道容量永远用 Track pitch 计算，并预留 PG 与 pin access 的份额；关键通道在 floorplan 阶段就用 trial route 试探一遍（第 11 课展开）。</p></div></div>
-<div class="pit"><div class="pit-h">常见坑 · 倍高单元和普通单元混放时，忘了检查跨行对齐</div><div class="pit-b"><p><strong>现象</strong>：库里有 2× 高度的单元，place 后 checkPlace 报 off-row，怎么合法化都清不掉。</p>
-<p><strong>事实</strong>：倍高单元要求跨行组合固定（R0+MX 或 MX+R0），如果它落点处的第一行是「错误奇偶」，永远不会合法。</p>
-<p><strong>做法</strong>：确认库的倍高单元跨行要求 → 检查 Row 起始行的奇偶方向 → 必要时在受影响 Row 区间重建 Row（保证从正确奇偶开始），而不是反复 place。</p></div></div>
-<div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul><li>能说出 Site 的五个属性，并解释单元宽度为什么必须是 Site Width 整数倍</li><li>能解释 Row 方向为什么要 R0/MX 交替，和电源轨的对齐关系</li><li>能说出倍高单元的三条硬规则，以及 off-row 反复清不掉时的排查入口</li><li>能用 Track pitch 估算通道容量，并知道要预留 PG 与 pin access 份额</li><li>能区分 filler / decap / tap / endcap 四类物理单元的作用与插入时机</li><li>能说出 NTS 路由的收益与代价，知道交接时要检查 NTS 使用率</li><li>会跑「八、自检清单」的七项检查并归档证据</li></ul></div>
+<h4>5.4 剪 Row：为「大块头」腾车位</h4>
+<p>停车场里有几台大型卡车（Macro，比如 SRAM）占了好几排车位，这些位置的车位线必须擦掉——这就是剪 Row（cutRow）。四种场景要剪：</p>
+<div class="tbl"><table><thead><tr><th>场景</th><th>谁来剪</th><th>要注意什么</th></tr></thead><tbody><tr><td>Macro 占位区</td><td>工具按 Macro 外形加 Halo 自动剪</td><td>Halo 多宽就剪多宽，不用手工补</td></tr><tr><td>Region/Fence 约束区</td><td>工具按约束剪</td><td>约束删了 Row 不会自动长回来，要重建</td></tr><tr><td>IO 走线穿越 Core</td><td>手工剪</td><td>40nm 项目 die 内无穿越，用不上</td></tr><tr><td>PG 结构避让</td><td>一般不剪</td><td>Rail 是贴着 Row 走的，剪了 Rail 就断</td></tr></tbody></table></div>
+<p>一句话纪律：<strong>剪 Row 让工具按约束自动做，手工剪只在完全明白后果时用</strong>。每剪一次，用第 4 节的脚本复算一遍「车位总数」，因为车位少了多少，直接决定第 15 课能不能放下所有单元。</p>
+<h3>六、布线轨道（Track）：车道中心线</h3>
+<h4>6.1 Track 是什么、为什么它说了算</h4>
+<p>如果说 Site 管的是「车停哪」，Track 管的就是「线走哪」。芯片的每层金属上，工具只能沿着预定义的中心线布线——这些中心线就是 Track。它的三个作用，每一个都直接决定后面课程的成败：</p>
+<ol><li><strong>信号线只能沿 Track 走</strong>。第 15~20 课所有布线，都发生在这些线上。</li><li><strong>Pin 最好落在 Track 上</strong>。第 11 课讲 Pin Access——一个 Pin 如果偏离 Track，连线就要「歪着接」，又费空间又费时序。</li><li><strong>通道容量 = 通道宽度 ÷ Track 间距</strong>。第 11 课判断宏之间通道够不够，分母就是它。</li></ol>
+<h4>6.2 读 Track 表：只看三列</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">getTracks  ;# 输出全设计每层的 Track 定义</span></code></pre></div>
+<p>输出里的关键信息就三列，学会了 30 秒能读完：</p>
+<div class="tbl"><table><thead><tr><th>列</th><th>白话解释</th><th>为什么要看</th></tr></thead><tbody><tr><td>Direction</td><td>这层金属的车道是横的还是竖的</td><td><strong>相邻层必须横竖交替</strong>——不交替，换层连不通</td></tr><tr><td>Pitch</td><td>相邻两条车道的间距</td><td>决定通道能并排走几条线（容量）</td></tr><tr><td>Offset</td><td>车道网格的起点偏移</td><td>和 Site/Row 对齐相关，改它会牵动所有 Pin 的落点</td></tr></tbody></table></div>
+<p>40nm 项目 M2 到 M6 的 Pitch 在 0.2 μm 量级——也就是说一条 2 μm 宽的通道，理论上能并排走 10 条线。这个数字请记住，第 11 课算通道容量时天天用。</p>
+<h4>6.3 宏的 Pin 和 Track 错位：查出来，别硬扛</h4>
+<p>SRAM 等宏是别人画的，它的 Pin 位置未必落在我们的 Track 网格上，就像隔壁小区的门开在了我们车道的半格上。错位的后果是连线要绕半格才能接上，通道一紧就接不通。</p>
+<p>处理顺序永远三步：<strong>先确认宏的 LEF 版本没错</strong> → <strong>再试试微调 Track 的 Offset 或补一层局部 Track</strong> → <strong>最后才考虑给这颗宏单独开特殊规则</strong>。不要一上来就改全局 Track——全设计的 Pin 落点都会跟着动，等于把停车场重新划线。</p>
+<h3>七、物理单元家族：停车场的服务设施</h3>
+<p>Placement 之后、布线之前，Row 里会插入四类「不做逻辑运算」的特殊单元。面试爱考它们的分工，实际项目里插错顺序会返工。用停车场的比喻一次记牢：</p>
+<div class="tbl"><table><thead><tr><th>单元</th><th>停车场比喻</th><th>真实作用</th><th>什么时候插</th></tr></thead><tbody><tr><td>Endcap（边界单元）</td><td>排头排尾的挡车器</td><td>封住每排 Row 的两端，保证阱和电源轨连续</td><td>Row 建好后立刻插，最优先</td></tr><tr><td>Well Tap（阱接触）</td><td>定点消防栓</td><td>防 latch-up（5.3 节讲过）</td><td>Floorplan 完成后马上插</td></tr><tr><td>Filler（填充单元）</td><td>见缝插针的补位车</td><td>把 Row 的缝隙补满，满足阱连续和密度规则</td><td>Placement 合法化之后</td></tr><tr><td>Decap（去耦电容）</td><td>蓄水池</td><td>局部储电荷，高峰期（电路翻转瞬间）稳住电压</td><td>与 Filler 同期，热点区域多配</td></tr></tbody></table></div>
+<p><strong>顺序纪律一句话</strong>：挡车器和消防栓先来（它们要占固定车位），补位车和蓄水池最后来（它们负责见缝插针）。顺序反了，Tap 会被 Filler 挤走，阱就断了。</p>
+<div class="pit"><div class="pit-h">常见坑 · 为了给 ECO 腾地方，把 Filler 一把全删了</div><div class="pit-b"><p><strong>现象</strong>：ECO 要插几个单元，一看位置被 Filler 占了，<code>deleteFiller</code> 大片全删。</p>
+<p><strong>事实</strong>：Filler 不是随便填的杂物——它同时承担阱连续、密度规则、局部储能三个职责。大片删除后，这个区域的阱密度检查直接报错，动态电压也会因为少了「蓄水池」而恶化。</p>
+<p><strong>做法</strong>：只删 ECO 需要的那几个位置的 Filler；ECO 完成、布线收尾后，立刻重新 <code>addFiller</code> 补齐，再跑一次检查才保存数据库。</p></div></div>
+<h3>八、自检清单：这课学完要能独立跑一遍</h3>
+<div class="tbl"><table><thead><tr><th>检查项</th><th>合格标准</th><th>怎么查</th></tr></thead><tbody><tr><td>Row 方向交替</td><td>相邻行 R0/MX 交替</td><td>显示 Row，抽查两行</td></tr><tr><td>电源轨拉通</td><td>两行交界处 Rail 是连续直线</td><td>放大交界处看</td></tr><tr><td>Tap 覆盖</td><td>全 Core 覆盖、间距合规</td><td>addWellTap 日志 + 抽查三行</td></tr><tr><td>Endcap 封边</td><td>每排 Row 两端都有边界单元</td><td>显示标准单元层抽查</td></tr><tr><td>Track 横竖交替</td><td>相邻金属层方向交替</td><td>getTracks 输出</td></tr><tr><td>宏 Pin 落 Track</td><td>抽查宏的 Pin 大多落在网格上</td><td>点 Pin 看坐标</td></tr><tr><td>车位余量</td><td>车位总面积 ≥ 单元总面积 ÷ 目标利用率</td><td>用第 4 节脚本复算</td></tr></tbody></table></div>
+<div class="lab"><div class="lab-h"><span class="lab-tag">动手</span>上机练一遍</div><div class="lab-b"><ol><li>恢复本课快照，打开 Row、Site、Track 三层显示，找到停车场和车道的感觉。</li><li>抽查相邻两行 Row 的方向，确认 R0/MX 交替，截图。</li><li>查 Site 的宽度和高度，跟库文件里的声明对一下。</li><li>跑 <code>getTracks</code>，把 M2~M6 的方向和间距手工抄成一张小表。</li><li>任选三行，沿行走一遍：确认 Tap 间距合规、两端有 Endcap。</li><li>选一颗宏放大它的 Pin，数一数 10 只里几只落在 Track 上。</li><li>用第 4 节脚本复算 Row 右端，顺手算出车位余量，记进交接表。</li></ol>
+<p>验收标准：清单 7 项全部有证据；任何一项不过关，回到对应小节弄懂再修。</p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · 通道够不够，用「车位宽度」去算</div><div class="pit-b"><p><strong>现象</strong>：两颗宏之间留了 2 μm 空隙，按 Site 宽度一算能塞十几排单元，觉得肯定够用。</p>
+<p><strong>事实</strong>：这条空隙里要跑的是<strong>布线</strong>不是单元。用 Track 间距（0.2 μm）算：2 ÷ 0.2 = 10 条线；再扣掉电源线占的、宏 Pin 引出占的，真正能用的可能只剩 6 条。</p>
+<p><strong>后果</strong>：第 15 课布局时工具硬往这条缝里塞线，第 18 课布线时绕不过去，被迫回 floorplan 重摆宏——一次返工一整天。</p>
+<p><strong>做法</strong>：估算通道永远用 Track 间距算，并且给电源线和 Pin 引出留份额；关键通道在 floorplan 阶段就先「试绕」一遍（第 11 课讲）。</p></div></div>
+<div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul><li>能用停车场的比喻说清 Site、Row、Track 各管什么</li><li>能解释单元宽度为什么必须是 Site 宽度的整数倍</li><li>能解释 Row 为什么 R0/MX 交替，以及和电源轨的关系</li><li>能说出倍高单元的三条规矩，知道 off-row 清不掉先查什么</li><li>能用 Track 间距算通道容量，并记得留出电源和 Pin 的份额</li><li>能区分 Endcap / Tap / Filler / Decap 四类单元，说出插入顺序</li><li>会跑本课 7 项自检并归档证据</li></ul></div>
   <div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">学完本课 · 下一课 →</button></div>
 </section></article>
 
