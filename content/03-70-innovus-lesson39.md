@@ -17,6 +17,12 @@ summary: 从供电入口追到标准单元和 Macro，读懂现有脚本的宽�
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
 
+:::note leon 项目脚本
+**03 段第 59–83 行**　逐段追踪 Metal1 Rail、Macro Ring 与横竖 Stripe。把 width、spacing、set-to-set 和 offset 标到两张图上，说明改一个参数怎样同时影响供电路径和信号布线资源。
+
+[打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-powerplan)
+:::
+
 ### 一、先沿电流路径读脚本
 
 项目中的 PG 脚本可能由电源专家、后端团队或项目负责人维护。作为数字后端工程师，本课要能确认脚本接对了哪些对象、参数改变会影响哪里，以及出现问题时先看哪一段。沿着 VDD 和 VSS 分别追踪，确认网名、金属层与接口。

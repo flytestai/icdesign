@@ -18,6 +18,12 @@ summary: ECO 是 Engineering Change Order，工程变更。
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
 
+:::note leon 项目脚本
+**05 段第 75–87 行**　读清 selectNet -clock、globalDetailRoute 和 fixed 的作用范围。本段是选中时钟网的布线流程；用本课 ECO 方法在独立副本只改一支，再核对共享分支和受影响的 Sink。
+
+[打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-cts)
+:::
+
 :::goal 能说清 Clock Tree ECO 和「重跑一次 CTS」的区别，知道什么情况该用 ECO、什么情况必须重跑；能区分「改 Spec（改目标）」和「改物理树（动 buffer）」这两类动作，不会混着用；能判断局部 skew 异常该从哪查（是某分支太长，还是某个 sink 天生偏）；能说清为什么改一个 skew group 会影响别的分支（树是共享的）；能评估一次 ECO 的代价（面积、功耗、对别处的影响）。
 :::
 :::scene CTS 跑完了，整体看着还行，但有几个局部问题：某两条路径之间 skew 大、某个分支 insertion delay 明显偏长。**重跑整个 CTS 代价太大**（几小时算力、而且可能把已经好的地方弄坏）。这一课讲 ECO——只动有问题的那一小块，不动全局。核心难点是：**时钟树是共享的，你动一根分支，整棵树都要重新平衡**。

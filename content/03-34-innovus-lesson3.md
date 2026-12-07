@@ -18,6 +18,12 @@ summary: Floorplan 中文叫布局规划，是在摆标准单元之前先规划�
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
 
+:::note leon 项目脚本
+**02 段第 13–36 行**　标出 -d 的 Die 尺寸和四侧边距，比较 -s 的 Core 尺寸口径。结合实际截图核对 llcorner、Site、Row 和 Track，写出至少一个几何对象的数据库读数。
+
+[打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-floorplan)
+:::
+
 这是 40nm Innovus 项目实操的第 3 课，也是 10 节 Floorplan 的第一课。
 
 #### 一、本课学完你能做什么

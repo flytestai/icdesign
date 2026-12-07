@@ -18,6 +18,12 @@ summary: 上一课 CTS 建好真实时钟树，本课修 hold。除 Hold Buffer 
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
 
+:::note leon 项目脚本
+**06 段第 25–40 与 73–96 行**　从 CTS 快照开始，确认传播时钟后比较 Setup/Hold。选择一条负 Hold 路径，从报告区分数据信号太早与时钟路径改变，复查修复后的 Setup 裕量。
+
+[打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-postcts)
+:::
+
 :::goal 能解释为什么 CTS 之后 hold 才第一次成为真问题（时钟从 ideal 变真实）；能说清 hold 违例的本质是「数据来得太早」而不是「太晚」；能判断该用 hold buffer 还是 delay cell，以及各自代价；能说清修 hold 为什么会把 setup 弄坏，以及怎么避免；能按「先修 DRV、再修 hold、回头看 setup」的顺序做 Post-CTS 收敛；能用修复前后的 WNS/TNS/违例数对比判断是否真的变好。
 :::
 :::scene CTS 建完时钟树，时钟终于变成真实的了：每个触发器的时钟到达时间都不一样。**这时候一个之前一直隐身的敌人出现了——hold 违例。** place 阶段它一直不存在（因为时钟理想），现在突然大面积冒出来。这一课讲清 hold 是怎么来的、怎么修、以及修它为什么又会把 setup 弄坏。

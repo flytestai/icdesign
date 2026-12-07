@@ -17,6 +17,12 @@ summary: 审计宏旁 Row 的连续性与方向，区分摆放网格与布线轨
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
 
+:::note leon 项目脚本
+**02 段第 77–105 行**　把 EndCap 边/角参数与库实际 Master 一一对照，找出 rightEdge 引用了左边变量。测量两段连续 Row，检查 DECAP8 的 Tap 资格、插入范围和实际间隔。
+
+[打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-floorplan)
+:::
+
 ### 一、同一坐标要过三种网格检查
 
 第 3 课认识了 Row 和 Site，第 9 课用它们找出 Floorplan 看上去宽敞却放不下单元的原因。选中宏单元的边缘后，要把可摆单元、能画金属形状、能接线这三个问题分开问。

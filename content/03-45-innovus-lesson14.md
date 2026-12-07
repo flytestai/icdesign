@@ -18,6 +18,12 @@ summary: Core Utilization 表示标准单元面积与可放置区域面积之间
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
 
+:::note leon 项目脚本
+**04 段第 22–32 行**　区分 maxDensity 0.7 与本地窗口的真实密度，核对项目口径和路由层后再比较 CH-01 的 H/V 溢出。用相同输入跑两份候选，只改一项约束。
+
+[打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-prects)
+:::
+
 ### 本课跟做｜在合法布局上修一个热点
 
 :::fig stage3-l14-2.png | 真实 Innovus 20.10。①定位 Place。②进入右侧 Overlay，按本机版本切换 Density 或 Congestion。

@@ -1,0 +1,205 @@
+# [001] 原文分隔处保留，用来区分前后的操作块。
+##############################################################
+# [002] 标识本段实现任务与用途。
+# Description : Initialize Floorplan in Innovus
+# [003] 记录这段参考脚本的作者信息。
+# History     : Created by Yanfuti
+# [004] 原文分隔处保留，用来区分前后的操作块。
+##############################################################
+
+# [006] 加载公共定义。当前脚本在 scripts/ 与 ../scripts/ 两种路径间切换，需统一工作目录。
+source scripts/00_common_initial_settings.tcl
+# [007] 加载用户自定义 Tcl 过程；该文件未附，尤其要核对自定义扫描链过程。
+source scripts/yanfuti_procs.tcl
+
+# [009] 设置阶段标识和目录等变量。
+### variables
+# [010] 标识当前步骤，供输出目录、报告和保存点命名。
+set current_step "02_innovus_floorplan"
+# [011] 标识上游步骤；恢复前确认该保存点确实存在且属于同一 Top。
+set before_step  "01_innovus_import"
+
+# [013] 从上一个检查点加载设计。
+### restore design
+# [014] 按这一脚本的上下游变量恢复数据库。核对 Top、数据目录、伴随文件和工作目录，再读入后续约束。
+restoreDesign data/${before_step}/${before_step}.enc.dat $design
+
+# [016] 定义 Die/Core 几何和原点。
+### initialize shape
+# [017] 参数注释，说明宽高和四侧边距分别对应 Die 与 Core 的不同口径。
+# -d <W H Left Bottom Right Top>          # by DIE size and core to edge (list, required)
+# [018] 原文已注释，此行不会执行。依所选模式构建 Floorplan。-d 给 Die 尺寸与四侧间距，-s 给 Core 尺寸；此课回读实际网格吸附后的边界。
+#floorPlan -d 1000 800.28 1.0 1.71 1.0 1.71
+# [019] 依所选模式构建 Floorplan。-d 给 Die 尺寸与四侧间距，-s 给 Core 尺寸；此课回读实际网格吸附后的边界。
+floorPlan -site CoreSite -d 930 600.28 0 1.71 0 1.71 -fplanOrigin llcorner
+# [020] 原文分隔处保留，用来区分前后的操作块。
+#
+# [021] 参数注释，说明宽高和四侧边距分别对应 Die 与 Core 的不同口径。
+## -s <W H Left Bottom Right Top>          # by core size and core to edge (list, required)
+# [022] 原文已注释，此行不会执行。依所选模式构建 Floorplan。-d 给 Die 尺寸与四侧间距，-s 给 Core 尺寸；此课回读实际网格吸附后的边界。
+#floorPlan -s 1000 800.28 1.0 1.71 1.0 1.71
+# [023] 原文分隔处保留，用来区分前后的操作块。
+#
+# [024] 列出 Floorplan 原点方式，检查后续偏移与绝对坐标使用同一原点。
+## -fplanOrigin {center llcorner}
+# [025] 原文已注释，此行不会执行。依所选模式构建 Floorplan。-d 给 Die 尺寸与四侧间距，-s 给 Core 尺寸；此课回读实际网格吸附后的边界。
+#floorPlan -s 1000 800.28 1.0 1.71 1.0 1.71 -fplanOrigin llcorner
+# [026] 原文已注释，此行不会执行。依所选模式构建 Floorplan。-d 给 Die 尺寸与四侧间距，-s 给 Core 尺寸；此课回读实际网格吸附后的边界。
+#floorPlan -s 1000 800.28 1.0 1.71 1.0 1.71 -fplanOrigin center
+# [027] 原文分隔处保留，用来区分前后的操作块。
+#
+# [028] 预留异形多边形 Floorplan 的备选示例。
+## rectilinear (polygon)
+# [029] 原文已注释，此行不会执行。切换几何相关的应用偏好；原样例用于启用异形平面。
+#setPreference EnableRectilinearDesign 1
+# [030] 原文已注释，此行不会执行。为指定对象设置异形 Floorplan 多边形；核对点序、边界与网格。
+#setObjFPlanPolygon Cell $design 0.0 0.0 0.0 800.28 1000.0 800.28 1000.0 422.37 538.8 422.37 538.8 0.0
+
+# [032] 预留利用率报告，本片段无对应执行命令。
+# report utilization
+
+# [034] 轨道建立入口，本片段沿用默认或上游定义。
+### create tracks (optional)
+
+# [036] 行建立入口，本片段没有额外建行命令。
+### create rows (optional)
+
+# [038] 放置宏单元；实际调用在此版本中被注释。
+### place hard macros
+# [039] 原文已注释，此行不会执行。在当前上下文加载项目脚本，核对路径和依赖。
+#source scripts/place_hard_macros.tcl
+
+# [041] 分别设置布局间隔与布线限制；用实例名找到每个已实例化的宏。
+### create placement and routing halo around hard macros (instance name vs cell name, and reference name)
+# [042] 定义宏左侧的 Placement Halo 教学尺寸。
+set halo_left   2.0
+# [043] 定义宏右侧的 Placement Halo 教学尺寸。
+set halo_right  2.0
+# [044] 定义宏顶部的 Placement Halo 教学尺寸。
+set halo_top    2.0
+# [045] 定义宏底部的 Placement Halo 教学尺寸。
+set halo_bottom 2.0
+# [046] 设置宏周围 Routing Halo 的示例间隔。
+set rhalo_space 2.0
+# [047] 清理当前设计已有的 Macro Placement Halo；全选动作会影响原有项目约束。
+deleteHaloFromBlock -allBlock
+# [048] 清理当前设计的 Routing Halo；在副本中核对前后对象。
+deleteRoutingHalo -allBlocks
+# [049] 原文已注释，此行不会执行。按左、下、右、上的顺序给目标宏加 Placement Halo；宏名和 PDK 尺寸来自项目。
+#addHaloToBlock $halo_left $halo_bottom $halo_right $halo_top -allBlock
+# [050] 遍历查询到的宏实例；在空设计中先剔除 0x0 等无效查询结果。
+foreach macro [dbGet [dbGet top.insts.cell.subClass block -p2].name] {
+# [051] 按左、下、右、上的顺序给目标宏加 Placement Halo；宏名和 PDK 尺寸来自项目。
+    addHaloToBlock $halo_left $halo_bottom $halo_right $halo_top $macro
+# [052] 在目标宏周边按指定金属层范围加 Routing Halo，需核对层名、可用性和遮挡范围。
+    addRoutingHalo -space $rhalo_space -top Metal11 -bottom Metal1 -inst $macro
+# [053] 结束该循环的 Tcl 脚本体。
+}
+
+# [055] 原文已注释，此行不会执行。遍历查询到的宏实例；在空设计中先剔除 0x0 等无效查询结果。
+#foreach mem [dbGet [dbGet top.insts.cell.subClass block -p2].box ] {
+# [056] 原文已注释，此行不会执行。对指定矩形设置 Placement Blockage；soft 与 partial 的行为及密度选项应分别核对。
+#	createPlaceBlockage -type hard -box $mem
+# [057] 原文已注释，此行不会执行。结束该循环的 Tcl 脚本体。
+#}
+
+
+# [060] 为输入输出端口安排边界位置、层与固定状态。
+### place ports
+# [061] 用端口方向过滤输入端口，再读取名称；执行 editPin 前核对清单、空查询、Bus、时钟与复位。
+set input_ports [dbGet [dbGet top.terms.direction input -p].name]
+# [062] 把输入端口分配到左侧，设置起点、层、尺寸、排序与固定属性。查看本机 TRACK 计量选项及 Pin 接入。
+editPin -pinWidth 0.08 -pinDepth 0.32 -fixOverlap 1 -unit TRACK -spreadDirection clockwise -layer 5 -spreadType start -spacing 2 -start 0 220 -pin $input_ports -fixedPin -side LEFT
+# [063] 按方向取得输出端口名单；双向端口等对象需另行规划。
+set output_ports [dbGet [dbGet top.terms.direction output -p].name]
+# [064] 把输出端口分配到右侧，设置起点、层、尺寸、排序与固定属性。查看本机 TRACK 计量选项及 Pin 接入。
+editPin -pinWidth 0.08 -pinDepth 0.32 -fixOverlap 1 -unit TRACK -spreadDirection counterclockwise -layer 5 -spreadType start -spacing 2 -start 0 170 -pin $output_ports -fixedPin -side RIGHT
+# [065] 将端口设为 fixed，保护 IO 规划。操作前确认所选对象，写入后读回状态。
+dbSet top.terms.pStatus fixed
+# [066] 紧接 fixed 后将端口重设为 placed，覆盖前一个全局固定写入；应按项目保留一种明确状态。
+dbSet top.terms.pStatus placed
+
+# [068] 准备布局阻挡，结合实际类型判断能放哪些单元。
+### create placement blockages (hard, soft and partial)
+# [069] 原项目对 Blockage 的简写。以工具版本定义和实际阶段作用为准，Soft 不宜概括为只允许 Buffer/Inverter。
+# hard : no cells should be placed in hard blockages
+# [070] 原项目对 Blockage 的简写。以工具版本定义和实际阶段作用为准，Soft 不宜概括为只允许 Buffer/Inverter。
+# soft : only buffers and inverters are allowed
+# [071] 原项目对 Blockage 的简写。以工具版本定义和实际阶段作用为准，Soft 不宜概括为只允许 Buffer/Inverter。
+# partial : only allowed with specified max density
+# [072] 对指定矩形设置 Placement Blockage；soft 与 partial 的行为及密度选项应分别核对。
+createPlaceBlockage -type soft -density 50 -name pblkg_top -box {0.0000000000 1.7100000000 930.0000000000 174.4200000000}
+# [073] 对指定矩形设置 Placement Blockage；soft 与 partial 的行为及密度选项应分别核对。
+createPlaceBlockage -type soft -density 50 -name pblkg_bot -box {0.0000000000 420.6600000000 930.0000000000 598.5000000000}
+
+# [075] 布线阻挡的预留入口。
+### create routing blockage (optional)
+
+# [077] 加载边和角的 EndCap Master 配置并插入。
+### insert boundary cells (endcap)
+# [078] 指定 EndCap 实例命名前缀，后续删除和抽查都会用到它。
+set endcap_prefix   "ENDCAP"
+# [079] 选择左边候选边界 Master；FILL2 能否作为 EndCap 由库和 PDK 决定。
+set endcap_left     "FILL2"
+# [080] 定义右边候选 Master；脚本后续的 rightEdge 行误用了 left 变量。
+set endcap_right    "FILL2"
+# [081] 定义顶部候选边界 Master，需核对库允许的边与角搭配。
+set endcap_top      "FILL1"
+# [082] 定义底部候选边界 Master，需核对库允许的边与角搭配。
+set endcap_bottom   "FILL1"
+
+# [084] 按前缀清除已插入的物理单元；先核对实际匹配范围和前缀来源。
+deleteFiller -prefix $endcap_prefix
+# [085] 将 EndCap 模式恢复为默认，开始填写本次的边角单元。
+setEndCapMode -reset
+# [086] 为上侧的边缘分配候选 EndCap Master。核对方向和可用库单元。
+setEndCapMode -topEdge $endcap_top
+# [087] 为下侧的边缘分配候选 EndCap Master。核对方向和可用库单元。
+setEndCapMode -bottomEdge $endcap_bottom
+# [088] 为左侧的边缘分配候选 EndCap Master。核对方向和可用库单元。
+setEndCapMode -leftEdge $endcap_left
+# [089] 原文将右边 Master 设为左边变量；如需右侧配置，核对项目库后改用 endcap_right。
+setEndCapMode -rightEdge $endcap_left
+
+# [091] 为左下侧的角点分配候选 EndCap Master。核对方向和可用库单元。
+setEndCapMode -leftBottomCorner $endcap_bottom
+# [092] 为左上侧的角点分配候选 EndCap Master。核对方向和可用库单元。
+setEndCapMode -leftTopCorner $endcap_top
+# [093] 为右下侧的角点分配候选 EndCap Master。核对方向和可用库单元。
+setEndCapMode -rightBottomCorner $endcap_bottom
+# [094] 为右上侧的角点分配候选 EndCap Master。核对方向和可用库单元。
+setEndCapMode -rightTopCorner $endcap_top
+
+# [096] 为左下侧的边缘分配候选 EndCap Master。核对方向和可用库单元。
+setEndCapMode -leftBottomEdge $endcap_left
+# [097] 为左上侧的边缘分配候选 EndCap Master。核对方向和可用库单元。
+setEndCapMode -leftTopEdge $endcap_left
+# [098] 为右下侧的边缘分配候选 EndCap Master。核对方向和可用库单元。
+setEndCapMode -rightBottomEdge $endcap_right
+# [099] 为右上侧的边缘分配候选 EndCap Master。核对方向和可用库单元。
+setEndCapMode -rightTopEdge $endcap_right
+# [100] 用配置好的 Master 在行端、边和角插入 EndCap；插后报覆盖和摆放合法性。
+addEndCap -prefix $endcap_prefix
+
+# [102] 按项目间距及交错规则插入候选 Well Tap。
+### create well tap cells (fix latch up)
+# [103] 设置此次插入的 Tap 命名前缀，用于定位旧对象与复核。
+set welltap_prefix   "WELLTAP"
+# [104] 按前缀清除已插入的物理单元；先核对实际匹配范围和前缀来源。
+deleteFiller -prefix $welltap_prefix
+# [105] 以指定 Master、间隔与棋盘式布局插入 Tap；核对间距定义、边角和分段行。
+addWellTap -prefix $welltap_prefix -cell $welltap_ref -cellInterval 70 -checkerBoard
+
+# [107] 快照保存段，供后续步骤恢复。
+### save design
+# [108] 原文试图清理已有保存产物。Tcl 的 file delete 不会自行展开 *；实训先用新运行目录，保留可回退快照。
+file delete -force ${data_dir}/${current_step}.enc*
+# [109] 生成项目快照与伴随数据；用独立会话验证可恢复并对照下一阶段路径。
+saveDesign ${data_dir}/${current_step}.enc
+
+# [111] 原文分隔处保留，用来区分前后的操作块。
+##############################################################
+# [112] 该阶段原文结束标记。
+# END
+# [113] 原文分隔处保留，用来区分前后的操作块。
+##############################################################

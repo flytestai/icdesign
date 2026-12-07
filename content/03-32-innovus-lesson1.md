@@ -18,6 +18,12 @@ summary: 工具全称 Cadence Innovus Implementation System。本课从零讲清
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
 
+:::note leon 项目脚本
+**00 段第 5–14 行**　沿 design→网表→保存目录找出 leon 的三个基本入口。再看 01 段的 source，说明为什么从另一个工作目录启动时相同的相对路径会指向不同文件。检查启动命令、pwd、Top 与日志路径。
+
+[打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-common)
+:::
+
 课时定位：阶段三：40nm INNOVUS 项目实操；Innovus 的使用（2 课时）第 1 / 2 课时。
 
 #### 一、本课学完你能做什么

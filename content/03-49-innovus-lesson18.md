@@ -18,6 +18,12 @@ summary: CTS 不是打开数据库就直接运行 ccopt_design。正式运行前
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
 
+:::note leon 项目脚本
+**05 段第 19–46 与 55–59 行**　在生成 Spec 前核对时钟、Generated Clock、活动视图、路径单位和候选库单元。脚本未展示课上的 prerequisites 预检，先留同版检查日志再建树。
+
+[打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-cts)
+:::
+
 :::goal 能写出正确的 create_clock（周期、波形、名称）；能判断什么时候需要 create_generated_clock，以及它和主时钟的关系；能检查 SDC 里的时钟约束有没有问题（周期对不上、时钟名在网表里不存在、generated clock 的源没定义）；能说清 CTS 前必须确认的五项前置条件；能解释为什么 CTS 需要 MMMC 的多 view 支持；能筛出 CTS 可用的 clock buffer / inverter 列表，并知道为什么有些单元不能用于时钟树。
 :::
 :::scene CTS 是后端流程里**最不能返工**的一步。它一旦建错，后面 OptCTS、route 全建立在错的基础上；而且时钟树改起来比布局改起来难十倍。所以在跑 `ccopt_design` 之前，必须把前置条件逐条确认——**SDC 对不对、时钟名在网表里存不存在、buffer 列表能不能用、MMMC 有没有配全**。这一课就是跑之前的那张检查表。

@@ -1,0 +1,87 @@
+# [001] 原文分隔处保留，用来区分前后的操作块。
+##############################################################
+# [002] 标识本段实现任务与用途。
+# Common design settings
+# [003] 记录这段参考脚本的作者信息。
+# Created by Yanfuti
+# [004] 原文分隔处保留，用来区分前后的操作块。
+##############################################################
+# [005] 声明顶层设计身份。
+### design information
+# [006] 设置项目 Top 名称 leon，必须与门级网表中的顶层模块一致。
+set design "leon"
+
+# [008] 统一输出目录约定。
+### design data directory
+# [009] 设置快照根目录，相对路径按启动工作目录解析。
+set data_root       "./data"
+# [010] 设置报告根目录，供各步骤拼接自己的输出位置。
+set reports_root    "./reports"
+
+# [012] 收集门级网表输入。
+### gate level netlist files
+# [013] 初始化门级网表列表，后续按顺序追加网表。
+set import_netlists     ""
+# [014] 追加基础门级网表路径，文件名从设计变量派生。
+lappend import_netlists "../data/00_inputs/${design}.vnet.gz"
+
+# [016] 此处仅有标题；本段没有直接设置 SDC 路径。
+### SDC files
+
+# [018] 指定工艺物理库。
+### tech lef
+# [019] 指定工艺 LEF，提供层、过孔、Site、网格等物理规则。
+set tech_lef "../library/tech/tlef/gsclib045_tech.lef"
+
+# [021] 收集标准单元、存储器与 IO 的物理抽象。
+### library files
+# [022] 初始化单元与宏的物理 LEF 列表。
+set lef_files ""
+# [023] 追加高阈值标准单元的物理抽象，与时序库对应。
+lappend lef_files "../library/lef/gsclib045_hvt_macro.lef"
+# [024] 追加项目标准单元物理库 LEF。
+lappend lef_files "../library/lef/gsclib045_macro.lef"
+# [025] 追加 256×32 SRAM 宏的物理抽象。
+lappend lef_files "../library/lef/MEM1_256X32.lef"
+# [026] 追加 128×32 SRAM 宏的物理抽象。
+lappend lef_files "../library/lef/MEM2_128X32.lef"
+# [027] 追加项目 IO 库 LEF，核对顶层 Pad/Port 模型。
+lappend lef_files "../library/lef/pdkIO.lef"
+# [028] 追加 Pad 物理 LEF。
+lappend lef_files "../library/lef/pads.lef"
+
+# [030] 声明不同 RC 角的 QRC 技术输入。
+### PEX tech
+# [031] 登记 rcbest 的 QRC 技术文件；确认 MMMC RC Corner 如何引用并启用它。
+set qrc_tech(rcbest)        "../library/tech/qrc/rcbest/qrcTechFile"
+# [032] 登记 rcworst 的 QRC 技术文件；确认 MMMC RC Corner 如何引用并启用它。
+set qrc_tech(rcworst)       "../library/tech/qrc/rcworst/qrcTechFile"
+# [033] 登记 typical 的 QRC 技术文件；确认 MMMC RC Corner 如何引用并启用它。
+set qrc_tech(typical)       "../library/tech/qrc/typical/qrcTechFile"
+
+# [035] 记录每阶段期望分析的场景。
+### view (scenarios) of each step
+# [036] 记录默认的功能慢角/较差 RC 期望场景；这里只赋值，需要在 MMMC 配置中实际创建和激活。
+set default_scenarios  "func_slow_rcworst"
+# [037] 记录 Placement 希望使用的功能慢角 Setup 场景；要核对实际活动 View 和分析覆盖。
+set placeopt_scenarios "func_slow_rcworst"
+# [038] 记录建树预期的 CTS 专用场景；核对 SDC、时钟和 View 绑定。
+set cts_scenarios      "cts_slow_rcworst"
+# [039] 记录 Post-CTS 希望分析的慢角/快角场景；需在实际 MMMC 配置中核对 Setup/Hold 活动集合。
+set clockopt_scenarios "func_slow_rcworst func_fast_rcbest"
+# [040] 记录 Post-Route 希望分析的慢角/快角场景；实际生效取决于视图脚本。
+set routeopt_scenarios "func_slow_rcworst func_fast_rcbest"
+
+# [042] 列出物理单元候选 Master。
+### cells type settings
+# [043] 列出不同宽度的候选 Filler Master，核对库、行高和供电规则。
+set fillers_ref     "FILL1 FILL16 FILL2 FILL32 FILL4 FILL64 FILL8"
+# [044] 本项目把 DECAP8 配作 Tap 候选；仅凭名称无法确认它具备 Well/Substrate Tap 功能，需核对 PDK 与库规则。
+set welltap_ref     "DECAP8"
+
+# [046] 原文分隔处保留，用来区分前后的操作块。
+##############################################################
+# [047] 该阶段原文结束标记。
+# END
+# [048] 原文分隔处保留，用来区分前后的操作块。
+##############################################################

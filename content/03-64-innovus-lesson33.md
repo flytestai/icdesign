@@ -18,6 +18,12 @@ summary: 学习 Track、GCell、Global Route 与不同网络的布线职责。�
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
 
+:::note leon 项目脚本
+**07 段第 37–51 与 70–71 行**　把 Metal1–Metal9 的信号层配置、时钟路由类型与全局规划对应起来，区分实际 GCell 供需和工具 routeDesign 的组合入口。保留同窗 H/V 和供电预留。
+
+[打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-route)
+:::
+
 :::goal 能说清 Route 在流程里的位置（CTS 之后为什么要布线、布完还要验什么）；能解释 Metal Layer 的方向性（为什么奇数层横向、偶数层纵向）；能说清 Track、GCell、Guide 三个层次各是什么；能区分 globalRoute / sroute / nanoroute 三个引擎的分工，以及顺序为什么不能乱；能读懂 congestion map 并判断能不能进 detail route；能用 short/open 的判据判断这一版布线行不行。
 :::
 :::scene 时钟树建好了，现在要把**几十万根线**连起来——按网表说谁连谁，用金属和 Via 在立体结构里走通。这是后端最耗算力、最容易出问题的一步。**布不通的根因往往在很早的阶段**（FP 尺寸、macro 摆位、密度），但问题要到这一步才暴露。所以这一课不只讲「怎么布」，更讲「布不通时怎么回查」。

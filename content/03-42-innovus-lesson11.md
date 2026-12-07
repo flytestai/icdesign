@@ -17,6 +17,12 @@ summary: 用五项几何与可布线检查冻结 Floorplan，另建会话恢复�
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
 
+:::note leon 项目脚本
+**02 段第 9–14 与 107–109 行**　对照当前与上游保存路径，发现 data_dir 未在本段定义。用一份完整快照、一份可回放 Tcl 和一份同版 DEF，核对宏、端口、Row 与约束的保留范围。
+
+[打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-floorplan)
+:::
+
 ### 一、先冻结身份，再验收物理对象
 
 先记录 Top、Run ID、网表、LEF、SDC、MMMC、宏库版本和坐标单位。把第 3–11 课的检查转成一页清单。每条写明查看位置、结果和证据文件。

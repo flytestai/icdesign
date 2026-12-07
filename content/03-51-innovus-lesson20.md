@@ -18,6 +18,12 @@ summary: CTS 的任务是把 Ideal Clock 变成实际的时钟网络。它会在
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
 
+:::note leon 项目脚本
+**05 段第 67–107 行**　识别 -cts 模式，跟读传播时钟设置、选择时钟网、路由与固定动作。打开真实报告，对同一 View 读树、组、Sink 总数和最差路径；用前后日志核对是否发生源延迟变化。
+
+[打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-cts)
+:::
+
 :::goal 能解释 ccopt_design -cts 与完整 ccopt_design 的执行区别；能独立完成 CTS 运行前数据库备份和前置检查；能解释 Clustering、Virtual Balancing、Physical Implementation 三个内部阶段；在正确的 Post-CTS 约束和活动视图下执行 CTS；生成 Clock Tree、Skew Group 和 Post-CTS Timing 报告；检查 Clock Buffer 数量、Tree Level、Area、Insertion Delay 和 Skew；使用 CCOpt Clock Tree Debugger 进行树状检查和 Layout Cross-Probing；识别常见 CTS 失败原因，并学会从同一 Pre-CTS Checkpoint 恢复重跑。
 :::
 :::scene 前置条件确认完了，参数也配好了，现在真正按下「执行」。这一课讲三件事：**跑之前必须先备份**（CTS 失败率高，没备份就得从头做）、**工具内部在三个阶段做什么**（知道这个才能判断失败在哪一步）、**跑完怎么验**（光看「完成」两个字不算数）。CTS 是后端流程里最容易一次跑不对的一步，所以「能重跑」和「知道错在哪」比「一次做对」更实际。

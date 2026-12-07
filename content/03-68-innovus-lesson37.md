@@ -18,6 +18,12 @@ summary: 本课在已布线的设计上做增量优化。除 optDesign -postRout
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
 
+:::note leon 项目脚本
+**08 段第 73–98 行**　读懂 Post-Route 的优化、状态保存和 redirect -tee。对照本课 Via 修复案例，只改一处后重新提取、复跑 Setup/Hold 与几何/连通，说明是否能放行。
+
+[打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-routeopt)
+:::
+
 :::goal 能说清 OptRoute 和之前 Route 的关系（不是重布，是在已布线基础上做局部优化）；能解释 optDesign -postRoute 与 incremental route 各自改什么；能在 ECO 前保存基线和数据库，并在改完之后对比四项指标；能读懂 DRC marker 的五个字段，判断该修哪一条；能处理 ECO 后常见的三类问题（open / short / 修改过的 net）。
 :::
 :::scene 布完了、DRC 也修了一轮，但离签核还有距离：时序没到、还有些 DRC。**全部重布代价太大**（几小时甚至几天），而且会把已经好的地方弄坏。OptRoute 就是在已布好的线上做局部优化：调驱动、局部重布、定向修 DRC。这一课的核心是「精准下刀」，不动大范围。

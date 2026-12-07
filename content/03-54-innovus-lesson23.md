@@ -18,6 +18,12 @@ summary: 上一课我们已经学习了 Max Transition、Max Capacitance、Max F
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
 
+:::note leon 项目脚本
+**06 段第 50–75 与 95–98 行**　定点比较优化前后的布局、增量 Buffer 和拥塞窗口。对同一 Macro/IO 邻域核对密度与放置合法性，用课程表里的数据判定是否回退。
+
+[打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-postcts)
+:::
+
 :::goal 能解释 CTS 之后为什么还要再动布局（插了成千上万个 clock buffer，密度和拥塞都变了）；能说出 clock buffer 分布不均会造成什么后果（局部密度爆掉、skew 变差）；会看 clock buffer 的物理分布而不是只看数量；能识别局部拥塞热点并判断该局部处理还是回上游改；能解释 clock 布线和 PG stripe 之间的资源冲突，以及怎么协调；能列出进 detailed route 前的物理质量验收项。
 :::
 :::scene CTS 往版图里插了成千上万个 clock buffer——这些新单元会打破你之前精心调好的布局。**密度分布变了、拥塞位置变了、原本宽松的区域可能突然爆掉。** 所以 CTS 之后必须再动一次布局：把挤的地方疏开、把 clock buffer 和 macro 的关系理顺、把拥塞热点提前处理掉。这一课就是 CTS 到 route 之间的最后一次「整理房间」。

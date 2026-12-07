@@ -18,6 +18,12 @@ summary: 汇总布线、寄生与时序基线，保存可恢复的 ECO 输入，
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
 
+:::note leon 项目脚本
+**07 段第 75–98 行**　找出 saveDesign、DRC、连通、删除预留与 checkPlace 的先后顺序。核对报告与快照的约束状态，标注缺失的天线和提取证据，再交给 ECO。
+
+[打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-route)
+:::
+
 :::goal 能从布线数据库形成可恢复的 ECO 基线，记录几何、连通、天线、寄生和时序证据，判断接下来要改哪里。
 :::
 

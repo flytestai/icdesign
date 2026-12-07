@@ -134,6 +134,11 @@ def main():
                 fail.append(f"课程链接不可达：{lid} -> {href}")
         if lid != build.INNOVUS_GUIDE and not all(key in html for key in ("本课实训", "交付：", "#practice")):
             fail.append(f"课程缺少实训任务或交付要求：{lid}")
+        if lid != build.INNOVUS_GUIDE and not re.search(r'href="/lesson/03-01-innovus-plan/#leon-[a-z]+"', html):
+            fail.append(f"课程缺少 leon 项目脚本入口：{lid}")
+    guide_html = lesson_html(build.INNOVUS_GUIDE)
+    if guide_html.count('<details class="leon-source">') != 10:
+        fail.append("导读应提供 10 段 leon 脚本逐行注释")
     pack = root / "downloads" / "stage3-innovus-lab.zip"
     if pack.is_file():
         with ZipFile(pack) as project:
@@ -142,7 +147,8 @@ def main():
                 "rtl/stage3_block.v", "inputs/top.sdc", "cases/floorplan-review-template.md",
                 "cases/project-review-cases.csv",
             }
-            if project.testzip() is not None or not required.issubset(project.namelist()):
+            leon_files = {name for name in project.namelist() if re.fullmatch(r"leon/0[0-9]-[a-z]+\.tcl\.txt", name)}
+            if project.testzip() is not None or not required.issubset(project.namelist()) or len(leon_files) != 10:
                 fail.append("阶段三实训包损坏或不完整")
     else:
         fail.append("缺少阶段三实训包")

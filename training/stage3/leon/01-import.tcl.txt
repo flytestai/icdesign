@@ -1,0 +1,75 @@
+# [001] 原文分隔处保留，用来区分前后的操作块。
+##############################################################
+# [002] 标识本段实现任务与用途。
+# Description : Read Gate Level Netlist into Innovus
+# [003] 记录这段参考脚本的作者信息。
+# History     : Created by Yanfuti
+# [004] 原文分隔处保留，用来区分前后的操作块。
+##############################################################
+
+# [006] 加载公共定义。当前脚本在 scripts/ 与 ../scripts/ 两种路径间切换，需统一工作目录。
+source  ../scripts/00_common_initial_settings.tcl
+
+# [008] 设置阶段标识和目录等变量。
+### variables
+# [009] 标识当前步骤，供输出目录、报告和保存点命名。
+set current_step "01_innovus_import"
+# [010] 用报告根目录和步骤名组成路径；留意部分实际报告写到了 myreports。
+set reports_dir "${reports_root}/${current_step}"
+# [011] 用数据库根目录和步骤名组成路径；检查保存点是否与下一步恢复路径一致。
+set data_dir "${data_root}/${current_step}"
+# [012] 建立 报告目录，避免报告重定向时路径不存在。
+file mkdir $reports_dir
+# [013] 建立 数据库保存目录；核对下一阶段使用的实际路径。
+file mkdir $data_dir
+
+# [015] 准备 Innovus 导入的输入与 Top 变量。
+### design settings
+# [016] 把公共设置中的设计名送给 init_design 作为顶层。
+set init_top_cell $design
+# [017] 保留空的逻辑模块用于层次识别；核对这是否符合综合和导入约定。
+setImportMode -keepEmptyModule true
+# [018] 拼接技术 LEF 与单元/宏 LEF 列表，技术 LEF 排在前面。
+set init_lef_file [concat $tech_lef $lef_files]
+# [019] 把门级网表列表传给 Innovus 导入。
+set init_verilog $import_netlists
+# [020] 指定项目供电网名 VDD，随后用于全局 PG 映射。
+set init_pwr_net "VDD"
+# [021] 指定项目地网 VSS，随后用于全局 PG 映射。
+set init_gnd_net "VSS"
+# [022] 指定 MMMC 输入脚本；脚本内容未提供，需核对实际 SDC、Liberty、RC Corner 与 View。
+set init_mmmc_file "../scripts/viewDefinition.tcl"
+
+# [024] 从配置初始化数据库。
+### read design
+# [025] 根据 init_* 变量初始化数据库；检查 Top、未解析实例、端口、库与活动视图。
+init_design
+# [026] 切换此版本 Innovus 的 IO Flow 行为，核对本机版本和 pad/block 场景。
+setIoFlowFlag 0
+
+# [028] 配置全局 PG 引脚到电源网的逻辑映射。
+### connect pg
+# [029] 将库中 VDD PG Pin 映射到项目电源网。 这是逻辑映射，需要后续实物 PG 建网和连通验证。
+globalNetConnect $init_pwr_net -type pgpin -pin VDD -all
+# [030] 将库中 VSS PG Pin 映射到项目地网。 这是逻辑映射，需要后续实物 PG 建网和连通验证。
+globalNetConnect $init_gnd_net -type pgpin -pin VSS -all
+
+# [032] 快照保存段，供后续步骤恢复。
+### save design
+# [033] 原文已注释，此行不会执行。原文试图清理已有保存产物。Tcl 的 file delete 不会自行展开 *；实训先用新运行目录，保留可回退快照。
+#file delete -force ${data_dir}/${current_step}.enc*
+# [034] 原文已注释，此行不会执行。生成项目快照与伴随数据；用独立会话验证可恢复并对照下一阶段路径。
+#saveDesign ${data_dir}/${current_step}.enc
+
+# [036] 批处理会话出口。
+### exit Innovus
+# [037] 原文已注释，此行不会执行。退出当前 Innovus 会话；运行前确认保存已完成且报告均已生成。
+#exit
+
+
+# [040] 原文分隔处保留，用来区分前后的操作块。
+##############################################################
+# [041] 该阶段原文结束标记。
+# End of File
+# [042] 原文分隔处保留，用来区分前后的操作块。
+##############################################################

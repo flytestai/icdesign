@@ -44,6 +44,7 @@ CONTENT = os.path.join(ROOT, "content")
 WEB = os.path.join(ROOT, "web")
 LESSONS = os.path.join(WEB, "lesson")
 DATA = os.path.join(WEB, "data")
+LEON_NOTES = Path(ROOT) / "training" / "stage3" / "leon"
 
 STAGES = [
     (1, "阶段一 · Linux 与 Tcl 基础", "Linux 基础命令与文本处理 6 课 + Tcl 基础和编程 10 讲（均已上线）", "#2f7fd0"),
@@ -425,6 +426,12 @@ def render_sandbox(arg):
 
 
 def render_block(name, arg, body):
+    if name == "leon-source":
+        if not re.fullmatch(r"0[0-9]-[a-z]+\.tcl\.txt", arg):
+            raise ValueError(f"无效的 leon 脚本注释文件：{arg}")
+        source = (LEON_NOTES / arg).read_text(encoding="utf-8")
+        annotated_code = render_code("Tcl · 逐行注释", source.splitlines())
+        return f'<details class="leon-source"><summary>展开逐行注释 · {esc(arg)}</summary>{annotated_code}</details>'
     if name == "source":
         # Imported handout text: preserve command syntax, spacing, and line breaks.
         paragraphs = []
@@ -1538,7 +1545,7 @@ def build_stage3_download():
         "cases/floorplan-review-template.md", "cases/project-review-cases.csv",
         "cases/handoff-template.csv", "cases/post_cts_before.csv",
         "cases/post_cts_candidate.csv", "cases/post_cts_repaired.csv", "cases/diagnostics.csv",
-    )
+    ) + tuple(f"leon/{path.name}" for path in sorted(LEON_NOTES.glob("*.tcl.txt")))
     with ZipFile(target, "w", compression=ZIP_DEFLATED) as archive:
         for name in files:
             text = (source / name).read_text(encoding="utf-8")

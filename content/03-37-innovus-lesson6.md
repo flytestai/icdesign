@@ -18,6 +18,12 @@ summary: 上一课已经学习了通过 Pin Editor 或 editPin 把端口放到�
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
 
+:::note leon 项目脚本
+**02 段第 60–73 行**　检查把列表传给 editPin 的两条命令、顺逆时针和指定起点，写出固定 IO 清单。连续两条 pStatus 设置最终留下 placed，在副本中核对这一结果并改成自己项目要求的单一状态。
+
+[打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-floorplan)
+:::
+
 :::fig stage3-l6-1.png | 图 6-1 从端口清单、Pin Group、约束文件到加载、检查和复用的完整流程
 :::
 

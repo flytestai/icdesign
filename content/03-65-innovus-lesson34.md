@@ -18,6 +18,12 @@ summary: Global Route 只规划 Net 经过哪些 GCell；Detailed Route 才把�
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
 
+:::note leon 项目脚本
+**07 段第 44–51 与 70–71 行**　在 Detail Route 结果里选一只 Pin，核对合法轨道、层转换和 Via 位置。Timing/SI/Litho/天线选项开启后，从日志验证实际应用和几何结果。
+
+[打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-route)
+:::
+
 :::goal 能说清 Detailed Route 相比 Global Route 多做的那件事（把走廊变成具体 track 和 Via）；能解释 Pin Access 为什么会失败，以及它和 track 分配的关系；能说清 Iteration 0 和 Search & Repair 的区别（初次铺线 vs 反复修冲突）；能读懂 DRC 类型（short / spacing / notch / min area / via enclosure）分别是什么问题；能判断 DRC 该定向修还是回头改上游。
 :::
 :::scene Global Route 给了走廊，但版图上还一根线都没有。**Detailed Route 要真正落到「第几层、哪条 track、从哪儿打 Via」**。这一步最耗算力（几小时到几天），也最容易暴露出前面所有阶段积累的问题：pin 挤得接不进去、某片密度太高线走不动、macro 出线通道不够。这一课讲它怎么工作、以及 DRC 出来怎么处理。

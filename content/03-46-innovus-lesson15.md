@@ -18,6 +18,12 @@ summary: 用同沿路径解释 Setup 与 Hold，读懂 WNS、TNS、覆盖率和�
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
 
+:::note leon 项目脚本
+**04 段第 38–69 行**　从 group_path 的四组端点读起，比较 effort 配置和 transition 上限，再读同一候选的早期 Setup 与 Hold。关联约束模式、时间单位和活动 View，复查修一个 DRV 后其他视图的变化。
+
+[打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-prects)
+:::
+
 ### 本课跟做｜读一条 Setup 和一条 Hold，再改一个因素
 
 :::fig stage3-l15-8.png | 真实 Innovus 20.10 窗口。①定位 Timing 菜单；加载项目后，通过本机版本的 Timing Debug/Reports 入口检查路径。

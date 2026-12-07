@@ -170,15 +170,17 @@
       <p class="hero-en">Lesson 21: Post-CTS Optimization and Hold Fixing</p>
       <p class="hero-sum">上一课 CTS 建好真实时钟树，本课修 hold。除 Hold Buffer 与 Delay Cell 选择外，补充：串扰在什么条件下产生、shielding 为什么用 VSS 且只做主干、clock transition 超标的三步修法、Clock Tree Debugger 与电路图两个视图的分工。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正文、代码和练习估算，实机操作与工具运行另计">阅读估算 ≈29 分钟</span>
+        <span class="pill" title="按正文、代码和练习估算，实机操作与工具运行另计">阅读估算 ≈30 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="29"><section class="ch" id="l23" data-ch="l23" data-title="第 23 课时｜Post-CTS 优化与 Hold 修复">
+    <article id="article" data-est-min="30"><section class="ch" id="l23" data-ch="l23" data-title="第 23 课时｜Post-CTS 优化与 Hold 修复">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l23"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <div class="note"><div class="note-h">本课实训</div><ul><li>主任务（建议实操 25–35 分钟）：Hold 根因与修复。</li><li>交付：一条短路径的修前修后、Setup 回归。</li><li>跟做范围：用同一 Hold View 与时钟模型比较。</li><li><a href="/lesson/03-01-innovus-plan/#practice">统一项目与各阶段验收</a></li></ul></div>
+<div class="note"><div class="note-h">leon 项目脚本</div><p><strong>06 段第 25–40 与 73–96 行</strong>　从 CTS 快照开始，确认传播时钟后比较 Setup/Hold。选择一条负 Hold 路径，从报告区分数据信号太早与时钟路径改变，复查修复后的 Setup 裕量。</p>
+<p><a href="/lesson/03-01-innovus-plan/#leon-postcts">打开本课对应的逐行注释</a></p></div>
 <div class="goal"><span>本章目标</span>能解释为什么 CTS 之后 hold 才第一次成为真问题（时钟从 ideal 变真实）；能说清 hold 违例的本质是「数据来得太早」而不是「太晚」；能判断该用 hold buffer 还是 delay cell，以及各自代价；能说清修 hold 为什么会把 setup 弄坏，以及怎么避免；能按「先修 DRV、再修 hold、回头看 setup」的顺序做 Post-CTS 收敛；能用修复前后的 WNS/TNS/违例数对比判断是否真的变好。</div>
 <div class="scene"><div class="scene-h">工作场景 · CTS 建完时钟树，时钟终于变成真实的了：每个触发器的时钟到达时间都不一样。<strong>这时候一个之前一直隐身的敌人出现了——hold 违例。</strong> place 阶段它一直不存在（因为时钟理想），现在突然大面积冒出来。这一课讲清 hold 是怎么来的、怎么修、以及修它为什么又会把 setup 弄坏。</div><div class="scene-b"></div></div>
 <h3>一、为什么 CTS 后还要做 Post-CTS Optimization？</h3>

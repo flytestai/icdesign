@@ -17,6 +17,12 @@ summary: 对照宏间几何、分层轨道和 Pin Access，使用同一窗口的
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
 
+:::note leon 项目脚本
+**03 段第 23–57 行**　用 dbGet 取得宏边框、Site 与 rHaloPoly，追查 PG 预留如何影响有效轨道。以 CH-01 同一坐标检查左下 floor、右上额外扩一格的影响，与本课 A/B 的拥塞证据对应。
+
+[打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-powerplan)
+:::
+
 ### 一、通道宽度、网格溢出和 Pin Access
 
 第 8 课为宏通道留空间。现在问三个可验证的问题：拥塞在哪一层与哪个方向，最难进入的是哪只 Pin，调整后风险是否位移到邻近边角。Floorplan 可布性预检最好有同条件的试探性摆放与 Early Global Route，空数据库上的零溢出缺少信号线需求，结论只写「尚未评估」。

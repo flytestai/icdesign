@@ -18,6 +18,12 @@ summary: 这四个指标不能混为一谈。例如，一棵树的 Sink Arrival 
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
 
+:::note leon 项目脚本
+**05 段第 90–104 行**　对应 Tree/Skew Group 和 full_clock 报告。打开 Timing Debug 真实截图，把某条路径的 View、Root、端点、延迟和坐标逐项记录，区分单元延迟与绕线。
+
+[打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-cts)
+:::
+
 :::goal 能读懂 Clock Tree 报告里的四个核心指标（latency、skew、transition、buffer 数）并说出各自的意义；能区分 Source Latency 与 Network Latency，知道 CTS 后为什么要更新 Source Latency；能手算 skew（同一 group 内最大到达时间减最小）；能看 histogram 判断延迟分布是否健康（是整体偏还是个别离群）；能判断一棵树「建得好不好」而不只是「有没有违例」。
 :::
 :::scene CTS 跑完了，报告有几十页。**大部分人是先看「有没有红字」，没有就往下走。** 但时钟树的质量远不止「不违例」——insertion delay 是不是太长、buffer 是不是插太多、skew 分布是整体偏还是个别离群。这一课教你把报告读成「树的体检报告」，而不是「有没有报错」。

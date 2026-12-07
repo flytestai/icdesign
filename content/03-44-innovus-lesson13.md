@@ -18,6 +18,12 @@ summary: Placement 中文叫标准单元布局。本课除全局/合法化/详�
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
 
+:::note leon 项目脚本
+**04 段第 19–37 与 67–75 行**　从正确 PG 保存点恢复，确认 Macro/IO 固定、标准单元落入合法 Row，再走集成 place_opt_design。自定义扫描过程未提供，查清其生成内容和作用范围再开展扫描重排。
+
+[打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-prects)
+:::
+
 ### 本课跟做｜从电源网格到合法 Placement
 
 :::fig stage3-l13-6.png | 真实 Innovus 20.10。①从 Place 找到布局入口。②在 All Colors 切换实例、行和约束的显示。

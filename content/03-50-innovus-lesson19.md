@@ -18,6 +18,12 @@ summary: 上一课生成过 CCOpt Spec，本课讲怎么配。除 NDR、Route Ty
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
 
+:::note leon 项目脚本
+**05 段第 33–68 行**　对照 target_skew、target_max_trans、Spec 和 NDR。逐层比较 cts_2w2s 实际线宽与间距，读回 Top/Trunk/Leaf 的路由规则，不通过标签猜测倍率。
+
+[打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-cts)
+:::
+
 :::goal 能解释 CCOpt Clock Tree Specification 和 Route Type 的关系；能说清 NDR 的双倍线宽、双倍间距和 Via 生成概念；配置 Leaf / Trunk / Top 三类 Clock Route Type；能解释 Preferred Routing Layer 是偏好范围而不是绝对硬限制；能解释 VSS Shielding 的作用、资源代价和检查方式；区分 target_max_trans 与 target_skew 的作用；生成、加载、检查 CCOpt Spec；完成一份可审阅的 CTS 配置 Tcl 模板。
 :::
 :::scene 上一课确认了前置条件都对，现在要告诉工具「怎么建这棵树」——用什么线宽、走哪几层、skew 目标多少、要不要加屏蔽。这些设置集合起来就是 CCOpt Spec。**这一课的价值在于：这些参数不是拍脑袋，每一个都对应一个物理后果**（线宽→电阻→延迟，间距→串扰，层→RC）。学完你能说出每个参数改大改小会怎样。

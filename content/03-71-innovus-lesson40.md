@@ -18,6 +18,12 @@ summary: DRC 全绿不代表能造好。本课讲 DFM：天线效应的三道防
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
 
+:::note leon 项目脚本
+**09 段第 43–50 行**　用 setFillerMode/addFiller 指出标准单元填缝所改的对象。对比本课 Metal Fill 的密度窗口与寄生回归，分别汇报物理单元、几何和重新提取的完成情况。
+
+[打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-chipfinish)
+:::
+
 DRC 全绿只是入场券：DFM 关心的是「造出来有多少片是好的」
 
 :::goal 能解释 DRC 与 DFM 的根本区别：一个查"能不能画出来"，一个查"造出来良率如何"；能独立完成天线效应的三道防线：比例计算、跳层释放、二极管保护；能解释 CMP 为什么要求金属密度均匀，以及 Window / Step 的作用；能独立完成宽金属开槽（Slotting）的触发条件与做法；能解释 Well Proximity Effect 与 STI Stress 为什么只对模拟电路致命；能说出 Latch-up 与 ESD 的版图约束：保护环、间距、双孔；能解释 Recommended Rules（RDR）与 DFM 打分的意义；建立一套 DFM 自查清单，能在交付前把明显问题挡掉。

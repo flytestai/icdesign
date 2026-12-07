@@ -18,6 +18,12 @@ summary: Macro 是预设计好的大功能模块，位置一旦锁定几乎不�
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
 
+:::note leon 项目脚本
+**02 段第 38–55 行**　原稿的宏摆放调用被注释。运行 Halo 前核对 Macro 的 Master/实例名、坐标、方向与状态。比较两只 SRAM 朝向变化后信号 Pin、PG Pin 与通道的位置。
+
+[打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-floorplan)
+:::
+
 :::goal 能说出 Standard Cell、Hard Macro 和 SRAM / ROM；能从 LEF 和数据库中识别 Macro；能说清 Macro 的摆放风格和位置规划原则；能独立完成 R0、R90、R180、R270、MX、MY 等方向；能解释 Macro Pin 朝向、Halo 和 Channel；能独立完成在 Innovus 中移动、旋转和固定 Macro；使用 Tcl 完成 Macro 摆放，并检查合法性。
 :::
 :::scene 网表里除了标准单元，还有一堆「大块头」——SRAM、ROM、PLL、模拟 IP。它们不能像标准单元那样被随意摆放和优化，位置一旦定死就几乎不能再改。**你的 floorplan 做得好不好，八成取决于这些大块头摆得对不对。** 这一课讲怎么摆它们。

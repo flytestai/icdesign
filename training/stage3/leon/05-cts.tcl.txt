@@ -1,0 +1,208 @@
+# [001] 原文分隔处保留，用来区分前后的操作块。
+##############################################################
+# [002] 标识本段实现任务与用途。
+# Description : Run Clock Tree Synthesis
+# [003] 记录这段参考脚本的作者信息。
+# History     : Created by Yanfuti
+# [004] 原文分隔处保留，用来区分前后的操作块。
+##############################################################
+
+# [006] 加载公共定义。当前脚本在 scripts/ 与 ../scripts/ 两种路径间切换，需统一工作目录。
+source scripts/00_common_initial_settings.tcl
+# [007] 加载用户自定义 Tcl 过程；该文件未附，尤其要核对自定义扫描链过程。
+source scripts/yanfuti_procs.tcl
+
+# [009] 设置阶段标识和目录等变量。
+### variables
+# [010] 标识当前步骤，供输出目录、报告和保存点命名。
+set current_step "05_innovus_clock"
+# [011] 标识上游步骤；恢复前确认该保存点确实存在且属于同一 Top。
+set before_step  "04_innovus_placeopt"
+# [012] 用报告根目录和步骤名组成路径；留意部分实际报告写到了 myreports。
+set reports_dir "${reports_root}/${current_step}"
+# [013] 用数据库根目录和步骤名组成路径；检查保存点是否与下一步恢复路径一致。
+set data_dir "${data_root}/${current_step}"
+# [014] 建立 报告目录，避免报告重定向时路径不存在。
+file mkdir $reports_dir
+# [015] 建立 数据库保存目录；核对下一阶段使用的实际路径。
+file mkdir $data_dir
+
+# [017] 可选报告与会话设置。
+### initial options
+
+# [019] 从上一个检查点加载设计。
+### restore design
+# [020] 按这一脚本的上下游变量恢复数据库。核对 Top、数据目录、伴随文件和工作目录，再读入后续约束。
+restoreDesign ${data_root}/${before_step}/${before_step}.enc.dat $design
+
+# [022] 设置当前项目的候选库单元排除条件。
+### set dont use cells
+# [023] 按名称模式排除候选库单元，先报告实际匹配 Master，避免排空 CTS 或 Hold 修复所需单元。
+setDontUse *X1 true
+# [024] 按名称模式排除候选库单元，先报告实际匹配 Master，避免排空 CTS 或 Hold 修复所需单元。
+setDontUse *X20 true
+# [025] 按名称模式排除候选库单元，先报告实际匹配 Master，避免排空 CTS 或 Hold 修复所需单元。
+setDontUse *DLY* true
+
+# [027] 指定时钟缓冲、门控等可用库单元，并在树建成后复查 QoR。
+### clock cells selection (latency (insertion delay), skew, clock power, clock em, long common path(cppr), duty cycle)
+# [028] 填写此项目允许 CCOpt 使用的时钟紧凑缓冲 Master，核对 LEF 和 Liberty 一致。
+set_ccopt_property buffer_cells {CLKBUFX12 CLKBUFX16 CLKBUFX6 CLKBUFX8}
+# [029] 填写时钟门控候选模式；先核对当前版本的匹配结果和 ICG 时序弧。
+set_ccopt_property clock_gating_cells TLATNTSCA*
+# [030] 原文已注释，此行不会执行。时钟反相器候选预留；本行注释状态下没有改变配置。
+# set_ccopt_property inverter_cells {}
+# [031] 声明本次建树是否使用反相器；同时核对频率、极性与可选 Master。
+set_ccopt_property use_inverters false
+
+# [033] 给 CCOpt 设置当前流程的目标与选项。
+### ccopt spec options
+# [034] 设置建树 effort，影响搜索强度和运行时间，按版本核对值。
+set_ccopt_property effort extreme
+# [035] 给时钟建树定义样例分支扇出值，需看目标/硬约束行为。
+set_ccopt_property max_fanout 16
+# [036] 设置样例 Skew 目标；先核对时间单位和当前 CCOpt 模式。
+set_ccopt_property target_skew 50
+# [037] 为时钟设样例最大 Transition，实际值受时序单位和库规则约束。
+set_ccopt_property target_max_trans 150
+# [038] 让工具按当前流程决定到达时间目标，检查不同组的 latency 与报告。
+set_ccopt_property target_insertion_delay auto
+# [039] 下面说明 CCOpt 如何识别和追踪时钟 Pin 类型。
+## sink_type (leaf)
+# [040] 原文已注释，此行不会执行。为指定 Pin 设置树追踪或平衡行为；本示例用占位符且处于注释状态。
+# set_ccopt_property sink_type -pin <pin_name> ${type_name}
+# [041] Auto 由 CCOpt 按 Pin 和约束自动推断类型。
+# auto        The pin type is automatically determined by CCOpt.
+# [042] Through 允许沿对象继续追踪时钟。
+# through     This is a through pin. Trace the clock tree through this pin.
+# [043] Stop 在该处结束时钟追踪；其平衡行为结合组规则与版本看报告。
+# stop        This is a stop pin. When defining the clock trees, CCOpt stops searching for the parts of a clock tree at the stop pins.
+# [044] Ignore 不按通常的 Sink 目标平衡，具体归属从报告确认。
+# ignore      This is an ignore pin. CCOpt stops searching for the parts of the clock tree at ignore pins and it does not attempt to balance the insertion delay of the ignore pins.
+# [045] Exclude 从当前时钟树范围排除该点；先查是否影响设计应有的 Sink。
+# exclude     An exclude pin. Exclude this pin from the clock tree.
+
+# [047] 分配时钟专用线宽、间距与优选层。
+### ndr (Non-Default Rule) and route types
+# [048] 为各金属层定义非默认线宽和间距；核对库规则与重复定义。
+add_ndr -width {Metal1 0.12 Metal2 0.14 Metal3 0.14 Metal4 0.14 Metal5 0.14 Metal6 0.14 Metal7 0.14 Metal8 0.14 Metal9 0.14 } -spacing {Metal1 0.12 Metal2 0.14 Metal3 0.14 Metal4 0.14 Metal5 0.14 Metal6 0.14 Metal7 0.14 Metal8 0.14 Metal9 0.14 } -name cts_2w2s
+# [049] 建立路由类型名称，关联 NDR 与优选金属层。
+create_route_type -name cts_route -non_default_rule cts_2w2s -bottom_preferred_layer Metal5 -top_preferred_layer Metal8
+# [050] 后续将路由类型应用在时钟树 Top/Trunk；Leaf 需单独核对。
+## net type : top trunk leaf
+# [051] 将已定义的路由类型绑定到指定级别的时钟网络；其适用范围和继承关系需核对。
+set_ccopt_property route_type cts_route -net_type trunk
+# [052] 将已定义的路由类型绑定到指定级别的时钟网络；其适用范围和继承关系需核对。
+set_ccopt_property route_type cts_route -net_type top
+# [053] 原文已注释，此行不会执行。预留顶级时钟路由的最小扇出触发配置；本行未激活。
+# set_ccopt_property routing_top_min_fanout 50000
+
+# [055] 从时钟/设置生成树规范并读回。
+### generate and read ccopt spec
+# [056] 删除会话内已有规范，之后重新生成；先核对已归档版本。
+delete_ccopt_clock_tree_spec
+# [057] 从当前 SDC、活动视图与 CCOpt 属性生成树规范文件。
+create_ccopt_clock_tree_spec -file ./${design}.ccopt_spec.tcl
+# [058] 读回本次生成的 CCOpt 规范；确认生成命令是否已使其生效，再依项目流程决定加载方式。
+source ./${design}.ccopt_spec.tcl
+
+# [060] 设置时钟实现使用的路由模型。
+### cts route options
+# [061] 设定最终实现使用的路由延迟模型配置；核对实际时钟路由和提取是否已完成。
+set_ccopt_property use_estimated_routes_during_final_implementation false
+
+# [063] 限定允许路由的层及路由目标。
+### routing related settings
+# [064] 限定可用信号布线金属层范围；区分这些层与宏 Halo、PG 或专用时钟层。
+setDesignMode -bottomRoutingLayer Metal1 -topRoutingLayer Metal9
+# [065] 请求按时序驱动路由；实际效果取决于活动时序视图与约束。
+setNanoRouteMode -routeWithTimingDriven true
+
+# [067] 启动 CCOpt 的 CTS 模式。
+### run ccopt
+# [068] 按 -cts 模式建时钟树并保存报告；与完整 CCOpt 的数据路径并发优化模式有区别，后续按此流程做 Post-CTS。
+ccopt_design -cts -prefix ccopt -expandedViews -outDir myreports/ccopt_reports
+
+# [070] 在相应约束模式中设置传播时钟并确认其状态。
+### set all clocks to propagated
+# [071] 把后续约束编辑限定在当前活动 Constraint Mode。
+set_interactive_constraint_modes [all_constraint_modes -active]
+# [072] 要求用实际时钟网络传播延迟；根据当前版本核对 CCOpt 是否已完成传播与源延迟更新。
+set_propagated_clock [all_clocks]
+# [073] 把后续约束编辑限定在当前活动 Constraint Mode。
+set_interactive_constraint_modes {}
+
+# [075] 单独处理选中时钟网络的实体布线并保护结果。
+### route clock nets (with seperate globalDetailRoute command to minimize drc)
+# [076] 清空 GUI 与数据库查询的选择集合，避免把上一轮选中对象带入这一步。
+deselectAll
+# [077] 筛选时钟 Net；执行后先检查网的数量和实际成员。
+selectNet -clock
+# [078] 把选中时钟网的导线标成 routed，实际是否可重布须按项目验证。
+dbSet selected.wires.status routed
+# [079] 把选中时钟网的过孔标成 routed，实际是否可重布须按项目验证。
+dbSet selected.vias.status routed
+# [080] 对选中的网络做全局与详细布线；运行前确认选集以及导入的固定对象。
+globalDetailRoute -select
+# [081] 清空 GUI 与数据库查询的选择集合，避免把上一轮选中对象带入这一步。
+deselectAll
+# [082] 筛选时钟 Net；执行后先检查网的数量和实际成员。
+selectNet -clock
+# [083] 固定选中时钟网的导线，保护该部分的既有实体布线结果。
+dbSet selected.wires.status fixed
+# [084] 固定选中时钟网的过孔，保护该部分的既有实体布线结果。
+dbSet selected.vias.status fixed
+
+# [086] 快照保存段，供后续步骤恢复。
+### save design
+# [087] 原文试图清理已有保存产物。Tcl 的 file delete 不会自行展开 *；实训先用新运行目录，保留可回退快照。
+file delete -force ${data_dir}/${current_step}.enc*
+# [088] 生成项目快照与伴随数据；用独立会话验证可恢复并对照下一阶段路径。
+saveDesign ${data_dir}/${current_step}.enc
+
+# [090] 当前阶段的报告生成与复查。
+### reports and check
+# [091] 建立 报告目录，避免报告重定向时路径不存在。
+file mkdir myreports/${current_step}
+# [092] 以下归档建树与 Skew Group 报告。
+## ccopt
+# [093] 输出时钟树结构报告，对照根、Sink、树级数和缓冲类型。
+report_ccopt_clock_trees > myreports/${current_step}/report_ccopt_clock_trees.rpt
+# [094] 输出 Skew Group 及平衡结果，核对组内成员和极端到达点。
+report_ccopt_skew_groups > myreports/${current_step}/report_ccopt_skew_groups.rpt
+
+# [096] 以下输出按分析类型划分并归档时序报告。
+## timing
+# [097] 选 Setup 分析检查口径，供后续报告。 核对该检查类型的活动 View。
+setAnalysisMode -checkType setup
+# [098] 输出 Setup 的含完整时钟路径报告。-nworst 与 -max_paths 控制输出范围；路径数不能当作全设计的违规总数。
+report_timing -path_type full_clock -net -nworst 1 -check_type setup -max_paths 500 > myreports/${current_step}/report_timing.late.full.rpt
+# [099] 输出 Setup/Late 汇总，按同一 Mode/Corner 比较 WNS、TNS 和违例路径数。
+report_analysis_summary -late > myreports/${current_step}/report_analysis_summary.late.rpt
+# [100] 选 Hold 分析检查口径，供后续报告。 核对该检查类型的活动 View。
+setAnalysisMode -checkType hold
+# [101] 输出 Hold 的含完整时钟路径报告。-nworst 与 -max_paths 控制输出范围；路径数不能当作全设计的违规总数。
+report_timing -path_type full_clock -net -nworst 1 -check_type hold -max_paths 500 > myreports/${current_step}/report_timing.early.full.rpt
+# [102] 输出 Hold/Early 汇总，按同一 Mode/Corner 比较 WNS、TNS 和违例路径数。
+report_analysis_summary -early > myreports/${current_step}/report_analysis_summary.early.rpt
+
+# [104] 以下记录单元量、几何和摆放等工程检查。
+## physical check
+# [105] 记录本次快照的单元量，查与上一步差异。
+reportGateCount
+# [106] 运行 Innovus 几何检查并保留范围和输出上限，作为工程检查证据。
+verify_drc -limit 99999 > myreports/${current_step}/verify_drc.rpt
+# [107] 检查摆放合法性与位置状态，记录具体对象和违规。
+checkPlace > myreports/${current_step}/checkPlace.rpt
+
+# [109] 批处理会话出口。
+### exit Innovus
+# [110] 退出当前 Innovus 会话；运行前确认保存已完成且报告均已生成。
+exit
+
+# [112] 原文分隔处保留，用来区分前后的操作块。
+##############################################################
+# [113] 该阶段原文结束标记。
+# END
+# [114] 原文分隔处保留，用来区分前后的操作块。
+##############################################################

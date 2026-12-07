@@ -1,0 +1,118 @@
+# [001] 原文分隔处保留，用来区分前后的操作块。
+##############################################################
+# [002] 标识本段实现任务与用途。
+# Description : Run Chip Finish in Innovus
+# [003] 记录这段参考脚本的作者信息。
+# History     : Created by Yanfuti
+# [004] 原文分隔处保留，用来区分前后的操作块。
+##############################################################
+
+# [006] 加载公共定义。当前脚本在 scripts/ 与 ../scripts/ 两种路径间切换，需统一工作目录。
+source scripts/00_common_initial_settings.tcl
+# [007] 加载用户自定义 Tcl 过程；该文件未附，尤其要核对自定义扫描链过程。
+source scripts/yanfuti_procs.tcl
+
+# [009] 设置阶段标识和目录等变量。
+### variables
+# [010] 标识当前步骤，供输出目录、报告和保存点命名。
+set current_step "09_innovus_chipfinish"
+# [011] 标识上游步骤；恢复前确认该保存点确实存在且属于同一 Top。
+set before_step  "08_innovus_routeopt"
+# [012] 用报告根目录和步骤名组成路径；留意部分实际报告写到了 myreports。
+set reports_dir "${reports_root}/${current_step}"
+# [013] 用数据库根目录和步骤名组成路径；检查保存点是否与下一步恢复路径一致。
+set data_dir "${data_root}/${current_step}"
+# [014] 建立 报告目录，避免报告重定向时路径不存在。
+file mkdir $reports_dir
+# [015] 建立 数据库保存目录；核对下一阶段使用的实际路径。
+file mkdir $data_dir
+
+
+
+# [019] 从上一个检查点加载设计。
+### restore design
+# [020] 按这一脚本的上下游变量恢复数据库。核对 Top、数据目录、伴随文件和工作目录，再读入后续约束。
+restoreDesign ${data_root}/${before_step}/${before_step}.enc.dat $design
+
+# [022] 设置分析模型、优化参数和物理实例规则。
+### common optimization settings
+# [023] 宣告参考项目的 45 工艺设置；课表标签为 40nm，真实项目以技术库和项目约定为准。
+setDesignMode -process 45
+# [024] 选择 OCV 分析与 CPPR 配置，核对实际角、Derate 参数和工具版本。
+setAnalysisMode -analysisType onChipVariation -cppr both
+# [025] 设置常量单元的候选 Master、扇出与命名约定；是否何时插入需查执行日志。
+setTieHiLoMode -maxFanout 2 -honorDontTouch true -honorDontUse true -prefix "CHIPFINISH_TIE_" -cell {TIEHI TIELO}
+
+
+
+# [029] 限定允许路由的层及路由目标。
+### routing related settings
+# [030] 限定可用信号布线金属层范围；区分这些层与宏 Halo、PG 或专用时钟层。
+setDesignMode -topRoutingLayer Metal9 -bottomRoutingLayer Metal1
+# [031] 请求按时序驱动路由；实际效果取决于活动时序视图与约束。
+setNanoRouteMode -routeWithTimingDriven true
+# [032] 启用信号完整性驱动的路线设置，核对 SI 所需模型。
+setNanoRouteMode -routeWithSiDriven true
+# [033] 打开与光刻相关的布线选项；不要仅从这行推断所有冗余 Via 工作已完成。
+setNanoRouteMode -routeWithLithoDriven true ;# DFM redundant via insertion
+# [034] 配置 Detailed Route 的天线修复及允许插入天线单元。
+setNanoRouteMode -drouteFixAntenna true -routeInsertAntennaDiode true
+# [035] 指定天线二极管 Master 与实例前缀，核对 PDK、供电映射和可用库。
+setNanoRouteMode -routeAntennaCellName "ANTENNA" -routeAddAntennaInstPrefix "ROUTEOPT_ANT_"
+
+
+
+# [039] 设置当前项目的候选库单元排除条件。
+### set dont use cells
+# [040] 按名称模式排除候选库单元，先报告实际匹配 Master，避免排空 CTS 或 Hold 修复所需单元。
+setDontUse *X1 true
+# [041] 按名称模式排除候选库单元，先报告实际匹配 Master，避免排空 CTS 或 Hold 修复所需单元。
+setDontUse *X20 true
+
+# [043] 配置并补充标准单元 Filler；其他物理单元与 Metal Fill 需各自确认是否执行。
+### insert fillers (fillers, decap/gafiller (gate-array) to fix dynamic IR Drop & ECO, cut_metal/passive fill)
+# [044] 打开缝隙匹配及插入时几何检查，仍需在保存后按项目流程独立复查。
+setFillerMode -fitGap true -add_fillers_with_drc true
+# [045] 选择 Core Filler 允许使用的 Master 列表及新增实例前缀。
+setFillerMode -core $fillers_ref -corePrefix "FILLER_"
+# [046] 插入标准单元 Filler；需要另行安排 Metal Fill 密度工作。
+addFiller
+
+# [048] 快照保存段，供后续步骤恢复。
+### save design
+# [049] 原文试图清理已有保存产物。Tcl 的 file delete 不会自行展开 *；实训先用新运行目录，保留可回退快照。
+file delete -force ${data_dir}/${current_step}.enc*
+# [050] 生成项目快照与伴随数据；用独立会话验证可恢复并对照下一阶段路径。
+saveDesign ${data_dir}/${current_step}.enc
+
+# [052] 按不同下游用途导出版图相关数据与网表。
+### write out data
+# [053] 下面导出 DEF，供交换和后续提取工具使用。
+# def (rc extraction : Quantus RC, StarRC, PT)
+# [054] 导出指定段落的 DEF，用作交换或提取输入；保留 Top、单位、Run ID 及实际选项。
+defOut data/$current_step/${design}.${current_step}.def.gz -floorplan -netlist -routing -withShield
+# [055] 下面按逻辑等价、STA 与物理验证的输入要求输出网表。
+# netlist (formality, LEC, PT, PV LVS)
+# [056] 收集去重后的物理专用单元 Master 名。需核对两种网表的排除选项、返回空值，以及 LVS 是否需要这些器件。
+set phyonly_ref [lsort -u [dbGet [dbGet top.insts.isPhysOnly 1 -p].cell.name]]
+# [057] 导出供 STA/LEC 的逻辑网表；核对物理专用对象排除选项、Top 和保存版本。
+saveNetlist -module $design -excludeCellInst $phyonly_ref data/$current_step/${design}.${current_step}.vnet.gz
+# [058] 导出带物理信息及顶层 PG 网的 LVS 网表；排除物理单元是否合理按 LVS Deck 和项目口径审查。
+saveNetlist -phys -exportTopPGNets -excludeCellInst $phyonly_ref data/$current_step/${design}.${current_step}.vnet.lvs.gz
+# [059] 这里仅说明 GDS/OASIS 交付用途，原文没有实际的流片版图导出命令。
+# gds/oasis (PV : Calibre, ICV)
+
+# [061] 当前阶段的报告生成与复查。
+### reports and check
+
+# [063] 批处理会话出口。
+### exit Innovus
+# [064] 退出当前 Innovus 会话；运行前确认保存已完成且报告均已生成。
+exit
+
+# [066] 原文分隔处保留，用来区分前后的操作块。
+##############################################################
+# [067] 该阶段原文结束标记。
+# END
+# [068] 原文分隔处保留，用来区分前后的操作块。
+##############################################################

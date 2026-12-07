@@ -18,6 +18,12 @@ summary: 先用修路来理解：一座城市已经有完整的道路网络，�
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
 
+:::note leon 项目脚本
+**05 段第 35–54、75–88 行**　这个参考流程提供 CTS 目标与路由固定点。进阶 ECO 时在副本中先确定共享节点、时钟与数据层边界，再执行单一改变；按受影响组维护回归矩阵。
+
+[打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-cts)
+:::
+
 :::goal 能说出 Clock Tree ECO 和重跑 CTS 各自适用的场景；能先用 Buffer Tree 看清结构再动手，而不是直接改；能使用 ecoAddRepeater / ecoChangeCell / ecoDeleteRepeater 三条命令，并说出各自参数的作用；能预判一次 ECO 会影响哪些 skew group（因为分支共享）；能在 ECO 之后复验四项（skew、latency、setup/hold、DRV），确认没有按下葫芦浮起瓢。
 :::
 :::scene 时序优化跑完了，大部分都好了，就剩几条路径。**重跑整个 CTS 要几小时，还可能把好的地方弄坏。** 这时候用 ECO：直接改物理树上的几个 buffer，几分钟见效。但 ECO 有个陷阱——时钟树是共享结构，你可能在修 A 的时候把 B 弄坏了。这一课讲三条 ECO 命令，以及动手前怎么预判影响范围。

@@ -18,6 +18,12 @@ summary: 用 Halo 和 Blockage 管理 Macro 周围的空间，按项目口径比
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
 
+:::note leon 项目脚本
+**02 段第 41–75 行**　比较 Placement Halo、Routing Halo 和 Blockage 的对象、层与作用。检查全量删除的范围，并把 soft -density 50 改成符合实际目标的设置后做同一通道 A/B 预检。
+
+[打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-floorplan)
+:::
+
 :::goal 深入理解 Macro Halo 的作用、设置方法与检查方式；能独立完成 Placement Blockage 的类型和应用场景；能独立完成 Routing Blockage 的创建与层级控制；学习宏单元之间的通道（Channel）规划方法；在 Innovus 20.10 中完成 GUI 与 Tcl 实操；通过实际布局案例分析拥塞与布线风险。
 :::
 :::scene 上一课把 macro 摆好了。但摆好只是「位置对」，还有一堆问题没解决：macro 周围能不能摆标准单元？两个 macro 中间那条缝能不能走线？某个区域电源线很密，能不能不放单元？这些都要靠**约束**告诉工具。这一课讲三类约束怎么用，以及最常见的失败——**拥塞**怎么量化判断。

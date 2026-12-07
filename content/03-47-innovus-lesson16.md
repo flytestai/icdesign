@@ -18,6 +18,12 @@ summary: Placement 阶段结束，不是只要标准单元“看起来放满了�
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
 
+:::note leon 项目脚本
+**04 段第 71–81 行**　原稿保存并设置显示列，验收时补查合法性、拥塞、端点覆盖率和早期时序；记录 Tie 是否在其他流程插入，并把 Pre-CTS 的活动 View 与待复查 Hold 路径交给 CTS。
+
+[打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-prects)
+:::
+
 ### 本课跟做｜验收失败时能追溯到责任阶段
 
 :::fig stage3-l16-5.png | 真实 Innovus 20.10 菜单入口。①查 Place 或其报告。②经 Clock、Timing 核时钟与视图。③经 Verify 查看物理检查并到显示面板复核。

@@ -18,6 +18,12 @@ summary: 本课把前端的门级网表、物理库、时序库和约束正确�
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
 
+:::note leon 项目脚本
+**01 段第 15–36 行**　把 init_top_cell、init_verilog、init_lef_file、init_mmmc_file 对到导入窗口；init_design 后回读端口、未解析引用和活动 View。原稿保存被注释，试验先写入独立目录并恢复，再交到 Floorplan。
+
+[打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-import)
+:::
+
 课时定位：阶段三：40nm INNOVUS 项目实操；Innovus 的使用（2 课时）第 2 / 2 课时。
 
 #### 一、本课学完你能做什么

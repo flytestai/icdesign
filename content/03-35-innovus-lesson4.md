@@ -18,6 +18,12 @@ summary: Floorplan 尺寸规划的核心是把综合面积换成一个具体的 
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
 
+:::note leon 项目脚本
+**02 段第 16–32 行**　由 600.28 µm 的 Die 高度扣除两侧各 1.71 µm，得到名义 Core 高度 596.86 µm。恢复设计后核对实际吸附值；利用率作业另附有效行面积和 Macro/Blockage 的分母说明。
+
+[打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-floorplan)
+:::
+
 :::fig stage3-l4-1.png | 本课 配图
 :::
 

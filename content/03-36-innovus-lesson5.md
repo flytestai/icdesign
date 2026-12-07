@@ -18,6 +18,12 @@ summary: IO Pin 规划是 Floorplan 里最不能返工的一步——位置一�
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
 
+:::note leon 项目脚本
+**02 段第 60–66 行**　对照 Port 名称、Pin 图形和端口方向，把 editPin 的层、边、起点、宽深及固定状态在图上找出来。解释为什么批量 input/output 查询还要独立审计时钟、复位和双向端口。
+
+[打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-floorplan)
+:::
+
 :::fig stage3-l5-1.png | 图 5-1 Block-level 设计中 Die/Block 边界、Core 与四边 IO Pin 分布示意
 :::
 

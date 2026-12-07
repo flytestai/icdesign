@@ -1,0 +1,190 @@
+# [001] 原文分隔处保留，用来区分前后的操作块。
+#############################################################
+# [002] 标识本段实现任务与用途。
+# Description : Run Post-Route Optimization
+# [003] 记录这段参考脚本的作者信息。
+# History     : Created by Yanfuti
+# [004] 原文分隔处保留，用来区分前后的操作块。
+##############################################################
+
+# [006] 加载公共定义。当前脚本在 scripts/ 与 ../scripts/ 两种路径间切换，需统一工作目录。
+source scripts/00_common_initial_settings.tcl
+# [007] 加载用户自定义 Tcl 过程；该文件未附，尤其要核对自定义扫描链过程。
+source scripts/yanfuti_procs.tcl
+
+# [009] 设置阶段标识和目录等变量。
+### variables
+# [010] 标识当前步骤，供输出目录、报告和保存点命名。
+set current_step "08_innovus_routeopt"
+# [011] 标识上游步骤；恢复前确认该保存点确实存在且属于同一 Top。
+set before_step  "07_innovus_route"
+# [012] 用报告根目录和步骤名组成路径；留意部分实际报告写到了 myreports。
+set reports_dir "${reports_root}/${current_step}"
+# [013] 用数据库根目录和步骤名组成路径；检查保存点是否与下一步恢复路径一致。
+set data_dir "${data_root}/${current_step}"
+# [014] 建立 报告目录，避免报告重定向时路径不存在。
+file mkdir $reports_dir
+# [015] 建立 数据库保存目录；核对下一阶段使用的实际路径。
+file mkdir $data_dir
+
+# [017] 从上一个检查点加载设计。
+### restore design
+# [018] 按这一脚本的上下游变量恢复数据库。核对 Top、数据目录、伴随文件和工作目录，再读入后续约束。
+restoreDesign ${data_root}/${before_step}/${before_step}.enc.dat $design
+
+# [020] 可选报告与会话设置。
+### initial options
+# [021] 打开列宽自适应报告设置，目的是提高长路径和完整实例名的可读性。
+set timing_report_enable_auto_column_width true
+# [022] 设定报告表格的布局和换行，便于阅读长名称。
+set_table_style -no_frame_fix_width -nosplit
+# [023] 设置报告列顺序和字段；后面同变量赋值会覆盖前一次设置。
+set_global report_timing_format {delay arrival slew load fanout edge phase cell pin_location phys_info hpin net instance arc cell delay arrival required}
+
+# [025] 更新活动模式和视图，再核对约束与传播时钟。
+### change optmization views
+# [026] 把后续约束编辑限定在当前活动 Constraint Mode。
+set_interactive_constraint_modes [all_constraint_modes -active]
+# [027] 切换到 Post-Route 的分析配置，最终口径需以实际生效的 View 为准。
+source scripts/viewDefinition.postroute.tcl
+# [028] 要求用实际时钟网络传播延迟；根据当前版本核对 CCOpt 是否已完成传播与源延迟更新。
+set_propagated_clock [all_clocks]
+# [029] 对时钟或数据路径设 Transition 上限；右端对象是时钟集合，读回模式、单位和覆盖范围。
+set_max_transition -clock_path 200 [all_clocks ] -override
+# [030] 对时钟或数据路径设 Transition 上限；右端对象是时钟集合，读回模式、单位和覆盖范围。
+set_max_transition -data_path 400 [all_clocks ] -override
+# [031] 把后续约束编辑限定在当前活动 Constraint Mode。
+set_interactive_constraint_modes {}
+
+# [033] 设置分析模型、优化参数和物理实例规则。
+### common optimization settings
+# [034] 宣告参考项目的 45 工艺设置；课表标签为 40nm，真实项目以技术库和项目约定为准。
+setDesignMode -process 45
+# [035] 选择 OCV 分析与 CPPR 配置，核对实际角、Derate 参数和工具版本。
+setAnalysisMode -analysisType onChipVariation -cppr both
+# [036] 设置阶段性实例与 Net 前缀，便于报告定位新增对象。
+setOptMode -addInstancePrefix "POSTROUTE_" -addNetPrefix "POSTROUTE_NET_"
+# [037] 把功耗优化力度设为样例配置，需同 QoR 和项目目标一起核对。
+setOptMode -powerEffort none
+# [038] 设置常量单元的候选 Master、扇出与命名约定；是否何时插入需查执行日志。
+setTieHiLoMode -maxFanout 2 -honorDontTouch true -honorDontUse true -prefix "POSTROUTE_TIE_" -cell {TIEHI TIELO}
+
+# [040] 分配时钟专用线宽、间距与优选层。
+### ndr (Non-Default Rule) and route types
+# [041] 为各金属层定义非默认线宽和间距；核对库规则与重复定义。
+add_ndr -width {Metal1 0.12 Metal2 0.14 Metal3 0.14 Metal4 0.14 Metal5 0.14 Metal6 0.14 Metal7 0.14 Metal8 0.14 Metal9 0.14 } -spacing {Metal1 0.12 Metal2 0.14 Metal3 0.14 Metal4 0.14 Metal5 0.14 Metal6 0.14 Metal7 0.14 Metal8 0.14 Metal9 0.14 } -name cts_2w2s
+# [042] 原文已注释，此行不会执行。建立路由类型名称，关联 NDR 与优选金属层。
+# create_route_type -name cts_route -non_default_rule cts_2w2s -bottom_preferred_layer Metal5 -top_preferred_layer Metal8
+# [043] 后续将路由类型应用在时钟树 Top/Trunk；Leaf 需单独核对。
+## net type : top trunk leaf
+# [044] 将已定义的路由类型绑定到指定级别的时钟网络；其适用范围和继承关系需核对。
+set_ccopt_property route_type cts_route -net_type trunk
+# [045] 将已定义的路由类型绑定到指定级别的时钟网络；其适用范围和继承关系需核对。
+set_ccopt_property route_type cts_route -net_type top
+
+# [047] 限定允许路由的层及路由目标。
+### routing related settings
+# [048] 限定可用信号布线金属层范围；区分这些层与宏 Halo、PG 或专用时钟层。
+setDesignMode -topRoutingLayer Metal9 -bottomRoutingLayer Metal1
+# [049] 请求按时序驱动路由；实际效果取决于活动时序视图与约束。
+setNanoRouteMode -routeWithTimingDriven true
+# [050] 启用信号完整性驱动的路线设置，核对 SI 所需模型。
+setNanoRouteMode -routeWithSiDriven true
+# [051] 打开与光刻相关的布线选项；不要仅从这行推断所有冗余 Via 工作已完成。
+setNanoRouteMode -routeWithLithoDriven true ;# DFM redundant via insertion
+# [052] 配置 Detailed Route 的天线修复及允许插入天线单元。
+setNanoRouteMode -drouteFixAntenna true -routeInsertAntennaDiode true
+# [053] 指定天线二极管 Master 与实例前缀，核对 PDK、供电映射和可用库。
+setNanoRouteMode -routeAntennaCellName "ANTENNA" -routeAddAntennaInstPrefix "ROUTEOPT_ANT_"
+
+# [055] 保护既定宏和 IO 的物理位置。
+### fix macros and ports
+# [056] 将命中的宏实例固定，保护 Floorplan。操作前确认所选对象，写入后读回状态。
+dbSet [dbGet top.insts.cell.subClass block -p2].pStatus fixed
+# [057] 将端口设为 fixed，保护 IO 规划。操作前确认所选对象，写入后读回状态。
+dbSet [dbGet top.terms.name * -p].pStatus fixed
+
+# [059] 建立各接口与寄存器的时序优化分组。
+### create path groups
+# [060] 按起点与终点建立 Path Group，确认时钟/复位/例外未被误纳入普通路径。
+group_path -name reg2reg -from [all_registers] -to [all_registers]
+# [061] 按起点与终点建立 Path Group，确认时钟/复位/例外未被误纳入普通路径。
+group_path -name in2reg -from [all_inputs] -to [all_registers]
+# [062] 按起点与终点建立 Path Group，确认时钟/复位/例外未被误纳入普通路径。
+group_path -name reg2out -from [all_registers] -to [all_outputs]
+# [063] 按起点与终点建立 Path Group，确认时钟/复位/例外未被误纳入普通路径。
+group_path -name in2out -from [all_inputs] -to [all_outputs]
+# [064] 设置该组优化努力程度；调整后同时回归其他组与相关 View。
+setPathGroupOptions reg2reg -effortLevel high
+# [065] 设置该组优化努力程度；调整后同时回归其他组与相关 View。
+setPathGroupOptions in2reg -effortLevel low
+# [066] 设置该组优化努力程度；调整后同时回归其他组与相关 View。
+setPathGroupOptions reg2out -effortLevel low
+# [067] 设置该组优化努力程度；调整后同时回归其他组与相关 View。
+setPathGroupOptions in2out -effortLevel low
+
+# [069] 设置当前项目的候选库单元排除条件。
+### set dont use cells
+# [070] 按名称模式排除候选库单元，先报告实际匹配 Master，避免排空 CTS 或 Hold 修复所需单元。
+setDontUse *X1 true
+# [071] 按名称模式排除候选库单元，先报告实际匹配 Master，避免排空 CTS 或 Hold 修复所需单元。
+setDontUse *X20 true
+
+# [073] 在已布线设计上执行带时序/DRV 目标的优化。
+### run post-route optimization
+# [074] 运行 Post-Route 的 Setup/Hold/DRV 优化，确认同一快照、合法性、寄生更新与回归结果。 原文重复传入 -postRoute，实跑时确认并合并为单个选项。
+optDesign -expandedViews -setup -hold -drv -postRoute   -outDir "myreports/${current_step}/innovus_routeopt" -postRoute -prefix "innovus_routeopt"
+
+# [076] 快照保存段，供后续步骤恢复。
+### save design
+# [077] 原文试图清理已有保存产物。Tcl 的 file delete 不会自行展开 *；实训先用新运行目录，保留可回退快照。
+file delete -force ${data_dir}/${current_step}.enc*
+# [078] 生成项目快照与伴随数据；用独立会话验证可恢复并对照下一阶段路径。
+saveDesign ${data_dir}/${current_step}.enc
+
+# [080] 用 Innovus 的 redirect 保存报告并输出到会话日志。
+### reports and check (redirect)
+# [081] 建立 报告目录，避免报告重定向时路径不存在。
+file mkdir myreports/${current_step}
+# [082] 选 Setup 分析检查口径，供后续报告。 核对该检查类型的活动 View。
+setAnalysisMode -checkType setup
+# [083] 把命令输出同时写到日志和目标报告文件。
+redirect -tee myreports/${current_step}/report_analysis_summary.late.rpt { report_analysis_summary -late }
+# [084] 把命令输出同时写到日志和目标报告文件。
+redirect -tee myreports/${current_step}/report_timing.late.full.rpt { report_timing -path_type full_clock -net -nworst 1 -check_type setup -max_paths 500 }
+# [085] 把命令输出同时写到日志和目标报告文件。
+redirect -tee myreports/${current_step}/report_timing.late.short.rpt { report_timing -net -nworst 1 -check_type setup -max_paths 500 }
+
+# [087] 选 Hold 分析检查口径，供后续报告。 核对该检查类型的活动 View。
+setAnalysisMode -checkType hold
+# [088] 把命令输出同时写到日志和目标报告文件。
+redirect -tee myreports/${current_step}/report_analysis_summary.early.rpt { report_analysis_summary -early }
+# [089] 把命令输出同时写到日志和目标报告文件。
+redirect -tee myreports/${current_step}/report_timing.early.full.rpt { report_timing -path_type full_clock -net -nworst 1 -check_type hold -max_paths 500 }
+# [090] 把命令输出同时写到日志和目标报告文件。
+redirect -tee myreports/${current_step}/report_timing.early.short.rpt { report_timing -net -nworst 1 -check_type hold -max_paths 500 }
+
+# [092] 以下记录单元量、几何和摆放等工程检查。
+## physical check
+# [093] 为宏旁 PG 预留 Blockage 使用固定名称；重建和后续删除都依赖它。
+set rblkg_prefix "MACRO_PG_RBLKG_RAIL"
+# [094] 按名字清除路由阻挡；需要复查其用途及删除后是否仍需保护信号资源。
+deleteRouteBlk -name $rblkg_prefix
+# [095] 把命令输出同时写到日志和目标报告文件。记录本次快照的单元量，查与上一步差异。
+redirect -tee reportGateCount.rpt { reportGateCount }
+# [096] 把命令输出同时写到日志和目标报告文件。
+redirect -tee myreports/${current_step}/verify_drc.rpt { verify_drc -limit 99999 }
+# [097] 把命令输出同时写到日志和目标报告文件。
+redirect -tee myreports/${current_step}/checkPlace.rpt { checkPlace }
+
+# [099] 批处理会话出口。
+### exit Innovus
+# [100] 退出当前 Innovus 会话；运行前确认保存已完成且报告均已生成。
+exit
+
+# [102] 原文分隔处保留，用来区分前后的操作块。
+##############################################################
+# [103] 该阶段原文结束标记。
+# END
+# [104] 原文分隔处保留，用来区分前后的操作块。
+##############################################################

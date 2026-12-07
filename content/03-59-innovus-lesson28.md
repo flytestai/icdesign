@@ -18,6 +18,12 @@ summary: CTS 完成不等于设计已经完成。验收需要回答六个问题�
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
 
+:::note leon 项目脚本
+**05 段第 86–107 行**　归档本次快照、树、组、Setup/Hold 与几何报告，逐项对照 CTS 交接门禁。报告输出限制不是总违规数，仍要读取按 Analysis View 的总览与覆盖。
+
+[打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-cts)
+:::
+
 :::goal 能说出 CTS 验收要查的七类项目，以及每类的合格判据；能确认当前时钟模型确实是 propagated 而不是 ideal（这一步错了后面全白验）；能核对所有时钟树的 sink 数量和 skew group 是否齐全；能按 MMMC 逐个 view 验证，知道只在 setup view 通过不算合格；能判断一个 CTS 结果是「可以进 route」还是「需要返工」；能整理出一份别人能接手的验收记录。
 :::
 :::scene CTS 优化做完了，现在要交出去进 route。**但「看起来没问题」和「真的合格」差得很远。** route 阶段会引入真实的寄生参数，CTS 里任何隐患都会在 route 后放大。这一课是 CTS 的最终关卡：七类项目、每类的判据、以及怎么确认自己验的是真的（而不是在 ideal clock 下自欺欺人）。

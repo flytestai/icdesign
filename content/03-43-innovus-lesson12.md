@@ -17,6 +17,12 @@ summary: 顺着端点映射、过孔、连通和几何定位结构故障，在�
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
 
+:::note leon 项目脚本
+**03 段第 85–94 行**　比较 verify_drc、verifyConnectivity 与 checkPlace 的检查域。原稿未主动执行 SRoute 或 IR/EM 分析，抽查一只 Macro PG Pin 和一个 Rail 端点，将已执行项与待补证据分别登记。
+
+[打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-powerplan)
+:::
+
 ### 一、先确认物理结构和连接
 
 先核对 Top、快照、脚本版本、VDD/VSS 网名与预期要连到的端点。从同一份快照运行各项检查。下表是 Legacy 项目的常用入口，核对本机 `help` 并使用项目配置保存结果。

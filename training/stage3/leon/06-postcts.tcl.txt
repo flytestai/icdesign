@@ -1,0 +1,185 @@
+# [001] 原文分隔处保留，用来区分前后的操作块。
+#############################################################
+# [002] 标识本段实现任务与用途。
+# Description : Run Post-CTS Optimization
+# [003] 记录这段参考脚本的作者信息。
+# History     : Created by Yanfuti
+# [004] 原文分隔处保留，用来区分前后的操作块。
+##############################################################
+
+# [006] 加载公共定义。当前脚本在 scripts/ 与 ../scripts/ 两种路径间切换，需统一工作目录。
+source ../scripts/00_common_initial_settings.tcl
+# [007] 加载用户自定义 Tcl 过程；该文件未附，尤其要核对自定义扫描链过程。
+source ../scripts/yanfuti_procs.tcl
+
+# [009] 设置阶段标识和目录等变量。
+### variables
+# [010] 标识当前步骤，供输出目录、报告和保存点命名。
+set current_step "06_innovus_clockopt"
+# [011] 声明上游为 CTS 阶段；本脚本的实际 restoreDesign 行被注释。
+set before_step  "05_innovus_clock"
+# [012] 用报告根目录和步骤名组成路径；留意部分实际报告写到了 myreports。
+set reports_dir "${reports_root}/${current_step}"
+# [013] 用数据库根目录和步骤名组成路径；检查保存点是否与下一步恢复路径一致。
+set data_dir "${data_root}/${current_step}"
+# [014] 建立 报告目录，避免报告重定向时路径不存在。
+file mkdir $reports_dir
+# [015] 建立 数据库保存目录；核对下一阶段使用的实际路径。
+file mkdir $data_dir
+
+# [017] 原文已注释，此行不会执行。在当前上下文加载项目脚本，核对路径和依赖。
+# source user tune file
+# [018] 加载优化前的项目脚本；原文未给出内容，不能假定它只改选项或已经恢复数据库。
+source ../tune/FxOptCts_pre.tcl
+
+# [020] 可选报告与会话设置。
+### initial options
+# [021] 打开列宽自适应报告设置，目的是提高长路径和完整实例名的可读性。
+set timing_report_enable_auto_column_width true
+# [022] 设定报告表格的布局和换行，便于阅读长名称。
+set_table_style -no_frame_fix_width -nosplit
+# [023] 设置报告列顺序和字段；后面同变量赋值会覆盖前一次设置。
+set_global report_timing_format {delay arrival slew load fanout edge phase cell pin_location phys_info hpin net instance arc cell delay arrival required}
+# [024] 设置报告列顺序和字段；后面同变量赋值会覆盖前一次设置。
+set_global report_timing_format {hpin cell  delay  slew load fanout  pin_location  net   arrival required}
+# [025] 从上一个检查点加载设计。
+### restore design
+# [026] 原文已注释，此行不会执行。用上游 .enc.dat 和 Top 恢复数据库；检查伴随文件、工作目录、实际设计版本及活动视图。
+#restoreDesign ${data_root}/${before_step}/${before_step}.enc.dat $design
+
+# [028] 按项目规则固定当前数据库的时钟布线。
+### fix all clock routing
+# [029] 清空 GUI 与数据库查询的选择集合，避免把上一轮选中对象带入这一步。
+deselectAll
+# [030] 筛选时钟 Net；执行后先检查网的数量和实际成员。
+selectNet -clock
+# [031] 固定选中时钟网的导线，保护该部分的既有实体布线结果。
+dbSet selected.wires.status fixed
+# [032] 固定选中时钟网的过孔，保护该部分的既有实体布线结果。
+dbSet selected.vias.status fixed
+
+# [034] 更新活动模式和视图，再核对约束与传播时钟。
+### change optmization views
+# [035] 把后续约束编辑限定在当前活动 Constraint Mode。
+set_interactive_constraint_modes [all_constraint_modes -active]
+# [036] 加载 Post-CTS 的分析场景定义；核对实际的 Setup/Hold View、SDC 与 RC。
+source ../scripts/viewDefinition.postcts.tcl
+# [037] 要求用实际时钟网络传播延迟；根据当前版本核对 CCOpt 是否已完成传播与源延迟更新。
+set_propagated_clock [all_clocks]
+# [038] 对时钟或数据路径设 Transition 上限；右端对象是时钟集合，读回模式、单位和覆盖范围。
+set_max_transition -clock_path 200 [all_clocks ] -override
+# [039] 对时钟或数据路径设 Transition 上限；右端对象是时钟集合，读回模式、单位和覆盖范围。
+set_max_transition -data_path 400 [all_clocks ] -override
+# [040] 把后续约束编辑限定在当前活动 Constraint Mode。
+set_interactive_constraint_modes {}
+
+# [042] 设置分析模型、优化参数和物理实例规则。
+### common optimization settings
+# [043] 宣告参考项目的 45 工艺设置；课表标签为 40nm，真实项目以技术库和项目约定为准。
+setDesignMode -process 45
+# [044] 选择 OCV 分析与 CPPR 配置，核对实际角、Derate 参数和工具版本。
+setAnalysisMode -analysisType onChipVariation -cppr both ;# OCV
+# [045] 设置阶段性实例与 Net 前缀，便于报告定位新增对象。
+setOptMode -addInstancePrefix "POSTCTS_" -addNetPrefix "POSTCTS_NET_"
+# [046] 把功耗优化力度设为样例配置，需同 QoR 和项目目标一起核对。
+setOptMode -powerEffort none
+# [047] 设置常量单元的候选 Master、扇出与命名约定；是否何时插入需查执行日志。
+setTieHiLoMode -maxFanout 2 -honorDontTouch true -honorDontUse true -prefix "POSTCTS_TIE_" -cell {TIEHI TIELO}
+# [048] 原文已注释，此行不会执行。设置示例密度、线长预算；查看实际单位、分母与影响的优化阶段。
+# setOptMode -maxDensity 0.7 -maxLength 500
+
+# [050] 限定允许路由的层及路由目标。
+### routing related settings
+# [051] 限定可用信号布线金属层范围；区分这些层与宏 Halo、PG 或专用时钟层。
+setDesignMode -bottomRoutingLayer Metal1 -topRoutingLayer Metal9
+# [052] 请求按时序驱动路由；实际效果取决于活动时序视图与约束。
+setNanoRouteMode -routeWithTimingDriven true
+
+# [054] 保护既定宏和 IO 的物理位置。
+### fix macros and ports
+# [055] 将命中的宏实例固定，保护 Floorplan。操作前确认所选对象，写入后读回状态。
+dbSet [dbGet top.insts.cell.subClass block -p2].pStatus fixed
+# [056] 将端口设为 fixed，保护 IO 规划。操作前确认所选对象，写入后读回状态。
+dbSet [dbGet top.terms.name * -p].pStatus fixed
+
+# [058] 建立各接口与寄存器的时序优化分组。
+### create path groups
+# [059] 按起点与终点建立 Path Group，确认时钟/复位/例外未被误纳入普通路径。
+group_path -name reg2reg -from [all_registers] -to [all_registers]
+# [060] 按起点与终点建立 Path Group，确认时钟/复位/例外未被误纳入普通路径。
+group_path -name in2reg -from [all_inputs] -to [all_registers]
+# [061] 按起点与终点建立 Path Group，确认时钟/复位/例外未被误纳入普通路径。
+group_path -name reg2out -from [all_registers] -to [all_outputs]
+# [062] 按起点与终点建立 Path Group，确认时钟/复位/例外未被误纳入普通路径。
+group_path -name in2out -from [all_inputs] -to [all_outputs]
+# [063] 设置该组优化努力程度；调整后同时回归其他组与相关 View。
+setPathGroupOptions reg2reg -effortLevel high
+# [064] 设置该组优化努力程度；调整后同时回归其他组与相关 View。
+setPathGroupOptions in2reg -effortLevel low
+# [065] 设置该组优化努力程度；调整后同时回归其他组与相关 View。
+setPathGroupOptions reg2out -effortLevel low
+# [066] 设置该组优化努力程度；调整后同时回归其他组与相关 View。
+setPathGroupOptions in2out -effortLevel low
+
+# [068] 设置当前项目的候选库单元排除条件。
+### set dont use cells
+# [069] 按名称模式排除候选库单元，先报告实际匹配 Master，避免排空 CTS 或 Hold 修复所需单元。
+setDontUse *X1 true
+# [070] 按名称模式排除候选库单元，先报告实际匹配 Master，避免排空 CTS 或 Hold 修复所需单元。
+setDontUse *X20 true
+# [071] 原文已注释，此行不会执行。按名称模式排除候选库单元，先报告实际匹配 Master，避免排空 CTS 或 Hold 修复所需单元。
+# setDontUse *DLY* true
+
+# [073] 进入基于已建树数据库的 Post-CTS 优化。
+### run post-cts optimization (place_opt_design -> optDesign)
+# [074] 运行 Post-CTS 的 Setup/Hold/DRV 优化，确认同一快照、合法性、寄生更新与回归结果。
+optDesign -expandedViews -setup -hold -drv -outDir "myreports/${current_step}/innovus_clockopt" -postCTS -prefix "innovus_clockopt"
+
+
+# [077] 原文已注释，此行不会执行。在当前上下文加载项目脚本，核对路径和依赖。
+# source user tune file
+# [078] 加载优化后的项目脚本；Linux 文件名区分大小写，核对真实路径和副作用。
+source ../tune/FxoptCts_post.tcl
+
+# [080] 快照保存段，供后续步骤恢复。
+### save design
+# [081] 原文试图清理已有保存产物。Tcl 的 file delete 不会自行展开 *；实训先用新运行目录，保留可回退快照。
+file delete -force ${data_dir}/${current_step}.enc*
+# [082] 生成项目快照与伴随数据；用独立会话验证可恢复并对照下一阶段路径。
+saveDesign ${data_dir}/${current_step}.enc
+
+# [084] 当前阶段的报告生成与复查。
+### reports and check
+# [085] 以下输出按分析类型划分并归档时序报告。
+## timing
+# [086] 选 Setup 分析检查口径，供后续报告。 核对该检查类型的活动 View。
+setAnalysisMode -checkType setup
+# [087] 输出 Setup/Late 汇总，按同一 Mode/Corner 比较 WNS、TNS 和违例路径数。
+report_analysis_summary -late > myreports/${current_step}/report_analysis_summary.late.rpt
+# [088] 输出 Setup 的含完整时钟路径报告。-nworst 与 -max_paths 控制输出范围；路径数不能当作全设计的违规总数。
+report_timing -path_type full_clock -net -nworst 1 -check_type setup -max_paths 500 > myreports/${current_step}/report_timing.late.full.rpt
+# [089] 输出 Setup 的精简数据路径视图报告。-nworst 与 -max_paths 控制输出范围；路径数不能当作全设计的违规总数。
+report_timing -net -nworst 1 -check_type setup -max_paths 500 > myreports/${current_step}/report_timing.late.short.rpt
+
+# [091] 选 Hold 分析检查口径，供后续报告。 核对该检查类型的活动 View。
+setAnalysisMode -checkType hold
+# [092] 输出 Hold/Early 汇总，按同一 Mode/Corner 比较 WNS、TNS 和违例路径数。
+report_analysis_summary -early > myreports/${current_step}/report_analysis_summary.early.rpt
+# [093] 输出 Hold 的含完整时钟路径报告。-nworst 与 -max_paths 控制输出范围；路径数不能当作全设计的违规总数。
+report_timing -path_type full_clock -net -nworst 1 -check_type hold -max_paths 500 > myreports/${current_step}/report_timing.early.full.rpt
+# [094] 输出 Hold 的精简数据路径视图报告。-nworst 与 -max_paths 控制输出范围；路径数不能当作全设计的违规总数。
+report_timing -net -nworst 1 -check_type hold -max_paths 500 > myreports/${current_step}/report_timing.early.short.rpt
+
+# [096] 以下记录单元量、几何和摆放等工程检查。
+## physical check
+# [097] 记录本次快照的单元量，查与上一步差异。
+reportGateCount
+# [098] 运行 Innovus 几何检查并保留范围和输出上限，作为工程检查证据。
+verify_drc -limit 99999 > myreports/${current_step}/verify_drc.rpt
+# [099] 检查摆放合法性与位置状态，记录具体对象和违规。
+checkPlace > myreports/${current_step}/checkPlace.rpt
+
+# [101] 批处理会话出口。
+### exit Innovus
+# [102] 退出当前 Innovus 会话；运行前确认保存已完成且报告均已生成。
+exit
