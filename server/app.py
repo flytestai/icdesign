@@ -958,7 +958,7 @@ PRACTICE_TIME_KEY = "_playground"
 EXTRA_STUDY_PAGES = (
     PRACTICE_TIME_KEY,
     "_quiz", "_exam", "_glossary", "_abbr",
-    "_cheatsheet", "_search", "_progress", "_leaderboard",
+    "_cheatsheet", "_interview", "_search", "_progress", "_leaderboard",
 )
 
 
