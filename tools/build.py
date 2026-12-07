@@ -298,7 +298,7 @@ def bust(html):
     return html
 
 
-NAV = [("/", "课程"), ("/playground/", "练习场"), ("/glossary/", "术语"),
+NAV = [("/", "课程"), ("/playground/", "练习场"), ("/interview/", "面试"), ("/glossary/", "术语"),
        ("/abbr/", "缩写"), ("/cheatsheet/", "速查"), ("/search/", "搜索"), ("/progress/", "进度"),
        ("/leaderboard/", "排行")]
 
@@ -1170,6 +1170,7 @@ HOME = HEAD + """
   <div class="qgrid">
     <a class="qcard qcard-lb" href="/leaderboard/"><b>🏆 学习排行榜</b><span>按累计学习时长排名 · 看看自己排第几</span></a>
     <a class="qcard" href="/playground/"><b>代码练习场</b><span>Linux 命令 + Tcl 代码 · 按课程顺序练 · 浏览器里直接跑</span></a>
+    <a class="qcard" href="/interview/"><b>面试实战题库</b><span>两轮真实 PR 面试 21 道真题 · 口语化参考答案 · 按追问逻辑组织</span></a>
     <a class="qcard" href="/glossary/"><b>术语表</b><span>{nterm} 条中英对照 · 按阶段筛选</span></a>
     <a class="qcard" href="/abbr/"><b>缩写解码</b><span>PR 里的三字母缩写 · 按场景分七组一页查</span></a>
     <a class="qcard" href="/cheatsheet/"><b>命令速查</b><span>Tcl / Linux 常用命令一页查</span></a>
@@ -1435,7 +1436,7 @@ def build_home(lessons, nterm, plan):
 # ---------------------------------------------------------------- 子页面
 # 这些页面也计学习时长（与 server/app.py 的 EXTRA_STUDY_PAGES 对应）。
 STUDY_SUBPAGES = ("playground", "glossary", "abbr",
-                  "cheatsheet", "search", "progress", "leaderboard")
+                  "cheatsheet", "interview", "search", "progress", "leaderboard")
 
 
 def subpage(slug, title, lead, body, active=""):
@@ -1564,6 +1565,12 @@ def build_subpages(lessons, nterm):
     build_playground()
     build_cheatsheet()
     build_abbr()
+    build_interview()
+
+
+def build_interview():
+    build_static("interview", "_interview.md", "面试实战题库",
+                 "两轮真实 PR 面试的 21 道真题与参考答案，口语化可直接作答。")
 
 
 def build_static(slug, filename, dft_title, dft_lead):
