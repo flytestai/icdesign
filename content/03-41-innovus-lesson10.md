@@ -149,3 +149,163 @@ A/B 报告口径至少应锁定哪几项？|固定观察坐标、层、方向、
 :::
 
 [进入第 12 课 · 验收并交接 Floorplan](/lesson/03-42-innovus-lesson11/#l12)
+
+### 五、Pin Placement 的完整方法论
+
+前四节教会了「查三遍、读报告」。这一节把 Pin 摆放的完整知识补齐——pin 位置是 floorplan 定格后最难返工的部分之一，layout 完成前多想一步，route 阶段少熬三个夜。
+
+#### 5.1 Pin 摆放的四个决定因素
+
+| 因素 | 影响什么 | 决策依据 |
+|---|---|---|
+| 方向（哪条边） | 与邻居的连接距离、通道压力 | 看数据流向：接口 Pin 朝互联方向、PG Pin 朝电源方向 |
+| 密度（每条边多少只） | pin access 难度、引出通道容量 | 按邻居通道的 Track 容量反推，宁少勿密 |
+| 层次（从哪层金属出） | pin access 的自由度 | 信号 Pin 尽量 M2/M3 起（Track 密、换层灵活） |
+| 顺序（边上怎么排） | 与功能总线的对齐 | 按总线位序排，避免交叉绕线 |
+
+40nm 项目的纪律：**摆 Pin 不是按 die 边均匀撒**，而是跟着「数据从哪来、到哪去」走。一个 300 Pin 的块，60% 的 Pin 集中在与互联相邻的一条边上是常态。
+
+#### 5.2 place_pins 的模式与参数
+
+Innovus 的 Pin 摆放有 GUI（Pin Planning 窗口）与脚本两条路，核心参数一致：
+
+```tcl
+# 把块级信号 Pin 摆到指定边的可用 Track 交叉点
+place_pins -hor_layers M3 -ver_layers M2 \
+  -random_length 50 \
+  -min_distance 2 -min_spacing 1.2 \
+  -pins [get_ports {u_top/d_*}]
+
+# 只摆某一条边（用 IO 约束文件更精确）
+# io 文件语法：每行一只 Pin 的 side / offset / layer
+```
+
+| 参数 | 作用 | 40nm 项目经验值 |
+|---|---|---|
+| -hor_layers / -ver_layers | 水平/垂直 Pin 用哪层金属 | 水平 M3、垂直 M2（与 Track 方向匹配） |
+| -min_distance | Pin 之间的最小间隔（μm） | ≥ 2×Pin 宽度，避免引出线打架 |
+| -min_spacing | 同名总线 Pin 的间距 | 按 Track pitch 取整，保持等间距 |
+| -random_length | 允许工具随机化摆放的长度范围 | 小值保序，大值优化拥塞 |
+
+**执行风险**：`place_pins` 会移动**所有**被指定 Pin——已经和 top 协商好位置的关键 Pin 必须先加约束锁定（`createIoConstraint`），否则一轮 place_pins 会把谈判成果全部抹掉。标准顺序：先锁定谈判 Pin → 再批量摆剩余 Pin → 最后跑审计比对锁定 Pin 是否位移。
+
+#### 5.3 IO 约束文件：把「谈判成果」固化
+
+与 top 或封装的 Pin 位置协议，要用文件固化而不是口头记忆：
+
+```
+# io constraint 示例（每行一只 Pin）
+u_top/clk      W  120.0 M3
+u_top/rst_n    W  122.5 M3
+u_top/d_bus[0] E  200.0 M2
+u_top/d_bus[1] E  201.0 M2
+```
+
+文件三要素：**side（N/E/S/W）、offset（该边起点算起的距离）、layer**。第 12 课交接时这份文件与数据库一起交付，top 集成方按它核对接口。修改必须走版本记录——改一只 Pin 的位置，就是改一次与邻居的接口协议。
+
+### 六、Pin Access 的深层原理
+
+#### 6.1 什么叫 pin access 好/坏
+
+Pin Access 指**从宏或单元的 Pin 向外引线时，第一步布线的自由度**。一只 access 好的 Pin，至少有一条干净路径从 Pin 落到 Track 网格；access 差的 Pin，第一步就要绕行或跨层，通道一紧就接不通。
+
+判断一只 Pin 的 access 质量，看三点：
+
+1. **落点**：Pin 形状是否落在 Track 交叉点附近（第 9 课 6.3 节的检查）；
+2. **朝向**：Pin 金属形状的引出方向是否朝向可用通道（朝 Macro 内部的 Pin 是死 Pin）；
+3. **拥挤度**：Pin 周围一圈（半 pitch 内）还有几只邻居 Pin——越挤，引出的次序冲突越多。
+
+#### 6.2 pin access 的验证手段
+
+| 手段 | 时机 | 看什么 |
+|---|---|---|
+| trial route（试探布线） | floorplan 摆完 Pin 后 | 抽样宏 Pin 的连接成功率 |
+| Innovus pin access 分析 | place 前 | 每只 Pin 的 access 等级报告 |
+| 宏 Pin 密度审计 | 摆 Pin 时 | 每条宏边的 Pin 只数 vs 通道容量 |
+| route 后的 open 报告 | route 收尾 | 残余 open 是否集中在个别宏 |
+
+**40nm 项目的门槛**：floorplan 交付前，关键宏的 trial route 成功率 ≥ 95%；不到线，先调 Pin 位置再谈别的。第 11~14 课交接链上，这条是硬指标。
+
+#### 6.3 死 Pin 的三种救法
+
+- **换层引出**：Pin 本身多层定义时，指定从另一层出（改 IO 约束的 layer 字段）；
+- **错位重摆**：该边整体重排（pin 密度均匀化后，原来贴墙的 Pin 获得引出空间）；
+- **局部借道**：在 Pin 旁开一块 non-preferred 区域，允许短线跨向邻层——这是最后的手段，会带来 DRC 与提取精度代价。
+
+### 七、宏通道（Channel）容量的系统算法
+
+第 9 课讲了「用 Track pitch 估通道」，这里把通道规划补成完整算法。
+
+#### 7.1 通道容量的四步估算
+
+对任意一条宏间/宏与单元区之间的通道：
+
+1. **总容量**：通道宽度 ÷ 该层 Track pitch = 理论 Track 数；
+2. **扣除 PG**：横穿通道的 Stripe 每条占 1~2 Track（含其 required spacing），竖向 Stripe 走廊按走廊宽度整体扣除；
+3. **扣除 pin access**：两侧宏各引出 N 只 Pin，引出线占据的 Track 约 N ÷ 并行度（并行度按引出层与通道层的关系取 1~2）；
+4. **对照需求**：预估要穿越通道的信号数（从时序关键路径与总线宽度数出来），需求 ≤ 容量 × 80% 才算合格（留 20% 给 ECO 与 CTS buffer）。
+
+**桌面例题**：一条 4 μm 宏间通道，M4（水平）pitch 0.2 μm → 理论 20 Track；两条竖向 Stripe 穿过占 4 Track；两侧宏共引出 12 只 Pin，占 6 Track；需求 8 条信号。容量 = 20−4−6 = 10，需求 8 ≤ 10×80% = 8，**勉强压线**——结论：要么把 2 只 Pin 挪到宏的另一条边，要么加宽通道 0.5 μm。这种「压线」判断就是 floorplan 阶段该做的功课。
+
+#### 7.2 shared boundary 与通道合并
+
+两颗宏「背靠背」时，中间通道是共享边界（shared boundary），两侧宏的 Halo 会叠加吃掉通道。处理原则：
+
+- 背靠背宏若无相互连线，可**取消一侧 Halo 或改为 0.5 μm**，把通道还给信号线；
+- 若有连线（如 daisy-chain 的 SRAM），通道按「连线需求多的一侧」定宽，另一侧 Halo 收窄；
+- 三颗以上宏围出的十字通道最危险——四个方向的 Pin 全挤进一个口，宁可提前把一颗宏挪半格，也要避免十字口封闭。
+
+### 八、早期拥塞预检的完整流程
+
+第 1~4 节跑了单次预检。这里把「从 floorplan 到 place 前的拥塞控制链」补完整——每个节点的动作、指标和回退触发线：
+
+| 节点 | 动作 | 指标 | 回退触发线 |
+|---|---|---|---|
+| FP 定稿前 | trial route + congestion map | 全局 overflow = 0 | 任何 hard overflow |
+| FP 定稿后 | 密度审计（region 内峰值） | 峰值 < 85% | 峰值 > 90% |
+| place_pins 后 | Pin access 分析 | 关键宏 access 达标率 ≥ 95% | < 90% |
+| 全局 place 后 | congestion map 复查 | overflow = 0 且无新增热点 | 通道 overflow > 0 |
+| place 收尾 | checkPlace + 拥塞终审 | 三项全绿 | 任何一项红 |
+
+**流程纪律**：每一节点的指标数字都进交接表。回退不是失败——floorplan 阶段发现通道不够而回退重摆宏，成本一小时；route 阶段才发现，成本一星期。
+
+:::pitfall 只看全局 overflow，不看局部热点
+**现象**：congestion map 全局 overflow = 0，宣布预检通过，直接进 place 收尾。
+
+**事实**：overflow 是「需求超过容量的净差」，一条通道需求 25、容量 20，overflow 记 5；但如果工具把 3 条线绕到别处成功通过，overflow 显示 0——绕行的代价记在时序和别处通道上，地图上看不到。
+
+**后果**：绕行热点区域的路径时序恶化，route 阶段才发现这批路径全是红字，返工范围不可控。
+
+**做法**：预检时同时看 overflow 和 congestion map 的颜色分布；任何持续黄色以上的区域，就算 overflow = 0 也要写进交接表的「观察项」。
+:::
+
+:::pitfall Pin 一轮 place_pins 定终身，不做审计
+**现象**：跑完 place_pins 就交差，相信工具不会乱动。
+
+**事实**：place_pins 只保证「按参数摆」，不保证「按协议摆」。与 top 谈好的关键 Pin 若没加约束锁定，会被工具按自己的拥塞逻辑挪到别的位置。
+
+**后果**：top 集成时接口对不上，被邻居投诉「Pin 飞了」；重谈一次接口的成本远高于摆 Pin 本身。
+
+**做法**：关键 Pin 先 `createIoConstraint` 锁定 → 批量 place_pins → 审计脚本比对锁定 Pin 坐标与协议文件；差异数必须为 0。
+:::
+
+:::lab 上机练一遍
+1. 恢复第 11 课起点快照，导出当前 IO 约束文件，核对关键 Pin 是否已锁定。
+2. 对未锁定 Pin 跑 place_pins，用 5.2 的参数表核对每项设置。
+3. 审计锁定 Pin 的坐标与协议文件，差异数应为 0；有差异就回滚重摆。
+4. 选两条宏间通道，按 7.1 的四步法手工算容量，与 trial route 的实际结果对照。
+5. 找出 shared boundary 的一对背靠背宏，评估双侧 Halo 叠加后的剩余通道，给出收窄建议。
+6. 对 Pin access 达标率 < 95% 的宏，按 6.3 的三种救法选一种实施并复测。
+7. 把全流程表（第八节）的五个节点指标全部填上实测数字，归档 `l11_pin_channel_evidence`。
+
+验收标准：锁定 Pin 零位移；通道估算与 trial route 对照误差 ≤ 2 Track；五节点指标表完整。
+:::
+
+:::check
+- 能用四因素（方向、密度、层次、顺序）评审一份 Pin 摆放方案
+- 能说出 place_pins 关键参数的经验值，以及「先锁定谈判 Pin 再批量摆」的顺序纪律
+- 能用三要素（side/offset/layer）读写 IO 约束文件，并解释为什么协议必须固化成文件
+- 能从落点、朝向、拥挤度三点判断一只 Pin 的 access 质量，说出死 Pin 的三种救法
+- 能按四步法算任意通道容量，并解释 80% 这个红线的作用
+- 能背出五节点拥塞预检链的指标与回退触发线
+:::

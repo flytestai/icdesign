@@ -170,13 +170,13 @@
       <p class="hero-en">Floorplan Hierarchy Constraints</p>
       <p class="hero-sum">把需求翻译成两条边界规则，计算东侧输出组的有效行容量，再用试摆和实例边框确认约束真的生效。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正文、代码和练习估算，实机操作与工具运行另计">阅读估算 ≈10 分钟</span>
+        <span class="pill" title="按正文、代码和练习估算，实机操作与工具运行另计">阅读估算 ≈23 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">Floorplan</span><span class="pill tag">Instance Group</span><span class="pill tag">Guide</span><span class="pill tag">Region</span><span class="pill tag">Fence</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="10"><section class="ch" id="l10" data-ch="l10" data-title="第 10 课时｜Floorplan：层次布局约束 Guide、Region 与 Fence">
+    <article id="article" data-est-min="23"><section class="ch" id="l10" data-ch="l10" data-title="第 10 课时｜Floorplan：层次布局约束 Guide、Region 与 Fence">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l10"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <div class="note"><div class="note-h">本课实训</div><ul><li>主任务（建议实操 30–35 分钟）：用第 9 课的 Row 记录为东侧输出组选择约束，做一次原框与扩框试摆。</li><li>交付：实际成员清单、边框、有效行面积、越界记录，以及一张要交给第 11 课复查的通道图。</li><li><a href="/downloads/stage3-innovus-lab.zip">下载实训包和记录表</a> · <a href="/lesson/03-01-innovus-plan/#practice">各阶段验收</a></li></ul></div>
 <div class="goal"><span>本章目标</span>先选对 Guide、Region 或 Fence，再算这块区域放不放得下，最后验证谁进了框。</div>
@@ -222,6 +222,54 @@
 <p>必须在框内、又允许别的单元共享，应选什么？|Region。 1600 µm² 的成员放进 2100 µm² 有效行，组内占用大约多少？|约 76.2%，还要加上可能共享的组外面积。 实例中心是 159 µm，右边到 161 µm，Region 右边界 160 µm，是否完全入框？|没有完全入框，右侧越界 1 µm。 怎么证明扩大 Region 后没有把问题推给邻区？|锁定同一窗口和条件查看邻区可用行、Pin 接入与早期拥塞。</p>
 <div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul><li>能用「组内能否出、组外能否进」选约束。</li><li>能说明有效行面积、组外共享和实际试摆各回答什么。</li><li>能记录成员、边框和通道风险，供第 11 课复查。</li></ul></div>
 <p><a href="/lesson/03-41-innovus-lesson10/#l11">进入第 11 课 · 检查 SRAM 通道和 Pin 接入</a></p>
+<h3>五、四类约束的完整对照：Guide、Region、Fence、Blockage</h3>
+<p>第 1~4 节用「两个问题」教会了选约束。这一节把层次约束的知识补成完整体系——这四类约束的语义差异、优先级和典型组合，是从「会用工具」到「做对 floorplan」的分水岭，也是面试高频题。</p>
+<h4>5.1 语义对照表</h4>
+<div class="tbl"><table><thead><tr><th>约束</th><th>语义</th><th>允许哪些对象</th><th>强度</th><th>典型用途</th></tr></thead><tbody><tr><td>Guide（引导框）</td><td>建议这些单元大致落在这个区域</td><td>该模块的单元</td><td>弱：放不下时工具可溢出到框外</td><td>让 place 尊重模块聚类，同时保留灵活性</td></tr><tr><td>Soft Region</td><td>倾向于放进来，不禁止别的单元</td><td>本模块单元优先</td><td>中：满时其他单元可借用</td><td>共享大宏周边的模块</td></tr><tr><td>Hard Region</td><td>只许本模块单元进入，不许溢出</td><td>本模块单元</td><td>强：本模块单元必须全部进框</td><td>时钟域隔离、物理分区交接</td></tr><tr><td>Fence（栅栏）</td><td>双向禁入：本模块必须进框，其他模块禁止进入</td><td>本模块单元</td><td>最强</td><td>与 top 交界的关键 block、硬宏保护区</td></tr><tr><td>Placement Blockage</td><td>只禁止摆放</td><td>一切单元</td><td>区域级</td><td>Halo、IO 环带、PG 走廊</td></tr></tbody></table></div>
+<p><strong>记忆法</strong>：Guide 管自己，Region 管自己（强一点），Fence 管自己还管别人，Blockage 谁都管就是不管归属。</p>
+<h4>5.2 优先级与冲突处理</h4>
+<p>约束可以叠加，冲突时的解析顺序要清楚：</p>
+<ol><li><strong>Placement Blockage 永远赢</strong>：任何单元不能落在 blockage 区域，无论 region 怎么说。所以「给 region 挖洞」的标准做法是叠一块 partial blockage，而不是改 region 形状。</li><li><strong>Fence &gt; Hard Region &gt; Soft Region &gt; Guide</strong>：更强的约束覆盖更弱的语义。同一个模块既有 guide 又有 fence 时，工具按 fence 执行，guide 只是冗余记录——清理时要把冗余删掉，避免后人误读。</li><li><strong>Macro 的 pStatus 与一切约束独立</strong>：Macro 是 fixed/locked 就不会动，约束只管标准单元。</li></ol>
+<p><strong>动手验证</strong>：在 Innovus 里用 <code>getRegions</code>、<code>getFences</code>、<code>get guide</code> 类查询把当前设计的所有约束列出来，和项目交接文档对照——每个约束都应该有「谁提的需求、哪次会议定的」出处。没有出处的约束要么删掉，要么补记录，这是 floorplan 交接纪律的一部分。</p>
+<h4>5.3 Halo：宏的随身保护区</h4>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Halo</span><span class="term-zh">宏晕圈</span></div>
+  <div class="term-b"><p>围绕 Macro 的一圈禁止摆放区，随宏移动自动跟随。作用有三：给宏 PG Pin 的引出留通道、给宏边界 endcap/boundary 单元留位置、避免标准单元贴着宏导致 pin access 恶化。40nm 项目典型 Halo 宽度按宏 PG Pin 密度定：Pin 密度低的小宏 1~2 μm，带大量 PG Pin 的大宏（如 1.1mm² 的 CPU 子系统宏）可到 3~5 μm。</p></div>
+</div>
+<p>Halo 与 Fence 的区别要分清：Halo 绑定宏、随宏走、只为这一个宏服务；Fence 绑定模块边界、管一整个区域。两者经常组合使用——宏加 Halo，宏所属模块再加 Fence，双层保护。</p>
+<h4>5.4 组合拳的标准场景</h4>
+<div class="tbl"><table><thead><tr><th>场景</th><th>推荐组合</th><th>理由</th></tr></thead><tbody><tr><td>SRAM 阵列 + 周边逻辑</td><td>宏 Halo + 模块 Soft Region</td><td>宏周围必须留空；模块单元优先靠近但不禁止流动</td></tr><tr><td>CPU 子系统交接块</td><td>Fence + 宏 Halo</td><td>独立交付的块必须形状可控，边界内不许混入外部单元</td></tr><tr><td>时钟生成模块（PLL/分频）</td><td>Hard Region + 局部 partial blockage</td><td>隔离噪声源，同时控制局部密度</td></tr><tr><td>与 top 交界的通道区</td><td>Placement Blockage 条带</td><td>保证通道资源不被本块单元占用</td></tr><tr><td>待定的实验区域</td><td>Guide</td><td>保留最大灵活性，place 结果不满意可随时撤</td></tr></tbody></table></div>
+<h3>六、Tcl 深入：用脚本建立和审计约束</h3>
+<p>GUI 建约束快，但<strong>可复现、可审计</strong>的约束必须走脚本。第 3~4 节的练习是单个动作，这里给出约束管理的完整脚本套路。</p>
+<h4>6.1 建立约束的标准写法</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 为 CPU 子系统建立 Fence（40nm 项目：独立交付块）</span><span class="ln ">create_region u_cpu \</span><span class="ln ">  -type fence \</span><span class="ln ">  -rect {120.0 80.0 980.0 560.0}</span><span class="ln "> </span><span class="ln cmt"># 把模块实例挂到 region 上（按层次前缀抓取）</span><span class="ln ">add_region u_cpu -hier u_cpu</span><span class="ln "> </span><span class="ln cmt"># 为大宏加 Halo（宽度按 PG Pin 密度定，CPU 子系统宏取 3.5）</span><span class="ln ">addHaloToBlock -distance 3.5 \</span><span class="ln ">  -bottom {M1 M2} -top {M9 M10} \</span><span class="ln ">  [get_cells u_cpu/inst_ram]</span><span class="ln "> </span><span class="ln cmt"># 通道保护区：partial blockage，保留 40% 可用</span><span class="ln ">createPlaceBlockage -box {120.0 60.0 980.0 78.0} \</span><span class="ln ">  -name chn_guard_top -partial 40</span></code></pre></div>
+<p><strong>执行风险</strong>：<code>add_region -hier</code> 的层次前缀抓取范围取决于网表层次名，网表重构（综合交接换了名字）后脚本会静默挂空——挂空时 add_region 不报错但什么都没绑上。每次跑完约束脚本，立刻用 <code>get_cells -of_objects [get_region u_cpu]</code> 抽查绑定数量，与模块 instance 数量级对照。</p>
+<h4>6.2 审计脚本：一次性列出所有约束</h4>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 审计 1：列出全部 region/fence 与挂接数量</span><span class="ln ">foreach_in_collection r [get_regions *] {</span><span class="ln ">  set name [get_property $r name]</span><span class="ln ">  set n [llength [get_cells -quiet -of_objects $r]]</span><span class="ln ">  puts &quot;REGION $name  members=$n&quot;</span><span class="ln ">}</span><span class="ln "> </span><span class="ln cmt"># 审计 2：未被任何约束覆盖的层次模块（可能漏建约束）</span><span class="ln ">set tops [get_top_modules]</span><span class="ln ">foreach m $tops { puts &quot;TOP-MODULE $m&quot; }</span><span class="ln "> </span><span class="ln cmt"># 审计 3：Macro 是否全部带 Halo</span><span class="ln ">foreach_in_collection c [get_cells -filter &quot;is_macro==true&quot;] {</span><span class="ln ">  set n [get_property $c name]</span><span class="ln ">  if {[get_halos -quiet -of_objects $c] == &quot;&quot;} {</span><span class="ln ">    puts &quot;NO-HALO $n&quot;</span><span class="ln ">  }</span><span class="ln ">}</span></code></pre></div>
+<p>审计输出就是交接文档的素材：<code>REGION ... members=</code> 一列数字如果和模块规模差一个数量级，多半是网表重构后约束挂空了；<code>NO-HALO</code> 列表里的宏必须补 Halo 或明确豁免并注明原因。</p>
+<h3>七、约束与后续阶段的连锁影响</h3>
+<p>Floorplan 阶段建的每一条约束，都会沿流程传递下去。把这条链想清楚，才知道哪些约束值得争、哪些应该放手：</p>
+<div class="tbl"><table><thead><tr><th>后续阶段</th><th>约束怎么影响它</th><th>你能做什么</th></tr></thead><tbody><tr><td>Placement</td><td>fence/hard region 满溢时 place 失败，工具报 unconstrained 溢出</td><td>满 95% 前放宽为 soft region 或扩大框</td></tr><tr><td>Congestion</td><td>约束过密导致局部单元堆积，通道不够</td><td>用 partial blockage 控制密度而不是收紧 fence</td></tr><tr><td>CTS</td><td>时钟 buffer 落不进 region 会被放远，clock latency 变长</td><td>时钟相关模块的约束区域预留 buffer 空间</td></tr><tr><td>PG</td><td>Stripe 需要穿过 region 时，标准单元要避让</td><td>竖向 Stripe 走廊上加 blockage 条带</td></tr><tr><td>ECO</td><td>后期 ECO 的备用单元要落在 region 外的空隙</td><td>预留 spare 空隙或用 spare cell 预埋</td></tr></tbody></table></div>
+<p><strong>经验法则</strong>：约束越强，floorplan 越可控、后面越容易死板。40nm 项目的分寸是——<strong>交付边界用 fence，行为倾向用 region，其余全用 guide 加 blockage 微调</strong>。全部上 fence 的设计，后期 place/CTS 溢出报错会成倍增加。</p>
+<h3>八、实例推演：一组约束从建立到救场</h3>
+<p>跟着一道桌面推演把本课知识串起来（数值为训练用）：</p>
+<p><strong>背景</strong>：模块 A（约 8 万 instance）在 die 东南角，其东北面是 4 颗 SRAM，SRAM 已经摆好并加 2 μm Halo。模块 A 逻辑上属于 CPU 子系统，但物理上和内存控制器共享一条数据通道。</p>
+<ol><li><strong>第一版约束</strong>：给 A 建 fence，框恰好贴着 SRAM Halo。place 试跑：A 的 8 万单元只有 7.2 万进框，2 千个溢出——框满。</li><li><strong>判断</strong>：溢出单元是否可接受？查它们的类型——全是 CTS 后才会出现的 buffer 类，place 阶段溢出的都是时序关键单元，不可接受。</li><li><strong>第二版</strong>：框向西南扩 10 μm（那里是备用区域）。再跑：全部进框，但框内西南角出现局部密度 92% 的热点。</li><li><strong>第三版</strong>：西南角加 60% partial blockage 压密度，框再扩 5 μm。再跑：密度峰值降到 78%，溢出 0。</li><li><strong>结论</strong>：A 用 fence 但框要留 15% 余量；密度热点用 partial blockage 化解而不是继续扩框（扩框会吃掉备用区域）。</li></ol>
+<p>把每版的「约束设置 + place 报告关键数字」记进实验表——这就是第 12 课交接文档里「约束演化记录」的雏形。</p>
+<div class="lab"><div class="lab-h"><span class="lab-tag">动手</span>上机练一遍</div><div class="lab-b"><ol><li>恢复第 10 课起点快照，运行 6.2 的三个审计脚本，把输出存为 <code>l10_audit.rpt</code>。</li><li>修复审计发现的问题：为 NO-HALO 的宏补 Halo，为挂空数量为 0 的 region 重新绑定。</li><li>建立一组 fence + halo + partial blockage 的组合约束（照 6.1 的标准写法）。</li><li>对同一模块分别建 guide 版与 fence 版约束，各跑一次全局 place，记录溢出数量与局部密度峰值，填进 A/B 对比表。</li><li>把 fence 版中密度峰值超过 85% 的区域用 partial blockage 压一轮，复测密度峰值。</li><li>汇总约束清单（名称、类型、坐标、挂接数、出处）与两版 place 对比数据，归档 <code>l10_constraint_evidence</code>。</li></ol>
+<p>验收标准：审计脚本零未解释告警；A/B 对比表完整；每条约束有出处记录。</p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · 把 fence 当成「摆好的保险箱」，从此不管溢出</div><div class="pit-b"><p><strong>现象</strong>：模块建了 fence，place 报溢出 2000 个，觉得「反正约束是对的，工具会自己想办法」。</p>
+<p><strong>事实</strong>：fence 的语义就是「必须全进框」，溢出说明框不够大或约束冲突，工具不会替你打破 fence——它只会把溢出单元丢在框外某个角落，时序一片红。</p>
+<p><strong>后果</strong>：溢出单元落在任意位置，关键路径被拉长；place 收敛报告里 unconstrained 溢出越积越多，最后 place 阶段直接失败。</p>
+<p><strong>做法</strong>：fence 满 90% 就开始警觉；溢出单元抽样看类型（buffer 可容忍、关键单元不可）；超阈值立刻扩框或降级 soft region，把决定写进约束演化记录。</p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · Halo 宽度一刀切，全设计统一 1 μm</div><div class="pit-b"><p><strong>现象</strong>：为了省事，所有宏统一加 1 μm Halo。</p>
+<p><strong>事实</strong>：Halo 的需求由宏 PG Pin 的密度和引出方向决定。PG Pin 密集的大宏，1 μm 连 Pin 引出的缓冲都不够；而 PG Pin 稀疏的小宏，3 μm 的 Halo 纯属浪费可放置面积。</p>
+<p><strong>后果</strong>：小宏白丢面积、大宏 pin access 恶化——两头都不对。</p>
+<p><strong>做法</strong>：按宏分类定 Halo：大宏（PG Pin &gt; 50）3~5 μm、中宏 2 μm、小宏 1 μm；同一批 SRAM 可统一，跨类型宏必须分类。</p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · 网表重构后约束脚本静默挂空</div><div class="pit-b"><p><strong>现象</strong>：综合换了版本、层次名变过，约束脚本照跑不误，place 却把单元撒得到处都是。</p>
+<p><strong>事实</strong>：<code>add_region -hier u_cpu</code> 这类按名字绑定的命令，网表里没有 <code>u_cpu</code> 时不报错、直接绑 0 个对象。所有 region 变成空壳，约束形同虚设。</p>
+<p><strong>做法</strong>：约束脚本永远以「绑定数量审计」收尾（6.2 审计 1）；交接文档里记录约束依赖的层次名版本；网表更新后先跑审计再继续。</p></div></div>
+<div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul><li>能一张表说清 guide / soft region / hard region / fence / blockage 的语义差异与强度顺序</li><li>能说出约束冲突时的解析顺序，以及「给 region 挖洞」的标准做法</li><li>能解释 Halo 的三个作用，并按宏的 PG Pin 密度给 Halo 定宽</li><li>能用 Tcl 建立标准约束组合，并跑三段审计脚本发现挂空与漏 Halo</li><li>能说出强约束沿流程的五个连锁影响，把握「fence 只给交付边界」的分寸</li><li>能独立完成 fence/soft 两版 place 对比并用 partial blockage 压密度</li></ul></div>
   <div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">学完本课 · 下一课 →</button></div>
 </section></article>
 
