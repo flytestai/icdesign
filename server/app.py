@@ -1877,7 +1877,7 @@ APPLY_JS = """<script>
   function bodyNodes(sec){
     return [].slice.call(sec.children).filter(function(n){
       if(n.classList.contains('ch-h'))return false;
-      if(n.classList.contains('ch-done'))return false;
+      if(n.matches('.ch-done,.lesson-tail'))return false;
       if(n.matches('.fig-gallery,figure.fig-ai,figure.fig'))return false;
       return true;
     });
@@ -1888,11 +1888,14 @@ APPLY_JS = """<script>
     var ov=O[ch];
     if(ov.title){var h=sec.querySelector('.ch-h h2');if(h)h.textContent=ov.title;}
     if(ov.body!=null){
-      var label=sec.querySelector('label.ch-done');
+      var tail=sec.querySelector(':scope > .lesson-tail');
+      var boundary=tail||sec.querySelector('label.ch-done');
       bodyNodes(sec).forEach(function(n){n.remove();});
       var tpl=document.createElement('template');tpl.innerHTML=ov.body;
       [].slice.call(tpl.content.childNodes).forEach(function(n){
-        label?sec.insertBefore(n,label):sec.appendChild(n);
+        // 旧正文可能保存了原来的下一课按钮。新版页尾统一提供该按钮。
+        if(tail&&n.nodeType===1&&n.matches('.ch-next,.lesson-tail'))return;
+        sec.insertBefore(n,boundary);
       });
       [].slice.call(sec.querySelectorAll('img')).forEach(function(im){
         if(!im.getAttribute('loading'))im.setAttribute('loading','lazy');

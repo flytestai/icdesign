@@ -604,14 +604,6 @@ saveDesign data/pre_cts_backup.enc
 - 点击 Route 菜单，熟悉后续 Clock Routing / NanoRoute 入口。
 - 点击 Timing 菜单，确认 Post-CTS Timing Report 和 MMMC Browser 入口。
 - 本课先通过 Tcl 运行 CTS 和报告命令；只有 CTS 完成后，Clock Tree Debugger 才能显示真实时钟树。
-:::interview 面试题 · 运行 CTS
-?ccopt_design -cts 和 ccopt_design（无参数）的区别？| -cts 只建时钟树不做后续优化，需要另外跑 optDesign -postCTS；无参数的完整流程会建树并做内建优化。用 -cts 后不做优化，报告里 DRV 和时序会很差。| 追问：怎么判断该用哪个？答：看 flow 里怎么调用的，以及后续有没有单独跑 optimization。
-CTS 内部三个阶段分别做什么？| Clustering：把物理位置相近的 sink 分组，减少 buffer 数量和连线；Virtual Balancing：逻辑层面规划树结构（分几级、插几个 buffer、目标延迟）；Physical Implementation：落实成真实版图。| 追问：为什么先聚类再平衡？答：聚类决定了树的拓扑骨架，先分组才能规划每组的延迟目标。
-跑 CTS 之前为什么必须备份数据库？| CTS 会大量修改数据库（插成千上万个 buffer、改连接、占资源），很难逆向。没备份就只能从 placement checkpoint 重来，前面优化全白做。| 追问：失败后应该怎么重跑？答：从同一个 pre-CTS checkpoint 重来，只改一个变量，才能定位到真正起作用的参数。
-CTS 跑完要检查哪几个关键指标？异常分别说明什么？| Clock buffer 数量（异常多说明约束太严或聚类差）、Tree level（过深说明负载分布不好）、Clock area 占比、Insertion delay（过长说明树太长或走了低层）、Skew（收不到目标说明平衡失败）。| 追问：哪个指标最能反映约束是否合理？答：buffer 数量和 tree level，约束过严会让这两个数暴涨。
-为什么说「跑完了」不等于「跑好了」？| 命令不报错只说明流程走通。真正的质量要看 buffer 数、树深、clock area、insertion delay、skew 五个指标，这些不检查问题会在后面阶段放大。| 追问：如果指标都正常但时序还差，该查什么？答：查数据路径问题（place 阶段留下的）或约束问题，不是树的问题。
-:::
-
 ### 上机补充：把建树日志和输出报告对应起来
 
 开始运行前记下活动 Clock、Analysis View、所用 CCOpt 模式与初始化检查摘要。启动后从自己版本的日志找最近完成的工作，把关键文字映射成可核对的对象。

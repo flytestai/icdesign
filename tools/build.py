@@ -394,22 +394,46 @@ def render_interview(arg, body):
         hot = line.startswith("?")
         if hot:
             line = line[1:].strip()
-        parts = [x.strip() for x in line.split("|")]
+        parts = split_row(line)
         q = parts[0]
         a = parts[1] if len(parts) > 1 else ""
         extra = parts[2] if len(parts) > 2 else ""
         badge = '<span class="iv-hot">高频</span>' if hot else ''
         extra_html = (f'<div class="iv-extra"><b>追问 / 加分</b>{inline(extra)}</div>'
                       if extra else "")
-        rows.append(f"""<div class="iv-item open">
-  <div class="iv-q"><span class="iv-no"></span>{badge}{inline(q)}</div>
-  <div class="iv-a">{inline(a)}</div>{extra_html}
-</div>""")
+        rows.append(f"""<details class="iv-item">
+  <summary>{badge}<strong>{inline(q)}</strong></summary>
+  <div class="iv-a"><b>参考答案</b>　{inline(a)}</div>{extra_html}
+</details>""")
     if not rows:
         return ""
     head = arg.strip() or "面试题"
     return (f'<div class="interview"><div class="iv-h">{inline(head)}</div>'
             f'{"".join(rows)}</div>')
+
+
+def load_interview_practice(lessons):
+    """每门已上线的阶段一至三课程都必须有唯一的面试题条目。"""
+    bank = {}
+    for stage in (1, 2, 3):
+        path = Path(CONTENT) / f"_interview-stage{stage}.md"
+        _, *groups = re.split(r"^## ([a-z0-9-]+)[ \t]*$", path.read_text(encoding="utf-8"), flags=re.M)
+        expected = {lesson["id"] for lesson in lessons if int(lesson["stage"]) == stage}
+        found = set()
+        for lesson_id, body in zip(groups[::2], groups[1::2]):
+            if lesson_id in found:
+                raise ValueError(f"重复的面试题课程：{lesson_id}")
+            rows = [line.strip() for line in body.splitlines() if line.strip()]
+            if not 2 <= len(rows) <= 3 or any(len(parts) != 3 or not all(parts)
+                                              for parts in map(split_row, rows)):
+                raise ValueError(f"{lesson_id} 需要 2–3 道面试题，每题须包含问题、答案和追问")
+            if len({split_row(row)[0] for row in rows}) != len(rows):
+                raise ValueError(f"重复的面试题：{lesson_id}")
+            found.add(lesson_id)
+            bank[lesson_id] = rows
+        if found != expected:
+            raise ValueError(f"阶段 {stage} 面试题覆盖有误；缺少 {sorted(expected - found)}，多出 {sorted(found - expected)}")
+    return bank
 
 
 def render_sandbox(arg):
@@ -1208,7 +1232,7 @@ def render_code_comment_overrides(replacements):
 """
 
 
-def build_lesson(L, plan, by_id, code_comment_overrides):
+def build_lesson(L, plan, by_id, code_comment_overrides, interview_practice):
     chs = L["chapters"]
     lest = sum(int(c.get("est", 1)) for c in chs)   # 本课总预计学习时长（分钟）
     nb = (plan.get("neighbors") or {}).get(L["id"]) or {}
@@ -1221,6 +1245,10 @@ def build_lesson(L, plan, by_id, code_comment_overrides):
                  if kind == "ref" and mod_main else
                  '<div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">'
                  '学完本课 · 下一课 →</button></div>')
+    questions = interview_practice.get(L["id"])
+    if questions:
+        interview = render_interview("本课面试题", questions)
+        last_html = f'<div class="lesson-tail" id="lesson-interview">{interview}{last_html}</div>'
     art = []
     for i, c in enumerate(chs):
         is_last = (i == len(chs) - 1)
@@ -1606,8 +1634,9 @@ def main():
     gloss, index = build_data(lessons)
     gloss.extend(load_doc_glossary(gloss))
     code_comment_overrides = json.loads((Path(CONTENT) / "_code-comment-overrides.json").read_text(encoding="utf-8"))
+    interview_practice = load_interview_practice(lessons)
     for L in lessons:
-        build_lesson(L, plan, by_id, code_comment_overrides)
+        build_lesson(L, plan, by_id, code_comment_overrides, interview_practice)
     build_home(lessons, len(gloss), plan)
     build_subpages(lessons, len(gloss))
     build_stage3_download()

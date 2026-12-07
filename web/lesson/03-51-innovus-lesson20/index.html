@@ -170,13 +170,13 @@
       <p class="hero-en">Lesson 20: Running CTS and Initial Result Analysis</p>
       <p class="hero-sum">CTS 的任务是把 Ideal Clock 变成实际的时钟网络。它会在时钟源和时钟 Sink 之间插入 Clock Buffer / Inverter，构建分支，并对时钟网络进行详细布线。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正文、代码和练习估算，实机操作与工具运行另计">阅读估算 ≈31 分钟</span>
+        <span class="pill" title="按正文、代码和练习估算，实机操作与工具运行另计">阅读估算 ≈29 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="31"><section class="ch" id="l22" data-ch="l22" data-title="第 22 课时｜正式运行 CTS 与结果初步分析">
+    <article id="article" data-est-min="29"><section class="ch" id="l22" data-ch="l22" data-title="第 22 课时｜正式运行 CTS 与结果初步分析">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l22"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <div class="note"><div class="note-h">本课实训</div><ul><li>主任务（建议实操 30–40 分钟）：首次 CTS。</li><li>交付：l22_cts.enc、Sink 覆盖、时钟树与最差路径。</li><li>跟做范围：确认使用完整 CCOpt 还是仅建树模式。</li><li><a href="/lesson/03-01-innovus-plan/#practice">统一项目与各阶段验收</a></li></ul></div>
 <div class="note"><div class="note-h">leon 项目脚本</div><p><strong>05 段第 67–107 行</strong>　识别 -cts 模式，跟读传播时钟设置、选择时钟网、路由与固定动作。打开真实报告，对同一 View 读树、组、Sink 总数和最差路径；用前后日志核对是否发生源延迟变化。</p>
@@ -333,28 +333,21 @@
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l20-9.png" data-fig="stage3-l20-9.png"><img src="/fig/stage3-l20-9.png" alt="图 A-1：真实 Innovus 20.10 主界面，Clock / Route / Timing 菜单位置标注。" loading="lazy" decoding="async"></a><figcaption>图 A-1：真实 Innovus 20.10 主界面，Clock / Route / Timing 菜单位置标注。</figcaption></figure>
 <h4>GUI 操作步骤</h4>
 <ul><li>启动 Innovus 20.10。</li><li>恢复<a href="/lesson/03-50-innovus-lesson19/#l21">第 21 课</a>配置完成的 Placement 候选数据库，确认底部不再显示 Not in Memory。</li><li>点击顶部 Clock 菜单，查看 CCOpt / Clock Tree Debugger 入口。</li><li>点击 Route 菜单，熟悉后续 Clock Routing / NanoRoute 入口。</li><li>点击 Timing 菜单，确认 Post-CTS Timing Report 和 MMMC Browser 入口。</li><li>本课先通过 Tcl 运行 CTS 和报告命令；只有 CTS 完成后，Clock Tree Debugger 才能显示真实时钟树。</li></ul>
-<div class="interview"><div class="iv-h">面试题 · 运行 CTS</div><div class="iv-item open">
-  <div class="iv-q"><span class="iv-no"></span><span class="iv-hot">高频</span>ccopt_design -cts 和 ccopt_design（无参数）的区别？</div>
-  <div class="iv-a">-cts 只建时钟树不做后续优化，需要另外跑 optDesign -postCTS；无参数的完整流程会建树并做内建优化。用 -cts 后不做优化，报告里 DRV 和时序会很差。</div><div class="iv-extra"><b>追问 / 加分</b>追问：怎么判断该用哪个？答：看 flow 里怎么调用的，以及后续有没有单独跑 optimization。</div>
-</div><div class="iv-item open">
-  <div class="iv-q"><span class="iv-no"></span>CTS 内部三个阶段分别做什么？</div>
-  <div class="iv-a">Clustering：把物理位置相近的 sink 分组，减少 buffer 数量和连线；Virtual Balancing：逻辑层面规划树结构（分几级、插几个 buffer、目标延迟）；Physical Implementation：落实成真实版图。</div><div class="iv-extra"><b>追问 / 加分</b>追问：为什么先聚类再平衡？答：聚类决定了树的拓扑骨架，先分组才能规划每组的延迟目标。</div>
-</div><div class="iv-item open">
-  <div class="iv-q"><span class="iv-no"></span>跑 CTS 之前为什么必须备份数据库？</div>
-  <div class="iv-a">CTS 会大量修改数据库（插成千上万个 buffer、改连接、占资源），很难逆向。没备份就只能从 placement checkpoint 重来，前面优化全白做。</div><div class="iv-extra"><b>追问 / 加分</b>追问：失败后应该怎么重跑？答：从同一个 pre-CTS checkpoint 重来，只改一个变量，才能定位到真正起作用的参数。</div>
-</div><div class="iv-item open">
-  <div class="iv-q"><span class="iv-no"></span>CTS 跑完要检查哪几个关键指标？异常分别说明什么？</div>
-  <div class="iv-a">Clock buffer 数量（异常多说明约束太严或聚类差）、Tree level（过深说明负载分布不好）、Clock area 占比、Insertion delay（过长说明树太长或走了低层）、Skew（收不到目标说明平衡失败）。</div><div class="iv-extra"><b>追问 / 加分</b>追问：哪个指标最能反映约束是否合理？答：buffer 数量和 tree level，约束过严会让这两个数暴涨。</div>
-</div><div class="iv-item open">
-  <div class="iv-q"><span class="iv-no"></span>为什么说「跑完了」不等于「跑好了」？</div>
-  <div class="iv-a">命令不报错只说明流程走通。真正的质量要看 buffer 数、树深、clock area、insertion delay、skew 五个指标，这些不检查问题会在后面阶段放大。</div><div class="iv-extra"><b>追问 / 加分</b>追问：如果指标都正常但时序还差，该查什么？答：查数据路径问题（place 阶段留下的）或约束问题，不是树的问题。</div>
-</div></div>
 <h3>上机补充：把建树日志和输出报告对应起来</h3>
 <p>开始运行前记下活动 Clock、Analysis View、所用 CCOpt 模式与初始化检查摘要。启动后从自己版本的日志找最近完成的工作，把关键文字映射成可核对的对象。</p>
 <div class="tbl"><table><thead><tr><th>日志中的工作</th><th>输出中要找什么</th><th>查到不一致时</th></tr></thead><tbody><tr><td>Clock 源、Sink 及分组追踪</td><td>Clock Root、目标 Sink 数、Skew Group</td><td>先核对 Generated Clock、库时钟 Pin 和所用 SDC</td></tr><tr><td>缓冲、门控处理、建树</td><td>树里新增的实例、ICG 归属、可用 Master 与布线规则</td><td>看库约束和项目的 ICG clone 设置</td></tr><tr><td>加入时钟到达时间并执行报告</td><td>活动 View、Propagated Clock、Setup/Hold 与 DRV</td><td>比较同模式的前后结果，检查报告是否引用当前快照</td></tr></tbody></table></div>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-project-postcts-report-console.png" data-fig="stage3-project-postcts-report-console.png" data-fig-steps style="position:relative"><img src="/fig/stage3-project-postcts-report-console.png" alt="《04 innovus项目》原始 Innovus 命令窗口。①查看 timeDesign 的选项。②区分 Post-CTS、Post-Route 和 Pre-CTS。③要报 Hold 时，核对相应的选项。" loading="lazy" decoding="async"><span aria-hidden="true" style="position:absolute;left:36%;top:22%;transform:translate(-50%,-50%);display:grid;place-items:center;width:1.5em;height:1.5em;border:1px solid #fff;border-radius:50%;background:#063a72;color:#fff;box-shadow:0 0 0 1px #063a72;pointer-events:none;font:700 clamp(10px,1.7vw,14px)/1 sans-serif">1</span><span aria-hidden="true" style="position:absolute;left:71%;top:51%;transform:translate(-50%,-50%);display:grid;place-items:center;width:1.5em;height:1.5em;border:1px solid #fff;border-radius:50%;background:#063a72;color:#fff;box-shadow:0 0 0 1px #063a72;pointer-events:none;font:700 clamp(10px,1.7vw,14px)/1 sans-serif">2</span><span aria-hidden="true" style="position:absolute;left:68%;top:36%;transform:translate(-50%,-50%);display:grid;place-items:center;width:1.5em;height:1.5em;border:1px solid #fff;border-radius:50%;background:#063a72;color:#fff;box-shadow:0 0 0 1px #063a72;pointer-events:none;font:700 clamp(10px,1.7vw,14px)/1 sans-serif">3</span></a><figcaption>《04 innovus项目》原始 Innovus 命令窗口。①查看 timeDesign 的选项。②区分 Post-CTS、Post-Route 和 Pre-CTS。③要报 Hold 时，核对相应的选项。</figcaption></figure>
 <p><strong>故障题</strong>　题设功能时钟初始期望 256 个 Sink，首次报告只有 248 个。即使日志显示运行结束，仍要定位缺失 8 个的共同层次。先查输入时钟、生成时钟、例外和 Sink 类型，确认后生成新快照及报告。到 <a href="/lesson/03-57-innovus-lesson26/#l28">第 28 课</a>继续定位一条已建成的路径。</p>
-  <div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">学完本课 · 下一课 →</button></div>
+  <div class="lesson-tail" id="lesson-interview"><div class="interview"><div class="iv-h">本课面试题</div><details class="iv-item">
+  <summary><strong>正式跑 CTS 前，为什么要确认 CCOpt 的执行模式？</strong></summary>
+  <div class="iv-a"><b>参考答案</b>　在课程的 Legacy 流程里，建树模式与完整 CCOpt 的优化范围不同。先看实际调用、选项、工具日志和所用 View，再安排是否以及如何做后续优化和报告。</div><div class="iv-extra"><b>追问 / 加分</b>如何知道哪种模式更适合项目？看项目约定的职责边界与回归数据，结合本机帮助核对。</div>
+</details><details class="iv-item">
+  <summary><strong>CTS 日志没有报错却缺了 8 个 Sink，应该怎么查？</strong></summary>
+  <div class="iv-a"><b>参考答案</b>　先确认预期端点与报告的 View 和 Skew Group，再比对缺失点的共同层次、生成时钟、门控、Spec 的 sink_type 和时序例外。缺失原因明确且复验通过后才可进入下游。</div><div class="iv-extra"><b>追问 / 加分</b>聚类、平衡试算和物理实施各看什么？分别核对分组、延迟与 skew 目标、最终插入与传播结果。</div>
+</details><details class="iv-item">
+  <summary><strong>首次建树后必须保留哪些指标？</strong></summary>
+  <div class="iv-a"><b>参考答案</b>　保存树拓扑、Sink 和 Skew Group、Insertion Delay、Clock DRV、缓冲器数量及两个时序方向的活动 View 基线。记录运行模式与版本，保留可恢复的 Pre-CTS 和 CTS 快照。</div><div class="iv-extra"><b>追问 / 加分</b>buffer 数异常高就说明约束太紧吗？同时查负载分布、库可用单元、层资源和建树目标。</div>
+</details></div><div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">学完本课 · 下一课 →</button></div></div>
 </section></article>
 
     <section class="notes" id="notes">

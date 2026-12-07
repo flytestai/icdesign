@@ -7,7 +7,7 @@
   var lesson = (document.body && document.body.dataset.lesson) || "";
   if (!lesson || lesson === "home") return;
 
-  var KEPT = ".fig-gallery,figure.fig-ai,figure.fig,label.ch-done";
+  var KEPT = ".fig-gallery,figure.fig-ai,figure.fig,label.ch-done,.lesson-tail";
 
   function bodyNodes(sec) {
     return [].slice.call(sec.children).filter(function (n) {
@@ -19,7 +19,15 @@
   }
   function currentBody(sec) {
     var ov = (window.ICL_OVERRIDES || {})[sec.dataset.ch];
-    if (ov && ov.body != null) return ov.body;
+    if (ov && ov.body != null) {
+      if (!sec.querySelector(":scope > .lesson-tail")) return ov.body;
+      var template = document.createElement("template");
+      template.innerHTML = ov.body;
+      [].slice.call(template.content.children).forEach(function (node) {
+        if (node.matches(".ch-next,.lesson-tail")) node.remove();
+      });
+      return template.innerHTML;
+    }
     return bodyNodes(sec).map(function (n) { return n.outerHTML; }).join("\n");
   }
   function currentTitle(sec) {
