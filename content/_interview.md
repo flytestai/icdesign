@@ -3,12 +3,12 @@ id: _interview
 title: 面试实战题库
 en: Interview Bank
 tags: [面试, 求职]
-summary: 两轮真实 PR 后端面试的 21 道真题与参考答案：项目概况、电源与签核、车规差异、时钟树、DFT、时序修复、congestion，按面试官追问逻辑组织，口语化可直接作答。
+summary: 三轮真实 PR 后端面试的 38 道真题与参考答案：项目概况、电源与签核、车规差异、时钟树、DFT、低功耗与 UPF、时序修复、congestion，按面试官追问逻辑组织，口语化可直接作答。
 ---
 
 ## 怎么用这份题库
 
-> 这是两轮真实的 PR（物理设计）工程师面试记录，共 21 题。每题给出**参考答案**（口语化、按真实面试的节奏说）和**追问 / 加分点**（面试官大概率会往下挖的方向）。
+> 这是三轮真实的 PR（物理设计）工程师面试记录，共 38 题。每题给出**参考答案**（口语化、按真实面试的节奏说）和**追问 / 加分点**（面试官大概率会往下挖的方向）。
 > 建议的练法：先不看答案自己说一遍，再对照答案补齐漏掉的层次，最后把「追问 / 加分点」里的数字口径背熟 —— 面试官验证你是否真做过，靠的就是这些细节。
 
 ## 统一口径：先把项目的数字背熟
@@ -23,6 +23,7 @@ summary: 两轮真实 PR 后端面试的 21 道真题与参考答案：项目概
 | 工具链 | Innovus 跑 PR，PT/Tempus 做签核，Calibre 做物理验证 |
 | 流片 | 去年 10 月投片，今年年初样片回来，功能测试通过 |
 | 时钟方案 | 主时钟 H-tree 手工主干 + 工具自动长叶，带 DFT（scan + MBIST + OCC） |
+| 低功耗 | 模块内 power gating：常开域（AON）+ 可关断域，同一 0.9V 电压轨经 power switch 切断；跨域信号加 isolation；UPF 描述 + Innovus 实现 |
 
 ## 第一轮 · 项目概况
 
@@ -68,6 +69,42 @@ summary: 两轮真实 PR 后端面试的 21 道真题与参考答案：项目概
 ?16. 解 congestion 怎么解的 | 先定位再动手。看 congestion report 和 global route 的热力图，**overflow 出现在哪个方向、哪一层、哪个区域**——横向拥塞还是纵向拥塞，对应的是不同层的资源。常见手段按优先级：**一是给布线让资源**——检查 stripe 和 rail 是不是把 M1/M2 吃太满，stripe 宽度和间距能不能调；**二是腾空间**——局部 cell padding 或加 placement blockage，整体利用率偏高的降 utilization；**三是动 macro**——macro 之间的过道太窄是经典热区，挪 macro 或调方向；**四是 congestion-driven placement**——Innovus 里有专门的优化选项，让工具在摆的时候就把拥塞当约束。我的习惯是 place 之后就看 global route 预估的 congestion map，提前处理，绝不等到 route 报错再救火。 | 加分：说明 congestion 和 timing 是一对矛盾，padding 修拥塞会让 setup 变差，要找平衡点。
 17. 没有调过 clock 吗 | 调过，分三个层面。**CTS 参数层面**：调过树的参数——balance target、buffer 选型、NDR 设置，还有 test clock 和功能时钟一起 balance 的处理。**时钟结构层面**：CTS 之后的 clock ECO，比如对偏差大的分支补 buffer、leaf buffer 的 sizing，clock mux 和 gating 单元附近修 transition。**useful skew 层面**：时序违例集中在某几条 path 的时候，用 useful skew 往违例路径借 skew——这个是收敛阶段性价比最高的手段之一，但每次调完要确认没有把 hold 修出新问题。 | 追问"useful skew 会不会引入 hold 风险"：会，borrowed skew 对 hold 是反向的，所以每次动 clock 都要 setup/hold 两个方向一起复查。
 18. 跑完 PR 或 ECO 你对哪一块比较熟悉，PR 过程中调整哪些内容，STA 有什么修复策略 | 我最熟的是**从 place 到 signoff opt 这一整段的迭代**。PR 过程中我常调的五类东西：floorplan 的 utilization 和 macro 位置、placement 的 congestion 与 timing 平衡、CTS 的 buffer 和 target skew、routing 的 NDR 和 shielding、以及后段的 ECO。**STA 修复策略按违例类型分**：setup 走 sizing、VT swap、buffer insertion、useful skew、实在不行重分配流水线；hold 加 delay cell——车规要特别注意 hold margin 加 aging；max transition 和 max cap 用 buffer 分段或换驱动解决；另外 waiver 管理也是 STA 收口的一部分，哪些是已知可豁免、哪些必须修，要有清楚的记录。**收尾动作固定**：ECO 后局部 re-route、全 corner STA 复查、确认没有新违例才算修完。 | 加分：报一个自己经手的完整迭代案例——从发现 150ps 违例到全 corner 收口用了几轮、每轮动了什么。
+:::
+
+## 第三轮 · 低功耗与 UPF 专题（题 1~17）
+
+> 这一轮面试官明显在深挖**低功耗实现**和**时钟树的进阶理解**。低功耗的答案都挂在口径表里那条 power gating 的设定上：常开域 + 可关断域、同一 0.9V 电压轨、isolation 钳位、UPF 描述实现。
+
+:::interview 第三轮 · 背景与项目（题 1~5）
+1. 什么契机让你转换做芯片后端 | 我研究生阶段做课题的时候就一直和"设计怎么变成芯片"这条链路打交道——前端写 RTL 的同学交出去之后，后面版本图、时序怎么收敛，这部分对我吸引力更大。真正入行是毕业进了后端组，第一个项目跟下来就确认了这条路：**后端是设计落地的最后一公里**，问题具体、反馈直接——congestion 热区在哪、违例多少皮秒、怎么修，都是看得见摸得着的东西，我享受这种把问题一层层拆开的过程。再加上这个方向的积累路径很清晰：工具熟练度、脚本能力、对物理效应的理解，三年五年都在往上叠，不是吃青春饭的活。 | 面试官问这题是想确认你是主动选择而不是被动分配——回答里要有一个"我选它"的理由和一个"我擅长它"的证据。
+2. 你离职的原因是什么 | 和前面说的一致：第一家公司带我入行，项目跑完 tapeout 之后部门进入空窗期，排下来的方向偏消费类小 block；我想往车规和大 block 走，正好这家在做车规 MCU、项目密集、DFT 和 signoff 流程更完整，就过来了。**走的时候手头 block 交付到了签约核，文档脚本都交接了**。离职原因这种题我的原则是：只讲成长逻辑和客观节奏，不讲前东家的毛病——面试官真正想确认的是你离开得体面、到新公司也稳定。 | 追问"新公司待多久了、还会走吗"：如实答现在的项目正在收尾，没有再动的打算。
+3. 你们公司的项目是自己的产品还是外接项目 | 自研产品。我们是自己的产品线——车规 MCU，从架构、前端、后端到验证都是内部团队，外采的部分只有 IP：CPU 核和几个接口控制器用的是授权 IP，模拟部分是自有积累。所以我们的后端节奏是跟着自己产品的迭代走的，不用对甲方交付节奏负责，但内部评审一样严格。**这题的答点在于说清楚"你所在环节的输入输出是谁定的"**——自研产品的好处是约束可以从架构一直追到源头，沟通链路短。 | 追问"外采 IP 给你什么格式的"：答 hard macro 是 LEF/GDS/lib 加集成指南，软核是我们自己综合自己布。
+4. 你们模块内都是 Htree 做的吗 | 不是全部，是**混合结构**。CPU 核的时钟用 H-tree 手工主干——因为核内 sink 密集、对 latency 和平衡要求高，spine 结构可控且功耗更优；低速外设时钟、gating 之后的分支这些，用工具自动长树就够了，手工树反而浪费人力。所以准确的说法是：**关键时钟手工 spine + 其余自动 CTS**，两套之间在交接点对 latency 和 transition。 | 追问"怎么判断哪些时钟值得手工做"：答看频率和 sink 数量——高频大扇出的值得，低频小分支交给工具。
+5. 你负责几个模块 | 三个 block：CPU 子系统 1.1mm²、外设互联 0.6mm²、模拟接口数字部分 0.35mm²，最大的那个 60 万 instance。这个口径和前面两轮面试说的一致——每轮面试都会问规模，数字必须前后对得上。 | 这题本身简单，关键是答完主动带出一句"其中 CPU 子系统带 power gating，低功耗实现我全程参与"，把话题引到你最熟的低功耗上。
+:::
+
+:::interview 第三轮 · 电源关断与 Switch（题 6~8）
+?6. 你们整个模块是整个关断，还是模块内部可以关断？常开和关断域是同一个电压吗 | **模块内部可以关断，不是整个 block 一刀切**。内部分成两个域：一个是**常开域（always-on）**，放唤醒逻辑、寄存器配置接口、时钟控制这些关断后还得活着的东西，占面积大概 10%；另一个是**可关断域**，CPU 核和缓存都在里面，闲时整个切掉。**电压是同一个**——两个域都挂在 0.9V 这条轨上，区别是常开域直连电源轨，可关断域中间经过 power switch，睡的时候把开关断开就行。所以我们的低功耗方案是 **power gating，不是 multi-voltage**——没有第二条降压轨，也就没有 level shifter 的问题，但跨域信号有 isolation 钳位。 | 加分：能说清 power gating 和 multi-voltage 的区别——前者同压通断、后者不同压要 level shifter；再追问"为什么不做 retention"：答我们评估过，保存关键状态的 retention register 面积和设计成本不划算，唤醒后重新初始化几个微秒，应用场景接受。
+?7. 你们 switch 开关是怎么规划的，是有人写好的还是你自己写的 | **switch 的规划是我做的**，分工上低功耗团队定 UPF 的架构——哪些域、什么策略、什么状态序列；**物理实现层的 switch 选型和网格规划是我的活**。具体三件事：**第一选 cell**，从库里选 power switch 单元，我们是 footer 结构（关地不通电），选型看导通电阻和面积；**第二定密度和分布**，switch 沿 standard cell row 分布，密度按唤醒瞬间的 rush current 算——全开的话 di/dt 太猛会拉出 IR 尖峰，所以要分级唤醒，switch 链的级数就是按这个定的；**第三定 virtual rail 结构**，switch 的输出汇到关断域自己的 stripe 上。Innovus 里跑 power planning 生成实际摆放和连接。 | 追问"rush current 怎么评估"：答按总电容和唤醒时间估 di/dt，配合 RedHawk 的动态分析看唤醒瞬间的 IR 峰值；追问"switch 分几级唤醒"：报自己项目的数，比如四级链式唤醒。
+?8. switch 线的开关线是怎么连接的 | 开关的控制信号链是这样连的：power controller 在常开域里，发出 sleep 使能信号，**这根控制线作为普通信号走线（不是 special net），从常开域串到每一个 switch 的控制 pin**。关键点是它不是一根大扇出的线——为了控制唤醒瞬间的 rush current，控制信号按分级唤醒的顺序**串成一条链**，每一级 switch 打开之后产生 acknowledge，ack 汇回去，controller 确认这一级稳了再放下一级。所以控制线的连接要做到：**扇出按级分组、每级内部 buffer 平衡、ack 回收路径独立**。实现上 Innovus 的 power planning 会把 switch 的输入接常开轨、输出接 virtual rail、控制 pin 接到这条 sleep 链上，最后 LVS 验证连接正确、仿真跑唤醒序列确认时序。 | 加分：控制线在关断域断电期间必须由常开域驱动，所以 controller 和 buffer 都在 AON 域；追问"唤醒顺序错了会怎样"：答 rush current 超标、IR 尖峰，严重时误触发 power good 监控。
+:::
+
+:::interview 第三轮 · 时钟树进阶（题 9~11）
+?9. Local skew 和 global skew 有什么区别 | 两个概念描述的对象不一样。**Global skew** 是整个时钟域里**最晚 sink 和最早 sink 之间**的到达时间差——它是描述全树的指标，CTS 报告里看的就是它，我们目标 30~50ps。**Local skew** 是**一条时序路径两端**的 skew——也就是这条路径的 launch 触发器和 capture 触发器之间的时钟到达差。STA 做时序分析时真正参与预算的是 local skew：同一条路径，capture 比 launch 晚到就是正 skew、帮 setup，早到就是负 skew、吃 setup 还威胁 hold。一句话：**global skew 管树的平衡，local skew 管每条路径的预算**，global 小不代表每条 local skew 都理想，所以收敛阶段看的是局部。 | 加分：能画一条路径说明 launch/capture 两个触发器怎么定 local skew；追问"报告里先看哪个"：答先 global 总览，收敛阶段逐条看 local。
+?10. 你们做的时候有打开 useful skew 吗 | 打开了。CTS 的 ccopt 里 useful skew 是开着的，而且是**收敛阶段的主力手段之一**。原理很直接：时钟树既然是长出来的，就可以让某些分支故意晚到——某条 setup 违例的路径，把 capture 端的 sink 调晚一点，等于白借了一段时间，不用加 buffer 不用换 VT。我们项目里 post-CTS 和 route 后的 opt 都允许工具动 clock 做 useful skew，**约束是 hold 一起盯**——借出去的 skew 对这条路径的 hold 是反向的，所以每轮 opt 之后 setup 和 hold 两个方向都全量复查，只挑违例集中、周围余量充足的区域让工具放开借。 | 追问"useful skew 有上限吗"：答按 hold margin 和 OCV 摆动范围算可借上限，不会无限借。
+?11. Skew 是越小越好吗 | **不是，skew 是预算不是噪音**。一味压到零有两个代价：一是浪费时序资源——正 skew 本来可以借给数据路径，全平衡等于把这份免费的时间扔了；二是树越长越密——skew 压得越紧，buffer 和绕线的开销越大，时钟树功耗和 latency 反而上去。正确的理解是分层：**global skew 控制在目标以内**（我们 30~50ps）保证全局健康；**local skew 为关键路径服务**——该借就借（useful skew），唯一硬约束是 hold 不能被借穿，还要留够 OCV 摆动余量。所以面试时如果有人说"skew 越小越好"，我会补充一句：skew 小不是目的，**时序收敛且 hold 安全才是目的，skew 是实现手段**。 | 这题是检验你对时钟树的理解深度，答"越小越好"基本会被认为只跑过默认脚本。
+:::
+
+:::interview 第三轮 · 时序收敛与 STA（题 12~15）
+?12. 进入 PT 阶段你们的 timing 是什么量级的 | 分两个时间点说。**route 完刚进 PT 的时候**，setup WNS 大概负 20 到 50ps 这个量级——Innovus 内部的 signoff opt 已经把大头吃掉了，剩下的都是硬骨头；hold 那时候可能还有些零星违例，靠 signoff opt 收。**ECO 几轮之后**，setup 全绿并且留了 margin，hold 余量 20 到 30ps 以上，这才交评审。对照前面的口径：place 后负 100 到 200ps，route 后进 PT 负 20 到 50，ECO 收到全绿——**每一步的量级要能像这样报出一条收敛曲线**，面试官就是在听这条曲线判断你是不是真跑过。 | 追问"PT 和工具内部时序为什么有差"：答寄生提取精度、OCV 模型口径不同，所以留 margin 就是给这个差值。
+?13. 你们修复 timing 的流程和方式 | 我们的流程是 **PT 定位、Innovus 实现**的双工具闭环。第一步 PT 全 corner 跑完，把违例按类型和区域分类：setup 集中在哪几个模块、hold 在哪些短路径、transition/cap 超标多少条。第二步生成 ECO 指令：setup 用 resize、VT swap、插 buffer、useful skew；hold 加 delay cell——车规项目 hold margin 要把 aging 算进去；transition 和 cap 用 buffer 分段。第三步回 Innovus 执行 ECO，**局部 re-route**，只动违例路径附近，控制影响面。第四步再进 PT 全 corner 复查，确认旧违例修掉、没有新违例，循环这个闭环直到收口。**方式上的原则**：先吃大头再精修、每轮 ECO 控制局部性、waiver 有记录可追溯。 | 加分：报一个完整迭代——几轮 ECO、每轮修掉多少、margin 留多少收的口。
+14. 有没有遇到 setup 和 hold 打架的情况 | 遇到过，最典型的是**短路径和长路径共用同一对触发器**：把长路径的 setup 修好（换快 cell 或加 buffer），同一对触发器之间的短路径 hold 就爆了；反过来修 hold，setup 又紧了。**我的处理原则是分而治之**：第一，尽量不动公共的 clock path——在 clock path 上又删 buffer 又加 buffer，两边一起坏；第二，setup 修 data path、hold 优先修短路径本身，hold 的 delay cell 插在这条短路径的数据端，别插到别的关键路径要借的 cell 上；第三，用不同 corner 交叉确认——setup 最差 corner 和 hold 最差 corner 不是同一个，修的时候两边 corner 都跑，别只看单 corner 修好。实在打不动就上 useful skew，让 clock 帮一边让路。 | 这题考工程判断力，答"分开修、控制影响面、双 corner 交叉验证"三个点就够专业。
+?15. 修 hold 插 buffer 是插在靠前的位置好还是靠后的位置好 | **一般靠后，插在靠近 capture 端的路径末端**。原因就一条：**影响面**。一个触发器的扇出往往不止一条路径，buffer 插在路径靠前的位置（靠近 launch 端），这条网上的**所有下游路径都会被拖慢**——本来 setup 有余量的路径可能被你插坏了；而插在靠近 capture 的末端，delay 只作用于这一条短路径，别的路径不受牵连。还有一个现实原因：靠前的位置通常是高扇出分支点， congestion 也更挤。当然有例外——**末端摆不下（congestion）或者要一条 delay 补多条短路径时，会选在共同分支上插**，插完把共享这条分支的路径全量复查一遍。一句话：默认靠后修局部，不得已靠前时先算影响面。 | 这题是标准八股但有陷阱——只答"靠后"不答原因和例外，深度就不够。
+:::
+
+:::interview 第三轮 · UPF 与低功耗验证（题 16~17）
+?16. 你知道 UPF 都做了哪些内容吗 | UPF 是低功耗意图的描述文件，我们的 UPF 里主要这几块内容：**第一，电源域定义**——create_power_domain 把 AON、可关断域、IO 划出来；**第二，电源网络连接**——supply net/supply port 的声明和连接关系，哪条轨供哪个域；**第三，power switch 定义**——create_power_switch 描述开关的输入轨、输出的 virtual rail、控制信号和 acknowledge；**第四，isolation 策略**——set_isolation 指定跨域信号在关断期间钳到什么电平、用哪类 isolation cell；**第五，状态序列和仿真语义**——上电、唤醒、关断的顺序和 handshake。**我的参与边界**：UPF 架构是低功耗团队定的，但实现相关的内容——switch 和 isolation 的物理实现、它们和 PR 的配合——是我负责，所以我读 UPF 的目的是确认实现和意图一致。 | 加分：能说出自己项目里 isolation clamp 的电平（钳到 0 还是 1）以及为什么。
+?17. 怎么验证低电压域没有问题 | 分四个层面验证，一层都不能少。**第一，功能与 X 传播**：带 UPF 做 gate-level 仿真，跑完整的开关机序列——重点看关断域的信号进常开域时 isolation 有没有钳住、唤醒之后复位和初始化行为对不对、有没有 X 传播到功能逻辑。**第二，UPF 一致性与形式检查**：用 formal 低功耗检查确认 UPF 描述和 netlist 实现一致——每个跨域信号都覆盖了 isolation、switch 连接没有悬空。**第三，物理与电学**：LVS/DRC 确认 switch 网格连接正确；RedHawk 跑**唤醒瞬间的动态 IR**——rush current 是 power gating 最危险的时刻；isolation cell 的供电来自常开域、关断期间不能失电，也要查。**第四，时序**：开关相关的 acknowledge、sleep 信号链的时序，以及关断域上电后的 reset 释放顺序。一句话总结：**功能仿真看行为、formal 看覆盖、物理分析看电流、时序看握手**。 | 加分：报一个真实教训或细节——比如某根跨域信号漏了 isolation 是哪个检查抓出来的。
 :::
 
 ## 面试官视角的提醒
