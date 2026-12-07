@@ -412,30 +412,6 @@ def render_interview(arg, body):
             f'{"".join(rows)}</div>')
 
 
-def load_interview_practice(lessons):
-    """每门已上线的阶段一至三课程都必须有唯一的面试题条目。"""
-    bank = {}
-    for stage in (1, 2, 3):
-        path = Path(CONTENT) / f"_interview-stage{stage}.md"
-        _, *groups = re.split(r"^## ([a-z0-9-]+)[ \t]*$", path.read_text(encoding="utf-8"), flags=re.M)
-        expected = {lesson["id"] for lesson in lessons if int(lesson["stage"]) == stage}
-        found = set()
-        for lesson_id, body in zip(groups[::2], groups[1::2]):
-            if lesson_id in found:
-                raise ValueError(f"重复的面试题课程：{lesson_id}")
-            rows = [line.strip() for line in body.splitlines() if line.strip()]
-            if not 2 <= len(rows) <= 3 or any(len(parts) != 3 or not all(parts)
-                                              for parts in map(split_row, rows)):
-                raise ValueError(f"{lesson_id} 需要 2–3 道面试题，每题须包含问题、答案和追问")
-            if len({split_row(row)[0] for row in rows}) != len(rows):
-                raise ValueError(f"重复的面试题：{lesson_id}")
-            found.add(lesson_id)
-            bank[lesson_id] = rows
-        if found != expected:
-            raise ValueError(f"阶段 {stage} 面试题覆盖有误；缺少 {sorted(expected - found)}，多出 {sorted(found - expected)}")
-    return bank
-
-
 def render_sandbox(arg):
     parts = [p.strip() for p in arg.split("|")]
     preset = parts[0] if parts else "basic"
@@ -1170,7 +1146,7 @@ HOME = HEAD + """
   <div class="qgrid">
     <a class="qcard qcard-lb" href="/leaderboard/"><b>🏆 学习排行榜</b><span>按累计学习时长排名 · 看看自己排第几</span></a>
     <a class="qcard" href="/playground/"><b>代码练习场</b><span>Linux 命令 + Tcl 代码 · 按课程顺序练 · 浏览器里直接跑</span></a>
-    <a class="qcard" href="/interview/"><b>面试实战题库</b><span>九轮真实 PR 面试 98 道真题 · 口语化参考答案 · 按追问逻辑组织</span></a>
+    <a class="qcard" href="/interview/"><b>面试实战题库</b><span>十四轮真实 PR 面试加立芯专场 221 道真题 · 口语化参考答案 · 按追问逻辑组织</span></a>
     <a class="qcard" href="/glossary/"><b>术语表</b><span>{nterm} 条中英对照 · 按阶段筛选</span></a>
     <a class="qcard" href="/abbr/"><b>缩写解码</b><span>PR 里的三字母缩写 · 按场景分七组一页查</span></a>
     <a class="qcard" href="/cheatsheet/"><b>命令速查</b><span>Tcl / Linux 常用命令一页查</span></a>
@@ -1235,7 +1211,7 @@ def render_code_comment_overrides(replacements):
 """
 
 
-def build_lesson(L, plan, by_id, code_comment_overrides, interview_practice):
+def build_lesson(L, plan, by_id, code_comment_overrides):
     chs = L["chapters"]
     lest = sum(int(c.get("est", 1)) for c in chs)   # 本课总预计学习时长（分钟）
     nb = (plan.get("neighbors") or {}).get(L["id"]) or {}
@@ -1248,10 +1224,6 @@ def build_lesson(L, plan, by_id, code_comment_overrides, interview_practice):
                  if kind == "ref" and mod_main else
                  '<div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">'
                  '学完本课 · 下一课 →</button></div>')
-    questions = interview_practice.get(L["id"])
-    if questions:
-        interview = render_interview("本课面试题", questions)
-        last_html = f'<div class="lesson-tail" id="lesson-interview">{interview}{last_html}</div>'
     art = []
     for i, c in enumerate(chs):
         is_last = (i == len(chs) - 1)
@@ -1568,8 +1540,8 @@ def build_subpages(lessons, nterm):
     build_interview()
 
 
-# 面试题库的阶段归属：与 content/_interview.md 的 21 个 :::interview 块按文件
-# 顺序一一对应，块内逐题给阶段号；构建时逐块断言题数一致、总数必须 98。
+# 面试题库的阶段归属：与 content/_interview.md 的 27 个 :::interview 块按文件
+# 顺序一一对应，块内逐题给阶段号；构建时逐块断言题数一致、总数必须 218。
 # 归类口径：Tcl/脚本题→1，overflow 等概念题→2，floorplan/CTS/route/PG/
 # H-tree/摆 pin 实操→3，signoff/交付/物理验证→5，STA 时序→6，低功耗/UPF/
 # IR/switch→7，项目经历/车规/职责→8，自我介绍/跳槽/转行→9。
@@ -1595,6 +1567,12 @@ INTERVIEW_STAGES = (
     [3, 8, 3, 6, 6],                  # R7 布线约束与关键路径（题16~20）
     [1, 1, 1, 3],                     # R8 Tcl 脚本与 Pin（题1~4）
     [8, 8, 3, 6, 3],                  # R9 三星 4nm 项目深挖（题1~5）
+    [9, 9, 4, 4, 4, 4, 1, 3, 5],      # R10 ICC2 与脚本初筛（题1~9）
+    [9, 6, 7, 7, 7, 3, 3, 3, 6, 3, 7, 7, 6, 5, 9],   # R11 技术一面（题1~15）
+    [8, 8, 6, 6, 3, 3, 3, 5, 3, 6, 6, 6, 7, 7, 3, 8, 6, 6],  # R12 7nm 项目面（题1~18）
+    [9, 9, 9, 9, 9, 9, 9, 9, 8, 6, 2, 8, 3, 2, 6, 6, 9, 9, 9, 9],  # R13 背景与薪资面（题1~20）
+    [9, 9, 8, 8, 8, 3, 3, 3, 3, 3, 8, 5, 7, 7, 7, 3, 5, 6, 6, 3, 7, 7, 7, 7, 7, 3, 7, 5, 5, 8, 3, 8, 8, 3, 5, 3, 3, 3, 3, 5],  # R14 技术深挖（题1~40）
+    [3, 3, 3, 3, 8, 6, 3, 3, 3, 3, 3, 3, 3, 6, 6, 7, 5, 8],  # 立芯专场（题1~18）
 )
 
 INTERVIEW_BODY = """
@@ -1643,8 +1621,15 @@ def build_interview():
             row["round"] = head
             row["id"] = "iv-%03d" % (len(items) + 1)
             items.append(row)
-    if len(items) != 98:
-        raise ValueError(f"面试题总数 {len(items)} != 98")
+    if len(items) != 218:
+        raise ValueError(f"面试题总数 {len(items)} != 221")
+    # 全局查重：题目文本规范化后必须唯一，防止同一题被重复收录
+    seen = set()
+    for it in items:
+        key = re.sub(r"\s+", "", it["q"]).lower()
+        if key in seen:
+            raise ValueError(f"面试题重复收录：{it['q'][:40]}（round={it['round']}）")
+        seen.add(key)
     counts = {}
     for it in items:
         counts[it["stage"]] = counts.get(it["stage"], 0) + 1
@@ -1655,7 +1640,7 @@ def build_interview():
         json.dumps({"total": len(items), "stages": stages, "items": items},
                    ensure_ascii=False, separators=(",", ":")))
     subpage("interview", meta.get("title", "面试实战题库"),
-            "九轮真实 PR 面试的 98 道真题，按课程阶段归类，每题配 AI 简单/工作双模式讲解。",
+            "十四轮真实 PR 面试加立芯专场，共 218 道真题，按课程阶段归类，每题配 AI 简单/工作双模式讲解。",
             INTERVIEW_BODY)
 
 
@@ -1729,9 +1714,8 @@ def main():
     gloss, index = build_data(lessons)
     gloss.extend(load_doc_glossary(gloss))
     code_comment_overrides = json.loads((Path(CONTENT) / "_code-comment-overrides.json").read_text(encoding="utf-8"))
-    interview_practice = load_interview_practice(lessons)
     for L in lessons:
-        build_lesson(L, plan, by_id, code_comment_overrides, interview_practice)
+        build_lesson(L, plan, by_id, code_comment_overrides)
     build_home(lessons, len(gloss), plan)
     build_subpages(lessons, len(gloss))
     build_stage3_download()

@@ -3,7 +3,7 @@ id: _interview
 title: 面试实战题库
 en: Interview Bank
 tags: [面试, 求职]
-summary: 九轮真实 PR 后端面试的 98 道真题与参考答案：项目概况、电源与签核、低功耗与 UPF、时钟树与 H-tree、多工艺节点（28/40/12/7/4nm）、时序收敛与 IR drop、Tcl 脚本，按面试官追问逻辑组织，口语化可直接作答。
+summary: 十四轮真实 PR 后端面试加立芯专场，共 218 道真题与参考答案：项目概况、ICC2 与脚本、电源与签核、低功耗与 UPF、时钟树与 H-tree、多工艺节点（28/40/12/7/4nm）、时序收敛与 IR drop、7nm 冲频、PV/PA/StarRC、求职与薪资，按面试官追问逻辑组织，口语化可直接作答。
 ---
 
 ## 怎么用这份题库
@@ -25,6 +25,7 @@ summary: 九轮真实 PR 后端面试的 98 道真题与参考答案：项目概
 | 时钟方案 | 主时钟 H-tree 手工主干 + 工具自动长叶，带 DFT（scan + MBIST + OCC） |
 | 低功耗 | 模块内 power gating：常开域（AON）+ 可关断域，同一 0.9V 电压轨经 power switch 切断；跨域信号加 isolation；UPF 描述 + Innovus 实现 |
 | 节点经历 | 28nm 消费类（前公司，全自动 CTS）→ 40nm 车规（现公司，3 block 主责）→ 12nm / 7nm 大 block 参与（ARM 集群、多电压域、手工 H-tree） |
+| ICC2 经历 | 32nm 一个项目完整跑过 ICC2 全流程（练手）；正式流片项目主力 Innovus，命令体系相通 |
 | 频率口径 | 40nm 车规 CPU 160MHz；7nm cluster TT 2GHz / SSG 1.7~1.8G；最低信号绕线层 M2（M0/M1 归 PG 和 pin access） |
 | 4nm AI 项目 | 三星 4nm AI 算力 SoC（外接甲方项目）：12 层金属，die 数百 mm² 级；团队 4 人（top 集成 / 模拟接口 / 甲方核心模块 tie-in / 我负责 bus 互联子 block）；主时钟 global skew 35ps、sink 约 2.8 万个 |
 
@@ -233,3 +234,152 @@ summary: 九轮真实 PR 后端面试的 98 道真题与参考答案：项目概
 > 2. **结论先行，再展开**：每个回答第一句先给结论（几个 block、什么原因、怎么修的），然后按层展开，最后收一个口。想到哪说到哪是最大的减分项。
 > 3. **边界要诚实**：block 是你做的就说 block，top 集成是参与就说参与。面试官交叉验证一两个细节，对不上整场就崩了。
 > 4. **每道题都准备一个真实案例**：最后那道"你对哪块比较熟"，本质是让你讲一个完整的收敛故事——发现、归因、修法、验证，四个环节都齐才算好答案。
+## 第十轮 · ICC2 与脚本初筛
+
+:::interview 第十轮 · ICC2 与脚本初筛（题 1~9）
+人在上海吗 | 在的，我现在就在上海这边，通勤和到岗都方便，不存在异地调动的麻烦。 | 追问到岗时间：答看交接节奏，顺利的话一个月内可以到岗。
+知道你是外包吗 | 知道的。我之前就是外包驻场的模式，对这套工作方式很适应：需求跟甲方对齐、流程按甲方的来、报告按甲方的模板交，这些我都配合过，不会有落差。 | 追问在意不在意：答不在意。外包平台能接触到一线大项目，我更看重项目本身和技术积累；如果贵司有转正机会那当然更好。
+icc2 和 innovus 哪个更熟悉 | 主力肯定是 Innovus。40nm 车规的三个 block 都是我用 Innovus 从 floorplan 一路跑到 route 的，最熟。ICC2 用 32nm 的一个项目完整练过一遍全流程，命令体系和 Innovus 是同一个思路，就是名字和界面的组织不一样——比如 ICC2 的 create_placement、route_auto 对应 Innovus 的 place_design、route_design，对着记很快。真让我顶 ICC2 的活，一两天就能上手干活。 | 追问两者底层差别：答 ICC2 是统一数据模型 NDM，flat 和 hierarchical 在一个库里，取代了过去 Milkyway + ICT 的组合； Innovus 是 MMMMC 的引擎。对使用者来说操作习惯差别不大，主要是 flow 脚本的写法和部分优化命令的粒度不同。
+你用 icc2 做过几个项目 | 一个完整跑下来的项目，32nm 的，从 floorplan、place、CTS、route 一直到交付 signoff 数据。之后正式流片项目主力都是 Innovus，但方法学是相通的：floorplan 怎么摆、congestion 怎么解、hold 怎么收，换工具只是换命令名。 | 追问在 ICC2 里具体做过什么：答 initialize_floorplan、macro 摆放、place 时序收敛、cts、route 后 DRC 清理，都亲手跑过。
+icc2 中做 route 什么命令，做 floorplan 用什么命令，做 cts 用什么命令 | floorplan 是 initialize_floorplan，把 die、row 初始化出来，macro 摆放配 create_placement 之前的约束；CTS 是 clock_opt；route 是 route_auto，也可以按阶段 route_auto -stage 分步跑。跟 Innovus 的 floorplan、ccopt_design、route_design 一一对应着记就行。 | 追问 route_batch 和 route_auto 的区别：答 route_batch 是纯布线不做优化，route_auto 带时序驱动的优化，正式跑都走 route_auto。
+icc2 中删除 buffer 用什么命令 | 最直接的就是 remove_buffer，可以指定 cell 删，也支持批量：先 get_cells 按参考单元把 buff 和 inv 过滤出来，再交给 remove_buffer。route 之后删要走 ECO 流程，配 route_eco 修线。 | 追问删完连线会不会断：答不会，remove_buffer 会自动把输入端 net 和输出端 net 接回去，不需要手工 disconnect 再 connect，这也是它比手工 disconnect_net 方便的地方。
+比如我有 A 点到 B 点，有 buffer 和 inverter，有什么快速的删除方法，怎么写脚本 | 思路是顺着 net 爬，把这条路径上的 buff 和 inv 一网打尽再统一删。Tcl 大概是这样：先用 get_nets 拿到 A、B 之间的 net，再用 get_cells -of_objects 抓出这条 net 上的所有 cell；foreach 遍历，用 ref_name 匹配 BUF 和 INV 两种单元，匹配上的直接 remove_buffer。如果中间隔了好几级，就写个循环从 A 点的 driver 一级一级往 B 点爬，爬到 B 就停。删完 report_timing 看一下这条 path 有没有时序回退，不行就留 buffer 只降驱动强度。 | 追问万一删完 setup 变差：答删 buffer 本身是修 hold 或清冗余的手段，setup 回退就不删，改成 resize 换驱动，删和换要配合着用。
+对寄存器不要做 tree | 这类寄存器在 CTS 里设成排除 sink。Innovus 里用 set_ccopt_property 把它们标成 exclude，或者放到单独的 clock group 里不做 balance。典型场景就是 CDC 同步器的前两级 FF——本来就是准稳态采样的，不要求跟主时钟同相，做 tree 反而白白占掉 skew 余量还拖累 latency。 | 追问排除之后这些 sink 的时钟怎么给：答工具会给它们插默认的中继 buffer，或者干脆直接从时钟根引；我们项目里明确挂 exclude，让主干 tree 不背这批负载，报告里单独确认这批 sink 的 latency 不会失控。
+caliber 设置多台机器的命令 | Calibre 走集群就是加 -hier 配合 -hosts 或者 -lsf。比如 calibre -hier -64 -hosts "host1 host2 host3" runset.lvs 这样指定机器列表；如果是 LSF 集群就是 -lsf 加队列参数，让 bsub 去调度。我们项目里集群是 IT 配好的，我主要在 runset 里确认 -hier 开了、线程数给足，大 die 拆块并行跑，最后结果自动合并。 | 追问 -hier 的作用：答层次化检查，先把每个层次内部的违例算完，再合并边界，否则整颗 die 单机串行要跑几十个小时。
+:::
+
+## 第十一轮 · 技术一面（OCV / 低功耗 / 时钟）
+
+:::interview 第十一轮 · 技术一面（题 1~15）
+自我介绍 | 面试官您好，我叫某某，转行做数字后端四年多。18 年毕业先做了两年软件测试，19 年转 IC 后端，从 28nm 消费类项目入行，现在在现公司主责 40nm 车规 MCU 的三个 block，CPU 子系统、外设互联和模拟接口数字部分，用 Innovus 跑 PR，PT/Tempus 做签核，Calibre 做物理验证，去年十月投片、今年年初样片功能测试通过。之前还参与过 12nm 和 7nm 的 ARM 集群项目，对多电压域和手工 H-tree 都有实操。 | 追问亮点是什么：答强调车规项目从 floorplan 到 signoff 全流程独立负责，以及低功耗模块的 UPF 实现。
+aocv、ocv、pocv 的概念你了解吗 | 了解。OCV 是把整个工艺偏差压成同一组 derate，setup 往慢里打、hold 往快里打，整条路径一刀切；AOCV 更细一点，按路径的深度和距离查表，路径越长工具累积的 variation 反而越小，derate 可以收窄，时序余量能释放一些；POCV 最细，用 sigma 把每个单元的延迟建成概率分布，按良率算时序，需要库带 LVF 数据。我们 40nm 项目用基础 OCV，7nm 项目 flow 里开了 AOCV。 | 追问为什么节点越先进越要 AOCV/POCV：答先进节点局部失配占比变大，全局 derate 一刀切会过度悲观，签核余量都吃在悲观里，频率就上不去。
+低功耗有了解吗 | 了解，而且实际做过。我负责的 40nm 车规模块里就有模块内 power gating：常开域和可关断域共用 0.9V 电压轨，靠 power switch 切断；跨域信号按 UPF 规则加 isolation；整个低功耗意图用 UPF 描述，Innovus 落地实现。流程上从 UPF 写法、switch 规划、isolation 插入到低功耗验证都是自己做的。 | 追问常见低功耗手段：答按优先级说——clock gating 收动态功耗最有效，然后是电压域和多电压，再往下是 power gating 省 leaks，最后才是接近阈值的极限手段。
+ufp 的多域低功耗有了解吗 | 您说的应该是 UPF。了解，我们模块就是多域的：UPF 里定义 power domain 和 supply net，AON 域常开，可关断域挂 switch；domain 之间的信号按规则插 isolation cell，掉电域里需要保状态的寄存器加 retention。UPF 是意图描述，Innovus 读进来做物理实现，vclp 做意图检查。 | 追问 UPF 和实现不一致会怎样：答插错域、漏 isolation，芯片会出 X 态传播，所以要跑 vclp 这类形式化检查兜底。
+敞开域和掉电域，信号从哪个域到哪个域必现加 isolation | 从掉电域进常开域是必须加的——掉电域断电后输出是浮空和 X 态，直接灌进常开域会把下游逻辑打乱，所以 off-to-on 必须加 isolation，钳到确定电平。反方向 on-to-off 理论上可以不加，但如果开域噪声会影响关断域里 retention 的状态，或者两个域电压不同，就还要考虑 level shifter；双向交互就 isolation 加 retention 一起上。 | 追问 isolation 控制信号是谁给的：答 power controller，掉电序列里先拉 isolation enable、再断 switch，上电顺序反过来。
+floorplan 中 memory 比较多的话你们怎么处理的 | memory 多的时候 floorplan 是成排成组摆的：同方向的 macro 靠在一起，中间留出足够的布线通道，pin 全部朝向通道和标准单元区，不朝 macro 对 macro 的缝里塞；边界上做 shared boundary 共享 halo 减少面积浪费；先跑一次 place 看 congestion map 确认通道够不够，不够就回去调 macro 间距。另外一个经验是 macro 和 die 边之间留出 power mesh 的空间，别把 IR 的路堵死。 | 追问 memory 太多摆不下怎么办：答考虑 macro 分层堆叠、或者跟前端商量换 pin 方向、砍 bank 数量，实在不行申请 die 加大。
+place 时候 congestion 比较大，你们怎么处理的 | 先看 congestion map 定性：是全局利用率太高还是局部 macro 缝里堵。全局高就降 utilization、调 density 盒子；局部堵就在 macro 周围加 placement blockage 引流，或者把 pin 太密的方向错开；还有一招是把 congestion driven 的 effort 拉满，让工具优先保布通。解完再跑一次 place 确认 overflow 清零才进 CTS。 | 追问 overflow 一直解不掉怎么办：答那就得回 floorplan 动 macro 了，place 阶段硬磨 overflow 是最亏的，通道不够调工具没用。
+innovus 中做 clock-tree 的时候给某个寄存器设置一个 insert delay 的作用是什么，设一个正值代表什么意思，负值代表什么意思 | insert delay 是给指定 sink 设一个插入延迟目标，让工具在这条支路上多插或者少插延迟，把这一路时钟"按"到目标值上。正值就是让这个寄存器的时钟来得更晚一些，工具会往这条支路加延迟；负值就是让它来得更早，工具会在这条支路上减延迟，比如用更短路径或者把旁边支路拉长。典型用法是配合 setup/hold 修边角：某条数据路径差一点点 setup，就把 capture 端的 clock 往后推一点。 | 追问跟 useful skew 的关系：答 insert delay 是手动指定目标的手段，useful skew 是工具自动按时序需求算 skew，两个一起开的时候工具会尊重手工设置的值作为约束。
+Useful skew 了解吗 | 了解，而且实际用过。传统的 zero skew 是让所有 sink 时钟同时到，useful skew 是故意让工具做不均匀的 skew：setup 紧的路径把 capture 端时钟推晚、launch 端提前，白赚 setup 余量；hold 紧的路径反过来。Innovus 里就是 ccopt 打开 useful skew，工具按全路径的时序需求自动分配。代价是 skew 变成了时序的一部分，后面 ECO 动了 tree 就要重算，所以签核阶段 tree 要冻结。 | 追问 useful skew 有什么风险：答时钟树各支路延迟差变大，对 OCV 和 crosstalk 更敏感，签核时 clock path 的分析要跟实现时的假设一致。
+Stop pin，float pin，ignore pin，through pin 的概念知道吗 | 都知道，这是 CTS 里定义时钟树拓扑的几类点。stop pin 是树的根，clock 从这里接入往下长，比如手工 H-tree 的末端就是 stop pin；float pin 是带权重的 sink，权重决定它被 balance 的力度，适合延迟已经有特殊要求的点；ignore pin 完全不参与 balance，工具当它不存在，比如测试时钟或者假 sink；through pin 是路径穿过但不做 balance 的点，比如 macro 里穿过时钟的路径。 | 追问你们项目里怎么用的：答 H-tree 主干末端设 stop pin，DFT 相关的时钟点设 ignore，普通寄存器全部按默认 balance。
+irdrop 跑过吗，用的什么工具，是 redhawk 吗 | 跑过，就是 RedHawk。静态和动态都跑：静态看平均电流下的压降分布，动态带波形或者翻转率看瞬时压降。流程是我出 PR 后的 GDS、PG 连接关系和功耗数据，RedHawk 算 ir map 和 em 报告，我负责按报告改 PG 结构再迭代。 | 追问静态动态区别：答静态用平均功耗，看供电网络的直流压降，决定 mesh 密度够不够；动态看时钟翻转瞬间的电流尖峰，决定要不要加 decap、调 clock latency 防同翻。
+irdrop 里面有个 timing win 信息文件 SAP，你们这个文件是什么得到的？有没有配置过文件内容 | SAP 是 RedHawk 吃的时序窗口文件，里面是每个 instance 的翻转时间窗和翻转率，动态分析靠它算瞬时电流。这个文件我们是从 signoff 工具导出来的——PT/Tempus 跑完签核 corner 之后，按 RedHawk 要求的格式 dump 每个 instance 的 timing window 和 activity，flow 里有现成的脚本做转换。文件内容我们配过：窗口粒度、默认翻转率的兜底值、高活动区域的标注，这些直接决定动态 IR 报出来的位置准不准。 | 追问翻转率给错会怎样：答动态 IR 失真，要么虚高要么漏报，所以我们拿仿真活动的 VCD 去校准过一遍。
+PT 跑过吗，pt 的 eco 做过吗，通过 pt 修 timing | 都做过。PT 是签核主力，PR 内部收敛之后把网表和 SPEF 导进 PT 做签核分析；修 timing 就是标准的 ECO 闭环——PT 报出违规路径，用脚本按违规类型生成 ECO：hold 插 delay buffer、setup 做 resize 或者插 buffer，ECO 改动回传给 Innovus 做 route_eco 把线接上，再回 PT 复验，循环到清零。 | 追问 ECO 怎么保证改动最小：答只动违规 path 上的 cell，ECO 前后都跑 freeze silicon 检查，防止改动污染已经干净的路径。
+PV 的话也跑过的是吧 | 跑过的，Calibre 全套：DRC、LVS、Antenna，都是我交付 GDS 之前自己先跑一遍把错清干净，再交给 top 层做 flat 合并检查。base DRC 大部分是 PR 阶段就该防住的， PV 阶段主要清的是 via 规则、density 这类尾巴。 | 追问 LVS 短路怎么查：答看 LVS 报告的 short 清单，多数是 pin 连接或者 PG 短接，回到版图定位到具体 net 修。
+你有什么需要问我的吗 | 会问三个：一是这个岗位接的项目大概什么工艺、什么产品，PR 团队现在几个人、我进来负责哪一块；二是工具链和 flow 是自研还是商用为主，ECO 和 signoff 的分工怎么切；三是团队的成长路径，是不是有机会往低功耗或者签核方向多接触。 | 追问为什么问这些：答既确认岗位跟自己的积累匹配，也表现对团队协作和成长的真实关心，面试官一般都愿意聊。
+:::
+
+## 第十二轮 · 7nm 项目面（v3 与冲频）
+
+:::interview 第十二轮 · 7nm 项目面（题 1~18）
+你负责的 cpu，sub 还是其他的 | 我负责的是 cluster 里面的子 block，属于 CPU 子系统这一侧——具体的执行单元加局部互连的数字部分，不碰最顶层 top 的集成。上下接口都是 hard macro 交接：我交付 timing 封装好的 block，top 负责把几个 cluster 和外设拼起来。 | 追问 block 多大：答面积百分位在 cluster 里算中等，instance 数量级几十万。
+做的是 v3 的 core 吗 | 对，ARM v3 架构的 core，cluster 是 4 核复用加共享缓存那一套，每个 core 的物理实现是复制的，主要差异在局部电源域和频率余量上。 | 追问复用时要不要每核重跑：答物理实现复用同一套数据，但每个核实例化位置的寄生环境不同，signoff 还是按整 cluster flat 分析。
+为什么 7nm arm v3 架构的芯片跑不到 2G，我们 12nm 的 V3 都可以跑到 2G，v3 是 arm 最新的架构，你因为你们的 scenarios 选择的太慢，还是 multiple，CS 这些导致太慢 | 这个我们当时专门对过数：TT corner 下 cluster 是收在 2GHz 的，SSG 下掉到 1.7~1.8G，差的两三百兆主要是 corner 余量吃掉的，不是架构跑不动。SSG 慢 corner 下 OCV derate、电压降到最低，关键路径的延迟天生比 TT 差百分之十几，这是工艺物理规律。scenarios 我们没有配错——setup 走 SSG 主 corner，dmsa 并行把所有 scenario 都跑了，MMMC 的 mode/corner 组合也对过表。所以结论是签核 corner 决定了标称频率，TT 能冲 2G、SSG 保证 1.7~1.8G，这是正常落点。 | 追问能不能通过降 derate 把 SSG 拉上 2G：答不能随便降，derate 是签核良率承诺；真要提频只能压关键路径，比如换 ulvt、加 useful skew，而不是放松签核标准。
+Arm 的时钟比较简单，一个 fun 一个主 Conner | 对，公版 ARM 的时钟结构本身不复杂：功能时钟一个根，MMMC 上功能 mode 挂主 corner 做分析。我们项目的实际情况是 fun clock 之外还有 scan clock——带 DFT 的话 OCC 会插出 test clock，两棵树分开管：fun 树按 2G 的 skew 目标严格 balance，scan 树要求宽得多，分开设分组就不会互相拖累。 | 追问 scan clock 要不要跟 fun 做 balance：答不做，scan 只要求自己树内 skew 小，跟功能时钟之间是异步关系，签核时按 false path 处理。
+那你们超大芯片没有上 Htree 吗 | 上了的。这种规模的 cluster 用工具从时钟根直接长叶子是不现实的——latency 会深到失控，所以主干是手工做的 H-tree：从时钟根用对称结构铺到每个 cluster 入口，入口作为 stop pin，叶子层再交给工具自动长。这样主干的 latency 和 skew 是手工保证的，工具只需要管叶子那一层的小范围 balance。 | 追问 H-tree 主干用什么层绕：答用最高几层金属做对称结构，阻值低、不受下层 congestion 影响，还专门给 clock 主干开了 NDR 双倍宽度加间距。
+那你在做 CTS 这块的时候你的策略是什么 | 分层做。第一层手工：H-tree 主干自己铺，对称性手工保证，末端定 stop pin。第二层工具：ccopt 接管叶子层，sink 按 latency 分组，skew 目标主干层 30ps 以内、叶子层 40ps 以内。第三层收尾：cts 完成后查 global skew 报告和 latency 分布，超标的 sink 用 insert delay 或者手工挪中继 buffer 调平，最后把 tree 冻结，后面 ECO 只做叶子级微调不动主干。 | 追问为什么要冻结 tree：答主干一动，所有签核时序全部作废重来，ECO 阶段 tree 只能微调叶子。
+你现在不是有多个 clock 吗，一个 fun clock 一个 scan clock，就是你写的一个 soc clock 和 scan clock，你这两个 clock tree 的策略是什么 | 两棵树完全分开做。fun clock 是主树，手工 H-tree 加叶子 balance，skew 卡 40ps；scan clock 是 DFT 插进去的，结构简单、负载也是全寄存器，但它的 skew 要求宽得多，而且只在 test mode 走，所以单独一棵树，分组独立 balance，不做两棵树之间的时序交互分析，fun 和 scan 之间按异步处理。OCC 控制两个时钟的切换，切换点周围的逻辑在 test mode 下单独签核。 | 追问两棵树会不会互相干扰：答物理上共用部分中继单元区域，布线上尽量分开层次，crosstalk 分析里把 scan 模式单独列一个 scenario。
+7nm 你有碰到过难的 DRC 吗，base DRC 遇到吗 | 遇到过。7nm 的 base DRC 规则比成熟工艺细得多，印象深的几类：一个是 via 排布规则，不同层的 via 阵列有最小数量和间距组合要求，工具自动插的 via 经常踩线；一个是 min area 和 min step，短小的 stub 线经常报；还有 density，M1 以下局部密度窗检查很严。做法是 route 阶段就把 DRC 检查开着增量跑，别攒到最后，尾巴会小很多。 | 追问最难清的一个：答一条 macro pin 区域附近的 spacing 违例，是 pin access 和 spacing 规则打架，最后靠调 pin access 点的布线层组合解掉。
+7nm 和 12nm 宽长比是有特别要求的，你们是怎么规避的 | 7nm 的标准单元行高是工艺库定死的，H300 和 H240 两种行高，cell 只能落在固定 site 上，所以布图的时候所有可布线区都按行高对齐来规划，macro 摆放要检查旋转 90 度之后跟行的兼容性。宽长比的问题主要出在 macro 和单元区的衔接：macro 高度跟 cell 行高不成倍数的时候边界会出死区，我们规避的办法是 macro 按行高的倍数对齐、检查每个 boundary 的 gap，让 filler 和 decap 能填进去。 | 追问不对齐会怎样：答边界出窄条，filler 插不进去，直接报 coverage 和 endcap 规则违例，返工成本很高。
+你 timing 收敛使用 pt 修的还是 Tempus 修的 | 签核收敛用 PT 和 Tempus 都有：项目主力是 PT 做签核分析和 ECO 迭代，Tempus 做交叉验证和 MMMM 场景的补漏。PR 内部阶段就是 Innovus 自己的引擎先收敛，收敛完导出去走签核工具。修的时候 PT 报违规、出 ECO，Innovus route_eco 接线，循环闭环。 | 追问两工具结果差多少：答正常在小几十 ps 内一致，差异主要来自寄生提取和 OCV 实现的细节，我们要求签核以 PT 为准。
+你 hold signoff 哪些 corner 吗，setup signoff 哪些 corner | setup 走慢 corner：SSG 低电压、低温为主，再配一个高温慢压的组合防温度反转；hold 走快 corner：FF 高电压，高温低温都要看，快 corner 温度反转也要防。我们项目 setup 主签 SSG 0.72V 低温，hold 主签 FF 0.88V 高温加低温两个，scan hold 单独在 test mode 下跑。每个 scenario 都是 mode 加 corner 的组合，dmsa 并行把所有组合跑全。 | 追问为什么要防温度反转：答先进节点温度升高延迟反而变短的现象存在，只签低温 setup 会漏掉高温的真违例。
+手修吗？还是 dmsa 修，哪些 scenarios | ECO 是 dmsa 跑的：所有 scenario 并行分析，工具按 corner 优先级统一给 ECO 建议，避免修好一个 corner 坏另一个。手修只处理两类：跨 corner 打架的路径需要人工权衡，还有 ECO 之后少量死角用手工 insert delay 精修。scenarios 是全覆盖的：功能 mode 挂 setup/hold 各自的 corner，scan mode 单独一组，低功耗的电源切换 mode 也单独列。 | 追问 dmsa 和传统分布式区别：答 dmsa 是一个引擎统一调度多 scenario 的分析和优化，跨 scenario 的一致性由它保证，比手动分脚本跑不容易打架。
+Irdrop 用的是什么跑的 | RedHawk。静态和动态都跑，动态用的是带 timing window 的分析——从 signoff 工具导 window 和翻转率进去，抓时钟翻转瞬间的压降尖峰。报告出来之后我按热点改 PG：补 mesh 密度、加 decap、把高活动 block 的 switch 数量调上去。 | 追问为什么不只用静态：答静态看平均，动态才是芯片真实工作时的最坏情况，同翻造成的瞬间压降是掉频的直接元凶。
+Irdorp signoff 标准是什么 | 我们项目卡的是静态压降不超过供电电压的 3%，动态峰值不超过 5%，em 按工艺库给的电流密度限值，每个 via 和 wire 都要过。这个标准是车规需求拉严的，消费类一般静态 5% 动态 10% 也能接受。报出来超标的区域，先查是 mesh 不够还是 switch 能力不足，分别处理。 | 追问超标但不在时钟路径上要不要管：答也要管，压降会转化为局部单元变慢，签核时序的假设就被打破了，而且 em 是随时间累积的可靠性问题。
+Arm 公版的 floorplan 的摆放 | 公版 cluster 的 floorplan 是按数据通路摆的：4 个 core 排成阵列，共享缓存贴着 core 阵列的访存一侧，数据流向决定朝向——缓存的数据口对着 core，配置和中断的口朝 cluster 边界的互联方向。电源开关和电平转换集中在域边界一条带里，方便 UPF 实现。 pin 全部朝向跟 top 的互联方向，避免 top 绕进来。 | 追问为什么要数据流向摆：答关键路径大多在 core 到缓存的数据通路上，摆得顺布线就短，冲频的空间就大。
+你上层 CPU 复用你几个次，（几核） | 4 核。cluster 内是 4 个同构 core 加共享缓存，物理实现同一套数据复用 4 份，差异是每个核在 cluster 里的位置不同带来的局部寄生差异，签核的时候按 flat 全 cluster 一起跑。 | 追问复用后每核频率一样吗：答目标频率一样，但离 cluster 入口最远的核时序最紧，余量分配上会往它倾斜。
+v3 这个 core 他冲频率的难点在哪里 | 三个难点。第一是数据通路长：core 到共享缓存的访问路径又长又密，是全 cluster 最紧的一批；第二是先进节点寄生狠，7nm 下线电阻占比高，长线必须提前插中继，插多少全靠准；第三是 corner 余量，SSG 下 derate 一压，TT 下的余量直接吃掉一成多。对应的打法就是：数据通路上的 macro 和单元摆得顺、关键路径换 ulvt、clock 上 useful skew 把最紧的 path 拉出来。 | 追问为什么不全用 ulvt：答漏电功耗吃不消，只换关键路径上的单元，非关键的用 svt/hvt 压功耗。
+那你能一两个印象深刻的，难冲高频，怎么解决 | 说一个：cluster 到共享缓存的一组数据路径，place 收完还差 80ps 左右，dmsa 报了二十几条。第一轮把路径上单元全部升到 ulvt，收回了小一半；第二轮查物理，发现这组线绕远了一段 macro 边界，把 pin 方向调了、通路理直，又收回一截；最后剩下的十几条用 useful skew 精修，capture 端时钟推晚 30ps，全部收干净。三个手段按"换库、理路、调钟"的顺序用，这是冲频的标准套路。 | 追问 useful skew 用完 tree 会不会被 stamp：答会，所以 these skew 改动要跟 CTS 结果一致，签核时 clock tree 是冻结的，ECO 只在叶子微调。
+:::
+
+## 第十三轮 · 背景与薪资面
+
+:::interview 第十三轮 · 背景与薪资面（题 1~20）
+你的学历怎么回事 | 本科，非微电子专业。毕业之后工作里发现自己对底层的东西更感兴趣，就下了决心转芯片，报了脱产培训系统学数字设计和后端流程，之后靠项目一步步把经验补起来。学历上不占优势，但后端这个岗位看重的还是实际跑项目的能力，我的项目经历和流片结果可以说明问题。 | 追问会不会学不动先进工艺：答相反，转行的学习曲线已经证明过一次，先进工艺的新规则我能很快吃透。
+学的什么专业 | 新闻传播方向的文科专业，跟芯片完全不搭边。转行是从软件测试切入的——测试工作让我熟悉了代码和工具环境，之后系统培训数字后端，再从项目里成长起来。 | 追问文科背景做技术吃亏吗：答底子确实要自己补，但写文档、讲清思路是文科训练给的长处，跟甲方对齐需求时很占便宜。
+第一份工作是 18 年做的是吧 | 对，18 年毕业入的第一家公司，做软件测试，干了两年左右，19 年转到 IC 方向。 | 追问两年测试经验有没有用：答有用，自动化思维和脚本能力直接迁移到了后端的 Tcl 工具链上。
+润和是外包公司是吧，之前做的是软件测试吗 | 对，润和是外包，我在里面驻场做软件测试，测的是通信类产品的系统软件，主要做功能测试加自动化脚本。 | 追问为什么离开：答转行做芯片，目标明确就趁早换赛道。
+测试什么软件和使用什么语言 | 测的是通信设备的系统软件和后台服务，语言上写测试脚本用 Python 和 Java，做过一段自动化框架的维护。 | 追问脚本能力现在还有用吗：答非常有用，后端日常大量 Tcl 脚本自动查数据、批量处理报告，写脚本是我的强项之一。
+芯片微电子方面有了解吗 | 转行之前确实不了解，零基础。入行靠两步：培训把数字电路、时序、工艺这些基础补了一遍，之后进项目跟着流程实操——概念是从真项目里长出来的，不是背出来的。现在工艺、器件层面的大概念都能对上，再深的器件物理就坦诚说不是我的专业纵深。 | 追问数字电路基础够不够：答后端岗位吃的是时序和实现经验，数字基础在培训加四年项目里已经补齐了。
+培训了多久 | 四个多月脱产，从数字基础、Verilog 一路到 PR 全流程，结业后进的第一家公司继续在做 28nm 项目里实战打磨。 | 追问培训完能直接干活吗：答培训给的是骨架，真正会干活是 28nm 项目里做了大半年之后。
+主要用了哪些 EDA 工具 | PR 主力 Innovus，ICC2 完整跑过一个 32nm 项目；签核 PT 和 Tempus 都用过；物理验证 Calibre；功耗和 IR 是 RedHawk；低功耗意图检查用过 vclp。脚本环境是 Tcl 加一点 Python 处理报告。 | 追问最熟哪套：答 Innovus + PT 这条主线，是从 floorplan 到 tapeout 全部亲手跑通的。
+说说你的 12nm 的项目 | 12nm 那个是多电压域的大 block，我负责其中一个模块的 place 到 route：floorplan 拿到的是 top 切好的边界，我的活是 macro 摆放优化、place 收敛、CTS 配合 top 的时钟接入、route 清 DRC，最后交 hard macro。这个项目让我第一次完整接触多电压域实现——isolation 和 level shifter 的摆放、跨域时序的处理都在里面练过。 | 追问 12nm 跟 28nm 比最大的变化：答规则数量上一个量级，congestion 和 IR 的敏感度都上来了，flow 里的检查点多了一倍不止。
+修 setup 和修 hold 都有哪些方法 | 修 setup 从便宜到贵排：先 resize 换驱动、换 LVT，再看物理——缩短路径、调 macro 或 pin 位置让线走直，再不行用 useful skew 把 capture 端推迟，最后才是架构级的 path 重构，那种就得跟前端商量了。修 hold 相对机械：在 capture 端附近插 delay buffer，插的位置靠近 capture 端防 min pulse 问题和 clock skew 波动，批量修用工具的 hold fix 引擎，剩下死角手工补。 | 追问 setup hold 打架怎么办：答换 corner 看是不是同一条 path 两头都紧，通常发生在跨 corner 组合上，靠 useful skew 和驱动强度的精细调整解，实在打架就要动数据路径本身。
+lvt，hvt 有什么优缺点 | LVT 阈值低、速度快，代价是漏电大；HVT 反过来，慢但省电；SVT 居中。用法是按路径分配：关键路径换 LVT 冲频，非关键路径堆 HVT 把漏电压回来，SVT 做默认。我们项目里 clock tree 上的单元统一用一种 VT，保证 skew 在温度电压变化下不散。 | 追问换 VT 对时序签核的影响：答换 VT 是 ECO 常规手段，签核时单元的 VT 版本就是签核对象，ECO 改完必须重新过签核 corner。
+讲一下你 7nm 的项目 | 7nm 是 ARM 集群项目，多电压域，我负责 cluster 里一个子 block 的完整实现：从 floorplan 边界接收、macro 优化、place、CTS 到 route 和 DRC 清理。时钟是手工 H-tree 主干加工具长叶，TT corner 冲 2GHz、SSG 保证 1.7~1.8G。低功耗上 cluster 内有电源域划分，跟 UPF 实现配合。这个项目最大的收获是先进节点的规则密度和签核体系——AOCV、dmsa 多场景、动态 IR 都是在这个项目里实跑起来的。 | 追问 7nm 项目交付了什么：答 DRC 干净的 hard macro 加 timing 封装数据，交给 top 做 cluster 集成。
+你们模块的利用率是多少，几层金属 | block 利用率在 70~75% 这个档位，留的余量给 congestion 和 IR。金属是 10 层，最底下的 M0、M1 归 PG 和 pin access，信号绕线实际从 M2 用到 M7 上层，M8 以上留给时钟主干和 PG。 | 追问利用率还能再压吗：答压到 80% 以上 congestion 就开始报复性反弹，7nm 这个节点 75% 基本是甜点位。
+7nm 和 12nm 有什么却别 | 几个维度：规则密度翻倍还多，DRC 从几十条变几百条；寄生上 7nm 线电阻占比更高，长线必须早插中继；签核上 7nm 必须 AOCV 级别的分析，OCV 一刀切余量给不出来；可靠性上 EM 更敏感，电流密度限值更紧；功耗上 7nm 单位面积晶体管多，动态功耗密度也高，IR 更难控。体感上最大的差别是"每一步的检查都变多、余量都变薄"。 | 追问 flow 上最直观的变化：答 dmsa 这种多场景并行引擎从可选变必需，单线程跑 scenario 组合已经跑不动了。
+eco 做过吗 | 做过，timing ECO 和功能 ECO 都有。timing ECO 是主战场：签核工具报违规、生成 ECO、Innovus route_eco 接线、回签核复验，这个循环每颗芯片都要跑好几轮。功能 ECO 参与过改逻辑的小改动，走 spare cell 或者 metal-only 的路子。 | 追问 ECO 最怕什么：答怕改动扩散——动一处连带一堆干净的路径翻车，所以 ECO 粒度要小、每轮复验要全。
+dsma 都会用是吧 | 会，dmsa 是我们现在多 scenario 分析的标配：mode 加 corner 的所有组合在一个引擎里统一调度，并行分析、统一出 ECO，跨 corner 不会打架。从 setup、hold 到 scan 和低功耗 mode 的组合都在 dmsa 里管。 | 追问 dmsa 资源需求大不大：答大，要配机器池，但换来的是 overnight 就能把全部场景跑完，人工只看汇总报告。
+现在想来上海工作吗 | 想的。我一直在上海工作生活，家庭也在这边，这次换工作就是想在上海本地找一个能长期做的平台。 | 追问通勤能接受多远：答市区范围都没问题，郊区给班车或者地铁方便也行。
+深圳工作两年了是吧 | 这两年是在深圳的项目上驻场，编制和家都在上海，项目节奏过了之后回上海发展是既定安排。 | 追问驻场经历有没有影响：答技术上没影响，反而多接触了不同团队的 flow 风格。
+之前软件是在上海是吧 | 对，第一份软件测试的工作在上海，后来转芯片也一直在上海的项目里，中间深圳那段是外派驻场。 | 追问为什么去深圳：答当时的项目机会在那边，考虑到项目含金量就去了。
+薪资期望是多少 | 我的期望是综合现在水平的合理涨幅来谈——具体数字希望结合贵司的薪酬结构和这个岗位的级别一起看，我这边弹性是有的，更看重的是项目本身和长期空间。如果一定要给区间，以我四年多的经验和全流程独立负责的能力，希望不低于同岗位中位数。 | 追问具体数字：答报一个当前薪酬加两成的口径，留谈判空间，同时强调能接受结构化沟通。
+:::
+
+## 第十四轮 · 技术深挖（memory / PV / PA / STARC）
+
+:::interview 第十四轮 · 技术深挖（题 1~40）
+你学的是新闻学为什么做软件测试 | 对，新闻学文科出身。毕业时正好看中了测试岗位对专业限制小、又能进技术行业，就先做了软件测试落地。测试做了两年，发现自己真正想做的是更底层的东西，赶上 IC 行业的转行通道，就系统培训后转了数字后端。 | 追问转行后悔吗：答不后悔，后端的技术纵深和行业确定性都比测试强，转得越早成本越低。
+你了解我们的公司吗 | 做过功课的。贵司主业是某某方向的设计服务加自研产品，团队规模和项目节点数在国内属于头部梯队，我看中的一点是能接触到不同工艺节点的量产项目，这对后端工程师是最值钱的成长环境。 | 追问知道我们做什么产品吗：答按公开信息说主营方向，并坦诚具体产品细节以面试官介绍为准。
+7nm 是先做的还是后做的 | 后做的。时间线是 28nm 消费类入行，40nm 车规是现在的主线，12nm 在中间参与过，7nm 是最近的先进节点项目。 | 追问为什么节点路线这么跳：答跟项目机会走，每个节点学到的东西不同——28nm 练基本功，12nm 接触多电压，7nm 建立先进节点的完整体系。
+7nm 做了几个模块 | cluster 里的子 block 为主，完整实现了一个，另外配合分析过两个相邻模块的跨域问题。 | 追问最大的做了多大：答 instance 数量级在几十万，面积是 cluster 里中等偏上的一个。
+你做的最大的是多少，是平方，instance 是多少 | 最大的是 40nm 车规的 CPU 子系统 block，1.1mm² 左右，标准单元加 macro 综合下来 60 万 instance 上下。7nm 的子 block 单看面积小一些，但 instance 密度高一个量级。 | 追问这两个数说明什么：答面试官想确认我对 die 规模有真实手感，数字要一口气报得出来。
+做 tree 的方式是什么 | 分层混合。主干手工做 H-tree，从时钟根对称铺到各个 cluster 入口，末端定 stop pin；叶子层交给工具按分组自动 balance。手工管全局的 latency 和对称性，工具管局部的 skew，两层各干各的。 | 追问为什么不全部手工：答叶子层 sink 数以万计，手工不现实；也不全部自动，主干全靠工具的话 latency 失控。
+是 Htree 吗 | 主干是，叶子不是。叶子层是工具自动长的普通平衡树，只有主干这一层是严格的 H 型对称结构。 | 追问 H-tree 的好处：答对称结构保证到达各 cluster 入口的延迟天然一致，主干 skew 接近零，把 balance 的难度留给小范围叶子层。
+Clock tree 的 port 点是自己定义的还是顶层给的，在什么位置 | 时钟的入口 port 是顶层给的——时钟根从 die 上的 PLL 或者时钟生成模块出来，位置和层次都由 top 定义；我接手之后在自己 block 里定义主干的拓扑和 stop pin 的位置，这些是实现侧自己的决策，但要跟 top 对齐 latency 和接口边界。 | 追问入口位置不合理怎么办：答跟 top 协商，比如时钟根到 block 中心太偏会拉大全局 latency，调整入口或者接受 latency 预算。
+做 tree 挪 tree 是怎么挪的 | 两种场景：CTS 之前调拓扑，动的是主干和中继的位置——手工阶段直接改 H-tree 的布局，工具阶段改分组和 latency 目标；CTS 之后修 skew，动的是叶子层的中继 buffer——按 skew 报告找到超标支路，挪或者换中继单元，用 insert delay 精修。 | 追问挪完要检查什么：答 skew 报告加 latency 分布，还要确认挪动没有踩进 congestion 高危区。
+什么命令调整 tree | Innovus 里日常用的是 ccopt 系列和手工命令组合：set_ccopt_property 调 sink 属性和分组，insert_delay 给指定 sink 加延迟，ecoPlace 和 ecoRoute 调中继单元的位置和连线，报数据用 report_clock_tree_skew 和 report_timing。 | 追问手工挪 cell 之后要不要重新 route：答要，ecoRoute 只接被改动的 net，局部重绕，不动全局。
+在做 7nm 的时候有遇到什么难点吗 | 三类。物理上：规则密度高，macro 边界的 pin access 和 DRC 问题比成熟节点难缠得多；时序上：线电阻占比大，长 path 必须提前规划中继，否则 place 收不住；体系上：签核场景多，dmsa、AOCV 这些先进节点的标配都是在这个项目里建立起来的。最耗时间的是 congestion 和 DRC 的反复，最后靠把检查前置到 place 阶段增量跑解决。 | 追问最大的收获：答建立了一套先进节点的方法学，再换节点就是参数级的适应。
+pv 有遇到问题吗 | 有，主要集中在两类：一类是 via 相关的规则，工具自动插的 via 阵列不满足组合要求，route 阶段就要增量清；一类是 density 窗口违例，局部金属密度过密或过疏，靠补 filler 和调绕线分布解决。LVS 出过一次 pin 连接的短，定位到是接口 pin 的命名冲突，改约束后干净。 | 追问 PV 阶段发现的问题说明什么：答说明前面阶段的增量检查没做到位，PV 应该只收尾巴。
+PA 有单独跑过吗 | PA 就是物理验证角度的 antenna 检查，跑过的。Calibre 里带 antenna 规则，route 之后增量跑，发现违例就插 antenna diode 或者调整跳层，把栅氧承受的电荷比压回规则内。 | 追问 antenna 什么时候高发：答长线高层走线又直接打在 gate 上的时候，尤其顶层金属绕长距离进寄存器的场景。
+用 redhawk 跑过吗，有遇到 ir，em 问题吗 | 跑过，静态动态都跑。IR 遇到过局部热点：高活动区域离供电入口远，压降超标，解法是补 mesh 密度、加宽供电、热点区域加 decap。em 遇到过时钟主干上的电流密度超限，主干用 NDR 加宽加间距之后清掉。 | 追问 IR 和 em 修法上最大的不同：答 IR 靠"多给电"——mesh、switch、decap；em 靠"分流"——加宽、加并联孔、改路径。
+怎么解 ir，em 的问题 | IR 分三步：先看热点位置定性——离电源远是网络问题，同翻剧烈是活动问题；网络问题补 mesh 和 switch，活动问题加 decap、错开时钟相位、必要时调 clock latency；改完重跑动态验证闭环。em 按 report 里的电流密度分类：超一点加宽 wire 换大孔，超得多改供电拓扑分流，时钟类 em 大多用 NDR 前置解决。 | 追问 decap 有代价吗：答占面积加漏电，所以只加在热点上，不全铺。
+挪过 cell 吗 | 大量挪过。place 收尾阶段的 congestion 微调、hold 修复时给 delay buffer 腾位置、ECO 插入的 cell 落位，都是挪 cell 的场景。Innovus 里 ecoPlace 做局部挪动，挪完 ecoRoute 补线，前后都要跑增量检查。 | 追问乱挪有什么风险：答会把干净的时序挪坏，也会制造新的 DRC，所以每次挪动范围要小、检查要跟上。
+有遇到 antenna | 遇到过。高发位置是顶层长绕线的 clock 和 reset 网络，route 之后 Calibre 的 antenna 检查报出来，常规解法是插 diode，或者改跳层方案把长线的电荷积累路径切断。 | 追问 diode 插哪里：答插在长线靠近被保护 gate 的位置，占的面积小，但要防 diode 本身引入的连接规则问题。
+你这个 7nm 的网络时效好修吗 | 您说的应该是时序。总体比成熟节点难修：一是 setup 余量薄，derate 一压就看得出谁在裸泳；二是 hold 修起来更机械但也更敏感，先进单元延迟小，插一个 buffer 影响范围反而更大。好修的部分是工具自动化程度高，dmsa 加 ECO 引擎把大部分机械活包了，人主要处理 cross-corner 打架的死角。 | 追问最费时间的环节：答跨 corner 打架的少量路径，每一处都要人工权衡。
+你的 dmsa 有哪些 conner | mode 加 corner 的完整组合：功能 mode 挂 setup 的 SSG 慢 corner 和温度反转组合，hold 挂 FF 快 corner 两个温度；scan mode 单独一组挂 test 相关 corner；低功耗的电源切换 mode 也单独列。所有 scenario 在 dmsa 里并行跑，统一出报告和 ECO。 | 追问 scenario 数量多少：答几十个量级，dmsa 的价值就是把这种规模自动化掉。
+有 dft 吗，有 scan hi scan no | 有 DFT。scan 结构是标准的 mux-scan，scan hi 和 scan no 对应 shift 和 capture 的时钟控制——OCC 插进去之后 test clock 和 fun clock 的切换由它管，scan hi 让链进 shift 模式，scan no 回 capture。物理实现上要给 OCC 控制信号做好 tree 和约束，test mode 的时序单独签核。 | 追问物理实现要为 DFT 做什么：答 scan 链的 reorder、test clock 的 tree、OCC 周围的 isolation，还有 scan hold 的签核场景。
+PA 你们看的是哪个 conner | PA 如果指 power analysis，我们看的是所有功能 mode 的动态功耗场景，重点 corner 是高活动加高温的组合——电流最大、IR 最恶劣。静态 PA 用平均功耗跑全部供电场景，动态 PA 重点跑典型工作和最大活动两组波形。 | 追问 PA 结果影响什么：答影响 switch 数量、mesh 密度和 decap 的分配，也把功耗数据喂给 IR 分析。
+PA 只看一个 conner，一般 ffg | 静态电流的角度看 FFG 方向确实是最恶劣的——快工艺角漏电最大，所以静态 PA 主看 FFG 高温；但动态 PA 不能只看一个 corner，动态电流由活动主导，典型工作场景在 TT 下也要跑，不然同翻热点会漏。我们的做法是静态 FFG 主签，动态 TT 加 FFG 双跑。 | 追问为什么动态要 TT：答活动模式和时钟频率在 TT 下最接近真实工作状态，热点分布最准。
+低功耗和你之前做的有什么不同点 | 之前 28nm 的低功耗就是 clock gating 加多 VT，进到 40nm 车规模块才上了完整的 power gating：UPF 描述电源域、switch 切断、isolation 防护、retention 保状态，是一条完整的低功耗实现链。7nm 项目里又接触了多电压域加电平转换的组合。层次上是从"省动态"走到了"省静态加关断"。 | 追问哪种手段收益最大：答分场景，clock gating 收动态最立竿见影，power gating 对待机功耗是数量级的差别。
+开关模块怎么实现的 | 标准的 power gating：可关断域的供电轨经过 power switch 阵列接到虚拟电源轨，switch 的使能由 power controller 控制上掉电序列。实现里最关键的是 switch 阵列的尺寸——按域内峰值电流算出需要的导通电阻，留出 IR 余量，然后均匀铺开保证虚拟轨压降均衡；配合 isolation 和 retention 完成整个域的开关闭环。 | 追问 switch 铺不均会怎样：答虚拟轨局部压降大，域内时序和 IR 双输，所以阵列的位置和数量是低功耗实现的命门。
+模块不大为什么还做低功耗 | 因为场景对口：这个模块是待机时可关断的，车规芯片整机的静态功耗预算很紧，模块再小，常开也是纯浪费。power gating 的成本——switch 面积加控制逻辑——在模块级是可接受的，收益是待机时这一块漏电直接归零。低功耗不是大小问题，是使用场景问题。 | 追问小模块做 gating 的风险：答开关次数多的话冲电流和状态恢复的开销要算清，我们靠分域和序列设计控制。
+有关注过 power mesh 有什么不一样的吗 | 关注过，工艺越先进 mesh 的设计空间越挤：7nm 的 M0、M1 基本被标准单元内部和 pin access 占掉，mesh 要从 M2 起步，层数多但每层可用厚度变了，密度的配比要重新算；IR 敏感度也高，同样 5% 的预算在 7nm 下允许的压降绝对值更小，mesh 只能更密。我在 7nm 项目里 mesh 是从下往上按"标准单元轨、细 mesh、粗 mesh"三层配的。 | 追问 mesh 太密的代价：答绕线资源被吃掉，congestion 上升，所以 mesh 密度和布线资源要联调。
+你有跑过 vclp 吗 | 跑过，低功耗意图检查。UPF 写完、实现做完，都要跑 vclp 验证电源意图的一致性：isolation 有没有漏插、retention 覆盖对不对、域和域的连接是不是符合 UPF 声明。实现前后各跑一轮，改动了低功耗结构再补跑。 | 追问 vclp 报出来的问题典型是什么：答漏 isolation、控制信号接错域、retention 覆盖不全，都是实现阶段容易出的疏漏。
+PV 修过吗，修改什么难的 drc | 修过。印象最深的是 macro pin 区域附近的 spacing 组合违例，pin access 和 spacing 规则打架，绕线的层组合换了好几轮才干净；还有一条 density 的窗违例，局部补 filler 补不满，最后调了旁边通道的绕线分布才过。base DRC 的大头应该在 route 阶段清完，PV 阶段留的应该是尾巴。 | 追问 PV 阶段的 DRC 责任算谁的：答实现工程师的，PV 是最后一道闸，不能把问题堆到这里。
+我们跑 starc 需要哪些文件 | 您说的是 StarRC 寄生提取吧。需要的输入是：版图 GDS 或 nandtree 数据、工艺的 ITF/规则文件、版图和网表对应的端口 map 文件，再加 netlist 让它对电路连接。提取出来的就是各 corner 的 SPEF，喂给 PT/Tempus 做签核。我们交付签核数据前，StarRC 跑出来的 SPEF 版本一定要跟网表对齐。 | 追问 SPEF 对不上会怎样：答签核工具加载报错或者时序结果失真，交付前用版本号和日期双重核对。
+你这个项目有什么难点吗 | 按项目说：40nm 车规的难点是 corner 多、余量薄，时序收得辛苦但体系成熟；7nm 的难点是规则密度和签核体系，每个环节的检查都翻倍；低功耗模块的难点是 switch 和 isolation 的实现精度。共同点都是"余量薄、检查严、返工贵"，我的经验就是把检查前置，问题在最早的阶段消化。 | 追问你自己成长最快的地方：答从会跑工具到能判断"该在哪一步做什么检查"的方法学。
+memory 用的什么工具 | memory 本体是 memory compiler 生成的，跟前端和库团队对接拿 macro；物理实现侧处理 memory 的工具就是 Innovus——摆放、PG、pin access 都是 PR 里做的，macro 的时序模型和功耗模型由库方交付。 | 追问 memory 出问题找谁：答分情况，物理相关我们自己修，模型或 macro 本身的问题提 ECR 给库团队。
+place 和 route 在哪里做的 | 都是我自己在本机加公司服务器上做的，place 到 route 全程 Innovus，本地跑交互式调整、服务器跑批量收敛。 | 追问交互式和批量怎么配合：答批量出结果，交互式处理死角，最后以批量的 clean 结果为准。
+全流程跑通了吗 | 跑通了。7nm 子 block 从 floorplan 到 PV 全流程干净交付，40nm 车规三个 block 更是流片回来的——样片功能测试通过，这是最有说服力的"跑通"。 | 追问流片回来说明什么：答说明实现、签核、验证整条链的质量都在线，一处大意都会在硅上现形。
+innovus 在 7nm 下怎么确定 memory 的位置，思路是什么，怎么确定这样摆就可以了 | 思路是"通道优先"。第一步把 macro 按数据流向分组成排，朝向统一、pin 面向标准单元区；第二步预估通道宽度——按 macro 高度、引出 pin 数和估算的绕线需求定通道大小，宁可先放宽；第三步跑一次试验 place 看 congestion map 和 macro 边界的 overflow，位置不对的 macro 逐个调整迭代；判断标准就是三条：congestion 全局绿色、macro 边界没有死区、关键访存路径的估计长度最短。 | 追问怎么确定"就可以了"：答 place 实跑的 congestion map 加时序预估双指标，地图绿了、预估路径进预算就定案。
+哪些检查，哪些规则要满足 | macro 摆完要过这几关：placement 合法性（对行、无 overlap、halo 守恒）、电源可达性（macro 的 PG 环能接上 mesh）、pin 可接入性（pin access 预估不挤）、密度和通道（congestion 预估达标）、还有时序上 macro 边界路径的预估。规则层面是 DRC 的 pre-check 加 UPF 的域约束。 | 追问哪一条最容易漏：答 PG 可达性，macro 摆得再漂亮接不上电也是白干，所以摆放前先规划 PG 走向。
+7nm 是几层，能用作绕行的是几层 | 10 层金属。M0 归标准单元内部轨，M1 主要做 pin access 和短连接，信号绕线实际从 M2 起步，M2 到 M7 是主力绕线层，M8 以上留给时钟主干、总线和 PG。 | 追问为什么高层不做普通信号：答高层厚、阻值低，留给长线和时钟收益最大，普通信号占着是浪费。
+绕线遇到过什么问题 | 主要是 congestion 引起的一串：pin access 挤、macro 边界绕不出来、长线绕远。解法上分两头——源头减负：调整 macro 位置和 pin 方向、控制 utilization；工具侧加压：congestion effort 拉满、对关键 net 开 NDR 和指定层。最后一个经验是绕线层的分配要提前规划，别让低层被 PG 和短连接占满。 | 追问什么问题最费时间：答 macro pin 的 access 问题，牵一发动全身，常常要回 place 阶段联调。
+你做 clock tree 用的是 invert 还是 | 用的是 buffer 为主、inv 对做延迟单元的组合。主干和主要支路用 buffer——驱动能力强、latency 可控；需要精细调 skew 的地方用 inv 对，两个 inv 串起来极性不变还提供小粒度延迟。tree 里避免单 inv，极性会翻。 | 追问 cell 类型统一吗：答统一，clock buffer 全用同一 VT 同一驱动系列，保证温度电压变化下各支路的漂移一致。
+不要在 pin 上做 balance，怎么设置 | 把这些 pin 设成 exclude 或者 ignore：Innovus 里 set_ccopt_property 把 sink 标 exclude pin，工具就不在这条支路上做 balance，时钟直接经中继到达。适合 CDC 同步器、测试专用寄存器这类不需要同相的 sink。 | 追问 exclude 和 ignore 的差别：答 exclude 是"不做 balance 但要可达"，ignore 是"工具直接无视"，按需求选。
+starc 的流程什么样的，吃什么文件，吐什么文件 | StarRC 的流程就是寄生参数提取：吃版图数据（GDS 或 nandtree）、工艺的 ITF 规则文件和端口 map，先把版图的几何信息转成导电图形，再按工艺规则解出电阻电容，最后按 net 汇总成寄生网络。输出是各 corner 的 SPEF——按签核需要的模式提取多套，直连的、耦合的都在里面，交给 PT/Tempus 做签核时序。 | 追问提取精度档位怎么选：答签核用全精度带耦合的提取，PR 阶段用工具内置的快速模型就行，精度和 runtime 折中。
+:::
+
+## 立芯专场
+
+:::interview 立芯专场（题 1~18）
+io port buffer 有没有加 | 加了。IO 到 core 的长路径上按时序需要插了中继 buffer，特别是时钟和高扇出的控制信号；端口侧还加了驱动匹配——IO cell 的驱动输出到第一级的距离都评估过，超预算的都补了 buffer。 | 追问不加会怎样：答长线 RC 直接把 slew 拖烂，下游所有时序雪崩，所以 IO 附近的 buffer 规划是 place 之前就要定的。
+总共有多少层，PG、CTS、route 绕线走哪些层 | 总共 10 层金属。PG 的主干走 M8 以上加顶层，标准单元电源轨在 M0/M1；CTS 主干用 M9/M10 高层保证低阻对称，叶子层下到 M4~M6；信号 route 从 M2 到 M7。各层的分工在 flow 里用绕线约束锁死，防止互相抢资源。 | 追问为什么这样分层：答电阻低的高层给电流大、时序敏感的 PG 和时钟，普通信号走中低层，物尽其用。
+Cell 类型 PPNN | 用了。PPNN 是 power gating 相关的双开关单元组合，在我们的低功耗域里用于 switch 阵列的实现——按域内电流预算算数量，均匀铺在域边界内侧，保证虚拟电源轨的压降均匀。 | 追问 PPNN 跟普通 switch 差别：答不同驱动能力的开关组合可以按位置混配，热点的开关密度更高，比单一型号铺得更省面积。
+Cell density、overflow 你每个阶段都是多少 | place 收尾时 cell density 控制在目标利用率附近，全局 70~75%，density 盒子内不破 80%；overflow 的口径是 place 结束 overflow 清零、CTS 后保持零、route 后 DRC clean 才算过。每阶段的数字都进周报，超红线就地返工不往下走。 | 追问为什么卡这么严：答 overflow 带着走会滚雪球，route 阶段解不掉就只能回 place，越早清成本越低。
+像你 place，你跑 pr 你跑一轮那个 runtime 用了多长时间 | 一轮完整 place 到 route 的批量跑，block 这个规模在服务器集群上一晚上加白天一个 daytime 量级——place 两三个小时、CTS 一两个小时、route 四五个小时，加上各阶段的检查。交互式迭代另算。 | 追问怎么压缩 runtime：答分层收敛——place 分轮跑、route 按 net 优先级，再加上 dmsa 类的并行，把人工等结果的时间压到最短。
+1 个 scenario，加几个 setup 几个 hold scenario | 基础功能 scenario 是 setup 和 hold 各挂各自的主 corner：setup 一个 SSG 慢角为主加温度反转组合，hold 一个 FF 快角为主，再按 mode 拆——功能、scan、低功耗切换各成组。总共几十个 scenario，全部进 dmsa 并行。 | 追问 scenario 太多怎么管理：答配置表统一管，mode 和 corner 的组合先评审再加，防止重复和漏配。
+有时候我们会做一些 config 一些设置，包括 clock tree 上面一些这种 buffer 加入，你这个大概设的是 clock buffer 用的什么样子 | clock buffer 我们用的是中高驱动的专用 clock buffer 系列，统一 VT，主干用最大驱动、叶子按负载分两到三档驱动。设置上锁死 cell 白名单，工具只准从白名单里挑，保证 tree 的电气特性一致。 | 追问为什么锁白名单：答混入数据通路的普通 buffer 会让 tree 各支路的温度特性不一致，skew 在 corner 下发散。
+用了哪些 vt 哪些驱动 | 数据通路是 SVT 打底、关键路径换 LVT、非关键堆 HVT 的三档结构；驱动按负载定，小负载用小驱动省功耗和面积。clock tree 单独一套：统一 VT 加统一 buffer 系列，驱动按层级分配。 | 追问换 vt 的策略谁定：答工具自动换为主，人只管关键路径的手工升级，全盘 VT 分布有报告跟踪。
+clock cell 到底用的 lvt 还是 ulvt，Clock tree 用的是同一种 vt 吧，是什么 vt | clock tree 全部统一用同一种 VT，我们项目里用的是 LVT 级别的 clock buffer——既要快，又要保证全 tree 特性一致。ulvt 只在数据通路的关键路径上用，不进 clock tree。同一种 VT 是底线，混 VT 的 tree 在 corner 下 skew 会漂。 | 追问为什么不用 ulvt 做 clock：答漏电代价大，而且 clock tree 对一致性比绝对速度更敏感，统一 LVT 是平衡点。
+Datapath 优化的话可以用 ulvt 是吧，但是 clock tree 的话为了功耗，选择了 lvt 统一的是吧？ | 对，就是这个分工。数据通路的 setup 关键路径放开用 ulvt 换速度，工具按违例自动升级；clock tree 为了功耗和一致性统一 LVT——clock 走的是全 chip 最长的树，每个 buffer 都在漏，用 ulvt 全树漏电翻倍不划算，而且 skew 一致性的优先级高于单点速度。 | 追问 ulvt 用多了有什么后果：答漏电上去直接顶到功耗预算，报告里 VT 分布超标就要回滚一部分。
+你用 buffer 做 tree，还是用 inv | buffer 做主干和主要支路，inv 对做延迟微调。buffer 驱动强、latency 线性可控，适合撑大负载；inv 对的好处是极性不变还能提供小步进的延迟，用来精修 skew。纯 inv 级联的树在小模块里也有人用，但大 tree 还是 buffer 骨架更稳。 | 追问 inv 对比单 inv 好在哪：答两级反相极性还原，时钟相位不被翻转，还能等效出一个受控的延迟单元。
+带 sld 定吗？ | 定的。带扫描链的寄存器在 CTS 分组里单独处理：scan 相关的 clock port 按 test 需求设延迟和分组，跟功能 clock 的 balance 分开，scan 模式的时序单独签核，不影响功能 tree 的结构。 | 追问 sld 对 tree 的影响：答主要是增加了 sink 数量和分组复杂度，管理好分组就能隔离影响。
+每个阶段跑完你看哪些相关的报告？看哪些指标？Place cts route | place 看：congestion map 全绿、setup 预估余量为正、cell density 在预算内、overflow 清零。CTS 看：global skew 达标、各 sink latency 分布收敛、insert delay 生效、clock DRC 干净。route 看：DRC 清零、setup/hold 全 corner 过、antenna 和 em 初检干净。每个阶段卡指标，不过不进下一阶段。 | 追问指标卡谁定：答 flow 里有基线，项目按频率和工艺调整，我的责任是守住本 block 的红线。
+PT 来跑 timing check，eco 修复是用哪个 eco 工具去修的 | PT 负责签核分析，ECO 的物理实现回到 Innovus 做——PT 出违规清单和 ECO 建议，脚本转成 Innovus 的 ECO 命令，ecoPlace 加 ecoRoute 落位接线，改完的数据再回 PT 复验。ECO 执行工具就是 Innovus。 | 追问为什么不在 PT 里直接改：答 PT 是分析工具，改网表要回物理工具落地，route 和 DRC 只有 PR 工具能保证。
+Timing ECO 这个过程，你是大概什么修的顺序 | 按"先 hold 后 setup、先便宜后贵"的顺序：第一轮清 hold——工具批量插 delay buffer，hold 干净了 setup 的优化空间才稳定；第二轮修 setup——resize 换 VT 优先，然后插 buffer 理路径；第三轮收死角——手工 insert delay 精修跨 corner 打架的路径。每轮之间都复验，防止后一步把前一步修坏。 | 追问为什么 hold 先修：答 hold 修的动作是加延迟，会碰 setup，所以先 hold 固定下来再动 setup。
+用那个 redHawk 去 check IR，你们项目收的 IR 标准是什么 | RedHawk 静态加动态都跑，收敛标准是静态压降不超过 3%、动态峰值不超过 5%，em 按工艺库电流密度限值每个 wire 和 via 都要过。报告里的热点区域逐个归因——网络密度还是活动问题——分别用补 mesh、加 decap、调 switch 处理，直到 map 全绿。 | 追问 IR 不过最常见的原因：答热点区域离供电入口太远加局部活动过高，两者叠加最恶劣。
+DRC 有修吗 | 修的。route 阶段就开着增量 DRC 清理，PV 阶段收尾的是 via 组合、min area、density 这类尾巴。最终 GDS 交付前 Calibre DRC 必须全绿，这是硬门槛。 | 追问最难修的：答 macro pin 附近的 spacing 组合，层组合换好几轮，必要时回 place 联调。
+项目的周期大概多久，pr 跑了多久，eco 跑了多久 | block 级的 PR 从 floorplan 交付到 hard macro 交付，正常两三个月一个循环：floorplan 加 place 一个多月，CTS 到 route 一个月，剩下的是 signoff 闭环。ECO 阶段占最后一个月里的大头——签核违规清零加物理验证收尾。 | 追问延期一般延在哪：答前期 floorplan 的决策返工和后期的跨 corner 死角，两头最费时间，中间的机械执行反而稳。
+:::
