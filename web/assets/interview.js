@@ -43,7 +43,21 @@
     }, 2200);
   }
 
-  fetch('/data/interview.json')
+  // 缓存穿透：interview.js 由构建期 bust() 加了 ?v=构建指纹，
+  // 用同一个版本号请求 /data/interview.json，保证数据和脚本同步更新，
+  // 不会出现「新脚本 + 旧题库数据」的错位。
+  function dataUrl() {
+    var v = '';
+    var tag = document.querySelector('script[src*="interview.js"]');
+    if (tag) {
+      var m = (tag.getAttribute('src') || '').match(/v=([^&]+)/);
+      if (m) v = m[1];
+    }
+    if (!v) v = document.documentElement.getAttribute('data-build') || String(Date.now());
+    return '/data/interview.json?v=' + encodeURIComponent(v);
+  }
+
+  fetch(dataUrl())
     .then(function (r) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.json();

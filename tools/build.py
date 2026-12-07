@@ -287,7 +287,7 @@ def asset_ver():
 
 def bust(html):
     v = asset_ver()
-    for name in ("app.css", "app.js", "shell.js", "page.js", "tcl.js", "playground.js", "aiwidget.js", "logo.svg"):
+    for name in ("app.css", "app.js", "shell.js", "page.js", "tcl.js", "playground.js", "aiwidget.js", "interview.js", "logo.svg"):
         html = html.replace('/assets/' + name, '/assets/' + name + '?v=' + v)
     # 把构建版本写到 <html> 上：前端 app.js 会拿它和 /api/health 的
     # build 比对，不一致说明用户手里是旧缓存页 → 自动强刷一次。
@@ -1599,6 +1599,11 @@ def iv_paras_html(t):
     sents = [s for s in re.split(r"(?<=[。！？])", t) if s.strip()]
     paras, buf = [], ""
     for s in sents:
+        # 以 **粗体** 开头的句子是小标题（如「**具体操作流程**：…」），强制新起一段
+        if buf and s.lstrip().startswith("**"):
+            if buf.count("**") % 2 == 0 and buf.count("`") % 2 == 0:
+                paras.append(buf)
+                buf = ""
         buf += s
         if (len(buf) >= 80 and s.rstrip().endswith(("。", "！", "？"))
                 and buf.count("**") % 2 == 0 and buf.count("`") % 2 == 0):
