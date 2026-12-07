@@ -308,6 +308,38 @@
     </div>
   </main>
 </div>
+<script>document.addEventListener("DOMContentLoaded", function () {
+  const replacements = {"netlist": {"// RTL：一个 8 位计数器，rst 下降沿异步清零\nalways @(posedge clk or negedge rst)\nif (!rst) cnt \u003c= 8'd0;      // 复位有效（低电平）就清零\nelse      cnt \u003c= cnt + 1;   // 否则每个时钟加一": "// RTL：一个 8 位计数器，rst 下降沿异步清零\n// 在所列时钟或异步复位边沿进入过程块。\nalways @(posedge clk or negedge rst)\n  if (!rst) cnt \u003c= 8'd0;      // 复位有效（低电平）就清零\n  else      cnt \u003c= cnt + 1;   // 否则每个时钟加一"}};
+
+  if (!window.ICL_OVERRIDES) return;
+  const normalize = text => text.trim().split(/\r?\n/).map(line => line.trim()).join("\n");
+  for (const section of document.querySelectorAll("section[data-ch]")) {
+    const chapter = section.dataset.ch;
+    if (!Object.hasOwn(window.ICL_OVERRIDES, chapter) || !Object.hasOwn(replacements, chapter)) continue;
+    const examples = replacements[chapter];
+    for (const block of section.querySelectorAll("pre code, textarea.tcl-in")) {
+      const spans = Array.from(block.querySelectorAll(":scope > .ln"));
+      const isEditor = block.tagName === "TEXTAREA";
+      const raw = isEditor ? block.value : (spans.length ? spans.map(line => line.textContent).join("\n") : block.textContent);
+      const key = normalize(raw);
+      if (!Object.hasOwn(examples, key)) continue;
+      const updated = examples[key];
+      if (isEditor) {
+        block.value = updated;
+        block.defaultValue = updated;
+        const sandbox = block.closest(".tsbx");
+        if (sandbox) sandbox.dataset.code = updated;
+      } else {
+        block.replaceChildren(...updated.split("\n").map(text => {
+          const line = document.createElement("span");
+          line.className = /^\s*(?:#|;#|\/\/|\/\*)/.test(text) ? "ln cmt" : "ln";
+          line.textContent = text || " ";
+          return line;
+        }));
+      }
+    }
+  }
+});</script>
 <script src="/assets/shell.js?v=b6fb9cbd0b93"></script>
 <script src="/assets/tcl.js?v=b6fb9cbd0b93"></script>
 <script src="/assets/app.js?v=b6fb9cbd0b93"></script>

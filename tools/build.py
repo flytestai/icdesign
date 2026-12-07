@@ -1086,7 +1086,7 @@ PAGE = HEAD + """
     </div>
   </main>
 </div>
-{figure_assets}<script src="/assets/shell.js"></script>
+{figure_assets}{comment_overrides}<script src="/assets/shell.js"></script>
 <script src="/assets/tcl.js"></script>
 <script src="/assets/app.js"></script>
 <script src="/assets/aiwidget.js" defer></script>
@@ -1170,7 +1170,45 @@ HOME = HEAD + """
 </html>"""
 
 
-def build_lesson(L, plan, by_id):
+def render_code_comment_overrides(replacements):
+    """保留后台正文，只更新仍匹配原始代码的示例。"""
+    if not replacements:
+        return ""
+    data = json.dumps(replacements, ensure_ascii=False).replace("<", "\\u003c")
+    return '<script>document.addEventListener("DOMContentLoaded", function () {\n' + f"  const replacements = {data};\n" + r"""
+  if (!window.ICL_OVERRIDES) return;
+  const normalize = text => text.trim().split(/\r?\n/).map(line => line.trim()).join("\n");
+  for (const section of document.querySelectorAll("section[data-ch]")) {
+    const chapter = section.dataset.ch;
+    if (!Object.hasOwn(window.ICL_OVERRIDES, chapter) || !Object.hasOwn(replacements, chapter)) continue;
+    const examples = replacements[chapter];
+    for (const block of section.querySelectorAll("pre code, textarea.tcl-in")) {
+      const spans = Array.from(block.querySelectorAll(":scope > .ln"));
+      const isEditor = block.tagName === "TEXTAREA";
+      const raw = isEditor ? block.value : (spans.length ? spans.map(line => line.textContent).join("\n") : block.textContent);
+      const key = normalize(raw);
+      if (!Object.hasOwn(examples, key)) continue;
+      const updated = examples[key];
+      if (isEditor) {
+        block.value = updated;
+        block.defaultValue = updated;
+        const sandbox = block.closest(".tsbx");
+        if (sandbox) sandbox.dataset.code = updated;
+      } else {
+        block.replaceChildren(...updated.split("\n").map(text => {
+          const line = document.createElement("span");
+          line.className = /^\s*(?:#|;#|\/\/|\/\*)/.test(text) ? "ln cmt" : "ln";
+          line.textContent = text || " ";
+          return line;
+        }));
+      }
+    }
+  }
+});</script>
+"""
+
+
+def build_lesson(L, plan, by_id, code_comment_overrides):
     chs = L["chapters"]
     lest = sum(int(c.get("est", 1)) for c in chs)   # 本课总预计学习时长（分钟）
     nb = (plan.get("neighbors") or {}).get(L["id"]) or {}
@@ -1264,6 +1302,7 @@ def build_lesson(L, plan, by_id):
         estTip=("按正文、代码和练习估算，实机操作与工具运行另计" if stage == 3 else
                 "按正常阅读速度估算的预计学习时长，用于防刷分校验"),
         hours=L.get("hours", "—"), tagPills=tagPills, article=article, figure_assets=figure_assets,
+        comment_overrides=render_code_comment_overrides(code_comment_overrides.get(L["id"])),
         prevNext=prev_next, refbar=backlink,
     ).replace("%%AUTHCHIP%%", AUTH_CHIP)
     if MAINLINE_TOKEN in html:
@@ -1564,8 +1603,9 @@ def main():
     _CTX["by_id"], _CTX["plan"] = by_id, plan
     gloss, index = build_data(lessons)
     gloss.extend(load_doc_glossary(gloss))
+    code_comment_overrides = json.loads((Path(CONTENT) / "_code-comment-overrides.json").read_text(encoding="utf-8"))
     for L in lessons:
-        build_lesson(L, plan, by_id)
+        build_lesson(L, plan, by_id, code_comment_overrides)
     build_home(lessons, len(gloss), plan)
     build_subpages(lessons, len(gloss))
     build_stage3_download()

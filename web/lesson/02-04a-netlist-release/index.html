@@ -285,6 +285,38 @@
     </div>
   </main>
 </div>
+<script>document.addEventListener("DOMContentLoaded", function () {
+  const replacements = {"rhythm": {"# 1. 看项目根目录下有哪些 release 目录（ME 是后端，DE 是前端）\nls -l /proj/demo/ 2>/dev/null || ls -l .\n\n# 2. 找自己模块的网表，注意后缀与大小写\nfind . -name \"alu*.v.gz\" -o -name \"alu*.v\" 2>/dev/null | head\n\n# 3. 看时间戳：哪一版最新，谁传的（时间戳比文件名更可信）\nls -lt --time-style=long-iso *.v.gz 2>/dev/null | head -5\n\n# 4. 不解压也能粗看网表里有多少个实例（统计以单元名开头的行）\ngzip -dc alu.v.gz 2>/dev/null | grep -c \"^[A-Z]\" | head -1\n\n# 5. 看网表里 module 名与顶层名是否与约定一致\ngzip -dc alu.v.gz 2>/dev/null | grep -m3 \"^module\"": "# 1. 看项目根目录下有哪些 release 目录（ME 是后端，DE 是前端）\n# 列出当前路径或匹配文件的属性。\nls -l /proj/demo/ 2>/dev/null || ls -l .\n\n# 2. 找自己模块的网表，注意后缀与大小写\n# 在给定目录和条件下查找匹配项。\nfind . -name \"alu*.v.gz\" -o -name \"alu*.v\" 2>/dev/null | head\n\n# 3. 看时间戳：哪一版最新，谁传的（时间戳比文件名更可信）\n# 列出当前路径或匹配文件的属性。\nls -lt --time-style=long-iso *.v.gz 2>/dev/null | head -5\n\n# 4. 不解压也能粗看网表里有多少个实例（统计以单元名开头的行）\n# 按指定模式处理 gzip 文件；结合后续管道查看结果。\ngzip -dc alu.v.gz 2>/dev/null | grep -c \"^[A-Z]\" | head -1\n\n# 5. 看网表里 module 名与顶层名是否与约定一致\n# 按指定模式处理 gzip 文件；结合后续管道查看结果。\ngzip -dc alu.v.gz 2>/dev/null | grep -m3 \"^module\""}};
+
+  if (!window.ICL_OVERRIDES) return;
+  const normalize = text => text.trim().split(/\r?\n/).map(line => line.trim()).join("\n");
+  for (const section of document.querySelectorAll("section[data-ch]")) {
+    const chapter = section.dataset.ch;
+    if (!Object.hasOwn(window.ICL_OVERRIDES, chapter) || !Object.hasOwn(replacements, chapter)) continue;
+    const examples = replacements[chapter];
+    for (const block of section.querySelectorAll("pre code, textarea.tcl-in")) {
+      const spans = Array.from(block.querySelectorAll(":scope > .ln"));
+      const isEditor = block.tagName === "TEXTAREA";
+      const raw = isEditor ? block.value : (spans.length ? spans.map(line => line.textContent).join("\n") : block.textContent);
+      const key = normalize(raw);
+      if (!Object.hasOwn(examples, key)) continue;
+      const updated = examples[key];
+      if (isEditor) {
+        block.value = updated;
+        block.defaultValue = updated;
+        const sandbox = block.closest(".tsbx");
+        if (sandbox) sandbox.dataset.code = updated;
+      } else {
+        block.replaceChildren(...updated.split("\n").map(text => {
+          const line = document.createElement("span");
+          line.className = /^\s*(?:#|;#|\/\/|\/\*)/.test(text) ? "ln cmt" : "ln";
+          line.textContent = text || " ";
+          return line;
+        }));
+      }
+    }
+  }
+});</script>
 <script src="/assets/shell.js?v=b6fb9cbd0b93"></script>
 <script src="/assets/tcl.js?v=b6fb9cbd0b93"></script>
 <script src="/assets/app.js?v=b6fb9cbd0b93"></script>

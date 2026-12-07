@@ -355,6 +355,38 @@ puts &quot;倍频后周期 [expr {$src / $mul}] ns&quot;      ;# 1.25/2 = 0.625n
     </div>
   </main>
 </div>
+<script>document.addEventListener("DOMContentLoaded", function () {
+  const replacements = {"write": {"# 8 分频：800MHz 进来，分出 100MHz，源是端口 clk，产生在分频器的 Q 端\ncreate_generated_clock -name CLK_DIV8 \\\n-source [get_ports clk] \\\n-divide_by 8 \\\n[get_pins u_div/Q]\n\n# 倍频：100MHz 倍到 200MHz，源是 PLL 的参考输入，产生在 PLL 输出\ncreate_generated_clock -name CLK_MUL2 \\\n-source [get_pins u_pll/REFCLK] \\\n-multiply_by 2 \\\n[get_pins u_pll/CLKOUT]": "# 8 分频：800MHz 进来，分出 100MHz，源是端口 clk，产生在分频器的 Q 端\n# 第 1 行　定义与源时钟相关的生成时钟。\n# 第 2 行　指定时钟或信号的来源端点。\n# 第 3 行　按给定倍率降低生成时钟频率。\n# 第 4 行　查询具体设计对象，并把查询结果作为前一选项的参数。\ncreate_generated_clock -name CLK_DIV8 \\\n    -source [get_ports clk] \\\n    -divide_by 8 \\\n    [get_pins u_div/Q]\n\n# 倍频：100MHz 倍到 200MHz，源是 PLL 的参考输入，产生在 PLL 输出\n# 第 1 行　定义与源时钟相关的生成时钟。\n# 第 2 行　指定时钟或信号的来源端点。\n# 第 3 行　按给定倍率提高生成时钟频率。\n# 第 4 行　查询具体设计对象，并把查询结果作为前一选项的参数。\ncreate_generated_clock -name CLK_MUL2 \\\n    -source [get_pins u_pll/REFCLK] \\\n    -multiply_by 2 \\\n    [get_pins u_pll/CLKOUT]", "# 800MHz 对应的周期是多少 ns：1 / 0.8GHz = 1.25ns\nputs [expr {1.0 / 0.8}]\n\n# 周期 2.5ns 对应多少 MHz：1000 / 2.5 = 400MHz\nputs [expr {1000.0 / 2.5}]\n\n# 分频：源周期 1.25ns，8 分频后周期变 10ns，频率 = 100MHz\nset src 1.25                                  ;# 源时钟周期\nset div 8                                     ;# 分频系数\nset per [expr {$src * $div}]                  ;# 分频后周期\nputs \"分频后周期 $per ns，频率 [expr {1000.0 / $per}] MHz\"\n\n# 倍频：周期除以倍数\nset mul 2                                     ;# 倍频系数\nputs \"倍频后周期 [expr {$src / $mul}] ns\"      ;# 1.25/2 = 0.625ns → 1600MHz": "# 800MHz 对应的周期是多少 ns：1 / 0.8GHz = 1.25ns\n# 打印所示变量、提示或查询结果，供练习时核对。\nputs [expr {1.0 / 0.8}]\n\n# 周期 2.5ns 对应多少 MHz：1000 / 2.5 = 400MHz\n# 打印所示变量、提示或查询结果，供练习时核对。\nputs [expr {1000.0 / 2.5}]\n\n# 分频：源周期 1.25ns，8 分频后周期变 10ns，频率 = 100MHz\nset src 1.25                                  ;# 源时钟周期\nset div 8                                     ;# 分频系数\nset per [expr {$src * $div}]                  ;# 分频后周期\n# 打印所示变量、提示或查询结果，供练习时核对。\nputs \"分频后周期 $per ns，频率 [expr {1000.0 / $per}] MHz\"\n\n# 倍频：周期除以倍数\nset mul 2                                     ;# 倍频系数\n# 打印所示变量、提示或查询结果，供练习时核对。\nputs \"倍频后周期 [expr {$src / $mul}] ns\"      ;# 1.25/2 = 0.625ns → 1600MHz", "# setup 分析预扣 0.15ns：假设时钟沿可能提前/推迟这么多\nset_clock_uncertainty -setup 0.15 [get_clocks CLK]\n\n# hold 分析预扣 0.08ns：hold 通常留的余量小一些\nset_clock_uncertainty -hold 0.08 [get_clocks CLK]": "# setup 分析预扣 0.15ns：假设时钟沿可能提前/推迟这么多\n# 为对应时钟设置 Setup 或 Hold 的不确定度。\nset_clock_uncertainty -setup 0.15 [get_clocks CLK]\n\n# hold 分析预扣 0.08ns：hold 通常留的余量小一些\n# 为对应时钟设置 Setup 或 Hold 的不确定度。\nset_clock_uncertainty -hold 0.08 [get_clocks CLK]", "# 声明 CLK 与 CLK_DIV8 是同步关系（有固定分频关系，需要分析）\n# 而 CLK 与 TEST_CLK 是异步的，两者之间的路径不分析\nset_clock_groups -asynchronous \\\n-group {CLK CLK_DIV8} \\\n-group {TEST_CLK}\n\n# 完全互斥的时钟（用 MUX 二选一，不可能同时存在）\nset_clock_groups -logically_exclusive \\\n-group {CLK} -group {CLK_ALT}": "# 声明 CLK 与 CLK_DIV8 是同步关系（有固定分频关系，需要分析）\n# 而 CLK 与 TEST_CLK 是异步的，两者之间的路径不分析\n# 第 1 行　声明时钟组之间的关系，复核对时序路径的影响。\n# 第 2 行　给主命令传入 -group 这一配置项。\n# 第 3 行　给主命令传入 -group 这一配置项。\nset_clock_groups -asynchronous \\\n    -group {CLK CLK_DIV8} \\\n    -group {TEST_CLK}\n\n# 完全互斥的时钟（用 MUX 二选一，不可能同时存在）\n# 第 1 行　声明时钟组之间的关系，复核对时序路径的影响。\n# 第 2 行　给主命令传入 -group 这一配置项。\nset_clock_groups -logically_exclusive \\\n    -group {CLK} -group {CLK_ALT}", "# 定义一个叫 CLK 的时钟：周期 20ns，上升沿在 0ns、下降沿在 10ns\ncreate_clock -name CLK -period 20 -waveform {0 10} [get_ports clk]\n\n# 端口本身也要有驱动和负载的描述，否则第一级 delay 算不准\nset_driving_cell -lib_cell BUF_X4 [get_ports clk]": "# 定义一个叫 CLK 的时钟：周期 20ns，上升沿在 0ns、下降沿在 10ns\n# 在指定端口或对象上创建基础时钟。\ncreate_clock -name CLK -period 20 -waveform {0 10} [get_ports clk]\n\n# 端口本身也要有驱动和负载的描述，否则第一级 delay 算不准\n# 用指定库驱动单元描述端口的外部驱动。\nset_driving_cell -lib_cell BUF_X4 [get_ports clk]", "# 建一个虚拟时钟：代表板上另一颗芯片的 100MHz 时钟（周期 10ns）\ncreate_clock -name VCLK -period 10\n\n# 用虚拟时钟约束输入延迟：外部器件在这个时钟下，已经用掉了 3ns\nset_input_delay -clock VCLK -max 3.0 [get_ports din*]": "# 建一个虚拟时钟：代表板上另一颗芯片的 100MHz 时钟（周期 10ns）\n# 在指定端口或对象上创建基础时钟。\ncreate_clock -name VCLK -period 10\n\n# 用虚拟时钟约束输入延迟：外部器件在这个时钟下，已经用掉了 3ns\n# 为输入端口设置外部到达延迟。\nset_input_delay -clock VCLK -max 3.0 [get_ports din*]", "# 测试时钟到功能时钟：两者永不同时工作，跨域路径不分析\nset_false_path -from [get_clocks TEST_CLK] -to [get_clocks CLK]\n\n# 经过某个 MUX 选择端的配置路径：慢一点没关系，不占用时序预算\nset_false_path -through [get_pins u_cfg_mux/SEL]\n\n# 复位/配置寄存器这类静态信号，只需要约束\"别太慢\"，不需要按周期卡\nset_false_path -from [get_ports rst_n]": "# 测试时钟到功能时钟：两者永不同时工作，跨域路径不分析\n# 对明确的例外路径取消相应的时序分析。\nset_false_path -from [get_clocks TEST_CLK] -to [get_clocks CLK]\n\n# 经过某个 MUX 选择端的配置路径：慢一点没关系，不占用时序预算\n# 对明确的例外路径取消相应的时序分析。\nset_false_path -through [get_pins u_cfg_mux/SEL]\n\n# 复位/配置寄存器这类静态信号，只需要约束\"别太慢\"，不需要按周期卡\n# 对明确的例外路径取消相应的时序分析。\nset_false_path -from [get_ports rst_n]", "# 输入侧：外面那颗器件从时钟沿到数据稳定，用掉了 3.0ns\n# 意思是：内部只剩 周期 - 3.0 - 触发器建立时间 可用\nset_input_delay -clock VCLK -max 3.0 [get_ports din*]\nset_input_delay -clock VCLK -min 0.5 [get_ports din*]\n\n# 输出侧：芯片出去的数据，要在下个时钟沿前 2.5ns 就稳定，留给板级走线\nset_output_delay -clock VCLK -max 2.5 [get_ports dout*]\nset_output_delay -clock VCLK -min 0.3 [get_ports dout*]": "# 输入侧：外面那颗器件从时钟沿到数据稳定，用掉了 3.0ns\n# 意思是：内部只剩 周期 - 3.0 - 触发器建立时间 可用\n# 为输入端口设置外部到达延迟。\nset_input_delay -clock VCLK -max 3.0 [get_ports din*]\n# 为输入端口设置外部到达延迟。\nset_input_delay -clock VCLK -min 0.5 [get_ports din*]\n\n# 输出侧：芯片出去的数据，要在下个时钟沿前 2.5ns 就稳定，留给板级走线\n# 为输出端口设置外部要求延迟。\nset_output_delay -clock VCLK -max 2.5 [get_ports dout*]\n# 为输出端口设置外部要求延迟。\nset_output_delay -clock VCLK -min 0.3 [get_ports dout*]", "# 输入端口：用一个真实单元来代表外部驱动能力（比 set_input_transition 更准）\nset_driving_cell -lib_cell BUF_X4 -pin Z [get_ports din*]\n\n# 输入端口：直接给一个 transition 值（简单但粗糙）\nset_input_transition 0.15 [get_ports din*]\n\n# 输出端口：外部挂了多大电容（板级走线 + 接收端引脚）\nset_load 0.05 [get_ports dout*]": "# 输入端口：用一个真实单元来代表外部驱动能力（比 set_input_transition 更准）\n# 用指定库驱动单元描述端口的外部驱动。\nset_driving_cell -lib_cell BUF_X4 -pin Z [get_ports din*]\n\n# 输入端口：直接给一个 transition 值（简单但粗糙）\n# 为指定输入端口描述过渡时间。\nset_input_transition 0.15 [get_ports din*]\n\n# 输出端口：外部挂了多大电容（板级走线 + 接收端引脚）\n# 为输出端口或指定对象设置外部负载。\nset_load 0.05 [get_ports dout*]"}};
+
+  if (!window.ICL_OVERRIDES) return;
+  const normalize = text => text.trim().split(/\r?\n/).map(line => line.trim()).join("\n");
+  for (const section of document.querySelectorAll("section[data-ch]")) {
+    const chapter = section.dataset.ch;
+    if (!Object.hasOwn(window.ICL_OVERRIDES, chapter) || !Object.hasOwn(replacements, chapter)) continue;
+    const examples = replacements[chapter];
+    for (const block of section.querySelectorAll("pre code, textarea.tcl-in")) {
+      const spans = Array.from(block.querySelectorAll(":scope > .ln"));
+      const isEditor = block.tagName === "TEXTAREA";
+      const raw = isEditor ? block.value : (spans.length ? spans.map(line => line.textContent).join("\n") : block.textContent);
+      const key = normalize(raw);
+      if (!Object.hasOwn(examples, key)) continue;
+      const updated = examples[key];
+      if (isEditor) {
+        block.value = updated;
+        block.defaultValue = updated;
+        const sandbox = block.closest(".tsbx");
+        if (sandbox) sandbox.dataset.code = updated;
+      } else {
+        block.replaceChildren(...updated.split("\n").map(text => {
+          const line = document.createElement("span");
+          line.className = /^\s*(?:#|;#|\/\/|\/\*)/.test(text) ? "ln cmt" : "ln";
+          line.textContent = text || " ";
+          return line;
+        }));
+      }
+    }
+  }
+});</script>
 <script src="/assets/shell.js?v=b6fb9cbd0b93"></script>
 <script src="/assets/tcl.js?v=b6fb9cbd0b93"></script>
 <script src="/assets/app.js?v=b6fb9cbd0b93"></script>
