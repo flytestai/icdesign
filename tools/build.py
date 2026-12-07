@@ -1584,6 +1584,8 @@ def build_stage3_download():
         "cases/floorplan-review-template.md", "cases/project-review-cases.csv",
         "cases/handoff-template.csv", "cases/post_cts_before.csv",
         "cases/post_cts_candidate.csv", "cases/post_cts_repaired.csv", "cases/diagnostics.csv",
+        "route-review.tcl", "cases/route-eco-review-template.md",
+        "cases/route_eco_base.csv", "cases/route_eco_trial.csv", "cases/route_eco_retry.csv",
     ) + tuple(f"leon/{path.name}" for path in sorted(LEON_NOTES.glob("*.tcl.txt")))
     with ZipFile(target, "w", compression=ZIP_DEFLATED) as archive:
         for name in files:

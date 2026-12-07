@@ -3,19 +3,18 @@ id: 03-68-innovus-lesson37
 no: 71
 stage: 3
 title: 第 39 课时｜OptRoute 实战：Post-Route ECO 与增量布线
-en: Lesson 37: OptRoute Practice
+en: Lesson 39: Post-Route ECO and Incremental Routing
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: 本课在已布线的设计上做增量优化。除 optDesign -postRoute 与 Incremental Route 外，补充 ECO 三条核心命令：ecoAddRepeater 插 buffer（含 fix_drv_0308_01 式的命名规范）、ecoDeleteRepeater 删除（含 -invPair 防误删）、ecoChangeCell 换单元；以及 report_timing 六种用法与「用 -through 复现报告里同一条路径」的技巧。
+summary: 从第 38 课的布线基线出发修复一处 Via 间距违例，重提寄生、核对多视图时序和物理报告，判断 ECO 该放行还是回退。
 ---
 
 ## 第 39 课时｜OptRoute 实战：Post-Route ECO 与增量布线 {#l39}
 
 :::note 本课实训
-- 主任务（建议实操 30–40 分钟）：OptRoute ECO。
-- 交付：l39_eco_accept.enc、重新提取及 ECO 复验。
-- 跟做范围：不可复现或恶化其他场景时回退。
-- [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
+- 主任务（建议实操 40 分钟）：恢复第 38 课的宏角 Via 基线，改一个局部接入点，完成复验和回退判断。
+- 交付：ECO 前后证据、候选的保留或回退记录。上机实际通过后保存 `l39_eco_accept.enc`。
+- [下载统一项目实训包](/downloads/stage3-innovus-lab.zip) · [返回第 38 课基线](/lesson/03-67-innovus-lesson36/#l38) · [各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
 
 :::note leon 项目脚本
@@ -24,10 +23,106 @@ summary: 本课在已布线的设计上做增量优化。除 optDesign -postRout
 [打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-routeopt)
 :::
 
-:::goal 能说清 OptRoute 和之前 Route 的关系（不是重布，是在已布线基础上做局部优化）；能解释 optDesign -postRoute 与 incremental route 各自改什么；能在 ECO 前保存基线和数据库，并在改完之后对比四项指标；能读懂 DRC marker 的五个字段，判断该修哪一条；能处理 ECO 后常见的三类问题（open / short / 修改过的 net）。
+:::goal 课后能从第 38 课恢复基线，只修改一个局部接入，重新提取寄生，并根据几何、连通与时序证据决定保留或回退。
 :::
-:::scene 布完了、DRC 也修了一轮，但离签核还有距离：时序没到、还有些 DRC。**全部重布代价太大**（几小时甚至几天），而且会把已经好的地方弄坏。OptRoute 就是在已布好的线上做局部优化：调驱动、局部重布、定向修 DRC。这一课的核心是「精准下刀」，不动大范围。
+
+:::scene 第 38 课在 CH-01 宏角交来一条 Via 间距违例。布线工程师把目标过孔移到旁边的合法位置，几何报告里的违例消失，时序组却发现快速角的一条 Hold 路径变成负值。本课要找出两份报告各自证明了什么，再决定交给第 40 课哪一版。
 :::
+
+### 主线实操一 · 从第 38 课恢复同一份基线
+
+从 `l38_eco_base.enc` 的恢复入口启动新会话，核对 Top、Run ID、目标窗口、规则和活动视图。将第 38 课的基线目录作为只读对照。每次尝试从这份基线独立派生，候选分别用 `eco_trial` 和 `eco_retry` 命名。若恢复后找不到原 Marker，先查当前报告、BBox、层可见性和 DRC 设置。
+
+:::fig stage3-lab-aust-violation-browser.png | 图 39-1　真实 Innovus Violation Browser。①选择与基线一致的规则；图中是 AUST 实验的 Metal Short。②点击一条记录。③用描述与坐标回到同一处几何。
+16,30
+69,40
+26,56
+:::
+
+### 主线实操二 · 只改一处换层连接
+
+1. 在版图选中目标线段和 Via，分别回读网络、层与坐标。按第 38 课记录，确认两个冲突对象属于哪个网，哪一个 Via 可以动。固定邻网、Macro 和 PG，只处理目标网的一处局部接入。
+2. 在候选会话打开 **Edit → Wire → Edit** 检查局部信号线操作入口。先在显示控制里打开涉及的线、Via、Cut 层和上下金属。用项目确认的 Wire Editor 操作改一处信号线的换层点，或者交给经过验证的局部 ECO 脚本。执行前确认目标对象范围，执行后回读 Via 的网名、连接层及坐标，核对两侧金属实际接通。若只换 Via Master，先确认替代 Master 和当前 LEF/NDR 兼容。
+3. 保存当前布局截屏与修改说明。如果同层相邻窗口连续出现多条同类违例，保留现场报告，回查通道和布线容量。对这类情况，单独挪一只 Via 只能验证局部假设。
+
+:::fig stage3-lab-cadence-wire-via-layers.png | 图 39-2　真实 Innovus Route 图层控制。①保持 Wire 和 Via 可见。②确认上下金属与 Cut 层的开关。图中 METAL1/VIA12/METAL2 仅是 Cadence 手册中的界面示例。
+74,34
+73,72
+:::
+
+:::fig stage3-lab-aust-wire-attributes.png | 图 39-3　真实 Innovus 选线与属性窗口。①在版图选择局部线段。②读回网名与 BBox。③确认 Routing Layer、Wire Status 与实际改动范围。
+44,43
+61,34
+61,54
+:::
+
+Edit Route 是信号线的编辑入口。Via 的新增、换型和移动使用相应的 Via 工具；移动方式可能不会自动维护两侧连接，必须复查连通。截图来自 [Cadence Innovus 19.11 文档，第 1336、1355–1356 页](https://qn1-next.xuetangonline.com/17315629791804.pdf#page=1336) 和 [AUST 布线实验，PDF 第 117 页](https://aust.edu/lab_manuals/EEE/EEE%204232_VLSI-II.pdf#page=117)。
+
+### 主线实操三 · 用当前候选重新提取并复验
+
+当前会话完成局部修改后，在实训包根目录执行以下代码。报告脚本使用与第 38 课相同的当前项目配置，依次归档 DRC、连通、天线、提取和 Setup/Hold。第二次试修从同一基线重新恢复，改用 `reports/l39_eco_retry`。在项目确认所有检查前，候选只以其试验名保存。
+
+```tcl
+# 在第 39 课已加载并完成一次局部修改的候选会话中执行。
+source route-review.tcl ;# 加载与第 38 课一致的检查过程。
+stage3_collect_route_evidence reports/l39_eco_trial ;# 对本次候选重新检查、提取寄生并输出时序。
+```
+
+回到 Violation Browser 对旧 BBox 附近重新定位，检查目标 Marker 和邻网。同一候选还需按项目范围检查全设计新增 DRC、信号和 PG 的 Open/Short、天线及相关 DRV。翻开 `extract.log` 确认寄生来自当前物理版；回到 Timing Debug 按 **View、Startpoint、Endpoint、Path Group** 追同一条路径，比较最小时钟与数据延迟。WNS 最差路径可能换了，因此同时保留「同端点路径」和「每 View 的最差结果」。
+
+:::fig stage3-project-timing-debug-window.png | 图 39-4　《04 innovus项目》的真实 Timing Debug。①打开调试工具。②核对调试范围。③选择路径。④回到版图看物理走向。使用本次候选报告读取实际端点与 View。
+28,24
+71,47
+65,82
+21,37
+:::
+
+:::fig stage3-lab-aust-postroute-hold.png | 图 39-5　真实 Innovus Hold 汇总。①选对并登记活动 Hold View。②读 WNS/TNS、单位和违例条数。③核对 All Paths，以免把零路径当成时序通过。
+21,27
+45,62
+49,77
+:::
+
+报告截图来自 [AUST Post-Route Hold 实验，PDF 第 118 页](https://aust.edu/lab_manuals/EEE/EEE%204232_VLSI-II.pdf#page=118)。若 Layout 图里的红记号消失，仍需读回刚生成的几何报告。会话过滤、清除显示和局部检查都会改变画面所显示的范围。
+
+### 主线实操四 · 用样本做一次回退决策
+
+以下是 `macro_corner_via` 桌面练习的教学数据。解压实训包后在包目录运行两个比较命令。它们比较完整的样本 View 集合；实际放行还要核对交接表里的物理检查。
+
+```bash
+# 在实训包目录运行，用基线检查第一次 ECO 是否引入时序退化。
+python review.py compare cases/route_eco_base.csv cases/route_eco_trial.csv
+# 从同一基线检查第二个候选，同时保留功能与扫描的 Setup/Hold 视图。
+python review.py compare cases/route_eco_base.csv cases/route_eco_retry.csv
+```
+
+| 核对项 | 第 38 课基线 | 第一次试修 | 回到基线后第二次试修 |
+|---|---:|---:|---:|
+| 同一 BBox 的 Via Spacing Marker | 1 | 0 | 0 |
+| 目标窗口的信号 Open | 0 | 0 | 0 |
+| `func_slow` Setup WNS | +14 ps | +9 ps | +15 ps |
+| `func_fast` Hold WNS | +8 ps | −3 ps | +9 ps |
+| `func_fast` Hold TNS / 违例数 | 0 ps / 0 | −3 ps / 1 | 0 ps / 0 |
+
+第一次试修的 Hold 裕量少了 `8 − (−3) = 11 ps`，新增了一个功能快速角违例，应回退。Setup 仍高于这个样本的 0 ps 下限；实训比较器会额外提示它比基线退化。第二次试修通过样本中的时序检查，仍需合并真实 DRC、连通、天线及项目要求的证据。若 Fill 已存在，登记其状态，后续按第 40 课复检。若两轮的工艺规则或 View 集合不同，先恢复相同口径，再重做候选比较。
+
+只有完成真实验收并获得项目放行，才将通过的候选保存为 `l39_eco_accept.enc`。如果是桌面练习，将真实工具运行列标为 `NOT RUN`，提交一张写明第一次为何回退、第二次还有哪些证据待补的记录。下游接收的是修改说明、日志、同版报告与可恢复的数据库。
+
+:::lab 第 39 课交付
+复制 `cases/route-eco-review-template.md`，回填候选 Run ID 和父版本。写清唯一改动、复核到的违例与受影响 View、修复前后数字、回退或放行决定。上机路径附原始截图和报告；桌面路径附两个比较命令的输出。
+:::
+
+:::quiz
+目标 Marker 已从 1 到 0，Hold WNS 从 +8 ps 降至 −3 ps，应怎样做？|拒绝第一次候选，保留失败报告，从第 38 课基线重新恢复并选另一处合法接入。
+为什么 ECO 后要重新提取 RC？|换层点、线长和相邻几何会改变电阻与电容，时序必须使用当前候选的寄生。
+比较一条路径要锁住哪些字段？|使用同 Check 和 View，核对起点、终点和 Path Group；同时查各 View 最差路径有没有变化。
+Hold 报告显示 0 违例、All Paths 也为 0，能放行吗？|要先核对该 View 的预期覆盖和约束，确认实际应该被分析的路径都被纳入。
+:::
+
+[进入第 40 课 · DFM 与填充复验](/lesson/03-71-innovus-lesson40/#l40)
+
+### 延伸参考 · 其他 OptRoute 问题与命令
+
 
 ### 一、OptRoute 是什么？先理解它和 Route 的区别
 
@@ -448,9 +543,7 @@ ecoChangeCell -inst u_core/u_buf_12 -cell BUF_X4
 | 功耗太高 → 换小驱动 | `BUF_X4` 换成 `BUF_X2` |
 | 换阈值电压 | `SVT` 换 `LVT`（快但漏电大）或 `HVT`（慢但省电） |
 
-**这三条命令的共同点：只改动指定对象，不动别的**
-
-这是 ECO 的核心价值——**最小扰动**。你不能因为要修一条 net，就让工具把整片重新优化一遍（那会把已经收敛的时序全打乱）。ECO 就是「精准下刀」。
+**命令的目标范围**　这三条命令从指定对象入手。后续合法化、重新布线、寄生和时序分析可能影响邻近网络或其他路径。每次记录真正变化的实例和网络，再核对回归报告。
 
 ### 八之二、report_timing：报时序的六种用法
 
@@ -550,7 +643,7 @@ report_timing -from <起点> -to <终点> -through <穿过点>
 **8.10 checkPlace：布局有没有问题**
 
 ```tcl
-# 检查布局合法性（overlap、VT mismatch、不在 row 上）
+# 检查实例重叠、行对齐及项目启用的放置合法性规则。
 # 检查标准单元放置和位置合法性。
 checkPlace
 ```
@@ -560,57 +653,14 @@ checkPlace
 | 检查项 | 问题表现 |
 |---|---|
 | **overlap** | 两个 cell 叠在一起 |
-| **VT mismatch** | 单元阈值电压不匹配（同一区域混用了不该混的） |
+| **项目启用的规则** | 核对本次检查输出的规则名称。多阈值单元的分区或电压域限制按项目要求单独核对。 |
 | **不在 row 上** | cell 没 legalize |
 
 **什么时候跑** place 之后必跑一次，ECO 之后也要跑（因为 ECO 插了 buffer，可能打破布局合法性）。
 
-### 九、OptRoute 的完整闭环：ECO 后重新提取 RC 与 Timing
+### 九、ECO 后重新提取 RC 与 Timing
 
-:::fig stage3-l37-7.png | 图 7：根据 Timing、DRC、Congestion 根因选择最小扰动修复，并在失败时回滚。
-:::
-
-- 恢复已完成 Post-Route / Chip Finishing 的基线数据库。
-- 保存独立 Checkpoint，记录当前所有活动 MMMC Views。
-- 运行 Setup / Hold / DRC / Connectivity 基线报告。
-- 定位一个明确的关键问题：Setup、Hold、DRV、Short、Spacing 或 Open Net。
-- 选择一个最小范围的物理变换：Cell Swap / Buffer / Wire Cut / ECO Route。
-- 执行优化或 Incremental Route。
-- 重新提取 RC，确保寄生数据对应当前数据库。
-- 重新运行 Setup / Hold / SI / DRV / DRC / Connectivity。
-- 比较优化前后的 WNS / TNS、Hold、DRC、Open Net、Area、Power 和 Wire Length。
-- 如果结果变差，恢复上一版 Checkpoint，重新定位根因。
-- 只有所有相关检查都满足项目要求，才保存为新的 OptRoute Checkpoint。
-
-```tcl
-# 示例闭环（命令需按项目 Flow 拆分执行）
-# 保存数据库快照与恢复所需的配套数据。
-saveDesign checkpoints/optroute_01/before_opt.enc
-# 输出布线后的默认类型时序检查，并核对使用的 View。
-timeDesign -postRoute -outDir reports/optroute_01/setup_before
-# 输出布线后的 Hold 时序检查，并核对使用的 View。
-timeDesign -postRoute -hold -outDir reports/optroute_01/hold_before
-# 选择一种优化动作
-# 执行布线后优化，具体范围取决于当前模式。
-optDesign -postRoute
-# 或 optDesign -postRoute -hold
-# 或 ecoRoute
-# 修改后更新 RC / Timing
-# 从当前物理数据提取寄生电阻电容。
-extractRC
-# 输出布线后的默认类型时序检查，并核对使用的 View。
-timeDesign -postRoute -outDir reports/optroute_01/setup_after
-# 输出布线后的 Hold 时序检查，并核对使用的 View。
-timeDesign -postRoute -hold -outDir reports/optroute_01/hold_after
-# 按当前几何规则检查实际版图。
-verify_drc
-# 核对选定网范围内的电气连通性。
-verifyConnectivity -type all
-# 保存数据库快照与恢复所需的配套数据。
-saveDesign checkpoints/optroute_01/after_opt.enc
-```
-
-**数据库纪律** 每次 ECO 都要保存前后版本。若工具运行中断或结果不可信，恢复到最后一个完整 Checkpoint，不要继续使用不完整数据库。
+局部修改后按本课主线实操三使用同一报告脚本归档。先核对当前数据库和活动 View，再看 RC 提取结果、Setup/Hold 与物理复验。优化目标和各项回归标准详见下一节。
 
 ### 十、QoR 对比：优化后怎样判断真正变好了？
 
@@ -641,124 +691,6 @@ OptRoute 不能只看 WNS。必须同时比较 Setup、Hold、DRC、Open Net、�
 - 数据库、Log、命令脚本和报告可以追溯。
 
 **验收原则** 如果 Setup 改善但 Hold 变成负值，或者 DRC 清零但面积 / 功耗超预算，就不能直接判定 OptRoute 成功。
-
-### 十一、真实 Innovus 20.10 GUI：Route / Timing / Verify 菜单定位
-
-:::fig stage3-l37-9.png | 图 9：使用你之前提供的真实 Innovus 20.10 主界面截图标注 Route、Timing、Verify。原始画布显示 Not in Memory。
-:::
-
-#### 11.1 实际操作步骤
-
-- 启动 Innovus 20.10。
-- 恢复[第 38 课](/lesson/03-67-innovus-lesson36/#l38)保存的 `l38_eco_base.enc` 布线基线数据库副本。
-- 确认设计已载入，底部不再显示 Not in Memory。
-- 保存一个新的 OptRoute 工作 Checkpoint。
-- 在 Layout View 中选中目标 Net / Instance，或通过 Timing Report / GTD 定位关键路径。
-- 点击 Timing 菜单，生成 Post-Route Setup / Hold 报告。
-- 点击 Route 菜单，进入 NanoRoute / Route 相关入口；具体 ECO Routing 通过 Tcl Console 执行。
-- 在 Tcl Console 中执行项目确认过的 `optDesign -postRoute` 或 `ecoRoute`。
-- 点击 Verify 菜单，运行 DRC / Connectivity 等检查。
-- 保存新的数据库，并导出前后 QoR 报告。
-
-你提供的真实截图没有载入设计，也没有展开 NanoRoute / Timing / Verify 表单。本图只标注真实菜单位置，不伪造正在运行的 ECO 窗口或芯片版图。
-
-### 十二、完整 Tcl：OptRoute 教学模板
-
-本模板以 Post-Route 优化和 Incremental Route 为主。修改动作默认分开执行；不要把所有命令一次性取消注释。
-
-```tcl
-# =========================================================
-# Innovus 20.10 Legacy Tcl
-# OptRoute / Incremental Route Teaching Template
-# Verify all commands with local man and project flow.
-# =========================================================
-# 将本行指定的值保存到变量 run_id。
-set run_id "optroute_01"
-# 将本行指定的值保存到变量 rpt_dir。
-set rpt_dir "reports/$run_id"
-# 将本行指定的值保存到变量 chk_dir。
-set chk_dir "checkpoints/$run_id"
-# 创建此步骤要写入的目录。
-file mkdir $rpt_dir
-# 创建此步骤要写入的目录。
-file mkdir $chk_dir
-# 1. Save baseline
-# 保存数据库快照与恢复所需的配套数据。
-saveDesign "$chk_dir/before_optroute.enc"
-# 2. Baseline timing / physical checks
-# 第 1 行　输出布线后的默认类型时序检查，并核对使用的 View。
-# 第 2 行　把结果归档到指定报告目录。
-timeDesign -postRoute \
-    -outDir "$rpt_dir/setup_before"
-# 第 1 行　输出布线后的 Hold 时序检查，并核对使用的 View。
-# 第 2 行　把结果归档到指定报告目录。
-timeDesign -postRoute -hold \
-    -outDir "$rpt_dir/hold_before"
-# 按当前几何规则检查实际版图。
-verify_drc -report "$rpt_dir/drc_before.rpt"
-# 第 1 行　核对选定网范围内的电气连通性。
-# 第 2 行　输出报告文件。
-verifyConnectivity -type all \
-    -report "$rpt_dir/connectivity_before.rpt"
-# 3. Choose ONE optimization action.
-# A. Post-Route setup / DRV optimization
-# optDesign -postRoute
-# B. Post-Route hold optimization
-# optDesign -postRoute -hold
-# C. Combined setup + hold
-# optDesign -postRoute -setup -hold
-# D. Incremental ECO route
-# ecoRoute
-# E. Alternative ECO route mode
-# setNanoRouteMode -routeWithEco true
-# globalDetailRoute
-# 4. Update RC after physical changes
-# 从当前物理数据提取寄生电阻电容。
-extractRC
-# 5. Re-run timing
-# 第 1 行　输出布线后的默认类型时序检查，并核对使用的 View。
-# 第 2 行　把结果归档到指定报告目录。
-timeDesign -postRoute \
-    -outDir "$rpt_dir/setup_after"
-# 第 1 行　输出布线后的 Hold 时序检查，并核对使用的 View。
-# 第 2 行　把结果归档到指定报告目录。
-timeDesign -postRoute -hold \
-    -outDir "$rpt_dir/hold_after"
-# 6. Verify
-# 按当前几何规则检查实际版图。
-verify_drc -report "$rpt_dir/drc_after.rpt"
-# 第 1 行　核对选定网范围内的电气连通性。
-# 第 2 行　输出报告文件。
-verifyConnectivity -type all \
-    -report "$rpt_dir/connectivity_after.rpt"
-# 7. Save reviewed result
-# 保存数据库快照与恢复所需的配套数据。
-saveDesign "$chk_dir/after_optroute.enc"
-# 打印所示变量、提示或查询结果，供练习时核对。
-puts "OPTROUTE REVIEW FINISHED: $run_id"
-```
-
-**命令边界** `optDesign -postRoute` 本身会进行 RC / Delay 分析并调用 NanoRoute 做 ECO Routing；独立 `ecoRoute` 适合单独执行增量布线。若执行了物理修改，再按项目 Flow 更新寄生并复验。不要在同一数据库中盲目重复完整 Route。
-
-:::lab 上机练一遍
-1. 恢复最终 Routed 数据库，记录 Top、Run ID、Innovus 20.10 Build、SDC / MMMC 和 RC Corner。
-2. 保存 before_optroute.enc。
-3. 运行 Setup / Hold / DRC / Connectivity 基线报告。
-4. 在 Timing Report / GTD 中定位一条 Setup 或 Hold 问题路径。
-5. 记录 Startpoint、Endpoint、Path Group、Cell Delay、Net Delay 和 Slack。
-6. 如果是 DRC 问题，记录 Marker Type、Layer、Net、坐标和 Rule Name。
-7. 判断问题属于 Cell Delay、Net Delay、SI、Open Net、Short 还是 Spacing。
-8. 选择一个最小范围的修复动作，不要一次修改多类对象。
-9. 在独立副本上执行 optDesign -postRoute 或 optDesign -postRoute -hold。
-10. 如果只需要增量布线，评估 ecoRoute 或 routeWithEco + globalDetailRoute。
-11. 修复后重新提取 RC 并运行 Setup / Hold Timing。
-12. 运行 verify_drc 和 verifyConnectivity，记录修复前后数量。
-13. 比较 WNS / TNS、Hold、DRC、Open Net、Area、Power、Wire Length 和 Via Count。
-14. 如果 QoR 变差，恢复上一版 Checkpoint 并记录原因。
-15. 保存最终数据库、命令脚本、Log、Timing / DRC / Connectivity 报告和 QoR 对比表。
-
-验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
-:::
 
 :::pitfall 在唯一数据库上直接做 ECO，不先存备份
 **现象**：想在已有布线结果上修几条路径，直接跑 `optDesign -postRoute`。改完发现时序反而变差了，想退回来——回不去了。
@@ -829,17 +761,3 @@ saveDesign data/pre_optroute.enc
 - 理解 setup/hold 跷跷板，每次改动后都要复验另一端
 - 能判断少量 DRC 该用增量修复而不是全量重布
 :::
-
-### 跟做案例：在宏角修一条 Via 间距违规
-
-从[第 38 课](/lesson/03-67-innovus-lesson36/#l38)的 `l38_eco_base.enc` 派生独立副本。锁定 `net_bus[3]` 与原因明确的一处 Via 间距，先记录坐标、受影响的端点、上一版 RC 和各活动 View 的基线。
-
-:::fig innovus-doc-04.png | 真实 Innovus 工具栏。①打开 Violation Browser，从同一规则或坐标定位违规；增量布线后重新检查并保存报告。
-38,16
-:::
-
-**步骤 1**　在规则允许的相邻换层点，仅改变目标网的一处局部接入。按项目方式执行增量布线。若发现周围有一串同类 Marker、同层资源持续不足，暂停局部试验，把通道证据交给上游。
-
-**步骤 2**　用当前几何重提寄生，复查受影响窗口和全设计约定的连通、几何、天线与活动 Setup/Hold。题设 B 版中原 Marker 由 1 条降为 0，Open/Short 仍为 0；Setup WNS 从 +14 ps 变为 +9 ps，Hold WNS 从 +8 ps 变为 −3 ps。若题设要求两个视图都满足零 Slack 下限，B 版回退，再选接入点。
-
-**交付**　通过时保存 `l39_eco_accept.enc`、改动清单、同版寄生、前后报告、受影响的逻辑连接和等价检查归属。回退时记录原因并保留可恢复的上一版。

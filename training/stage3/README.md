@@ -15,6 +15,8 @@
 
 [项目回归练习数据](cases/project-review-cases.csv) 覆盖第 17、22、24、38–40 课。按 `case_id` 汇总相关记录，区分同一候选的分析视图与观察窗口。先判断目标是否改善，再逐项核对其他规则和需要回退的风险。表中数值和门槛均为教学样本。第 41 课使用网页上的同版签核事故题，解释哪些报告需要重跑。
 
+第 38–39 课使用 [布线与 ECO 交接记录](cases/route-eco-review-template.md)。上机时可在配置好的 Legacy Innovus 会话中加载 [同口径报告脚本](route-review.tcl)，分别从布线基线与 ECO 候选归档 DRC、连通、天线、RC 提取和两类时序。桌面练习可用 `review.py compare` 依次将 [基线](cases/route_eco_base.csv) 和 [第一次试修](cases/route_eco_trial.csv)、[第二次试修](cases/route_eco_retry.csv) 比较，再将结果和 `macro_corner_via` 的几何与连通记录合并评审。
+
 ## leon 参考项目的逐行注释
 
 `leon/` 中的十份 `.tcl.txt` 对应公共设置和导入、Floorplan、PowerPlan、Pre-CTS、CTS、Post-CTS、Route、OptRoute、ChipFinish 九段。每个编号对应该脚本段的一行。网站阶段三导读提供模块拆解和输入输出表，每课附对应行号与读码任务。
