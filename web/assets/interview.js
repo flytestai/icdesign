@@ -128,6 +128,11 @@
     shown.forEach(function (row) {
       var it = row.it;
       var st = stageMeta[it.stage] || { id: 0, name: '', color: '#888' };
+      // q_html / a_html / extra_html 由构建期用课程页同款 inline() 渲染
+      // （**粗体**、`代码`），答案已按句自动分段成 <p>，直接 innerHTML。
+      var q = it.q_html || esc(it.q);
+      var a = it.a_html || (it.a ? '<p>' + esc(it.a) + '</p>' : '');
+      var ex = it.extra_html || (it.extra ? '<p>' + esc(it.extra) + '</p>' : '');
       html += '<article class="iv-card" data-idx="' + row.idx + '">' +
         '<div class="iv-card-h">' +
           '<span class="iv-tag" style="background:' + st.color + '">' + esc(st.name) + '</span>' +
@@ -138,9 +143,9 @@
             '<button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button>' +
           '</span>' +
         '</div>' +
-        '<h3 class="iv-q">' + esc(it.q) + '</h3>' +
-        (it.a ? '<div class="iv-a"><b>参考答案</b>' + esc(it.a) + '</div>' : '') +
-        (it.extra ? '<div class="iv-extra"><b>追问 / 加分</b>' + esc(it.extra) + '</div>' : '') +
+        '<h3 class="iv-q">' + q + '</h3>' +
+        (a ? '<div class="iv-a"><b>参考答案</b>' + a + '</div>' : '') +
+        (ex ? '<div class="iv-extra"><b>追问 / 加分</b>' + ex + '</div>' : '') +
         '</article>';
     });
     listEl.innerHTML = html;

@@ -1588,6 +1588,30 @@ INTERVIEW_BODY = """
 """
 
 
+def iv_paras_html(t):
+    """口语化答案排版：按句号切句、每累计约两三句（≥80 字）断成自然段，
+    再用 inline() 渲染 **粗体**、`代码` 等行内格式。
+    粗体/代码标记跨越句号时该句不落段（标记数不平衡），最后并回去，
+    保证每段内 md 标记闭合、渲染不串段。"""
+    t = (t or "").strip()
+    if not t:
+        return ""
+    sents = [s for s in re.split(r"(?<=[。！？])", t) if s.strip()]
+    paras, buf = [], ""
+    for s in sents:
+        buf += s
+        if (len(buf) >= 80 and s.rstrip().endswith(("。", "！", "？"))
+                and buf.count("**") % 2 == 0 and buf.count("`") % 2 == 0):
+            paras.append(buf)
+            buf = ""
+    if buf.strip():
+        if (buf.count("**") % 2 or buf.count("`") % 2) and paras:
+            paras[-1] += buf      # 尾部带着未闭合标记，并回上一段
+        else:
+            paras.append(buf)
+    return "".join("<p>%s</p>" % inline(p.strip()) for p in paras)
+
+
 def build_interview():
     src = os.path.join(CONTENT, "_interview.md")
     text = open(src, encoding="utf-8").read()
@@ -1620,6 +1644,10 @@ def build_interview():
             row["stage"] = st
             row["round"] = head
             row["id"] = "iv-%03d" % (len(items) + 1)
+            # 纯文本字段给 AI 按钮喂词用；html 字段给前端排版渲染用
+            row["q_html"] = inline(row["q"])
+            row["a_html"] = iv_paras_html(row["a"])
+            row["extra_html"] = iv_paras_html(row["extra"])
             items.append(row)
     if len(items) != 218:
         raise ValueError(f"面试题总数 {len(items)} != 221")
