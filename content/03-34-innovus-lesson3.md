@@ -18,7 +18,7 @@ summary: Floorplan 中文叫布局规划，是在摆标准单元之前先规划�
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
 
-课时定位：阶段三：40nm INNOVUS 项目实操；Floorplan 与 Powerplan（第 3~14 课时）的第 3 课时。
+这是 40nm Innovus 项目实操的第 3 课，也是 10 节 Floorplan 的第一课。
 
 #### 一、本课学完你能做什么
 

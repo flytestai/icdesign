@@ -110,7 +110,6 @@ INNOVUS_PERIODS = {
         (None, "03-37-innovus-lesson6", "l6"),
         (None, "03-38-innovus-lesson7", "l7"),
         (None, "03-39-innovus-lesson8", "l8"),
-        # 方案B 顺序：预算(9) → 画网(10) → 连接(11) → 收尾(12)，归入课表 floorplan 10 课时
         (None, "03-69-innovus-lesson38", "l9"),
         (None, "03-40-innovus-lesson9", "l10"),
         (None, "03-41-innovus-lesson10", "l11"),
@@ -514,13 +513,9 @@ def innovus_period_url(period):
     return ""
 
 
-# 进阶选学课时：内容偏方案/架构层，初学者可跳过，主线顺序不变
-INNOVUS_ADVANCED = {"03-69-innovus-lesson38", "03-70-innovus-lesson39"}
-
-
 def innovus_period_status(period):
     if period["updated"]:
-        return "已更新 · 进阶" if period["lesson"] in INNOVUS_ADVANCED else "已更新"
+        return "已更新"
     return "原站资料" if period["lesson"] else "课件待补"
 
 
@@ -1538,7 +1533,7 @@ def build_stage3_download():
     target = Path(WEB) / "downloads" / "stage3-innovus-lab.zip"
     target.parent.mkdir(parents=True, exist_ok=True)
     files = (
-        "README.md", "flow.tcl", "project.example.tcl", "review.py", "inputs/top.sdc",
+        "README.md", "powerplan-reference.md", "flow.tcl", "project.example.tcl", "review.py", "inputs/top.sdc",
         "rtl/stage3_block.v", "steps/README.md", "cases/handoff-sample.csv",
         "cases/handoff-template.csv", "cases/post_cts_before.csv",
         "cases/post_cts_candidate.csv", "cases/post_cts_repaired.csv", "cases/diagnostics.csv",

@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>第 12 课时｜Floorplan 阶段：电源收尾与 IR Drop / EM 初评 · 44 | IC 后端学院</title>
-<meta name="description" content="电源网络画完之后要收尾——检查连通性、补齐 Missing Via、修 DRC、确认电源域隔离，这是后面所有分析的前提。本课讲清两件事：IR Drop（电阻性压降，ΔV=I×R，判据 ≤5%~10% VDD，影响功能和时序）与 EM（电流冲蚀金属导致原子迁移，判据 J≤Jlimit，影响寿命），以及为什么两者必须同时达标。含 EM 寿命模型 Black's Equation 的直观解释、七种优化手段对应七类根因、一个真实案例（4.8%→2.0%，加密高层金属+增加 Via 密度）、收尾四步闭环与全流程复盘。">
+<title>第 12 课时｜Floorplan：综合检查、快照恢复与项目交接 · 44 | IC 后端学院</title>
+<meta name="description" content="用五项几何与可布线检查冻结 Floorplan，另建会话恢复检查点，把可追溯的参数与风险交给 PowerPlan。">
 <link rel="icon" href="/assets/logo.svg?v=b6fb9cbd0b93" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/app.css?v=b6fb9cbd0b93">
 <script>
@@ -163,266 +163,36 @@
     </div>
   </aside>
   <main class="main">
-    <div class="crumb"><a href="/">课程总览</a><span>/</span><a href="/#stage-3">阶段三 · Innovus 40nm 项目实操</a><span>/</span><b>第 12 课时｜Floorplan 阶段：电源收尾与 IR Drop / EM 初评</b></div><div class="lesson-refbar">阶段三课表模块：Floorplan（10 课时）<a href="/lesson/03-01-innovus-plan/#course-mainline">看完整课表</a></div>
+    <div class="crumb"><a href="/">课程总览</a><span>/</span><a href="/#stage-3">阶段三 · Innovus 40nm 项目实操</a><span>/</span><b>第 12 课时｜Floorplan：综合检查、快照恢复与项目交接</b></div><div class="lesson-refbar">阶段三课表模块：Floorplan（10 课时）<a href="/lesson/03-01-innovus-plan/#course-mainline">看完整课表</a></div>
     <div class="hero">
       <div class="hero-no">44</div>
-      <h1>第 12 课时｜Floorplan 阶段：电源收尾与 IR Drop / EM 初评</h1>
-      <p class="hero-en">Lesson 11: Powerplan Closeout and IR/EM Basics</p>
-      <p class="hero-sum">电源网络画完之后要收尾——检查连通性、补齐 Missing Via、修 DRC、确认电源域隔离，这是后面所有分析的前提。本课讲清两件事：IR Drop（电阻性压降，ΔV=I×R，判据 ≤5%~10% VDD，影响功能和时序）与 EM（电流冲蚀金属导致原子迁移，判据 J≤Jlimit，影响寿命），以及为什么两者必须同时达标。含 EM 寿命模型 Black's Equation 的直观解释、七种优化手段对应七类根因、一个真实案例（4.8%→2.0%，加密高层金属+增加 Via 密度）、收尾四步闭环与全流程复盘。</p>
+      <h1>第 12 课时｜Floorplan：综合检查、快照恢复与项目交接</h1>
+      <p class="hero-en">Floorplan Acceptance and Handoff</p>
+      <p class="hero-sum">用五项几何与可布线检查冻结 Floorplan，另建会话恢复检查点，把可追溯的参数与风险交给 PowerPlan。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正文、代码和练习估算，实机操作与工具运行另计">阅读估算 ≈42 分钟</span>
+        <span class="pill" title="按正文、代码和练习估算，实机操作与工具运行另计">阅读估算 ≈4 分钟</span>
         <span class="pill">课表学时 1</span>
-        <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
+        <span class="pill tag">Innovus</span><span class="pill tag">Floorplan</span><span class="pill tag">接口</span><span class="pill tag">Checkpoint</span><span class="pill tag">DEF</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="42"><section class="ch" id="l12" data-ch="l12" data-title="第 12 课时｜Floorplan 阶段：电源收尾与 IR Drop / EM 初评">
+    <article id="article" data-est-min="4"><section class="ch" id="l12" data-ch="l12" data-title="第 12 课时｜Floorplan：综合检查、快照恢复与项目交接">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l12"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
-  <div class="note"><div class="note-h">本课实训</div><ul><li>主任务（建议实操 25–35 分钟）：PG 收尾。</li><li>交付：一个热点的根因和修前修后证据。</li><li>跟做范围：无 Rail 许可时使用实训包报告样本。</li><li><a href="/lesson/03-01-innovus-plan/#practice">统一项目与各阶段验收</a></li></ul></div>
-<p>电源网络检查、IR Drop / EM 基础分析、PG 资源占用与结果整理</p>
-<div class="goal"><span>本章目标</span>能说出 Powerplan 收尾要交什么（连通性、DRC、报告、数据库）；能解释 IR Drop 的静态与动态两种口径、各自在什么阶段看；能说清 EM 检查关注的是「电流密度 vs 允许值」而不是电压；能判断 PG 资源占用对信号布线的影响，并在加宽与让路之间做取舍；能把本阶段关键结果整理成可交接的清单。</div>
-<div class="scene"><div class="scene-h">工作场景 · PG 画完了、也验过连通了。但还有两个问题没回答：<strong>电压降够不够小</strong>（IR Drop）、<strong>电流会不会把线烧断</strong>（EM）。这一课就是把这两件事讲清楚，并给出 Powerplan 收尾时要交付的东西——做完这一课，FP 阶段的电就算彻底交代清楚了，可以进 placement。</div><div class="scene-b"></div></div>
-<h3>一、Powerplan 收尾：从电源网格到电源完整性</h3>
-<p>本课的核心不是再画一遍 Ring 和 Stripe，而是回答三个工程问题：连接是否完整？供电是否可靠？电源网格是否合理？</p>
-<div class="tbl"><table><thead><tr><th>检查方向</th><th>要回答的问题</th><th>本课任务</th></tr></thead><tbody><tr><td>连接完整性</td><td>VDD / VSS 是否真正连接到标准单元和 SRAM？</td><td>检查 PG Pin、Via、Special Wire 和 DRC</td></tr><tr><td>供电可靠性</td><td>电源到达芯片内部后，是否存在严重电压下降或电流密度过高？</td><td>理解 IR Drop / EM 分析与热点定位</td></tr><tr><td>资源合理性</td><td>电源金属占用了多少布线资源，是否影响后续信号 Route？</td><td>评估 Stripe 宽度、Pitch 和层资源占用</td></tr></tbody></table></div>
-<figure class="fig-img"><a class="fig-a" href="/fig/pec-overview.jpg" data-fig="pec-overview.jpg"><img src="/fig/pec-overview.jpg" alt="图 12-1 本课全貌。左上「主题概览」（从规划到收尾的三个阶段）、中上「收尾目标与内容」五条、右上「收尾检查清单」常见项、中左「IR Drop 基础概念与影响」、中中「IR Drop 分析与结果」（含热图与 ΔV 色阶）、中右「EM 基础与判据」、左下「七种优化手段」、下中「实际案例：问题→分析→优化」三段热图对比、右下「Key Takeaways」五条。" loading="lazy" decoding="async"></a><figcaption>图 12-1 本课全貌。左上「主题概览」（从规划到收尾的三个阶段）、中上「收尾目标与内容」五条、右上「收尾检查清单」常见项、中左「IR Drop 基础概念与影响」、中中「IR Drop 分析与结果」（含热图与 ΔV 色阶）、中右「EM 基础与判据」、左下「七种优化手段」、下中「实际案例：问题→分析→优化」三段热图对比、右下「Key Takeaways」五条。</figcaption></figure>
-<p><strong>先建立本课的三个核心认知</strong></p>
-<div class="tbl"><table><thead><tr><th>#</th><th>认知</th><th>一句话</th></tr></thead><tbody><tr><td>1</td><td><strong>收尾不是&quot;再看一眼&quot;</strong></td><td>是有清单、有判据、有记录的正式验收</td></tr><tr><td>2</td><td><strong>IR Drop 和 EM 是两件不同的事</strong></td><td>IR 是电阻性压降（持续），EM 是金属被电流冲蚀（累积）</td></tr><tr><td>3</td><td><strong>两者都要达标才算收尾完成</strong></td><td>只做 IR 会漏掉长期可靠性，只做 EM 会漏掉功能性问题</td></tr></tbody></table></div>
-<p><strong>两个必须记住的数字</strong></p>
-<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">IR Drop 判据：ΔV ≤ 5% ~ 10% × VDD</span><span class="ln ">              例如 VDD = 0.8V，则 ΔV ≤ 40mV ~ 80mV</span><span class="ln "> </span><span class="ln ">EM 判据：     J ≤ Jmax（工艺提供的电流密度上限）</span><span class="ln ">              J = I / A（电流 ÷ 截面积）</span></code></pre></div>
-<p><strong>这两个数字是本课所有工作的终点</strong>——收尾检查、优化手段、迭代收敛，都是为了满足这两条。</p>
-<h4>1.1 本课学习目标</h4>
-<div class="tbl"><table><thead><tr><th>知识点</th><th>学习要求</th></tr></thead><tbody><tr><td>PG 网络收尾</td><td>完成连通性、Missing Via、Short 检查</td></tr><tr><td>IR Drop</td><td>理解静态和动态电压降</td></tr><tr><td>EM</td><td>理解电迁移、金属损伤及风险</td></tr><tr><td>PG 资源占用</td><td>分析 Stripe 宽度、Pitch 和信号布线资源</td></tr><tr><td>电源优化</td><td>学会定位热点和选择整改方法</td></tr><tr><td>项目交付</td><td>整理数据库、脚本和检查报告</td></tr></tbody></table></div>
-<h4>1.2 本课在整个后端流程中的位置</h4>
-<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l11-1.png" data-fig="stage3-l11-1.png"><img src="/fig/stage3-l11-1.png" alt="图 12-2 Powerplan 收尾闭环：检查、分析、优化、复查与交付" loading="lazy" decoding="async"></a><figcaption>图 12-2 Powerplan 收尾闭环：检查、分析、优化、复查与交付</figcaption></figure>
-<p><strong>本课位置</strong> 完成本课后，课表 floorplan 10 课时里的电源规划部分（第 9~12 课）全部闭环；下一课进入课表 powerplan 2 课时：第 13 课多电源域与 UPF，第 14 课综合检查与项目交接，之后进入 Placement。</p>
-<h3>二、电源网络收尾检查：连通性与 DRC</h3>
-<p>完成 Ring、Stripe、sroute、Follow Pin 和 Macro PG 连接后，需要对整个电源网络进行全面检查，避免 Floating PG Pin、Missing Via、Open、Short 或 Special Route DRC。</p>
-<div class="tbl"><table><thead><tr><th>检查项目</th><th>命令示例</th><th>主要检查内容</th></tr></thead><tbody><tr><td>PG Pin 映射</td><td>checkDesign -powerGround</td><td>PG Pin 是否正确映射到 VDD / VSS，是否 Floating</td></tr><tr><td>PG Via</td><td>verifyPowerVia -net {VDD VSS}</td><td>同网金属交叉处是否缺少 Via</td></tr><tr><td>PG 连通性</td><td>verifyConnectivity -net {VDD VSS} -type special</td><td>Special PG 网络是否 Open、是否有未连接 PG Pin</td></tr><tr><td>Special DRC</td><td>verify_drc -check_only special</td><td>Special Wire 的 Short、Spacing、Cut 等规则问题</td></tr></tbody></table></div>
-<figure class="fig-img"><a class="fig-a" href="/fig/pec-tasks.jpg" data-fig="pec-tasks.jpg"><img src="/fig/pec-tasks.jpg" alt="图 12-3 收尾的目标与四项主要任务。左上「目标」：确保电源网络在性能、可靠性与可制造性上达标，为签核做好准备；左下「主要内容」五条（完整性连通性 / 优化供电金属 / 修复 IR EM / 完成后续签核对齐）；右上「PDN 最终结构示例」多层结构；右下「Powerplan 收尾四项任务」。" loading="lazy" decoding="async"></a><figcaption>图 12-3 收尾的目标与四项主要任务。左上「目标」：确保电源网络在性能、可靠性与可制造性上达标，为签核做好准备；左下「主要内容」五条（完整性连通性 / 优化供电金属 / 修复 IR EM / 完成后续签核对齐）；右上「PDN 最终结构示例」多层结构；右下「Powerplan 收尾四项任务」。</figcaption></figure>
-<p><strong>收尾的四项任务，本质是&quot;补漏 + 优化 + 准备&quot;</strong></p>
-<div class="tbl"><table><thead><tr><th>#</th><th>任务</th><th>具体做什么</th><th>属于哪一类</th></tr></thead><tbody><tr><td>1</td><td><strong>细化与完善 PDN</strong></td><td>补齐局部电源、修复断点、优化连通性</td><td><strong>补漏</strong></td></tr><tr><td>2</td><td><strong>确认电源域与隔离</strong></td><td>检查多电源域、隔离/钳位策略是否正确</td><td><strong>补漏</strong></td></tr><tr><td>3</td><td><strong>检查电源资源</strong></td><td>确保电源/地的金属宽度、层次与密度满足需求</td><td><strong>优化</strong></td></tr><tr><td>4</td><td><strong>为后续分析准备</strong></td><td>导出网表与版图信息，实现 IR Drop / EM 分析</td><td><strong>准备</strong></td></tr></tbody></table></div>
-<p><strong>第 4 项最容易被忽略，但它决定了后面能不能开工</strong></p>
-<p>因为 IR Drop / EM 分析需要<strong>完整的网表 + 版图寄生信息</strong>。如果这一步没做好（比如没抽 SPEF、没导网表），后面的分析根本跑不起来。</p>
-<p><strong>为什么第 2 项要单独列出来</strong></p>
-<p>如果设计有多个电源域，收尾时必须确认：</p>
-<ul><li>每个域的 PG 网络是否<strong>独立且完整</strong></li><li>域边界有没有<strong>误连</strong>（不同电压域短接）</li><li>Isolation / Level Shifter 的<strong>电源接法是否正确</strong></li></ul>
-<p><strong>这些问题在前面几课都提过，但收尾时要专门复查一遍</strong>——因为它们版图上看不出来，只能靠 LVS 和专门检查。</p>
-<h4>2.1 检查 PG Pin 映射</h4>
-<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 检查 Power / Ground Pin 映射</span><span class="ln ">checkDesign -powerGround -noHtml \</span><span class="ln ">    -outfile reports/pg_pin_check.rpt</span></code></pre></div>
-<p>重点查看 VDD / VSS 的 PG Pin 数量、连接数量、Floating Pin 和错误映射信息。若检查结果为 0 个 Floating Pin，也要确认本次检查覆盖了预期实例范围。</p>
-<h4>2.2 检查 PG Via</h4>
-<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 检查 VDD / VSS 电源网络的缺失 Via</span><span class="ln ">verifyPowerVia -net {VDD VSS} \</span><span class="ln ">    -report reports/pg_via_check.rpt</span></code></pre></div>
-<p>若报告有 Missing Via，先定位 Net、Layer Pair 和坐标，再决定补 Via。不要在没有确认同网关系和 Via Rule 的情况下直接批量插入。</p>
-<h4>2.3 检查 PG 连通性</h4>
-<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 检查 Special PG 网络连通性</span><span class="ln ">verifyConnectivity -net {VDD VSS} \</span><span class="ln ">    -type special -noAntenna -allPGPinPort \</span><span class="ln ">    -report reports/pg_connectivity.rpt</span></code></pre></div>
-<p>重点检查 Open、未连接的 PG Pin、Macro 多 PORT 等问题。不同版本的选项可能略有差异，执行前请使用本机 help / man 核对。</p>
-<h4>2.4 检查 Special Route DRC</h4>
-<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 检查 Special Wire / PG 网络的 DRC</span><span class="ln ">verify_drc -check_only special \</span><span class="ln ">    -report reports/pg_special_drc.rpt</span></code></pre></div>
-<p><strong>检查范围提醒</strong> 结构检查通过，只说明相应检查范围内没有发现对应问题；它不等于 IR Drop、EM 或完整 Signoff DRC 已通过。每个检查结果都要注明命令、选项、数据库阶段和报告路径。</p>
-<h3>三、Innovus 20.10 GUI：查看 Power / Rail 分析入口</h3>
-<p>你提供的 Innovus 20.10 原始界面截图可以确认顶部存在 Power 菜单，右侧也有 Layer / All Colors 显示面板。原始截图底部显示 Not in Memory，因此它只能用于识别真实菜单位置，不能证明已经完成电源分析。</p>
-<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l11-2.png" data-fig="stage3-l11-2.png"><img src="/fig/stage3-l11-2.png" alt="图 12-4 用户提供的真实 Innovus 20.10 主界面，红框标出 Power 菜单入口；原始会话为 Not in Memory。" loading="lazy" decoding="async"></a><figcaption>图 12-4 用户提供的真实 Innovus 20.10 主界面，红框标出 Power 菜单入口；原始会话为 Not in Memory。</figcaption></figure>
-<h4>3.1 GUI 操作步骤</h4>
-<ul><li>先载入正确的设计数据库，确认底部不再显示 Not in Memory。</li><li>确认 Core Ring、Power Stripe、PG Via、Follow Pin 和 Macro PG 连接已建立。</li><li>点击顶部 Power 菜单，查找 Power Analysis、Rail Analysis 或对应 Power Integrity 功能入口。</li><li>如果使用 Innovus Early Rail Analysis，按工具窗口要求完成电源分析设置，再运行 Rail Analysis。</li><li>如果项目使用 Voltus，按团队的 Voltus Flow 导入设计数据库、功耗 / 活动信息和电源网络模型。</li><li>分析完成后，在结果窗口加载 Rail / IR Drop 数据库，选择 IR Drop 结果类型并查看热图、Result Browser 和报告。</li></ul>
-<p><strong>真实界面与示意图的区别</strong> 本课没有把 AI 图伪装成 Innovus / Voltus 实际对话框。Power 菜单入口来自你上传的真实 20.10 截图；分析窗口的具体名称、选项和位置以你本机已安装版本、许可证和项目流程为准。</p>
-<div class="term open">
-  <div class="term-h"><span class="term-en">MTTF</span><span class="term-zh">Mean Time To Failure 平均失效时间</span></div>
-  <div class="term-b"><p>EM 寿命的衡量指标，指器件从开始工作到失效的平均时间。用 Black's Equation 估算：MTTF = A × J^(-n) × exp(Ea/kT)。<strong>注意它有 J 的负指数和温度的指数项</strong>——所以电流密度翻倍或温度升高，寿命会非线性下降。</p></div>
-</div>
-<div class="term open">
-  <div class="term-h"><span class="term-en">Black's Equation</span><span class="term-zh">布莱克方程</span></div>
-  <div class="term-b"><p>EM 寿命的经验模型：MTTF 与电流密度 J 的 -n 次方成正比（n 通常 1~2），与温度的倒数呈指数关系（exp(Ea/kT)）。<strong>实际签核时不用自己算</strong>——PDK 给出的 Jlimit 已经把这些因素折算进去了，你只需保证 J ≤ Jlimit。</p></div>
-</div>
-<div class="term open">
-  <div class="term-h"><span class="term-en">Jlimit</span><span class="term-zh">电流密度上限</span></div>
-  <div class="term-b"><p>工艺库对每种金属层、每种宽度、指定温度和寿命要求下允许的最大电流密度。<strong>不同层、不同宽度、不同温度的限值都不同</strong>，必须查 PDK，不能用通用值。</p></div>
-</div>
-<div class="term open">
-  <div class="term-h"><span class="term-en">Self-Heating</span><span class="term-zh">自热效应</span></div>
-  <div class="term-b"><p>导线自身通过大电流时会发热，温度升高又加速 EM，形成正反馈。<strong>这是高电流线路要特别关注散热的原因</strong>，也是 EM 分析必须指定温度条件的原因之一。</p></div>
-</div>
-<div class="term open">
-  <div class="term-h"><span class="term-en">Static IR Drop</span><span class="term-zh">静态压降</span></div>
-  <div class="term-b"><p>按<strong>平均电流</strong>算的压降，反映持续负载下的供电能力。用简化模型快速评估，在早期阶段就能看，不需要跑完整仿真。</p></div>
-</div>
-<div class="term open">
-  <div class="term-h"><span class="term-en">Dynamic IR Drop</span><span class="term-zh">动态压降</span></div>
-  <div class="term-b"><p>按<strong>瞬时开关电流</strong>算的压降。所有单元同时翻转的瞬间，电流需求远远超过平均值，电压会被拉下来形成「凹陷」。这个必须跑动态仿真才能看出来，早期只能用简化方法粗估。</p></div>
-</div>
-<div class="term open">
-  <div class="term-h"><span class="term-en">Current Density</span><span class="term-zh">电流密度</span></div>
-  <div class="term-b"><p>单位截面积上通过的电流（A/cm² 或 mA/μm）。EM 检查看的正是它——不是看总电流多少，而是看<strong>每根线里挤了多少电流</strong>。同样 100mA，走一根细线会烧断，走一根粗线就没问题。</p></div>
-</div>
-<h3>三之一、收尾的四个关键步骤（从检查到修复）</h3>
-<p>前面讲了检查命令，但检查只是第一步。<strong>完整的收尾是四步闭环。</strong></p>
-<figure class="fig-img"><a class="fig-a" href="/fig/pec-steps.jpg" data-fig="pec-steps.jpg"><img src="/fig/pec-steps.jpg" alt="图 12-5 收尾的关键步骤与效果。左上「收尾目标」四条（满足电压/降 IR/满足 EM/可制造性）+ 多层 PDN 结构；中上「关键步骤」四步（检查完整性 → 优化金属与 via → 处理特殊区域 → 验证与修复）；右上「IR Drop 基础」热图；中层「EM 基础」via 剖面 + 电流密度过高示意；中下「分析方法」（Voltus/RedHawk、电压分布图、最坏情况）；右下「收尾后的效果」优化前后对比。" loading="lazy" decoding="async"></a><figcaption>图 12-5 收尾的关键步骤与效果。左上「收尾目标」四条（满足电压/降 IR/满足 EM/可制造性）+ 多层 PDN 结构；中上「关键步骤」四步（检查完整性 → 优化金属与 via → 处理特殊区域 → 验证与修复）；右上「IR Drop 基础」热图；中层「EM 基础」via 剖面 + 电流密度过高示意；中下「分析方法」（Voltus/RedHawk、电压分布图、最坏情况）；右下「收尾后的效果」优化前后对比。</figcaption></figure>
-<p><strong>四步闭环</strong></p>
-<div class="tbl"><table><thead><tr><th>#</th><th>步骤</th><th>做什么</th><th>判据</th></tr></thead><tbody><tr><td>1</td><td><strong>检查电源网络完整性</strong></td><td>VDD / VSS 覆盖、连通性</td><td>无 floating、无 open、无 short</td></tr><tr><td>2</td><td><strong>优化金属与 via</strong></td><td>增加宽度、合理布 via</td><td>压降下降、电流密度下降</td></tr><tr><td>3</td><td><strong>处理特殊区域</strong></td><td>宏、IO、IP block 的电源连接</td><td>各区域供电均匀</td></tr><tr><td>4</td><td><strong>验证与修复</strong></td><td>IR Drop / EM / LVS / DRC 全套</td><td>全部达标</td></tr></tbody></table></div>
-<p><strong>这四步的顺序不能乱</strong></p>
-<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">先检查 → 确认&quot;有没有断&quot;（结构问题）</span><span class="ln ">再优化 → 改&quot;够不够强&quot;（电学问题）</span><span class="ln ">后验证 → 确认&quot;改对了没&quot;（闭环）</span></code></pre></div>
-<p><strong>如果跳过第 1 步直接优化</strong>，可能会在一个本来就断开的网络上加密金属——<strong>加密了也没用，因为电根本过不去</strong>。</p>
-<p><strong>第 3 步「处理特殊区域」为什么单独列出来</strong></p>
-<p>因为<strong>标准单元区和 macro 区的供电问题不一样</strong>：</p>
-<div class="tbl"><table><thead><tr><th>区域</th><th>典型问题</th><th>修法</th></tr></thead><tbody><tr><td><strong>标准单元区</strong></td><td>整体压降大、密度不均</td><td>加密 stripe、加宽主干</td></tr><tr><td><strong>Macro 区</strong></td><td>边缘掉压、pin 接不上</td><td>加 macro ring、pin 处加 via 阵列</td></tr><tr><td><strong>IO / IP block</strong></td><td>电源接法特殊、有独立域</td><td>按库要求单独连，不能混接</td></tr></tbody></table></div>
-<p><strong>一刀切的优化解决不了所有问题</strong>——这就是为什么要分区域处理。</p>
-<p><strong>右侧那张「收尾后的效果」对比图，值得看清优化前后差什么</strong></p>
-<div class="tbl"><table><thead><tr><th>对比项</th><th>优化前</th><th>优化后</th></tr></thead><tbody><tr><td><strong>IR Drop</strong></td><td>偏高</td><td>降低</td></tr><tr><td><strong>EM 风险</strong></td><td>风险大</td><td>余量充足</td></tr><tr><td><strong>电压均匀性</strong></td><td>不均匀</td><td>更均匀</td></tr></tbody></table></div>
-<p><strong>这个对比说明优化的目标不是&quot;某一个数值达标&quot;，而是三个指标同时改善。</strong> 只压 IR 而不管 EM，可能出现&quot;压降好了但线烧了&quot;的情况。</p>
-<h3>四、IR Drop：什么是电压降？</h3>
-<p>IR Drop 是电流流经电源网络电阻时产生的电压下降。电流越大、路径等效电阻越大，电压下降通常越明显。</p>
-<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l11-3.png" data-fig="stage3-l11-3.png"><img src="/fig/stage3-l11-3.png" alt="图 12-6 IR Drop 简化等效电路。真实 PG 网络是包含多层金属、Via 和分布式负载的三维网络。" loading="lazy" decoding="async"></a><figcaption>图 12-6 IR Drop 简化等效电路。真实 PG 网络是包含多层金属、Via 和分布式负载的三维网络。</figcaption></figure>
-<h4>4.1 基础公式</h4>
-<p>ΔV = I × R</p>
-<p>其中：ΔV 为电压降（V）；I 为流经路径的电流（A）；R 为路径等效电阻（Ω）。</p>
-<p>例如，某条电源路径的等效电阻为 0.05 Ω，流过的电流为 0.2 A：</p>
-<p>ΔV = 0.2 × 0.05 = 0.01 V = 10 mV</p>
-<p>这只是教学计算。实际芯片需要考虑整个三维电源网络、多个供电路径、负载分布、温度和电源入口模型。</p>
-<figure class="fig-img"><a class="fig-a" href="/fig/pec-structure.jpg" data-fig="pec-structure.jpg"><img src="/fig/pec-structure.jpg" alt="图 12-7 电源网络结构与 IR Drop 示意。左上「本专题聚焦」+ 六条学习目标；中上「收尾主要任务」四条；右上「典型 Powerplan 结构」PAD→PG Ring→PG Stripe→PG Mesh→Core 的层级图；中右「IR Drop 基础」等效电路（VDD → R → VDD'）；左下「IR Drop 分析与结果示例」热图（超红代表压降越大）；中下「EM 基础」正常 vs 发生 EM 的金属截面；右下「优化策略」七条 + 「收敛流程与签核要点」。" loading="lazy" decoding="async"></a><figcaption>图 12-7 电源网络结构与 IR Drop 示意。左上「本专题聚焦」+ 六条学习目标；中上「收尾主要任务」四条；右上「典型 Powerplan 结构」PAD→PG Ring→PG Stripe→PG Mesh→Core 的层级图；中右「IR Drop 基础」等效电路（VDD → R → VDD'）；左下「IR Drop 分析与结果示例」热图（超红代表压降越大）；中下「EM 基础」正常 vs 发生 EM 的金属截面；右下「优化策略」七条 + 「收敛流程与签核要点」。</figcaption></figure>
-<p><strong>这张图右上那个层级结构，把&quot;电怎么一路送进去&quot;画清楚了</strong></p>
-<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">PAD（供电脚）</span><span class="ln ">  ↓</span><span class="ln ">PG Ring（电源环，绕芯片一圈）</span><span class="ln ">  ↓</span><span class="ln ">PG Stripe（电源条带，纵横贯穿）</span><span class="ln ">  ↓</span><span class="ln ">PG Mesh（电源网格，密集成网）</span><span class="ln ">  ↓</span><span class="ln ">Core（标准单元区）</span></code></pre></div>
-<p><strong>每一层的作用不同，缺一层都不行</strong></p>
-<div class="tbl"><table><thead><tr><th>层级</th><th>作用</th><th>缺了会怎样</th></tr></thead><tbody><tr><td><strong>PAD</strong></td><td>与外部封装连接的供电入口</td><td>没有电源来源</td></tr><tr><td><strong>PG Ring</strong></td><td>汇总并初步分配到各区域</td><td>电流集中在入口附近，远处供不上</td></tr><tr><td><strong>PG Stripe</strong></td><td>把电从环引入 Core 内部</td><td>Core 中部压降大</td></tr><tr><td><strong>PG Mesh</strong></td><td>在 Core 内部密集分配</td><td>局部压降不均</td></tr><tr><td><strong>Core</strong></td><td>最终用电器件</td><td>—</td></tr></tbody></table></div>
-<p><strong>「VDD → R → VDD'」这个简化电路图，是本课最核心的模型</strong></p>
-<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">VDD（理想电源）──[ R ]── VDD'（实际到达单元的电压）</span><span class="ln ">                   ↑</span><span class="ln ">            R 是整条供电路径的等效电阻</span><span class="ln "> </span><span class="ln ">IR Drop = ΔV = VDD - VDD'</span></code></pre></div>
-<p><strong>为什么用「等效电阻」而不是真实电阻</strong></p>
-<p>因为真实路径是<strong>三维网络</strong>（多层金属 + 无数 Via + 分布式负载），不可能逐段算。工程上用<strong>等效电阻</strong>代表整条路径的&quot;难走程度&quot;，<strong>这个值是从版图里提取（extract）出来的</strong>。</p>
-<p><strong>这是理解 IR Drop 分析的关键</strong>：分析工具做的事，就是把这个三维网络简化成电阻网络，然后算每个节点的电压。</p>
-<h4>4.2 静态 IR Drop 与动态 IR Drop</h4>
-<div class="tbl"><table><thead><tr><th>类型</th><th>分析含义</th><th>常见输入 / 关注点</th></tr></thead><tbody><tr><td>Static IR Drop</td><td>基于静态或平均负载电流，评估稳态电压下降</td><td>平均功耗、静态电流估计、PG 网络电阻</td></tr><tr><td>Dynamic IR Drop</td><td>考虑随时间变化的开关电流与瞬态供电响应</td><td>VCD / SAIF 或 Vectorless 活动、时钟 / 数据切换、去耦电容与封装模型</td></tr></tbody></table></div>
-<p>动态分析更关注同时切换、瞬态电流峰值和电源噪声；静态分析则有助于先定位稳态电阻路径薄弱点。</p>
-<h4>4.3 IR Drop 热点如何观察？</h4>
-<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l11-4.png" data-fig="stage3-l11-4.png"><img src="/fig/stage3-l11-4.png" alt="图 12-8 AI 生成的 IR Drop 热点概念图，仅用于认识热图颜色与热点分布；不是实际 Innovus / Voltus 分析结果。" loading="lazy" decoding="async"></a><figcaption>图 12-8 AI 生成的 IR Drop 热点概念图，仅用于认识热图颜色与热点分布；不是实际 Innovus / Voltus 分析结果。</figcaption></figure>
-<ul><li>先确认热图单位、色标上下限和显示的 Net / Power Domain。</li><li>查看最大 IR Drop、平均 IR Drop，以及超出项目阈值的实例数量。</li><li>通过 Result Browser 或对象查询定位热点区域中的 Instance、Net、Layer 和电源路径。</li><li>结合 PG Stripe、Via、Macro 位置和负载分布判断根因。</li><li>不要只看颜色；必须读取报告中的实际数值和分析条件。</li></ul>
-<p><strong>阈值不能照搬</strong> IR Drop 的允许值由设计电压、库表征、时序裕量、工艺 / 项目规范和 Signoff 条件决定。本课不提供通用 5% 或 10% 通过标准。</p>
-<h3>五、Innovus Early Rail Analysis 与 Voltus 分析流程</h3>
-<p>Cadence 的电源完整性流程可从 Innovus Early Rail Analysis 开始，并进一步使用 Voltus 进行 Static / Dynamic Power and Rail Analysis、IR Drop 与 EM 分析。完整流程需要正确的设计数据、功耗信息、电源网络模型和工艺条件。</p>
-<div class="tbl"><table><thead><tr><th>阶段</th><th>工作内容</th><th>输出 / 检查重点</th></tr></thead><tbody><tr><td>设计数据检查</td><td>确认数据库、网表、LEF、PG 映射、Power Domain 和电源入口</td><td>设计数据完整性报告</td></tr><tr><td>功耗设置</td><td>准备 Liberty、工作条件、活动信息或 Vectorless 设置</td><td>Power Analysis 数据与功耗报告</td></tr><tr><td>Rail Analysis</td><td>运行 Static / Dynamic Rail Analysis</td><td>IR Drop、实例电压、Resistance / Current 结果</td></tr><tr><td>热点定位</td><td>查看热图、Result Browser、最差实例和电源路径</td><td>热点 Net / Layer / Instance 清单</td></tr><tr><td>优化迭代</td><td>调整 Stripe、Via、路径、布局或局部 PG</td><td>优化前后对比报告</td></tr></tbody></table></div>
-<h4>5.1 GUI 操作思路</h4>
-<ul><li>在 Innovus 中完成 PG 网络并保存设计数据库。</li><li>按团队流程打开 Power Analysis / Rail Analysis 设置窗口。</li><li>确认电压源、温度、Corner、功耗数据和电源网络名称。</li><li>先运行 Static Rail Analysis，检查稳态电压下降与高电阻路径。</li><li>如果项目要求动态分析，准备活动信息、去耦电容和封装模型，再运行 Dynamic Rail Analysis。</li><li>加载结果数据库，选择 IR Drop / Resistor Current 等结果视图，检查热点和报告。</li></ul>
-<p><strong>工具能力边界</strong> Cadence 官方将 Voltus 定位为完整的 EM-IR、Power 和 Power Integrity 分析平台，并与 Innovus 集成支持 Early Analysis / IR-aware implementation。不同项目可能只具备 Innovus Early Rail Analysis，未必安装或授权完整 Voltus。</p>
-<div class="term open">
-  <div class="term-h"><span class="term-en">EM Rule</span><span class="term-zh">电迁移规则</span></div>
-  <div class="term-b"><p>工艺厂给出的「每层金属、每种线宽，允许过多大电流」的表。Powerplan 时线宽能不能定下来，就是查这张表。线宽不够 → 电流密度超标 → 长期会断。</p></div>
-</div>
-<h3>六、EM（Electromigration，电迁移）基础</h3>
-<p>EM 是金属互连在长期电流密度作用下，金属原子发生迁移的可靠性问题。严重时可能形成空洞（Void）或突起（Hillock），导致电阻升高、开路或短路风险。</p>
-<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l11-5.png" data-fig="stage3-l11-5.png"><img src="/fig/stage3-l11-5.png" alt="图 12-9 电迁移机制概念示意图。电子流、Void 和 Hillock 为教学说明，不是实际工艺截面照片。" loading="lazy" decoding="async"></a><figcaption>图 12-9 电迁移机制概念示意图。电子流、Void 和 Hillock 为教学说明，不是实际工艺截面照片。</figcaption></figure>
-<h4>6.1 电流密度</h4>
-<p>J = I / A</p>
-<p>J 为电流密度（A/cm² 或项目指定单位），I 为电流，A 为有效导电截面积。导线越窄、越薄，或者电流越大，电流密度通常越高。</p>
-<p><strong>EM 的物理机制，用一句话说清</strong></p>
-<blockquote><p>金属导线里通大电流时，电子在电场驱动下高速流动，会<strong>撞击金属原子、把原子顺着电子流方向推走</strong>。原子被推走的地方变薄（形成 void 空洞），堆到的地方隆起（形成 hillock 小丘）。</p></blockquote>
-<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">正常金属（厚度均匀） → 长期大电流 → 局部变薄/空洞 → 电阻升高 → 最终断裂</span></code></pre></div>
-<p><strong>EM 的三个关键特征</strong></p>
-<div class="tbl"><table><thead><tr><th>特征</th><th>说明</th></tr></thead><tbody><tr><td><strong>是累积过程</strong></td><td>不是一通电就坏，跑几个月甚至几年才失效</td></tr><tr><td><strong>看电流密度不看总电流</strong></td><td>J = I/A，同样 100mA，细线会烧、粗线没事</td></tr><tr><td><strong>对温度极敏感</strong></td><td>温度升高会大幅加速（见下面的寿命模型）</td></tr></tbody></table></div>
-<h4>6.2 EM 判据与寿命模型</h4>
-<p><strong>核心判据：J ≤ Jmax</strong></p>
-<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">J = I / A</span><span class="ln ">  J 为电流密度（A/cm² 或项目指定单位）</span><span class="ln ">  I 为电流</span><span class="ln ">  A 为有效导电截面积</span><span class="ln "> </span><span class="ln ">判据：J ≤ Jmax（工艺提供的上限值）</span></code></pre></div>
-<p><strong>Jmax 从哪来</strong> 由 Foundry 的 PDK 按金属层、厚度、宽度、温度、寿命要求给出。<strong>不同层、不同宽度、不同温度的 Jmax 都不一样</strong>，不能用一个通用值。</p>
-<p><strong>EM 寿命模型：Black's Equation（了解即可）</strong></p>
-<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">MTTF = A × J^(-n) × exp(Ea / kT)</span><span class="ln "> </span><span class="ln ">MTTF：平均失效时间（Median Time To Failure）</span><span class="ln ">J   ：电流密度</span><span class="ln ">n   ：电流密度指数，通常 1 ~ 2</span><span class="ln ">Ea  ：激活能（和金属材料有关）</span><span class="ln ">k   ：玻尔兹曼常数</span><span class="ln ">T   ：绝对温度</span></code></pre></div>
-<p><strong>这个公式最重要的不是背，而是理解它的两个结论</strong></p>
-<div class="tbl"><table><thead><tr><th>结论</th><th>含义</th></tr></thead><tbody><tr><td><strong>J 的 -n 次方</strong></td><td>电流密度翻倍，寿命可能降到 1/2 甚至 1/4（n=1~2）</td></tr><tr><td><strong>exp(Ea/kT)</strong></td><td><strong>温度升高会指数级缩短寿命</strong></td></tr></tbody></table></div>
-<p><strong>为什么温度这么关键</strong> 因为它是<strong>指数关系</strong>，不是线性。温度从 85℃ 升到 125℃，寿命可能缩短好几倍。<strong>所以自热效应（self-heating）必须考虑</strong>——高电流的线自身会发热，进一步加速 EM。</p>
-<p><strong>这就解释了为什么 EM 分析要指定温度和占空比条件</strong>——脱离条件谈 EM 是没有意义的。</p>
-<h4>6.3 EM 分析关注什么？</h4>
-<ul><li>金属层的电流密度是否超过工艺 / Foundry 规则。</li><li>Via / Via Array 是否承受过高电流，是否需要并联 Via。</li><li>温度、占空比、工作时间和自热效应是否符合分析条件。</li><li>是否存在局部电流拥挤、窄颈或高阻连接。</li></ul>
-<p><strong>「窄颈」是最典型的 EM 失效点</strong></p>
-<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">宽金属（电流分散）→ 突然变窄 → 窄颈处电流密度最高 → 最容易 EM</span><span class="ln ">                                ↑</span><span class="ln ">                          重点检查这里</span></code></pre></div>
-<p>这个位置常见于：Via 阵列之后、metal 宽度过渡处、stripe 与 rail 交接处。</p>
-<p><strong>EM 限值说明</strong> EM 规则依赖金属层、厚度、宽度、温度、使用寿命、占空比和 Foundry 规范。本课不设置统一的 A/cm² 通过阈值；必须使用当前 40nm PDK / Signoff 规则。</p>
-<h3>七、PG 资源占用：电源网格对信号布线的影响</h3>
-<p>Power Stripe 和 Via 会占用金属层轨道。电源网格越密、越宽，供电能力可能提升，但留给信号线的资源会减少，局部拥塞和绕线风险可能增加。</p>
-<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l11-6.png" data-fig="stage3-l11-6.png"><img src="/fig/stage3-l11-6.png" alt="图 12-10 较疏与较密 PG Grid 的资源占用对比示意图。" loading="lazy" decoding="async"></a><figcaption>图 12-10 较疏与较密 PG Grid 的资源占用对比示意图。</figcaption></figure>
-<h4>7.1 需要评估的参数</h4>
-<div class="tbl"><table><thead><tr><th>参数</th><th>增大 / 减小的影响</th><th>检查重点</th></tr></thead><tbody><tr><td>Stripe Width</td><td>加宽通常降低电阻、提高载流能力，但占用更多轨道</td><td>IR Drop / EM 与信号 Track 资源之间折中</td></tr><tr><td>Stripe Pitch</td><td>减小 Pitch 会提高 Stripe 密度，也会增加 PG 资源占用</td><td>热点改善是否值得资源代价</td></tr><tr><td>Via 数量 / 阵列</td><td>增加并联 Via 可降低连接电阻，但占用更多局部空间</td><td>Via DRC、拥塞和电流分配</td></tr><tr><td>PG Layer 分配</td><td>使用更高层 / 更厚金属可能降低电阻，但需要合法 Via Stack</td><td>PDK Preferred Direction、层资源和信号需求</td></tr></tbody></table></div>
-<h4>7.2 简化的 Stripe 占用估算</h4>
-<p>仅作为初步几何估算：若每组包含一条 VDD 和一条 VSS Stripe，单条宽度均为 1 μm，重复组间距为 40 μm，则该层 PG 金属宽度占比约为：</p>
-<p>(1 + 1) / 40 = 5%</p>
-<p>这不是 Innovus 的真实 Track Utilization，也没有计入间距、Via Enclosure、Ring 交叉、宏 OBS、信号方向和局部布线限制。实际资源占用应结合工具的拥塞 / Track 报告和版图观察。</p>
-<h3>八、电源网络优化策略</h3>
-<div class="tbl"><table><thead><tr><th>问题表现</th><th>可能原因</th><th>可评估的优化方法</th></tr></thead><tbody><tr><td>IR Drop 热点集中</td><td>局部负载电流大、供电路径长或电阻偏高</td><td>局部加宽 / 增加 Stripe、调整供电路径、检查负载布局</td></tr><tr><td>Missing Via / Via 电阻高</td><td>层间连接不足或 Via 数量偏少</td><td>按报告补充合法 Via / Via Array，并重新做 DRC</td></tr><tr><td>EM 超限</td><td>局部电流密度过高、金属或 Via 截面不足</td><td>加宽金属、并联 Via、增加供电路径或调整负载分布</td></tr><tr><td>信号拥塞增加</td><td>PG Stripe 太密或占用关键层轨道</td><td>调整 Pitch / 层分配，评估局部 PG 而非全局盲目加密</td></tr><tr><td>Macro 周边供电弱</td><td>Macro PG Pin 连接路径长或 Via 不足</td><td>检查 LEF Pin 几何、Block Pin 连接和局部 PG 强化</td></tr></tbody></table></div>
-<p>优化原则：先定位热点的 Net / Layer / Instance / Region，再判断根因。不要在没有分析依据的情况下同时加宽所有 Stripe、增加所有 Via 或改变整个 Core 的 PG 密度。</p>
-<p><strong>每次优化后的复查</strong> 任何 PG 修改都可能引入新的 DRC、Short、Via 规则问题或信号拥塞。每次修改后，都要重新执行受影响的结构检查与分析，并在相同条件下比较前后报告。</p>
-<p><strong>七种优化手段与它们各自解决什么（对照第 11 课的根因表）</strong></p>
-<div class="tbl"><table><thead><tr><th>#</th><th>手段</th><th>降低什么</th><th>适用于</th></tr></thead><tbody><tr><td>1</td><td><strong>加宽电源金属</strong></td><td>降低电阻 → 减小 IR Drop、提高电流承载能力</td><td>IR 超标、EM 接近限值</td></tr><tr><td>2</td><td><strong>增加电源层/加密网格</strong></td><td>提供更多并联路径 → 分散电流、降低电流密度</td><td>局部电流集中</td></tr><tr><td>3</td><td><strong>增加过孔（Via）</strong></td><td>降低垂直互连电阻 → 提升 Via 的电流能力</td><td>Via 处 EM 超限、Via 电阻高</td></tr><tr><td>4</td><td><strong>优化 Macro 落地与供电</strong></td><td>缩短供电路径 → 改善局部压降与电流集中</td><td>macro 边缘掉压</td></tr><tr><td>5</td><td><strong>均衡功耗分布</strong></td><td>避免局部大电流 → 减小 IR Drop 与 EM 风险</td><td>功耗集中在某区域</td></tr></tbody></table></div>
-<p><strong>第 5 条是&quot;治本&quot;而不是&quot;治标&quot;</strong></p>
-<p>前面四条都是<strong>改供电网络去适应负载</strong>，而第 5 条是<strong>改负载分布去适应供电网络</strong>。</p>
-<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">治标：哪里压降大，就在哪里加宽（改供电）</span><span class="ln ">治本：把高功耗模块分散开，让电流不要挤在一起（改负载）</span></code></pre></div>
-<p><strong>什么时候该用治本</strong> 如果某个区域的压降问题<strong>反复出现</strong>（加了宽度还是超标），说明是<strong>功耗密度本身太高</strong>——这时候挪模块或分散功耗比继续加宽更有效。</p>
-<h3>八之一、优化案例：从 4.8% 到 2.0%</h3>
-<p>抽象的优化原则不如一个具体案例清楚。这一节看一个真实的优化过程。</p>
-<figure class="fig-img"><a class="fig-a" href="/fig/pec-checklist.jpg" data-fig="pec-checklist.jpg"><img src="/fig/pec-checklist.jpg" alt="图 12-11 收尾检查清单与优化案例。左上「主题概览」四条学习内容；中上「收尾关键检查项」五项（网格完整性/层次与宽度/过孔连接/特殊区域/DRC 与 LVS）；右上「IR Drop 基础」等效电路 + 影响；中左「EM 基础」正常 vs 发生 EM 的金属对比；中中「IR Drop/EM 分析流程」四步；中右「常见优化手段」五条 + 优化前后热图对比；底部「关键总结」三条。" loading="lazy" decoding="async"></a><figcaption>图 12-11 收尾检查清单与优化案例。左上「主题概览」四条学习内容；中上「收尾关键检查项」五项（网格完整性/层次与宽度/过孔连接/特殊区域/DRC 与 LVS）；右上「IR Drop 基础」等效电路 + 影响；中左「EM 基础」正常 vs 发生 EM 的金属对比；中中「IR Drop/EM 分析流程」四步；中右「常见优化手段」五条 + 优化前后热图对比；底部「关键总结」三条。</figcaption></figure>
-<p><strong>案例：一个真实的优化过程</strong></p>
-<div class="tbl"><table><thead><tr><th>阶段</th><th>状态</th><th>数值</th></tr></thead><tbody><tr><td><strong>初始</strong></td><td>IR Drop 超标</td><td><strong>最大 ΔV = 38 mV（4.8% × VDD）</strong></td></tr><tr><td><strong>优化</strong></td><td>加密 M8/M9 并增加 Via 密度</td><td>—</td></tr><tr><td><strong>结果</strong></td><td>满足规范</td><td><strong>最大 ΔV = 16 mV（2.0% × VDD）</strong></td></tr></tbody></table></div>
-<p><strong>这个案例值得注意的三点</strong></p>
-<p><strong>① 4.8% 已经接近 5% 的红线</strong></p>
-<p>如果判据是「ΔV ≤ 5% × VDD」，那 4.8% 是<strong>勉强通过</strong>。但工程上通常不会让设计贴在红线上——<strong>没有余量意味着任何变动（温度、工艺、ECO 增加负载）都会超标</strong>。</p>
-<p><strong>② 优化手段是「加密 M8/M9 + 增加 Via 密度」</strong></p>
-<p>注意这里有两个动作，对应两个不同的问题：</p>
-<ul><li><strong>加密 M8/M9</strong>（提高层金属）→ 降低水平/垂直主干电阻</li><li><strong>增加 Via 密度</strong> → 降低层间连接电阻</li></ul>
-<p><strong>两个一起做才有效</strong>，因为如果只加密金属但 Via 不够，电流卡在 Via 那里，加密金属也白搭。</p>
-<p><strong>③ 从 4.8% 降到 2.0%，改善了 58%</strong></p>
-<p>这个改善幅度说明：<strong>布局阶段的供电网络往往有明显优化空间</strong>。不需要重新做 floorplan，光靠加密和加 Via 就能大幅改善。</p>
-<p><strong>反过来也说明一个问题</strong>：如果初始值是 8%、10% 这种严重超标，光加密可能救不回来，<strong>要回头看 floorplan 和 macro 位置</strong>。</p>
-<p><strong>这张图里还有「关键总结」三条，值得抄下来</strong></p>
-<div class="tbl"><table><thead><tr><th>#</th><th>总结</th></tr></thead><tbody><tr><td>1</td><td><strong>Powerplan 收尾</strong>：确保 PG 网络完整、可靠、满足规范，并为分析做好准备</td></tr><tr><td>2</td><td><strong>IR Drop</strong>：关注电源压降大小与分布，保证芯片关键路径与功能正常</td></tr><tr><td>3</td><td><strong>EM</strong>：关注电流密度与寿命，避免因长期应力导致的金属失效</td></tr></tbody></table></div>
-<h3>九、Powerplan 收尾检查 Tcl 示例</h3>
-<p>以下脚本只包含前面课程已经学习的结构检查命令。它不代替 Voltus / Rail Analysis，也不声称完成 IR Drop 或 EM 签核。请先创建 reports 目录，并按本机 Innovus 20.10 帮助核对参数。</p>
-<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># ==========================================</span><span class="ln cmt"># Innovus 20.10 Legacy Tcl - Powerplan Closeout</span><span class="ln cmt"># 结构检查示例；不等于 IR / EM Signoff</span><span class="ln cmt"># ==========================================</span><span class="ln cmt"># 1. PG Pin 映射检查</span><span class="ln ">checkDesign -powerGround -noHtml \</span><span class="ln ">    -outfile reports/pg_pin_check.rpt</span><span class="ln cmt"># 2. PG Via 检查</span><span class="ln ">verifyPowerVia -net {VDD VSS} \</span><span class="ln ">    -report reports/pg_via_check.rpt</span><span class="ln cmt"># 3. PG 连通性检查</span><span class="ln ">verifyConnectivity -net {VDD VSS} \</span><span class="ln ">    -type special -noAntenna -allPGPinPort \</span><span class="ln ">    -report reports/pg_connectivity.rpt</span><span class="ln cmt"># 4. Special Route DRC 检查</span><span class="ln ">verify_drc -check_only special \</span><span class="ln ">    -report reports/pg_special_drc.rpt</span><span class="ln cmt"># 5. 保存检查后的数据库</span><span class="ln ">saveDesign ../output/powerplan_closeout_checked.enc</span></code></pre></div>
-<p><strong>执行顺序建议</strong> 先运行 PG Pin 映射、Via、Connectivity 和 Special DRC 检查；结构问题处理完成后，再运行项目配置的 Innovus Early Rail / Voltus Static 或 Dynamic IR / EM 分析。</p>
-<h3>十、Powerplan 结果整理与交付</h3>
-<p>Powerplan 收尾不仅是保存数据库，还要让后续工程师知道使用了哪些 PG 参数、运行过哪些检查、哪些问题已解决、哪些问题仍然开放。</p>
-<div class="tbl"><table><thead><tr><th>交付内容</th><th>建议保存的文件 / 信息</th></tr></thead><tbody><tr><td>设计数据库</td><td>Powerplan 完成后的 Innovus checkpoint / .enc 数据库</td></tr><tr><td>PG 脚本</td><td>globalNetConnect、addRing、addStripe、sroute 和检查脚本</td></tr><tr><td>PG 参数记录</td><td>VDD / VSS、Ring / Stripe 层、Width、Spacing、Pitch、Offset、Via Rule</td></tr><tr><td>结构检查报告</td><td>PG Pin Mapping、verifyPowerVia、verifyConnectivity、Special DRC</td></tr><tr><td>IR / EM 分析结果</td><td>分析工具 / 版本、Corner、温度、电压、活动文件、IR Drop / EM 报告</td></tr><tr><td>问题清单</td><td>热点位置、Net / Layer / Instance、整改动作、复查结果和未关闭项</td></tr><tr><td>版图截图</td><td>全局 PG Grid、Macro PG、Follow Pin、热点局部放大图</td></tr></tbody></table></div>
-<h4>10.1 建议的目录结构</h4>
-<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">powerplan_closeout/</span><span class="ln ">├── db/</span><span class="ln ">│   └── powerplan_closeout_checked.enc</span><span class="ln ">├── scripts/</span><span class="ln ">│   ├── pg_connect.tcl</span><span class="ln ">│   ├── pg_sroute.tcl</span><span class="ln ">│   └── pg_check.tcl</span><span class="ln ">├── reports/</span><span class="ln ">│   ├── pg_pin_check.rpt</span><span class="ln ">│   ├── pg_via_check.rpt</span><span class="ln ">│   ├── pg_connectivity.rpt</span><span class="ln ">│   ├── pg_special_drc.rpt</span><span class="ln ">│   ├── ir_drop/</span><span class="ln ">│   └── em/</span><span class="ln ">├── screenshots/</span><span class="ln ">│   ├── pg_overview.png</span><span class="ln ">│   ├── macro_pg_zoom.png</span><span class="ln ">│   └── ir_hotspot.png</span><span class="ln ">└── README_powerplan.md</span></code></pre></div>
-<h4>10.2 交付前检查清单</h4>
-<ul><li>VDD / VSS PG Pin 映射正确，Floating PG Pin 已处理或有明确说明。</li><li>Missing Via、PG Open、Short 和 Special DRC 已处理并复查。</li><li>IR Drop / EM 分析使用的电压、温度、Corner 和活动信息已记录。</li><li>热点位置、Net、Layer、Instance 和整改结果已记录。</li><li>PG Stripe / Via 对信号布线资源的影响已评估。</li><li>数据库、脚本、报告和关键截图已保存到交付目录。</li></ul>
-<div class="lab"><div class="lab-h"><span class="lab-tag">动手</span>上机练一遍</div><div class="lab-b"><ol><li>运行 checkDesign -powerGround，记录 VDD / VSS 的 PG Pin 总数、Floating 数量和映射情况。</li><li>运行 verifyPowerVia，查看是否存在 Missing Via，并记录 Net / Layer Pair。</li><li>运行 verifyConnectivity，确认 VDD / VSS 的 Special PG 网络是否存在 Open 或未连接 PG Port。</li><li>运行 verify_drc -check_only special，记录 Short、Spacing、Cut 等违规数量。</li><li>打开 Power / Rail Analysis 或项目配置的 Voltus 流程，了解 IR Drop 结果热图和 Result Browser。</li><li>找出一个 IR Drop 热点，记录最大值、Net、Layer、附近 Instance / Macro 和可能原因。</li><li>了解 EM 报告中的 Current Density、Layer、Limit 和 Result 字段；不自行设定 PDK 阈值。</li><li>比较 PG Stripe 宽度 / Pitch 调整前后的资源占用与拥塞情况。</li><li>整理 Powerplan 数据库、脚本、检查报告和截图，完成交付目录。</li></ol>
-<p>验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。</p></div></div>
-<div class="pit"><div class="pit-h">常见坑 · 让 IR Drop 刚好卡在规范边缘</div><div class="pit-b"><p><strong>现象</strong>：规范要求 ΔV ≤ 5% × VDD，跑出来 4.8%，觉得&quot;通过了&quot;，就这样交付。</p>
-<p><strong>事实</strong>：4.8% 是<strong>勉强通过</strong>，没有余量。任何变动都可能让它超标——温度升高、工艺角变化、后续 ECO 增加负载、甚至改一根线都可能突破 5%。</p>
-<p><strong>后果</strong>：签核前某个 corner 下超标，被迫返工；或者流片后在实际工况下功能异常。</p>
-<p><strong>正确做法</strong>：留出余量（工程上通常要求实测值 ≤ 规范的 80%，即 4% 以内）。如果卡在边缘，继续优化。</p>
-<p><strong>记住</strong>：<strong>贴着红线通过 ≠ 安全，只是&quot;暂时没被抓住&quot;。</strong></p></div></div>
-<div class="pit"><div class="pit-h">常见坑 · 只看 IR Drop，不检查 EM</div><div class="pit-b"><p><strong>现象</strong>：IR 分析结果良好，就认为供电网络没问题，直接交付。</p>
-<p><strong>事实</strong>：IR Drop 和 EM 是两个完全不同的指标。IR 是<strong>电阻性压降</strong>（影响功能和时序，立刻体现）；EM 是<strong>金属被电流冲蚀</strong>（影响寿命，几个月后才爆发）。</p>
-<p><strong>后果</strong>：芯片出厂时测试全过，客户用半年后批量失效——这是最严重的召回类型。</p>
-<p><strong>正确做法</strong>：两个都跑，两个都达标才算完。而且 EM 必须覆盖多个温度和 corner。</p>
-<p><strong>记住</strong>：<strong>IR 决定&quot;现在能不能用&quot;，EM 决定&quot;能用多久&quot;。</strong></p></div></div>
-<div class="pit"><div class="pit-h">常见坑 · 优化时只加密金属，不补 Via</div><div class="pit-b"><p><strong>现象</strong>：IR Drop 超标，把 Stripe 加宽、加密，结果改善有限。</p>
-<p><strong>事实</strong>：电流是<strong>从 Via 穿过去的</strong>。如果 Via 数量不够，它本身就是瓶颈——金属再宽，电也卡在 Via 那儿过不去。</p>
-<p><strong>正确做法</strong>：金属加密和 Via 补充<strong>同时做</strong>。判断依据：看 IR 报告里压降集中在哪——如果是层间转换处，就是 Via 问题；如果是长距离路径，才是金属宽度问题。</p>
-<p><strong>记住</strong>：<strong>水管理论——管子再粗，接口小了还是流不快。</strong></p></div></div>
-<div class="pit"><div class="pit-h">常见坑 · 把 IR Drop 和 EM 当成同一件事</div><div class="pit-b"><p><strong>现象</strong>：觉得「两个都是电源问题，一起看就行」。</p>
-<p><strong>事实</strong>：它们查的是<strong>完全不同的物理量</strong>，出问题的方式也不同。</p>
-<div class="tbl"><table><thead><tr><th></th><th>查什么</th><th>超标后果</th><th>时间尺度</th></tr></thead><tbody><tr><td><strong>IR Drop</strong></td><td>电压降了多少（V）</td><td>电压不够 → 速度慢或不工作</td><td><strong>立刻</strong>，芯片功能就不对</td></tr><tr><td><strong>EM</strong></td><td>电流密度超了没（A/cm²）</td><td>金属被侵蚀 → 断裂或短路</td><td><strong>长期</strong>，几个月后失效</td></tr></tbody></table></div>
-<p><strong>后果</strong>：只做 IR Drop 忘了 EM，芯片能用三个月然后大批失效（召回）；只做 EM 忘了 IR Drop，芯片一测就不过。</p>
-<p><strong>记住</strong>：<strong>IR Drop 决定「现在能不能工作」，EM 决定「能用多久」。两个都要过。</strong></p></div></div>
-<div class="pit"><div class="pit-h">常见坑 · 以为加宽电源线一定更好</div><div class="pit-b"><p><strong>现象</strong>：IR Drop 超标了，直接把所有 Stripe 加宽一倍。</p>
-<p><strong>事实</strong>：电源线是<strong>最优先占用布线资源</strong>的。你把 Stripe 加宽，信号线能走的轨道就少了。</p>
-<p><strong>后果</strong>：IR Drop 指标好看了，route 阶段大量 short 和 detour，时序也变差——问题被从「供电」转移到了「布线」。</p>
-<p><strong>正确做法</strong>：先看是<strong>整体不够</strong>还是<strong>局部不够</strong>：</p>
-<ul><li>整体不够 → 加宽或加密度，但要评估信号线的余量；</li><li>局部不够 → 只在那一片加密，别全片动。</li></ul>
-<p><strong>判断依据</strong>：看 IR Drop 分布图，红色集中在哪就处理哪。</p></div></div>
-<div class="pit"><div class="pit-h">常见坑 · 用平均电流评估动态压降</div><div class="pit-b"><p><strong>现象</strong>：算 IR Drop 时用报告里的平均电流，算出来只有 30mV，觉得完全没问题。</p>
-<p><strong>事实</strong>：动态 IR Drop 看的是<strong>瞬时电流</strong>。所有时钟沿同时翻转的那一瞬间，电流可能是平均值的几倍到十几倍。</p>
-<p><strong>后果</strong>：平均值算出来很安全，实际芯片一上电就在某些位置出现电压崩塌，功能间歇性出错——而且这种错<strong>很难复现、很难定位</strong>。</p>
-<p><strong>做法</strong>：静态用平均值粗估可以，但<strong>签核必须跑动态分析</strong>（Vector-based 或 Vectorless）。</p></div></div>
-<div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul><li>能说清 IR Drop 与 EM 查的是不同物理量，以及各自的时间尺度</li><li>能区分静态与动态 IR Drop，知道各自怎么估</li><li>能解释为什么加宽电源线不等于变好（布线资源取舍）</li><li>知道动态压降不能用平均电流评估，签核要跑动态分析</li><li>能说出 IR Drop 超标时先分整体/局部，再决定加密范围</li><li>能解释 EM 为什么看电流密度而非总电流</li><li>能列出 Powerplan 收尾要交付的五项内容</li></ul></div>
-<h3>十一之一、收尾全流程复盘</h3>
-<figure class="fig-img"><a class="fig-a" href="/fig/pec-closeout.jpg" data-fig="pec-closeout.jpg"><img src="/fig/pec-closeout.jpg" alt="图 12-12 Powerplan 收尾全流程。左上「主题概览」三阶段（前期搭建 → 收尾优化 → 电源可靠性验证）；中上「收尾主要工作」四条 + PDN 结构小图；右上「IR Drop 基础」等效电路 + 影响；中左「IR Drop 分析与优化方法」热图 + 优化手段；中中「EM 基础」金属空洞示意；中下「EM 分析与判据」+ 常见优化方法；右下「收尾要点总结」四条。" loading="lazy" decoding="async"></a><figcaption>图 12-12 Powerplan 收尾全流程。左上「主题概览」三阶段（前期搭建 → 收尾优化 → 电源可靠性验证）；中上「收尾主要工作」四条 + PDN 结构小图；右上「IR Drop 基础」等效电路 + 影响；中左「IR Drop 分析与优化方法」热图 + 优化手段；中中「EM 基础」金属空洞示意；中下「EM 分析与判据」+ 常见优化方法；右下「收尾要点总结」四条。</figcaption></figure>
-<p><strong>三个阶段的完整链条</strong></p>
-<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">前期搭建 —— 规划电源结构、生成 PG 网络、初步连通性</span><span class="ln ">    ↓</span><span class="ln ">收尾优化 —— 完善与修复、提升电源质量、为签核做准备  ← 本课重点</span><span class="ln ">    ↓</span><span class="ln ">可靠性验证 —— IR Drop 分析、EM 分析、修复与收敛</span></code></pre></div>
-<p><strong>为什么&quot;收尾优化&quot;是承上启下的关键</strong></p>
-<div class="tbl"><table><thead><tr><th>如果收尾没做好</th><th>后果</th></tr></thead><tbody><tr><td>连通性有 open</td><td>IR 分析结果<strong>没有意义</strong>（断开的网络算出什么都是错的）</td></tr><tr><td>Via 不足没补</td><td>EM 分析会大面积超限，<strong>返工量巨大</strong></td></tr><tr><td>电源域没检查</td><td>可能带着短路进入签核，<strong>后期发现代价极高</strong></td></tr></tbody></table></div>
-<p><strong>也就是说：收尾不是&quot;走过场&quot;，它决定了后面分析能不能做、结果可不可信。</strong></p>
-<p><strong>EM 分析的判据，这里补充一个更具体的说法</strong></p>
-<div class="tbl"><table><thead><tr><th>判据</th><th>说明</th></tr></thead><tbody><tr><td><strong>工具用电流密度 J = I/A 与工艺限值比较</strong></td><td>这是基础判据</td></tr><tr><td><strong>同时考虑温度、寿命模型（Black's Equation）</strong></td><td>同样电流下，温度高、要求寿命长，允许的 J 就更小</td></tr><tr><td><strong>典型判据：J ≤ Jlimit（工艺库提供的限值）</strong></td><td>Jlimit 已经内含了温度和寿命要求</td></tr></tbody></table></div>
-<p><strong>注意最后一行</strong>：实际用的时候，不需要自己代 Black's Equation，<strong>PDK 给出的 Jlimit 已经把这些因素折算进去了</strong>。你只需要保证 J ≤ Jlimit。</p>
-<p><strong>四条收尾要点总结（全课收束）</strong></p>
-<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">□ 收尾 Powerplan：连通、密度、Via、DRC/LVS 完备</span><span class="ln ">□ IR Drop：控制电源压降在目标范围（如 ≤5%~10% VDD）</span><span class="ln ">□ EM：满足电流密度限制，确保长期可靠性</span><span class="ln ">□ 迭代优化与签核，最终收敛到可量产的 PDN 方案</span></code></pre></div>
+  <div class="note"><div class="note-h">本课实训</div><ul><li>主任务（建议实操 30–40 分钟）：对同一 Floorplan 做完整验收，冻结并在独立会话恢复一次。</li><li>交付：<code>l12_floorplan.enc</code>、同版 Floorplan DEF、验收记录、IO/Macro 约束与未关闭风险。</li><li><a href="/lesson/03-01-innovus-plan/#practice">统一项目与各阶段验收</a></li></ul></div>
+<h3>一、先冻结身份，再验收物理对象</h3>
+<p>先记录 Top、Run ID、网表、LEF、SDC、MMMC、宏库版本和坐标单位。把第 3–11 课的检查转成一页清单。每条写明查看位置、结果和证据文件。</p>
+<div class="tbl"><table><thead><tr><th>检查项</th><th>应核对的证据</th><th>需要返工的现象</th></tr></thead><tbody><tr><td>Die/Core 与容量</td><td>坐标、边距、Core 利用率口径、有效 Row 面积</td><td>Core 越界、单位混用、容量不足</td></tr><tr><td>IO 与边界</td><td>实例 Top 端口与 DEF Pin 一致，分边、顺序、层、已固定状态</td><td>缺 Pin、同组乱序、角落无合法接入</td></tr><tr><td>Macro 与通道</td><td>所有宏的位置、朝向、状态，Halo/Blockage 及其类别</td><td>宏越界、重叠、通道被约束夹死</td></tr><tr><td>Rows 和层次区域</td><td>Site、剪行与方向，Guide/Region/Fence 类型、成员和有效面积</td><td>关键区域合法行不足、保留的物理单元空间缺失</td></tr><tr><td>预检和 PG 交接</td><td>最差通道坐标、受影响的 Pin、允许层和预留走廊，宏实例与供电端点清单</td><td>有硬风险未处理，没有记录上下游约定</td></tr></tbody></table></div>
+<h3>二、在真实界面上做五分钟复盘</h3>
+<figure class="fig-img"><a class="fig-a" href="/fig/innovus-doc-09.png" data-fig="innovus-doc-09.png" data-fig-steps style="position:relative"><img src="/fig/innovus-doc-09.png" alt="真实 Innovus 版图界面。①确认当前设计和视图。②在右侧切换 Floorplan 对象。③圈定交接时要复看的宏与行边界。" loading="lazy" decoding="async"><span aria-hidden="true" style="position:absolute;left:25%;top:7%;transform:translate(-50%,-50%);display:grid;place-items:center;width:1.5em;height:1.5em;border:1px solid #fff;border-radius:50%;background:#063a72;color:#fff;box-shadow:0 0 0 1px #063a72;pointer-events:none;font:700 clamp(10px,1.7vw,14px)/1 sans-serif">1</span><span aria-hidden="true" style="position:absolute;left:92%;top:30%;transform:translate(-50%,-50%);display:grid;place-items:center;width:1.5em;height:1.5em;border:1px solid #fff;border-radius:50%;background:#063a72;color:#fff;box-shadow:0 0 0 1px #063a72;pointer-events:none;font:700 clamp(10px,1.7vw,14px)/1 sans-serif">2</span><span aria-hidden="true" style="position:absolute;left:33%;top:65%;transform:translate(-50%,-50%);display:grid;place-items:center;width:1.5em;height:1.5em;border:1px solid #fff;border-radius:50%;background:#063a72;color:#fff;box-shadow:0 0 0 1px #063a72;pointer-events:none;font:700 clamp(10px,1.7vw,14px)/1 sans-serif">3</span></a><figcaption>真实 Innovus 版图界面。①确认当前设计和视图。②在右侧切换 Floorplan 对象。③圈定交接时要复看的宏与行边界。</figcaption></figure>
+<ol><li>恢复最终候选。在 GUI 中依次打开 Die/Core、IO Pin、Macro、Row 与 Blockage 显示，以相同视角取全局图。对照步骤表核对最差通道和例外项。</li><li>在 Floorplan/Verify 相关入口运行项目实际提供的几何和规划检查，使用 Violation Browser 跳转，记录违例种类、对象与坐标。随后把同版报告关联到清单。尚未布设 PG 的项目此处记录规划输入与预留，建网与连通检查进入第 13–14 课。</li></ol>
+<figure class="fig-img"><a class="fig-a" href="/fig/innovus-doc-04.png" data-fig="innovus-doc-04.png" data-fig-steps style="position:relative"><img src="/fig/innovus-doc-04.png" alt="真实 Innovus 工具栏。①打开 Violation Browser，按项目运行结果定位标记，再复核问题对象及其坐标。" loading="lazy" decoding="async"><span aria-hidden="true" style="position:absolute;left:38%;top:16%;transform:translate(-50%,-50%);display:grid;place-items:center;width:1.5em;height:1.5em;border:1px solid #fff;border-radius:50%;background:#063a72;color:#fff;box-shadow:0 0 0 1px #063a72;pointer-events:none;font:700 clamp(10px,1.7vw,14px)/1 sans-serif">1</span></a><figcaption>真实 Innovus 工具栏。①打开 Violation Browser，按项目运行结果定位标记，再复核问题对象及其坐标。</figcaption></figure>
+<ol><li>使用项目的保存动作冻结快照。Legacy 项目可以用以下保存入口；DEF 由本项目既有导出设置生成。保存时保留 <code>.enc</code> 与它引用的伴随目录或文件。实训包驱动用 <code>floorplan</code> 节点保存该课的检查点。</li></ol>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">puts &quot;Top: [dbGet top.name]&quot;</span><span class="ln ">puts &quot;Ports: [llength [dbGet top.terms.name]]&quot;</span><span class="ln ">saveDesign checkpoints/l12_floorplan.enc</span></code></pre></div>
+<figure class="fig-img"><a class="fig-a" href="/fig/innovus-doc-07.png" data-fig="innovus-doc-07.png" data-fig-steps style="position:relative"><img src="/fig/innovus-doc-07.png" alt="真实 Innovus 命令窗口。①定位 checkpoint 操作所用的控制台，检查当前路径与命令返回。" loading="lazy" decoding="async"><span aria-hidden="true" style="position:absolute;left:15%;top:12%;transform:translate(-50%,-50%);display:grid;place-items:center;width:1.5em;height:1.5em;border:1px solid #fff;border-radius:50%;background:#063a72;color:#fff;box-shadow:0 0 0 1px #063a72;pointer-events:none;font:700 clamp(10px,1.7vw,14px)/1 sans-serif">1</span></a><figcaption>真实 Innovus 命令窗口。①定位 checkpoint 操作所用的控制台，检查当前路径与命令返回。</figcaption></figure>
+<ol><li>用独立会话恢复快照，核对 Top、端口数量、Macro 坐标与方向、Row/Site 类型及约束对象。再确认恢复使用的不是旧运行路径。若文件名正确但对象数量或日期不同，以恢复后对象和版本清单为准，重新生成该批交付。</li><li>对照第 11 课最差通道把风险分成必须整改、已有许可的限定条件和未执行。为每一项保留 Owner、临时措施与复查时间。关键检查若未通过，恢复可用候选并补齐后再进入下一阶段。</li></ol>
+<h3>三、交给 PowerPlan 的最小包</h3>
+<div class="tbl"><table><thead><tr><th>文件或记录</th><th>本课完成标志</th></tr></thead><tbody><tr><td><code>l12_floorplan.enc</code> 与同版 DEF</td><td>独立会话可恢复，Top 与对象一致</td></tr><tr><td>IO/Macro/Blockage 约束与变更记录</td><td>在另一台实验机可以用同版设置复查关键点</td></tr><tr><td>PG 输入清单</td><td>项目供电网名、供电入口、宏 PG Pin、预留层和通道，标注哪里还需确认</td></tr><tr><td>Floorplan 验收表</td><td>Geometry、Pin、Macro、Row、可布性各有证据，未执行项单列</td></tr></tbody></table></div>
+<p>课堂练习可以模拟一份 DEF 还保留旧 Macro 坐标的错误发布。先对照恢复后的坐标，再定位 DEF 对应的 Run ID，重导并重签收。完成后将验收包交给<a href="/lesson/03-70-innovus-lesson39/#l13">第 13 课</a>。</p>
   <div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">学完本课 · 下一课 →</button></div>
 </section></article>
 
@@ -436,11 +206,13 @@
       <div class="end-card">
         <h3>本课进度已自动记录 ✓</h3>
         <p>滚动阅读时，看完一章就自动记一章，无需手动标记。进度同步到服务器，换电脑用同一个浏览器还能接着看。</p>
-        <div class="end-nav"><a class="nav-btn" href="/lesson/03-41-innovus-lesson10/">← 上一课<i>第 11 课时｜Floorplan 阶段：PG Via 阵列与 Special Route 连接</i></a><a class="nav-btn next" href="/lesson/03-70-innovus-lesson39/">下一课 →<i>第 13 课时｜PowerPlan 多电源域与 UPF 基础</i></a></div>
+        <div class="end-nav"><a class="nav-btn" href="/lesson/03-41-innovus-lesson10/">← 上一课<i>第 11 课时｜Floorplan：Pin Access、宏通道与早期拥塞预检</i></a><a class="nav-btn next" href="/lesson/03-70-innovus-lesson39/">下一课 →<i>第 13 课时｜PowerPlan：读懂供电路径、参数并完成单域建网</i></a></div>
       </div>
     </div>
   </main>
 </div>
+<link rel="stylesheet" href="/assets/figure-steps.css?v=b06b799d9d08">
+<script src="/assets/figure-steps.js?v=a39bdcb44e3c" defer></script>
 <script src="/assets/shell.js?v=b6fb9cbd0b93"></script>
 <script src="/assets/tcl.js?v=b6fb9cbd0b93"></script>
 <script src="/assets/app.js?v=b6fb9cbd0b93"></script>

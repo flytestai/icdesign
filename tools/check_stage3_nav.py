@@ -45,6 +45,20 @@ def main():
     periods = [p for m in modules for p in m["periods"]]
 
     # ---- 1. 课时与课程一一对应 ----
+    expected_modules = [
+        ("Innovus 的使用", 2), ("Floorplan", 10), ("PowerPlan", 2),
+        ("Placement / Setup 与 Hold", 4), ("CTS", 14), ("OptCTS", 2),
+        ("Route", 4), ("OptRoute", 1), ("ChipFinish", 2),
+    ]
+    actual_modules = [(m["name"], len(m["periods"])) for m in modules]
+    if actual_modules != expected_modules or any(m["hours"] != len(m["periods"]) for m in modules):
+        fail.append(f"课表模块与课时不符：{actual_modules}")
+    for number, title_prefix in [(n, "Floorplan") for n in range(9, 13)] + [
+        (13, "PowerPlan"), (14, "PowerPlan"),
+    ]:
+        period = next((p for p in periods if p["no"] == number), None)
+        if not period or not period["title"].split("｜", 1)[-1].startswith(title_prefix):
+            fail.append(f"第 {number:02d} 课时标题应属于 {title_prefix}")
     want = sum(len(ids) for _, _, ids in build.INNOVUS_MAINLINE)
     if len(periods) != want:
         fail.append("课时数 %d 与主线课程数 %d 不一致" % (len(periods), want))
@@ -64,6 +78,8 @@ def main():
         if lid not in by_id:
             fail.append("第 %02d 课时指向不存在的课程 %s" % (p["no"], lid))
             continue
+        if by_id[lid]["hours"] != "1":
+            fail.append(f"第 {p['no']:02d} 课时不是单课时")
         ids = {c["id"] for c in by_id[lid]["chapters"]}
         if ch not in ids:
             fail.append("第 %02d 课时的章 %s 不在 %s 里" % (p["no"], ch, lid))
@@ -121,9 +137,11 @@ def main():
     pack = root / "downloads" / "stage3-innovus-lab.zip"
     if pack.is_file():
         with ZipFile(pack) as project:
-            required = {"README.md", "flow.tcl", "review.py", "rtl/stage3_block.v", "inputs/top.sdc"}
+            required = {"README.md", "powerplan-reference.md", "flow.tcl", "review.py", "rtl/stage3_block.v", "inputs/top.sdc"}
             if project.testzip() is not None or not required.issubset(project.namelist()):
                 fail.append("阶段三实训包损坏或不完整")
+    else:
+        fail.append("缺少阶段三实训包")
 
     if fail:
         print("FAIL")

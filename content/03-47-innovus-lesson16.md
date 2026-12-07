@@ -12,11 +12,25 @@ summary: Placement 阶段结束，不是只要标准单元“看起来放满了�
 ## 第 18 课时｜Placement 收尾、Pre-CTS 验收与 CTS 交接 {#l18}
 
 :::note 本课实训
-- 主任务（建议实操 30–40 分钟）：Pre-CTS 验收。
-- 交付：l18_pre_cts.enc、覆盖率与活动视图。
-- 跟做范围：记录初步 Hold 观察与需要重验的路径。
+- 主任务（建议实操 30–40 分钟）：从第 17 课候选出发，完成 Pre-CTS 门禁、恢复演练和 CTS 交接。
+- 交付：l18_pre_cts.enc、同版证据清单、视图与覆盖率、未关闭项及新会话恢复记录。
+- 跟做范围：按项目处理早期 Hold 观察。缺时钟、缺约束或关键检查失败需要先关闭。
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
+
+### 本课跟做｜验收失败时能追溯到责任阶段
+
+:::fig stage3-l16-5.png | 真实 Innovus 20.10 菜单入口。①查 Place 或其报告。②经 Clock、Timing 核时钟与视图。③经 Verify 查看物理检查并到显示面板复核。
+21,5
+27,5
+33,5
+:::
+
+1. 恢复 `l17_timing_candidate.enc`，写下 Top、Run ID、视图和报告单位。把第 15 课合法性、第 16 课拥塞、第 17 课时序和第 14 课 PG 的最新证据关联到同一候选。若做过网表或几何变动，补跑受影响的检查。
+2. 用 Timing/Clock 对照 SDC、活动 View、生成时钟与例外。列出未约束时序端点及豁免依据，保留 ideal clock 标识和 Pre-CTS Hold 跟踪清单。检查时钟与重置的域归属，把 CTS 规格与输入 SDC 关联。
+3. 例题：布局合法，拥塞过关，Setup WNS 为 +10 ps，但 `report_analysis_coverage` 或项目等价报告显示两个未约束数据端点。状态记 FAIL，先核对生成时钟、视图绑定或 IO 约束。修正后重新出具覆盖率与 Setup/Hold 报告，再决定是否通过。
+4. 用实训包 `pre_cts` 节点生成 `l18_pre_cts.enc`，另开会话恢复并核对 Top、时钟、固定 Macro 和代表性路径。提交快照及伴随数据、网表和约束版本、日志、未关闭风险和可复现的 CTS 输入。通过后进入[第 19 课](/lesson/03-48-innovus-lesson17/#l19)。
+
 
 :::goal 完成 Placement 最终合法性检查，识别 Unplaced、Overlap、Off-grid 和 Pin Access 问题；通过 Early Global Route、Density Map 和 H / V Overflow 判断布局可布线性；按活动 Analysis View 检查 Pre-CTS Setup、WNS、TNS、DRV 和 Timing Coverage；能解释 Pre-CTS Ideal Clock 与 CTS 后 Propagated Clock 的区别；整理 Placement 数据库、优化后网表、DEF、约束、模式和检查报告；在新会话中恢复数据库，验证交接结果可复现；建立 CTS 前 Gate Review，明确已关闭问题、Waiver 和 NOT RUN 项。
 :::

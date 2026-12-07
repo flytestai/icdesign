@@ -1,8 +1,13 @@
 set stage3_root [file dirname [file normalize [info script]]]
 set stage3_nodes [dict create \
     init {{} l02_init} \
-    fp_pg {l02_init l14_fp_pg} \
-    pre_cts {l14_fp_pg l18_pre_cts} \
+    floorplan {l02_init l12_floorplan} \
+    pg_build {l12_floorplan l13_pg_built} \
+    pg_accept {l13_pg_built l14_fp_pg} \
+    place_legal {l14_fp_pg l15_place_legal} \
+    place_cong {l15_place_legal l16_cong_candidate} \
+    place_timing {l16_cong_candidate l17_timing_candidate} \
+    pre_cts {l17_timing_candidate l18_pre_cts} \
     cts {l18_pre_cts l22_cts} \
     cts_accept {l22_cts l32_clock_accept} \
     route_base {l32_clock_accept l38_eco_base} \

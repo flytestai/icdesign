@@ -12,11 +12,31 @@ summary: Placement 中文叫标准单元布局。本课除全局/合法化/详�
 ## 第 15 课时｜Placement 基础：标准单元全局布局 {#l15}
 
 :::note 本课实训
-- 主任务（建议实操 25–35 分钟）：Placement。
-- 交付：合法化前后未放置与违规数量。
-- 跟做范围：扫描重排属于项目有要求时的进阶分支。
+- 主任务（建议实操 30–40 分钟）：先恢复第 14 课验收的 PG 库，记录未放置与固定 Macro，运行基础标准单元布局并核对合法化。
+- 交付：l15_place_legal.enc、布局前后报告、零未放置与零未豁免合法性违规的证据。
+- 跟做范围：扫描重排、Multibit 和 Path Group 作为视项目选择的延伸。
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
+
+### 本课跟做｜从电源网格到合法 Placement
+
+:::fig stage3-l13-6.png | 真实 Innovus 20.10。①从 Place 找到布局入口。②在 All Colors 切换实例、行和约束的显示。
+22,5
+94,35
+:::
+
+1. 恢复 `l14_fp_pg.enc`。对照 PG 交接表核实 Top、MMMC、固定 Macro 与 IO、Blockage 和活动视图。记录移动单元总数及布局前的 unplaced 数。新会话确认没有载入试摆数据。
+2. 先保存基线。按第八节用本项目的标准布局动作生成结果，再取得工具的放置状态和合法性报告。项目的集成 `place_opt_design` 可能同时改变网表，变化应单独写入记录。
+3. 打开标准单元与 Row 叠层，抽查一个宏角和一个区域边界，确认实例贴合合法 Site。若报告出现 off-row，结合第 9 课的 Site/Row 审计查原因；若位置重叠，先确认 Macro 的固定状态与硬约束。
+
+:::fig stage3-lab-aust-placement.png | AUST 实验手册中的真实 Innovus 布局结果。①观察标准单元集中区域。②边界 Pin 与供电结构用于回查位置。
+55,52
+79,78
+:::
+
+4. 例题：布局前 1,260 个可移动单元未放置。布局后未放置为 0，但 `u_logic/u7` 仍有 1 处 off-row。先检查剪行与 Site，再执行项目允许的局部合法化。完成标志为未放置 0，未豁免违规 0，Macro 坐标和 IO 约束锁定。
+5. 用实训包 `place_legal` 节点保存 `l15_place_legal.enc`，把行和 Macro 证据交给[第 16 课](/lesson/03-45-innovus-lesson14/#l16)。截图参照 [AUST VLSI II Lab · Cell Placement](https://aust.edu/lab_manuals/EEE/EEE%204232_VLSI-II.pdf#page=110)。
+
 
 :::goal 能说出 Global / Legalization / Detailed 三个阶段各在做什么，以及为什么不能一步到位；能解释 Scan Reorder 为什么必须在 place 之后做（物理位置变了，链的顺序也得变）；能说出 group_path 四类分组与 effortLevel 的意义；能解释 pathmargin 这个「虚报目标」技巧为什么有效、代价是什么；能用脚本算出全设计单元总面积并反推 Die 尺寸；能判断 place 之后的密度、拥塞、WNS 是否达标。
 :::

@@ -12,11 +12,31 @@ summary: Core Utilization 表示标准单元面积与可放置区域面积之间
 ## 第 16 课时｜Placement 密度、目标密度与拥塞分析 {#l16}
 
 :::note 本课实训
-- 主任务（建议实操 25–35 分钟）：拥塞定位。
-- 交付：同一设置下 H/V Overflow 和一个热点。
-- 跟做范围：不要同时改目标密度与局部阻挡。
+- 主任务（建议实操 30–40 分钟）：定位真实 Placement 最差拥塞窗口，对照第 11 课 Floorplan 预检并跑一次单变量优化。
+- 交付：l16_cong_candidate.enc、同 GCell 的 H/V Overflow、局部截图、时序及合法性回归表。
+- 跟做范围：一次只调整一个因素，例如宏 Pin 一侧的 Partial Blockage。
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
+
+### 本课跟做｜在合法布局上修一个热点
+
+:::fig stage3-l14-2.png | 真实 Innovus 20.10。①定位 Place。②进入右侧 Overlay，按本机版本切换 Density 或 Congestion。
+22,5
+95,34
+:::
+
+1. 读取 `l15_place_legal.enc`，从第 11 课取出 `CH-01` 的坐标与层。先打开 Density，再开 Congestion。若位置重合，检查局部标准单元密度、Macro Pin 扇入以及第 14 课的 PG 占用。若拥塞出现在低密度区，优先查 Routing Blockage、PG 与接入能力。
+2. 锁定相同分析层、GCell、拥塞色阶和容量估计，保存一个 H/V 报告。用同一个局部窗口对照改动前后。
+
+:::fig innovus-doc-27.png | 真实 Innovus 拥塞命令和输出。①核对命令与本次条件。②读取总溢出与 H/V 分项。全芯统计需结合局部窗口坐标使用。
+30,12
+35,64
+:::
+
+3. 派生 B 版。例子给宏 Pin 侧增加一小片 Partial Blockage 疏散需求，随后重新合法化、分析拥塞与时序。若第 11 课在同位置就失败且有效轨道不足，给 Floorplan/PG 负责人返回坐标、层和容量，继续散单元可能改善有限。
+4. 实训 CSV 例题：局部 H 溢出 2.4% 降至 0.9%，门槛为不高于 1.2%。另检查相邻窗口、V 向溢出、固定 Macro 及 Setup/Hold。若相邻窗口恶化或时序退化超出项目容忍，先恢复基线。
+5. 用 `place_cong` 节点保存选中的 `l16_cong_candidate.enc`，保留 A/B 参数和报告供[第 17 课](/lesson/03-46-innovus-lesson15/#l17)核对。
+
 
 :::goal 区分 Core Utilization、Placement Density 与 Routing Congestion；能解释 Target Density 的作用，以及过高 / 过低密度的风险；使用 Density Map 识别局部高密度区域；通过 Early Global Route 和 Overflow 分析布线拥塞；能独立完成 setPlaceMode 的拥塞力度与 Module Padding 调整思路；使用 Partial Placement Blockage（Density Screen）缓解局部热点；完成优化前后对比，记录 Density、Overflow、Timing 和面积变化。
 :::
