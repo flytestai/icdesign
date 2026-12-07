@@ -3,12 +3,12 @@ id: _interview
 title: 面试实战题库
 en: Interview Bank
 tags: [面试, 求职]
-summary: 七轮真实 PR 后端面试的 89 道真题与参考答案：项目概况、电源与签核、低功耗与 UPF、时钟树与 H-tree、多工艺节点（28/40/12/7nm）、时序收敛与 IR drop，按面试官追问逻辑组织，口语化可直接作答。
+summary: 九轮真实 PR 后端面试的 98 道真题与参考答案：项目概况、电源与签核、低功耗与 UPF、时钟树与 H-tree、多工艺节点（28/40/12/7/4nm）、时序收敛与 IR drop、Tcl 脚本，按面试官追问逻辑组织，口语化可直接作答。
 ---
 
 ## 怎么用这份题库
 
-> 这是七轮真实的 PR（物理设计）工程师面试记录，共 89 题。每题给出**参考答案**（口语化、按真实面试的节奏说）和**追问 / 加分点**（面试官大概率会往下挖的方向）。
+> 这是九轮真实的 PR（物理设计）工程师面试记录，共 98 题。每题给出**参考答案**（口语化、按真实面试的节奏说）和**追问 / 加分点**（面试官大概率会往下挖的方向）。
 > 建议的练法：先不看答案自己说一遍，再对照答案补齐漏掉的层次，最后把「追问 / 加分点」里的数字口径背熟 —— 面试官验证你是否真做过，靠的就是这些细节。
 
 ## 统一口径：先把项目的数字背熟
@@ -26,6 +26,7 @@ summary: 七轮真实 PR 后端面试的 89 道真题与参考答案：项目概
 | 低功耗 | 模块内 power gating：常开域（AON）+ 可关断域，同一 0.9V 电压轨经 power switch 切断；跨域信号加 isolation；UPF 描述 + Innovus 实现 |
 | 节点经历 | 28nm 消费类（前公司，全自动 CTS）→ 40nm 车规（现公司，3 block 主责）→ 12nm / 7nm 大 block 参与（ARM 集群、多电压域、手工 H-tree） |
 | 频率口径 | 40nm 车规 CPU 160MHz；7nm cluster TT 2GHz / SSG 1.7~1.8G；最低信号绕线层 M2（M0/M1 归 PG 和 pin access） |
+| 4nm AI 项目 | 三星 4nm AI 算力 SoC（外接甲方项目）：12 层金属，die 数百 mm² 级；团队 4 人（top 集成 / 模拟接口 / 甲方核心模块 tie-in / 我负责 bus 互联子 block）；主时钟 global skew 35ps、sink 约 2.8 万个 |
 
 ## 第一轮 · 项目概况
 
@@ -201,6 +202,29 @@ summary: 七轮真实 PR 后端面试的 89 道真题与参考答案：项目概
 18. 利用率是多少 | 口径：**40nm 车规的 CPU 子系统 65%**——这个数是布线资源、时序余量、车规 corner 翻倍三个因素权衡出来的，不敢贴 70% 以上；**外设互联 0.6mm² 的块 70% 上下**——macro 少、逻辑规整，可以紧一点；**7nm 项目 55% 左右**——FinFET 的 density 规则和 congestion 压力让利用率进一步下调。**回答利用率不能只报一个数**：要带"为什么是这个数"——利用率的本质是在"面积成本"和"收敛难度"之间做买卖，每个项目的成交价不一样。 | 追问"利用率低了面积浪费怎么办"：答跟架构拉锯——留 margin 是为了一次收敛，返工一轮 tapeout 延期的代价远大于这一点面积。
 ?19. mem2reg 和 reg2mem 的时序是怎么做的 | memory 周边的路径是块里最难缠的一类，我分四步处理。**第一步是约束口径**：mem 的读出和写入时序用库里的 AC 特性（access time、setup/hold 对 clock 的 arc）签核——memory compiler 出的 lib 里都有，先把这些 arc 的口径和前端对齐。**第二步是物理布置**：reg 尽量靠近 mem 的数据 pin 摆——mem 的 access time 已经吃掉一大段预算，再长绕线就爆；mem 周边**提前留 buffer 通道**，因为 mem pin 的 transition 差，进出都要插 buffer 整形。**第三步是分类修**：mem2reg 的 hold 修在 mem 侧数据端（不影响别的路径）、setup 靠 buffer 链和高层走线；reg2mem 关心地址和控制信号的 setup，还有 write enable 的脉宽检查。**第四步是特殊模式**：MBIST 模式的时序单独看——测试时钟下 mem 路径也要过。**一句话：mem 路径的核心思想是"把绕线和 transition 的浪费在物理层提前消灭"。** | 加分：报一个真实数字——mem access time 占掉路径预算的一半，所以物理布置比逻辑优化更关键。
 ?20. reg2reg critical data timing 单独分组 | 对，关键路径我们一直是**单独分组管理**的。**做法三层**：**第一，PT 里建 path group**——把 reg2reg 的关键路径（数据主路径、高频集群内部）单独成一个 group，set_critical_range 圈住，和 IO 路径、clock path 的报告分开，谁违例一目了然。**第二，ECO 和 CCO 的优先级**：path group 是 ECO 资源分配的依据——critical group 里的违例优先修，useful skew 的借用也优先服务这一组，且只允许在组内评估影响面。**第三，流程协作**：critical path 有明确的 owner 制——每条最差的 path 指定跟进人，周会单独过 critical 报告，ECO 的效果按 group 统计。**这么做的本质**：critical 路径是稀缺资源的竞争者，混在大池子里会被非关键路径的修复动作稀释注意力——**分组就是把"最值钱的时间预算"单独看管起来**。 | 加分：报一个数字——critical group 里最差 path 从多少皮秒修到全绿用了几轮，跟前面的收敛曲线呼应。
+:::
+
+## 第八轮 · Tcl 脚本与 Pin（题 1~4）
+
+> 这一轮考的是**脚本手感和 dbGet 的熟练度**——后端面试里脚本题的答案要点是"给出可直接跑的命令 + 说清业务目的"，光背命令不算会。
+
+:::interview 第八轮 · Tcl 脚本与 Pin（题 1~4）
+1. 抓 clk 属性的 port | 两条路，看手头有什么数据。**有 SDC 的时候最准**——clock port 的权威定义来自 create_clock，直接反查：`foreach c [all_clocks] { lappend ports [get_ports -of_objects [get_attribute $c sources]] }`，抓出来的就是所有时钟源 port。**没有 SDC 或者要快速过滤的时候用 dbGet**——port 的 `isClock` 属性在 Innovus 里是现成的：`dbGet [dbGet top.terms.isClock == 1 -p].name`，一行抓出全部 clock port。再加一层保险的做法是命名规则兜底——`lsearch -glob [dbGet top.terms.name] *clk*`，有的项目 clock port 命名不齐，三种手段交叉着用最稳。**这个脚本的实际用途**是 clock 相关检查的第一步——抓到 port 才能查它们的 transition、fanout、和 entering 的 clock 结构。 | 加分：能当场说出 dbGet 的过滤写法（`dbGet xxx.attr == 值 -p` 这个模式）说明是天天用的手。
+2. 抓取所有 reg 或者所有的 mem | **抓 flop**：Innovus 里 flop 有现成属性——`dbGet [dbGet top.insts.isFlop == 1 -p].name`；PT 里用 `get_cells -hierarchical -filter "is_sequential == true"`。**抓 mem**：mem 是 macro，两种口径——按属性 `dbGet [dbGet top.insts.isMemory == 1 -p].name`，或按 ref_name 模式匹配：`get_cells -hierarchical -filter "ref_name =~ *RAM* || ref_name =~ *MEM*"`——后者更常用，因为 memory compiler 产出的 cell 名字带 RAM/MEM/SRAM 后缀，模式匹配一眼能审计。**这两个脚本的日常用途**：统计 instance 构成（flop 多少、mem 多少）、给 mem 批量加 keepout、给 flop 分类跑 special 处理——都是 floorplan 和 ECO 阶段天天用的底料。 | 加分：提醒 ref_name 匹配要小心误伤——比如名字里带 MEM 的普通 cell，最好和库清单交叉验证。
+3. 写脚本都抓取什么 | 我的脚本抓的都是**签核和 review 要用的数**，按用途分四类。**一类是 QoR**：WNS、TNS、违例 path 数、各 corner 的对比——每轮迭代自动汇总成一张表，不用手工翻报告。**二类是物理状态**：utilization、density 分布、DRC 数、congestion overflow、PG 的 IR 结果。**三类是 clock 数据**：各时钟的 skew、latency、sink 数量、transition 超标数——CTS 质量的量化。**四类是构成统计**：flop/mem/ICG/isolation cell 的数量和分布——低功耗检查和面积分析用。**我的原则是"报告自动出、人只做判断"**——所有要 review 的数字都进脚本，每天跑批自动更新，谁来问都是最新数。 | 加分：能说出脚本的输出形态——汇总成 CSV 或表格发团队群，这是真实的日常。
+4. 摆 pin 吗 | 摆过，这个口径和前面第三轮一致：block 级的 pin 是我摆的——上层下放 pin guide，我在 block 边界摆，那个 40nm block 大概 800 多个信号 pin。**摆的原则**：时钟 pin 靠时钟入口方向、数据总线按对端位置分组、时序关键的 pin 避免 cross-track、模拟相关靠角上加隔离；先 place_pins 自动摆一轮，再手工调关键的几十个。4nm 那个 bus block 也一样做——数量更大，自动摆完重点手工调 clock 和跨域信号的 pin。 | 与第三轮题 11 口径完全一致——多轮面试问到同一题，答案的数字和原则必须对得上。
+:::
+
+## 第九轮 · 三星 4nm AI 算力项目深挖（题 1~5）
+
+> 这一轮围绕一个**外接甲方项目**展开：三星 4nm AI 算力 SoC，12 层金属。项目框架的口径：团队 4 人——一人做 top 集成、一人做模拟接口数字、一人对接甲方核心模块（tie-in），我负责 bus 互联子 block。AI 算力芯片的特点是**数据通路密集、时钟网络庞大、电流大**，这一轮的答案都挂在这三条线上。
+
+:::interview 第九轮 · 项目深挖（题 1~5）
+1. 从项目开始详细介绍一下 | 我从头到尾捋一遍。**项目背景**：三星 4nm 的 AI 算力 SoC，外接甲方项目——甲方出架构和核心计算模块，我们做物理实现，12 层金属，die 是数百 mm² 级的大芯片。**团队配置**：我们 4 个人——一人负责 top 集成、一人做模拟接口数字部分、一人对接甲方核心模块的 tie-in（那块是甲方给的，我们做物理对接），**我负责 bus 互联子 block**——AI 模块之间的高速数据通路和总线矩阵，利用率 55% 到 60%，是整个项目里绕线最密集的块之一。**流程**：甲方交付 netlist 和约束 → 我们做 floorplan（top 切 outline）→ place 迭代 → 手工 H-tree 长主时钟 → route → signoff 支持，corner 跑批是全组一起扛的。**我这条线的产出**：block 从零到 signoff 数据交付，中间最费劲的是 congestion 和 clock，后面细说。 | 这题是让你铺背景，两三分钟讲完就停，把深挖的口留给面试官。
+2. 你做这个项目中有没有一些重点难点，怎么解决的 | 两个最重。**难点一是 congestion**：bus block 的本质是"全是数据通路"——总线宽、并行度高，绕线需求天然比普通逻辑大，place 阶段 global route 预估的 overflow 一大片。**解法是提前干预**：floorplan 时就按数据流方向定 macro 和通道，stripe 让出一部分低层资源，place 里对高扇出总线做 restructure——把"大总线"拆成"多条窄流"分散到不同层，最后 overflow 收敛到趋势健康。**难点二是时钟**：AI 模块 flop 量巨大，clock 网络 sink 几万个，纯自动树 latency 和功耗都不可接受，**上了手工 H-tree**——两级 spine 加叶子自动 balance，这块下面会细讲。**辅助难点是 EM/IR**：AI 算力电流大，PG 网格比常规项目密一档，动态 IR 用真实波形签的。**一句话总结：4nm AI 项目的难点全是"量大"带来的——量大就要提前规划，不能等工具报错。** | 加分：难点的量词要具体——sink 几万、12 层金属、overflow 多少，这些数字是 AI 项目的身份证。
+?3. 哪个时钟 skew 小于 40p，有多少 sink 点 | **主时钟——cluster 内部的 core clock，global skew 控制在 40ps 以内，我们做到 35ps 左右；sink 数量约 2.8 万个**。这个时钟是手工 H-tree 的主战场：两级 spine 加叶子自动 balance，为什么要死守 40ps——AI 模块频率高、路径短，skew 占路径预算的比例比低速设计大得多，skew 每 10ps 都是实打实的 setup 余量。**其它时钟的口径**：低速配置时钟的 skew 目标放宽到 60 到 80ps——工具自动树就能达标，没必要为它做手工树；跨时钟域之间的 skew 不做统一要求，按 CDC 约束处理。**这个数字的来源是签核报告**：CTS 报告的 global skew 加上 STA 在 OCV 下的复核，两个数都留档。 | 加分：区分"目标 40ps、做到 35ps"——留了余量的数字比正好卡线的数字可信。
+4. 在 STA 中 skew 是多少 | 这个问题问到了两套数字的关系。**CTS 报告的 skew 是树的属性**——global skew 35ps，全树最晚减最早的差。**STA 里看的是路径属性**——每条时序路径的 clock skew 是这条路径两端 flop 的实际到达差，加上 OCV/CRPR 之后各不相同：**关键路径上 setup 方向的有效 skew 大概 20 到 50ps 波动**，有的路径是正 skew（帮 setup）、有的是负 skew（吃 margin）——因为手工树的各分支 latency 天然有差异，加上 PVT 修正，STA 口径下每个 sink 的 clock arrival 都不一样。**为什么两个数都重要**：CTS skew 是"这棵树做得好不好"的验收，STA 的 per-path skew 才是"这条路能不能收敛"的实况——签核时我们看的是后者，前者是质量保证。 | 这题考的是"树属性 vs 路径属性"的理解深度，答出 OCV 后 per-path skew 各不相同就到位。
+?5. Htree 是怎么做的 | 4nm 这个块的 H-tree 按老流程走，但有两个新东西。**流程还是四步**：定拓扑——按 sink 分布定两级 spine 加一级叶子；定驱动和线——buffer 逐级加大，主干 NDR（双宽加屏蔽）；配平——旋转对称、分支 delay 按预算表控制；验证——report_clock_tree 加 OCV 下的 STA 复核。**sink 2.8 万个的量级下，叶子层完全靠工具**：spine 的每个叶子分支末梢接一片 sink 区，工具在片区内自动 balance，我们只管片区之间的均匀。**4nm 特有的两个处理**：一是 clock buffer 和绕线的 EM 余量按车规级别评估——AI 芯片常年在高负载下跑，时钟树的 EM 裕量不能按消费类给；二是 clock 的动态功耗大，spine 的深度和 buffer 强度做过功耗/latency 的权衡——多一级 spine latency 略涨，但每级驱动更省功耗。**最终交付的口径**：global skew 35ps、latency 在预算内、duty 和 transition 全部干净。 | 这题是前面第五轮 H-tree 系列的总纲题——答案的骨架一致，新东西只有"EM 按 7nm 车规级评估"和"功耗/latency 权衡"这两点。
 :::
 
 ## 面试官视角的提醒
