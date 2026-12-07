@@ -137,7 +137,10 @@ def main():
     pack = root / "downloads" / "stage3-innovus-lab.zip"
     if pack.is_file():
         with ZipFile(pack) as project:
-            required = {"README.md", "powerplan-reference.md", "flow.tcl", "review.py", "rtl/stage3_block.v", "inputs/top.sdc"}
+            required = {
+                "README.md", "powerplan-reference.md", "flow.tcl", "review.py",
+                "rtl/stage3_block.v", "inputs/top.sdc", "cases/floorplan-review-template.md",
+            }
             if project.testzip() is not None or not required.issubset(project.namelist()):
                 fail.append("阶段三实训包损坏或不完整")
     else:

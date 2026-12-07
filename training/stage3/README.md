@@ -11,6 +11,8 @@
 
 `cases/diagnostics.csv` 还可用于各阶段的桌面练习。第 08、11 课比较同层资源下的通道宽度，第 14 课解释 PG 连通通过后为何仍可能出现压降，第 16 课比较同一 GCell 和层容量条件下的溢出，第 39–41 课检查 ECO 连通与 Fill 后 Setup。表内门槛是练习题的给定条件。每题写下应变更的一个因素、回归项和需要保留的证据。供电预算、多域 UPF 和复杂 Via 检查可查 [PowerPlan 进阶参考](powerplan-reference.md)。
 
+第 09–12 课可使用 [Floorplan 实训记录模板](cases/floorplan-review-template.md)，依次提交 Row 与 Pin 审计、层次约束试摆、同窗口拥塞对照、恢复与交接。每一课填写同一项目的版本和证据路径。
+
 ## 上机准备
 
 本机需有 Cadence Innovus 20.10 Legacy UI 或经实验室验证的兼容版本、有效许可和被授权使用的标准单元库。先通过实验室综合流程读取 RTL 和 SDC，生成顶层 `stage3_block` 的映射网表。SDC 的 `4.000`、`0.400` 等是以 ns 为基础的教学起点，通过工具单位报告确认后再使用。

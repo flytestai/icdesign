@@ -21,6 +21,8 @@ summary: 41 个独立课时、统一练习项目、各阶段交接证据与进�
 
 [下载阶段三统一项目实训包](/downloads/stage3-innovus-lab.zip)
 
+第 09–12 课使用包内 `cases/floorplan-review-template.md`。四课共用一份记录，依次填写 Row/Pin、约束组、通道 A/B 和验收恢复证据。
+
 | 验收课 | 保存点 | 操作与交接证据 |
 |---|---|---|
 | [02 导入](/lesson/03-33-innovus-lesson2/#l2) | `l02_init.enc` | 顶层、端口和活动视图，导入日志，新会话恢复 |
