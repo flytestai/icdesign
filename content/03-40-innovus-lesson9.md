@@ -124,3 +124,34 @@ B 满足入框，但框内标准单元估算占用 84.8%，余量小于 25%。C 
 | 试摆通过，区域边缘出线困难 | 在同视图标出密集 Pin、Macro、布线阻挡和局部容量 | 同一坐标的前后比较与下一课复查项 |
 
 交出 A/B 的实际变化项、保持固定的设置、成员入框数和一次选择理由。桌面题可以追加一问：把 C 改成 Fence 后，原来位于框内的组外逻辑去哪里？在作出判断前先检查周围区域的有效行和通道。把区域坐标与报告带到[第 11 课](/lesson/03-41-innovus-lesson10/#l11)。界面参照 [Cadence Innovus 19.11 用户指南 · Grouping Instances](https://qn1-next.xuetangonline.com/17315629791804.pdf#page=246)。
+
+### 六、创建五类约束并用 Tcl 复建
+
+**准备**　在第 9 课快照的独立副本操作。记下原有 Blockage 名称与组成员。选 Core 内不覆盖固定 Macro 的小窗口，下面的坐标和金属层用自己的项目值替换。
+
+:::fig innovus-doc-24.png | 项目原图中的 Innovus 工具栏与版图。①从工具栏打开 Placement Blockage 相关功能。②在宏外选试验窗口。③查看选定的约束边缘。
+24,19
+64,53
+59,73
+:::
+
+**步骤 1**　用 Group Instances 创建测试 Fence，核对成员和坐标。回读该动作在 `innovus.cmd` 中的记录，保存到自己的 Tcl。通过第 8 课的入口用 GUI 创建一个 Soft Blockage，记录同一会话的命令。其他类型可参考下例，四个测试框便于分别观察。
+
+```tcl
+createPlaceBlockage -type hard -box {30 30 45 45} -name l10_pb_hard
+createPlaceBlockage -type partial -density 50 -box {48 30 65 45} -name l10_pb_partial
+createPlaceBlockage -type soft -box {30 50 45 65} -name l10_pb_soft
+createRouteBlk -name l10_rb_m3 -layer {M3} -box {48 50 65 65}
+```
+
+已用 GUI 创建 Soft 的副本，直接核对属性和日志。把上面的完整建组过程录入脚本之后再到干净的副本回放，避免在同一库重复创建。使用项目版本所支持的命令选项。Partial 的百分比按当前命令定义解释，回读实际存储的密度限制。
+
+:::fig innovus-doc-25.png | 项目原图中的 Innovus Floorplan 菜单。①打开 Floorplan。②指向 Edit Floorplan。③选择 Create Routing Blockage，再在本机设置里指定目标层。
+14,13
+24,47
+57,60
+:::
+
+**步骤 2**　执行项目版本支持的按名称删除操作，例如删除 `l10_pb_hard`，并复查原有项目约束和其他测试约束。随后打开一份同样的干净副本，运行保存的脚本，逐一比对名称、种类、坐标、密度与阻挡层。验收时还应确认原有项目对象的数量及属性一致。
+
+**交付**　一个 Fence 的成员表、四种阻挡的截图和属性表、可复建的 `l10_constraints.tcl` 与回放日志。保留第 8 课的既有项目约束，并把影响 `CH-01` 的约束名称带入第 11 课。

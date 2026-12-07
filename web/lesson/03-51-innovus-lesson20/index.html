@@ -170,13 +170,13 @@
       <p class="hero-en">Lesson 20: Running CTS and Initial Result Analysis</p>
       <p class="hero-sum">CTS 的任务是把 Ideal Clock 变成实际的时钟网络。它会在时钟源和时钟 Sink 之间插入 Clock Buffer / Inverter，构建分支，并对时钟网络进行详细布线。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正文、代码和练习估算，实机操作与工具运行另计">阅读估算 ≈29 分钟</span>
+        <span class="pill" title="按正文、代码和练习估算，实机操作与工具运行另计">阅读估算 ≈30 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="29"><section class="ch" id="l22" data-ch="l22" data-title="第 22 课时｜正式运行 CTS 与结果初步分析">
+    <article id="article" data-est-min="30"><section class="ch" id="l22" data-ch="l22" data-title="第 22 课时｜正式运行 CTS 与结果初步分析">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l22"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <div class="note"><div class="note-h">本课实训</div><ul><li>主任务（建议实操 30–40 分钟）：首次 CTS。</li><li>交付：l22_cts.enc、Sink 覆盖、时钟树与最差路径。</li><li>跟做范围：确认使用完整 CCOpt 还是仅建树模式。</li><li><a href="/lesson/03-01-innovus-plan/#practice">统一项目与各阶段验收</a></li></ul></div>
 <div class="goal"><span>本章目标</span>能解释 ccopt_design -cts 与完整 ccopt_design 的执行区别；能独立完成 CTS 运行前数据库备份和前置检查；能解释 Clustering、Virtual Balancing、Physical Implementation 三个内部阶段；在正确的 Post-CTS 约束和活动视图下执行 CTS；生成 Clock Tree、Skew Group 和 Post-CTS Timing 报告；检查 Clock Buffer 数量、Tree Level、Area、Insertion Delay 和 Skew；使用 CCOpt Clock Tree Debugger 进行树状检查和 Layout Cross-Probing；识别常见 CTS 失败原因，并学会从同一 Pre-CTS Checkpoint 恢复重跑。</div>
@@ -347,6 +347,11 @@
   <div class="iv-q"><span class="iv-no"></span>为什么说「跑完了」不等于「跑好了」？</div>
   <div class="iv-a">命令不报错只说明流程走通。真正的质量要看 buffer 数、树深、clock area、insertion delay、skew 五个指标，这些不检查问题会在后面阶段放大。</div><div class="iv-extra"><b>追问 / 加分</b>追问：如果指标都正常但时序还差，该查什么？答：查数据路径问题（place 阶段留下的）或约束问题，不是树的问题。</div>
 </div></div>
+<h3>上机补充：把建树日志和输出报告对应起来</h3>
+<p>开始运行前记下活动 Clock、Analysis View、所用 CCOpt 模式与初始化检查摘要。启动后从自己版本的日志找最近完成的工作，把关键文字映射成可核对的对象。</p>
+<div class="tbl"><table><thead><tr><th>日志中的工作</th><th>输出中要找什么</th><th>查到不一致时</th></tr></thead><tbody><tr><td>Clock 源、Sink 及分组追踪</td><td>Clock Root、目标 Sink 数、Skew Group</td><td>先核对 Generated Clock、库时钟 Pin 和所用 SDC</td></tr><tr><td>缓冲、门控处理、建树</td><td>树里新增的实例、ICG 归属、可用 Master 与布线规则</td><td>看库约束和项目的 ICG clone 设置</td></tr><tr><td>加入时钟到达时间并执行报告</td><td>活动 View、Propagated Clock、Setup/Hold 与 DRV</td><td>比较同模式的前后结果，检查报告是否引用当前快照</td></tr></tbody></table></div>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-project-postcts-report-console.png" data-fig="stage3-project-postcts-report-console.png" data-fig-steps style="position:relative"><img src="/fig/stage3-project-postcts-report-console.png" alt="《04 innovus项目》原始 Innovus 命令窗口。①查看 timeDesign 的选项。②区分 Post-CTS、Post-Route 和 Pre-CTS。③要报 Hold 时，核对相应的选项。" loading="lazy" decoding="async"><span aria-hidden="true" style="position:absolute;left:36%;top:22%;transform:translate(-50%,-50%);display:grid;place-items:center;width:1.5em;height:1.5em;border:1px solid #fff;border-radius:50%;background:#063a72;color:#fff;box-shadow:0 0 0 1px #063a72;pointer-events:none;font:700 clamp(10px,1.7vw,14px)/1 sans-serif">1</span><span aria-hidden="true" style="position:absolute;left:71%;top:51%;transform:translate(-50%,-50%);display:grid;place-items:center;width:1.5em;height:1.5em;border:1px solid #fff;border-radius:50%;background:#063a72;color:#fff;box-shadow:0 0 0 1px #063a72;pointer-events:none;font:700 clamp(10px,1.7vw,14px)/1 sans-serif">2</span><span aria-hidden="true" style="position:absolute;left:68%;top:36%;transform:translate(-50%,-50%);display:grid;place-items:center;width:1.5em;height:1.5em;border:1px solid #fff;border-radius:50%;background:#063a72;color:#fff;box-shadow:0 0 0 1px #063a72;pointer-events:none;font:700 clamp(10px,1.7vw,14px)/1 sans-serif">3</span></a><figcaption>《04 innovus项目》原始 Innovus 命令窗口。①查看 timeDesign 的选项。②区分 Post-CTS、Post-Route 和 Pre-CTS。③要报 Hold 时，核对相应的选项。</figcaption></figure>
+<p><strong>故障题</strong>　题设功能时钟初始期望 256 个 Sink，首次报告只有 248 个。即使日志显示运行结束，仍要定位缺失 8 个的共同层次。先查输入时钟、生成时钟、例外和 Sink 类型，确认后生成新快照及报告。到 <a href="/lesson/03-57-innovus-lesson26/#l28">第 28 课</a>继续定位一条已建成的路径。</p>
   <div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">学完本课 · 下一课 →</button></div>
 </section></article>
 
@@ -365,6 +370,8 @@
     </div>
   </main>
 </div>
+<link rel="stylesheet" href="/assets/figure-steps.css?v=b06b799d9d08">
+<script src="/assets/figure-steps.js?v=a39bdcb44e3c" defer></script>
 <script src="/assets/shell.js?v=b6fb9cbd0b93"></script>
 <script src="/assets/tcl.js?v=b6fb9cbd0b93"></script>
 <script src="/assets/app.js?v=b6fb9cbd0b93"></script>

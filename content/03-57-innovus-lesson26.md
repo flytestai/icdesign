@@ -530,3 +530,32 @@ puts "CTS QOR REVIEW FINISHED: $run_id"
 - 能用 buffer/sink 比值和树深判断资源是否合理
 - 能给出「这棵树建得好不好」的综合判断，而不只看有没有违例
 :::
+
+### 上机补充：从一条报告走到真实版图
+
+**步骤 1 · 选路径**　在同一快照读取 Post-CTS 的最差路径，挑一条已复现的 Setup 路径，写下 Startpoint、Endpoint、Clock、View 与 Slack。优先保留完整时钟路径信息，同时抽查对应 Hold View。
+
+:::fig stage3-project-report-timing-console.png | 《04 innovus项目》中的真实 Innovus 命令提示。①查看本机 report_timing 选项。②用 from/to 锁定端点。③核对 path type、View 与 setup/hold 的报告方式。
+16,8
+39,25
+77,64
+:::
+
+**步骤 2 · 打开调试窗口**　使用实际版本的 Global Timing Debug 打开当前设计的路径，按相同的 View 和端点筛选。Word 还列出导入可机读报告再高亮的方式，其生成和加载选项按当前版本帮助核实。若导入失败，回到原快照重新生成最近的报告。
+
+:::fig stage3-project-timing-debug-window.png | 《04 innovus项目》原始 Innovus Timing Debug 界面。①从顶部菜单打开调试工具。②核对调试窗口顶部的范围。③从路径列表选一条明确的路径。④到版图复核其物理走向。
+28,24
+71,47
+65,82
+21,37
+:::
+
+**步骤 3 · 叠加 Clock Tree**　分别跟踪 Launch 和 Capture 的时钟路径，记录共享节点、可疑长分支和进入 Macro 的 Clock Pin。将 report 中的 cell delay 与 net delay 对照版图。如果 net delay 大并且出现折返，先判断距离或阻挡；若 cell delay 由许多级缓冲累积，先核对负载、约束与缓冲级数。
+
+:::fig stage3-project-clock-path-trace.png | 《04 innovus项目》原始 Innovus 版图。①跟踪高亮路径的起始侧。②看水平长段经过的区域。③回看转折与端点附近，再与 Full Clock 报告核对。
+8,74
+55,69
+86,73
+:::
+
+**交付**　同一 Run ID 的完整报告、窗口截图、图上从报告定位到的三个点、根因和复验项目。将一条案例带到[第 31 课](/lesson/03-60-innovus-lesson29/#l31)，用同一证据决定是否调整。

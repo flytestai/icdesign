@@ -6,7 +6,7 @@ title: 第 35 课时｜Routing 基础与 Global Route 实战
 en: Lesson 33: Routing Basics and Global Route
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: Routing 是把连接关系变成金属线与 Via。本课除 Track/GCell/Global Route 基础外，补充三个布线引擎的真实分工（globalRoute 规划、sroute 走电源、nanoroute 走信号，顺序不可乱）、short 与 open 的判据（short 两位数算好）、以及 short 分析三步法：先对照 congestion 图、再按三种位置分类、最后判断该修还是该回头改 FP。
+summary: 学习 Track、GCell、Global Route 与不同网络的布线职责。按规则、网络、层与位置对照拥塞和 Short/Open，判断局部处理或回到上游。
 ---
 
 ## 第 35 课时｜Routing 基础与 Global Route 实战 {#l35}
@@ -217,14 +217,7 @@ globalRoute
 
 ### 六之二、short 和 open：Route 阶段的两个核心指标
 
-Route 跑完，说到底就看两个数字。文档给了明确的判据：
-
-| 指标 | 好（两位数） | 警惕（三位数） | debug（上千） |
-|---|---|---|---|
-| **short（短路）** | 几十个 | 一两百 | 上千或上万 |
-| **open（断路）** | 个位数 | 几十 | 上百 |
-
-**「short 两位数算比较好」怎么理解** 一个几十万实例的设计，route 完剩几十个 short，说明布线器基本走通了，剩下的是**局部冲突**，可以定向修。如果 short 上千，说明**根本没走通**——硬修修不完，必须回头改上游。
+Route 的 Short/Open 总数用于追踪趋势。先核对检查范围和规则，再按信号、时钟、PG、位置和层分组。集中在少数位置的项目可评估局部处理，成片的同类问题应先对照路由容量、前序 Placement 与宏 Pin 接入。工程预检中的残留项和最终放行分别记录；需要关闭的项目按签核规则清零，批准的豁免保留依据。
 
 ### 六之三、short 分析三步法：先看位置，再判原因
 
@@ -287,7 +280,7 @@ route 之后的 short 扎堆区域
 **第三步：判断「该修」还是「该回头」**
 
 ```text
-short 少（两位数）+ 集中在少数位置   → 定向修，值得
+问题集中在少数位置且接入资源可用   → 评估定向修复
 short 多（上千）  + 散布全片          → 修不动，回头改 FP / 降密度
 ```
 
@@ -610,12 +603,9 @@ puts "GLOBAL ROUTE FINISHED: $run_id"
 
 **判据**：
 
-| 工艺 | 可接受 overflow |
-|---|---|
-| 40nm 等成熟工艺 | **< 1%** |
-| 先进工艺（3nm 等） | 0.1% ~ 0.2% |
+按当前项目规定比较同层、同方向和同窗口的数字。全局汇总与一个窄通道的局部峰值分别分析。
 
-**后果**：凭颜色判断容易踩线——「看起来只有一点橙」的地方，overflow 可能已经 3%，进 detail route 必然绕不通。
+**后果**　颜色设置不同会改变视觉严重程度。进入 Detailed Route 前核对数值、窗口和关键 Pin 的候选接入。
 
 **做法**：颜色只用来**定位在哪里**，数字才用来判断**严重不严重**。
 :::

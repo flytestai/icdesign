@@ -81,3 +81,27 @@ timeDesign -postRoute -hold -outDir reports/l38/hold
 - 能恢复原样基线并重现一个问题，说明该问题的检查来源。
 - 能判断哪些项目允许继续、哪些需要处理，并把未执行项显式标出。
 :::
+
+### 五、用三个热点坐标挑出一个 ECO 目标
+
+Word 把问题分成宏间通道、宏角转弯和 IO/宏端口相邻的边界。检查时从第 11、16 课取坐标，再把第 38 课的 DRC Marker、连通与寄生报告对到同一布线版本。
+
+:::fig innovus-doc-04.png | 真实 Innovus 工具栏。①打开 Violation Browser，在实际项目中选择检查类别与规则，再定位一条违规。
+38,16
+:::
+
+:::fig stage3-project-open-markers.png | Cadence 手册中的真实 Innovus 开路定位视图。①观察 Marker 边界。②识别同一网络的不同开路岛。③与报告提供的端点和层对照。截图画的是 Open，Via Spacing 需切换到对应的几何规则记录。
+22,61
+69,19
+22,91
+:::
+
+开路图来自 [Cadence Innovus 用户指南 · 开路岛定位](https://qn1-next.xuetangonline.com/17315629791804.pdf#page=1195)。
+
+| 位置 | 先找的证据 | 去向 |
+|---|---|---|
+| CH-01 宏间 | 多个 Marker 是否集中在同方向和同层，局部是否缺有效轨道 | 系统性容量问题回查 Floorplan；孤立问题交给 ECO |
+| CH-01 宏角 | 核对 Via 间距、层对、受影响 Pin 及进入路线 | 选定一条网和一个合法接入方案 |
+| IO 边界 | 对照 Bus 顺序、Pin 层、旁边标准单元密度和信号入线 | 局部需求过密时回查 IO 和 Placement |
+
+**交接案例**　宏角的单一 Via Spacing Marker 关联 `net_bus[3]`，所在窗口的 EGR 为零，相邻位置有备选换层点。同一次运行的 Open/Short、DRC、天线和路径报告作为基线。把 Rule ID、两层坐标、网名、截图与所用 RC/View 交给第 39 课，标明基线有待修项。企业阶段门槛由项目指定，发布时单独核对应关闭项与批准豁免。参见 [Cadence Innovus 用户指南 · Violation Browser](https://qn1-next.xuetangonline.com/17315629791804.pdf#page=1231)。

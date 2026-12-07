@@ -6,7 +6,7 @@ title: 第 8 课时｜Macro Halo、Blockage 与通道规划
 en: Lesson 8: Halo, Blockage and Channel Planning
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: 上一课把 Macro 摆到位，本课解决 Macro 周围的空间怎么保护。除 Halo 与四种 Blockage 的选择决策表之外，重点讲拥塞的量化判据：congestion map 颜色怎么读、overflow 不超过 1%、先进工艺 0.1%~0.2%，以及「route 大量 short 要回头查 place 拥塞图」这条因果判断。
+summary: 用 Halo 和 Blockage 管理 Macro 周围的空间，按项目口径比较 H/V Overflow，并追踪布线违规与 Placement 热点的关系。
 ---
 
 ## 第 8 课时｜Macro Halo、Blockage 与通道规划 {#l8}
@@ -36,7 +36,7 @@ summary: 上一课把 Macro 摆到位，本课解决 Macro 周围的空间怎么
 :::
 
 :::term Overflow | 溢出量
-拥塞的量化指标，表示「想走的线超出能走的轨道」多少，分横向（H）和纵向（V）。工程判据：一般不超过 1%，先进工艺（如 3nm）0.1%~0.2%。
+拥塞溢出表示轨道需求超出有效容量的部分，分横向（H）和纵向（V）。验收要核对层、窗口、汇总口径及项目预算。
 :::
 
 ### 一、为什么需要 Halo 和 Blockage？
@@ -301,19 +301,7 @@ reportCongestion -hotSpot -overflow
 | **H**（Horizontal） | 横向轨道溢出 |
 | **V**（Vertical） | 纵向轨道溢出 |
 
-**判据（文档给的实战经验值）**
-
-```text
-一般设计要求：overflow 不要超过 1%
-先进工艺（如 3nm）：0.1% ～ 0.2%
-```
-
-| 工艺 | 可接受 overflow | 说明 |
-|---|---|---|
-| 40nm 等成熟工艺 | < 1% | 超过 1% 就要回头改 FP 或降密度 |
-| 先进工艺（3nm 等） | 0.1% ～ 0.2% | 越先进越严格 |
-
-**为什么先进工艺要求更严** 因为先进工艺的线更细、层更多但每层的余量更小，一点溢出就会导致局部完全绕不通。
+**判据**　Word 的百分比是原项目的经验样本。当前项目要确定报告是全局还是局部、涉及哪一层或方向、使用何种容量模型。即使全局低于预算，宏角无合法 Via 或局部持续超载，仍需跟踪处理。见 [Cadence Innovus 用户指南 · Congestion Map](https://qn1-next.xuetangonline.com/17315629791804.pdf#page=609)。
 
 **4.9 一个重要的因果判断**
 
@@ -466,7 +454,7 @@ Channel 几何净宽 = G − Halo_A − Halo_B
 | 5. 预留 Channel | 宏间距 G − 两侧 Halo 的净宽计算 | 5.1 |
 | 6. 拥塞检查与迭代 | `checkFPlan` / `checkPlace`，后续看 congestion map | 7 / 4.2 节 |
 
-**注意最后一步是个环** 拥塞检查不达标时，回到第 2、3 步调整 Halo 宽度或 Blockage 范围，再检查一轮——这就是图里「迭代」的含义。四之二节的 overflow 判据（< 1%）就是判断要不要进入下一轮迭代的标准。
+拥塞超出项目预算时，沿同一窗口确认是 Pin 需求、有效轨道不足还是放置过密。只改变一个主要条件，再按照四之二节的口径比较。
 
 下面把本课命令串成一个完整练习。所有实例名、坐标、层名称和尺寸都要按实际项目修改。
 
@@ -576,10 +564,7 @@ deleteHaloFromBlock -allBlock
 
 **判据**：
 
-| 工艺 | 可接受 overflow |
-|---|---|
-| 40nm 等成熟工艺 | **< 1%** |
-| 先进工艺（3nm 等） | 0.1% ~ 0.2% |
+用项目的容量模型、报告层和阈值判定，记录最差 GCell 与涉及 Pin。
 
 **后果**：凭颜色判断容易踩线——「看起来只有一点橙」的区域，overflow 可能已经 3%。
 
@@ -589,7 +574,7 @@ deleteHaloFromBlock -allBlock
 :::pitfall route 出大量 short，直接去修 short
 **现象**：route 完 short 上千，一个个去看、去修，修了一周还没完。
 
-**事实**：short 不是布线的锅，是**上游拥塞**的锅。文档说得很直接：place 之后 congestion map 的红色区域，一般就是 route 之后短路的扎堆位置。
+**排查**　将 Short 的坐标和层与早期拥塞图对齐。若同一通道成片出现，回查上游资源；若只在少数 Pin 或 Via 附近出现，先核对具体形状、几何规则和层转换。
 
 **后果**：不回去改 floorplan，硬修 short 是修不完的——因为这个位置本来就绕不通，你拆了这条线，它换条路还是堵。
 
@@ -604,7 +589,7 @@ deleteHaloFromBlock -allBlock
 - 能用一句话判断四种 Blockage 该选哪个
 - 能说清 soft 的「软」指时间维度而非强度
 - 能解释 partial 的 density 百分比含义
-- 能说出 overflow 判据（<1%，先进工艺 0.1~0.2%）并解释原因
+- 能用项目口径比较 H/V Overflow，区分全局汇总、局部热点与单 Pin 接入问题
 - 知道 hard blockage 必须在 route 前删除，否则线也走不通
 - 能用 reportCongestion -hotSpot -overflow 出数字判断，而不是只看颜色
 - 遇到 route 大量 short 时知道先回查 place 的 congestion map

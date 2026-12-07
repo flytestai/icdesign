@@ -683,7 +683,7 @@ setObjFPlanPolygon Cell myDesign ...                # 再指定坐标
 
 **后果**：用 60% 的 Cell Utilization 去反推 Core 面积，等于用了偏高的利用率，算出的 Core 比实际需要的小一圈。
 
-**记住**：**做尺寸规划用 Core Utilization（45%~50%）；判断「现在有多挤」用 Cell Utilization。** 两个不能互换。
+**记住**：**做尺寸规划看项目约定的 Core Utilization，判断局部能否容纳更多单元要查看有效行和局部密度。** 45%–50% 可作为 Word 项目的练习输入。
 :::
 
 :::pitfall 长宽比随便选一个整数

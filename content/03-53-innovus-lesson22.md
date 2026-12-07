@@ -543,3 +543,21 @@ puts "POST-CTS DRV REVIEW FINISHED: $run_id"
 - 看报告会先看超标幅度而不是只看数量
 - 能判断哪些 DRV 可以 waiver、哪些必须修
 :::
+
+### 上机补充：Post-CTS 遇到 DRV，先判断违规网属于哪里
+
+第 17 课使用 Word 的 Pre-CTS Optimization 窗口定位数据网问题。本课从 `l22_cts.enc` 或课程指定的 Post-CTS 候选开始，在自己的版本选择 Post-CTS 检查入口，确认报告使用传播时钟。把原表里的 Net、Pin、View、Margin 和违反的规则记下来。
+
+:::fig stage3-project-clock-cell-properties.png | 《04 innovus项目》中的真实 Attribute Editor。①读 Name，定位该单元实例。②读 Cell Type，确认库 Master。③核对位置、方向与状态，结合 Clock Tree 报告判断它在哪条分支上。
+63,23
+63,35
+64,58
+:::
+
+| 同样是 Max Transition | 第一轮定位 | 试验及回归 |
+|---|---|---|
+| 数据网的长线或大扇出 | 看 Driver、负载分支及实际线长，确认是否由优化新加位置引起 | 只试一次分支缓冲或等效驱动替换，复查 Setup/Hold 与拥塞 |
+| 时钟 Trunk 或 Leaf | 看该 Net 所属树、受影响的 Sink、分支负载及 NDR | 按项目批准的 CTS 调整或 Clock ECO 路线处理，复查所有相关 Skew Group |
+| 属性与报告对不上 | 先比 Run ID 和对象全名，再确认 Analysis View 与选中的 Net | 重出同版报告后再决定操作 |
+
+**练习验收**　某课程案例中，时钟叶的 Transition 从 132 ps 降为 98 ps，题设目标 110 ps，另一个 Skew Group 的 Hold WNS 却由 +8 ps 降到 −11 ps。回到基线复查是否动了共享分支，分别保存两个 Group 的受影响 Sink 和 Setup/Hold。

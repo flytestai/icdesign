@@ -120,3 +120,23 @@ saveDesign checkpoints/l12_floorplan.enc
 | 项目批准的延期项 | 有一只宏 Pin 只有一个候选 Via，约定第 16 课复查 | 写清坐标、层、临时措施和后续责任人 |
 
 最后写一份可由同学复做的交接记录。请对方从目录恢复一次，随机核对一只宏、一个 IO 与一处短 Row，再回答当前 PowerPlan 能否开始。完成后将验收包交给[第 13 课](/lesson/03-70-innovus-lesson39/#l13)。
+
+### 六、在新会话验证三种交付入口
+
+沿用同一 Top、综合网表、技术 LEF、标准单元/宏 LEF 与 MMMC。先以 B 版生成三份交付，再在三个独立会话分别验证。建议练习文件为 `l12_floorplan.enc`、`l12_fp_replay.tcl`、`l12_floorplan.def`，写明 Tcl/DEF 的导出选择及依赖。练习前保留 B 版的备份和对象清单。
+
+| 入口 | 做法 | 恢复后要验证什么 |
+|---|---|---|
+| 完整快照 | 恢复 `.enc` 与配套数据 | Top、活动视图、宏、IO、Row、约束成员和边界 |
+| Floorplan Tcl | 同版初始化后执行已经审核的 Tcl | 导出选择是否包含预期对象、位置和约束；缺项记录其补充脚本 |
+| Floorplan DEF | 同版初始化后，按项目导入流程读 DEF | 单位、边界、Row/Pins/Components/Blockages 与导出范围；另查工具专有的分组和分析配置 |
+
+:::fig innovus-lab-log-viewer.png | 真实 Innovus Log Viewer。①在实际导出后打开日志。②定位本次生成及回放的命令。③核对路径、Warning 和预期对象，保留同版日志。
+12,8
+40,31
+38,66
+:::
+
+**回放前检查**　Word 写了选择式 Tcl 与 Floorplan DEF 导出。Legacy 课件可参照第 4 课的 `writeFPlanScript` 导出示例；先用当前版本帮助核对支持的对象类别和选项，再从脚本内容确认导出了什么。项目允许时，使用文档对应的 `defOut`、`defIn` 导入导出流程。执行练习脚本前检查路径、写文件与数据库改动。 [Cadence Innovus 用户指南 · Floorplan Tcl Export/Import](https://qn1-next.xuetangonline.com/17315629791804.pdf#page=281)
+
+**验收案例**　三份恢复都能找到 `u_sram1`，坐标均为 (221.900, 390.000) µm。完整快照中 960 个分组成员正确，选择式 Tcl 只导出了宏位置与 IO，DEF 中也缺少项目约定的组成员约束。将这两项记为需要随包补读的输入，验证通过后才签收。交付一张逐对象对照表和缺项补充记录，并交给第 13 课。

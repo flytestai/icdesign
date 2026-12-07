@@ -471,7 +471,7 @@ puts "POST-CTS PHYSICAL REVIEW FINISHED: $run_id"
 
 **后果**：route 阶段发现绕不通、short 大量出现，而这时已经很难通过挪单元解决（挪了要重跑时序）。
 
-**判断标准**：CTS 后密度通常应该控制在 **65% 以下**，局部不超 80%。超了就要在进 route 前处理。
+**判断标准**　以当前项目的有效行面积、窗口与密度预算为准。若课内把 65% 和 80% 分别用作汇总与局部练习值，仍需同时查看最差窗口、布线容量和时序。
 :::
 
 :::pitfall clock 线和 PG stripe 抢高层轨道，到 route 才发现
@@ -501,7 +501,7 @@ puts "POST-CTS PHYSICAL REVIEW FINISHED: $run_id"
 :::check
 - 能解释 CTS 后为什么必须再做一次布局整理
 - 知道看 clock buffer 要看分布图而不是总数
-- 能说出 CTS 后的密度上限（全局 65%、局部 80%）及理由
+- 能区分全局密度、局部热区与项目预算，并用同口径报告判断是否需要处理
 - 理解 clock 与 PG 抢高层的冲突，知道要在 Powerplan 阶段预留
 - 遇到拥塞热点会先判断局部还是整体，再选处理方式
 - 知道 hard blockage 在 route 阶段会阻碍走线

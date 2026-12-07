@@ -23,10 +23,12 @@ summary: 41 个独立课时、统一练习项目、各阶段交接证据与进�
 
 第 09–12 课使用包内 `cases/floorplan-review-template.md`。四课共用一份记录，依次填写 Row/Pin、约束组、通道 A/B 和验收恢复证据。
 
+第 17、22、24、38–40 课可用包内 `cases/project-review-cases.csv` 做回归判断。第 28 课的原始 Timing Debug 截图用于把报告与版图对应，并供第 31 课复盘。
+
 | 验收课 | 保存点 | 操作与交接证据 |
 |---|---|---|
 | [02 导入](/lesson/03-33-innovus-lesson2/#l2) | `l02_init.enc` | 顶层、端口和活动视图，导入日志，新会话恢复 |
-| [12 Floorplan](/lesson/03-42-innovus-lesson11/#l12) | `l12_floorplan.enc` | IO、Macro、有效 Row、层次约束、可布性与同版 DEF |
+| [12 Floorplan](/lesson/03-42-innovus-lesson11/#l12) | `l12_floorplan.enc` | 宏、IO、Row、约束与可布性，Tcl 回放及同版 DEF 对照 |
 | [13 单域建网](/lesson/03-70-innovus-lesson39/#l13) | `l13_pg_built.enc` | PG 脚本设置、供电路径、端点和参数对照 |
 | [14 PowerPlan](/lesson/03-43-innovus-lesson12/#l14) | `l14_fp_pg.enc` | PG 结构与连通、IR/EM 运行状态和 Placement 交接 |
 | [18 Placement](/lesson/03-47-innovus-lesson16/#l18) | `l18_pre_cts.enc` | 合法性、拥塞、活动 Setup/Hold View 和覆盖率 |

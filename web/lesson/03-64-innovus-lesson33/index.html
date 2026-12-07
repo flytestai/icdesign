@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>第 35 课时｜Routing 基础与 Global Route 实战 · 67 | IC 后端学院</title>
-<meta name="description" content="Routing 是把连接关系变成金属线与 Via。本课除 Track/GCell/Global Route 基础外，补充三个布线引擎的真实分工（globalRoute 规划、sroute 走电源、nanoroute 走信号，顺序不可乱）、short 与 open 的判据（short 两位数算好）、以及 short 分析三步法：先对照 congestion 图、再按三种位置分类、最后判断该修还是该回头改 FP。">
+<meta name="description" content="学习 Track、GCell、Global Route 与不同网络的布线职责。按规则、网络、层与位置对照拥塞和 Short/Open，判断局部处理或回到上游。">
 <link rel="icon" href="/assets/logo.svg?v=b6fb9cbd0b93" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/app.css?v=b6fb9cbd0b93">
 <script>
@@ -168,7 +168,7 @@
       <div class="hero-no">67</div>
       <h1>第 35 课时｜Routing 基础与 Global Route 实战</h1>
       <p class="hero-en">Lesson 33: Routing Basics and Global Route</p>
-      <p class="hero-sum">Routing 是把连接关系变成金属线与 Via。本课除 Track/GCell/Global Route 基础外，补充三个布线引擎的真实分工（globalRoute 规划、sroute 走电源、nanoroute 走信号，顺序不可乱）、short 与 open 的判据（short 两位数算好）、以及 short 分析三步法：先对照 congestion 图、再按三种位置分类、最后判断该修还是该回头改 FP。</p>
+      <p class="hero-sum">学习 Track、GCell、Global Route 与不同网络的布线职责。按规则、网络、层与位置对照拥塞和 Short/Open，判断局部处理或回到上游。</p>
       <div class="hero-meta">
         <span class="pill" title="按正文、代码和练习估算，实机操作与工具运行另计">阅读估算 ≈30 分钟</span>
         <span class="pill">课表学时 1</span>
@@ -252,9 +252,7 @@
 <div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">1. sroute（先把电源铺好，占住它要的地盘）</span><span class="ln ">2. globalRoute（在剩下的空间里规划信号走廊）</span><span class="ln ">3. detailRoute（走实际信号线）</span></code></pre></div>
 <p><strong>如果顺序反了会怎样</strong> 信号线先占满了空间，电源要加宽就加不进去，只能拆掉重来。<strong>这是流程上的硬约束，不是优化建议。</strong></p>
 <h3>六之二、short 和 open：Route 阶段的两个核心指标</h3>
-<p>Route 跑完，说到底就看两个数字。文档给了明确的判据：</p>
-<div class="tbl"><table><thead><tr><th>指标</th><th>好（两位数）</th><th>警惕（三位数）</th><th>debug（上千）</th></tr></thead><tbody><tr><td><strong>short（短路）</strong></td><td>几十个</td><td>一两百</td><td>上千或上万</td></tr><tr><td><strong>open（断路）</strong></td><td>个位数</td><td>几十</td><td>上百</td></tr></tbody></table></div>
-<p><strong>「short 两位数算比较好」怎么理解</strong> 一个几十万实例的设计，route 完剩几十个 short，说明布线器基本走通了，剩下的是<strong>局部冲突</strong>，可以定向修。如果 short 上千，说明<strong>根本没走通</strong>——硬修修不完，必须回头改上游。</p>
+<p>Route 的 Short/Open 总数用于追踪趋势。先核对检查范围和规则，再按信号、时钟、PG、位置和层分组。集中在少数位置的项目可评估局部处理，成片的同类问题应先对照路由容量、前序 Placement 与宏 Pin 接入。工程预检中的残留项和最终放行分别记录；需要关闭的项目按签核规则清零，批准的豁免保留依据。</p>
 <h3>六之三、short 分析三步法：先看位置，再判原因</h3>
 <p>这是文档里最有价值的一段：一套可以照做的分析方法。</p>
 <p><strong>第一步：不要急着修，先对照 congestion map</strong></p>
@@ -275,7 +273,7 @@
 <p>拐角是布线最难受的地方——两个方向的路在此交汇，空间又最窄。</p>
 <div class="tbl"><table><thead><tr><th>修法</th><th>说明</th></tr></thead><tbody><tr><td>打 blockage</td><td>让工具绕开死角</td></tr><tr><td>加 keepout margin</td><td>给 mem 周围留更宽禁区</td></tr><tr><td>调整 floorplan</td><td>根本解决：把 mem 挪开</td></tr></tbody></table></div>
 <p><strong>第三步：判断「该修」还是「该回头」</strong></p>
-<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">short 少（两位数）+ 集中在少数位置   → 定向修，值得</span><span class="ln ">short 多（上千）  + 散布全片          → 修不动，回头改 FP / 降密度</span></code></pre></div>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">问题集中在少数位置且接入资源可用   → 评估定向修复</span><span class="ln ">short 多（上千）  + 散布全片          → 修不动，回头改 FP / 降密度</span></code></pre></div>
 <p><strong>这个判断很重要</strong>：新手容易死磕——看到 500 个 short 一个个修，修一周还没完。老手看一眼就知道「这版 FP 不行，重做更快」。</p>
 <h3>六之四、Antenna 与 Crosstalk：Route 阶段的另外两个问题</h3>
 <p><strong>Antenna（天线效应）三种修法</strong></p>
@@ -356,8 +354,8 @@
 <div class="pit"><div class="pit-h">常见坑 · 把 congestion map 的颜色当成「严重程度」</div><div class="pit-b"><p><strong>现象</strong>：看拥塞图，觉得「就一小块红的，问题不大」，直接进 detail route。</p>
 <p><strong>事实</strong>：颜色是<strong>给人看的直观图，不精确</strong>。判断能不能走，要看 overflow 的具体数字。</p>
 <p><strong>判据</strong>：</p>
-<div class="tbl"><table><thead><tr><th>工艺</th><th>可接受 overflow</th></tr></thead><tbody><tr><td>40nm 等成熟工艺</td><td><strong>&lt; 1%</strong></td></tr><tr><td>先进工艺（3nm 等）</td><td>0.1% ~ 0.2%</td></tr></tbody></table></div>
-<p><strong>后果</strong>：凭颜色判断容易踩线——「看起来只有一点橙」的地方，overflow 可能已经 3%，进 detail route 必然绕不通。</p>
+<p>按当前项目规定比较同层、同方向和同窗口的数字。全局汇总与一个窄通道的局部峰值分别分析。</p>
+<p><strong>后果</strong>　颜色设置不同会改变视觉严重程度。进入 Detailed Route 前核对数值、窗口和关键 Pin 的候选接入。</p>
 <p><strong>做法</strong>：颜色只用来<strong>定位在哪里</strong>，数字才用来判断<strong>严重不严重</strong>。</p></div></div>
 <div class="pit"><div class="pit-h">常见坑 · 先跑 detail route 再想电源</div><div class="pit-b"><p><strong>现象</strong>：急着看布线效果，先 <code>detailRoute</code>，再回头补 PG。</p>
 <p><strong>事实</strong>：电源线<strong>优先级最高、线宽最宽</strong>，必须先占位置。信号线先布了，电源就挤不进去。</p>

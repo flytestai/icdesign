@@ -625,3 +625,22 @@ puts "CTS DEBUG REVIEW FINISHED: $run_id"
 - 能判断 skew 突增该从哪个分支查起
 - 知道插 delay buffer 修 hold 会消耗 setup 余量
 :::
+
+### 综合练习：同一条路径的两种失败方式
+
+从[第 28 课](/lesson/03-57-innovus-lesson26/#l28)拿一份可重现报告，锁定同一快照和活动 View。先复核源端和目的端，必要时重新生成 Full Clock 路径，再定位共有分支与受影响的 Sink。
+
+:::fig stage3-project-timing-debug-window.png | 真实 Innovus 调试窗口。①核对当前设计。②对齐 View 和报表范围。③选中路径。④返回版图定位同一坐标。
+28,24
+71,47
+65,82
+21,37
+:::
+
+| 教学情景 | 同口径证据 | 决策 |
+|---|---|---|
+| A · 单条分支绕行 | Net Delay 增加 75 ps，缓冲级数保持一致，长段沿 Macro 绕行 | 检查约束和实际走线；只试一个局部动作，复查同分支和邻近信号 |
+| B · 多组共享节点受影响 | 目标树 Skew 改善 25 ps，扫描 Hold WNS 从 +11 ps 变为 −9 ps | 回到前一基线；比较共享路径与时钟到达时间后再挑调整点 |
+| C · 报告来自旧活动视图 | 端点相同，但分析 View 或 Propagated 状态变了 | 先重出同版同 View 的报告，重新确定是否存在退化 |
+
+写下改动点、受影响的 Clock/Skew Group、目标、实际值、后续动作和回退结论。CTS 路径的变更还要复查 DRV、Setup/Hold 和报告覆盖率。保存可恢复的前后两份证据，供第 32 课验收。

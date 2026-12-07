@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>第 8 课时｜Macro Halo、Blockage 与通道规划 · 40 | IC 后端学院</title>
-<meta name="description" content="上一课把 Macro 摆到位，本课解决 Macro 周围的空间怎么保护。除 Halo 与四种 Blockage 的选择决策表之外，重点讲拥塞的量化判据：congestion map 颜色怎么读、overflow 不超过 1%、先进工艺 0.1%~0.2%，以及「route 大量 short 要回头查 place 拥塞图」这条因果判断。">
+<meta name="description" content="用 Halo 和 Blockage 管理 Macro 周围的空间，按项目口径比较 H/V Overflow，并追踪布线违规与 Placement 热点的关系。">
 <link rel="icon" href="/assets/logo.svg?v=b6fb9cbd0b93" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/app.css?v=b6fb9cbd0b93">
 <script>
@@ -168,15 +168,15 @@
       <div class="hero-no">40</div>
       <h1>第 8 课时｜Macro Halo、Blockage 与通道规划</h1>
       <p class="hero-en">Lesson 8: Halo, Blockage and Channel Planning</p>
-      <p class="hero-sum">上一课把 Macro 摆到位，本课解决 Macro 周围的空间怎么保护。除 Halo 与四种 Blockage 的选择决策表之外，重点讲拥塞的量化判据：congestion map 颜色怎么读、overflow 不超过 1%、先进工艺 0.1%~0.2%，以及「route 大量 short 要回头查 place 拥塞图」这条因果判断。</p>
+      <p class="hero-sum">用 Halo 和 Blockage 管理 Macro 周围的空间，按项目口径比较 H/V Overflow，并追踪布线违规与 Placement 热点的关系。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正文、代码和练习估算，实机操作与工具运行另计">阅读估算 ≈32 分钟</span>
+        <span class="pill" title="按正文、代码和练习估算，实机操作与工具运行另计">阅读估算 ≈31 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="32"><section class="ch" id="l8" data-ch="l8" data-title="第 8 课时｜Macro Halo、Blockage 与通道规划">
+    <article id="article" data-est-min="31"><section class="ch" id="l8" data-ch="l8" data-title="第 8 课时｜Macro Halo、Blockage 与通道规划">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l8"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <div class="note"><div class="note-h">本课实训</div><ul><li>主任务（建议实操 25–35 分钟）：Halo、Blockage、通道。</li><li>交付：两套通道尺寸及拥塞对照。</li><li>跟做范围：只改宽度或约束类型中的一项。</li><li><a href="/lesson/03-01-innovus-plan/#practice">统一项目与各阶段验收</a></li></ul></div>
 <div class="goal"><span>本章目标</span>深入理解 Macro Halo 的作用、设置方法与检查方式；能独立完成 Placement Blockage 的类型和应用场景；能独立完成 Routing Blockage 的创建与层级控制；学习宏单元之间的通道（Channel）规划方法；在 Innovus 20.10 中完成 GUI 与 Tcl 实操；通过实际布局案例分析拥塞与布线风险。</div>
@@ -195,7 +195,7 @@
 </div>
 <div class="term open">
   <div class="term-h"><span class="term-en">Overflow</span><span class="term-zh">溢出量</span></div>
-  <div class="term-b"><p>拥塞的量化指标，表示「想走的线超出能走的轨道」多少，分横向（H）和纵向（V）。工程判据：一般不超过 1%，先进工艺（如 3nm）0.1%~0.2%。</p></div>
+  <div class="term-b"><p>拥塞溢出表示轨道需求超出有效容量的部分，分横向（H）和纵向（V）。验收要核对层、窗口、汇总口径及项目预算。</p></div>
 </div>
 <h3>一、为什么需要 Halo 和 Blockage？</h3>
 <p>上一课我们已经把 SRAM / ROM 等 Macro 放到了合适位置。本课要解决的是：Macro 周围的空间怎样保护？标准单元能不能进入宏间通道？信号线是否应该经过某些金属层？</p>
@@ -277,10 +277,7 @@
 <div class="tbl"><table><thead><tr><th>参数</th><th>含义</th></tr></thead><tbody><tr><td><code>-hotSpot</code></td><td>报出拥塞热点（最严重的那几个位置）</td></tr><tr><td><code>-overflow</code></td><td>报溢出量</td></tr></tbody></table></div>
 <p><strong>Overflow 是什么</strong> 简单说就是「多出来的线量」。它分两个方向：</p>
 <div class="tbl"><table><thead><tr><th>方向</th><th>含义</th></tr></thead><tbody><tr><td><strong>H</strong>（Horizontal）</td><td>横向轨道溢出</td></tr><tr><td><strong>V</strong>（Vertical）</td><td>纵向轨道溢出</td></tr></tbody></table></div>
-<p><strong>判据（文档给的实战经验值）</strong></p>
-<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">一般设计要求：overflow 不要超过 1%</span><span class="ln ">先进工艺（如 3nm）：0.1% ～ 0.2%</span></code></pre></div>
-<div class="tbl"><table><thead><tr><th>工艺</th><th>可接受 overflow</th><th>说明</th></tr></thead><tbody><tr><td>40nm 等成熟工艺</td><td>&lt; 1%</td><td>超过 1% 就要回头改 FP 或降密度</td></tr><tr><td>先进工艺（3nm 等）</td><td>0.1% ～ 0.2%</td><td>越先进越严格</td></tr></tbody></table></div>
-<p><strong>为什么先进工艺要求更严</strong> 因为先进工艺的线更细、层更多但每层的余量更小，一点溢出就会导致局部完全绕不通。</p>
+<p><strong>判据</strong>　Word 的百分比是原项目的经验样本。当前项目要确定报告是全局还是局部、涉及哪一层或方向、使用何种容量模型。即使全局低于预算，宏角无合法 Via 或局部持续超载，仍需跟踪处理。见 <a href="https://qn1-next.xuetangonline.com/17315629791804.pdf#page=609">Cadence Innovus 用户指南 · Congestion Map</a>。</p>
 <p><strong>4.9 一个重要的因果判断</strong></p>
 <p>记住这条链，能帮你在 project 出问题时快速定位：</p>
 <div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">Floorplan 摆得不好</span><span class="ln ">  ↓</span><span class="ln ">place 之后 congestion map 大面积红色 / overflow 超标</span><span class="ln ">  ↓</span><span class="ln ">route 阶段大量 short 和 open</span></code></pre></div>
@@ -329,7 +326,7 @@
 <figure class="fig-img"><a class="fig-a" href="/fig/mh-sixsteps.jpg" data-fig="mh-sixsteps.jpg"><img src="/fig/mh-sixsteps.jpg" alt="图 8-14 从 Macro 摆放到拥塞检查的六步流程：初始 Floorplan → 设置 Halo → 定义 Blockage → 规划电源环 → 预留 Channel → 拥塞检查与迭代" loading="lazy" decoding="async"></a><figcaption>图 8-14 从 Macro 摆放到拥塞检查的六步流程：初始 Floorplan → 设置 Halo → 定义 Blockage → 规划电源环 → 预留 Channel → 拥塞检查与迭代</figcaption></figure>
 <p><strong>这张图是本课实操的总纲</strong> 下面的 Tcl 脚本不是六个孤立命令，而是按这六步流程走的。步骤和命令的对应关系：</p>
 <div class="tbl"><table><thead><tr><th>流程步骤</th><th>本课对应操作 / 命令</th><th>所属小节</th></tr></thead><tbody><tr><td>1. 初始 Floorplan（Macro 已摆好）</td><td>上一课完成的摆放结果</td><td>第 7 课</td></tr><tr><td>2. 设置 Halo</td><td><code>addHaloToBlock {5 5 5 5} -cell {...}</code></td><td>2.4</td></tr><tr><td>3. 定义 Blockage</td><td><code>createPlaceBlockage</code> + <code>createRouteBlk</code></td><td>3.2 / 4.2</td></tr><tr><td>4. 规划电源环 / Rail</td><td>Powerplan 流程（预告）</td><td>第 9~13 课</td></tr><tr><td>5. 预留 Channel</td><td>宏间距 G − 两侧 Halo 的净宽计算</td><td>5.1</td></tr><tr><td>6. 拥塞检查与迭代</td><td><code>checkFPlan</code> / <code>checkPlace</code>，后续看 congestion map</td><td>7 / 4.2 节</td></tr></tbody></table></div>
-<p><strong>注意最后一步是个环</strong> 拥塞检查不达标时，回到第 2、3 步调整 Halo 宽度或 Blockage 范围，再检查一轮——这就是图里「迭代」的含义。四之二节的 overflow 判据（&lt; 1%）就是判断要不要进入下一轮迭代的标准。</p>
+<p>拥塞超出项目预算时，沿同一窗口确认是 Pin 需求、有效轨道不足还是放置过密。只改变一个主要条件，再按照四之二节的口径比较。</p>
 <p>下面把本课命令串成一个完整练习。所有实例名、坐标、层名称和尺寸都要按实际项目修改。</p>
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># ==========================================</span><span class="ln cmt"># Innovus 20.10 Legacy Tcl - Halo / Blockage</span><span class="ln cmt"># 教学示例：实际项目请替换实例名、坐标和金属层</span><span class="ln cmt"># ==========================================</span><span class="ln cmt"># 1. 给两个 SRAM 添加四边 5um Placement Halo</span><span class="ln ">addHaloToBlock {5 5 5 5} \</span><span class="ln ">    -cell {u_sram0 u_sram1} \</span><span class="ln ">    -ori R0</span><span class="ln cmt"># 2. 在 SRAM 之间建立 Soft Placement Blockage</span><span class="ln ">createPlaceBlockage -type soft \</span><span class="ln ">    -box {92 25 98 75} \</span><span class="ln ">    -name pb_sram_channel</span><span class="ln cmt"># 3. 在指定区域禁止 M3 / M4 信号布线，允许 PG 网络</span><span class="ln ">createRouteBlk -name rb_sram_channel \</span><span class="ln ">    -layer {M3 M4} \</span><span class="ln ">    -box {92 25 98 75} \</span><span class="ln ">    -exceptpgnet</span><span class="ln cmt"># 4. 检查 Floorplan / Placement</span><span class="ln ">checkFPlan</span><span class="ln ">checkPlace</span><span class="ln cmt"># 5. 保存 Floorplan 与设计数据库</span><span class="ln ">saveFPlan ../output/floorplan_macro_blk.fp</span><span class="ln ">saveDesign ../output/floorplan_macro_blk.enc</span></code></pre></div>
 <h4>7.1 删除本课练习对象（仅测试副本）</h4>
@@ -353,15 +350,15 @@
 <div class="pit"><div class="pit-h">常见坑 · 只看 congestion map 的颜色，不看 overflow 数字</div><div class="pit-b"><p><strong>现象</strong>：看了拥塞图，觉得「就一处红的，问题不大」。</p>
 <p><strong>事实</strong>：颜色是给人看的直观图，<strong>不精确</strong>。判断能不能往下走，要看 overflow 的具体数值。</p>
 <p><strong>判据</strong>：</p>
-<div class="tbl"><table><thead><tr><th>工艺</th><th>可接受 overflow</th></tr></thead><tbody><tr><td>40nm 等成熟工艺</td><td><strong>&lt; 1%</strong></td></tr><tr><td>先进工艺（3nm 等）</td><td>0.1% ~ 0.2%</td></tr></tbody></table></div>
+<p>用项目的容量模型、报告层和阈值判定，记录最差 GCell 与涉及 Pin。</p>
 <p><strong>后果</strong>：凭颜色判断容易踩线——「看起来只有一点橙」的区域，overflow 可能已经 3%。</p>
 <p><strong>做法</strong>：<code>reportCongestion -hotSpot -overflow</code> 出数字，和判据比；颜色只用来<strong>定位在哪</strong>，不用来判断<strong>严重不严重</strong>。</p></div></div>
 <div class="pit"><div class="pit-h">常见坑 · route 出大量 short，直接去修 short</div><div class="pit-b"><p><strong>现象</strong>：route 完 short 上千，一个个去看、去修，修了一周还没完。</p>
-<p><strong>事实</strong>：short 不是布线的锅，是<strong>上游拥塞</strong>的锅。文档说得很直接：place 之后 congestion map 的红色区域，一般就是 route 之后短路的扎堆位置。</p>
+<p><strong>排查</strong>　将 Short 的坐标和层与早期拥塞图对齐。若同一通道成片出现，回查上游资源；若只在少数 Pin 或 Via 附近出现，先核对具体形状、几何规则和层转换。</p>
 <p><strong>后果</strong>：不回去改 floorplan，硬修 short 是修不完的——因为这个位置本来就绕不通，你拆了这条线，它换条路还是堵。</p>
 <p><strong>正确顺序</strong>：</p>
 <ol><li>看 short 集中在哪 → 对照 place 阶段的 congestion map；</li><li>如果在红色区域 → <strong>回头改 FP 或降密度</strong>，不要在 route 里死磕；</li><li>只有在少数离散位置 → 才值得定向修。</li></ol></div></div>
-<div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul><li>能用一句话判断四种 Blockage 该选哪个</li><li>能说清 soft 的「软」指时间维度而非强度</li><li>能解释 partial 的 density 百分比含义</li><li>能说出 overflow 判据（&lt;1%，先进工艺 0.1~0.2%）并解释原因</li><li>知道 hard blockage 必须在 route 前删除，否则线也走不通</li><li>能用 reportCongestion -hotSpot -overflow 出数字判断，而不是只看颜色</li><li>遇到 route 大量 short 时知道先回查 place 的 congestion map</li><li>能说清 Halo 与 Placement Blockage 的区别</li></ul></div>
+<div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul><li>能用一句话判断四种 Blockage 该选哪个</li><li>能说清 soft 的「软」指时间维度而非强度</li><li>能解释 partial 的 density 百分比含义</li><li>能用项目口径比较 H/V Overflow，区分全局汇总、局部热点与单 Pin 接入问题</li><li>知道 hard blockage 必须在 route 前删除，否则线也走不通</li><li>能用 reportCongestion -hotSpot -overflow 出数字判断，而不是只看颜色</li><li>遇到 route 大量 short 时知道先回查 place 的 congestion map</li><li>能说清 Halo 与 Placement Blockage 的区别</li></ul></div>
   <div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">学完本课 · 下一课 →</button></div>
 </section></article>
 

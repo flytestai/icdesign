@@ -556,3 +556,21 @@ CTS 内部三个阶段分别做什么？| Clustering：把物理位置相近的 
 CTS 跑完要检查哪几个关键指标？异常分别说明什么？| Clock buffer 数量（异常多说明约束太严或聚类差）、Tree level（过深说明负载分布不好）、Clock area 占比、Insertion delay（过长说明树太长或走了低层）、Skew（收不到目标说明平衡失败）。| 追问：哪个指标最能反映约束是否合理？答：buffer 数量和 tree level，约束过严会让这两个数暴涨。
 为什么说「跑完了」不等于「跑好了」？| 命令不报错只说明流程走通。真正的质量要看 buffer 数、树深、clock area、insertion delay、skew 五个指标，这些不检查问题会在后面阶段放大。| 追问：如果指标都正常但时序还差，该查什么？答：查数据路径问题（place 阶段留下的）或约束问题，不是树的问题。
 :::
+
+### 上机补充：把建树日志和输出报告对应起来
+
+开始运行前记下活动 Clock、Analysis View、所用 CCOpt 模式与初始化检查摘要。启动后从自己版本的日志找最近完成的工作，把关键文字映射成可核对的对象。
+
+| 日志中的工作 | 输出中要找什么 | 查到不一致时 |
+|---|---|---|
+| Clock 源、Sink 及分组追踪 | Clock Root、目标 Sink 数、Skew Group | 先核对 Generated Clock、库时钟 Pin 和所用 SDC |
+| 缓冲、门控处理、建树 | 树里新增的实例、ICG 归属、可用 Master 与布线规则 | 看库约束和项目的 ICG clone 设置 |
+| 加入时钟到达时间并执行报告 | 活动 View、Propagated Clock、Setup/Hold 与 DRV | 比较同模式的前后结果，检查报告是否引用当前快照 |
+
+:::fig stage3-project-postcts-report-console.png | 《04 innovus项目》原始 Innovus 命令窗口。①查看 timeDesign 的选项。②区分 Post-CTS、Post-Route 和 Pre-CTS。③要报 Hold 时，核对相应的选项。
+36,22
+71,51
+68,36
+:::
+
+**故障题**　题设功能时钟初始期望 256 个 Sink，首次报告只有 248 个。即使日志显示运行结束，仍要定位缺失 8 个的共同层次。先查输入时钟、生成时钟、例外和 Sink 类型，确认后生成新快照及报告。到 [第 28 课](/lesson/03-57-innovus-lesson26/#l28)继续定位一条已建成的路径。

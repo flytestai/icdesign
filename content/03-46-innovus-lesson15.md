@@ -547,7 +547,7 @@ Cell Sizing、Buffer Insertion 和 Placement Refinement 不是免费的优化。
 
 #### 8.1 GUI 操作步骤
 
-- 先载入第十二课交付的 Floorplan 数据库，并恢复[第 15 课](/lesson/03-44-innovus-lesson13/#l15)与[第 16 课](/lesson/03-45-innovus-lesson14/#l16)的 Placement 结果。
+- 从[第 16 课](/lesson/03-45-innovus-lesson14/#l16)验收的 Placement 候选开始，核对 Top 和视图，再运行本课的时序比较。
 - 确认底部不再显示 Not in Memory。
 - 确认 SDC、MMMC、Liberty 和 RC Corner 已加载。
 - 点击顶部 Timing 菜单。
@@ -556,7 +556,7 @@ Cell Sizing、Buffer Insertion 和 Placement Refinement 不是免费的优化。
 - 打开 Debug Timing / Global Timing Debug，选择一条关键路径。
 - 在 Layout Window 中查看 Startpoint、Endpoint 和中间单元的物理位置。
 
-说明：你提供的真实截图没有展开 Timing 下拉菜单，因此本课只标注真实 Timing 菜单入口，不伪造 Report Timing 或 Timing Debug 对话框。具体子菜单名称以 Innovus 20.10 本机界面为准。
+本节截图帮助定位 Timing；文末上机补充使用 Word 原始 Optimization 窗口对照 Pre-CTS DRV。有关实际 Timing Debug 路径操作，请见[第 28 课](/lesson/03-57-innovus-lesson26/#l28)。
 
 ### 九、Tcl 实战：生成 Pre-CTS Timing Report
 
@@ -725,3 +725,20 @@ report_timing -from <起点> -to <终点> -through <穿过点>
 - 会说清 CPPR 去掉的是哪部分重复悲观
 - 会用 report_timing 的 -from / -to / -through 精确复现路径
 :::
+
+### 上机补充：用真实 Optimization 窗口验证一项 Pre-CTS DRV
+
+:::fig stage3-project-prects-drv.png | 《04 innovus项目》原始 Innovus Optimization 窗口。①打开 ECO 相关入口。②核对 Design Stage 为 Pre-CTS。③检查 Max Cap、Max Tran、Max Fanout 的选择。④执行前确认在试验副本。
+26,6
+31,23
+34,57
+22,82
+:::
+
+**步骤 1**　从第 16 课的候选数据库导出同视图的 Setup、早期 Hold 与 DRV 报告。选一条 Max Transition 或 Max Cap 违规，记录 Net、驱动单元、当前值与单位，以及报告所用分析视图和时钟状态。
+
+**步骤 2**　查看 Net 长度、分支负载和现有驱动。题设 A 为长连线、驱动裕量正常，可单独测试中继 Buffer。题设 B 为短线、多负载且驱动过弱，可在项目允许的等效单元里测试升一档。电容、扇出、时序和功耗一起记录。库名、驱动档位和修复选项按项目确认。
+
+**步骤 3**　打开截图中的真实窗口核对阶段和项目所需检查项；做单变量试验时保留选择项和日志。如果项目通过集成布局流程自动优化，复用项目脚本的对应模式。修后重读两个视图、Max Tran/Max Cap、面积以及局部拥塞。采用方案前说明为什么是长线、负载或驱动问题。
+
+**验收**　教学例题中，A 的 Max Tran 从 145 ps 降到 92 ps，题设上限 110 ps，但最小延迟视图的 Hold Slack 从 +12 ps 变为 −4 ps。记录早期 Hold 风险并按项目决定回退或继续比较。即使使用 ideal clock，短数据路径、时序约束或时钟不确定度也可能产生负的早期 Hold Slack；实际时钟树建成后须重新判读。参见 [Cadence Innovus 19.11 用户指南 · Post-CTS Timing](https://qn1-next.xuetangonline.com/17315629791804.pdf#page=108)。

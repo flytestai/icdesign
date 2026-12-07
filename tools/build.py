@@ -1535,7 +1535,7 @@ def build_stage3_download():
     files = (
         "README.md", "powerplan-reference.md", "flow.tcl", "project.example.tcl", "review.py", "inputs/top.sdc",
         "rtl/stage3_block.v", "steps/README.md", "cases/handoff-sample.csv",
-        "cases/floorplan-review-template.md",
+        "cases/floorplan-review-template.md", "cases/project-review-cases.csv",
         "cases/handoff-template.csv", "cases/post_cts_before.csv",
         "cases/post_cts_candidate.csv", "cases/post_cts_repaired.csv", "cases/diagnostics.csv",
     )
