@@ -170,6 +170,7 @@ M1 ──── M3 ──────────────────── 
 
 ```tcl
 # Innovus 中的天线检查（第 38 课已用过，这里补充读报告的方法）
+# 按当前工艺规则验证天线效应违例。
 verifyProcessAntenna -report reports/antenna.rpt
 
 # 报告里会分列：
@@ -420,26 +421,36 @@ Foundry 除了给"必须遵守"的 DRC，还会给一份"建议遵守"的 Recomm
 
 ```tcl
 # (1) 天线检查与修复
+# 按当前工艺规则验证天线效应违例。
 verifyProcessAntenna -report reports/antenna_before.rpt
 # 修复通常由布线器自动完成，或手工加二极管
+# 按当前工艺规则验证天线效应违例。
 verifyProcessAntenna -report reports/antenna_after.rpt
 
 # (2) Filler 插入（第 38 课详述）
+# 按实际库清单插入物理填充单元并在结束后核查几何。
 addFiller -cell {FILLER_X1 FILLER_X2 FILLER_X4} -prefix FILL
 
 # (3) 密度检查（分 Window / Step）
+# 在指定窗口和步长下报告金属密度。
 checkMetalDensity -window 100 -step 50 -report reports/density.rpt
 
 # (4) Fill 后重提取
+# 设置寄生提取的阶段、精度或耦合选项。
 setExtractRCMode -engine postRoute -effort high
+# 从当前物理数据提取寄生电阻电容。
 extractRC
+# 按所选路径、视图和分析类型生成时序报告。
 report_timing -max_paths 20 > reports/timing_postfill.rpt
 
 # (5) 最终 DRC / 连通性
+# 按当前几何规则检查实际版图。
 verify_drc -report reports/drc_final.rpt
+# 核对选定网范围内的电气连通性。
 verifyConnectivity -type all -error 50
 
 # (6) 导出
+# 按给定映射和单位导出最终版图流文件。
 streamOut ./out/chip_final.gds -mapFile gds.map -stripes 1 -units 1000 -mode ALL
 ```
 
@@ -458,12 +469,15 @@ Innovus 内部的检查是"预检"，正式签核要用 Calibre 跑 Foundry 的�
 
 ```bash
 # Calibre DRC（示意）
+# 按指定运行配置调用 Calibre 检查或查看结果。
 calibre -drc -hier -turbo 16 drc_runset.svrf | tee drc.log
 
 # Calibre DFM（如果 Foundry 提供）
+# 按指定运行配置调用 Calibre 检查或查看结果。
 calibre -drc -hier dfm_runset.svrf | tee dfm.log
 
 # 结果用 RVE 查看
+# 按指定运行配置调用 Calibre 检查或查看结果。
 calibre -rve drc.results
 ```
 

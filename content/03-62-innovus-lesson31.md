@@ -72,6 +72,7 @@ CTS 建立时钟树以后，时钟已经能够到达各个寄存器，但这不�
 
 ```tcl
 # 完整 CCOpt：CTS + 时钟与数据路径并发优化
+# 执行选定模式的 CCOpt 时钟实现流程。
 ccopt_design
 # 独立 CCOpt-CTS：仅 CTS / Global Skew Balancing
 # ccopt_design -cts
@@ -91,12 +92,18 @@ Cadence Innovus User Guide 19.11 明确说明：完整 CCOpt 通常不需要额�
 #### 3.1 保存数据库
 
 ```tcl
+# 将本行指定的值保存到变量 run_id。
 set run_id "optcts_01"
+# 将本行指定的值保存到变量 rpt_dir。
 set rpt_dir "reports/$run_id"
+# 将本行指定的值保存到变量 chk_dir。
 set chk_dir "checkpoints/$run_id"
+# 创建此步骤要写入的目录。
 file mkdir $rpt_dir
+# 创建此步骤要写入的目录。
 file mkdir $chk_dir
 # 保存优化前的 Post-CTS 数据库
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign "$chk_dir/postCTS_before_opt.enc"
 ```
 
@@ -104,18 +111,28 @@ saveDesign "$chk_dir/postCTS_before_opt.enc"
 
 ```tcl
 # Setup / DRV 基线
+# 第 1 行　输出时钟树后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS \
     -outDir "$rpt_dir/setup_before"
 # Hold 基线
+# 第 1 行　输出时钟树后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS -hold \
     -outDir "$rpt_dir/hold_before"
 # Clock Tree / Skew Group
+# 第 1 行　报告所选时钟树的实例、Sink 或时序统计。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_clock_trees \
     -file "$rpt_dir/clock_trees_before.rpt"
+# 第 1 行　输出各平衡组的成员、目标和偏斜指标。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_skew_groups \
     -file "$rpt_dir/skew_groups_before.rpt"
 # 当前时钟和 MMMC 视图
+# 列出当前约束中的时钟及其定义。
 report_clocks
+# 列出分析视图及 Setup/Hold 使用状态。
 report_analysis_views
 ```
 
@@ -147,6 +164,8 @@ Setup 关注数据是否能在捕获寄存器的采样边沿之前到达。Post-
 
 ```tcl
 # 报 setup 时序（慢角），作为 setup 优化的基线
+# 第 1 行　输出时钟树后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS \
     -outDir reports/postcts_setup_before
 ```
@@ -155,6 +174,8 @@ timeDesign -postCTS \
 
 ```tcl
 # 仅用于 CCOpt-CTS 或项目明确要求的 Post-CTS Setup 修复
+# 第 1 行　执行时钟树后优化，具体范围取决于当前模式。
+# 第 2 行　把结果归档到指定报告目录。
 optDesign -postCTS \
     -outDir reports/postcts_setup_opt
 ```
@@ -182,6 +203,8 @@ Hold 检查关注数据在捕获边沿之后是否保持稳定。Hold Fix 通常
 
 ```tcl
 # 报 hold 时序（快角），作为 hold 优化的基线
+# 第 1 行　输出时钟树后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS -hold \
     -outDir reports/postcts_hold_before
 ```
@@ -190,6 +213,8 @@ timeDesign -postCTS -hold \
 
 ```tcl
 # 只做 hold 优化，不碰 setup，避免互相破坏
+# 第 1 行　执行时钟树后的 Hold 优化。
+# 第 2 行　把结果归档到指定报告目录。
 optDesign -postCTS -hold \
     -outDir reports/postcts_hold_opt
 ```
@@ -198,6 +223,8 @@ optDesign -postCTS -hold \
 
 ```tcl
 # 只做 hold 优化，不碰 setup，避免互相破坏
+# 第 1 行　执行时钟树后的 Hold 优化。
+# 第 2 行　给主命令传入 -holdVioData 这一配置项。
 optDesign -postCTS -hold \
     -holdVioData reports/hold_vio_data.rpt
 ```
@@ -233,7 +260,10 @@ optDesign -postCTS -hold \
 ```tcl
 # 先在备份数据库中确认本机 20.10 支持这些选项
 # 增量 Post-CTS 优化中启用 Useful Skew
+# 配置优化中有用偏斜的使用。
 setOptMode -usefulSkew true -usefulSkewCCOpt true
+# 第 1 行　执行时钟树后优化，具体范围取决于当前模式。
+# 第 2 行　把结果归档到指定报告目录。
 optDesign -postCTS -incr \
     -outDir reports/postcts_incr_useful_skew
 ```
@@ -245,8 +275,10 @@ Cadence Innovus 19.11 用户指南列出了上述增量 Post-CTS Useful Skew 命
 ```tcl
 # 示例：限制 Useful Skew 可借用的最大延迟
 # 数值是教学示例，必须按项目评估
+# 指定有用偏斜的启用范围或允许借用量。
 setUsefulSkewMode -maxAllowedDelay 0.5ns
 # 查看当前 Useful Skew 设置
+# 查询当前有用偏斜的范围和设置。
 getUsefulSkewMode
 ```
 
@@ -271,6 +303,8 @@ Post-CTS Optimization 的目标还包括修复剩余 Design Rule Violations（DR
 
 ```tcl
 # 修 DRV（transition / cap / fanout）
+# 第 1 行　执行时钟树后的 DRV 优化。
+# 第 2 行　把结果归档到指定报告目录。
 optDesign -postCTS -drv \
     -outDir reports/postcts_drv_opt
 ```
@@ -280,6 +314,7 @@ optDesign -postCTS -drv \
 ```tcl
 # 如果项目需要修复 Fanout Load，
 # 按 Flow 在相关 optDesign 阶段前启用
+# 调整当前阶段优化器设置。
 setOptMode -fixFanoutLoad true
 ```
 
@@ -301,6 +336,8 @@ Cadence 指南说明，默认 `optDesign` 不会修复 Fanout Violations；如�
 
 ```tcl
 # 在项目允许、且已保存 Checkpoint 的情况下
+# 第 1 行　执行时钟树后优化，具体范围取决于当前模式。
+# 第 2 行　把结果归档到指定报告目录。
 optDesign -postCTS -incr \
     -outDir reports/postcts_incremental
 ```
@@ -309,7 +346,10 @@ optDesign -postCTS -incr \
 
 ```tcl
 # 让优化器顺手回收多余面积（可用更小的单元替代）
+# 调整当前阶段优化器设置。
 setOptMode -reclaimArea true
+# 第 1 行　执行时钟树后优化，具体范围取决于当前模式。
+# 第 2 行　把结果归档到指定报告目录。
 optDesign -postCTS -incr \
     -outDir reports/postcts_area_reclaim
 ```
@@ -402,20 +442,34 @@ Cadence Innovus 19.11 用户指南给出的增量面积回收示例是先设置 
 # OptCTS / Post-CTS Optimization Teaching Template
 # Verify every option with local man and project flow.
 # =========================================================
+# 将本行指定的值保存到变量 run_id。
 set run_id "optcts_01"
+# 将本行指定的值保存到变量 rpt_dir。
 set rpt_dir "reports/$run_id"
+# 将本行指定的值保存到变量 chk_dir。
 set chk_dir "checkpoints/$run_id"
+# 创建此步骤要写入的目录。
 file mkdir $rpt_dir
+# 创建此步骤要写入的目录。
 file mkdir $chk_dir
 # 1. Save baseline
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign "$chk_dir/postCTS_before_opt.enc"
 # 2. Baseline timing / DRV
+# 第 1 行　输出时钟树后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS \
     -outDir "$rpt_dir/setup_before"
+# 第 1 行　输出时钟树后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS -hold \
     -outDir "$rpt_dir/hold_before"
+# 第 1 行　报告所选时钟树的实例、Sink 或时序统计。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_clock_trees \
     -file "$rpt_dir/clock_trees_before.rpt"
+# 第 1 行　输出各平衡组的成员、目标和偏斜指标。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_skew_groups \
     -file "$rpt_dir/skew_groups_before.rpt"
 # 3. Choose ONE required optimization type.
@@ -438,16 +492,26 @@ report_ccopt_skew_groups \
 # optDesign -postCTS -incr \
 #     -outDir "$rpt_dir/area_reclaim"
 # 4. Re-run timing after any physical optimization
+# 第 1 行　输出时钟树后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS \
     -outDir "$rpt_dir/setup_after"
+# 第 1 行　输出时钟树后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS -hold \
     -outDir "$rpt_dir/hold_after"
+# 第 1 行　报告所选时钟树的实例、Sink 或时序统计。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_clock_trees \
     -file "$rpt_dir/clock_trees_after.rpt"
+# 第 1 行　输出各平衡组的成员、目标和偏斜指标。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_skew_groups \
     -file "$rpt_dir/skew_groups_after.rpt"
 # 5. Save reviewed result
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign "$chk_dir/postCTS_after_opt.enc"
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "OPTCTS REVIEW FINISHED: $run_id"
 ```
 

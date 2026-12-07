@@ -89,14 +89,18 @@ summary: 本课把前端的门级网表、物理库、时序库和约束正确�
 **3.1 进入项目运行目录**
 
 ```tcl
+# 切换当前工作目录。
 cd /your/project/path/40nm_project/run
+# 输出当前工作目录。
 pwd
+# 列出当前路径或匹配文件的属性。
 ls
 ```
 
 **3.2 启动软件**
 
 ```shell
+# 根据给定选项启动 Innovus。
 innovus
 ```
 
@@ -156,14 +160,21 @@ Innovus 查询设计数据库的统一入口，配合 `set_db` 做修改。核�
 
 Top Cell 是顶层模块名称。假设 Verilog 文件中定义 module top(...)，则 Top Cell 应填写 top。它是模块名称，不一定等于文件名。
 
-```tcl
+```verilog
+// 定义示例模块的名称与端口列表。
 module top(
+    // 声明模块输入端口及其位宽。
     input clk,
+    // 声明模块输入端口及其位宽。
     input rst_n,
+    // 声明模块输入端口及其位宽。
     input din,
+    // 声明模块输出端口及其位宽。
     output dout
+// 结束端口列表。
 );
-// design logic
+// 此处省略模块的具体逻辑
+// 结束该模块的定义。
 endmodule
 ```
 
@@ -266,11 +277,13 @@ get_db nets *clk*         ;# 网络
 get_db insts              ;# 该类型的全部对象
 
 # (2) 对拿到的对象取属性（属性名前面加点）
+# 通过数据库对象接口读取所选属性。
 get_db [get_db insts *mem*] .name
 get_db [get_db insts *mem*] .name .area .bbox   ;# 一次取多个，返回扁平列表
 
 # (3) 从设计对象走属性路径
 get_db [current_design] .insts      ;# 所有实例
+# 通过数据库对象接口读取所选属性。
 get_db [current_design] .place_blockage
 ```
 
@@ -290,14 +303,19 @@ get_db [current_design] .place_blockage
 
 ```tcl
 # 统计有多少个 mem 实例
+# 从设计数据库读取匹配对象或属性，保存到 mems。
 set mems [get_db insts *mem*]
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "共有 [llength $mems] 个 mem"
 
 # 取第一个
+# 读取或整理列表、对象或文本，将结果保存到 first。
 set first [lindex $mems 0]
 
 # 逐个处理
+# 从列表逐个取出元素并执行循环体。
 foreach m $mems {
+    # 打印所示变量、提示或查询结果，供练习时核对。
     puts [get_db $m .name]
 }
 ```
@@ -310,6 +328,7 @@ foreach m $mems {
 :::
 
 ```tcl
+# 通过数据库对象接口读取所选属性。
 get_db $inst .name                   ;# mem_icm_ic_data_inst
 get_db $inst .bbox                   ;# {0.0 0.0 1406.14 98.85}，单位 μm
 get_db $inst .bbox.ll.x              ;# 直接取左下角 X
@@ -343,9 +362,11 @@ get_db -dbu $inst .bbox     ;# 返回数据库整数单位，不是 μm
 
 ```tcl
 # 危险：浮点比较
+# 按条件执行对应 Tcl 分支。
 if {[get_db $a .bbox.ll.x] == [get_db $b .bbox.ll.x]} { ... }
 
 # 安全：整数比较
+# 按条件执行对应 Tcl 分支。
 if {[get_db -dbu $a .bbox.ll.x] == [get_db -dbu $b .bbox.ll.x]} { ... }
 ```
 
@@ -358,16 +379,21 @@ if {[get_db -dbu $a .bbox.ll.x] == [get_db -dbu $b .bbox.ll.x]} { ... }
 
 ```tcl
 # 属性条件过滤
+# 通过数据库对象接口读取所选属性。
 get_db insts -if {.is_macro == true} .name
+# 通过数据库对象接口读取所选属性。
 get_db insts -if {.area > 100 && .bbox.ll.x < 0} .name
 
 # 需要 Tcl 表达式时用 -expr，$obj 指代当前对象
+# 通过数据库对象接口读取所选属性。
 get_db nets -expr {[llength [get_db $obj .pins]] > 5} .name
 
 # 正则匹配名字（默认是 glob，不是正则）
+# 通过数据库对象接口读取所选属性。
 get_db -regexp insts {^buf_.*} .name
 
 # 去重，常用来列出用到哪些库单元
+# 通过数据库对象接口读取所选属性。
 get_db -u [get_db insts *] .base_cell.name
 ```
 
@@ -384,13 +410,18 @@ get_db -u [get_db insts *] .base_cell.name
 
 ```tcl
 # 慢：全量取回再筛（几十万个实例全进内存）
+# 从设计数据库读取匹配对象或属性，保存到 all。
 set all [get_db insts]
+# 初始化为空，主变量是 macros。
 set macros {}
+# 从列表逐个取出元素并执行循环体。
 foreach i $all {
+    # 按条件执行对应 Tcl 分支。
     if {[get_db $i .is_macro]} { lappend macros $i }
 }
 
 # 快：让工具在数据库层面筛（只返回匹配的）
+# 从设计数据库读取匹配对象或属性，保存到 macros。
 set macros [get_db insts -if {.is_macro == true}]
 ```
 
@@ -428,9 +459,11 @@ set macros [get_db insts -if {.is_macro == true}]
 
 ```tcl
 # 查 get_db 本身的用法
+# 通过数据库对象接口读取所选属性。
 get_db -help
 
 # 对具体对象试探有哪些属性（.* 会全列出来）
+# 通过数据库对象接口读取所选属性。
 get_db $inst .*
 ```
 
@@ -441,25 +474,39 @@ get_db $inst .*
 
 ```tcl
 # 列出某层次下所有 SRAM，统计个数与总面积
+# 从设计数据库读取匹配对象或属性，保存到 mems。
 set mems [get_db insts mem_icm_ic_data_inst/*]
+# 将本行指定的值保存到变量 tot。
 set tot 0.0
+# 第 1 行　从列表逐个取出元素并执行循环体。
+# 第 2 行　从设计数据库读取匹配对象或属性，保存到 a。
+# 第 3 行　计算表达式，将结果保存到 tot。
+# 第 4 行　按格式输出计算结果。
+# 第 5 行　查询具体设计对象，并把查询结果作为前一选项的参数。
 foreach i $mems {
     set a [get_db $i .area]
     set tot [expr {$tot + $a}]
     puts [format "%-60s %10.3f  %s" \
         [get_db $i .base_name] $a [get_db $i .base_cell.name]]
 }
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "count=[llength $mems] total_area=$tot"
 
 # 导出 CSV: name, cell, llx, lly, urx, ury
+# 打开文件，将通道句柄保存到 fh。
 set fh [open mems.csv w]
+# 从列表逐个取出元素并执行循环体。
 foreach i $mems {
+    # 把列表元素分别赋给对应变量。
     lassign [get_db $i .bbox] llx lly urx ury
+    # 打印所示变量、提示或查询结果，供练习时核对。
     puts $fh "[get_db $i .name],[get_db $i .base_cell.name],$llx,$lly,$urx,$ury"
 }
+# 关闭文件句柄并将缓冲写入文件。
 close $fh
 
 # 找出所有实例化到的库单元（去重后排序）
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts [lsort [get_db -u [get_db insts *] .base_cell.name]]
 ```
 
@@ -522,15 +569,22 @@ get_db -regexp insts {^mem.*}   ;# ✅ 加 -regexp 才是正则
 
 ```tcl
 # 危险：如果没有匹配，lindex 返回空，后面就崩了
+# 从设计数据库读取匹配对象或属性，保存到 first。
 set first [lindex [get_db insts *nonexist*] 0]
 puts [get_db $first .name]      ;# ← 这里报错
 
 # 安全：先检查
+# 从设计数据库读取匹配对象或属性，保存到 list。
 set list [get_db insts *nonexist*]
+# 按条件执行对应 Tcl 分支。
 if {[llength $list] > 0} {
+    # 读取或整理列表、对象或文本，将结果保存到 first。
     set first [lindex $list 0]
+    # 打印所示变量、提示或查询结果，供练习时核对。
     puts [get_db $first .name]
 } else {
+    # 结束当前 Tcl 代码体或多行构造。
+    # 打印所示变量、提示或查询结果，供练习时核对。
     puts "没有匹配的实例"
 }
 ```
@@ -541,12 +595,15 @@ if {[llength $list] > 0} {
 
 ```tcl
 # 读：用 get_db
+# 从设计数据库读取匹配对象或属性，保存到 x。
 set x [get_db $inst .bbox.ll.x]
 
 # 写：用 set_db
+# 设置指定数据库属性，读回核对生效范围。
 set_db $inst .place_status fixed
 
 # 改完按流程保存
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign ./data/after_edit.enc
 ```
 
@@ -583,12 +640,18 @@ saveDesign ./data/after_edit.enc
 # =====================================
 
 # 1. 导入门级网表
+# 为 init_verilog 保存这组样例元素或设置。
 set init_verilog {../input/netlist/top.v}
 
 # 2. 设置顶层模块名称
+# 为 init_top_cell 保存这组样例元素或设置。
 set init_top_cell {top}
 
 # 3. 导入 LEF（Technology LEF 在前）
+# 第 1 行　为 init_lef_file 保存这组样例元素或设置。
+# 第 2 行　为上一行的 Tcl 列表或多行参数提供这一项。
+# 第 3 行　为上一行的 Tcl 列表或多行参数提供这一项。
+# 第 4 行　为上一行的 Tcl 列表或多行参数提供这一项。
 set init_lef_file {
     ../input/lef/tech.lef
     ../input/lef/stdcells.lef
@@ -596,19 +659,25 @@ set init_lef_file {
 }
 
 # 4. 导入 MMMC 配置
+# 为 init_mmmc_file 保存这组样例元素或设置。
 set init_mmmc_file {../mmmc/viewDefinition.tcl}
 
 # 5. 设置电源和地网络
+# 为 init_pwr_net 保存这组样例元素或设置。
 set init_pwr_net {VDD}
+# 为 init_gnd_net 保存这组样例元素或设置。
 set init_gnd_net {VSS}
 
 # 6. 初始化设计数据库
+# 从网表、库和约束初始化 Innovus 设计。
 init_design
 
 # 7. 检查网表
+# 运行当前设计的指定检查并保存发现的问题。
 checkDesign -netlist
 
 # 8. 检查时序约束
+# 检查时钟、约束和时序覆盖率。
 check_timing -verbose
 ```
 
@@ -616,24 +685,30 @@ check_timing -verbose
 
 **7.1 执行 Tcl 脚本**
 
-```tcl
+```shell
+# 切换至指定的工作目录。
 cd ../scripts
+# 打开指定文件编辑。
 vim init_design.tcl
 
 # 回到 run 目录
+# 切换至指定的工作目录。
 cd ../run
+# 根据给定选项启动 Innovus。
 innovus
 ```
 
 在 Innovus 命令窗口执行：
 
-```text
+```tcl
+# 在当前 Tcl 会话加载并执行指定脚本。
 source ../scripts/init_design.tcl
 ```
 
 也可以在启动时通过脚本方式执行：
 
-```text
+```shell
+# 根据给定选项启动 Innovus。
 innovus -files ../scripts/init_design.tcl
 ```
 

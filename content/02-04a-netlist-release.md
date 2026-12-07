@@ -182,18 +182,23 @@ DFT 部门在网表里插入的测试结构：把大量触发器串成一条（�
 
 ```bash
 # 1. 看项目根目录下有哪些 release 目录（ME 是后端，DE 是前端）
+# 列出当前路径或匹配文件的属性。
 ls -l /proj/demo/ 2>/dev/null || ls -l .
 
 # 2. 找自己模块的网表，注意后缀与大小写
+# 在给定目录和条件下查找匹配项。
 find . -name "alu*.v.gz" -o -name "alu*.v" 2>/dev/null | head
 
 # 3. 看时间戳：哪一版最新，谁传的（时间戳比文件名更可信）
+# 列出当前路径或匹配文件的属性。
 ls -lt --time-style=long-iso *.v.gz 2>/dev/null | head -5
 
 # 4. 不解压也能粗看网表里有多少个实例（统计以单元名开头的行）
+# 按指定模式处理 gzip 文件；结合后续管道查看结果。
 gzip -dc alu.v.gz 2>/dev/null | grep -c "^[A-Z]" | head -1
 
 # 5. 看网表里 module 名与顶层名是否与约定一致
+# 按指定模式处理 gzip 文件；结合后续管道查看结果。
 gzip -dc alu.v.gz 2>/dev/null | grep -m3 "^module"
 ```
 

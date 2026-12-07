@@ -111,11 +111,16 @@ Innovus 通过 setExtractRCMode 选择 Post-Route Extraction Engine 和 Effort L
 ```tcl
 # 教学示例：选择 Post-Route RC Extraction
 # medium / high / signoff 按项目授权与精度要求选择
+# 第 1 行　设置寄生提取的阶段、精度或耦合选项。
+# 第 2 行　给主命令传入 -engine 这一配置项。
+# 第 3 行　给主命令传入 -effortLevel 这一配置项。
+# 第 4 行　控制提取结果是否保留耦合电容。
 setExtractRCMode \
     -engine postRoute \
     -effortLevel medium \
     -coupled true
 # 执行 RC Extraction
+# 从当前物理数据提取寄生电阻电容。
 extractRC
 ```
 
@@ -181,10 +186,13 @@ NanoRoute 的 SMART Routing 会把 Timing-Driven 与 SI-Driven Routing 结合起
 
 ```tcl
 # 教学示例：在项目允许的 NanoRoute Flow 中启用
+# 控制时序驱动路由。
 setNanoRouteMode -routeWithTimingDriven true
+# 控制信号完整性驱动路由。
 setNanoRouteMode -routeWithSiDriven true
 # 完整 routeDesign 在已加载 Timing 信息时，
 # 会自动启用 Timing-Driven；本机设置仍需核对
+# 启动组合布线或执行指定的路由操作。
 routeDesign
 ```
 
@@ -227,8 +235,11 @@ Antenna Effect（天线效应）是制造过程中的工艺问题。金属层在
 
 ```tcl
 # 教学示例：必须替换为项目合法的 Antenna Diode Cell
+# 配置天线违规修复及相关器件。
 setNanoRouteMode -drouteFixAntenna true
+# 配置天线违规修复及相关器件。
 setNanoRouteMode -routeAntennaCellName "ANTENNA"
+# 配置天线违规修复及相关器件。
 setNanoRouteMode -routeInsertAntennaDiode true
 # 在项目指定的 Antenna Repair / Routing 阶段执行
 # globalDetailRoute
@@ -242,6 +253,7 @@ Cadence 用户指南说明，Router 可以在 Search & Repair 阶段并行修复
 
 ```tcl
 # 检查 Process Antenna Violations
+# 按当前工艺规则验证天线效应违例。
 verifyProcessAntenna
 ```
 
@@ -259,7 +271,9 @@ Multi-Cut Via 可以增加连接冗余和制造可靠性；Post-Route Via Optimi
 ```tcl
 # Post-Route Via Swap 示例
 # 设计必须已经完整 Global + Detailed Routed 且 DRC-clean
+# 配置 Via 相关路由策略。
 setNanoRouteMode -droutePostRouteSwapVia multiCut
+# 启动组合布线或执行指定的路由操作。
 routeDesign -viaOpt
 ```
 
@@ -270,9 +284,13 @@ Cadence 用户指南要求：设计必须完成 Global / Detailed Route、没有
 ```tcl
 # 单独执行 Post-Route Wire Spreading 的示例
 # 先保存数据库并确认项目允许该优化
+# 控制时序驱动路由。
 setNanoRouteMode -routeWithTimingDriven false
+# 配置布线器对时序、串扰、天线或特定规则的处理方式。
 setNanoRouteMode -droutePostRouteSpreadWire true
+# 启动组合布线或执行指定的路由操作。
 routeDesign -wireOpt
+# 配置布线器对时序、串扰、天线或特定规则的处理方式。
 setNanoRouteMode -droutePostRouteSpreadWire false
 ```
 
@@ -300,9 +318,14 @@ Wire Spreading 可以拉开相邻 Net 的间距，降低 SI / Crosstalk 影响�
 
 ```tcl
 # 非 SI 基线：用于与 Pre-Route 结果对照
+# 配置延迟计算是否考虑串扰等条件。
 setDelayCalMode -SIAware false
+# 第 1 行　输出布线后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postRoute \
     -outDir reports/postroute_setup_base
+# 第 1 行　输出布线后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postRoute -hold \
     -outDir reports/postroute_hold_base
 ```
@@ -313,10 +336,16 @@ Cadence 指南建议先用非 SI Timing 对比 Pre-Route / Post-Route。如果�
 
 ```tcl
 # SI-Aware Timing 示例
+# 切换时序分析和悲观抵消设置。
 setAnalysisMode -analysisType onChipVariation -cppr both
+# 配置延迟计算是否考虑串扰等条件。
 setDelayCalMode -SIAware true
+# 第 1 行　输出布线后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postRoute \
     -outDir reports/postroute_si_setup
+# 第 1 行　输出布线后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postRoute -hold \
     -outDir reports/postroute_si_hold
 ```
@@ -327,8 +356,10 @@ SI Analysis 需要对应 Corner 的 ECSM / CCS Noise Model 或 cdB Library；并
 
 ```tcl
 # Post-Route Setup Optimization
+# 执行布线后优化，具体范围取决于当前模式。
 optDesign -postRoute
 # Post-Route Hold Optimization
+# 执行布线后的 Hold 优化。
 optDesign -postRoute -hold
 # 也可以合并执行 Setup + Hold
 # 用于减少运行时间
@@ -341,9 +372,12 @@ Cadence 指南说明，`optDesign -postRoute` 会在优化开始时修复 Transi
 
 ```tcl
 # 如果项目需要修复 SI Slew，先启用 SI-Aware Delay
+# 配置延迟计算是否考虑串扰等条件。
 setDelayCalMode -SIAware true
+# 调整当前阶段优化器设置。
 setOptMode -fixSISlew true
 # Post-Route Optimization
+# 执行布线后优化，具体范围取决于当前模式。
 optDesign -postRoute
 ```
 
@@ -423,31 +457,53 @@ Cadence 指南提醒：在这个阶段尽量不要引入不必要的拓扑改变
 # Post-Route Optimization Teaching Template
 # Verify every option with local man and project flow.
 # =========================================================
+# 将本行指定的值保存到变量 run_id。
 set run_id "postroute_opt_01"
+# 将本行指定的值保存到变量 rpt_dir。
 set rpt_dir "reports/$run_id"
+# 将本行指定的值保存到变量 chk_dir。
 set chk_dir "checkpoints/$run_id"
+# 创建此步骤要写入的目录。
 file mkdir $rpt_dir
+# 创建此步骤要写入的目录。
 file mkdir $chk_dir
 # 1. Save routed baseline
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign "$chk_dir/postroute_before_opt.enc"
 # 2. Post-Route RC Extraction
 # Choose effort according to project tools / licenses / signoff flow.
+# 第 1 行　设置寄生提取的阶段、精度或耦合选项。
+# 第 2 行　给主命令传入 -engine 这一配置项。
+# 第 3 行　给主命令传入 -effortLevel 这一配置项。
+# 第 4 行　控制提取结果是否保留耦合电容。
 setExtractRCMode \
     -engine postRoute \
     -effortLevel medium \
     -coupled true
+# 从当前物理数据提取寄生电阻电容。
 extractRC
 # 3. Base timing comparison (non-SI)
+# 配置延迟计算是否考虑串扰等条件。
 setDelayCalMode -SIAware false
+# 第 1 行　输出布线后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postRoute \
     -outDir "$rpt_dir/setup_base"
+# 第 1 行　输出布线后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postRoute -hold \
     -outDir "$rpt_dir/hold_base"
 # 4. SI-aware timing (when noise libraries / MMMC are ready)
+# 切换时序分析和悲观抵消设置。
 setAnalysisMode -analysisType onChipVariation -cppr both
+# 配置延迟计算是否考虑串扰等条件。
 setDelayCalMode -SIAware true
+# 第 1 行　输出布线后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postRoute \
     -outDir "$rpt_dir/setup_si"
+# 第 1 行　输出布线后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postRoute -hold \
     -outDir "$rpt_dir/hold_si"
 # 5. Select ONE required optimization action.
@@ -463,18 +519,28 @@ timeDesign -postRoute -hold \
 # Optional Fanout repair if required by project:
 # setOptMode -fixFanoutLoad true
 # 6. Re-extract after physical ECO / route changes
+# 从当前物理数据提取寄生电阻电容。
 extractRC
 # 7. Re-run timing
+# 第 1 行　输出布线后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postRoute \
     -outDir "$rpt_dir/setup_after"
+# 第 1 行　输出布线后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postRoute -hold \
     -outDir "$rpt_dir/hold_after"
 # 8. Verification (project-approved signoff checks)
+# 按当前几何规则检查实际版图。
 verify_drc -limit 1000000
+# 核对选定网范围内的电气连通性。
 verifyConnectivity
+# 按当前工艺规则验证天线效应违例。
 verifyProcessAntenna
 # 9. Save reviewed result
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign "$chk_dir/postroute_after_opt.enc"
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "POSTROUTE OPTIMIZATION REVIEW FINISHED: $run_id"
 ```
 
@@ -483,13 +549,17 @@ puts "POSTROUTE OPTIMIZATION REVIEW FINISHED: $run_id"
 ```tcl
 # 仅在项目 Flow 指定的 Antenna Repair 阶段执行
 # ANTENNA 必须替换为 PDK 合法 Diode Cell 名称
+# 配置天线违规修复及相关器件。
 setNanoRouteMode -drouteFixAntenna true
+# 配置天线违规修复及相关器件。
 setNanoRouteMode -routeAntennaCellName "ANTENNA"
+# 配置天线违规修复及相关器件。
 setNanoRouteMode -routeInsertAntennaDiode true
 # 在项目指定的 Routing / Repair Flow 中执行
 # globalDetailRoute
 # 连接新增 Antenna Diode 的 PG Pin
 # globalNetConnect 的参数按项目 Power / Ground Pin Mapping 设置
+# 按当前工艺规则验证天线效应违例。
 verifyProcessAntenna
 ```
 
@@ -498,11 +568,16 @@ verifyProcessAntenna
 ```tcl
 # 仅当设计完全 Global + Detailed Routed 且 DRC-clean
 # 并且 Tech LEF / LEF 中有合法 Multi-Cut / Fat Via 时执行
+# 配置 Via 相关路由策略。
 setNanoRouteMode -droutePostRouteSwapVia multiCut
+# 启动组合布线或执行指定的路由操作。
 routeDesign -viaOpt
 # Via Optimization 后重新提取 RC 和 Timing
+# 从当前物理数据提取寄生电阻电容。
 extractRC
+# 输出布线后的默认类型时序检查，并核对使用的 View。
 timeDesign -postRoute
+# 输出布线后的 Hold 时序检查，并核对使用的 View。
 timeDesign -postRoute -hold
 ```
 
@@ -511,13 +586,20 @@ timeDesign -postRoute -hold
 ```tcl
 # 先保存 Checkpoint，并确认项目允许该优化
 # Wire Spreading 可能增加线长 / 占用资源
+# 控制时序驱动路由。
 setNanoRouteMode -routeWithTimingDriven false
+# 配置布线器对时序、串扰、天线或特定规则的处理方式。
 setNanoRouteMode -droutePostRouteSpreadWire true
+# 启动组合布线或执行指定的路由操作。
 routeDesign -wireOpt
+# 配置布线器对时序、串扰、天线或特定规则的处理方式。
 setNanoRouteMode -droutePostRouteSpreadWire false
 # 修改后重新提取 RC 和 Timing
+# 从当前物理数据提取寄生电阻电容。
 extractRC
+# 输出布线后的默认类型时序检查，并核对使用的 View。
 timeDesign -postRoute
+# 输出布线后的 Hold 时序检查，并核对使用的 View。
 timeDesign -postRoute -hold
 ```
 
@@ -557,8 +639,10 @@ timeDesign -postRoute -hold
 **正确顺序**：
 ```tcl
 # 布完线必须先提取，再报时序
+# 从当前物理数据提取寄生电阻电容。
 extractRC
 # 或者用更精确的模式
+# 导出当前提取版本的寄生结果。
 rcOut -spef xxx.spef
 ```
 **记住**：**没有 extractRC 的时序报告不可信。**

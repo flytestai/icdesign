@@ -127,18 +127,22 @@ Innovus 不是打开软件就能直接进行布局布线的工具。它需要读
 
 ```shell
 # 进入自己的练习目录（路径按你实际情况改）
+# 切换至指定的工作目录。
 cd ~/work/innovus_lab
 
 # 确认当前所在位置 —— 这一步是防止在错误目录启动工具
+# 显示当前工作目录。
 pwd
 
 # 看看目录里有什么
+# 列出当前路径或匹配文件的属性。
 ls
 ```
 
 **5.2 配置 Cadence 环境**
 
-```text
+```shell
+# 加载当前 Shell 的环境设置脚本或让工具读取该输入脚本。
 source /path/to/cadence_setup.sh
 ```
 
@@ -146,8 +150,10 @@ source /path/to/cadence_setup.sh
 
 **5.3 检查软件是否配置成功**
 
-```text
+```shell
+# 查找该命令在当前 PATH 中的路径。
 which innovus
+# 根据给定选项启动 Innovus。
 innovus -version
 ```
 
@@ -157,6 +163,7 @@ innovus -version
 
 ```shell
 # 最简单的启动方式（不带任何参数，日志名会用默认的 innovus.log）
+# 根据给定选项启动 Innovus。
 innovus
 ```
 
@@ -242,15 +249,19 @@ innovus_lab/
 
 ```shell
 # 提交任务（LSF 作业系统，最常见的集群调度器）
+# 通过集群调度器提交命令，资源由实际队列规则决定。
 bsub -q normal -n 4 -R "rusage[mem=32000]" innovus -files run.tcl
 
 # 查自己的任务（-w 是宽格式，看得清任务号）
+# 查询已提交作业的状态，核对作业编号和排队或运行情况。
 bjobs -w | grep 你的linux账号名
 
 # 杀掉不需要的任务（先查 job id，再杀）
+# 结束明确指定的作业。执行前核对编号确实属于本次练习。
 bkill 12345
 
 # 看整个集群的使用情况（排队多不多、哪些队列空闲）
+# 查询调度系统中可见的队列及其状态。
 bqueues
 ```
 
@@ -269,12 +280,15 @@ bqueues
 
 ```shell
 # 1) 指定日志文件名（默认叫 innovus.log，加了 -log 可以自己起名）
+# 根据给定选项启动 Innovus。
 innovus -log test_0125.log
 
 # 2) 启动后自动执行指定脚本（省得每次手敲一遍 source）
+# 根据给定选项启动 Innovus。
 innovus -files scripts/init.tcl
 
 # 3) 指定用几个 CPU 核（默认可能只用 1 个，跑大设计会很慢）
+# 根据给定选项启动 Innovus。
 innovus -cpus 2
 ```
 
@@ -289,6 +303,7 @@ innovus -cpus 2
 ```tcl
 # 启动后想改 CPU 核心数，不用重启工具
 # -localCpu 指的是「本机」用几个核
+# 设置 Innovus 当前执行使用的 CPU 数。
 setMultiCpuUsage -localCpu 2
 ```
 
@@ -314,12 +329,15 @@ Innovus（前身叫 Encounter）的**数据库目录格式**。注意它不是�
 
 ```tcl
 # 保存：把当前数据库存成 .enc 目录
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign data/floorplan_01.enc
 
 # 读取方式一：source（推荐，最稳）
+# 在当前 Tcl 会话加载并执行指定脚本。
 source data/floorplan_01.enc
 
 # 读取方式二：restoreDesign（后面可以跟一个 tile 名称）
+# 从快照与伴随文件恢复数据库。
 restoreDesign data/floorplan_01.enc.dat 当前tile名称
 ```
 

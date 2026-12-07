@@ -99,6 +99,9 @@ Transition 就是信号从低电平变成高电平，或者从高电平变成低
 
 ```tcl
 # 查看所有 Max Transition 违例
+# 第 1 行　按给定类型检查约束违例。
+# 第 2 行　筛选关注的电气设计规则违例类型。
+# 第 3 行　给主命令传入 -all_violators 这一配置项。
 report_constraint \
     -drv_violation_type max_transition \
     -all_violators
@@ -146,6 +149,9 @@ C_total = C_pin + C_wire
 
 ```tcl
 # 查看所有最大电容违例
+# 第 1 行　按给定类型检查约束违例。
+# 第 2 行　筛选关注的电气设计规则违例类型。
+# 第 3 行　给主命令传入 -all_violators 这一配置项。
 report_constraint \
     -drv_violation_type max_capacitance \
     -all_violators
@@ -181,6 +187,9 @@ Fanout 表示一个驱动端需要驱动的负载数量或负载权重。Fanout 
 
 ```tcl
 # 查看所有 Max Fanout 违例
+# 第 1 行　按给定类型检查约束违例。
+# 第 2 行　筛选关注的电气设计规则违例类型。
+# 第 3 行　给主命令传入 -all_violators 这一配置项。
 report_constraint \
     -drv_violation_type max_fanout \
     -all_violators
@@ -224,14 +233,23 @@ DRV 报告的任务是告诉你：哪个约束被违反、哪些 Net / Pin 违�
 
 ```tcl
 # Max Transition
+# 第 1 行　按给定类型检查约束违例。
+# 第 2 行　筛选关注的电气设计规则违例类型。
+# 第 3 行　给主命令传入 -all_violators 这一配置项。
 report_constraint \
     -drv_violation_type max_transition \
     -all_violators
 # Max Capacitance
+# 第 1 行　按给定类型检查约束违例。
+# 第 2 行　筛选关注的电气设计规则违例类型。
+# 第 3 行　给主命令传入 -all_violators 这一配置项。
 report_constraint \
     -drv_violation_type max_capacitance \
     -all_violators
 # Max Fanout
+# 第 1 行　按给定类型检查约束违例。
+# 第 2 行　筛选关注的电气设计规则违例类型。
+# 第 3 行　给主命令传入 -all_violators 这一配置项。
 report_constraint \
     -drv_violation_type max_fanout \
     -all_violators
@@ -296,6 +314,8 @@ Cadence Innovus User Guide 19.11 明确列出以下命令用于只修复 DRV：
 
 ```tcl
 # 只修复 Post-CTS DRV
+# 第 1 行　执行时钟树后的 DRV 优化。
+# 第 2 行　把结果归档到指定报告目录。
 optDesign -postCTS -drv \
     -outDir reports/postCTS_drv_fix
 ```
@@ -304,6 +324,7 @@ optDesign -postCTS -drv \
 
 ```tcl
 # Post-CTS 综合优化：包含 DRV、Setup / Hold 等优化
+# 执行时钟树后优化，具体范围取决于当前模式。
 optDesign -postCTS
 ```
 
@@ -316,8 +337,11 @@ optDesign -postCTS
 ```tcl
 # 开启 Fanout Load 修复
 # 必须在 optDesign 运行之前设置
+# 调整当前阶段优化器设置。
 setOptMode -fixFanoutLoad true
 # 然后按项目阶段运行优化
+# 第 1 行　执行时钟树后的 DRV 优化。
+# 第 2 行　把结果归档到指定报告目录。
 optDesign -postCTS -drv \
     -outDir reports/postCTS_drv_fanout
 ```
@@ -332,18 +356,28 @@ DRV 修复会改变 Buffer、Cell Size、Net Topology 和负载，因此必须�
 
 ```tcl
 # 修复前 Setup
+# 第 1 行　输出时钟树后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS \
     -outDir reports/postCTS_setup_before_drv
 # 修复前 Hold
+# 第 1 行　输出时钟树后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS -hold \
     -outDir reports/postCTS_hold_before_drv
 # 执行 DRV 修复
+# 第 1 行　执行时钟树后的 DRV 优化。
+# 第 2 行　把结果归档到指定报告目录。
 optDesign -postCTS -drv \
     -outDir reports/postCTS_drv_fix
 # 修复后 Setup
+# 第 1 行　输出时钟树后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS \
     -outDir reports/postCTS_setup_after_drv
 # 修复后 Hold
+# 第 1 行　输出时钟树后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS -hold \
     -outDir reports/postCTS_hold_after_drv
 ```
@@ -399,51 +433,88 @@ timeDesign -postCTS -hold \
 # Innovus 20.10 Legacy Tcl - PostCTS DRV Check / Fix
 # 教学模板：所有命令需在本机 help / man 核对
 # =========================================================
+# 将本行指定的值保存到变量 run_id。
 set run_id "postcts_drv_01"
+# 将本行指定的值保存到变量 rpt_dir。
 set rpt_dir "reports/$run_id"
+# 将本行指定的值保存到变量 chk_dir。
 set chk_dir "checkpoints/$run_id"
+# 创建此步骤要写入的目录。
 file mkdir $rpt_dir
+# 创建此步骤要写入的目录。
 file mkdir $chk_dir
 # 1. Save a clean checkpoint
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign "$chk_dir/before_drv_fix.enc"
 # 2. Timing baseline
+# 第 1 行　输出时钟树后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS \
     -outDir "$rpt_dir/setup_before"
+# 第 1 行　输出时钟树后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS -hold \
     -outDir "$rpt_dir/hold_before"
 # 3. Report DRV violations separately
+# 第 1 行　按给定类型检查约束违例。
+# 第 2 行　筛选关注的电气设计规则违例类型。
+# 第 3 行　给主命令传入 -all_violators 这一配置项。
 report_constraint \
     -drv_violation_type max_transition \
     -all_violators
+# 第 1 行　按给定类型检查约束违例。
+# 第 2 行　筛选关注的电气设计规则违例类型。
+# 第 3 行　给主命令传入 -all_violators 这一配置项。
 report_constraint \
     -drv_violation_type max_capacitance \
     -all_violators
+# 第 1 行　按给定类型检查约束违例。
+# 第 2 行　筛选关注的电气设计规则违例类型。
+# 第 3 行　给主命令传入 -all_violators 这一配置项。
 report_constraint \
     -drv_violation_type max_fanout \
     -all_violators
 # 4. Fanout repair mode
 # Enable according to the project flow before optDesign.
+# 调整当前阶段优化器设置。
 setOptMode -fixFanoutLoad true
 # 5. Repair only DRVs
+# 第 1 行　执行时钟树后的 DRV 优化。
+# 第 2 行　把结果归档到指定报告目录。
 optDesign -postCTS -drv \
     -outDir "$rpt_dir/drv_fix"
 # 6. Re-run DRV reports
+# 第 1 行　按给定类型检查约束违例。
+# 第 2 行　筛选关注的电气设计规则违例类型。
+# 第 3 行　给主命令传入 -all_violators 这一配置项。
 report_constraint \
     -drv_violation_type max_transition \
     -all_violators
+# 第 1 行　按给定类型检查约束违例。
+# 第 2 行　筛选关注的电气设计规则违例类型。
+# 第 3 行　给主命令传入 -all_violators 这一配置项。
 report_constraint \
     -drv_violation_type max_capacitance \
     -all_violators
+# 第 1 行　按给定类型检查约束违例。
+# 第 2 行　筛选关注的电气设计规则违例类型。
+# 第 3 行　给主命令传入 -all_violators 这一配置项。
 report_constraint \
     -drv_violation_type max_fanout \
     -all_violators
 # 7. Re-check timing after repair
+# 第 1 行　输出时钟树后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS \
     -outDir "$rpt_dir/setup_after"
+# 第 1 行　输出时钟树后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS -hold \
     -outDir "$rpt_dir/hold_after"
 # 8. Save reviewed database
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign "$chk_dir/after_drv_fix.enc"
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "POST-CTS DRV REVIEW FINISHED: $run_id"
 ```
 

@@ -64,10 +64,13 @@ NanoRoute Detailed Router 会跟随 Global Route 规划，生成连接 Pin 的�
 
 ```tcl
 # 保存 Global Route 输入数据库副本
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign checkpoints/groute_before_detail.enc
 # 检查 Track / Pin Access 的一部分问题
+# 检查已建立的布线轨道。
 check_tracks
 # DRC 基线示例
+# 按当前几何规则检查实际版图。
 verify_drc -limit 1000000
 ```
 
@@ -105,6 +108,7 @@ Pin Access 可以理解成给建筑物找一个合法的大门。即使两条道
 
 ```tcl
 # 诊断部分 Standard Cell Track / Pin Access 问题
+# 检查已建立的布线轨道。
 check_tracks
 ```
 
@@ -149,12 +153,17 @@ Iteration 0 是初始详细布线。它会建立初始 Detailed Routing Database
 
 ```tcl
 # 先执行 Global Route
+# 按实际层和资源进行全局布线规划。
 globalRoute
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign groute
 # Initial Detailed Route：Iteration 0
+# 配置布线器对时序、串扰、天线或特定规则的处理方式。
 setNanoRouteMode -drouteEndIteration 0
+# 生成满足规则的详细布线图形。
 detailRoute
 # 保存初始详细布线结果
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign droute0
 ```
 
@@ -185,8 +194,11 @@ Search & Repair 会寻找短路、间距违规等问题，并在局部区域内�
 
 ```tcl
 # 只跑第 0~1 轮：先确保线铺满，不做深度修复
+# 配置布线器对时序、串扰、天线或特定规则的处理方式。
 setNanoRouteMode -drouteEndIteration 1
+# 生成满足规则的详细布线图形。
 detailRoute
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign droute1
 ```
 
@@ -196,8 +208,11 @@ saveDesign droute1
 
 ```tcl
 # 跑到第 19 轮：给布线器足够轮次做 Search & Repair
+# 配置布线器对时序、串扰、天线或特定规则的处理方式。
 setNanoRouteMode -drouteEndIteration 19
+# 生成满足规则的详细布线图形。
 detailRoute
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign droute19
 ```
 
@@ -207,8 +222,11 @@ saveDesign droute19
 
 ```tcl
 # 恢复默认结束迭代，执行后续 Postroute 优化 / 额外修复
+# 配置布线器对时序、串扰、天线或特定规则的处理方式。
 setNanoRouteMode -drouteEndIteration default
+# 生成满足规则的详细布线图形。
 detailRoute
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign droute
 ```
 
@@ -242,6 +260,7 @@ NanoRoute 在 Detailed Route 每一轮后都会把违规摘要写入 Log。应�
 
 ```tcl
 # 完成布线后运行几何 DRC 检查
+# 按当前几何规则检查实际版图。
 verify_drc -limit 1000000
 ```
 
@@ -269,8 +288,10 @@ verify_drc 会根据 LEF / Tech LEF 规则检查 Width、Spacing、Geometry 等�
 
 ```tcl
 # 检查部分 Track / Pin Access 问题
+# 检查已建立的布线轨道。
 check_tracks
 # 检查设计连通性：Open / Unconnected / Loop / Partial Routing
+# 核对选定网范围内的电气连通性。
 verifyConnectivity
 ```
 
@@ -298,7 +319,9 @@ Via 用来连接不同 Metal Layer。Single-Cut Via 只有一个 Cut；Multi-Cut
 ```tcl
 # 示例：medium 或 high
 # 必须确认 Tech LEF / Via Rule 中有合法 Multi-Cut Via
+# 配置 Via 相关路由策略。
 setNanoRouteMode -drouteUseMultiCutViaEffort medium
+# 生成满足规则的详细布线图形。
 detailRoute
 ```
 
@@ -315,7 +338,9 @@ Post-Route Via Optimization 是另一个阶段。它可以把 Single-Cut Via 替
 
 ```tcl
 # Post-Route Via Swap 示例
+# 配置 Via 相关路由策略。
 setNanoRouteMode -droutePostRouteSwapVia multiCut
+# 启动组合布线或执行指定的路由操作。
 routeDesign -viaOpt
 ```
 
@@ -383,34 +408,56 @@ Cadence 用户指南指出，如果 Search & Repair 后仍有大量违规（例�
 # Detailed Route / Search & Repair Teaching Template
 # Verify with local man and project flow before execution.
 # =========================================================
+# 将本行指定的值保存到变量 run_id。
 set run_id "detail_route_01"
+# 将本行指定的值保存到变量 rpt_dir。
 set rpt_dir "reports/$run_id"
+# 将本行指定的值保存到变量 chk_dir。
 set chk_dir "checkpoints/$run_id"
+# 创建此步骤要写入的目录。
 file mkdir $rpt_dir
+# 创建此步骤要写入的目录。
 file mkdir $chk_dir
 # 1. Save Global Route input
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign "$chk_dir/groute_before_detail.enc"
 # 2. Check Track / Pin Access
+# 检查已建立的布线轨道。
 check_tracks
 # 3. Initial Detailed Route: Iteration 0
+# 配置布线器对时序、串扰、天线或特定规则的处理方式。
 setNanoRouteMode -drouteEndIteration 0
+# 生成满足规则的详细布线图形。
 detailRoute
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign "$chk_dir/droute0.enc"
 # 4. First Search & Repair: Iteration 1
+# 配置布线器对时序、串扰、天线或特定规则的处理方式。
 setNanoRouteMode -drouteEndIteration 1
+# 生成满足规则的详细布线图形。
 detailRoute
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign "$chk_dir/droute1.enc"
 # 5. Further Search & Repair: Iterations 2 to 19
+# 配置布线器对时序、串扰、天线或特定规则的处理方式。
 setNanoRouteMode -drouteEndIteration 19
+# 生成满足规则的详细布线图形。
 detailRoute
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign "$chk_dir/droute19.enc"
 # 6. Default / Postroute optimization
+# 配置布线器对时序、串扰、天线或特定规则的处理方式。
 setNanoRouteMode -drouteEndIteration default
+# 生成满足规则的详细布线图形。
 detailRoute
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign "$chk_dir/droute_final.enc"
 # 7. Connectivity and DRC verification
+# 核对选定网范围内的电气连通性。
 verifyConnectivity
+# 按当前几何规则检查实际版图。
 verify_drc -limit 1000000
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "DETAILED ROUTE FLOW FINISHED: $run_id"
 ```
 

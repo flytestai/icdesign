@@ -46,9 +46,11 @@ summary: 一颗芯片从甲方需求到市面上的封装件，中间经过哪�
 
 ```verilog
 // 一个 8 位计数器：每个时钟上升沿加 1，rst 为低时清零
+// 在所列时钟或异步复位边沿进入过程块。
 always @(posedge clk or negedge rst_n) begin
     if (!rst_n) cnt <= 8'b0 ;        // 复位：清零
     else        cnt <= cnt + 1'b1 ;  // 正常：每拍加一
+// 结束当前过程块。
 end
 ```
 
@@ -165,12 +167,15 @@ GDSII 交付之后就离开设计团队了，进入制造：
 
 ```bash
 # 1. 一份典型的 release 目录里，网表和 sdc 通常放在哪？先看看结构
+# 在给定目录和条件下查找匹配项。
 find . -maxdepth 2 -type d | head -20
 
 # 2. 网表文件通常是什么后缀？（.v / .v.gz）
+# 列出当前路径或匹配文件的属性。
 ls -lh *.v *.v.gz 2>/dev/null | head
 
 # 3. 约束文件的后缀是什么？
+# 列出当前路径或匹配文件的属性。
 ls -lh *.sdc *.sdc.gz 2>/dev/null | head
 ```
 

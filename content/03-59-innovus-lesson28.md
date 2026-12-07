@@ -59,8 +59,10 @@ CTS 完成不等于设计已经完成。验收需要回答六个问题：
 ```tcl
 # 查看本次 Run Log，确认实际执行的是哪一种流程
 # CCOpt-CTS：
+# 执行选定模式的 CCOpt 时钟实现流程。
 ccopt_design -cts
 # 完整 CCOpt（与上面二选一，不要连续运行两种）：
+# 执行选定模式的 CCOpt 时钟实现流程。
 ccopt_design
 ```
 
@@ -89,8 +91,10 @@ CTS 后时钟树已经插入并布线，STA 应使用真实时钟网络延迟，
 
 ```tcl
 # 查看时钟定义
+# 列出当前约束中的时钟及其定义。
 report_clocks
 # 查看当前 MMMC 配置
+# 列出分析视图及 Setup/Hold 使用状态。
 report_analysis_views
 ```
 
@@ -130,12 +134,17 @@ CTS 阶段结束前的正式确认：所有项目逐条验证通过或书面豁�
 
 ```tcl
 # 每棵时钟树及整体统计
+# 第 1 行　报告所选时钟树的实例、Sink 或时序统计。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_clock_trees \
     -file reports/postcts_clock_trees.rpt
 # 每个 Skew Group 的插入延迟和偏差
+# 第 1 行　输出各平衡组的成员、目标和偏斜指标。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_skew_groups \
     -file reports/postcts_skew_groups.rpt
 # 打开 Clock Tree Debugger
+# 打开 Clock Tree Debugger 核对时钟树。
 gui_ctd_open
 ```
 
@@ -180,6 +189,8 @@ Setup 检查关注数据是否能在捕获寄存器的采样边沿之前到达�
 
 ```tcl
 # 报 setup 时序（查慢角是否满足）
+# 第 1 行　输出时钟树后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS \
     -outDir reports/postcts_setup
 ```
@@ -217,6 +228,8 @@ Hold 检查关注数据是否变化得过早。CTS 后 Clock Skew 变成真实�
 
 ```tcl
 # 报 hold 时序（查快角是否满足）
+# 第 1 行　输出时钟树后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS -hold \
     -outDir reports/postcts_hold_before
 ```
@@ -225,9 +238,13 @@ timeDesign -postCTS -hold \
 
 ```tcl
 # 仅在项目 Flow 需要 Post-CTS Hold Fix 时执行
+# 第 1 行　执行时钟树后的 Hold 优化。
+# 第 2 行　把结果归档到指定报告目录。
 optDesign -postCTS -hold \
     -outDir reports/postcts_hold_fix
 # 修复后重新分析
+# 第 1 行　输出时钟树后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS -hold \
     -outDir reports/postcts_hold_after
 ```
@@ -259,9 +276,13 @@ timeDesign -postCTS -hold \
 
 ```tcl
 # timeDesign 会生成 Timing 和 DRV 报告
+# 第 1 行　输出时钟树后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS \
     -outDir reports/postcts_setup_drv
 # Clock Tree 统计中包含 Transition Violations
+# 第 1 行　报告所选时钟树的实例、Sink 或时序统计。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_clock_trees \
     -file reports/postcts_clock_trees_drv.rpt
 ```
@@ -270,6 +291,8 @@ report_ccopt_clock_trees \
 
 ```tcl
 # 仅在本机 20.10 命令帮助确认支持、且项目 Flow 要求时使用
+# 第 1 行　执行时钟树后的 DRV 优化。
+# 第 2 行　把结果归档到指定报告目录。
 optDesign -postCTS -drv \
     -outDir reports/postcts_drv_fix
 ```
@@ -289,6 +312,7 @@ MMMC 的 Analysis View 由 Constraint Mode 和 Delay Corner 组合而成。CTS �
 
 ```tcl
 # 列出当前所有分析 view，核对 MMMC 覆盖是否齐全
+# 列出分析视图及 Setup/Hold 使用状态。
 report_analysis_views
 ```
 
@@ -307,8 +331,10 @@ report_analysis_views
 
 ```tcl
 # 报告当前设计的时序检查覆盖情况
+# 检查时序测试覆盖与未分析项目。
 report_analysis_coverage
 # 查看当前时钟定义
+# 列出当前约束中的时钟及其定义。
 report_clocks
 ```
 
@@ -330,8 +356,10 @@ report_clocks
 ```tcl
 # 示例：检查控制 ICG 使能端的时序路径
 # 实例和 Pin 名称需替换为实际网表对象
+# 按所选路径、视图和分析类型生成时序报告。
 report_timing -to [get_pins u_icg/EN]
 # 查看时序检查覆盖
+# 检查时序测试覆盖与未分析项目。
 report_analysis_coverage
 ```
 
@@ -348,6 +376,7 @@ CTS 验收不仅是 Timing。时钟 Buffer 插入后，Placement 和局部布线
 
 ```tcl
 # 检查实例放置合法性
+# 检查标准单元放置和位置合法性。
 checkPlace
 ```
 
@@ -446,25 +475,41 @@ Early Global Route 和 Congestion Map 可帮助判断局部资源是否充足。
 # Post-CTS Qualification / Route Handoff
 # 教学模板：执行前核对本机 man / 项目 Flow
 # =========================================================
+# 将本行指定的值保存到变量 run_id。
 set run_id "postcts_qualification_01"
+# 将本行指定的值保存到变量 rpt_dir。
 set rpt_dir "reports/$run_id"
+# 将本行指定的值保存到变量 chk_dir。
 set chk_dir "checkpoints/$run_id"
+# 创建此步骤要写入的目录。
 file mkdir $rpt_dir
+# 创建此步骤要写入的目录。
 file mkdir $chk_dir
 # 1. Save a baseline Post-CTS database
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign "$chk_dir/postCTS_before_qualification.enc"
 # 2. Record clocks and MMMC views
+# 列出当前约束中的时钟及其定义。
 report_clocks
+# 列出分析视图及 Setup/Hold 使用状态。
 report_analysis_views
 # 3. Clock Tree / Skew Group reports
+# 第 1 行　报告所选时钟树的实例、Sink 或时序统计。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_clock_trees \
     -file "$rpt_dir/clock_trees.rpt"
+# 第 1 行　输出各平衡组的成员、目标和偏斜指标。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_skew_groups \
     -file "$rpt_dir/skew_groups.rpt"
 # 4. Post-CTS Setup and DRV report
+# 第 1 行　输出时钟树后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS \
     -outDir "$rpt_dir/setup_drv"
 # 5. Post-CTS Hold report
+# 第 1 行　输出时钟树后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS -hold \
     -outDir "$rpt_dir/hold_before"
 # 6. Optional: run Hold Fix only if required by project Flow
@@ -477,13 +522,18 @@ timeDesign -postCTS -hold \
 # timeDesign -postCTS -outDir "$rpt_dir/setup_after_fix"
 # timeDesign -postCTS -hold -outDir "$rpt_dir/hold_after_fix"
 # 9. Check placement legality
+# 检查标准单元放置和位置合法性。
 checkPlace
 # 10. Check timing analysis coverage
+# 检查时序测试覆盖与未分析项目。
 report_analysis_coverage
 # 11. Open Clock Tree Debugger for visual review
+# 打开 Clock Tree Debugger 核对时钟树。
 gui_ctd_open
 # 12. Save final reviewed Post-CTS database
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign "$chk_dir/postCTS_qualified.enc"
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "POST-CTS QUALIFICATION FINISHED: $run_id"
 ```
 
@@ -519,6 +569,7 @@ puts "POST-CTS QUALIFICATION FINISHED: $run_id"
 **怎么确认**：查时钟是否 propagated：
 ```tcl
 # 看当前用的是 propagated 还是 ideal
+# 读取时钟属性并检查传播状态。
 report_clock_property [all_clocks] propagated
 ```
 或者在 `set_analysis_view` / 时序报告里确认 clock 是 propagated。

@@ -22,6 +22,7 @@ summary: 字符串拼接用 append（两种方法 + 与普通拼接对比）、�
 **方法 1**：一次追加多个内容
 
 :::tclrun
+# 将本行指定的值保存到变量 str。
 set str "Hello"
 append str "空格"  "World"  "!"   ;# 可一次性追加多个内容
 puts $str                          ;# 输出：Hello World!
@@ -30,14 +31,18 @@ puts $str                          ;# 输出：Hello World!
 **方法 2**：用 `{}` 追加
 
 :::tclrun
+# 将本行指定的值保存到变量 str。
 set str hello
+# 将后续字符串附加到变量。
 append str { world!}
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts $str
 :::
 
 **对比普通拼接**（效果相同，但 append 更简洁）：
 
 :::tclrun
+# 将本行指定的值保存到变量 str2。
 set str2 "Hello"
 set str2 "$str2 World!"   ;# 旧办法：读出旧值自己拼自己
 puts $str2                ;# 输出：Hello World!
@@ -54,12 +59,16 @@ incr 是 increment 的缩写（读音：/ˈɪŋkrəmənt/）。**仅用于整数
 **语法：`incr 变量名 [递增数值]`**（中括号内为可选，默认 1）
 
 :::tclrun
+# 将本行指定的值保存到变量 num1。
 set num1 10
 incr num1        ;# 默认+1，num1=11
+# 按给定步长更新整数计数变量。
 incr num1 5      ;# +5，num1=16
+# 按给定步长更新整数计数变量。
 incr num1 -3     ;# -3，num1=13
 puts "num1最终值：$num1"   ;# 输出：num1最终值：13
 
+# 将本行指定的值保存到变量 num2。
 set num2 0
 incr num2 -1     ;# 递减为-1
 puts "num2：$num2"   ;# 输出：num2：-1
@@ -74,7 +83,9 @@ puts "num2：$num2"   ;# 输出：num2：-1
 expr 是 expression（/ɪkˈspreʃn/）的缩写。所有数学运算都要交给 `expr` 命令做。
 
 :::tclrun
+# 将本行指定的值保存到变量 a。
 set a 3
+# 将本行指定的值保存到变量 b。
 set b 5
 expr {$a * 2}      ;# 乘
 expr {$b - $a}     ;# 减

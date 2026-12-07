@@ -68,6 +68,10 @@ Primary Clock 通常来自芯片外部的时钟输入，或者在设计中被指
 
 ```tcl
 # 定义主时钟：名字、周期 2ns（500MHz）、占空比 50%
+# 第 1 行　在指定端口或对象上创建基础时钟。
+# 第 2 行　给主命令传入 -name 这一配置项。
+# 第 3 行　给主命令传入 -period 这一配置项。
+# 第 4 行　查询具体设计对象，并把查询结果作为前一选项的参数。
 create_clock \
     -name clk_sys \
     -period 10.0 \
@@ -80,6 +84,12 @@ create_clock \
 
 ```tcl
 # 定义派生时钟：必须指明源时钟和分频比
+# 第 1 行　定义与源时钟相关的生成时钟。
+# 第 2 行　给主命令传入 -name 这一配置项。
+# 第 3 行　指定时钟或信号的来源端点。
+# 第 4 行　按给定倍率降低生成时钟频率。
+# 第 5 行　关联生成时钟所参考的源时钟。
+# 第 6 行　查询具体设计对象，并把查询结果作为前一选项的参数。
 create_generated_clock \
     -name clk_div2 \
     -source [get_pins u_div2/CK] \
@@ -123,6 +133,7 @@ F_generated = 1 / 20 ns = 50 MHz
 
 ```tcl
 # 查看当前设计中的 Clock 定义
+# 列出当前约束中的时钟及其定义。
 report_clocks
 ```
 
@@ -184,6 +195,8 @@ Cadence 文档指出，Clock Gating Cell 的时钟通常比普通 Sink 更早到
 
 ```tcl
 # 教学示例：将实例和 EN Pin 名称替换为真实网表对象
+# 第 1 行　按所选路径、视图和分析类型生成时序报告。
+# 第 2 行　限定路径的终点对象。
 report_timing \
     -to [get_pins u_icg/EN]
 ```
@@ -209,6 +222,8 @@ CCOpt 需要识别哪些库单元属于 Clock Gating Cell，才能正确处理�
 ```tcl
 # 示例：显式指定允许 CCOpt 使用的 ICG 单元
 # 单元名称必须替换成项目 Liberty 中真实的 Cell 名称
+# 第 1 行　给 CCOpt 配置时钟门控单元候选。
+# 第 2 行　为上一行的 Tcl 列表或多行参数提供这一项。
 set_ccopt_property clock_gating_cells \
     {ICG_X1 ICG_X2}
 ```
@@ -219,6 +234,7 @@ Cadence Innovus 19.11 文档说明，CCOpt 默认会自动选择适当的 Clock 
 
 ```tcl
 # 教学示例：选择门控单元上方布置 Delay Buffer
+# 设置本轮时钟树综合的目标、库候选或路由属性。
 set_ccopt_property clock_gate_buffering_location above
 # 也可按项目要求选择 below
 # set_ccopt_property clock_gate_buffering_location below
@@ -261,10 +277,14 @@ Exclude Pin 不属于 Clock Tree Graph。若该 Pin 与其他时钟负载共享�
 ```tcl
 # 这些设置应在生成 Clock Tree Spec 之前完成
 # Pin 名称仅为教学占位符
+# 指定该 Pin 的时钟追踪或平衡行为。
 set_ccopt_property -pin u_macro/CLK_OUT sink_type stop
+# 指定该 Pin 的时钟追踪或平衡行为。
 set_ccopt_property -pin u_special/CLK_IN sink_type ignore
+# 指定该 Pin 的时钟追踪或平衡行为。
 set_ccopt_property -pin u_shared/CLK_BRANCH sink_type exclude
 # 根据当前有效约束生成 Clock Tree Spec
+# 按当前时钟和属性生成 CCOpt 时钟树规范。
 create_ccopt_clock_tree_spec
 ```
 
@@ -297,12 +317,19 @@ create_ccopt_clock_tree_spec
 
 ```tcl
 # mode0.sdc：教学示例
+# 在指定端口或对象上创建基础时钟。
 create_clock -name clk -period 10.0 [get_ports clk]
+# 第 1 行　定义与源时钟相关的生成时钟。
+# 第 2 行　给主命令传入 -name 这一配置项。
+# 第 3 行　按给定倍率降低生成时钟频率。
+# 第 4 行　查询具体设计对象，并把查询结果作为前一选项的参数。
+# 第 5 行　指定时钟或信号的来源端点。
 create_generated_clock \
     -name gclk \
     -divide_by 2 \
     [get_pins u_div/Q] \
     -source [get_pins u_div/CK]
+# 固定模式信号取值以定义该分析场景。
 set_case_analysis 0 [get_ports sel_div]
 ```
 
@@ -310,12 +337,19 @@ set_case_analysis 0 [get_ports sel_div]
 
 ```tcl
 # mode1.sdc：教学示例
+# 在指定端口或对象上创建基础时钟。
 create_clock -name clk -period 10.0 [get_ports clk]
+# 第 1 行　定义与源时钟相关的生成时钟。
+# 第 2 行　给主命令传入 -name 这一配置项。
+# 第 3 行　按给定倍率降低生成时钟频率。
+# 第 4 行　查询具体设计对象，并把查询结果作为前一选项的参数。
+# 第 5 行　指定时钟或信号的来源端点。
 create_generated_clock \
     -name gclk \
     -divide_by 2 \
     [get_pins u_div/Q] \
     -source [get_pins u_div/CK]
+# 固定模式信号取值以定义该分析场景。
 set_case_analysis 1 [get_ports sel_div]
 ```
 
@@ -328,9 +362,15 @@ set_case_analysis 1 [get_ports sel_div]
 ```tcl
 # 以下是特定拓扑的示意命令，Pin 和 Skew Group 名称要替换
 # 在自动生成 Spec 后，按实际模式修正对应的 Ignore Pin
+# 第 1 行　按参数修改指定 Skew Group 的成员或属性。
+# 第 2 行　限定到指定的时钟平衡组。
+# 第 3 行　加入需要特殊追踪或忽略的 Pin。
 modify_ccopt_skew_group \
     -skew_group clk/mode0 \
     -add_ignore_pins {u_mux/I1}
+# 第 1 行　按参数修改指定 Skew Group 的成员或属性。
+# 第 2 行　限定到指定的时钟平衡组。
+# 第 3 行　加入需要特殊追踪或忽略的 Pin。
 modify_ccopt_skew_group \
     -skew_group clk/mode1 \
     -add_ignore_pins {u_mux/I0}
@@ -371,8 +411,10 @@ Cadence 推荐使用 create_ccopt_clock_tree_spec 从当前活动 SDC 约束生�
 
 ```tcl
 # 完成 SDC / MMMC / CCOpt 属性配置后生成 Clock Tree Spec
+# 按当前时钟和属性生成 CCOpt 时钟树规范。
 create_ccopt_clock_tree_spec
 # 运行 CCOpt-CTS 或完整 CCOpt，按项目 Flow 二选一
+# 执行选定模式的 CCOpt 时钟实现流程。
 ccopt_design -cts
 # 或者完整 CCOpt
 # ccopt_design
@@ -434,14 +476,21 @@ ccopt_design -cts
 # Multi-Clock / Generated Clock / Clock Gating CTS
 # 教学模板：所有名称必须替换为项目真实对象
 # =========================================================
+# 将本行指定的值保存到变量 run_id。
 set run_id "multiclock_cts_01"
+# 将本行指定的值保存到变量 rpt_dir。
 set rpt_dir "reports/$run_id"
+# 将本行指定的值保存到变量 chk_dir。
 set chk_dir "checkpoints/$run_id"
+# 创建此步骤要写入的目录。
 file mkdir $rpt_dir
+# 创建此步骤要写入的目录。
 file mkdir $chk_dir
 # 1. Save a clean pre-CTS checkpoint
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign "$chk_dir/preCTS_multiclock.enc"
 # 2. Review clock definitions after loading project MMMC / SDC
+# 列出当前约束中的时钟及其定义。
 report_clocks
 # 3. Optional: explicitly identify ICG cells if required by project
 # CCOpt can automatically select appropriate clock gating cells.
@@ -454,6 +503,7 @@ report_clocks
 # set_ccopt_property -pin u_special/CLK_IN sink_type ignore
 # set_ccopt_property -pin u_shared/CLK_BRANCH sink_type exclude
 # 6. Generate the clock tree specification from active SDC / MMMC
+# 按当前时钟和属性生成 CCOpt 时钟树规范。
 create_ccopt_clock_tree_spec
 # 7. Run ONE project-approved CTS mode
 # Option A: standalone CTS
@@ -461,17 +511,27 @@ create_ccopt_clock_tree_spec
 # Option B: full CCOpt
 # ccopt_design
 # 8. Report clock trees and skew groups
+# 第 1 行　报告所选时钟树的实例、Sink 或时序统计。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_clock_trees \
     -file "$rpt_dir/clock_trees.rpt"
+# 第 1 行　输出各平衡组的成员、目标和偏斜指标。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_skew_groups \
     -file "$rpt_dir/skew_groups.rpt"
 # 9. Post-CTS timing checks
+# 第 1 行　输出时钟树后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS \
     -outDir "$rpt_dir/setup"
+# 第 1 行　输出时钟树后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS -hold \
     -outDir "$rpt_dir/hold"
 # 10. Save reviewed database
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign "$chk_dir/postCTS_multiclock_reviewed.enc"
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "MULTI-CLOCK CTS REVIEW FINISHED: $run_id"
 ```
 

@@ -292,15 +292,19 @@ place 阶段优化时序时，工具不是一视同仁地优化所有路径。�
 
 ```tcl
 # reg2reg：寄存器 → 寄存器（芯片内部逻辑，最重要）
+# 按指定端点建立时序路径组。
 group_path -name reg2reg -from [all_registers] -to [all_registers]
 
 # in2reg：输入端口 → 寄存器（受外部信号影响）
+# 按指定端点建立时序路径组。
 group_path -name in2reg  -from [all_inputs]    -to [all_registers]
 
 # reg2out：寄存器 → 输出端口（要满足外部接收方的要求）
+# 按指定端点建立时序路径组。
 group_path -name reg2out -from [all_registers] -to [all_outputs]
 
 # in2out：输入直接到输出（纯组合逻辑，通常简单）
+# 按指定端点建立时序路径组。
 group_path -name in2out  -from [all_inputs]    -to [all_outputs]
 ```
 
@@ -308,9 +312,11 @@ group_path -name in2out  -from [all_inputs]    -to [all_outputs]
 
 ```tcl
 # 按组分配优化力度：reg2reg 给 high，其余给 low
-setPathGroupOptions reg2reg -effortLevel high   # 内部逻辑最重要，高力度
-setPathGroupOptions in2reg  -effortLevel low    # 端口相关的，低力度
+setPathGroupOptions reg2reg -effortLevel high ;# 内部逻辑最重要，高力度
+setPathGroupOptions in2reg  -effortLevel low ;# 端口相关的，低力度
+# 设置指定路径组在优化中的权重或努力程度。
 setPathGroupOptions reg2out -effortLevel low
+# 设置指定路径组在优化中的权重或努力程度。
 setPathGroupOptions in2out  -effortLevel low
 ```
 
@@ -346,15 +352,19 @@ DRV（Design Rule Violation，设计规则违例）有四种基本类型：
 
 ```tcl
 # 打开约束的临时修改模式（不加这句，下面的设置不生效）
+# 选择后续交互时序约束修改所适用的 Constraint Mode。
 set_interactive_constraint_modes [all_constraint_modes -active]
 
 # 时钟路径的转换时间要求更严（200ps）
+# 为指定时钟或数据对象设置最大过渡时间。
 set_max_transition -clock_path 200 [all_clocks] -override
 
 # 数据路径可以宽松些（400ps）
+# 为指定时钟或数据对象设置最大过渡时间。
 set_max_transition -data_path 400 [all_clocks] -override
 
 # 关闭临时修改模式
+# 选择后续交互时序约束修改所适用的 Constraint Mode。
 set_interactive_constraint_modes {}
 ```
 
@@ -376,12 +386,14 @@ set_interactive_constraint_modes {}
 
 ```tcl
 # 临时加严约束（举例）
-setPathGroupOptions reg2reg -pathmargin 0.1   # 加 100ps 余量
+setPathGroupOptions reg2reg -pathmargin 0.1 ;# 加 100ps 余量
 
 # 跑优化
+# 执行时钟树前优化，具体范围取决于当前模式。
 optDesign -preCTS
 
 # 优化完，去掉加严
+# 设置指定路径组在优化中的权重或努力程度。
 setPathGroupOptions reg2reg -pathmargin 0
 ```
 
@@ -419,8 +431,10 @@ Placement Density（布局密度）描述某个区域内标准单元占用可放
 
 ```tcl
 # 查看当前 Placement 设置
+# 查询放置流程的实际配置。
 getPlaceMode
 # 生成 / 查看 Placement Density Map
+# 输出当前标准单元密度图的数值。
 reportDensityMap
 ```
 
@@ -474,12 +488,15 @@ place 60%
 
 ```tcl
 # 统计全设计所有单元（含 macro 与 stdcell）的面积合计
-set all_cells [dbGet top.insts.name * -p]     # 抓到所有实例（含 mem 和 stdcell）
-set all_cells_area 0                          # 累加器从 0 开始
+set all_cells [dbGet top.insts.name * -p] ;# 抓到所有实例（含 mem 和 stdcell）
+set all_cells_area 0 ;# 累加器从 0 开始
+# 从列表逐个取出元素并执行循环体。
 foreach cell $all_cells {
-    set cell_area [dbGet ${cell}.area]        # 取这个实例的面积
+    set cell_area [dbGet ${cell}.area] ;# 取这个实例的面积
+    # 计算表达式，将结果保存到 all_cells_area。
     set all_cells_area [expr $all_cells_area + $cell_area]
 }
+# 输出所示字符串或计算结果。
 echo "The total area of all cells is $all_cells_area um^2."
 ```
 
@@ -494,12 +511,18 @@ echo "The total area of all cells is $all_cells_area um^2."
 
 ```tcl
 # 单独统计 macro 的面积（subClass 为 block 的实例）
+# 从设计数据库读取匹配对象或属性，保存到 all_macros。
 set all_macros [dbGet top.insts.cell.subClass block -p2]   # subClass 是 block 的就是 macro
+# 将本行指定的值保存到变量 all_macros_area。
 set all_macros_area 0
+# 从列表逐个取出元素并执行循环体。
 foreach macrocell $all_macros {
+    # 从设计数据库读取匹配对象或属性，保存到 macro_area。
     set macro_area [dbGet ${macrocell}.area]
+    # 计算表达式，将结果保存到 all_macros_area。
     set all_macros_area [expr $all_macros_area + $macro_area]
 }
+# 输出所示字符串或计算结果。
 echo "The total area of all macro cells is $all_macros_area um^2."
 ```
 
@@ -509,7 +532,9 @@ echo "The total area of all macro cells is $all_macros_area um^2."
 
 ```tcl
 # stdcell 面积 = 总面积 - macro 面积（不用再遍历一遍）
+# 计算表达式，将结果保存到 all_stdcells_area。
 set all_stdcells_area [expr $all_cells_area - $all_macros_area]
+# 输出所示字符串或计算结果。
 echo "The total area of all std cells is $all_stdcells_area um^2."
 ```
 
@@ -519,7 +544,9 @@ echo "The total area of all std cells is $all_stdcells_area um^2."
 
 ```tcl
 # 由面积反推需要的 Die 面积：stdcell 按 60% 利用率，macro 按 70%
+# 计算表达式，将结果保存到 total_estimate_area。
 set total_estimate_area [expr $all_stdcells_area / 0.6 + $all_macros_area / 0.7]
+# 输出所示字符串或计算结果。
 echo "The estimated area is $total_estimate_area um^2."
 ```
 
@@ -599,9 +626,11 @@ Innovus 会根据设计约束、时序信息、拥塞估计和布局密度综合
 
 ```tcl
 # 查看当前 Placement Mode 设置
+# 查询放置流程的实际配置。
 getPlaceMode
 # 如果检查发现明显拥塞热点，可评估提高拥塞优化力度
 # 不要在没有分析依据时直接修改正式项目参数
+# 修改标准单元放置的参数或努力程度。
 setPlaceMode -place_global_cong_effort high
 ```
 
@@ -628,7 +657,9 @@ Placement 会修改大量标准单元的位置，运行前必须确认输入数�
 
 ```tcl
 # 示例：查询指定 SRAM 的放置状态
+# 从设计数据库读取匹配对象或属性，保存到 m。
 set m [dbGet top.insts.name u_sram0 -p]
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "STATUS = [dbGet $m.pStatus]"
 # 如需固定 Macro，应使用项目允许的状态设置流程
 # 不要在未确认实例名和状态前批量修改所有 Block
@@ -638,10 +669,13 @@ puts "STATUS = [dbGet $m.pStatus]"
 
 ```tcl
 # 检查设计数据库
+# 运行当前设计的指定检查并保存发现的问题。
 checkDesign -all
 # 查看当前 Placement Mode
+# 查询放置流程的实际配置。
 getPlaceMode
 # 如果当前流程支持，可运行 Placement 前的时序基线检查
+# 输出当前阶段的默认类型时序检查，并核对使用的 View。
 timeDesign -prePlace
 ```
 
@@ -683,10 +717,13 @@ Innovus User Guide 19.11 说明可以通过主窗口 Visibility toggles 或 All 
 
 ```tcl
 # 保存 Placement 前数据库，便于回退和比较
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign ../checkpoint/pre_place.enc
 # 查看当前 Placement Mode
+# 查询放置流程的实际配置。
 getPlaceMode
 # 查看非默认 Placement 设置（如果本机版本支持）
+# 查询放置流程的实际配置。
 getPlaceMode -nonDefault
 ```
 
@@ -694,6 +731,7 @@ getPlaceMode -nonDefault
 
 ```tcl
 # 运行标准单元 Placement 与集成的 Pre-CTS 优化流程
+# 执行集成的标准单元放置和预时钟优化。
 place_opt_design
 ```
 
@@ -710,10 +748,13 @@ place_opt_design
 
 ```tcl
 # 检查布局合法性并输出报告
+# 检查标准单元放置和位置合法性。
 checkPlace ../reports/place_check.rpt
 # 查看 Placement Density Map
+# 输出当前标准单元密度图的数值。
 reportDensityMap
 # 可选：运行 Pre-CTS 时序分析，详细 Setup / Hold 将在后续课时学习
+# 输出时钟树前的默认类型时序检查，并核对使用的 View。
 timeDesign -preCTS
 ```
 
@@ -723,6 +764,7 @@ checkPlace 用于检查 Placement 合法性；Density Map 用于查看局部密�
 
 ```tcl
 # 保存完成 Placement 后的数据库
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign ../output/placement_01.enc
 ```
 

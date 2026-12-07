@@ -22,21 +22,27 @@ TCL 是 EDA 工具（Cadence Innovus、Synopsys DC 等）的标准脚本语言�
 **解决办法**：打开 `~/.bashrc` 文件，在末尾增加以下几行（把各家 EDA 工具的环境脚本加载进来）：
 
 ```tcl
+# 在当前 Tcl 会话加载并执行指定脚本。
 source /opt/cadence/cds.sh
+# 在当前 Tcl 会话加载并执行指定脚本。
 source /opt/mentor/mentor.sh
+# 在当前 Tcl 会话加载并执行指定脚本。
 source /opt/synopsys/snop.sh
+# 在当前 Tcl 会话加载并执行指定脚本。
 source /opt/ansys/rh.sh
 ```
 
 然后运行（重新加载配置）：
 
 ```tcl
+# 在当前 Tcl 会话加载并执行指定脚本。
 source .bashrc
 ```
 
 **打开 Innovus 图形界面**：
 
 ```tcl
+# 向当前多行命令提供本行的参数或对象。
 win
 ```
 
@@ -51,6 +57,7 @@ win
 `puts` = put string，作用和 Python 的 `print()` 一样：输出内容并换行。字符串用双引号 `"..."` 包起来（也可以用花括号 `{...}`，第 2 讲讲区别）。
 
 :::tclrun
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "Hello, TCL!"
 :::
 

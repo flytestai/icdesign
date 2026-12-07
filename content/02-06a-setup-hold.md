@@ -179,17 +179,22 @@ set t_logic 1200                              ;# 组合逻辑 + 线延迟（最�
 set t_setup 100                               ;# 结束触发器的 setup 要求
 set arrival [expr {$t_launch + $t_logic}]     ;# 数据实际最晚到达时刻
 set required [expr {$period - $t_setup}]      ;# 必须在此时刻之前稳定
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "setup: arrival=$arrival ps  required=$required ps  slack=[expr {$required - $arrival}] ps"
 
 # ---- hold 检查：数据最早到达 vs 当前时钟沿之后 ----
 set t_launch_fast 120                         ;# 起始触发器（最快 corner）
 set t_logic_fast 50                           ;# 组合逻辑 + 线延迟（最快）
 set t_hold 80                                 ;# 结束触发器的 hold 要求
+# 计算表达式，将结果保存到 arrival_fast。
 set arrival_fast [expr {$t_launch_fast + $t_logic_fast}]
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "hold : arrival=$arrival_fast ps       required=$t_hold ps   slack=[expr {$arrival_fast - $t_hold}] ps"
 
 # ---- 把逻辑延迟调大 300ps，看 setup 怎么变 ----
+# 计算表达式，将结果保存到 arrival2。
 set arrival2 [expr {$t_launch + $t_logic + 300}]
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "逻辑慢 300ps 后 setup slack=[expr {$required - $arrival2}] ps"
 :::
 

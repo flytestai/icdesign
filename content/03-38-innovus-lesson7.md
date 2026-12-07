@@ -130,25 +130,43 @@ LEF 中的 MACRO 定义提供物理抽象信息。最常检查的内容包括 SI
 | OBS / LAYER / RECT | 宏内部或边界附近的布线阻挡区域 | 影响可穿越宏的金属层和可用通道 |
 | SYMMETRY | 允许的镜像 / 旋转对称性 | 决定哪些 Orientation 合法 |
 
-```text
+```lef
 # LEF 结构示意，字段和数值为教学示例
+# 定义带有边界、端口和阻挡的库抽象。
 MACRO SRAM_1Kx32
+  # 标注库单元或宏的类别。
   CLASS BLOCK ;
+  # 设置库抽象的本地坐标原点。
   ORIGIN 0 0 ;
+  # 给出单元或宏的物理尺寸。
   SIZE 60 BY 40 ;
+  # 列出该 Master 允许的镜像或旋转方向。
   SYMMETRY X Y ;
+  # 开始指定引脚的属性。
   PIN CLK
+    # 定义优选走线方向或引脚方向。
     DIRECTION INPUT ;
+    # 声明引脚的信号、时钟或电源用途。
     USE SIGNAL ;
+    # 开始定义一个物理连接端口。
     PORT
+      # 声明这一节所描述的工艺层。
       LAYER M3 ;
+      # 定义四个坐标所包围的矩形。
       RECT 0.0 18.0 0.4 19.0 ;
+    # 结束当前命名段。
     END
+  # 结束当前命名段。
   END CLK
+  # 开始定义宏内部的布线阻挡。
   OBS
+    # 声明这一节所描述的工艺层。
     LAYER M2 ;
+    # 定义四个坐标所包围的矩形。
     RECT 0 0 60 40 ;
+  # 结束当前命名段。
   END
+# 结束当前命名段。
 END SRAM_1Kx32
 ```
 
@@ -162,6 +180,7 @@ END SRAM_1Kx32
 
 ```tcl
 # Legacy UI：列出 baseClass 为 block 的实例
+# 读取 Innovus Legacy 数据库中的指定对象或属性。
 dbGet [dbGet top.insts.cell.baseClass block -p2].name
 ```
 
@@ -171,17 +190,26 @@ dbGet [dbGet top.insts.cell.baseClass block -p2].name
 
 ```tcl
 # 将 u_sram0 替换为你的真实宏实例名
+# 从设计数据库读取匹配对象或属性，保存到 m。
 set m [dbGet top.insts.name u_sram0 -p]
 # 查看实例和 Master 信息
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "INST   = [dbGet $m.name]"
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "MASTER = [dbGet $m.cell.name]"
 # 查看位置、方向、状态和边界框
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "PT     = [dbGet $m.pt]"
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "ORIENT = [dbGet $m.orient]"
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "STATUS = [dbGet $m.pStatus]"
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "BOX    = [dbGet $m.box]"
 # 查看 Master 的宽度和高度
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "WIDTH  = [dbGet $m.cell.size_x]"
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "HEIGHT = [dbGet $m.cell.size_y]"
 ```
 
@@ -543,6 +571,7 @@ mem 太多（几十上百个）时，纯手工摆不现实。两种工具辅助�
 **方式一：让工具自动把 macro 贴边**
 
 ```tcl
+# 修改 Macro 自动规划策略，再对比原布局。
 set_fp_strategy -macros_on_edge on
 ```
 
@@ -588,8 +617,8 @@ marchlearning 是 Innovus 的一个功能：你可以给它一份配置文件，
 
 ```tcl
 # 查看当前设置了哪些 dontuse
-setDontUse <cell名> true     # 设置
-setDontUse <cell名> false    # 取消
+setDontUse <cell名> true ;# 设置
+setDontUse <cell名> false ;# 取消
 ```
 
 | 为什么要设 dontuse | 举例 |
@@ -762,6 +791,7 @@ Halo 是围绕 Hard Macro 的放置保留区域，限制普通 Block / Standard 
 ```tcl
 # 给 u_sram0 添加四边对称 5um 的 Halo
 # 5um 仅为教学示例，实际值按项目规划决定
+# 给目标宏设置摆放 Halo，坐标按项目方向核对。
 addHaloToBlock {5 5 5 5} -cell {u_sram0} -ori R0
 ```
 
@@ -797,6 +827,9 @@ Placement Blockage 只约束放置，不等于禁止信号布线。如果要限�
 
 ```tcl
 # 坐标为教学示例，必须按实际 Floorplan 修改
+# 第 1 行　在指定区域建立放置阻挡。
+# 第 2 行　填写以左下和右上为边界的矩形。
+# 第 3 行　给主命令传入 -name 这一配置项。
 createPlaceBlockage -type soft \
     -box {92 25 98 75} \
     -name sram_channel_soft
@@ -857,8 +890,12 @@ Soft Blockage 适合在普通 Placement 时避免标准单元挤进狭窄通道�
 
 ```tcl
 # 将 u_sram0 放到 (30, 30)，方向 R0
+# 按目标位置与方向放置指定实例。
 placeInstance u_sram0 30.0 30.0 R0
 # 将宏位置设为 fixed，避免自动工具移动
+# 第 1 行　修改指定实例的放置状态。
+# 第 2 行　给主命令传入 -name 这一配置项。
+# 第 3 行　给主命令传入 -status 这一配置项。
 setInstancePlacementStatus \
     -name u_sram0 \
     -status fixed
@@ -870,6 +907,9 @@ placeInstance 使用实例名称、位置坐标和方向指定放置。Cadence U
 
 ```tcl
 # 添加四边对称 5um Halo
+# 第 1 行　给目标宏设置摆放 Halo，坐标按项目方向核对。
+# 第 2 行　给主命令传入 -cell 这一配置项。
+# 第 3 行　给主命令传入 -ori 这一配置项。
 addHaloToBlock {5 5 5 5} \
     -cell {u_sram0} \
     -ori R0
@@ -878,12 +918,19 @@ addHaloToBlock {5 5 5 5} \
 #### 10.4 查询放置结果
 
 ```tcl
+# 从设计数据库读取匹配对象或属性，保存到 m。
 set m [dbGet top.insts.name u_sram0 -p]
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "Instance : [dbGet $m.name]"
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "Master   : [dbGet $m.cell.name]"
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "Location : [dbGet $m.pt]"
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "Orient   : [dbGet $m.orient]"
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "Status   : [dbGet $m.pStatus]"
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "Box      : [dbGet $m.box]"
 ```
 
@@ -891,10 +938,13 @@ puts "Box      : [dbGet $m.box]"
 
 ```tcl
 # 检查预放置 Macro / Block 的重叠、越界和其他 Placement 问题
+# 检查标准单元放置和位置合法性。
 checkPlace
 # 也可检查设计放置状态
+# 运行当前设计的指定检查并保存发现的问题。
 checkDesign -place
 # 保存当前设计数据库
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign ../output/macro_place_01.enc
 ```
 

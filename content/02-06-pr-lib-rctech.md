@@ -39,13 +39,17 @@ Liberty 格式的库文件，描述每个标准单元的：物理属性（面积
 ### 1. 物理单元库的基本属性 {#attr}
 
 ```liberty
-library (tsc28_lvtssg0p81v125c) {     # 库名，通常就写在文件名里
-  delay_model : table_lookup ;        # 关键：延迟用查表模型算，不是公式现算
-  time_unit : "1ns" ;                 # 时间单位 1ns
-  capacitive_load_unit (1, pf) ;      # 负载电容单位 1pF
+library (tsc28_lvtssg0p81v125c) {  /* 库名，通常就写在文件名里 */
+  delay_model : table_lookup ;  /* 关键：延迟用查表模型算，不是公式现算 */
+  time_unit : "1ns" ;  /* 时间单位 1ns */
+  capacitive_load_unit (1, pf) ;  /* 负载电容单位 1pF */
+  /* 指定库中电压单位。 */
   voltage_unit : "1V" ;
+  /* 指定库中电流单位。 */
   current_unit : "1mA" ;
+  /* 指定驱动电阻单位。 */
   pulling_resistance_unit : "1kohm" ;
+  /* 指定漏电功耗单位。 */
   leakage_power_unit : "1nW" ;
 ```
 
@@ -54,21 +58,29 @@ library (tsc28_lvtssg0p81v125c) {     # 库名，通常就写在文件名里
 ### 2. 每个 cell 的功能 {#func}
 
 ```liberty
+/* 开始定义指定名称的库单元。 */
 cell (NAND2_X1) {
-  area : 1.4 ;                        # 面积，布局时用来估算占用
-  cell_leakage_power : 0.0032 ;       # 静态漏电功耗（不翻转也在漏）
+  area : 1.4 ;  /* 面积，布局时用来估算占用 */
+  cell_leakage_power : 0.0032 ;  /* 静态漏电功耗（不翻转也在漏） */
+  /* 开始定义一个库引脚。 */
   pin (A) {
+    /* 声明引脚的输入或输出方向。 */
     direction : input ;
-    capacitance : 0.0021 ;            # 输入引脚电容：上一级要驱动它
+    capacitance : 0.0021 ;  /* 输入引脚电容：上一级要驱动它 */
   }
+  /* 开始定义一个库引脚。 */
   pin (B) {
+    /* 声明引脚的输入或输出方向。 */
     direction : input ;
+    /* 规定上一级驱动看到的输入负载。 */
     capacitance : 0.0021 ;
   }
+  /* 开始定义一个库引脚。 */
   pin (ZN) {
+    /* 声明引脚的输入或输出方向。 */
     direction : output ;
-    function : "!(A B)" ;             # 功能：A 与 B 再取反 → 这就是"与非"
-    max_capacitance : 0.15 ;          # 这个输出最多能带多大负载，超了不保证时序
+    function : "!(A B)" ;  /* 功能：A 与 B 再取反 → 这就是"与非" */
+    max_capacitance : 0.15 ;  /* 这个输出最多能带多大负载，超了不保证时序 */
   }
 }
 ```
@@ -258,15 +270,19 @@ PR 过程中工具自己会做**估算型抽取**（estimate / trial route 阶�
 
 ```bash
 # 看库的基本单位与延迟模型：确认时间单位是 ns 还是 ps
+# 筛选匹配给定表达式的行。
 grep -n "time_unit\|delay_model\|capacitive_load_unit" tsc28_lvtssg0p81v125c.lib | head
 
 # 找一个单元，看它的功能和引脚电容
+# 筛选匹配给定表达式的行。
 grep -n -A12 "^  cell (NAND2_X1)" tsc28_lvtssg0p81v125c.lib
 
 # 数一数这个库里有多少个单元
+# 筛选匹配给定表达式的行。
 grep -c "^  cell (" tsc28_lvtssg0p81v125c.lib
 
 # 看它有哪些 RC corner 相关的环境目录
+# 列出当前路径或匹配文件的属性。
 ls -d */ | head -20
 ```
 

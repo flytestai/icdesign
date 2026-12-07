@@ -82,8 +82,12 @@ CCOpt 里把若干 sink 划成一组，要求组内成员之间 skew 小。不�
 
 ```tcl
 # 报时钟树整体情况：skew、insertion delay、buffer 数量
+# 第 1 行　报告所选时钟树的实例、Sink 或时序统计。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_clock_trees \
     -file reports/eco_clock_trees_before.rpt
+# 第 1 行　输出各平衡组的成员、目标和偏斜指标。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_skew_groups \
     -file reports/eco_skew_groups_before.rpt
 ```
@@ -92,8 +96,12 @@ report_ccopt_skew_groups \
 
 ```tcl
 # 报 Post-CTS 时序（确认 ECO 没把 setup/hold 弄坏）
+# 第 1 行　输出时钟树后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS \
     -outDir reports/eco_setup_before
+# 第 1 行　输出时钟树后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS -hold \
     -outDir reports/eco_hold_before
 ```
@@ -157,6 +165,9 @@ Cadence Innovus User Guide 19.11 明确说明：create / delete / modify clock t
 
 ```tcl
 # 教学示例：仅当确认该 Pin 应属于此 Skew Group 时执行
+# 第 1 行　按参数修改指定 Skew Group 的成员或属性。
+# 第 2 行　限定到指定的时钟平衡组。
+# 第 3 行　将指定 Pin 加入组内 Sink。
 modify_ccopt_skew_group \
     -skew_group clk_sys/func \
     -add_sinks {u_blk/u_ff0/CK}
@@ -166,6 +177,9 @@ modify_ccopt_skew_group \
 
 ```tcl
 # 教学示例：仅当设计约束 / Clock Tree 定义确认该 Pin 不应再作为该组 Sink 时执行
+# 第 1 行　按参数修改指定 Skew Group 的成员或属性。
+# 第 2 行　限定到指定的时钟平衡组。
+# 第 3 行　从组中移除给定的 Sink。
 modify_ccopt_skew_group \
     -skew_group clk_sys/func \
     -remove_sinks {u_blk/u_ff0/CK}
@@ -175,10 +189,16 @@ modify_ccopt_skew_group \
 
 ```tcl
 # 将指定 Pin 设为该 Skew Group 的 Ignore Pin
+# 第 1 行　按参数修改指定 Skew Group 的成员或属性。
+# 第 2 行　限定到指定的时钟平衡组。
+# 第 3 行　加入需要特殊追踪或忽略的 Pin。
 modify_ccopt_skew_group \
     -skew_group clk_sys/func \
     -add_ignore_pins {u_clk_mux/I1}
 # 移除 Ignore Pin 定义
+# 第 1 行　按参数修改指定 Skew Group 的成员或属性。
+# 第 2 行　限定到指定的时钟平衡组。
+# 第 3 行　移除给定 Pin 的忽略属性。
 modify_ccopt_skew_group \
     -skew_group clk_sys/func \
     -remove_ignore_pins {u_clk_mux/I1}
@@ -194,6 +214,8 @@ Ignore Pin 会让指定 Skew Group 不再考虑到达该 Pin 的延迟，也不�
 
 ```tcl
 # 仅作语法示例：目标组名称和目标值必须来自项目 CTS 规范
+# 第 1 行　设置当前范围的目标时钟偏斜，数值按项目时间单位解释。
+# 第 2 行　限定到指定的时钟平衡组。
 set_ccopt_property target_skew 50ps \
     -skew_group clk_sys/func
 ```
@@ -248,8 +270,10 @@ Innovus Stylus Common UI Text Command Reference 19.10 记录了 clock_post_route
 
 ```tcl
 # 先确认本机 Innovus 20.10 是否提供该命令
+# 查看本机版本对该命令的完整说明。
 man clock_post_route_repair
 # 查看当前命令帮助
+# 查询或执行时钟布线后的局部修复，开关以版本帮助为准。
 clock_post_route_repair -help
 ```
 
@@ -258,6 +282,12 @@ clock_post_route_repair -help
 ```tcl
 # 以下为 19.10 Stylus Common UI 参考语法示例
 # 不要未经本机 man / 项目 Flow 确认就直接复制执行
+# 第 1 行　查询或执行时钟布线后的局部修复，开关以版本帮助为准。
+# 第 2 行　允许处理相关时钟偏斜。
+# 第 3 行　启用相应的电气违规修复选项。
+# 第 4 行　启用局部放置修整。
+# 第 5 行　允许使用增量布线修复。
+# 第 6 行　完成变更后刷新时序结果。
 clock_post_route_repair \
     -enable_skew_repair true \
     -enable_drv_repair true \
@@ -277,6 +307,7 @@ clock_post_route_repair \
 
 ```tcl
 # 打开 Clock Tree Debugger，看树结构和各点到达时间
+# 打开 Clock Tree Debugger 核对时钟树。
 gui_ctd_open
 ```
 
@@ -284,6 +315,9 @@ gui_ctd_open
 
 ```tcl
 # 教学示例：将目标 Pin 替换为真实 Clock Sink Pin
+# 第 1 行　在 Clock Tree Debugger 高亮指定对象或路径。
+# 第 2 行　限定路径的终点对象。
+# 第 3 行　给主命令传入 -index 这一配置项。
 gui_ctd_highlight \
     -to u_blk/u_ff0/CK \
     -index 3
@@ -313,12 +347,20 @@ Innovus 19.10 命令参考说明，gui_ctd_highlight 可以从 Clock Root 高亮
 
 ```tcl
 # 报时钟树整体情况：skew、insertion delay、buffer 数量
+# 第 1 行　报告所选时钟树的实例、Sink 或时序统计。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_clock_trees \
     -file reports/eco_before_clock_trees.rpt
+# 第 1 行　输出各平衡组的成员、目标和偏斜指标。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_skew_groups \
     -file reports/eco_before_skew_groups.rpt
+# 第 1 行　输出时钟树后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS \
     -outDir reports/eco_before_setup
+# 第 1 行　输出时钟树后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS -hold \
     -outDir reports/eco_before_hold
 ```
@@ -327,12 +369,20 @@ timeDesign -postCTS -hold \
 
 ```tcl
 # 报时钟树整体情况：skew、insertion delay、buffer 数量
+# 第 1 行　报告所选时钟树的实例、Sink 或时序统计。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_clock_trees \
     -file reports/eco_after_clock_trees.rpt
+# 第 1 行　输出各平衡组的成员、目标和偏斜指标。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_skew_groups \
     -file reports/eco_after_skew_groups.rpt
+# 第 1 行　输出时钟树后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS \
     -outDir reports/eco_after_setup
+# 第 1 行　输出时钟树后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS -hold \
     -outDir reports/eco_after_hold
 ```
@@ -389,24 +439,39 @@ timeDesign -postCTS -hold \
 # Innovus 20.10 Legacy Tcl - Clock Tree ECO Review
 # 教学模板：先核对本机 man / 项目 Flow
 # =========================================================
+# 将本行指定的值保存到变量 run_id。
 set run_id "clock_tree_eco_01"
+# 将本行指定的值保存到变量 rpt_dir。
 set rpt_dir "reports/$run_id"
+# 将本行指定的值保存到变量 chk_dir。
 set chk_dir "checkpoints/$run_id"
+# 创建此步骤要写入的目录。
 file mkdir $rpt_dir
+# 创建此步骤要写入的目录。
 file mkdir $chk_dir
 # 1. Save a clean pre-ECO checkpoint
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign "$chk_dir/before_clock_eco.enc"
 # 2. Baseline clock tree / skew reports
+# 第 1 行　报告所选时钟树的实例、Sink 或时序统计。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_clock_trees \
     -file "$rpt_dir/clock_trees_before.rpt"
+# 第 1 行　输出各平衡组的成员、目标和偏斜指标。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_skew_groups \
     -file "$rpt_dir/skew_groups_before.rpt"
 # 3. Baseline Setup / Hold timing
+# 第 1 行　输出时钟树后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS \
     -outDir "$rpt_dir/setup_before"
+# 第 1 行　输出时钟树后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS -hold \
     -outDir "$rpt_dir/hold_before"
 # 4. Open Clock Tree Debugger
+# 打开 Clock Tree Debugger 核对时钟树。
 gui_ctd_open
 # 5. Highlight the suspicious sink path
 # Replace with a real pin from the report.
@@ -437,6 +502,7 @@ gui_ctd_open
 # timeDesign -postCTS -hold -outDir "$rpt_dir/hold_after"
 # 9. Save only after reports have been reviewed
 # saveDesign "$chk_dir/after_clock_eco.enc"
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "CLOCK TREE ECO REVIEW TEMPLATE FINISHED: $run_id"
 ```
 

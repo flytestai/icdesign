@@ -87,9 +87,11 @@ setup 差了表现为"跑不到这么高频率"；hold 差了表现为"芯片一
 
 ```tcl
 # 定义一个叫 CLK 的时钟：周期 20ns，上升沿在 0ns、下降沿在 10ns
+# 在指定端口或对象上创建基础时钟。
 create_clock -name CLK -period 20 -waveform {0 10} [get_ports clk]
 
 # 端口本身也要有驱动和负载的描述，否则第一级 delay 算不准
+# 用指定库驱动单元描述端口的外部驱动。
 set_driving_cell -lib_cell BUF_X4 [get_ports clk]
 ```
 
@@ -113,19 +115,23 @@ set_driving_cell -lib_cell BUF_X4 [get_ports clk]
 
 :::tclrun
 # 800MHz 对应的周期是多少 ns：1 / 0.8GHz = 1.25ns
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts [expr {1.0 / 0.8}]
 
 # 周期 2.5ns 对应多少 MHz：1000 / 2.5 = 400MHz
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts [expr {1000.0 / 2.5}]
 
 # 分频：源周期 1.25ns，8 分频后周期变 10ns，频率 = 100MHz
 set src 1.25                                  ;# 源时钟周期
 set div 8                                     ;# 分频系数
 set per [expr {$src * $div}]                  ;# 分频后周期
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "分频后周期 $per ns，频率 [expr {1000.0 / $per}] MHz"
 
 # 倍频：周期除以倍数
 set mul 2                                     ;# 倍频系数
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "倍频后周期 [expr {$src / $mul}] ns"      ;# 1.25/2 = 0.625ns → 1600MHz
 :::
 
@@ -137,12 +143,20 @@ puts "倍频后周期 [expr {$src / $mul}] ns"      ;# 1.25/2 = 0.625ns → 1600
 
 ```tcl
 # 8 分频：800MHz 进来，分出 100MHz，源是端口 clk，产生在分频器的 Q 端
+# 第 1 行　定义与源时钟相关的生成时钟。
+# 第 2 行　指定时钟或信号的来源端点。
+# 第 3 行　按给定倍率降低生成时钟频率。
+# 第 4 行　查询具体设计对象，并把查询结果作为前一选项的参数。
 create_generated_clock -name CLK_DIV8 \
     -source [get_ports clk] \
     -divide_by 8 \
     [get_pins u_div/Q]
 
 # 倍频：100MHz 倍到 200MHz，源是 PLL 的参考输入，产生在 PLL 输出
+# 第 1 行　定义与源时钟相关的生成时钟。
+# 第 2 行　指定时钟或信号的来源端点。
+# 第 3 行　按给定倍率提高生成时钟频率。
+# 第 4 行　查询具体设计对象，并把查询结果作为前一选项的参数。
 create_generated_clock -name CLK_MUL2 \
     -source [get_pins u_pll/REFCLK] \
     -multiply_by 2 \
@@ -163,9 +177,11 @@ create_generated_clock -name CLK_MUL2 \
 
 ```tcl
 # 建一个虚拟时钟：代表板上另一颗芯片的 100MHz 时钟（周期 10ns）
+# 在指定端口或对象上创建基础时钟。
 create_clock -name VCLK -period 10
 
 # 用虚拟时钟约束输入延迟：外部器件在这个时钟下，已经用掉了 3ns
+# 为输入端口设置外部到达延迟。
 set_input_delay -clock VCLK -max 3.0 [get_ports din*]
 ```
 
@@ -179,9 +195,11 @@ set_input_delay -clock VCLK -max 3.0 [get_ports din*]
 
 ```tcl
 # setup 分析预扣 0.15ns：假设时钟沿可能提前/推迟这么多
+# 为对应时钟设置 Setup 或 Hold 的不确定度。
 set_clock_uncertainty -setup 0.15 [get_clocks CLK]
 
 # hold 分析预扣 0.08ns：hold 通常留的余量小一些
+# 为对应时钟设置 Setup 或 Hold 的不确定度。
 set_clock_uncertainty -hold 0.08 [get_clocks CLK]
 ```
 
@@ -200,11 +218,16 @@ set_clock_uncertainty -hold 0.08 [get_clocks CLK]
 ```tcl
 # 声明 CLK 与 CLK_DIV8 是同步关系（有固定分频关系，需要分析）
 # 而 CLK 与 TEST_CLK 是异步的，两者之间的路径不分析
+# 第 1 行　声明时钟组之间的关系，复核对时序路径的影响。
+# 第 2 行　给主命令传入 -group 这一配置项。
+# 第 3 行　给主命令传入 -group 这一配置项。
 set_clock_groups -asynchronous \
     -group {CLK CLK_DIV8} \
     -group {TEST_CLK}
 
 # 完全互斥的时钟（用 MUX 二选一，不可能同时存在）
+# 第 1 行　声明时钟组之间的关系，复核对时序路径的影响。
+# 第 2 行　给主命令传入 -group 这一配置项。
 set_clock_groups -logically_exclusive \
     -group {CLK} -group {CLK_ALT}
 ```
@@ -221,11 +244,15 @@ set_clock_groups -logically_exclusive \
 ```tcl
 # 输入侧：外面那颗器件从时钟沿到数据稳定，用掉了 3.0ns
 # 意思是：内部只剩 周期 - 3.0 - 触发器建立时间 可用
+# 为输入端口设置外部到达延迟。
 set_input_delay -clock VCLK -max 3.0 [get_ports din*]
+# 为输入端口设置外部到达延迟。
 set_input_delay -clock VCLK -min 0.5 [get_ports din*]
 
 # 输出侧：芯片出去的数据，要在下个时钟沿前 2.5ns 就稳定，留给板级走线
+# 为输出端口设置外部要求延迟。
 set_output_delay -clock VCLK -max 2.5 [get_ports dout*]
+# 为输出端口设置外部要求延迟。
 set_output_delay -clock VCLK -min 0.3 [get_ports dout*]
 ```
 
@@ -250,12 +277,15 @@ set_output_delay -clock VCLK -min 0.3 [get_ports dout*]
 
 ```tcl
 # 测试时钟到功能时钟：两者永不同时工作，跨域路径不分析
+# 对明确的例外路径取消相应的时序分析。
 set_false_path -from [get_clocks TEST_CLK] -to [get_clocks CLK]
 
 # 经过某个 MUX 选择端的配置路径：慢一点没关系，不占用时序预算
+# 对明确的例外路径取消相应的时序分析。
 set_false_path -through [get_pins u_cfg_mux/SEL]
 
 # 复位/配置寄存器这类静态信号，只需要约束"别太慢"，不需要按周期卡
+# 对明确的例外路径取消相应的时序分析。
 set_false_path -from [get_ports rst_n]
 ```
 
@@ -287,12 +317,15 @@ set_false_path -from [get_ports rst_n]
 
 ```tcl
 # 输入端口：用一个真实单元来代表外部驱动能力（比 set_input_transition 更准）
+# 用指定库驱动单元描述端口的外部驱动。
 set_driving_cell -lib_cell BUF_X4 -pin Z [get_ports din*]
 
 # 输入端口：直接给一个 transition 值（简单但粗糙）
+# 为指定输入端口描述过渡时间。
 set_input_transition 0.15 [get_ports din*]
 
 # 输出端口：外部挂了多大电容（板级走线 + 接收端引脚）
+# 为输出端口或指定对象设置外部负载。
 set_load 0.05 [get_ports dout*]
 ```
 
@@ -338,18 +371,23 @@ set_load 0.05 [get_ports dout*]
 
 ```bash
 # 1. 看有几个时钟，名字和周期分别是什么
+# 筛选匹配给定表达式的行。
 grep -n "create_clock" func.sdc
 
 # 2. 看有没有生成时钟（分频/倍频）——没有的话多半是漏了
+# 筛选匹配给定表达式的行。
 grep -n "create_generated_clock" func.sdc
 
 # 3. 看不确定性给了多少（给 0 就是埋雷）
+# 筛选匹配给定表达式的行。
 grep -n "set_clock_uncertainty" func.sdc
 
 # 4. 统计假路径条数，太多要问清楚依据
+# 筛选匹配给定表达式的行。
 grep -c "set_false_path" func.sdc
 
 # 5. 检查输入输出延迟是否 max/min 都给了
+# 筛选匹配给定表达式的行。
 grep -n "set_input_delay\|set_output_delay" func.sdc
 ```
 

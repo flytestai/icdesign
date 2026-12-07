@@ -60,13 +60,21 @@ summary: 汇总布线、寄生与时序基线，保存可恢复的 ECO 输入，
 在自己的训练目录中保存独立快照。下面以支持这些 Legacy 命令的项目环境为例，检查选项以当前版本与项目脚本为准。
 
 ```tcl
+# 创建此步骤要写入的目录。
 file mkdir checkpoints
+# 创建此步骤要写入的目录。
 file mkdir reports/l38
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign checkpoints/l38_eco_base.enc
+# 按当前几何规则检查实际版图。
 verify_drc
+# 核对选定网范围内的电气连通性。
 verifyConnectivity
+# 按当前工艺规则验证天线效应违例。
 verifyProcessAntenna
+# 输出布线后的默认类型时序检查，并核对使用的 View。
 timeDesign -postRoute -outDir reports/l38/setup
+# 输出布线后的 Hold 时序检查，并核对使用的 View。
 timeDesign -postRoute -hold -outDir reports/l38/hold
 ```
 

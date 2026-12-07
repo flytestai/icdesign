@@ -137,11 +137,16 @@ CTS 不只是生成一棵逻辑时钟树，还要把时钟 Buffer 真正放到�
 
 ```tcl
 # 查看 Clock Tree 和 Skew Group 报告
+# 第 1 行　报告所选时钟树的实例、Sink 或时序统计。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_clock_trees \
     -file reports/clock_trees_postcts.rpt
+# 第 1 行　输出各平衡组的成员、目标和偏斜指标。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_skew_groups \
     -file reports/skew_groups_postcts.rpt
 # 打开 Clock Tree Debugger
+# 打开 Clock Tree Debugger 核对时钟树。
 gui_ctd_open
 ```
 
@@ -222,8 +227,10 @@ Placement Legalization 的作用，是让标准单元落在合法的 Placement S
 
 ```tcl
 # 对需要合法化的单元执行细化摆放
+# 执行局部摆放修整并复查位置合法性。
 refinePlace
 # 检查当前 Placement 合法性
+# 检查标准单元放置和位置合法性。
 checkPlace
 ```
 
@@ -256,12 +263,16 @@ Innovus 19.11 用户指南列出了 Placement Density Map 相关命令：getDens
 
 ```tcl
 # 生成当前设计的 Placement Density Map
+# 输出当前标准单元密度图的数值。
 reportDensityMap
 # 查看当前 Density Map 设置
+# 查询密度图统计选项。
 getDensityMapMode
 # 示例：设置显示阈值
+# 设置密度图的统计窗口或显示门槛。
 setDensityMapMode -threshold 0.90
 # 示例：使用更细的网格查看热点
+# 输出当前标准单元密度图的数值。
 reportDensityMap -gridInMicron 20 -threshold 0.90
 ```
 
@@ -291,6 +302,7 @@ Congestion Map 通常需要路由估算结果。若当前数据库尚未产生�
 
 ```tcl
 # 快速全局路由估算
+# 在当前试摆设计上估算布线资源与拥塞。
 earlyGlobalRoute
 ```
 
@@ -300,10 +312,13 @@ Early Global Route 用于估算 Routing Congestion 和寄生参数，并产生�
 
 ```tcl
 # 查看水平 / 垂直方向的 Overflow
+# 报告当前布线估计中的拥塞与溢出。
 reportCongestion -overflow
 # 查看最严重的 5 个热点
+# 报告当前布线估计中的拥塞与溢出。
 reportCongestion -hotSpot -num_hotspot 5
 # 按层查看 3D Congestion
+# 报告当前布线估计中的拥塞与溢出。
 reportCongestion -3d
 ```
 
@@ -373,35 +388,54 @@ Innovus 19.11 指南说明 congRepair 会使用 Global Route 加 Incremental Pla
 # Post-CTS Placement / Congestion Qualification
 # 教学模板：先核对本机 man / help
 # =========================================================
+# 将本行指定的值保存到变量 run_id。
 set run_id "postcts_phys_01"
+# 将本行指定的值保存到变量 rpt_dir。
 set rpt_dir "reports/$run_id"
+# 将本行指定的值保存到变量 chk_dir。
 set chk_dir "checkpoints/$run_id"
+# 创建此步骤要写入的目录。
 file mkdir $rpt_dir
+# 创建此步骤要写入的目录。
 file mkdir $chk_dir
 # 1. Save a baseline checkpoint
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign "$chk_dir/before_physical_review.enc"
 # 2. Check placement legality
+# 检查标准单元放置和位置合法性。
 checkPlace
 # 3. Generate placement density map
+# 输出当前标准单元密度图的数值。
 reportDensityMap
+# 查询密度图统计选项。
 getDensityMapMode
 # Optional display threshold / grid examples
 # setDensityMapMode -threshold 0.90
 # reportDensityMap -gridInMicron 20 -threshold 0.90
 # 4. Review clock trees
+# 第 1 行　报告所选时钟树的实例、Sink 或时序统计。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_clock_trees \
     -file "$rpt_dir/clock_trees.rpt"
+# 第 1 行　输出各平衡组的成员、目标和偏斜指标。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_skew_groups \
     -file "$rpt_dir/skew_groups.rpt"
 # 5. Optional: early global route congestion estimate
 # This changes the database. Use only on the saved working copy.
+# 在当前试摆设计上估算布线资源与拥塞。
 earlyGlobalRoute
 # 6. Congestion reports
+# 报告当前布线估计中的拥塞与溢出。
 reportCongestion -overflow
+# 报告当前布线估计中的拥塞与溢出。
 reportCongestion -hotSpot -num_hotspot 5
+# 报告当前布线估计中的拥塞与溢出。
 reportCongestion -3d
 # 7. Save the analysis checkpoint
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign "$chk_dir/after_early_global_route.enc"
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "POST-CTS PHYSICAL REVIEW FINISHED: $run_id"
 ```
 

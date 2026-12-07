@@ -46,8 +46,11 @@ summary: 审计宏旁 Row 的连续性与方向，区分摆放网格与布线轨
 以下是格式正确的教学片段。取值用于做题，实机读取自己的导出版本。
 
 ```def
+# 声明文件里的计量单位。
 UNITS DISTANCE MICRONS 1000 ;
+# 定义摆放行的 Site、原点、方向、重复数量和节距。
 ROW ROW_42 CoreSite 10000 21060 FS DO 6 BY 1 STEP 180 0 ;
+# 定义指定层的轨道起点、方向、数量和步长。
 TRACKS Y 110 DO 300 STEP 180 LAYER M3 ;
 ```
 
@@ -160,27 +163,35 @@ TRACKS Y 110 DO 300 STEP 180 LAYER M3 ;
 本段在 Tcl 8.6 中可以用教学片段练习，也可以在授权 Innovus 环境的控制台读取已导出的 DEF。它只打印匹配的行，不改数据库，适用对象为每条记录独占一行、只有一个 Y 起点的规则横向 Row。上机把文件名和 Site 宽换成实际值。
 
 ```tcl
-set defFile "l09_floorplan.def"
-set siteWidthDbu 180
-set channel [open $defFile r]
-set data [read $channel]
-close $channel
+set defFile "l09_floorplan.def" ;# 指定已导出的 Floorplan DEF 文件。
+set siteWidthDbu 180 ;# 用数据库单位填写实际库 Site 宽度，本例是 180。
+set channel [open $defFile r] ;# 以只读模式打开 DEF。
+set data [read $channel] ;# 将 DEF 读入字符串，供后续按行解析。
+close $channel ;# 读完关闭文件句柄。
+# 在 DEF 中查找每微米的数据库单位数。匹配失败时提前停止。
+# 按条件执行对应 Tcl 分支。
 if {![regexp -line {^[ \t]*UNITS DISTANCE MICRONS ([0-9]+)[ \t]*;} $data -> dbu] || $dbu <= 0} {
-    error "Missing or invalid DEF units"
+    error "Missing or invalid DEF units" ;# 缺少有效单位时，不能继续换算坐标。
 }
+# 提取行名、Site、起点、方向、数量和 x 节距，只处理 BY 1 且 y 节距为零的横向行。
+# 为 rowPattern 保存这组样例元素或设置。
 set rowPattern {^[ \t]*ROW (\S+) (\S+) (-?\d+) (-?\d+) (\S+) DO (\d+) BY 1 STEP (\d+) 0[ \t]*;}
-set hits 0
-foreach row [split $data "\n"] {
-    if {![regexp $rowPattern $row -> name site x y dir sites step]} {continue}
-    if {$site ne "CoreSite" || $sites < 1 || $step < 1} {continue}
-    set last [expr {$x + ($sites - 1) * $step}]
-    set edge [expr {$last + $siteWidthDbu}]
-    puts [format "%s %s y=%.3f origin=%.3f last=%.3f edge=%.3f sites=%d" \
-        $name $dir [expr {double($y)/$dbu}] [expr {double($x)/$dbu}] \
-        [expr {double($last)/$dbu}] [expr {double($edge)/$dbu}] $sites]
-    incr hits
+set hits 0 ;# 初始化符合条件的行数。
+foreach row [split $data "\n"] { ;# 将 DEF 按换行拆开并逐行检查。
+    if {![regexp $rowPattern $row -> name site x y dir sites step]} {continue} ;# 跳过不符合格式的记录。
+    if {$site ne "CoreSite" || $sites < 1 || $step < 1} {continue} ;# 仅审计指定 Site 类型和有效节距。
+    set last [expr {$x + ($sites - 1) * $step}] ;# 最后一个 Site 的起点由起点和跨过的节距决定。
+    set edge [expr {$last + $siteWidthDbu}] ;# 最后一个 Site 的起点加库 Site 宽，得到 Row 右端。
+    set yUm [expr {double($y)/$dbu}] ;# 把行的 Y 坐标从 DBU 换算成微米。
+    set xUm [expr {double($x)/$dbu}] ;# 把行的起始 X 坐标换算成微米。
+    set lastUm [expr {double($last)/$dbu}] ;# 换算最后一个 Site 的起点。
+    set edgeUm [expr {double($edge)/$dbu}] ;# 换算 Row 的右端坐标。
+    # 格式化本行的名称、方向、坐标和 Site 数。
+    # 按格式输出计算结果。
+    puts [format "%s %s y=%.3f origin=%.3f last=%.3f edge=%.3f sites=%d" $name $dir $yUm $xUm $lastUm $edgeUm $sites]
+    incr hits ;# 将本次匹配计入汇总。
 }
-puts "matched horizontal rows: $hits"
+puts "matched horizontal rows: $hits" ;# 输出解析并保留的横向行数。
 ```
 
 **读代码时注意三处**。首先，脚本只接受给定 `CoreSite` 和规则行，所以输出零条时应该检查 Site 名与 DEF 书写格式。其次，`last` 是最后一个起点，`edge` 才是加上实际库 Site 宽后的端点。最后，如果节距比 Site 宽更大，行端宽度计算仍成立，但不应把所有空隙算作可连续摆放空间。多行组、断行、带负坐标的异形边界，以及带不同 Site 的行，需要按项目导出的对象逐段处理。

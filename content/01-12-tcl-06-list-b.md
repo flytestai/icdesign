@@ -32,21 +32,29 @@ summary: 列表核心操作函数总表（concat/lindex/llength/lappend/lreplace
 挨个跑一遍：
 
 :::tclrun
+# 将本行指定的值保存到变量 num_list。
 set num_list [list 1 2 3 4 5]
 
 ;# concat：拼接（不改源）
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts [concat $num_list {6 7}]
 
 ;# lappend：追加（改源数据）
+# 在列表末尾追加一个独立元素。
 lappend num_list 6
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts $num_list
 
 ;# lreplace：替换（不改源数据，用 set 接住新列表）
+# 读取或整理列表、对象或文本，将结果保存到 new_list。
 set new_list [lreplace $num_list 1 2 apple]
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts $new_list
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts $num_list
 
 ;# lsearch：给值找索引
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts [lsearch $num_list 3]
 :::
 
@@ -73,17 +81,23 @@ puts [lsort -integer -decreasing {10 9 2 100}]   ;# 降序：100 10 9 2
 set lis [split "woaixuexi" x]      ;# 按字符 x 撕开
 puts $lis                          ;# woai ue i（我爱学习）
 
+# 为 lst 保存这组样例元素或设置。
 set lst  {hello world tcl}
 set res  [join $lst "-"]           ;# 接收结果
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts $res                          ;# hello-world-tcl
 :::
 
 常见实战：处理带分隔符的文件名、路径、报告行：
 
 :::tclrun
+# 将本行指定的值保存到变量 path。
 set path "I_CONTEXT_MEM/I_CONTEXT_RAM_0_4"
+# 读取或整理列表、对象或文本，将结果保存到 parts。
 set parts [split $path /]
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "模块：[lindex $parts 0]"
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "单元：[lindex $parts 1]"
 :::
 

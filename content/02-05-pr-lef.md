@@ -35,10 +35,12 @@ summary: 打开 lef 文件看真东西：tech lef 里的版本、单位、金属
 
 文件开头两行最容易被跳过，但它决定了后面所有数字的含义：
 
-```
+```lef
 VERSION 5.8 ;                      # lef 语法版本，工具会校验
+# 声明文件里的计量单位。
 UNITS
   DATABASE MICRONS 1000 ;          # 数据库单位：1 微米 = 1000 个内部单位（即 1nm）
+# 结束当前命名段。
 END UNITS
 ```
 
@@ -61,7 +63,8 @@ END UNITS
 
 一层金属在 lef 里长这样：
 
-```
+```lef
+# 声明这一节所描述的工艺层。
 LAYER M2
   TYPE ROUTING ;                   # 这一层用来走线（不是 cut/via 层）
   DIRECTION HORIZONTAL ;           # 首选走线方向：水平（M1 常为垂直，奇偶层交替）
@@ -69,6 +72,7 @@ LAYER M2
   PITCH 0.14 ;                     # 线间距栅格：相邻两条线的中心距
   SPACING 0.07 ;                   # 最小间距：两条线边缘至少隔 0.07μm
   SPACING 0.6 RANGE 10 100000 ;    # 特殊规则：长度在 10~100000 之间时，间距要 0.6
+# 结束当前命名段。
 END M2
 ```
 
@@ -111,14 +115,19 @@ Design Rule Check。检查设计里有没有违反工艺规则的地方（间距
 连接相邻两层金属的"竖井"。M1 通过 via1 连到 M2，M2 通过 via2 连到 M3。它有自己的尺寸、包围（enclosure）规则和电阻。
 :::
 
-```
+```lef
+# 定义一个过孔结构。
 VIA VIA12 DEFAULT
+  # 声明这一节所描述的工艺层。
   LAYER M1 ;
     RECT -0.03 -0.03 0.03 0.03 ;   # 下层金属上的接触矩形
+  # 声明这一节所描述的工艺层。
   LAYER VIA1 ;
     RECT -0.02 -0.02 0.02 0.02 ;   # 孔本身的尺寸
+  # 声明这一节所描述的工艺层。
   LAYER M2 ;
     RECT -0.03 -0.03 0.03 0.03 ;   # 上层金属上的接触矩形
+# 结束当前命名段。
 END VIA12
 ```
 
@@ -131,14 +140,19 @@ via 有两个关键点新人常忽略：
 
 `OBS`（obstruction）是**禁止布线区域**。有的公司把 macro 上方/周围的禁布规则直接写在 lef 的 obs 里，工具读进来就自动避开；有的写在 tech lef 的全局规则里。
 
-```
+```lef
+# 定义带有边界、端口和阻挡的库抽象。
 MACRO SRAM_1024X32
   CLASS BLOCK ;                    # 这是个 macro（block 类）
   SIZE 120.0 BY 80.0 ;             # 尺寸 120μm × 80μm
+  # 开始定义宏内部的布线阻挡。
   OBS
     LAYER M1 RECT 0 0 120 80 ;     # M1 整块禁止走线（macro 内部不许穿线）
+    # 声明这一节所描述的工艺层。
     LAYER M2 RECT 0 0 120 80 ;
+  # 结束当前命名段。
   END
+# 结束当前命名段。
 END SRAM_1024X32
 ```
 
@@ -170,32 +184,52 @@ END SRAM_1024X32
 
 标准单元在 lef 里长这样：
 
-```
+```lef
+# 定义带有边界、端口和阻挡的库抽象。
 MACRO NAND2_X1
   CLASS CORE ;                     # 标准单元（core cell）
+  # 设置库抽象的本地坐标原点。
   ORIGIN 0 0 ;
   SIZE 1.4 BY 2.4 ;                # 宽 1.4μm、高 2.4μm（同库单元等高）
+  # 开始指定引脚的属性。
   PIN A
     DIRECTION INPUT ;              # 输入引脚
+    # 开始定义一个物理连接端口。
     PORT
+      # 声明这一节所描述的工艺层。
       LAYER M1 ;
         RECT 0.2 0.6 0.5 1.8 ;     # 引脚在 M1 上的形状
+    # 结束当前命名段。
     END
+  # 结束当前命名段。
   END A
+  # 开始指定引脚的属性。
   PIN B
+    # 定义优选走线方向或引脚方向。
     DIRECTION INPUT ;
+    # 开始定义一个物理连接端口。
     PORT
+      # 声明这一节所描述的工艺层。
       LAYER M1 ;
+        # 定义四个坐标所包围的矩形。
         RECT 0.9 0.6 1.2 1.8 ;
+    # 结束当前命名段。
     END
+  # 结束当前命名段。
   END B
+  # 开始指定引脚的属性。
   PIN ZN
     DIRECTION OUTPUT ;             # 输出引脚
+    # 开始定义一个物理连接端口。
     PORT
+      # 声明这一节所描述的工艺层。
       LAYER M1 ;
         RECT 0.55 2.0 0.85 2.4 ;   # 引脚朝上（靠近行边界，方便与相邻行连线）
+    # 结束当前命名段。
     END
+  # 结束当前命名段。
   END ZN
+# 结束当前命名段。
 END NAND2_X1
 ```
 
@@ -259,15 +293,19 @@ lef 的 `SIZE A BY B` 就是 **宽 BY 高**（A=宽、B=高）。为什么强调
 
 ```bash
 # 找工艺层定义：能看到每层的 DIRECTION / WIDTH / PITCH / SPACING
+# 筛选匹配给定表达式的行。
 grep -n "^LAYER" tech.lef | head -20
 
 # 找 via 定义与它的电阻
+# 筛选匹配给定表达式的行。
 grep -n -A6 "^VIA " tech.lef | head -40
 
 # 找一个单元，看它的尺寸和引脚方向
+# 筛选匹配给定表达式的行。
 grep -n -A20 "MACRO NAND2_X1" cells.lef
 
 # 数一数有多少个单元
+# 筛选匹配给定表达式的行。
 grep -c "^MACRO" cells.lef
 ```
 

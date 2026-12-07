@@ -50,6 +50,7 @@ summary: 把 init 阶段要导入的文件一次列全：design data（netlist�
 
 ```verilog
 // RTL：一个 8 位计数器，rst 下降沿异步清零
+// 在所列时钟或异步复位边沿进入过程块。
 always @(posedge clk or negedge rst)
   if (!rst) cnt <= 8'd0;      // 复位有效（低电平）就清零
   else      cnt <= cnt + 1;   // 否则每个时钟加一

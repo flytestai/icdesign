@@ -84,10 +84,14 @@ summary: 先用修路来理解：一座城市已经有完整的道路网络，�
 #### 2.1 保存原始数据库
 
 ```tcl
+# 将本行指定的值保存到变量 run_id。
 set run_id "clock_eco_01"
+# 创建此步骤要写入的目录。
 file mkdir checkpoints/$run_id
+# 创建此步骤要写入的目录。
 file mkdir reports/$run_id
 # 保存 ECO 前的数据库
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign checkpoints/$run_id/before_clock_eco.enc
 ```
 
@@ -95,15 +99,23 @@ saveDesign checkpoints/$run_id/before_clock_eco.enc
 
 ```tcl
 # Setup
+# 第 1 行　输出时钟树后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS \
     -outDir reports/clock_eco_01/setup_before
 # Hold
+# 第 1 行　输出时钟树后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS -hold \
     -outDir reports/clock_eco_01/hold_before
 # Clock Tree
+# 第 1 行　报告所选时钟树的实例、Sink 或时序统计。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_clock_trees \
     -file reports/clock_eco_01/clock_trees_before.rpt
 # Skew Group
+# 第 1 行　输出各平衡组的成员、目标和偏斜指标。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_skew_groups \
     -file reports/clock_eco_01/skew_groups_before.rpt
 ```
@@ -150,6 +162,7 @@ report_ccopt_skew_groups \
 ```tcl
 # 显示指定 Buffer Tree
 # 实际参数形式请按本机 20.10 man displayBufTree 核对
+# 在图形窗口显示选定缓冲树结构。
 displayBufTree
 ```
 
@@ -168,6 +181,9 @@ displayBufTree
 
 ```tcl
 # 教学示例：替换为真实 Clock Net 和合法 Buffer 单元
+# 第 1 行　在指定网络或端点插入中继单元。
+# 第 2 行　给主命令传入 -cell 这一配置项。
+# 第 3 行　限定操作涉及的网络。
 ecoAddRepeater \
     -cell CLKBUF_X4 \
     -net clk_branch_net
@@ -177,6 +193,9 @@ ecoAddRepeater \
 
 ```tcl
 # 只选择同一 Net 上需要分担负载的 Sink Term
+# 第 1 行　在指定网络或端点插入中继单元。
+# 第 2 行　给主命令传入 -cell 这一配置项。
+# 第 3 行　指定要处理的端口或引脚。
 ecoAddRepeater \
     -cell CLKBUF_X4 \
     -term {u_ff1/CK u_ff2/CK u_ff3/CK}
@@ -219,6 +238,9 @@ ecoAddRepeater \
 
 ```tcl
 # 教学示例：将现有 Buffer 替换为项目 Liberty 中合法的更强单元
+# 第 1 行　用批准的等效 Master 替换指定实例。
+# 第 2 行　给主命令传入 -inst 这一配置项。
+# 第 3 行　给主命令传入 -cell 这一配置项。
 ecoChangeCell \
     -inst u_cts_buf_123 \
     -cell CLKBUF_X4
@@ -258,6 +280,8 @@ ecoChangeCell \
 
 ```tcl
 # 教学示例：替换为真实 Buffer 实例名
+# 第 1 行　删除目标中继实例或反相器对，随后复查连通。
+# 第 2 行　给主命令传入 -inst 这一配置项。
 ecoDeleteRepeater \
     -inst u_cts_buf_123
 ```
@@ -303,13 +327,21 @@ ecoDeleteRepeater \
 #### 7.2 修改前后必须比较
 
 ```tcl
+# 第 1 行　输出各平衡组的成员、目标和偏斜指标。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_skew_groups \
     -file reports/skew_groups_before_eco.rpt
 # ECO 操作完成后
+# 第 1 行　输出各平衡组的成员、目标和偏斜指标。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_skew_groups \
     -file reports/skew_groups_after_eco.rpt
+# 第 1 行　输出时钟树后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS \
     -outDir reports/setup_after_eco
+# 第 1 行　输出时钟树后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS -hold \
     -outDir reports/hold_after_eco
 ```
@@ -327,6 +359,7 @@ Useful Skew 可以通过调整 Launch / Capture Clock Arrival 来帮助关键数
 
 ```tcl
 # 查看当前 useful skew 模式（做 ECO 前确认基线状态）
+# 查询当前有用偏斜的范围和设置。
 getUsefulSkewMode
 ```
 
@@ -334,9 +367,12 @@ getUsefulSkewMode
 
 ```tcl
 # 教学示例：0.5ns 不是项目通用阈值
+# 第 1 行　指定有用偏斜的启用范围或允许借用量。
+# 第 2 行　给主命令传入 -maxAllowedDelay 这一配置项。
 setUsefulSkewMode \
     -maxAllowedDelay 0.5ns
 # 再次查看设置
+# 查询当前有用偏斜的范围和设置。
 getUsefulSkewMode
 ```
 
@@ -346,6 +382,7 @@ Innovus 19.11 文档说明，默认允许的延迟为 1 ns；`-maxAllowedDelay` 
 
 ```tcl
 # 如果项目需要排除边界时序单元
+# 指定有用偏斜的启用范围或允许借用量。
 setUsefulSkewMode -noBoundary true
 ```
 
@@ -355,8 +392,10 @@ setUsefulSkewMode -noBoundary true
 
 ```tcl
 # 关闭 Useful Skew
+# 配置优化中有用偏斜的使用。
 setOptMode -usefulSkewCCOpt none
 # 标准 Useful Skew
+# 配置优化中有用偏斜的使用。
 setOptMode -usefulSkewCCOpt standard
 # Extreme：只适用于完整 ccopt_design
 # 会显著增加运行时间
@@ -469,20 +508,34 @@ Pdynamic ≈ α × C × V² × f
 # Clock Tree ECO Teaching Template
 # Verify syntax with local man / project Flow.
 # =========================================================
+# 将本行指定的值保存到变量 run_id。
 set run_id "clock_eco_01"
+# 将本行指定的值保存到变量 rpt_dir。
 set rpt_dir "reports/$run_id"
+# 将本行指定的值保存到变量 chk_dir。
 set chk_dir "checkpoints/$run_id"
+# 创建此步骤要写入的目录。
 file mkdir $rpt_dir
+# 创建此步骤要写入的目录。
 file mkdir $chk_dir
 # 1. Save baseline database
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign "$chk_dir/before_clock_eco.enc"
 # 2. Baseline reports
+# 第 1 行　输出时钟树后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS \
     -outDir "$rpt_dir/setup_before"
+# 第 1 行　输出时钟树后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS -hold \
     -outDir "$rpt_dir/hold_before"
+# 第 1 行　报告所选时钟树的实例、Sink 或时序统计。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_clock_trees \
     -file "$rpt_dir/clock_trees_before.rpt"
+# 第 1 行　输出各平衡组的成员、目标和偏斜指标。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_skew_groups \
     -file "$rpt_dir/skew_groups_before.rpt"
 # 3. Inspect the buffer tree
@@ -508,16 +561,26 @@ report_ccopt_skew_groups \
 # ecoPlace
 # ecoRoute
 # 6. Re-run timing and clock reports
+# 第 1 行　输出时钟树后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS \
     -outDir "$rpt_dir/setup_after"
+# 第 1 行　输出时钟树后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS -hold \
     -outDir "$rpt_dir/hold_after"
+# 第 1 行　报告所选时钟树的实例、Sink 或时序统计。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_clock_trees \
     -file "$rpt_dir/clock_trees_after.rpt"
+# 第 1 行　输出各平衡组的成员、目标和偏斜指标。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_skew_groups \
     -file "$rpt_dir/skew_groups_after.rpt"
 # 7. Save reviewed database
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign "$chk_dir/after_clock_eco.enc"
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "CLOCK TREE ECO REVIEW FINISHED: $run_id"
 ```
 
@@ -525,11 +588,14 @@ puts "CLOCK TREE ECO REVIEW FINISHED: $run_id"
 
 ```tcl
 # 查看当前 Useful Skew 参数
+# 查询当前有用偏斜的范围和设置。
 getUsefulSkewMode
 # 限制 Slack Borrowing
 # 0.5ns 仅为教学示例
+# 指定有用偏斜的启用范围或允许借用量。
 setUsefulSkewMode -maxAllowedDelay 0.5ns
 # 标准 Useful Skew Effort
+# 配置优化中有用偏斜的使用。
 setOptMode -usefulSkewCCOpt standard
 ```
 

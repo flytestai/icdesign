@@ -27,8 +27,10 @@ summary: set 定义变量、$ 取变量、[ ] 执行命令、{} 和 "" 分组—
 set name "Zhang San"   ;# 字符串变量（双引号可保留空格）
 set age 25             ;# 数值变量
 set score 98.5         ;# 浮点型变量
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "姓名：$name，年龄：$age，成绩：$score"
 puts "$name $age"       ;# 打印多个变量
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "age=$age , name=$name"
 :::
 
@@ -50,10 +52,12 @@ puts "age=$age , name=$name"
 **例子感受一下**：
 
 :::tclrun
+# 将本行指定的值保存到变量 name。
 set name "Tom"
 puts "hello $name"    ;# 输出：hello Tom（"" 里读了变量）
 puts {hello $name}    ;# 输出：hello $name（{} 里原样输出）
 set x [expr {1 + 2}]  ;# [] 先算出 3，再赋给 x
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts $x
 :::
 
@@ -77,6 +81,7 @@ puts ${b-2}      ;# 正确调用，输出：test
 看一眼错误示范（练习台里跑跑看，报错也是真实的）：
 
 ```tcl
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts $a.1
 ;# 错误！TCL 会解析为变量 a + 字符串 ".1"
 ;# 报错：can't read "a": no such variable
@@ -91,6 +96,7 @@ puts $a.1
 TCL 的 `set` **不支持一次定义多个变量**。如果想要"一个名字装多份信息"，可以借助字典写法：
 
 :::tclrun
+# 为 info 保存这组样例元素或设置。
 set info {age 20 name zhangsan}
 puts [dict get $info age]     ;# 取出 20
 puts [dict get $info name]    ;# 取出 zhangsan

@@ -77,7 +77,7 @@ Cadence User Guide 给出的 module pin 示例以 version = 3 开始，并在 (i
 
 #### 2.2 top.io 示例
 
-```tcl
+```text
 version = 3
 (iopin
     (top | north | edge num = 0
@@ -101,6 +101,32 @@ version = 3
     )
 )
 ```
+
+| 原行 | 配置作用 |
+|---|---|
+| 1 | 定义 IO 约束文件版本。 |
+| 2 | 开始 IO 端口设置。 |
+| 3 | 标明这一组边界与编号。 |
+| 4 | 开始设置当前边的局部默认参数。 |
+| 5 | 写入该边的引脚间距。 |
+| 6 | 结束当前 IO 配置列表。 |
+| 7 | 定义这一条真实端口名称及方向。 |
+| 8 | 指定这一引脚的金属层。 |
+| 9 | 设置端口几何宽度。 |
+| 10 | 设置引脚深入尺寸。 |
+| 11 | 设置沿边的引脚偏移。 |
+| 12 | 指定该引脚的放置或固定状态。 |
+| 13 | 结束当前 IO 配置列表。 |
+| 14 | 定义这一条真实端口名称及方向。 |
+| 15 | 指定这一引脚的金属层。 |
+| 16 | 设置端口几何宽度。 |
+| 17 | 设置引脚深入尺寸。 |
+| 18 | 设置沿边的引脚偏移。 |
+| 19 | 指定该引脚的放置或固定状态。 |
+| 20 | 结束当前 IO 配置列表。 |
+| 21 | 结束当前 IO 配置列表。 |
+| 22 | 结束当前 IO 配置列表。 |
+
 
 | 字段 | 作用 | 本课注意点 |
 |---|---|---|
@@ -156,11 +182,19 @@ Pin Group 是把一组需要放在一起的 Pin 组成一个组。常见用途�
 ```tcl
 # 示例：层次模块 / Partition ALU 的 Pin Group
 # 该示例演示模块 Pin Group，不应直接当成普通顶层端口的通用命令。
+# 第 1 行　创建端口分组以管理成员与排序。
+# 第 2 行　给主命令传入 -cell 这一配置项。
+# 第 3 行　给主命令传入 -pin 这一配置项。
+# 第 4 行　设置相关对象之间的间隔。
 createPinGroup pGroup_addr \
     -cell ALU \
     -pin {addr[0] addr[1] addr[2] addr[3]} \
     -spacing 2
 # 如果允许工具在组内优化顺序：
+# 第 1 行　创建端口分组以管理成员与排序。
+# 第 2 行　给主命令传入 -cell 这一配置项。
+# 第 3 行　给主命令传入 -pin 这一配置项。
+# 第 4 行　让工具按项目规则优化引脚顺序。
 createPinGroup pGroup_data \
     -cell ALU \
     -pin {data[0] data[1] data[2] data[3]} \
@@ -173,11 +207,19 @@ createPinGroup pGroup_data \
 
 ```tcl
 # 先创建 Pin Group，再用 Pin Guide 指定允许区域
+# 第 1 行　创建端口分组以管理成员与排序。
+# 第 2 行　给主命令传入 -cell 这一配置项。
+# 第 3 行　给主命令传入 -pin 这一配置项。
+# 第 4 行　设置相关对象之间的间隔。
 createPinGroup pGroup_addr \
     -cell ALU \
     -pin {addr[0] addr[1] addr[2] addr[3]} \
     -spacing 2
 # 示例坐标为教学示例，实际坐标应按模块尺寸规划
+# 第 1 行　建立引脚引导区域并核对分布。
+# 第 2 行　限定操作涉及的几何范围。
+# 第 3 行　限定当前操作的 Pin Group。
+# 第 4 行　给主命令传入 -cell 这一配置项。
 createPinGuide \
     -area 678.52 371.25 778.53 787.33 \
     -pinGroup pGroup_addr \
@@ -283,6 +325,7 @@ Pin Guide 可以指定矩形区域或边约束，也可以指定允许的金属�
 
 ```tcl
 # 命令行加载方式（Legacy Tcl）
+# 加载 IO 约束文件并复核边界与端口。
 loadIoFile ../input/constraint/top.io
 ```
 
@@ -297,6 +340,7 @@ loadIoFile ../input/constraint/top.io
 
 ```tcl
 # 命令行保存方式（Legacy Tcl）
+# 输出当前 IO 分布以便下次复建。
 saveIoFile ../output/top_io_final.io
 ```
 
@@ -308,13 +352,19 @@ saveIoFile ../output/top_io_final.io
 
 ```tcl
 # init_design.tcl 示例
+# 为 init_verilog 保存这组样例元素或设置。
 set init_verilog      {../input/netlist/top.v}
+# 为 init_top_cell 保存这组样例元素或设置。
 set init_top_cell     {top}
+# 为 init_lef_file 保存这组样例元素或设置。
 set init_lef_file     {../input/lef/tech.lef ../input/lef/stdcells.lef}
+# 为 init_mmmc_file 保存这组样例元素或设置。
 set init_mmmc_file    {../mmmc/viewDefinition.tcl}
 # 指定 IO Pin 约束文件
+# 为 init_io_file 保存这组样例元素或设置。
 set init_io_file      {../input/constraint/top.io}
 # 初始化设计
+# 从网表、库和约束初始化 Innovus 设计。
 init_design
 ```
 
@@ -354,6 +404,7 @@ assignIoPins 根据设计中的放置（placement）信息来分配或优化 I/O
 
 ```tcl
 # 自动分配 / 优化 IO Pin
+# 按当前输入约束自动分配边界引脚。
 assignIoPins
 ```
 
@@ -365,8 +416,10 @@ assignIoPins
 
 ```tcl
 # 允许 Global Placement 阶段分配 IO Pins
+# 修改标准单元放置的参数或努力程度。
 setPlaceMode -place_global_place_io_pins true
 # 如果不希望在 Placement 阶段自动分配，则设置 false
+# 修改标准单元放置的参数或努力程度。
 setPlaceMode -place_global_place_io_pins false
 ```
 
@@ -378,6 +431,7 @@ loadIoFile 会把加载的 I/O Pin placement status 自动设为 fixed。assignI
 
 ```tcl
 # 只对指定 Bus 重新优化，并允许移动 fixed Pin
+# 按当前输入约束自动分配边界引脚。
 assignIoPins -pin {addr[*] data_in[*]} -moveFixedPin
 ```
 
@@ -389,8 +443,10 @@ assignIoPins -pin {addr[*] data_in[*]} -moveFixedPin
 
 ```tcl
 # 检查全部 I/O Pins，并输出报告
+# 检查现有引脚分配是否符合放置规则。
 checkPinAssignment -outFile ../reports/pinLegality.rpt
 # 检查指定 Bus / 信号
+# 检查现有引脚分配是否符合放置规则。
 checkPinAssignment -pin {addr[*] clk rst_n}
 ```
 
@@ -400,6 +456,7 @@ checkPinAssignment 可检查 Pin 是否贴合 Routing Grid、是否位于允许�
 
 ```tcl
 # 对普通 I/O Pins 进行合法化
+# 按网格和几何规则合法化目标 Pin。
 legalizePin -pin *
 # 需要移动 fixed Pin 时，必须显式确认
 # legalizePin -pin * -moveFixedPin
@@ -411,10 +468,13 @@ legalizePin 可尝试修正重叠或 off-grid 等问题。固定 Pin 默认不�
 
 ```tcl
 # 保存 IO 约束文件
+# 输出当前 IO 分布以便下次复建。
 saveIoFile ../output/top_io_final.io
 # 保存 Floorplan（按当前流程所用命令）
+# 将当前规划状态保存给后续回放。
 saveFPlan ../output/top_floorplan.fp
 # 保存当前设计数据库
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign ../output/top_io_done.enc
 ```
 

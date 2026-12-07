@@ -43,8 +43,10 @@ Floorplan 不能凭感觉计算。首先要知道设计中有多少标准单元�
 #### 1.1 查看综合面积报告
 
 ```tcl
+# 输出当前项目的面积统计。
 report_area
 # 将面积报告保存到文件
+# 输出当前项目的面积统计。
 report_area > ../reports/area.rpt
 ```
 
@@ -301,6 +303,7 @@ Die Height = Core Height + Top Margin + Bottom Margin
 ```tcl
 # 打开 rectilinear 设计模式。不开的话 Cut Rectilinear 是灰的
 # 注意：这是 setFPlanMode，不是旧版的 setPreference
+# 配置当前 Floorplan 的生成策略或默认设置。
 setFPlanMode -enableRectilinearDesign true
 ```
 
@@ -347,6 +350,7 @@ setFPlanMode -enableRectilinearDesign true
 ```tcl
 # 语法：setObjFPlanPolygon <对象类型> <对象名> x1 y1 x2 y2 x3 y3 ...
 # 坐标是按顶点顺序给出的一串点，工具把它们连成多边形
+# 以给定顶点设置目标 Floorplan 多边形。
 setObjFPlanPolygon Cell myDesignname 0 0 100 0 100 50 60 50 60 80 0 80
 ```
 
@@ -385,6 +389,7 @@ setObjFPlanPolygon Cell myDesignname 0 0 100 0 100 50 60 50 60 80 0 80
 
 ```tcl
 # 查命令的完整用法（参数顺序、可选参数、示例）
+# 查看当前工具命令的选项提示。
 help setObjFPlanPolygon
 ```
 
@@ -399,9 +404,11 @@ help setObjFPlanPolygon
 
 ```tcl
 # (1) 必须先开 rectilinear 模式（光有下面那条命令是无效的）
+# 配置当前 Floorplan 的生成策略或默认设置。
 setFPlanMode -enableRectilinearDesign true
 
 # (2) 再用 polygon 命令指定顶点坐标
+# 以给定顶点设置目标 Floorplan 多边形。
 setObjFPlanPolygon Cell myDesignname 0 0 1000 0 1000 600 700 600 700 800 0 800
 ```
 
@@ -435,6 +442,7 @@ DIEAREA ( 0 0 ) ( 1000 0 ) ( 1000 600 ) ( 700 600 ) ( 700 800 ) ( 0 800 ) ;
 
 ```tcl
 # 把 floorplan 的边界、block、pins 导出成 tcl 看坐标点
+# 将所指定的 Floorplan 对象导出成 Tcl。
 writeFPlanScript -fileName box.tcl -sections {boundary block pins}
 ```
 
@@ -496,6 +504,10 @@ L 形的拐角处，电源 Stripe 的走向、Clock Tree 的分支、绕线路�
 # floorplan -noSnapToGrid -b <die四个坐标> <io四个坐标> <core四个坐标>
 # -noSnapToGrid：坐标不吸附到网格（真实尺寸往往不是整数，吸附会偏）
 # -b：后面紧跟的三组坐标，顺序固定是 Die → IO → Core
+# 第 1 行　按本机流程设置 Floorplan 的初始尺寸和边距。
+# 第 2 行　为上一行的 Tcl 列表或多行参数提供这一项。
+# 第 3 行　为上一行的 Tcl 列表或多行参数提供这一项。
+# 第 4 行　为上一行的 Tcl 列表或多行参数提供这一项。
 floorplan -noSnapToGrid -b \
     0 0 935.712 456.456 \
     1.2 1.2285 934.512 455.2275 \
@@ -533,10 +545,12 @@ Core : 1.2      → 934.512   （同 IO）
 ```tcl
 # 第一步：开开关（不开的话下面那条命令静默失效）
 # 这是新版本写法；旧版本是 setPreference EnableRectilinearDesign 1
+# 配置当前 Floorplan 的生成策略或默认设置。
 setFPlanMode -enableRectilinearDesign true
 
 # 第二步：在模块 bpu40_vae_top_wrapper 的左下角挖掉 566.352 × 228.228 的一块
 # 参数：cell <模块名> <左下X> <左下Y> <右上X> <右上Y>
+# 在给定区域设置 Floorplan 切角并检查边界。
 addObjFPlanCutBox cell bpu40_vae_top_wrapper 0 0 566.352 228.228
 ```
 
@@ -562,6 +576,7 @@ Die 是 935.712 × 456.456
 
 ```tcl
 # 导出 floorplan 的 boundary、block、pins 到 tcl 文件
+# 将所指定的 Floorplan 对象导出成 Tcl。
 writeFPlanScript -fileName box.tcl -sections {boundary block pins}
 ```
 
@@ -575,11 +590,16 @@ writeFPlanScript -fileName box.tcl -sections {boundary block pins}
 
 ```tcl
 # 创建初始 Floorplan
+# 第 1 行　根据当前参数规划 Die、Core、Site 和行。
+# 第 2 行　给主命令传入 -coreMarginsBy 这一配置项。
+# 第 3 行　指定用于构建 Row 的 Site。
+# 第 4 行　给主命令传入 -r 这一配置项。
 floorPlan \
     -coreMarginsBy die \
     -site <LEF_SITE_NAME> \
     -r 1.0 0.65 10 10 10 10
 # 检查 Floorplan 利用率
+# 检查 Floorplan 数据或报告利用率。
 checkFPlan -reportUtil
 ```
 
@@ -600,10 +620,13 @@ checkFPlan -reportUtil
 
 ```tcl
 # 查看 Core 坐标
+# 读取 Innovus Legacy 数据库中的指定对象或属性。
 dbGet top.fplan.coreBox
 # 检查 Floorplan 和利用率
+# 检查 Floorplan 数据或报告利用率。
 checkFPlan -reportUtil
 # 将检查报告写入文件
+# 检查 Floorplan 数据或报告利用率。
 checkFPlan -outFile ../reports/fplan_check.rpt -reportUtil
 ```
 
@@ -652,6 +675,7 @@ checkFPlan -outFile ../reports/fplan_check.rpt -reportUtil
 
 ```tcl
 # 有 IO pads（被当 chip）：先开模式
+# 配置当前 Floorplan 的生成策略或默认设置。
 setFPlanMode -enableRectilinearDesign true
 ```
 
@@ -668,8 +692,8 @@ setFPlanMode -enableRectilinearDesign true
 **正确顺序**：
 
 ```tcl
-setFPlanMode -enableRectilinearDesign true          # 必须先开
-setObjFPlanPolygon Cell myDesign ...                # 再指定坐标
+setFPlanMode -enableRectilinearDesign true ;# 必须先开
+setObjFPlanPolygon Cell myDesign ... ;# 再指定坐标
 ```
 
 **后果**：只敲第二条，命令静默无效——不报错、不提示，你以为切了其实没切。等导出 DEF 才发现 DIEAREA 还是矩形。

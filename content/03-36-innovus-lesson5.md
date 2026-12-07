@@ -72,18 +72,29 @@ Innovus 的图形化 Pin 摆放工具。可以在界面上拖拽、按边分组�
 
 首先从综合后的顶层 Verilog / 网表中确认所有顶层端口名称、方向和位宽。不要凭信号名字猜测方向。
 
-```tcl
+```verilog
+// 定义示例模块的名称与端口列表。
 module top (
+    // 声明模块输入端口及其位宽。
     input        clk,
+    // 声明模块输入端口及其位宽。
     input        rst_n,
+    // 声明模块输入端口及其位宽。
     input        start,
+    // 声明模块输入端口及其位宽。
     input  [3:0] addr,
+    // 声明模块输入端口及其位宽。
     input  [3:0] din,
+    // 声明模块输出端口及其位宽。
     output [3:0] dout,
+    // 声明模块输出端口及其位宽。
     output       done,
+    // 声明模块输出端口及其位宽。
     output       error
+// 结束端口列表。
 );
-    // design logic
+    // 此处省略模块的具体逻辑
+// 结束该模块的定义。
 endmodule
 ```
 
@@ -562,6 +573,18 @@ Pin 从 Die 边缘往内核方向**扎进去多深**。太浅，布线器没有�
 
 ```tcl
 # 把 $input_ports 这些 port 摆到左边，用 M5，从下往上排
+# 第 1 行　按目标边、层和间距修改指定 IO Pin。
+# 第 2 行　设置端口几何伸入深度。
+# 第 3 行　启用端口重叠修整。
+# 第 4 行　给主命令传入 -unit 这一配置项。
+# 第 5 行　设置引脚在边界上的排序方向。
+# 第 6 行　给主命令传入 -layer 这一配置项。
+# 第 7 行　指定引脚沿边界展开的分布方式。
+# 第 8 行　设置相关对象之间的间隔。
+# 第 9 行　给主命令传入 -start 这一配置项。
+# 第 10 行　给主命令传入 -pin 这一配置项。
+# 第 11 行　将分配完成的端口设为固定。
+# 第 12 行　给主命令传入 -side 这一配置项。
 editPin -pinWidth 0.08  \
         -pinDepth 0.32  \
         -fixOverlap 1   \
@@ -605,6 +628,18 @@ editPin -pinWidth 0.08  \
 一条边只有一层金属时，Pin 数量一多就放不下。这时可以让 Pin 跨多层摆：
 
 ```tcl
+# 第 1 行　按目标边、层和间距修改指定 IO Pin。
+# 第 2 行　将分配完成的端口设为固定。
+# 第 3 行　给主命令传入 -layer 这一配置项。
+# 第 4 行　给主命令传入 -pin 这一配置项。
+# 第 5 行　设置端口几何伸入深度。
+# 第 6 行　设置端口几何宽度。
+# 第 7 行　给主命令传入 -edge 这一配置项。
+# 第 8 行　给主命令传入 -snap 这一配置项。
+# 第 9 行　设置引脚在边界上的排序方向。
+# 第 10 行　设置首个引脚或对象偏移。
+# 第 11 行　给主命令传入 -unit 这一配置项；设置相关对象之间的间隔。
+# 第 12 行　给主命令传入 -pattern 这一配置项。
 editPin -fixOverlap 1            \
         -fixedPin 1              \
         -layer {M6 M8 M10}       \
@@ -688,12 +723,15 @@ Pin 摆好后，还要防止后面的操作干扰它：
 
 ```tcl
 # 办法一：命令加 -help，看简要说明
+# 按目标边、层和间距修改指定 IO Pin。
 editPin -help
 
 # 办法二：man，看完整手册（最详细）
+# 查看本机版本对该命令的完整说明。
 man editPin
 
 # 办法三：查工具自带的命令索引
+# 查看当前工具命令的选项提示。
 help editPin
 ```
 
@@ -717,16 +755,20 @@ help editPin
 # (1) 把所有 port 名字存进变量 all_ports
 #    dbget top.terms.name —— top 层所有 terminal 的名字
 #    terms 是 terminals 的缩写，在这里就是 port
+# 从设计数据库读取匹配对象或属性，保存到 all_ports。
 set all_ports [dbget top.terms.name]
 
 # (2) 打开一个文件准备写入（w = 覆盖写）
+# 打开文件，将通道句柄保存到 fh。
 set fh [open "ports_from_db.txt" w]
 
 # (3) 把列表按行写入文件，\n 是换行符
 #    join 把列表用指定分隔符拼成一个字符串
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts $fh [join $all_ports "\n"]
 
 # (4) 关闭文件（不关的话内容可能没落盘）
+# 关闭文件句柄并将缓冲写入文件。
 close $fh
 ```
 
@@ -745,6 +787,7 @@ close $fh
 ```tcl
 # redirect 把命令的输出直接写进文件，不用手动 open/close
 # -file 指定文件名，大括号里是真正要执行的命令
+# 将内部命令的输出保存或同时发送到日志。
 redirect -file edit_pins.tcl {puts [dbget top.terms.name]}
 ```
 
@@ -762,7 +805,9 @@ redirect -file edit_pins.tcl {puts [dbget top.terms.name]}
 # direction == in  → 输入端口
 # direction == out → 输出端口
 # 也可以写成 direction == in || direction == out 一次取两类
+# 取得指定的顶层端口对象。
 get_ports -filter "direction == in"
+# 取得指定的顶层端口对象。
 get_ports -filter "direction == out"
 ```
 
@@ -790,6 +835,7 @@ get_ports -filter "direction == out"
 # 抓所有以 A 开头的 port，取出它们的名字
 # get_ports A*  → 按通配符匹配
 # get_object_name → 把对象转成名字字符串
+# 读取或整理列表、对象或文本，将结果保存到 A。
 set A [get_object_name [get_ports A*]]
 ```
 
@@ -804,11 +850,12 @@ set A [get_object_name [get_ports A*]]
 
 ```tcl
 # 分别抓出几类信号
-set exif [get_object_name [get_ports exif_*]]    # 外部接口
-set sif  [get_object_name [get_ports sif_*]]     # 内部接口
-set clk  [get_object_name [get_ports *clk*]]     # 所有时钟相关
+set exif [get_object_name [get_ports exif_*]] ;# 外部接口
+set sif  [get_object_name [get_ports sif_*]] ;# 内部接口
+set clk  [get_object_name [get_ports *clk*]] ;# 所有时钟相关
 
 # 一次摆两类到同一条边（用引号把两个列表拼起来）
+# 按目标边、层和间距修改指定 IO Pin。
 editPin -pin "$exif $sif" -side BOTTOM ...
 ```
 
@@ -821,9 +868,11 @@ editPin -pin "$exif $sif" -side BOTTOM ...
 ```tcl
 # 把 top 层所有 terminal 的摆放状态改成 unplaced
 # pStatus = placement status（摆放状态）
+# 更新指定 Innovus 数据库对象的属性，核对当前选集。
 dbset top.terms.pStatus unplaced
 
 # 对当前选中的对象做同样操作
+# 更新指定 Innovus 数据库对象的属性，核对当前选集。
 dbset selected.pStatus unplaced
 ```
 
@@ -873,26 +922,41 @@ Pin Editor 的主要功能可以通过 editPin 命令实现。下面以本课示
 ```tcl
 # 示例：将 M3 作为演示层。
 # 执行前必须确认 M3 是当前 PDK / 项目允许的 IO Pin Layer。
+# 将本行指定的值保存到变量 IO_PIN_LAYER。
 set IO_PIN_LAYER M3
 # 开启 Pin 批量编辑模式
+# 设置 IO Pin 分配器的模式或规则。
 setPinAssignMode -pinEditInBatch true
 # LEFT：时钟、复位、控制和输入数据
+# 第 1 行　按目标边、层和间距修改指定 IO Pin。
+# 第 2 行　给主命令传入 -side 这一配置项；给主命令传入 -layer 这一配置项。
+# 第 3 行　指定引脚沿边界展开的分布方式；设置相关对象之间的间隔；给主命令传入 -unit 这一配置项。
 editPin -pin {clk rst_n start din[0] din[1] din[2] din[3]} \
     -side LEFT -layer $IO_PIN_LAYER \
     -spreadType CENTER -spacing 5.0 -unit MICRON
 # TOP：地址总线
+# 第 1 行　按目标边、层和间距修改指定 IO Pin。
+# 第 2 行　给主命令传入 -side 这一配置项；给主命令传入 -layer 这一配置项。
+# 第 3 行　指定引脚沿边界展开的分布方式；设置相关对象之间的间隔；给主命令传入 -unit 这一配置项。
 editPin -pin {addr[0] addr[1] addr[2] addr[3]} \
     -side TOP -layer $IO_PIN_LAYER \
     -spreadType CENTER -spacing 5.0 -unit MICRON
 # RIGHT：输出数据总线
+# 第 1 行　按目标边、层和间距修改指定 IO Pin。
+# 第 2 行　给主命令传入 -side 这一配置项；给主命令传入 -layer 这一配置项。
+# 第 3 行　指定引脚沿边界展开的分布方式；设置相关对象之间的间隔；给主命令传入 -unit 这一配置项。
 editPin -pin {dout[0] dout[1] dout[2] dout[3]} \
     -side RIGHT -layer $IO_PIN_LAYER \
     -spreadType CENTER -spacing 5.0 -unit MICRON
 # BOTTOM：状态信号
+# 第 1 行　按目标边、层和间距修改指定 IO Pin。
+# 第 2 行　给主命令传入 -side 这一配置项；给主命令传入 -layer 这一配置项。
+# 第 3 行　指定引脚沿边界展开的分布方式；设置相关对象之间的间隔；给主命令传入 -unit 这一配置项。
 editPin -pin {done error} \
     -side BOTTOM -layer $IO_PIN_LAYER \
     -spreadType CENTER -spacing 5.0 -unit MICRON
 # 关闭批量编辑模式
+# 设置 IO Pin 分配器的模式或规则。
 setPinAssignMode -pinEditInBatch false
 ```
 
@@ -904,6 +968,10 @@ setPinAssignMode -pinEditInBatch false
 
 ```tcl
 # 仅在确认需要固定位置时使用
+# 第 1 行　按目标边、层和间距修改指定 IO Pin。
+# 第 2 行　给主命令传入 -side 这一配置项；给主命令传入 -layer 这一配置项。
+# 第 3 行　指定引脚沿边界展开的分布方式；设置相关对象之间的间隔。
+# 第 4 行　给主命令传入 -unit 这一配置项；将分配完成的端口设为固定。
 editPin -pin {clk rst_n} \
     -side LEFT -layer $IO_PIN_LAYER \
     -spreadType CENTER -spacing 5.0 \
@@ -914,10 +982,13 @@ editPin -pin {clk rst_n} \
 
 ```tcl
 # 先对 IO pins 做合法化（必要时）
+# 按网格和几何规则合法化目标 Pin。
 legalizePin -pin *
 # 检查当前设计的 IO Pin 合法性并输出报告
+# 检查现有引脚分配是否符合放置规则。
 checkPinAssignment -outFile ../reports/pinLegality.rpt
 # 也可以在命令窗口直接查看检查结果
+# 检查现有引脚分配是否符合放置规则。
 checkPinAssignment
 ```
 

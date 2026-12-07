@@ -197,16 +197,25 @@ summary: 41 个独立课时、统一练习项目、各阶段交接证据与进�
 **能在普通 Tcl 中做的预检**　把下列片段放在项目的 `scripts` 子目录。执行时在输出中记录这个项目根路径、Top 和缺失输入。它只检查文件路径，网表内容、具体库和活动 View 仍要在 Innovus 中确认。
 
 ```tcl
+# 将本行指定的值保存到变量 script_dir。
 set script_dir [file dirname [file normalize [info script]]]
+# 将本行指定的值保存到变量 project_root。
 set project_root [file dirname $script_dir]
+# 将本行指定的值保存到变量 top。
 set top leon
+# 拼接输出或输入路径，保存到 netlist。
 set netlist [file join $project_root data 00_inputs "${top}.vnet.gz"]
+# 拼接输出或输入路径，保存到 mmmc。
 set mmmc [file join $script_dir viewDefinition.tcl]
+# 从列表逐个取出元素并执行循环体。
 foreach input_path [list $netlist $mmmc] {
+    # 按条件执行对应 Tcl 分支。
     if {![file readable $input_path]} {
+        # 报告错误并终止当前 Tcl 流程。
         error "Missing readable project input: $input_path"
     }
 }
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "Top=$top Project=$project_root"
 ```
 

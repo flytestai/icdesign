@@ -117,8 +117,10 @@ Halo 与 Macro 绑定：如果 Macro 移动，Halo 会跟随 Macro 移动。它�
 ```tcl
 # 给 u_sram0 添加四边对称 5um 的 Placement Halo
 # 5um 仅为教学示例，实际值按项目规划决定
+# 给目标宏设置摆放 Halo，坐标按项目方向核对。
 addHaloToBlock {5 5 5 5} -cell {u_sram0} -ori R0
 # 给两个 SRAM 添加相同 Halo
+# 给目标宏设置摆放 Halo，坐标按项目方向核对。
 addHaloToBlock {5 5 5 5} -cell {u_sram0 u_sram1} -ori R0
 ```
 
@@ -128,6 +130,7 @@ addHaloToBlock 的官方示例使用四边距离、目标实例和参考方向�
 
 ```tcl
 # 删除所有 Block 的 Halo（请只在测试副本中操作）
+# 从指定宏删除已有 Halo，执行前核对范围。
 deleteHaloFromBlock -allBlock
 ```
 
@@ -153,6 +156,9 @@ Placement Blockage 用来控制指定区域内哪些类型的实例可以放置�
 
 ```tcl
 # 在指定区域建立 Partial Placement Blockage
+# 第 1 行　在指定区域建立放置阻挡。
+# 第 2 行　填写以左下和右上为边界的矩形。
+# 第 3 行　给主命令传入 -name 这一配置项。
 createPlaceBlockage -type partial -density 50 \
     -box {92 25 98 75} \
     -name pb_channel_partial
@@ -165,6 +171,9 @@ createPlaceBlockage -type partial -density 50 \
 ```tcl
 # 在两个 SRAM 之间创建 Soft Placement Blockage
 # 坐标为教学示例，必须按实际 Floorplan 修改
+# 第 1 行　在指定区域建立放置阻挡。
+# 第 2 行　填写以左下和右上为边界的矩形。
+# 第 3 行　给主命令传入 -name 这一配置项。
 createPlaceBlockage -type soft \
     -box {92 25 98 75} \
     -name pb_sram_channel
@@ -174,6 +183,9 @@ createPlaceBlockage -type soft \
 
 ```tcl
 # 创建 Hard Placement Blockage
+# 第 1 行　在指定区域建立放置阻挡。
+# 第 2 行　填写以左下和右上为边界的矩形。
+# 第 3 行　给主命令传入 -name 这一配置项。
 createPlaceBlockage -type hard \
     -box {92 25 98 75} \
     -name pb_keepout_hard
@@ -183,6 +195,7 @@ createPlaceBlockage -type hard \
 
 ```tcl
 # 删除刚才创建的指定 Soft Blockage
+# 按名称移除放置阻挡。
 deletePlaceBlockage pb_sram_channel
 ```
 
@@ -207,6 +220,10 @@ Routing Blockage 用于限制指定区域内特定 Routing Layer 的布线。它
 ```tcl
 # 在指定矩形区域禁止 M3、M4 信号布线
 # -exceptpgnet 表示不阻挡 PG 网络
+# 第 1 行　在指定金属层及窗口建立路由阻挡。
+# 第 2 行　给主命令传入 -layer 这一配置项。
+# 第 3 行　填写以左下和右上为边界的矩形。
+# 第 4 行　给主命令传入 -exceptpgnet 这一配置项。
 createRouteBlk -name rb_sram_channel \
     -layer {M3 M4} \
     -box {92 25 98 75} \
@@ -219,6 +236,7 @@ createRouteBlk -name rb_sram_channel \
 
 ```tcl
 # 删除指定 Routing Blockage
+# 按名称移除布线阻挡，回归相关窗口。
 deleteRouteBlk -name rb_sram_channel
 ```
 
@@ -292,6 +310,7 @@ Congestion（拥塞）= 想走的线 超过了 能走的轨道
 光看颜色太主观，工具能给你具体数值：
 
 ```tcl
+# 报告当前布线估计中的拥塞与溢出。
 reportCongestion -hotSpot -overflow
 ```
 
@@ -470,23 +489,37 @@ Channel 几何净宽 = G − Halo_A − Halo_B
 # 教学示例：实际项目请替换实例名、坐标和金属层
 # ==========================================
 # 1. 给两个 SRAM 添加四边 5um Placement Halo
+# 第 1 行　给目标宏设置摆放 Halo，坐标按项目方向核对。
+# 第 2 行　给主命令传入 -cell 这一配置项。
+# 第 3 行　给主命令传入 -ori 这一配置项。
 addHaloToBlock {5 5 5 5} \
     -cell {u_sram0 u_sram1} \
     -ori R0
 # 2. 在 SRAM 之间建立 Soft Placement Blockage
+# 第 1 行　在指定区域建立放置阻挡。
+# 第 2 行　填写以左下和右上为边界的矩形。
+# 第 3 行　给主命令传入 -name 这一配置项。
 createPlaceBlockage -type soft \
     -box {92 25 98 75} \
     -name pb_sram_channel
 # 3. 在指定区域禁止 M3 / M4 信号布线，允许 PG 网络
+# 第 1 行　在指定金属层及窗口建立路由阻挡。
+# 第 2 行　给主命令传入 -layer 这一配置项。
+# 第 3 行　填写以左下和右上为边界的矩形。
+# 第 4 行　给主命令传入 -exceptpgnet 这一配置项。
 createRouteBlk -name rb_sram_channel \
     -layer {M3 M4} \
     -box {92 25 98 75} \
     -exceptpgnet
 # 4. 检查 Floorplan / Placement
+# 检查 Floorplan 数据或报告利用率。
 checkFPlan
+# 检查标准单元放置和位置合法性。
 checkPlace
 # 5. 保存 Floorplan 与设计数据库
+# 将当前规划状态保存给后续回放。
 saveFPlan ../output/floorplan_macro_blk.fp
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign ../output/floorplan_macro_blk.enc
 ```
 
@@ -494,10 +527,13 @@ saveDesign ../output/floorplan_macro_blk.enc
 
 ```tcl
 # 删除指定 Placement Blockage
+# 按名称移除放置阻挡。
 deletePlaceBlockage pb_sram_channel
 # 删除指定 Routing Blockage
+# 按名称移除布线阻挡，回归相关窗口。
 deleteRouteBlk -name rb_sram_channel
 # 如需删除所有 Block Halo，谨慎使用：
+# 从指定宏删除已有 Halo，执行前核对范围。
 deleteHaloFromBlock -allBlock
 ```
 

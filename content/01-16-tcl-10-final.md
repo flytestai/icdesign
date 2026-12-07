@@ -19,6 +19,11 @@ summary: EDA 风格综合脚本（列表+proc+foreach+命令替换串起全部�
 
 ```tcl
 ;# 1. 定义数据（列表 + 嵌套）
+# 第 1 行　为 mem_list 保存这组样例元素或设置。
+# 第 2 行　为上一行的 Tcl 列表或多行参数提供这一项。
+# 第 3 行　为上一行的 Tcl 列表或多行参数提供这一项。
+# 第 4 行　为上一行的 Tcl 列表或多行参数提供这一项。
+# 第 5 行　为上一行的 Tcl 列表或多行参数提供这一项。
 set mem_list {
     I_CONTEXT_MEM/I_CONTEXT_RAM_0_4
     I_CONTEXT_MEM/I_CONTEXT_RAM_0_3
@@ -27,27 +32,41 @@ set mem_list {
 }
 
 ;# 2. 定义函数（proc + 参数 + return）
+# 定义可复用的 Tcl 过程与形参。
 proc report {mem idx total} {
+    # 打印所示变量、提示或查询结果，供练习时核对。
     puts "进度：$idx / $total —— 正在处理：$mem"
+    # 返回当前过程的结果并结束该过程。
     return 0
 }
 
 ;# 3. 循环处理（foreach + llength + 命令替换）
+# 读取或整理列表、对象或文本，将结果保存到 total。
 set total [llength $mem_list]
+# 将本行指定的值保存到变量 idx。
 set idx 0
+# 从列表逐个取出元素并执行循环体。
 foreach mem $mem_list {
+    # 按给定步长更新整数计数变量。
     incr idx
+    # 打印该过程定义的报告或接收其参数后输出结果。
     report $mem $idx $total
     change_selection [get_cells $mem]   ;# 选中当前内存单元
     move_objects -delta {-50 0}         ;# 向左移动50个单位
 }
 
 ;# 4. 结果统计
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "全部 $total 个单元处理完毕"
 ```
 
 :::tclrun
 ;# 1. 定义数据（列表 + 嵌套）
+# 第 1 行　为 mem_list 保存这组样例元素或设置。
+# 第 2 行　为上一行的 Tcl 列表或多行参数提供这一项。
+# 第 3 行　为上一行的 Tcl 列表或多行参数提供这一项。
+# 第 4 行　为上一行的 Tcl 列表或多行参数提供这一项。
+# 第 5 行　为上一行的 Tcl 列表或多行参数提供这一项。
 set mem_list {
     I_CONTEXT_MEM/I_CONTEXT_RAM_0_4
     I_CONTEXT_MEM/I_CONTEXT_RAM_0_3
@@ -56,22 +75,33 @@ set mem_list {
 }
 
 ;# 2. 定义函数（proc + 参数 + return）
+# 定义可复用的 Tcl 过程与形参。
 proc report {mem idx total} {
+    # 打印所示变量、提示或查询结果，供练习时核对。
     puts "进度：$idx / $total —— 正在处理：$mem"
+    # 返回当前过程的结果并结束该过程。
     return 0
 }
 
 ;# 3. 循环处理（foreach + llength + 命令替换）
+# 读取或整理列表、对象或文本，将结果保存到 total。
 set total [llength $mem_list]
+# 将本行指定的值保存到变量 idx。
 set idx 0
+# 从列表逐个取出元素并执行循环体。
 foreach mem $mem_list {
+    # 按给定步长更新整数计数变量。
     incr idx
+    # 打印该过程定义的报告或接收其参数后输出结果。
     report $mem $idx $total
+    # 将目标对象加入图形选择集。
     change_selection [get_cells $mem]
+    # 将选中对象移动给定的位移量。
     move_objects -delta {-50 0}
 }
 
 ;# 4. 结果统计
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "全部 $total 个单元处理完毕"
 :::
 

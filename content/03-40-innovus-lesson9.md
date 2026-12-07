@@ -119,14 +119,14 @@ Placement Blockage 管的是某片区域可以放什么，不能代替组成员�
    试摆前把成员列表保存成一份稳定的输入。以下 Legacy 控制台查询只读，`u_output/*` 是示例，先按浏览器中的实际层次替换。若综合网表已展平，改用经过核对的叶级实例清单。
 
 ```tcl
-set group_pattern {u_output/*}
-set members [dbGet top.insts.name $group_pattern]
-if {$members eq "" || $members eq "0x0"} {
-    error "No instances match $group_pattern. Check the netlist hierarchy."
+set group_pattern {u_output/*} ;# 填写综合网表中的实际层次过滤模式。
+set members [dbGet top.insts.name $group_pattern] ;# 按模式查询匹配的实例名称。
+if {$members eq "" || $members eq "0x0"} { ;# 匹配为空或返回空指针时停止。
+    error "No instances match $group_pattern. Check the netlist hierarchy." ;# 提醒回查网表层次或实例名。
 }
-set members [lsort -unique $members]
-puts "Group members: [llength $members]"
-puts [join $members "\n"]
+set members [lsort -unique $members] ;# 对清单排序并去重，便于回读比较。
+puts "Group members: [llength $members]" ;# 打印组成员数量。
+puts [join $members "\n"] ;# 每行输出一个完整实例名。
 ```
 
 **步骤 2**　在副本 A 通过 Floorplan → Instance Group 相关功能创建实例组。根据实际版本，在该组的 Attribute Editor 里确认 Constraint Type 为 Guide，输入边框并记录坐标。项目若用 Tcl，重用已验证的分组脚本，并把成员、类型和坐标写入记录。
@@ -170,9 +170,17 @@ puts [join $members "\n"]
 **步骤 1**　用 Group Instances 创建测试 Fence，核对成员和坐标。回读该动作在 `innovus.cmd` 中的记录，保存到自己的 Tcl。通过第 8 课的入口用 GUI 创建一个 Soft Blockage，记录同一会话的命令。其他类型可参考下例，四个测试框便于分别观察。
 
 ```tcl
+# 在样例矩形里限制标准单元放置，使用独立的测试名称。
+# 在指定区域建立放置阻挡。
 createPlaceBlockage -type hard -box {30 30 45 45} -name l10_pb_hard
+# 在另一个样例矩形里设置 50 的密度参数，实际含义按本机报告核对。
+# 在指定区域建立放置阻挡。
 createPlaceBlockage -type partial -density 50 -box {48 30 65 45} -name l10_pb_partial
+# 创建软放置阻挡，具体允许放置的对象取决于项目阶段和工具流程。
+# 在指定区域建立放置阻挡。
 createPlaceBlockage -type soft -box {30 50 45 65} -name l10_pb_soft
+# 仅对目标矩形中的 M3 创建布线阻挡。
+# 在指定金属层及窗口建立路由阻挡。
 createRouteBlk -name l10_rb_m3 -layer {M3} -box {48 50 65 65}
 ```
 
@@ -193,24 +201,23 @@ createRouteBlk -name l10_rb_m3 -layer {M3} -box {48 50 65 65}
 使用一份已经从 GUI 或经验证的项目查询导出、并转换到同一坐标单位的实例边框表。下面用 Tcl 的普通列表模拟导出结果。将坐标人工与 GUI 抽查一致后再采用结果。教学样本只处理矩形窗口，实际若遇复合边界与重叠约束，使用项目的合法性工具。
 
 ```tcl
-proc audit_box {bounds members} {
-    lassign $bounds xl yl xh yh
-    set outside {}
-    foreach item $members {
-        lassign $item name x0 y0 x1 y1
-        if {$x0 < $xl || $y0 < $yl || $x1 > $xh || $y1 > $yh} {
-            lappend outside $name
+proc audit_box {bounds members} { ;# 接收约束矩形和成员的完整实例边框。
+    lassign $bounds xl yl xh yh ;# 拆出约束框的左下角与右上角。
+    set outside {} ;# 创建越界成员清单。
+    foreach item $members { ;# 逐个检查组成员。
+        lassign $item name x0 y0 x1 y1 ;# 读取实例名和实际边框四个坐标。
+        if {$x0 < $xl || $y0 < $yl || $x1 > $xh || $y1 > $yh} { ;# 只要一侧跨出边界，就算越界。
+            lappend outside $name ;# 将这个实例加入待复核清单。
         }
     }
-    return $outside
+    return $outside ;# 返回所有越界成员的名称。
 }
-set bounds {100 200 170 245}
-set members {
-    {u_output/a 100 202 104 204}
-    {u_output/b 165 202 171 204}
-    {u_output/c 123 244 125 246}
-}
-puts [audit_box $bounds $members]
+set bounds {100 200 170 245} ;# 设定练习用的约束矩形。
+set members {} ;# 初始化样例成员列表。
+lappend members {u_output/a 100 202 104 204} ;# a 的左边贴边，整个实例仍在框内。
+lappend members {u_output/b 165 202 171 204} ;# b 的右边超过约束框。
+lappend members {u_output/c 123 244 125 246} ;# c 的上边超过约束框。
+puts [audit_box $bounds $members] ;# 输出样例中的两个越界成员。
 ```
 
 `a` 的左边恰好与窗口边界相同，按练习算法算作入框。 `b` 的中心在框内，但右沿超过 170；`c` 的上沿越过框。输出应为 `u_output/b u_output/c`。从这两条出发看 GUI 的属性和值，给 Region 或 Fence 做硬性入框验收。若实际单元有特别的 Boundary、Halo 或工艺规则，再由本机规则判定贴边是否合法。

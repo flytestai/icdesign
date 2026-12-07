@@ -148,20 +148,21 @@ summary: 对照宏间几何、分层轨道和 Pin Access，使用同一窗口的
 脚本从已经加载的**试摆副本**开始。先用项目规定的 Early Global Route 设置访问同一批层、供电预留和试摆配置。在支持这些 Legacy 命令的版本中，可参考下面的基本检查外壳。示例假设现场的本机帮助已验证 `reportCongestion -overflow`，并且你已恢复 A 或 B 的独立副本。运行另一版前切换副本和值。练习中保存的是报告和日志；EGR 及试摆产生的数据留在试验会话。
 
 ```tcl
-set variant A
-set top [dbGet top.name]
-if {$top eq "" || $top eq "0x0"} {error "Load the trial placement database"}
-if {![llength [info commands earlyGlobalRoute]] ||
-    ![llength [info commands reportCongestion]]} {
-    error "Check the congestion commands for this Innovus version"
+set variant A ;# 标记本轮为 A 版，跑 B 版时在其独立会话修改。
+set top [dbGet top.name] ;# 查当前会话的顶层设计。
+if {$top eq "" || $top eq "0x0"} {error "Load the trial placement database"} ;# 未加载试摆版时停止。
+set hasEgr [llength [info commands earlyGlobalRoute]] ;# 检查当前 Innovus 是否提供早期全局布线命令。
+set hasCongestion [llength [info commands reportCongestion]] ;# 检查是否可查询拥塞报告。
+if {!$hasEgr || !$hasCongestion} { ;# 缺少任一命令时先检查版本与项目入口。
+    error "Check the congestion commands for this Innovus version" ;# 停止本轮，避免生成空报告。
 }
-set outDir [file join reports l11 $variant]
-file mkdir $outDir
-puts "Top=$top Variant=$variant Dir=$outDir"
-earlyGlobalRoute
-set output [file join $outDir congestion.rpt]
-redirect -tee $output {reportCongestion -overflow}
-puts "Congestion report: $output"
+set outDir [file join reports l11 $variant] ;# 给不同候选选择独立的报告目录。
+file mkdir $outDir ;# 建立本轮输出路径。
+puts "Top=$top Variant=$variant Dir=$outDir" ;# 在日志记录设计、版本和目录。
+earlyGlobalRoute ;# 在已经加载的试摆副本中执行早期全局布线。
+set output [file join $outDir congestion.rpt] ;# 生成本轮拥塞报告的路径。
+redirect -tee $output {reportCongestion -overflow} ;# 同时保留命令窗口输出和溢出报告。
+puts "Congestion report: $output" ;# 打印报告位置，供 A/B 对照。
 ```
 
 不同版本若使用集成的早期路由，采用已验证的项目入口与报告选项。上面没有为你设置 Routing 层、容量模型或试摆，也没有假定三种统计口径互相一致。在提交 A/B 报告前，把这几项实际参数写进运行清单。若日志只看到初始设置，没有成功出报告，检查数据库是否已具备可分析的单元和信号网、工具选项和需要的许可。初始版的零溢出可能只是没有参与统计的信号需求。

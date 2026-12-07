@@ -110,6 +110,7 @@ Innovus 通常根据 Routing Pitch、Layer Width / Spacing 和 Minimum Via Width
 ```tcl
 # 仅当导入 DEF 的 Track 定义需要修正时考虑
 # 执行前先检查项目 Tech LEF / DEF 和本机命令帮助
+# 为 Floorplan 增加项目所需的路由轨道。
 add_tracks
 ```
 
@@ -181,8 +182,10 @@ Early Global Route 可以用于早期评估 Routing Congestion 和估算寄生�
 
 ```tcl
 # Early Global Route：早期估算（按项目 Flow 使用）
+# 在当前试摆设计上估算布线资源与拥塞。
 earlyGlobalRoute
 # Global Route：正式全局布线
+# 按实际层和资源进行全局布线规划。
 globalRoute
 # Detailed Route：正式详细布线，下一课重点讲解
 # detailRoute
@@ -306,8 +309,8 @@ short 多（上千）  + 散布全片          → 修不动，回头改 FP / �
 
 ```tcl
 # 打开布线器的两项自动修复：天线违例修复 + 自动插天线二极管
-setNanoRouteMode -drouteFixAntenna true        # 允许布线时修复天线违例
-setNanoRouteMode -routeInsertAntennaDiode true # 允许自动插入天线二极管
+setNanoRouteMode -drouteFixAntenna true ;# 允许布线时修复天线违例
+setNanoRouteMode -routeInsertAntennaDiode true ;# 允许自动插入天线二极管
 ```
 
 | 参数 | 作用 | 代价 |
@@ -459,7 +462,9 @@ Cadence 19.11 用户指南还说明，Clock Net 在路由时可被优先处理�
 ```tcl
 # 如果项目需要限制 Router 可使用的层范围
 # layer 名称和命令选项必须与实际技术文件匹配
+# 配置布线器对时序、串扰、天线或特定规则的处理方式。
 setNanoRouteMode -routeBottomRoutingLayer Metal2
+# 配置布线器对时序、串扰、天线或特定规则的处理方式。
 setNanoRouteMode -routeTopRoutingLayer Metal8
 # 检查当前 NanoRoute 设置
 # 具体查询方式按 20.10 本机命令帮助确认
@@ -503,8 +508,10 @@ setNanoRouteMode -routeTopRoutingLayer Metal8
 ```tcl
 # 先确认数据库和 Routing 配置正确
 # 执行正式 Global Route
+# 按实际层和资源进行全局布线规划。
 globalRoute
 # 保存 Global Route 数据库
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign groute
 ```
 
@@ -530,6 +537,7 @@ Cadence 用户指南指出，Detailed Route 中 Pin Modeling、Routing Track、F
 ```tcl
 # 检查部分 Track / Pin Access 相关问题
 # 具体选项按本机 20.10 man check_tracks 确认
+# 检查已建立的布线轨道。
 check_tracks
 ```
 
@@ -549,15 +557,23 @@ Cadence 用户指南警告：在 Global / Detailed Route 过程中按 Ctrl+C 中
 # Global Route Teaching Template
 # Verify commands and options with local man / project flow.
 # =========================================================
+# 将本行指定的值保存到变量 run_id。
 set run_id "global_route_01"
+# 将本行指定的值保存到变量 rpt_dir。
 set rpt_dir "reports/$run_id"
+# 将本行指定的值保存到变量 chk_dir。
 set chk_dir "checkpoints/$run_id"
+# 创建此步骤要写入的目录。
 file mkdir $rpt_dir
+# 创建此步骤要写入的目录。
 file mkdir $chk_dir
 # 1. Save input database
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign "$chk_dir/pre_global_route.enc"
 # 2. Confirm design stage and routing inputs
+# 列出当前约束中的时钟及其定义。
 report_clocks
+# 列出分析视图及 Setup/Hold 使用状态。
 report_analysis_views
 # 3. Optional: set routing layer limits only when
 # required by project routing plan.
@@ -569,14 +585,17 @@ report_analysis_views
 # review and correct tracks before global routing.
 # add_tracks
 # 5. Run Global Route only
+# 按实际层和资源进行全局布线规划。
 globalRoute
 # 6. Save Global Route checkpoint
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign "$chk_dir/groute.enc"
 # 7. Review the Innovus log:
 # - Congestion Analysis Table
 # - Open Net warnings
 # - Layer-wise overflow
 # - Total overflow / hotspot distribution
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "GLOBAL ROUTE FINISHED: $run_id"
 ```
 

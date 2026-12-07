@@ -133,13 +133,21 @@ Cadence Innovus User Guide 19.11 说明，report_ccopt_skew_groups 会生成所�
 
 ```tcl
 # 生成所有 Skew Group 报告
+# 第 1 行　输出各平衡组的成员、目标和偏斜指标。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_skew_groups \
     -file reports/ccopt_skew_groups.rpt
 # 额外生成 Insertion Delay Histogram
+# 第 1 行　输出各平衡组的成员、目标和偏斜指标。
+# 第 2 行　输出分布统计视图。
+# 第 3 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_skew_groups \
     -histograms \
     -file reports/ccopt_skew_groups_hist.rpt
 # 只查看摘要（若本机 20.10 支持该选项）
+# 第 1 行　输出各平衡组的成员、目标和偏斜指标。
+# 第 2 行　仅输出汇总项。
+# 第 3 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_skew_groups \
     -summary \
     -file reports/ccopt_skew_groups_summary.rpt
@@ -166,9 +174,15 @@ Cadence 报告中的星号 * 表示相应的 Insertion Delay Target 或 Skew Tar
 
 ```tcl
 # 基本 Clock Tree 统计
+# 第 1 行　报告所选时钟树的实例、Sink 或时序统计。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_clock_trees \
     -file reports/clock_trees.rpt
 # 增加统计直方图和特殊 Pin 列表
+# 第 1 行　报告所选时钟树的实例、Sink 或时序统计。
+# 第 2 行　输出分布统计视图。
+# 第 3 行　在报告中列出采用特殊追踪处理的 Pin。
+# 第 4 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_clock_trees \
     -histograms \
     -list_special_pins \
@@ -192,10 +206,18 @@ Clock Tree Structure 报告用于查看时钟网络的结构。Cadence 19.11 文
 
 ```tcl
 # 查看指定 Clock Tree 的结构
+# 第 1 行　输出时钟树分支和拓扑结构。
+# 第 2 行　限定查询或修改所涉及的时钟树。
+# 第 3 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_clock_tree_structure \
     -clock_trees {clk_core} \
     -file reports/clock_tree_structure.rpt
 # 更新时序信息并显示 Sink
+# 第 1 行　输出时钟树分支和拓扑结构。
+# 第 2 行　限定查询或修改所涉及的时钟树。
+# 第 3 行　给主命令传入 -update_timing 这一配置项。
+# 第 4 行　输出平衡组成员端点。
+# 第 5 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_clock_tree_structure \
     -clock_trees {clk_core} \
     -update_timing \
@@ -235,6 +257,9 @@ Max Level 表示从 Clock Tree Root 到最深分支的结构层级深度。它�
 
 ```tcl
 # 生成 Insertion Delay Histogram
+# 第 1 行　输出各平衡组的成员、目标和偏斜指标。
+# 第 2 行　输出分布统计视图。
+# 第 3 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_skew_groups \
     -histograms \
     -file reports/skew_group_histogram.rpt
@@ -255,15 +280,25 @@ Cadence 19.11 用户指南说明，该命令报告 Clock Tree Sink 的 Pin Inser
 
 ```tcl
 # 默认分析 CCOpt Primary Half Corner
+# 第 1 行　报告指定时钟 Pin 的插入延迟。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_pin_insertion_delays \
     -file reports/pin_insertion_delays.rpt
 # 指定 Delay Corner / Setup / Late
+# 第 1 行　报告指定时钟 Pin 的插入延迟。
+# 第 2 行　指定延迟计算使用的角。
+# 第 3 行　选择 Setup 或 Hold 等分析类别。
+# 第 4 行　选择相应的早到或晚到条件。
+# 第 5 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_pin_insertion_delays \
     -delay_corner slow_max \
     -check_type setup \
     -delay_type late \
     -file reports/pin_insertion_slow_setup_late.rpt
 # 只检查指定 Skew Group（名称替换为真实对象）
+# 第 1 行　报告指定时钟 Pin 的插入延迟。
+# 第 2 行　选择待分析的时钟平衡组清单。
+# 第 3 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_pin_insertion_delays \
     -skew_groups {clk_core/func} \
     -file reports/clk_core_pin_delays.rpt
@@ -279,6 +314,7 @@ CCOpt Clock Tree Debugger 可以交互式查看和调试时钟树，并显示 In
 
 ```tcl
 # 打开 Clock Tree Debugger
+# 打开 Clock Tree Debugger 核对时钟树。
 gui_ctd_open
 ```
 
@@ -406,44 +442,73 @@ QoR 是 Quality of Results。判断 CTS 是否收敛，不能只看 ccopt_design
 # Clock Tree Report / QoR Review
 # 教学模板：具体选项以本机 man / help 为准
 # =========================================================
+# 将本行指定的值保存到变量 run_id。
 set run_id "cts_qor_review_01"
+# 将本行指定的值保存到变量 rpt_dir。
 set rpt_dir "reports/$run_id"
+# 将本行指定的值保存到变量 chk_dir。
 set chk_dir "checkpoints/$run_id"
+# 创建此步骤要写入的目录。
 file mkdir $rpt_dir
+# 创建此步骤要写入的目录。
 file mkdir $chk_dir
 # 1. Save the reviewed CTS database
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign "$chk_dir/before_cts_qor_review.enc"
 # 2. Post-CTS timing
+# 第 1 行　输出时钟树后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS \
     -outDir "$rpt_dir/postcts_timing"
 # 3. Clock tree statistics
+# 第 1 行　报告所选时钟树的实例、Sink 或时序统计。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_clock_trees \
     -file "$rpt_dir/clock_trees.rpt"
 # Optional: histograms and special pins
+# 第 1 行　报告所选时钟树的实例、Sink 或时序统计。
+# 第 2 行　输出分布统计视图。
+# 第 3 行　在报告中列出采用特殊追踪处理的 Pin。
+# 第 4 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_clock_trees \
     -histograms \
     -list_special_pins \
     -file "$rpt_dir/clock_trees_detail.rpt"
 # 4. Skew groups and insertion delay
+# 第 1 行　输出各平衡组的成员、目标和偏斜指标。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_skew_groups \
     -file "$rpt_dir/skew_groups.rpt"
+# 第 1 行　输出各平衡组的成员、目标和偏斜指标。
+# 第 2 行　输出分布统计视图。
+# 第 3 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_skew_groups \
     -histograms \
     -file "$rpt_dir/skew_groups_hist.rpt"
 # 5. Detailed clock tree structure
 # Replace clk_core with an actual clock tree name.
+# 第 1 行　输出时钟树分支和拓扑结构。
+# 第 2 行　限定查询或修改所涉及的时钟树。
+# 第 3 行　给主命令传入 -update_timing 这一配置项。
+# 第 4 行　输出平衡组成员端点。
+# 第 5 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_clock_tree_structure \
     -clock_trees {clk_core} \
     -update_timing \
     -show_sinks \
     -file "$rpt_dir/clock_tree_structure.rpt"
 # 6. Pin insertion delay distribution
+# 第 1 行　报告指定时钟 Pin 的插入延迟。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_pin_insertion_delays \
     -file "$rpt_dir/pin_insertion_delays.rpt"
 # 7. Open the Clock Tree Debugger for visual review
+# 打开 Clock Tree Debugger 核对时钟树。
 gui_ctd_open
 # 8. Save the report-reviewed database
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign "$chk_dir/after_cts_qor_review.enc"
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "CTS QOR REVIEW FINISHED: $run_id"
 ```
 

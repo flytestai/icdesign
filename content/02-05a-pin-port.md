@@ -141,16 +141,21 @@ port 的三个关键属性：
 :::lab 在 lef 里数 pin，在 def 里找 port
 ```bash
 # 1. 找一个标准单元，看它有几个 pin、方向分别是什么
+# 筛选匹配给定表达式的行。
 grep -n -A3 "^  PIN " cells.lef | head -30
 
 # 2. 统计某个单元里 input / output 各有几个
+# 筛选匹配给定表达式的行。
 grep -c "DIRECTION INPUT" cells.lef
+# 筛选匹配给定表达式的行。
 grep -c "DIRECTION OUTPUT" cells.lef
 
 # 3. 在 def 里找模块的 port（PINS 段），看位置与方向
+# 筛选匹配给定表达式的行。
 grep -n -A6 "^PINS" design.def | head -30
 
 # 4. 看 port 的方向与层
+# 筛选匹配给定表达式的行。
 grep -n "DIRECTION" design.def | head -10
 ```
 

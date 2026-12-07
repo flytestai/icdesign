@@ -126,11 +126,11 @@ summary: 用五项几何与可布线检查冻结 Floorplan，另建会话恢复�
 :::
 
 ```tcl
-puts "Top: [dbGet top.name]"
-set ports [dbGet top.terms.name]
-puts "Ports: [expr {$ports eq "0x0" ? 0 : [llength $ports]}]"
-file mkdir checkpoints
-saveDesign checkpoints/l12_floorplan.enc
+puts "Top: [dbGet top.name]" ;# 打印本次冻结的 Top。
+set ports [dbGet top.terms.name] ;# 读取顶层端口名称列表。
+puts "Ports: [expr {$ports eq "0x0" ? 0 : [llength $ports]}]" ;# 将空查询计为零，其余情况统计端口数。
+file mkdir checkpoints ;# 创建快照目录。
+saveDesign checkpoints/l12_floorplan.enc ;# 保存 Floorplan 快照与工具生成的配套数据。
 ```
 
 :::fig innovus-doc-08.png | 真实 Innovus 命令窗口的 restoreDesign 示例。①确认命令本身。②核对所读的具体路径和 Top 参数，恢复格式以实际文件为准。
@@ -169,17 +169,17 @@ saveDesign checkpoints/l12_floorplan.enc
 在已经加载目标快照的 Innovus Legacy 项目中，使用下方最小外壳。先用本机帮助核实命令选项。它不会修改宏与边界，也不会清理已有快照。相同的 release 目录如果存在，应先查已有内容，再为本轮另取唯一 Run ID。
 
 ```tcl
-set runId "fp_run_B_training"
-set root [file join handoff $runId]
-if {[file exists $root]} {error "Use a new handoff run directory"}
-set top [dbGet top.name]
-if {$top eq "" || $top eq "0x0"} {error "Load the accepted Floorplan"}
-file mkdir $root
-set report [file join $root floorplan_check.rpt]
-redirect -tee $report {checkFPlan}
-set checkpoint [file join $root l12_floorplan.enc]
-saveDesign $checkpoint
-puts "Top=$top Run=$runId Checkpoint=$checkpoint"
+set runId "fp_run_B_training" ;# 为本轮交接选择可追溯的运行编号。
+set root [file join handoff $runId] ;# 让各输出文件使用同一个交接根目录。
+if {[file exists $root]} {error "Use a new handoff run directory"} ;# 目录已经存在时停止，保留旧结果。
+set top [dbGet top.name] ;# 查询当前加载的 Top。
+if {$top eq "" || $top eq "0x0"} {error "Load the accepted Floorplan"} ;# 尚未加载设计时停止。
+file mkdir $root ;# 建立本轮交接目录。
+set report [file join $root floorplan_check.rpt] ;# 生成 Floorplan 检查报告路径。
+redirect -tee $report {checkFPlan} ;# 运行检查并把输出写入日志与报告。
+set checkpoint [file join $root l12_floorplan.enc] ;# 生成本轮快照的保存路径。
+saveDesign $checkpoint ;# 保存数据库及配套产物，供新会话恢复。
+puts "Top=$top Run=$runId Checkpoint=$checkpoint" ;# 记录版本关系及实际保存位置。
 ```
 
 正式环境中，应在放行检查通过后才将快照加入已验收目录。为了复现问题也可以保存失败版，目录和清单里注明状态。路径写法的关键是把既有文件留作回退，避免原 `leon` 脚本中类似 .enc* 的删除命令让人误以为会自动匹配多个结果。例中输出位置都派生自同一个 Run ID，后续 DEF 和 Tcl 也应在同一目录归档，附实际的导出命令与其包含的对象类别。
@@ -199,19 +199,20 @@ puts "Top=$top Run=$runId Checkpoint=$checkpoint"
 先把两个导出的属性表转成相同字段和单位，如「实例名、Master、坐标单位、X、Y、朝向、状态」。下面的纯 Tcl 练习用普通字典表示两个同版表里的宏信息。真实项目应先拿实际导出证据进行单位转换，再使用比较逻辑。
 
 ```tcl
-set snapshot [dict create u_sram1 {MEM1 221900 390000 N FIXED}]
-set exported [dict create u_sram1 {MEM1 220000 390000 N FIXED}]
-set differences {}
-foreach name [lsort -unique [concat [dict keys $snapshot] [dict keys $exported]]] {
-    if {![dict exists $snapshot $name] || ![dict exists $exported $name]} {
-        lappend differences [list $name missing_in_one_version]
-        continue
+set snapshot [dict create u_sram1 {MEM1 221900 390000 N FIXED}] ;# 模拟从当前快照读回的宏属性。
+set exported [dict create u_sram1 {MEM1 220000 390000 N FIXED}] ;# 模拟从本次收到的 DEF 读出的属性。
+set differences {} ;# 初始化差异清单。
+set allNames [lsort -unique [concat [dict keys $snapshot] [dict keys $exported]]] ;# 合并两份清单的实例名。
+foreach name $allNames { ;# 逐个核对同名实例。
+    if {![dict exists $snapshot $name] || ![dict exists $exported $name]} { ;# 检查实例是否只出现在某一版。
+        lappend differences [list $name missing_in_one_version] ;# 单独记录缺失，避免读取不存在的键。
+        continue ;# 继续检查下一个名字。
     }
-    if {[dict get $snapshot $name] ne [dict get $exported $name]} {
-        lappend differences [list $name [dict get $snapshot $name] [dict get $exported $name]]
+    if {[dict get $snapshot $name] ne [dict get $exported $name]} { ;# 比较已经对齐单位的属性。
+        lappend differences [list $name [dict get $snapshot $name] [dict get $exported $name]] ;# 同时保留两版数值。
     }
 }
-puts $differences
+puts $differences ;# 打印待复核的实例和差异。
 ```
 
 期望输出包含 `u_sram1` 和两组不同的坐标。若为每微米 1,000 DBU，X 差值是 1.9 µm。若有多个宏、IO 或跨域约束，请增补清单而不是只比较这一个名字。登记 Root Cause 时同时关注：是导出用了旧数据库，还是恢复了错误的文件，抑或相同设计的两个报表采用不同单位。若只看到位置格式不同，先统一数值单位和精度再作比较。

@@ -131,10 +131,13 @@ Skew = Capture Clock Arrival − Launch Clock Arrival
 
 ```tcl
 # 查看 Post-CTS Hold 报告
+# 第 1 行　输出时钟树后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS -hold \
     -outDir reports/postCTS_hold_before
 # 在 OCV 分析模式下，-early 用于观察 Hold 早到路径
 # -late 用于观察 Setup 晚到路径
+# 按所选路径、视图和分析类型生成时序报告。
 report_timing -early
 ```
 
@@ -198,6 +201,7 @@ Hold 修复增加数据路径延迟。最小延迟增加有助于 Hold，但最�
 # 默认 Hold Fixing 允许 Setup TNS 退化，但不应把 Setup WNS
 # 降到原始值或 Setup Target Slack 以下
 # 若项目不允许 Setup TNS 退化，可设置：
+# 配置 Hold 修复范围和允许的 Setup 损耗。
 setOptMode -fixHoldAllowSetupTnsDegrade false
 ```
 
@@ -207,6 +211,7 @@ setOptMode -fixHoldAllowSetupTnsDegrade false
 
 ```tcl
 # 教学示例：排除经项目批准不参与本轮 Hold Fixing 的 Path Group
+# 配置 Hold 修复范围和允许的 Setup 损耗。
 setOptMode -ignorePathGroupsForHold {groupA groupB}
 ```
 
@@ -232,6 +237,7 @@ Cadence 19.11 用户指南明确提醒：Placement 阶段可用 Cell Padding 为
 ```tcl
 # 删除所有 Cell Padding 的示例命令
 # 仅当项目 Flow 确认当前数据库仍有 Padding 且要求移除时执行
+# 移除当前会话的单元 Padding，随后复查合法性。
 deleteAllCellPad
 ```
 
@@ -345,6 +351,8 @@ Hold 修复之后经常出现新问题：时钟线的串扰。这时需要 shiel
 
 ```tcl
 # 报 Post-CTS 的 hold 时序，-hold 指定查 hold
+# 第 1 行　输出时钟树后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS -hold \
     -outDir reports/postCTS_hold_before
 ```
@@ -353,6 +361,8 @@ timeDesign -postCTS -hold \
 
 ```tcl
 # 只做 hold 优化（不碰 setup），避免把 setup 弄坏
+# 第 1 行　执行时钟树后的 Hold 优化。
+# 第 2 行　把结果归档到指定报告目录。
 optDesign -postCTS -hold \
     -outDir reports/postCTS_hold_opt
 ```
@@ -363,6 +373,8 @@ optDesign -postCTS -hold \
 
 ```tcl
 # 报 Post-CTS 的 hold 时序，-hold 指定查 hold
+# 第 1 行　输出时钟树后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS -hold \
     -outDir reports/postCTS_hold_after
 ```
@@ -371,6 +383,8 @@ timeDesign -postCTS -hold \
 
 ```tcl
 # 报 Post-CTS 的 setup 时序（默认查 setup）
+# 第 1 行　输出时钟树后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS \
     -outDir reports/postCTS_setup_after
 ```
@@ -379,6 +393,8 @@ timeDesign -postCTS \
 
 ```tcl
 # 仅当项目报告确认仍有 DRV 需要修复时
+# 第 1 行　执行时钟树后的 DRV 优化。
+# 第 2 行　把结果归档到指定报告目录。
 optDesign -postCTS -drv \
     -outDir reports/postCTS_drv_fix
 ```
@@ -387,6 +403,8 @@ optDesign -postCTS -drv \
 
 ```tcl
 # 生成剩余 Hold 违例的详细诊断数据
+# 第 1 行　执行时钟树后的 Hold 优化。
+# 第 2 行　给主命令传入 -holdVioData 这一配置项。
 optDesign -postCTS -hold \
     -holdVioData reports/postCTS_hold_remaining.txt
 ```
@@ -402,6 +420,7 @@ HoldVioData 用于分析剩余违例及未能 Buffer 的原因。请保留该文
 ```tcl
 # Innovus 19.11 Legacy Tcl 示例
 # -0.2 表示 -200 ps 的 Hold Target Slack
+# 配置 Hold 修复范围和允许的 Setup 损耗。
 setOptMode -holdTargetSlack -0.2
 ```
 
@@ -487,37 +506,57 @@ Innovus Log 中会列出未能 Buffer 的网络及原因分类。HoldVioData 也
 # Innovus 20.10 Legacy Tcl - PostCTS Hold Optimization
 # 教学模板：替换目录、Run ID、Views 和项目选项
 # =========================================================
+# 将本行指定的值保存到变量 run_id。
 set run_id "postcts_hold_01"
+# 将本行指定的值保存到变量 rpt_dir。
 set rpt_dir "reports/$run_id"
+# 将本行指定的值保存到变量 chk_dir。
 set chk_dir "checkpoints/$run_id"
+# 创建此步骤要写入的目录。
 file mkdir $rpt_dir
+# 创建此步骤要写入的目录。
 file mkdir $chk_dir
 # 1. Save the current Post-CTS checkpoint
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign "$chk_dir/before_hold_fix.enc"
 # 2. Check Post-CTS Setup / Hold timing before optimization
+# 第 1 行　输出时钟树后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS \
     -outDir "$rpt_dir/setup_before"
+# 第 1 行　输出时钟树后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS -hold \
     -outDir "$rpt_dir/hold_before"
 # 3. Optional: protect Setup TNS if required by project policy
 # This may leave some Hold violations unfixed.
 # setOptMode -fixHoldAllowSetupTnsDegrade false
 # 4. Run Post-CTS Hold optimization
+# 第 1 行　执行时钟树后的 Hold 优化。
+# 第 2 行　把结果归档到指定报告目录。
 optDesign -postCTS -hold \
     -outDir "$rpt_dir/hold_opt"
 # 5. Re-run Hold timing after optimization
+# 第 1 行　输出时钟树后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS -hold \
     -outDir "$rpt_dir/hold_after"
 # 6. Re-check Setup timing after Hold fixing
+# 第 1 行　输出时钟树后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS \
     -outDir "$rpt_dir/setup_after"
 # 7. Optional: detailed data for remaining Hold violations
+# 第 1 行　执行时钟树后的 Hold 优化。
+# 第 2 行　给主命令传入 -holdVioData 这一配置项。
 optDesign -postCTS -hold \
     -holdVioData "$rpt_dir/hold_remaining.txt"
 # 8. Optional: fix remaining DRVs only if reports require it
 # optDesign -postCTS -drv -outDir "$rpt_dir/drv_fix"
 # 9. Save the reviewed Post-CTS database
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign "$chk_dir/after_hold_fix.enc"
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "POST-CTS HOLD REVIEW FINISHED: $run_id"
 ```
 

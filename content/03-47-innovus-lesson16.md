@@ -113,11 +113,17 @@ CTS 之后时钟变成真实的：有时钟树、有延迟、有 skew，每个 s
 
 ```tcl
 # 统计 fixed / placed / unplaced 实例数量
+# 从列表逐个取出元素并执行循环体。
 foreach st {unplaced placed fixed} {
+    # 从设计数据库读取匹配对象或属性，保存到 insts。
     set insts [dbGet -p top.insts.pStatus $st]
+    # 按条件执行对应 Tcl 分支。
     if {$insts eq "0x0"} {
+        # 打印所示变量、提示或查询结果，供练习时核对。
         puts "$st: 0"
     } else {
+        # 结束当前 Tcl 代码体或多行构造。
+        # 打印所示变量、提示或查询结果，供练习时核对。
         puts "$st: [llength $insts]"
     }
 }
@@ -129,6 +135,7 @@ foreach st {unplaced placed fixed} {
 
 ```tcl
 # 检查放置合法性并输出报告
+# 检查标准单元放置和位置合法性。
 checkPlace reports/final/checkplace.rpt
 ```
 
@@ -138,6 +145,8 @@ checkPlace 检查已放置和固定单元的相关违规，并在 Violation Brow
 
 ```tcl
 # 检查 Placement 相关数据库问题
+# 第 1 行　运行当前设计的指定检查并保存发现的问题。
+# 第 2 行　将结果写入给定的文件。
 checkDesign -place -noHtml \
     -outfile reports/final/checkdesign_place.rpt
 ```
@@ -148,6 +157,9 @@ checkDesign -place -noHtml \
 
 ```tcl
 # 示例：只检查项目实际使用的 VDD / VSS Special PG 网络
+# 第 1 行　核对选定网范围内的电气连通性。
+# 第 2 行　限定操作涉及的网络；给主命令传入 -allPGPinPort 这一配置项；给主命令传入 -error 这一配置项。
+# 第 3 行　输出报告文件。
 verifyConnectivity -type special \
     -net {VDD VSS} -allPGPinPort -error 1000 \
     -report reports/final/pg_connectivity.rpt
@@ -165,6 +177,7 @@ Placement 合法不等于后续一定可布线。CTS 和信号 Route 都需要�
 
 ```tcl
 # 生成 Placement Density Map / 报告
+# 输出当前标准单元密度图的数值。
 reportDensityMap > reports/final/density_map.txt
 ```
 
@@ -174,11 +187,16 @@ reportDensityMap > reports/final/density_map.txt
 
 ```tcl
 # 估算当前布局的布线资源需求
+# 在当前试摆设计上估算布线资源与拥塞。
 earlyGlobalRoute
 # 输出水平 / 垂直 Overflow
+# 第 1 行　报告当前布线估计中的拥塞与溢出。
+# 第 2 行　把上一条命令的标准输出写入此处列出的报告文件。
 reportCongestion -overflow \
     > reports/final/congestion_overflow.rpt
 # 输出最差热点（示例取前 5 个）
+# 第 1 行　报告当前布线估计中的拥塞与溢出。
+# 第 2 行　把上一条命令的标准输出写入此处列出的报告文件。
 reportCongestion -hotSpot -num_hotspot 5 \
     > reports/final/congestion_hotspot.rpt
 ```
@@ -202,6 +220,9 @@ Early Global Route 是拥塞估算，不是 Detailed Route，也不代表 DRC-cl
 
 ```tcl
 # 运行 Pre-CTS 时序分析
+# 第 1 行　输出时钟树前的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
+# 第 3 行　给主命令传入 -prefix 这一配置项。
 timeDesign -preCTS \
     -outDir reports/final/timing \
     -prefix placement_final
@@ -213,9 +234,13 @@ timeDesign -preCTS \
 
 ```tcl
 # 检查时序约束问题
+# 第 1 行　检查时钟、约束和时序覆盖率。
+# 第 2 行　把上一条命令的标准输出写入此处列出的报告文件。
 check_timing -verbose \
     > reports/final/check_timing.rpt
 # 查看违反 / 未测试的分析覆盖情况
+# 第 1 行　检查时序测试覆盖与未分析项目。
+# 第 2 行　按给定字段排列报告内容。
 report_analysis_coverage -verbose {violated untested} \
     -sort reason > reports/final/analysis_coverage.rpt
 ```
@@ -226,9 +251,13 @@ report_analysis_coverage -verbose {violated untested} \
 
 ```tcl
 # 输出多条最差时序路径
+# 第 1 行　按所选路径、视图和分析类型生成时序报告。
+# 第 2 行　把上一条命令的标准输出写入此处列出的报告文件。
 report_timing -max_paths 10 \
     > reports/final/worst_paths.rpt
 # 输出所有约束违规（包含 DRV 类报告项，按本机支持选项核对）
+# 第 1 行　按给定类型检查约束违例。
+# 第 2 行　把上一条命令的标准输出写入此处列出的报告文件。
 report_constraint -all_violators \
     > reports/final/all_violators.rpt
 ```
@@ -288,77 +317,137 @@ Cadence 建议在 Pre-CTS 优化过程中跟踪每个活动 Path Group 的 WNS /
 # Innovus 20.10 Legacy Tcl - Placement Final Review
 # 教学模板：替换 Net 名、目录和项目特定参数
 # =========================================================
+# 将本行指定的值保存到变量 run_id。
 set run_id "placement_cts_handoff_01"
+# 从设计数据库读取匹配对象或属性，保存到 top_name。
 set top_name [dbGet top.name]
+# 将本行指定的值保存到变量 rpt_dir。
 set rpt_dir "reports/$run_id"
+# 将本行指定的值保存到变量 chk_dir。
 set chk_dir "checkpoints/$run_id"
 # 0. Create unique run directories
+# 按条件执行对应 Tcl 分支。
 if {[file exists $chk_dir]} {
+    # 报告错误并终止当前 Tcl 流程。
     error "Checkpoint directory already exists: $chk_dir"
 }
+# 创建此步骤要写入的目录。
 file mkdir $rpt_dir
+# 创建此步骤要写入的目录。
 file mkdir $chk_dir
+# 创建此步骤要写入的目录。
 file mkdir "$rpt_dir/timing"
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "RUN_ID = $run_id"
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "TOP    = $top_name"
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "INSTS  = [dbGet top.numInsts]"
 # 1. Record placement status counts
+# 从列表逐个取出元素并执行循环体。
 foreach st {unplaced placed fixed} {
+    # 从设计数据库读取匹配对象或属性，保存到 insts。
     set insts [dbGet -p top.insts.pStatus $st]
+    # 按条件执行对应 Tcl 分支。
     if {$insts eq "0x0"} {
+        # 打印所示变量、提示或查询结果，供练习时核对。
         puts "$st: 0"
     } else {
+        # 结束当前 Tcl 代码体或多行构造。
+        # 打印所示变量、提示或查询结果，供练习时核对。
         puts "$st: [llength $insts]"
     }
 }
 # 2. Record non-default modes / analysis setup
+# 查询放置流程的实际配置。
 getPlaceMode -nonDefault
+# 查询当前优化设置。
 getOptMode -nonDefault
+# 读回当前时序分析模式。
 getAnalysisMode
 # 3. Placement legality
+# 检查标准单元放置和位置合法性。
 checkPlace "$rpt_dir/checkplace.rpt"
+# 第 1 行　运行当前设计的指定检查并保存发现的问题。
+# 第 2 行　将结果写入给定的文件。
 checkDesign -place -noHtml \
     -outfile "$rpt_dir/checkdesign_place.rpt"
 # 4. PG connectivity - replace with actual PG net names
+# 第 1 行　核对选定网范围内的电气连通性。
+# 第 2 行　限定操作涉及的网络；给主命令传入 -allPGPinPort 这一配置项；给主命令传入 -error 这一配置项。
+# 第 3 行　输出报告文件。
 verifyConnectivity -type special \
     -net {VDD VSS} -allPGPinPort -error 1000 \
     -report "$rpt_dir/pg_connectivity.rpt"
 # 5. Density and congestion estimate
+# 输出当前标准单元密度图的数值。
 reportDensityMap > "$rpt_dir/density_map.txt"
+# 在当前试摆设计上估算布线资源与拥塞。
 earlyGlobalRoute
+# 第 1 行　报告当前布线估计中的拥塞与溢出。
+# 第 2 行　把上一条命令的标准输出写入此处列出的报告文件。
 reportCongestion -overflow \
     > "$rpt_dir/congestion_overflow.rpt"
+# 第 1 行　报告当前布线估计中的拥塞与溢出。
+# 第 2 行　把上一条命令的标准输出写入此处列出的报告文件。
 reportCongestion -hotSpot -num_hotspot 5 \
     > "$rpt_dir/congestion_hotspot.rpt"
 # 6. Pre-CTS timing and coverage
+# 第 1 行　输出时钟树前的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
+# 第 3 行　给主命令传入 -prefix 这一配置项。
 timeDesign -preCTS \
     -outDir "$rpt_dir/timing" \
     -prefix placement_final
+# 第 1 行　检查时钟、约束和时序覆盖率。
+# 第 2 行　把上一条命令的标准输出写入此处列出的报告文件。
 check_timing -verbose \
     > "$rpt_dir/check_timing.rpt"
+# 第 1 行　检查时序测试覆盖与未分析项目。
+# 第 2 行　按给定字段排列报告内容。
 report_analysis_coverage -verbose {violated untested} \
     -sort reason > "$rpt_dir/analysis_coverage.rpt"
+# 第 1 行　按所选路径、视图和分析类型生成时序报告。
+# 第 2 行　把上一条命令的标准输出写入此处列出的报告文件。
 report_timing -max_paths 10 \
     > "$rpt_dir/worst_paths.rpt"
+# 第 1 行　按给定类型检查约束违例。
+# 第 2 行　把上一条命令的标准输出写入此处列出的报告文件。
 report_constraint -all_violators \
     > "$rpt_dir/all_violators.rpt"
 # 7. Save handoff artifacts
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign "$chk_dir/accepted.enc"
+# 导出当前设计版本的网表。
 saveNetlist "$chk_dir/accepted.v"
+# 按指定选项将设计的物理信息导出为 DEF。
 defOut "$chk_dir/accepted.def"
 # 8. Write a simple manifest
+# 打开文件，将通道句柄保存到 mf。
 set mf [open "$rpt_dir/manifest.txt" w]
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts $mf "run_id: $run_id"
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts $mf "top: $top_name"
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts $mf "instance_count: [dbGet top.numInsts]"
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts $mf "timing_stage: Pre-CTS"
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts $mf "clock_assumption: Ideal Clock / project declared latency"
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts $mf "checkpoint: $chk_dir/accepted.enc"
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts $mf "netlist: $chk_dir/accepted.v"
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts $mf "def: $chk_dir/accepted.def"
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts $mf "reports: $rpt_dir"
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts $mf "waivers_and_open_items: document separately"
+# 关闭文件句柄并将缓冲写入文件。
 close $mf
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "PLACEMENT REVIEW FILES WRITTEN: $run_id"
 ```
 

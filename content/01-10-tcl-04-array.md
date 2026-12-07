@@ -21,8 +21,11 @@ summary: 数组是"键-值对"集合，对应 Python 的字典。定义与访问
 
 :::tclrun
 ;# 定义学生数组：键为学号，值为姓名
+# 将本行指定的值保存到变量 student(001)。
 set student(001) "Xiao Ming"
+# 将本行指定的值保存到变量 student(002)。
 set student(002) "Xiao Fang"
+# 将本行指定的值保存到变量 student(003)。
 set student(003) "Xiao Zhang"
 set student(class) "三年级2班"    ;# 键也可以是字符串
 
@@ -51,6 +54,7 @@ puts [array size person]  ;# 键值对个数
 :::tclrun
 ;# 不可以：array set person(001) {name zhangsan age 20}
 ;# 可以写成：
+# 按子命令查询、设置或统计数组元素。
 array set person {001 {name zhangsan age 20}  002 {name lisi age 25}}
 set val $person(001)   ;# 定义 val 接收列表值
 puts $val              ;# 打印列表：name zhangsan age 20
@@ -68,6 +72,7 @@ puts [dict get $person(002) name]   ;# 取嵌套字段：lisi
 **语法**：`unset 数组名(键名)`（删除单个元素）/ `unset 数组名`（删除整个数组）
 
 :::tclrun
+# 按子命令查询、设置或统计数组元素。
 array set person  {name zhangsan age 20}
 unset person(name)   ;# 删除 键：name
 puts [array get person]   ;# 返回 age 20 无 name
@@ -99,12 +104,17 @@ puts $student(001) ;# 错误！can't read "student(001)": no such array
 
 :::tclrun
 ;# 重新定义数组
+# 将本行指定的值保存到变量 product(id001)。
 set product(id001) "手机"
+# 将本行指定的值保存到变量 product(id002)。
 set product(id002) "电脑"
+# 将本行指定的值保存到变量 product(id003)。
 set product(id003) "平板"
 
 ;# foreach 循环变量 获取数组 {循环代码块}
+# 从列表逐个取出元素并执行循环体。
 foreach key [array names product] {
+    # 打印所示变量、提示或查询结果，供练习时核对。
     puts "产品$key：$product($key)"
 }
 ;# 输出：
@@ -116,9 +126,12 @@ foreach key [array names product] {
 **方法 2：foreach {k v} + array get（一轮循环同时拿一个键值对）**
 
 :::tclrun
+# 按子命令查询、设置或统计数组元素。
 array set product {001 shouji 002 diannao 003 pingban}
 ;# 循环获取键值对
+# 从列表逐个取出元素并执行循环体。
 foreach {k v} [array get product] {
+    # 打印所示变量、提示或查询结果，供练习时核对。
     puts "key=$k val=$v"
 }
 :::
@@ -128,6 +141,7 @@ foreach {k v} [array get product] {
 **只遍历 val / 只遍历 key**：
 
 :::tclrun
+# 按子命令查询、设置或统计数组元素。
 array set product {001 shouji 002 diannao 003 pingban}
 foreach key [array names product] { puts $product($key) }   ;# 循环获取val
 foreach key [array names product] { puts $key }             ;# 循环获取key
@@ -147,8 +161,11 @@ foreach key [array names product] { puts $key }             ;# 循环获取key
 :::
 
 :::tclrun
+# 将本行指定的值保存到变量 fruit(001)。
 set fruit(001) apple
+# 将本行指定的值保存到变量 fruit(002)。
 set fruit(002) banana
+# 将本行指定的值保存到变量 fruit(003)。
 set fruit(003) orange
 foreach key [array names fruit] { puts $key }           ;# 遍历它的键
 foreach key [array names fruit] { puts $fruit($key) }   ;# 遍历它的值

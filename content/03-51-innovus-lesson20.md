@@ -66,8 +66,10 @@ CTS 的任务是把 Ideal Clock 变成实际的时钟网络。它会在时钟源
 
 ```tcl
 # 执行 CTS 和 Global Skew Balancing
+# 执行选定模式的 CCOpt 时钟实现流程。
 ccopt_design -cts
 # 独立 CTS 后，通常还需要进行数据路径 Setup 优化
+# 执行时钟树后优化，具体范围取决于当前模式。
 optDesign -postCTS -outDir reports/postCTS_opt
 ```
 
@@ -77,6 +79,7 @@ optDesign -postCTS -outDir reports/postCTS_opt
 
 ```tcl
 # CTS + Clock Concurrent Optimization
+# 执行选定模式的 CCOpt 时钟实现流程。
 ccopt_design
 ```
 
@@ -130,11 +133,18 @@ Pre-CTS 与 Post-CTS 的时序预算不同。CTS 完成后，真实 Clock Skew �
 ```tcl
 # 示例：加载用于 Post-CTS 的功能 / 扫描约束
 # SDC 文件中不要提前把 Clock 切换成 propagated
+# 第 1 行　更新目标模式使用的 SDC 文件清单。
+# 第 2 行　指定约束模式所使用的 SDC 文件。
 update_constraint_mode -name func \
     -sdc_files func_postcts_no_prop_clock.sdc
+# 第 1 行　更新目标模式使用的 SDC 文件清单。
+# 第 2 行　指定约束模式所使用的 SDC 文件。
 update_constraint_mode -name scan \
     -sdc_files scan_postcts_no_prop_clock.sdc
 # 激活 Setup / Hold Analysis Views
+# 第 1 行　分别指定启用的 Setup 和 Hold 分析视图。
+# 第 2 行　指定 Setup 分析或视图。
+# 第 3 行　指定 Hold 分析或视图。
 set_analysis_view \
     -setup {func_max_setup scan_max_setup} \
     -hold  {func_min_hold scan_min_hold}
@@ -160,6 +170,7 @@ set_analysis_view \
 ```tcl
 # 先创建项目认可的备份目录
 # 保存当前已完成 Placement 和 CCOpt 配置的数据库
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign checkpoints/preCTS_before_ccopt.enc
 ```
 
@@ -170,6 +181,7 @@ saveDesign checkpoints/preCTS_before_ccopt.enc
 ```tcl
 # 检查 Setup / Library / Design 前置条件
 # 该命令只检查，不执行 CTS
+# 执行选定模式的 CCOpt 时钟实现流程。
 ccopt_design -check_prerequisites
 ```
 
@@ -180,6 +192,7 @@ ccopt_design -check_prerequisites
 ```tcl
 # 部分 Legacy Flow 支持该 CTS 专项检查
 # 具体选项以 Innovus 20.10 本机 man check_design 为准
+# 执行指定阶段的设计检查。
 check_design -type cts -out_file reports/cts_design_check.rpt
 ```
 
@@ -201,6 +214,7 @@ check_design -type cts -out_file reports/cts_design_check.rpt
 
 ```tcl
 # 只选择项目 Flow 明确要求独立 CTS 时执行
+# 执行选定模式的 CCOpt 时钟实现流程。
 ccopt_design -cts
 ```
 
@@ -208,6 +222,7 @@ ccopt_design -cts
 
 ```tcl
 # 只选择项目 Flow 明确要求完整 CCOpt 时执行
+# 执行选定模式的 CCOpt 时钟实现流程。
 ccopt_design
 ```
 
@@ -234,6 +249,8 @@ ccopt_design
 
 ```tcl
 # 查看 Clock Tree 数量、Sink、Buffer、Area 等信息
+# 第 1 行　报告所选时钟树的实例、Sink 或时序统计。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_clock_trees \
     -file reports/postCTS/clock_trees.rpt
 ```
@@ -242,6 +259,8 @@ report_ccopt_clock_trees \
 
 ```tcl
 # 查看每个 Skew Group 的 Insertion Delay / Skew
+# 第 1 行　输出各平衡组的成员、目标和偏斜指标。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_skew_groups \
     -file reports/postCTS/skew_groups.rpt
 ```
@@ -301,6 +320,8 @@ Skew = Max Arrival − Min Arrival = 0.83 − 0.72 = 0.11 ns
 
 ```tcl
 # 在所有必要 Setup Views 下进行 Post-CTS 时序分析
+# 第 1 行　输出时钟树后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS -expandedViews \
     -outDir reports/postCTS_timing
 ```
@@ -309,6 +330,8 @@ timeDesign -postCTS -expandedViews \
 
 ```tcl
 # 在必要 Hold Views 下检查 Hold
+# 第 1 行　输出时钟树后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS -hold \
     -outDir reports/postCTS_hold
 ```
@@ -336,8 +359,11 @@ CTS 后时序结果可能与 Pre-CTS 有差异。若负 Slack 突然明显变差
 ```tcl
 # 如果选择的是独立 ccopt_design -cts 模式
 # 可根据 Setup 违例执行 Post-CTS 优化
+# 执行时钟树后优化，具体范围取决于当前模式。
 optDesign -postCTS -outDir reports/postCTS_setup_opt
 # 如果有需要修复的 Hold 违例
+# 第 1 行　执行时钟树后的 Hold 优化。
+# 第 2 行　把结果归档到指定报告目录。
 optDesign -postCTS -hold \
     -outDir reports/postCTS_hold_opt
 ```
@@ -355,6 +381,7 @@ optDesign -postCTS -hold \
 
 ```tcl
 # CTS 完成并建立 Clock Tree 后打开 CTD
+# 打开 Clock Tree Debugger 核对时钟树。
 gui_ctd_open
 ```
 
@@ -413,39 +440,60 @@ Cadence User Guide 19.11 说明 CTD 使用树状视图展示 Clock Tree，纵轴
 # Innovus 20.10 Legacy Tcl - CTS Run and Initial Reports
 # 教学模板：请替换 Run ID / View / Directory / Project Config
 # =========================================================
+# 将本行指定的值保存到变量 run_id。
 set run_id "cts_run_01"
+# 将本行指定的值保存到变量 rpt_dir。
 set rpt_dir "reports/$run_id"
+# 将本行指定的值保存到变量 chk_dir。
 set chk_dir "checkpoints/$run_id"
+# 创建此步骤要写入的目录。
 file mkdir $rpt_dir
+# 创建此步骤要写入的目录。
 file mkdir $chk_dir
+# 创建此步骤要写入的目录。
 file mkdir "$rpt_dir/postCTS"
+# 创建此步骤要写入的目录。
 file mkdir "$rpt_dir/clock"
 # 1. Save a clean Pre-CTS checkpoint
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign "$chk_dir/preCTS_before_ccopt.enc"
 # 2. Confirm active analysis views / modes
+# 读回当前时序分析模式。
 getAnalysisMode
 # 3. Run prerequisite check only
+# 执行选定模式的 CCOpt 时钟实现流程。
 ccopt_design -check_prerequisites
 # 4. Select ONE execution mode only.
 # Option A: standalone CTS, followed by separate postCTS optimization
 # ccopt_design -cts
 # Option B: full Clock Concurrent Optimization
+# 执行选定模式的 CCOpt 时钟实现流程。
 ccopt_design
 # 5. Generate clock tree / skew group reports
+# 第 1 行　报告所选时钟树的实例、Sink 或时序统计。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_clock_trees \
     -file "$rpt_dir/clock/clock_trees.rpt"
+# 第 1 行　输出各平衡组的成员、目标和偏斜指标。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_skew_groups \
     -file "$rpt_dir/clock/skew_groups.rpt"
 # 6. Run propagated-clock Post-CTS timing analysis
+# 第 1 行　输出时钟树后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS -expandedViews \
     -outDir "$rpt_dir/postCTS"
 # 7. Run Post-CTS Hold analysis
+# 第 1 行　输出时钟树后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS -hold \
     -outDir "$rpt_dir/postCTS_hold"
 # 8. Optional: open Clock Tree Debugger in GUI
 # gui_ctd_open
 # 9. Save Post-CTS database
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign "$chk_dir/postCTS_after_ccopt.enc"
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "CTS RUN FINISHED: $run_id"
 ```
 
@@ -481,6 +529,7 @@ puts "CTS RUN FINISHED: $run_id"
 **正确做法**：
 ```tcl
 # 跑 CTS 之前先存一版，这是硬性要求
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign data/pre_cts_backup.enc
 ```
 而且**每次试不同参数都应该从同一个 pre-CTS checkpoint 开始**，不能在上一次失败的结果上继续调。

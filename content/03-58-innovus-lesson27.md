@@ -57,14 +57,22 @@ summary: 上一课学会看 Clock Tree 报告，本课把数字变成动作。�
 
 ```tcl
 # Clock Tree 总体统计
+# 第 1 行　报告所选时钟树的实例、Sink 或时序统计。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_clock_trees \
     -file reports/before_clock_trees.rpt
 # 各 Skew Group 的 Insertion Delay / Skew
+# 第 1 行　输出各平衡组的成员、目标和偏斜指标。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_skew_groups \
     -file reports/before_skew_groups.rpt
 # Setup / Hold
+# 第 1 行　输出时钟树后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS \
     -outDir reports/before_setup
+# 第 1 行　输出时钟树后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS -hold \
     -outDir reports/before_hold
 ```
@@ -173,6 +181,7 @@ Insertion Delay 可以理解为时钟从 Root 经过 Buffer / Inverter 和 Clock
 
 ```tcl
 # 报指定时钟的 latency 分布，看各 sink 的到达时间
+# 报告指定时钟的到达时间或延迟。
 report_clock_timing -type latency -clock FCLK -nosplit
 ```
 
@@ -237,6 +246,9 @@ report_clock_timing -type latency -clock FCLK -nosplit
 
 ```tcl
 # delay 为正数 → 把这个 sink 的 latency 做长
+# 第 1 行　对指定点定义时钟平衡或插入延迟要求。
+# 第 2 行　设置此操作使用的目标延迟。
+# 第 3 行　指定被用于时钟平衡的目标 Pin。
 set_clock_balance_points -clock [get_clocks CLK] \
     -delay 50 \
     -balance_points [get_pins U2/CLK]
@@ -252,6 +264,9 @@ set_clock_balance_points -clock [get_clocks CLK] \
 
 ```tcl
 # delay 为负数 → 让它变短
+# 第 1 行　对指定点定义时钟平衡或插入延迟要求。
+# 第 2 行　设置此操作使用的目标延迟。
+# 第 3 行　指定被用于时钟平衡的目标 Pin。
 set_clock_balance_points -clock [get_clocks CLK] \
     -delay -200 \
     -balance_points [get_pins U2/CLK]
@@ -263,6 +278,7 @@ set_clock_balance_points -clock [get_clocks CLK] \
 
 ```tcl
 # 把有逻辑关联的几个时钟放一组，让它们的 latency 互相对齐
+# 建立需要共同平衡的时钟集合。
 create_clock_balance_group -objects {clk1 clk2 clk3} -name balance_group1
 ```
 
@@ -272,6 +288,7 @@ create_clock_balance_group -objects {clk1 clk2 clk3} -name balance_group1
 
 ```tcl
 # 允许 CTS 通过 clone clock gate 来缩短 delay
+# 设置本轮时钟树综合的目标、库候选或路由属性。
 set_ccopt_property clustering_clone_cells_to_reduce_balancing_conflicts true
 ```
 
@@ -306,12 +323,15 @@ set_ccopt_property clustering_clone_cells_to_reduce_balancing_conflicts true
 
 ```tcl
 # 得到所有 clock tree 的名字
+# 查询已存在的 CCOpt 时钟树。
 get_ccopt_clock_trees *
 
 # 得到 HCLK 这棵树的所有 sink
+# 读取匹配时钟树的 Sink 清单。
 get_ccopt_clock_tree_sinks * -in_clock_tree HCLK
 
 # 数一下 test_clk 有几个 sink
+# 统计输入列表中包含的元素数。
 llength [get_ccopt_clock_tree_sinks * -in_clock_trees test_clk]
 ```
 
@@ -327,6 +347,9 @@ llength [get_ccopt_clock_tree_sinks * -in_clock_trees test_clk]
 
 ```tcl
 # 自动统计每个 clock 的 sink 数量
+# 第 1 行　从列表逐个取出元素并执行循环体。
+# 第 2 行　读取或整理列表、对象或文本，将结果保存到 n。
+# 第 3 行　输出所示字符串或计算结果。
 foreach clk [get_ccopt_clock_trees *] {
     set n [llength [get_ccopt_clock_tree_sinks * -in_clock_tree $clk]]
     echo "$clk is $n sinks"
@@ -362,6 +385,8 @@ CCOpt 可以使用指定的 Buffer、Inverter 和 Clock Gating Cell。建议明�
 
 ```tcl
 # 示例：替换成项目 Liberty 中真实的 Clock Buffer
+# 第 1 行　给 CCOpt 配置允许使用的时钟 Buffer 清单。
+# 第 2 行　为上一行的 Tcl 列表或多行参数提供这一项。
 set_ccopt_property buffer_cells \
     {CLKBUF_X2 CLKBUF_X4 CLKBUF_X8}
 ```
@@ -370,6 +395,8 @@ set_ccopt_property buffer_cells \
 
 ```tcl
 # 示例：替换成项目 Liberty 中真实的 Clock Inverter
+# 第 1 行　给 CCOpt 配置允许使用的时钟反相器清单。
+# 第 2 行　为上一行的 Tcl 列表或多行参数提供这一项。
 set_ccopt_property inverter_cells \
     {CLKINV_X2 CLKINV_X4 CLKINV_X8}
 ```
@@ -378,6 +405,7 @@ set_ccopt_property inverter_cells \
 
 ```tcl
 # 仅在库表征和项目验证支持时考虑
+# 设置本轮时钟树综合的目标、库候选或路由属性。
 set_ccopt_property use_inverters true
 ```
 
@@ -410,6 +438,12 @@ CCOpt 把 Clock Net 分为 Top、Trunk、Leaf 三类。Route Type 把 NDR、Pref
 
 ```tcl
 # 教学示例：NDR 和金属层名称必须替换为真实工艺规则
+# 第 1 行　把 NDR、优选层或屏蔽参数组合成路由类型。
+# 第 2 行　给主命令传入 -name 这一配置项。
+# 第 3 行　使用指定的非默认布线规则。
+# 第 4 行　设置优选布线金属层的上界。
+# 第 5 行　设置优选布线金属层的下界。
+# 第 6 行　指定屏蔽线接入的网络。
 create_route_type \
     -name trunk_rule \
     -non_default_rule CTS_2W2S \
@@ -417,6 +451,8 @@ create_route_type \
     -bottom_preferred_layer M6 \
     -shield_net VSS
 # 将 Trunk Clock Nets 绑定到该 Route Type
+# 第 1 行　设置本轮时钟树综合的目标、库候选或路由属性。
+# 第 2 行　选择时钟路由的级别或网类。
 set_ccopt_property \
     -net_type trunk route_type trunk_rule
 ```
@@ -425,11 +461,18 @@ set_ccopt_property \
 
 ```tcl
 # 教学示例：使用另一套 NDR 和金属层
+# 第 1 行　把 NDR、优选层或屏蔽参数组合成路由类型。
+# 第 2 行　给主命令传入 -name 这一配置项。
+# 第 3 行　使用指定的非默认布线规则。
+# 第 4 行　设置优选布线金属层的上界。
+# 第 5 行　设置优选布线金属层的下界。
 create_route_type \
     -name leaf_rule \
     -non_default_rule CTS_2W1S \
     -top_preferred_layer M5 \
     -bottom_preferred_layer M4
+# 第 1 行　设置本轮时钟树综合的目标、库候选或路由属性。
+# 第 2 行　选择时钟路由的级别或网类。
 set_ccopt_property \
     -net_type leaf route_type leaf_rule
 ```
@@ -450,9 +493,13 @@ CCOpt 可以使用 target_max_trans 控制时钟网络转换时间目标。目�
 ```tcl
 # 以下数值只是教学示例，不是 40nm 签核阈值
 # Trunk 目标 150ps
+# 第 1 行　设置本轮时钟树综合的目标、库候选或路由属性。
+# 第 2 行　选择时钟路由的级别或网类。
 set_ccopt_property \
     -net_type trunk target_max_trans 150ps
 # Leaf 目标 100ps
+# 第 1 行　设置本轮时钟树综合的目标、库候选或路由属性。
+# 第 2 行　选择时钟路由的级别或网类。
 set_ccopt_property \
     -net_type leaf target_max_trans 100ps
 ```
@@ -483,6 +530,9 @@ CCOpt 支持全局和每个 Skew Group 的 Skew Target，也支持每个 Skew Gr
 ```tcl
 # 示例：仅设置指定 Skew Group 的目标
 # 0.10ns 是教学数值，不是项目通用值
+# 第 1 行　设置本轮时钟树综合的目标、库候选或路由属性。
+# 第 2 行　限定到指定的时钟平衡组。
+# 第 3 行　指定示例时钟偏斜目标。
 set_ccopt_property \
     -skew_group clk_core/func \
     target_skew 0.10ns
@@ -495,6 +545,9 @@ set_ccopt_property \
 ```tcl
 # 示例：按项目目标设置某组 Insertion Delay
 # 0.80ns 是教学占位值
+# 第 1 行　设置本轮时钟树综合的目标、库候选或路由属性。
+# 第 2 行　限定到指定的时钟平衡组。
+# 第 3 行　指定示例时钟插入延迟目标。
 set_ccopt_property \
     -skew_group clk_core/func \
     target_insertion_delay 0.80ns
@@ -527,6 +580,7 @@ Cadence 文档说明，target_insertion_delay = auto 时，工具可以把最小
 
 ```tcl
 # 标准 Useful Skew
+# 配置优化中有用偏斜的使用。
 setOptMode -usefulSkewCCOpt standard
 # 关闭 Useful Skew（仅用于对照实验或项目要求）
 # setOptMode -usefulSkewCCOpt none
@@ -563,6 +617,7 @@ Cadence 文档还说明，Useful Skew 只有在 Delay Window 允许时才能发�
 ```tcl
 # 默认 auto_limit_insertion_delay_factor 为 1.5
 # 示例：将允许的最大 Insertion Delay 增长比例收紧到 1.2
+# 设置本轮时钟树综合的目标、库候选或路由属性。
 set_ccopt_property auto_limit_insertion_delay_factor 1.2
 ```
 
@@ -617,6 +672,7 @@ Cadence 文档指出，CCOpt Useful Skew Scheduling 可以避免对拥有过多 
 
 ```tcl
 # 根据项目 Flow 选择模式
+# 设置本轮时钟树综合的目标、库候选或路由属性。
 set_ccopt_property balance_mode cluster
 # 或 trial
 # set_ccopt_property balance_mode trial
@@ -698,12 +754,18 @@ set_ccopt_property balance_mode cluster
 # CCOpt Clock Tree Optimization Experiment
 # 教学模板：执行前核对本机 man / 项目 Flow
 # =========================================================
+# 将本行指定的值保存到变量 run_id。
 set run_id "cts_opt_exp_01"
+# 将本行指定的值保存到变量 rpt_dir。
 set rpt_dir "reports/$run_id"
+# 将本行指定的值保存到变量 chk_dir。
 set chk_dir "checkpoints/$run_id"
+# 创建此步骤要写入的目录。
 file mkdir $rpt_dir
+# 创建此步骤要写入的目录。
 file mkdir $chk_dir
 # 1. Save the original Pre-CTS database
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign "$chk_dir/preCTS_baseline.enc"
 # 2. Optional: define Trunk / Leaf route types
 # Replace NDR and metal layers with the real PDK values.
@@ -726,8 +788,12 @@ saveDesign "$chk_dir/preCTS_baseline.enc"
 # set_ccopt_property route_type -net_type leaf leaf_rule
 # 3. Configure legal clock cells from the Liberty library
 # Replace with real library cell names.
+# 第 1 行　给 CCOpt 配置允许使用的时钟 Buffer 清单。
+# 第 2 行　为上一行的 Tcl 列表或多行参数提供这一项。
 set_ccopt_property buffer_cells \
     {CLKBUF_X2 CLKBUF_X4 CLKBUF_X8}
+# 第 1 行　给 CCOpt 配置允许使用的时钟反相器清单。
+# 第 2 行　为上一行的 Tcl 列表或多行参数提供这一项。
 set_ccopt_property inverter_cells \
     {CLKINV_X2 CLKINV_X4 CLKINV_X8}
 # 4. Optional: transition targets
@@ -739,27 +805,41 @@ set_ccopt_property inverter_cells \
 # set_ccopt_property -skew_group clk_core/func target_skew 0.10ns
 # set_ccopt_property -skew_group clk_core/func target_insertion_delay 0.80ns
 # 6. Useful skew effort
+# 配置优化中有用偏斜的使用。
 setOptMode -usefulSkewCCOpt standard
 # 7. Choose the approved balance mode
+# 设置本轮时钟树综合的目标、库候选或路由属性。
 set_ccopt_property balance_mode full
 # 8. Generate Clock Tree Specification from active SDC / MMMC
+# 按当前时钟和属性生成 CCOpt 时钟树规范。
 create_ccopt_clock_tree_spec
 # 9. Run ONE approved implementation mode
 # Full CCOpt:
+# 执行选定模式的 CCOpt 时钟实现流程。
 ccopt_design
 # Standalone CTS alternative (do NOT run both):
 # ccopt_design -cts
 # 10. Post-CTS reports
+# 第 1 行　报告所选时钟树的实例、Sink 或时序统计。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_clock_trees \
     -file "$rpt_dir/clock_trees.rpt"
+# 第 1 行　输出各平衡组的成员、目标和偏斜指标。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_skew_groups \
     -file "$rpt_dir/skew_groups.rpt"
+# 第 1 行　输出时钟树后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS \
     -outDir "$rpt_dir/setup"
+# 第 1 行　输出时钟树后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS -hold \
     -outDir "$rpt_dir/hold"
 # 11. Save the reviewed result
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign "$chk_dir/postCTS_optimized.enc"
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "CCOPT CLOCK TREE OPTIMIZATION FINISHED: $run_id"
 ```
 

@@ -150,15 +150,22 @@ DFT 不是一开始就把扫描链塞进网表的，通常分两步交：
 
 ```tcl
 # 慢速低压高温组：setup 分析用这一套（延迟最大）
+# 第 1 行　将指定 Liberty 文件放入同一个时序库组。
+# 第 2 行　给主命令传入 -timing 这一配置项。
+# 第 3 行　为上一行的 Tcl 列表或多行参数提供这一项。
 create_library_set -name slh \
     -timing { /libs/tsc28_lvtssg0p74v125c.lib \
               /libs/tsc28_lvtssg0p74vm40c.lib }
 
 # 慢速低压低温组：先进工艺温度反转，"慢 + 冷"可能是最坏，单独成组
+# 第 1 行　将指定 Liberty 文件放入同一个时序库组。
+# 第 2 行　给主命令传入 -timing 这一配置项。
 create_library_set -name sll \
     -timing { /libs/tsc28_lvtssg0p74vm40c.lib }
 
 # 快速高压高温组：hold 分析用这一套（延迟最小）
+# 第 1 行　将指定 Liberty 文件放入同一个时序库组。
+# 第 2 行　给主命令传入 -timing 这一配置项。
 create_library_set -name fhh \
     -timing { /libs/tsc28_lvtffg0p88v125c.lib }
 ```
@@ -178,11 +185,17 @@ viewDefinition.tcl 里的 lib 路径很长，手抄容易错。把光标停在�
 
 ```tcl
 # 最坏电容 corner：C 取最大，net delay 偏大 → setup 用
+# 第 1 行　定义当前分析使用的寄生提取条件。
+# 第 2 行　指定提取所需的技术文件。
+# 第 3 行　指定该寄生或延迟角的温度条件。
 create_rc_corner -name rc_cworst \
     -qx_tech_file /tech/qrcTechFile_cworst \
     -temperature 125
 
 # 最好电容 corner：C 取最小，net delay 偏小 → hold 用
+# 第 1 行　定义当前分析使用的寄生提取条件。
+# 第 2 行　指定提取所需的技术文件。
+# 第 3 行　指定该寄生或延迟角的温度条件。
 create_rc_corner -name rc_cbest \
     -qx_tech_file /tech/qrcTechFile_cbest \
     -temperature -40
@@ -194,11 +207,17 @@ create_rc_corner -name rc_cbest \
 
 ```tcl
 # 慢条件：慢库 + 最坏 RC，cell 慢、线也慢
+# 第 1 行　关联时序库与寄生角，定义延迟计算条件。
+# 第 2 行　为时序计算提供对应的时序库组。
+# 第 3 行　选择寄生提取条件。
 create_delay_corner -name dc_slow \
     -library_set slh \
     -rc_corner rc_cworst
 
 # 快条件：快库 + 最好 RC，cell 快、线也快
+# 第 1 行　关联时序库与寄生角，定义延迟计算条件。
+# 第 2 行　为时序计算提供对应的时序库组。
+# 第 3 行　选择寄生提取条件。
 create_delay_corner -name dc_fast \
     -library_set fhh \
     -rc_corner rc_cbest
@@ -210,14 +229,20 @@ create_delay_corner -name dc_fast \
 
 ```tcl
 # 功能模式：正常工作的一套约束
+# 第 1 行　用一组 SDC 构建时序约束模式。
+# 第 2 行　指定约束模式所使用的 SDC 文件。
 create_constraint_mode -name cm_func \
     -sdc_files { /scripts/func.sdc }
 
 # 超频模式：周期更短、电压更高的约束
+# 第 1 行　用一组 SDC 构建时序约束模式。
+# 第 2 行　指定约束模式所使用的 SDC 文件。
 create_constraint_mode -name cm_turbo \
     -sdc_files { /scripts/turbo.sdc }
 
 # DFT 测试模式：扫描链相关约束
+# 第 1 行　用一组 SDC 构建时序约束模式。
+# 第 2 行　指定约束模式所使用的 SDC 文件。
 create_constraint_mode -name cm_dft \
     -sdc_files { /scripts/dft.sdc }
 ```
@@ -228,18 +253,26 @@ create_constraint_mode -name cm_dft \
 
 ```tcl
 # 功能模式 × 慢条件：检查 setup 的主力 view
+# 第 1 行　将约束模式与延迟角关联成分析视图。
+# 第 2 行　指定延迟计算使用的角；指定关联的时序约束模式。
 create_analysis_view -name func_slow \
     -delay_corner dc_slow -constraint_mode cm_func
 
 # 功能模式 × 快条件：检查 hold 的主力 view
+# 第 1 行　将约束模式与延迟角关联成分析视图。
+# 第 2 行　指定延迟计算使用的角；指定关联的时序约束模式。
 create_analysis_view -name func_fast \
     -delay_corner dc_fast -constraint_mode cm_func
 
 # 超频模式 × 慢条件：性能极限下的 setup
+# 第 1 行　将约束模式与延迟角关联成分析视图。
+# 第 2 行　指定延迟计算使用的角；指定关联的时序约束模式。
 create_analysis_view -name turbo_slow \
     -delay_corner dc_slow -constraint_mode cm_turbo
 
 # DFT 模式 × 快条件：扫描链的 hold（测试时最容易挂的一项）
+# 第 1 行　将约束模式与延迟角关联成分析视图。
+# 第 2 行　指定延迟计算使用的角；指定关联的时序约束模式。
 create_analysis_view -name dft_fast \
     -delay_corner dc_fast -constraint_mode cm_dft
 ```
@@ -254,11 +287,15 @@ view 数 = 模式数 × 需要的端角数。3 个模式 × 2 个端角 = 6 个 
 
 ```tcl
 # setup 分析：慢条件的所有模式都要查（来不及到就是错）
+# 第 1 行　分别指定启用的 Setup 和 Hold 分析视图。
+# 第 2 行　指定 Setup 分析或视图。
+# 第 3 行　指定 Hold 分析或视图。
 set_analysis_view \
     -setup { func_slow turbo_slow } \
     -hold  { func_fast dft_fast }
 
 # 查看当前配置了哪些 view、哪个是激活的
+# 读取分析视图与关联的模式、角。
 report_analysis_view
 ```
 
@@ -269,9 +306,11 @@ report_analysis_view
 
 ```tcl
 # 传统 OCV：给所有单元/线加 ±x% 的悲观余量
+# 配置所选早晚分析条件的延迟放缩系数。
 set_timing_derate -early 0.95 -late 1.05
 
 # POCV：读入统计偏差模型，让工具按统计规律累加
+# 配置所选早晚分析条件的延迟放缩系数。
 set_timing_derate -pocv -early -late ...
 ```
 
@@ -311,9 +350,11 @@ grep -c "create_constraint_mode" scripts/viewDefinition.tcl # 几个模式
 grep -c "create_analysis_view" scripts/viewDefinition.tcl  # 几个 view
 
 # 2. 看 setup 和 hold 分别用哪些 view（关键的一行）
+# 筛选匹配给定表达式的行。
 grep -n -A4 "set_analysis_view" scripts/viewDefinition.tcl
 
 # 3. 看模式名，判断覆盖了哪几种工作状态
+# 筛选匹配给定表达式的行。
 grep -n "create_constraint_mode" scripts/viewDefinition.tcl
 ```
 

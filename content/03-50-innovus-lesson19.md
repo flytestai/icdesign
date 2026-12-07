@@ -134,9 +134,11 @@ CLK  ──┬─────[AND]─────> 到一组触发器
 
 ```tcl
 # 允许 CTS 通过 clone clock gate 来修复 DRV
+# 设置本轮时钟树综合的目标、库候选或路由属性。
 set_ccopt_property clone_clock_gates true
 
 # 允许通过 clone 来缩短 delay（减少平衡冲突）
+# 设置本轮时钟树综合的目标、库候选或路由属性。
 set_ccopt_property clustering_clone_cells_to_reduce_balancing_conflicts true
 ```
 
@@ -179,6 +181,7 @@ set_ccopt_property clustering_clone_cells_to_reduce_balancing_conflicts true
 
 ```tcl
 # 查看数据库中的 NDR / Routing Rule 名称
+# 读取 Innovus Legacy 数据库中的指定对象或属性。
 dbGet head.rules.name
 ```
 
@@ -189,6 +192,9 @@ dbGet head.rules.name
 ```tcl
 # 教学示例：M4 到 M5 双倍线宽，默认间距
 # M4:M5 必须替换为本项目真实 Routing Layer 名称
+# 第 1 行　定义用于时钟或特定网络的非默认线宽与间距。
+# 第 2 行　为相关层指定线宽放大系数。
+# 第 3 行　给主命令传入 -generate_via 这一配置项。
 add_ndr -name CTS_2W1S \
     -width_multiplier {M4:M5 2} \
     -generate_via
@@ -198,6 +204,10 @@ add_ndr -name CTS_2W1S \
 
 ```tcl
 # 教学示例：M5 到 M7 双倍线宽 + 双倍间距
+# 第 1 行　定义用于时钟或特定网络的非默认线宽与间距。
+# 第 2 行　为相关层指定线宽放大系数。
+# 第 3 行　为相关层指定间距放大系数。
+# 第 4 行　给主命令传入 -generate_via 这一配置项。
 add_ndr -name CTS_2W2S \
     -width_multiplier {M5:M7 2} \
     -spacing_multiplier {M5:M7 2} \
@@ -237,6 +247,10 @@ create_route_type 创建一个 Route Type 对象。Route Type 可以绑定：
 
 ```tcl
 # 给末端时钟网络建一个 route type：2W1S + 高层 + 不加屏蔽
+# 第 1 行　把 NDR、优选层或屏蔽参数组合成路由类型。
+# 第 2 行　使用指定的非默认布线规则。
+# 第 3 行　设置优选布线金属层的下界。
+# 第 4 行　设置优选布线金属层的上界。
 create_route_type -name cts_leaf_rt \
     -non_default_rule CTS_2W1S \
     -bottom_preferred_layer M4 \
@@ -247,6 +261,11 @@ create_route_type -name cts_leaf_rt \
 
 ```tcl
 # 主干网络：2W2S，需要更好的串扰控制
+# 第 1 行　把 NDR、优选层或屏蔽参数组合成路由类型。
+# 第 2 行　使用指定的非默认布线规则。
+# 第 3 行　设置优选布线金属层的下界。
+# 第 4 行　设置优选布线金属层的上界。
+# 第 5 行　指定屏蔽线接入的网络。
 create_route_type -name cts_trunk_rt \
     -non_default_rule CTS_2W2S \
     -bottom_preferred_layer M5 \
@@ -258,6 +277,11 @@ create_route_type -name cts_trunk_rt \
 
 ```tcl
 # 顶层网络：2W2S 及以上，最怕串扰，通常再加屏蔽
+# 第 1 行　把 NDR、优选层或屏蔽参数组合成路由类型。
+# 第 2 行　使用指定的非默认布线规则。
+# 第 3 行　设置优选布线金属层的下界。
+# 第 4 行　设置优选布线金属层的上界。
+# 第 5 行　指定屏蔽线接入的网络。
 create_route_type -name cts_top_rt \
     -non_default_rule CTS_2W2S \
     -bottom_preferred_layer M6 \
@@ -297,6 +321,11 @@ Cadence Innovus User Guide 19.11 对时钟布线的建议包括：Trunk 使用�
 ```tcl
 # 示例：让 Router 更严格地遵守 Route Type 的层偏好
 # 先核对本机 man create_route_type
+# 第 1 行　把 NDR、优选层或屏蔽参数组合成路由类型。
+# 第 2 行　使用指定的非默认布线规则。
+# 第 3 行　设置优选布线金属层的下界。
+# 第 4 行　设置优选布线金属层的上界。
+# 第 5 行　给主命令传入 -preferred_routing_layer_effort 这一配置项。
 create_route_type -name cts_trunk_rt \
     -non_default_rule CTS_2W2S \
     -bottom_preferred_layer M5 \
@@ -324,6 +353,12 @@ Shielding 是在敏感时钟网络附近布置电源 / 地线，降低相邻 agg
 
 ```tcl
 # VSS 必须是当前设计中真实存在且已连接的 Special PG Net
+# 第 1 行　把 NDR、优选层或屏蔽参数组合成路由类型。
+# 第 2 行　使用指定的非默认布线规则。
+# 第 3 行　设置优选布线金属层的下界。
+# 第 4 行　设置优选布线金属层的上界。
+# 第 5 行　指定屏蔽线接入的网络。
+# 第 6 行　指定在目标线上采用哪一侧屏蔽。
 create_route_type -name cts_trunk_rt \
     -non_default_rule CTS_2W2S \
     -bottom_preferred_layer M5 \
@@ -364,7 +399,9 @@ CCOpt 将时钟树网络按结构划分为 Leaf、Trunk 和可选的 Top。Leaf 
 
 ```tcl
 # 将 Route Type 绑定到对应的时钟网络类型
+# 按对应树级绑定时钟路由类型。
 set_ccopt_property route_type -net_type leaf cts_leaf_rt
+# 按对应树级绑定时钟路由类型。
 set_ccopt_property route_type -net_type trunk cts_trunk_rt
 ```
 
@@ -373,8 +410,10 @@ set_ccopt_property route_type -net_type trunk cts_trunk_rt
 ```tcl
 # 只有在项目确实需要 Top Net 时才设置
 # 数值是教学占位符，不是通用推荐阈值
+# 设置本轮时钟树综合的目标、库候选或路由属性。
 set_ccopt_property routing_top_min_fanout <TOP_FANOUT_THRESHOLD>
 # 绑定 Top Route Type
+# 按对应树级绑定时钟路由类型。
 set_ccopt_property route_type -net_type top cts_top_rt
 ```
 
@@ -387,6 +426,8 @@ set_ccopt_property route_type -net_type top cts_top_rt
 ```tcl
 # 教学示例：让某个 Macro Clock Pin 在 Top Net 判断中计为 1000 个 Sink
 # 必须先确认 pin 名称和 Macro 时钟模型
+# 第 1 行　设置本轮时钟树综合的目标、库候选或路由属性。
+# 第 2 行　示例项目中的顶级布线扇出阈值参数。
 set_ccopt_property -pin u_mem0/CLK \
     routing_top_fanout_count 1000
 ```
@@ -404,6 +445,7 @@ target_max_trans 是 CCOpt CTS 用于约束时钟网络最大 Slew / Transition 
 
 ```tcl
 # 示例值 100ps 仅用于展示命令语法
+# 设置时钟过渡时间目标，并回读实际属性。
 set_ccopt_property target_max_trans 100ps
 ```
 
@@ -411,7 +453,9 @@ set_ccopt_property target_max_trans 100ps
 
 ```tcl
 # 示例：Leaf / Trunk 可以设置不同的目标
+# 设置时钟过渡时间目标，并回读实际属性。
 set_ccopt_property target_max_trans 100ps -net_type leaf
+# 设置时钟过渡时间目标，并回读实际属性。
 set_ccopt_property target_max_trans 120ps -net_type trunk
 ```
 
@@ -421,7 +465,9 @@ set_ccopt_property target_max_trans 120ps -net_type trunk
 
 ```tcl
 # 查看当前 target_max_trans 取值，以及这个属性的完整说明
+# 查询实际 CCOpt 属性或该属性的帮助。
 get_ccopt_property target_max_trans
+# 查询实际 CCOpt 属性或该属性的帮助。
 get_ccopt_property -help target_max_trans
 ```
 
@@ -441,6 +487,7 @@ get_ccopt_property -help target_max_trans
 ```tcl
 # 示例：仅用于 ccopt_design -cts 模式
 # 50ps 不是项目默认目标
+# 设置当前范围的目标时钟偏斜，数值按项目时间单位解释。
 set_ccopt_property target_skew 50ps
 # 后续执行独立 CTS 时才使用该目标
 # ccopt_design -cts
@@ -450,6 +497,8 @@ set_ccopt_property target_skew 50ps
 
 ```tcl
 # 教学示例：Skew Group 名称必须来自实际 Spec
+# 第 1 行　设置当前范围的目标时钟偏斜，数值按项目时间单位解释。
+# 第 2 行　限定到指定的时钟平衡组。
 set_ccopt_property target_skew 50ps \
     -skew_group <SKEW_GROUP_NAME>
 ```
@@ -467,9 +516,11 @@ set_ccopt_property target_skew 50ps \
 
 ```tcl
 # 输出 Spec 文件供审阅
+# 按当前时钟和属性生成 CCOpt 时钟树规范。
 create_ccopt_clock_tree_spec -file reports/ccopt.spec
 # 查看文件内容，确认 Clock Tree / Skew Group / Properties
 # 在确认无误后加载一次
+# 在当前 Tcl 会话加载并执行指定脚本。
 source reports/ccopt.spec
 ```
 
@@ -490,13 +541,19 @@ create_ccopt_clock_tree_spec -file 只把 Spec 写到文件；source 才会把�
 
 ```tcl
 # 查询当前 Route Type 绑定
+# 查询实际 CCOpt 属性或该属性的帮助。
 get_ccopt_property route_type -net_type leaf
+# 查询实际 CCOpt 属性或该属性的帮助。
 get_ccopt_property route_type -net_type trunk
+# 查询实际 CCOpt 属性或该属性的帮助。
 get_ccopt_property route_type -net_type top
 # 查询当前 Transition Target
+# 查询实际 CCOpt 属性或该属性的帮助。
 get_ccopt_property target_max_trans
 # 查看 Clock Trees / Skew Groups
+# 查询已存在的 CCOpt 时钟树。
 get_ccopt_clock_trees *
+# 查询当前设计的 Skew Group 对象。
 get_ccopt_skew_groups *
 ```
 
@@ -512,57 +569,93 @@ get_ccopt_skew_groups *
 # 教学模板：请替换所有占位符和 PDK 专用参数
 # =========================================================
 # 0. Check existing NDRs / tech layer names
+# 读取 Innovus Legacy 数据库中的指定对象或属性。
 dbGet head.rules.name
 # 1. Create NDRs only if they do not already exist
 # M4:M5 / M5:M7 are examples only
+# 第 1 行　定义用于时钟或特定网络的非默认线宽与间距。
+# 第 2 行　为相关层指定线宽放大系数。
+# 第 3 行　给主命令传入 -generate_via 这一配置项。
 add_ndr -name CTS_2W1S \
     -width_multiplier {M4:M5 2} \
     -generate_via
+# 第 1 行　定义用于时钟或特定网络的非默认线宽与间距。
+# 第 2 行　为相关层指定线宽放大系数。
+# 第 3 行　为相关层指定间距放大系数。
+# 第 4 行　给主命令传入 -generate_via 这一配置项。
 add_ndr -name CTS_2W2S \
     -width_multiplier {M5:M7 2} \
     -spacing_multiplier {M5:M7 2} \
     -generate_via
 # 2. Create route types
+# 第 1 行　把 NDR、优选层或屏蔽参数组合成路由类型。
+# 第 2 行　使用指定的非默认布线规则。
+# 第 3 行　设置优选布线金属层的下界。
+# 第 4 行　设置优选布线金属层的上界。
 create_route_type -name cts_leaf_rt \
     -non_default_rule CTS_2W1S \
     -bottom_preferred_layer M4 \
     -top_preferred_layer M5
+# 第 1 行　把 NDR、优选层或屏蔽参数组合成路由类型。
+# 第 2 行　使用指定的非默认布线规则。
+# 第 3 行　设置优选布线金属层的下界。
+# 第 4 行　设置优选布线金属层的上界。
+# 第 5 行　指定屏蔽线接入的网络。
 create_route_type -name cts_trunk_rt \
     -non_default_rule CTS_2W2S \
     -bottom_preferred_layer M5 \
     -top_preferred_layer M7 \
     -shield_net VSS
 # Optional top route type: use only if project needs it
+# 第 1 行　把 NDR、优选层或屏蔽参数组合成路由类型。
+# 第 2 行　使用指定的非默认布线规则。
+# 第 3 行　设置优选布线金属层的下界。
+# 第 4 行　设置优选布线金属层的上界。
+# 第 5 行　指定屏蔽线接入的网络。
 create_route_type -name cts_top_rt \
     -non_default_rule CTS_2W2S \
     -bottom_preferred_layer M6 \
     -top_preferred_layer M8 \
     -shield_net VSS
 # 3. Bind route types
+# 按对应树级绑定时钟路由类型。
 set_ccopt_property route_type -net_type leaf cts_leaf_rt
+# 按对应树级绑定时钟路由类型。
 set_ccopt_property route_type -net_type trunk cts_trunk_rt
 # Top is active only when a threshold is set
 # set_ccopt_property routing_top_min_fanout <TOP_FANOUT_THRESHOLD>
 # set_ccopt_property route_type -net_type top cts_top_rt
 # 4. Set CTS cell lists (replace with real library cells)
+# 给 CCOpt 配置允许使用的时钟 Buffer 清单。
 set_ccopt_property buffer_cells {<CLKBUF_LIST>}
+# 给 CCOpt 配置允许使用的时钟反相器清单。
 set_ccopt_property inverter_cells {<CLKINV_LIST>}
+# 给 CCOpt 配置时钟门控单元候选。
 set_ccopt_property clock_gating_cells {<ICG_LIST>}
 # 5. Set target max transition (example only)
+# 设置时钟过渡时间目标，并回读实际属性。
 set_ccopt_property target_max_trans <TARGET_MAX_TRANS>
 # target_skew is for ccopt_design -cts mode.
 # Do not assume it controls full ccopt_design.
 # set_ccopt_property target_skew <TARGET_SKEW>
 # 6. Create and load the clock tree specification
+# 按当前时钟和属性生成 CCOpt 时钟树规范。
 create_ccopt_clock_tree_spec -file reports/ccopt.spec
+# 在当前 Tcl 会话加载并执行指定脚本。
 source reports/ccopt.spec
 # 7. Query the loaded route type and clock tree configuration
+# 查询实际 CCOpt 属性或该属性的帮助。
 get_ccopt_property route_type -net_type leaf
+# 查询实际 CCOpt 属性或该属性的帮助。
 get_ccopt_property route_type -net_type trunk
+# 查询实际 CCOpt 属性或该属性的帮助。
 get_ccopt_property target_max_trans
+# 查询已存在的 CCOpt 时钟树。
 get_ccopt_clock_trees *
+# 查询当前设计的 Skew Group 对象。
 get_ccopt_skew_groups *
 # 8. Run prerequisite check only - DOES NOT RUN CTS
+# 执行选定模式的 CCOpt 时钟实现流程。
 ccopt_design -check_prerequisites
 ```
 

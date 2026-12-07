@@ -64,14 +64,21 @@ OptRoute 会修改实例、Buffer、Wire、Via 和寄生图。开始之前必须
 #### 2.1 保存数据库
 
 ```tcl
+# 将本行指定的值保存到变量 run_id。
 set run_id "optroute_01"
+# 创建此步骤要写入的目录。
 file mkdir checkpoints/$run_id
+# 创建此步骤要写入的目录。
 file mkdir reports/$run_id
 # 保存优化前数据库
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign checkpoints/$run_id/before_optroute.enc
 # 可选：导出优化前 DEF / Netlist 作为对比
+# 第 1 行　按指定选项将设计的物理信息导出为 DEF。
+# 第 2 行　向当前多行命令提供本行的参数或对象。
 defOut -floorplan -netlist -routing \
     checkpoints/$run_id/before_optroute.def
+# 导出当前设计版本的网表。
 saveNetlist checkpoints/$run_id/before_optroute.v
 ```
 
@@ -79,15 +86,22 @@ saveNetlist checkpoints/$run_id/before_optroute.v
 
 ```tcl
 # Setup
+# 第 1 行　输出布线后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postRoute \
     -outDir reports/optroute_01/setup_before
 # Hold
+# 第 1 行　输出布线后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postRoute -hold \
     -outDir reports/optroute_01/hold_before
 # Connectivity
+# 第 1 行　核对选定网范围内的电气连通性。
+# 第 2 行　输出报告文件。
 verifyConnectivity -type all \
     -report reports/optroute_01/connectivity_before.rpt
 # DRC
+# 按当前几何规则检查实际版图。
 verify_drc -report reports/optroute_01/drc_before.rpt
 ```
 
@@ -129,10 +143,13 @@ Cadence Innovus 19.11 用户指南说明，Post-Route Optimization 会进行 RC 
 
 ```tcl
 # Setup / DRV 优化
+# 执行布线后优化，具体范围取决于当前模式。
 optDesign -postRoute
 # Hold 优化
+# 执行布线后的 Hold 优化。
 optDesign -postRoute -hold
 # Setup + Hold 合并执行
+# 执行布线后的 Setup、Hold 优化。
 optDesign -postRoute -setup -hold
 ```
 
@@ -169,9 +186,12 @@ Incremental Route（增量布线）是 OptRoute 的核心概念之一。它尽�
 
 ```tcl
 # 方式 A：ECO Routing Mode + Global / Detailed Route
+# 配置布线器对时序、串扰、天线或特定规则的处理方式。
 setNanoRouteMode -routeWithEco true
+# 运行全局与详细布线组合流程。
 globalDetailRoute
 # 方式 B：直接使用 ECO Route
+# 增量布线，处理修改后需要重接的网络。
 ecoRoute
 ```
 
@@ -199,14 +219,19 @@ Cadence 19.11 用户指南说明，`setNanoRouteMode -routeWithEco true` 后执�
 
 ```tcl
 # 保存 ECO 前状态
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign checkpoints/optroute_01/before_eco_route.enc
 # 如果是 ECO Flow 中的增量布线
+# 配置布线器对时序、串扰、天线或特定规则的处理方式。
 setNanoRouteMode -routeWithEco true
+# 运行全局与详细布线组合流程。
 globalDetailRoute
 # 或者使用单独的 ECO Route 命令
 # ecoRoute
 # 检查连接和 DRC
+# 核对选定网范围内的电气连通性。
 verifyConnectivity -type all
+# 按当前几何规则检查实际版图。
 verify_drc
 ```
 
@@ -241,11 +266,16 @@ DRC 修复不能只看 Total Count。必须先定位违规点，再判断是短�
 
 ```tcl
 # DRC
+# 按当前几何规则检查实际版图。
 verify_drc -report reports/optroute_01/drc_after_eco.rpt
 # Connectivity
+# 第 1 行　核对选定网范围内的电气连通性。
+# 第 2 行　输出报告文件。
 verifyConnectivity -type all \
     -report reports/optroute_01/connectivity_after_eco.rpt
 # Timing
+# 第 1 行　输出布线后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postRoute \
     -outDir reports/optroute_01/timing_after_eco
 ```
@@ -277,14 +307,20 @@ OptRoute 中最重要的优化目标之一是 Post-Route Timing Closure。由于
 
 ```tcl
 # Setup / DRV
+# 执行布线后优化，具体范围取决于当前模式。
 optDesign -postRoute
 # Hold
+# 执行布线后的 Hold 优化。
 optDesign -postRoute -hold
 # 合并 Setup + Hold
 # optDesign -postRoute -setup -hold
 # 优化后重新分析
+# 第 1 行　输出布线后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postRoute \
     -outDir reports/optroute_01/setup_after
+# 第 1 行　输出布线后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postRoute -hold \
     -outDir reports/optroute_01/hold_after
 ```
@@ -311,7 +347,9 @@ Cadence 指南指出，Post-Route Hold 修复会在完整 Setup Timing Graph 下
 ```tcl
 # 仅适用于符合条件的多 VT Library
 # Legacy Tcl 示例
+# 调整当前阶段优化器设置。
 setOptMode -allowOnlyCellSwapping true
+# 执行布线后优化，具体范围取决于当前模式。
 optDesign -postRoute
 ```
 
@@ -327,13 +365,20 @@ ECO 阶段 90% 的动作，就是这三条命令。文档把它们讲得很清�
 
 ```tcl
 # 插一个 buffer 或 inverter（修 DRV / hold / 断长线）
+# 第 1 行　在指定网络或端点插入中继单元。
+# 第 2 行　用哪个单元。
+# 第 3 行　插在哪个物理位置。
+# 第 4 行　给这个新实例起名字。
+# 第 5 行　在哪根 net 上插。
+# 第 6 行　插完后新产生的 net 名字。
+# 第 7 行　或者指定在某个 pin 上插。
 ecoAddRepeater \
-    -cell BUF_X2 \                          # 用哪个单元
-    -loc 120.5 340.2 \                      # 插在哪个物理位置
-    -name fix_drv_0308_01 \                 # 给这个新实例起名字
-    -net net_1234 \                         # 在哪根 net 上插
-    -newNetName net_1234_buf \              # 插完后新产生的 net 名字
-    -term u_core/u_reg/Q                    # 或者指定在某个 pin 上插
+    -cell BUF_X2 \
+    -loc 120.5 340.2 \
+    -name fix_drv_0308_01 \
+    -net net_1234 \
+    -newNetName net_1234_buf \
+    -term u_core/u_reg/Q
 ```
 
 | 参数 | 含义 | 能不能省 |
@@ -374,9 +419,12 @@ fix_drv_0308_01
 
 ```tcl
 # 删除之前插入的单元（-invPair 保证成对删除，防止反相）
+# 第 1 行　删除目标中继实例或反相器对，随后复查连通。
+# 第 2 行　要删的实例名（可以多个）。
+# 第 3 行　删除成对的 inverter。
 ecoDeleteRepeater \
-    -inst {fix_drv_0308_01 fix_drv_0308_02} \   # 要删的实例名（可以多个）
-    -invPair                                     # 删除成对的 inverter
+    -inst {fix_drv_0308_01 fix_drv_0308_02} \
+    -invPair
 ```
 
 | 参数 | 含义 |
@@ -390,6 +438,7 @@ ecoDeleteRepeater \
 
 ```tcl
 # 把某个实例换成另一种单元（改驱动能力或 VT）
+# 用批准的等效 Master 替换指定实例。
 ecoChangeCell -inst u_core/u_buf_12 -cell BUF_X4
 ```
 
@@ -411,15 +460,19 @@ ecoChangeCell -inst u_core/u_buf_12 -cell BUF_X4
 
 ```tcl
 # 报 setup（默认只报一条最差的）
+# 按所选路径、视图和分析类型生成时序报告。
 report_timing -late
 
 # 报 hold
+# 按所选路径、视图和分析类型生成时序报告。
 report_timing -early
 
 # 报多条（不只看最差那一条）
+# 按所选路径、视图和分析类型生成时序报告。
 report_timing -late -nworst 3
 
 # 只看某个 path group
+# 按所选路径、视图和分析类型生成时序报告。
 report_timing -late -path_group FCLK
 ```
 
@@ -443,18 +496,23 @@ report_timing -late -path_group FCLK
 
 ```tcl
 # 显示完整的时钟路径（从时钟源一路到触发器）
+# 按所选路径、视图和分析类型生成时序报告。
 report_timing -path_type full_clock
 
 # 同时显示中间的 net（不只看 cell）
+# 按所选路径、视图和分析类型生成时序报告。
 report_timing -net
 
 # 报从某个起点开始的
+# 按所选路径、视图和分析类型生成时序报告。
 report_timing -from [get_pins u_core/u_reg/Q]
 
 # 报到某个终点结束的
+# 按所选路径、视图和分析类型生成时序报告。
 report_timing -to [get_pins u_core/u_reg2/D]
 
 # 报从 A 到 B 的（最精确）
+# 按所选路径、视图和分析类型生成时序报告。
 report_timing -from <起点> -to <终点>
 ```
 
@@ -472,6 +530,7 @@ report_timing -from <起点> -to <终点>
 
 ```tcl
 # 精确复现报告里的那一条路径（-through 指定必经点）
+# 按所选路径、视图和分析类型生成时序报告。
 report_timing -from <起点> -to <终点> -through <穿过点>
 ```
 
@@ -492,6 +551,7 @@ report_timing -from <起点> -to <终点> -through <穿过点>
 
 ```tcl
 # 检查布局合法性（overlap、VT mismatch、不在 row 上）
+# 检查标准单元放置和位置合法性。
 checkPlace
 ```
 
@@ -524,19 +584,29 @@ checkPlace
 
 ```tcl
 # 示例闭环（命令需按项目 Flow 拆分执行）
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign checkpoints/optroute_01/before_opt.enc
+# 输出布线后的默认类型时序检查，并核对使用的 View。
 timeDesign -postRoute -outDir reports/optroute_01/setup_before
+# 输出布线后的 Hold 时序检查，并核对使用的 View。
 timeDesign -postRoute -hold -outDir reports/optroute_01/hold_before
 # 选择一种优化动作
+# 执行布线后优化，具体范围取决于当前模式。
 optDesign -postRoute
 # 或 optDesign -postRoute -hold
 # 或 ecoRoute
 # 修改后更新 RC / Timing
+# 从当前物理数据提取寄生电阻电容。
 extractRC
+# 输出布线后的默认类型时序检查，并核对使用的 View。
 timeDesign -postRoute -outDir reports/optroute_01/setup_after
+# 输出布线后的 Hold 时序检查，并核对使用的 View。
 timeDesign -postRoute -hold -outDir reports/optroute_01/hold_after
+# 按当前几何规则检查实际版图。
 verify_drc
+# 核对选定网范围内的电气连通性。
 verifyConnectivity -type all
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign checkpoints/optroute_01/after_opt.enc
 ```
 
@@ -602,19 +672,32 @@ OptRoute 不能只看 WNS。必须同时比较 Setup、Hold、DRC、Open Net、�
 # OptRoute / Incremental Route Teaching Template
 # Verify all commands with local man and project flow.
 # =========================================================
+# 将本行指定的值保存到变量 run_id。
 set run_id "optroute_01"
+# 将本行指定的值保存到变量 rpt_dir。
 set rpt_dir "reports/$run_id"
+# 将本行指定的值保存到变量 chk_dir。
 set chk_dir "checkpoints/$run_id"
+# 创建此步骤要写入的目录。
 file mkdir $rpt_dir
+# 创建此步骤要写入的目录。
 file mkdir $chk_dir
 # 1. Save baseline
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign "$chk_dir/before_optroute.enc"
 # 2. Baseline timing / physical checks
+# 第 1 行　输出布线后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postRoute \
     -outDir "$rpt_dir/setup_before"
+# 第 1 行　输出布线后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postRoute -hold \
     -outDir "$rpt_dir/hold_before"
+# 按当前几何规则检查实际版图。
 verify_drc -report "$rpt_dir/drc_before.rpt"
+# 第 1 行　核对选定网范围内的电气连通性。
+# 第 2 行　输出报告文件。
 verifyConnectivity -type all \
     -report "$rpt_dir/connectivity_before.rpt"
 # 3. Choose ONE optimization action.
@@ -630,18 +713,28 @@ verifyConnectivity -type all \
 # setNanoRouteMode -routeWithEco true
 # globalDetailRoute
 # 4. Update RC after physical changes
+# 从当前物理数据提取寄生电阻电容。
 extractRC
 # 5. Re-run timing
+# 第 1 行　输出布线后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postRoute \
     -outDir "$rpt_dir/setup_after"
+# 第 1 行　输出布线后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postRoute -hold \
     -outDir "$rpt_dir/hold_after"
 # 6. Verify
+# 按当前几何规则检查实际版图。
 verify_drc -report "$rpt_dir/drc_after.rpt"
+# 第 1 行　核对选定网范围内的电气连通性。
+# 第 2 行　输出报告文件。
 verifyConnectivity -type all \
     -report "$rpt_dir/connectivity_after.rpt"
 # 7. Save reviewed result
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign "$chk_dir/after_optroute.enc"
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "OPTROUTE REVIEW FINISHED: $run_id"
 ```
 
@@ -675,6 +768,7 @@ puts "OPTROUTE REVIEW FINISHED: $run_id"
 **正确做法**：
 ```tcl
 # 动手前必存
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign data/pre_optroute.enc
 ```
 并且**每次试不同策略都从同一个基线开始**，不要在失败的结果上继续调。

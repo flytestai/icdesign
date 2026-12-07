@@ -554,9 +554,11 @@ Innovus 常见命令接口包括 Legacy UI 和 Stylus Common UI。两套命令�
 
 ```tcl
 # 创建初始 Floorplan
+# 根据当前参数规划 Die、Core、Site 和行。
 floorPlan -r 1.0 0.65 10 10 10 10
 
 # 检查 Floorplan 利用率
+# 检查 Floorplan 数据或报告利用率。
 checkFPlan -reportUtil
 ```
 
@@ -573,9 +575,11 @@ checkFPlan -reportUtil
 
 ```tcl
 # 创建初始 Floorplan
+# 按当前项目参数创建 Floorplan。
 create_floorplan -core_density_size {1.0 0.65 10 10 10 10}
 
 # 检查 Floorplan 密度
+# 检查当前 Floorplan 合法性并复核告警。
 check_floorplan -report_density
 ```
 
@@ -587,9 +591,11 @@ check_floorplan -report_density
 
 ```tcl
 # Legacy UI
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign ./output/floorplan_01.enc
 
 # Stylus Common UI
+# 将当前数据库写入指定路径。
 write_db ./output/floorplan_01.enc
 ```
 

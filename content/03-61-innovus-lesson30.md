@@ -96,10 +96,13 @@ CTS 的质量首先取决于输入数据。如果 Clock 没有定义、Generated
 
 ```tcl
 # 查看当前时钟定义
+# 列出当前约束中的时钟及其定义。
 report_clocks
 # 查看活动 MMMC Analysis Views
+# 列出分析视图及 Setup/Hold 使用状态。
 report_analysis_views
 # 查看时序检查覆盖
+# 检查时序测试覆盖与未分析项目。
 report_analysis_coverage
 ```
 
@@ -132,11 +135,22 @@ CCOpt 配置决定工具可以使用哪些时钟单元、怎样布线、需要�
 
 ```tcl
 # 教学示例：NDR / Layer / Shield Net 必须替换成真实 PDK 规则
+# 第 1 行　把 NDR、优选层或屏蔽参数组合成路由类型。
+# 第 2 行　给主命令传入 -name 这一配置项。
+# 第 3 行　使用指定的非默认布线规则。
+# 第 4 行　设置优选布线金属层的上界。
+# 第 5 行　设置优选布线金属层的下界。
 create_route_type \
     -name leaf_rule \
     -non_default_rule CTS_2W1S \
     -top_preferred_layer M5 \
     -bottom_preferred_layer M4
+# 第 1 行　把 NDR、优选层或屏蔽参数组合成路由类型。
+# 第 2 行　给主命令传入 -name 这一配置项。
+# 第 3 行　使用指定的非默认布线规则。
+# 第 4 行　设置优选布线金属层的上界。
+# 第 5 行　设置优选布线金属层的下界。
+# 第 6 行　指定屏蔽线接入的网络。
 create_route_type \
     -name trunk_rule \
     -non_default_rule CTS_2W2S \
@@ -144,7 +158,9 @@ create_route_type \
     -bottom_preferred_layer M6 \
     -shield_net VSS
 # 将 Route Type 绑定到对应时钟网络类型
+# 按对应树级绑定时钟路由类型。
 set_ccopt_property -net_type leaf route_type leaf_rule
+# 按对应树级绑定时钟路由类型。
 set_ccopt_property -net_type trunk route_type trunk_rule
 ```
 
@@ -154,10 +170,16 @@ set_ccopt_property -net_type trunk route_type trunk_rule
 
 ```tcl
 # 教学示例：名称替换为项目 Liberty 中真实单元
+# 第 1 行　给 CCOpt 配置允许使用的时钟 Buffer 清单。
+# 第 2 行　为上一行的 Tcl 列表或多行参数提供这一项。
 set_ccopt_property buffer_cells \
     {CLKBUF_X2 CLKBUF_X4 CLKBUF_X8}
+# 第 1 行　给 CCOpt 配置允许使用的时钟反相器清单。
+# 第 2 行　为上一行的 Tcl 列表或多行参数提供这一项。
 set_ccopt_property inverter_cells \
     {CLKINV_X2 CLKINV_X4 CLKINV_X8}
+# 第 1 行　给 CCOpt 配置时钟门控单元候选。
+# 第 2 行　为上一行的 Tcl 列表或多行参数提供这一项。
 set_ccopt_property clock_gating_cells \
     {ICG_X1 ICG_X2 ICG_X4}
 # 仅在项目库和 Flow 允许时使用 Inverter
@@ -168,6 +190,7 @@ set_ccopt_property clock_gating_cells \
 
 ```tcl
 # 示例值仅用于讲解，不是 40nm 通用签核阈值
+# 设置时钟过渡时间目标，并回读实际属性。
 set_ccopt_property target_max_trans 150ps
 # target_skew 主要用于 CCOpt-CTS 的 Global Skew Balancing
 # 完整 CCOpt 会按 Useful Skew / Timing 约束调度
@@ -180,13 +203,22 @@ Cadence 推荐在运行 CCOpt 前加载适用的 Post-CTS Timing Constraints，�
 
 ```tcl
 # 示例：加载 Post-CTS SDC，但 SDC 中不要提前 set_propagated_clock
+# 第 1 行　更新目标模式使用的 SDC 文件清单。
+# 第 2 行　给主命令传入 -name 这一配置项。
+# 第 3 行　指定约束模式所使用的 SDC 文件。
 update_constraint_mode \
     -name func \
     -sdc_files func_postcts_no_prop_clock.sdc
+# 第 1 行　更新目标模式使用的 SDC 文件清单。
+# 第 2 行　给主命令传入 -name 这一配置项。
+# 第 3 行　指定约束模式所使用的 SDC 文件。
 update_constraint_mode \
     -name scan \
     -sdc_files scan_postcts_no_prop_clock.sdc
 # 声明用于 CTS / CCOpt 的活动 Setup / Hold Views
+# 第 1 行　分别指定启用的 Setup 和 Hold 分析视图。
+# 第 2 行　指定 Setup 分析或视图。
+# 第 3 行　指定 Hold 分析或视图。
 set_analysis_view \
     -setup {func_max_setup scan_max_setup} \
     -hold  {func_min_hold scan_min_hold}
@@ -205,14 +237,17 @@ Clock Tree Specification（简称 Spec）是 CTS 的施工图。它描述工具�
 
 ```tcl
 # 根据活动 Setup / Hold Views 和 SDC 生成 Spec
+# 按当前时钟和属性生成 CCOpt 时钟树规范。
 create_ccopt_clock_tree_spec
 ```
 
 如果需要把 Spec 写到文件供检查，可以使用：
 
 ```tcl
+# 按当前时钟和属性生成 CCOpt 时钟树规范。
 create_ccopt_clock_tree_spec -file ccopt.spec
 # 如果采用文件方式，生成后再加载该 Spec
+# 在当前 Tcl 会话加载并执行指定脚本。
 source ccopt.spec
 ```
 
@@ -240,7 +275,9 @@ Cadence 推荐优先调整 SDC、CCOpt Property、Sink Pin Type，或在必要�
 
 ```tcl
 # 在可恢复的 Pre-CTS 数据库副本中执行
+# 设置本轮时钟树综合的目标、库候选或路由属性。
 set_ccopt_property balance_mode cluster
+# 执行选定模式的 CCOpt 时钟实现流程。
 ccopt_design
 ```
 
@@ -250,7 +287,9 @@ Cluster 阶段会按 Sink 聚类并插入 Buffer，以满足 DRV / Transition / 
 
 ```tcl
 # 复杂时钟架构可考虑 Trial Mode
+# 设置本轮时钟树综合的目标、库候选或路由属性。
 set_ccopt_property balance_mode trial
+# 执行选定模式的 CCOpt 时钟实现流程。
 ccopt_design
 ```
 
@@ -260,7 +299,9 @@ Trial 使用 Virtual Delay 进行试验性平衡。复杂的 Mux、多个 Skew G
 
 ```tcl
 # 正式完整 CCOpt
+# 设置本轮时钟树综合的目标、库候选或路由属性。
 set_ccopt_property balance_mode full
+# 执行选定模式的 CCOpt 时钟实现流程。
 ccopt_design
 ```
 
@@ -268,6 +309,7 @@ ccopt_design
 
 ```tcl
 # 独立 CCOpt-CTS（与完整 CCOpt 二选一）
+# 执行选定模式的 CCOpt 时钟实现流程。
 ccopt_design -cts
 ```
 
@@ -284,18 +326,27 @@ CTS 运行结束后，不要只看 Log 最后一行。要生成报告，确认 C
 
 ```tcl
 # Post-CTS Timing，展开所有相关 View
+# 第 1 行　输出时钟树后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS -expandedViews \
     -outDir reports/postcts_timing
 # Clock Tree 统计
+# 第 1 行　报告所选时钟树的实例、Sink 或时序统计。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_clock_trees \
     -file reports/clock_trees.rpt
 # Skew Group / Insertion Delay
+# 第 1 行　输出各平衡组的成员、目标和偏斜指标。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_skew_groups \
     -file reports/skew_groups.rpt
 # 当前 Worst Chain（CCOpt 完成后的当前结果）
+# 第 1 行　追踪当前报告条件下最差的时钟链。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_worst_chain \
     -file reports/worst_chain_current.rpt
 # 打开 Clock Tree Debugger
+# 打开 Clock Tree Debugger 核对时钟树。
 gui_ctd_open
 ```
 
@@ -327,6 +378,8 @@ gui_ctd_open
 
 ```tcl
 # 报 Post-CTS setup 时序（慢角）
+# 第 1 行　输出时钟树后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS \
     -outDir reports/postcts_setup_before
 ```
@@ -335,6 +388,8 @@ timeDesign -postCTS \
 
 ```tcl
 # 仅用于 CCOpt-CTS / 项目要求的 Post-CTS Setup 修复
+# 第 1 行　执行时钟树后优化，具体范围取决于当前模式。
+# 第 2 行　把结果归档到指定报告目录。
 optDesign -postCTS \
     -outDir reports/postcts_setup_fix
 ```
@@ -342,14 +397,22 @@ optDesign -postCTS \
 #### 8.2 Hold 检查和修复
 
 ```tcl
+# 第 1 行　输出时钟树后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS -hold \
     -outDir reports/postcts_hold_before
 # 只有确认需要 Hold Fix 后才执行
+# 第 1 行　执行时钟树后的 Hold 优化。
+# 第 2 行　给主命令传入 -holdVioData 这一配置项。
 optDesign -postCTS -hold \
     -holdVioData reports/hold_vio_data.rpt
 # 修复后重跑 Setup 和 Hold
+# 第 1 行　输出时钟树后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS \
     -outDir reports/postcts_setup_after_hold
+# 第 1 行　输出时钟树后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS -hold \
     -outDir reports/postcts_hold_after
 ```
@@ -358,6 +421,8 @@ timeDesign -postCTS -hold \
 
 ```tcl
 # 只修 DRV
+# 第 1 行　执行时钟树后的 DRV 优化。
+# 第 2 行　把结果归档到指定报告目录。
 optDesign -postCTS -drv \
     -outDir reports/postcts_drv_fix
 ```
@@ -366,6 +431,7 @@ optDesign -postCTS -drv \
 
 ```tcl
 # 让优化器顺手修 fanout 和负载问题
+# 调整当前阶段优化器设置。
 setOptMode -fixFanoutLoad true
 ```
 
@@ -380,8 +446,11 @@ setOptMode -fixFanoutLoad true
 
 ```tcl
 # 确认所有 view 都在，逐个检查有没有漏
+# 列出分析视图及 Setup/Hold 使用状态。
 report_analysis_views
+# 检查时序测试覆盖与未分析项目。
 report_analysis_coverage
+# 列出当前约束中的时钟及其定义。
 report_clocks
 ```
 
@@ -420,6 +489,7 @@ CTS 验收通过不代表芯片已经完成布线。进入 Route 前，还要确
 
 ```tcl
 # 检查 Placement 合法性
+# 检查标准单元放置和位置合法性。
 checkPlace
 ```
 
@@ -473,78 +543,128 @@ checkPlace
 # CTS Final Practical - Full CCOpt Example
 # Teaching template only. Verify with local man / project flow.
 # =========================================================
+# 将本行指定的值保存到变量 run_id。
 set run_id "cts_final_practical_01"
+# 将本行指定的值保存到变量 rpt_dir。
 set rpt_dir "reports/$run_id"
+# 将本行指定的值保存到变量 chk_dir。
 set chk_dir "checkpoints/$run_id"
+# 创建此步骤要写入的目录。
 file mkdir $rpt_dir
+# 创建此步骤要写入的目录。
 file mkdir $chk_dir
 # 1. Save original Pre-CTS checkpoint
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign "$chk_dir/preCTS_original.enc"
 # 2. Check clocks and active views
+# 列出当前约束中的时钟及其定义。
 report_clocks
+# 列出分析视图及 Setup/Hold 使用状态。
 report_analysis_views
+# 检查时序测试覆盖与未分析项目。
 report_analysis_coverage
 # 3. Load Post-CTS SDC constraints.
 # Do NOT set propagated clocks in these SDC files before CCOpt.
+# 第 1 行　更新目标模式使用的 SDC 文件清单。
+# 第 2 行　给主命令传入 -name 这一配置项。
+# 第 3 行　指定约束模式所使用的 SDC 文件。
 update_constraint_mode \
     -name func \
     -sdc_files func_postcts_no_prop_clock.sdc
+# 第 1 行　更新目标模式使用的 SDC 文件清单。
+# 第 2 行　给主命令传入 -name 这一配置项。
+# 第 3 行　指定约束模式所使用的 SDC 文件。
 update_constraint_mode \
     -name scan \
     -sdc_files scan_postcts_no_prop_clock.sdc
 # 4. Activate project-approved Setup / Hold views
+# 第 1 行　分别指定启用的 Setup 和 Hold 分析视图。
+# 第 2 行　指定 Setup 分析或视图。
+# 第 3 行　指定 Hold 分析或视图。
 set_analysis_view \
     -setup {func_max_setup scan_max_setup} \
     -hold  {func_min_hold scan_min_hold}
 # 5. Define route types using real PDK rules
 # Replace NDR / Layer / Shield Net names.
+# 第 1 行　把 NDR、优选层或屏蔽参数组合成路由类型。
+# 第 2 行　给主命令传入 -name 这一配置项。
+# 第 3 行　使用指定的非默认布线规则。
+# 第 4 行　设置优选布线金属层的上界。
+# 第 5 行　设置优选布线金属层的下界。
 create_route_type \
     -name leaf_rule \
     -non_default_rule CTS_2W1S \
     -top_preferred_layer M5 \
     -bottom_preferred_layer M4
+# 第 1 行　把 NDR、优选层或屏蔽参数组合成路由类型。
+# 第 2 行　给主命令传入 -name 这一配置项。
+# 第 3 行　使用指定的非默认布线规则。
+# 第 4 行　设置优选布线金属层的上界。
+# 第 5 行　设置优选布线金属层的下界。
+# 第 6 行　指定屏蔽线接入的网络。
 create_route_type \
     -name trunk_rule \
     -non_default_rule CTS_2W2S \
     -top_preferred_layer M7 \
     -bottom_preferred_layer M6 \
     -shield_net VSS
+# 按对应树级绑定时钟路由类型。
 set_ccopt_property -net_type leaf route_type leaf_rule
+# 按对应树级绑定时钟路由类型。
 set_ccopt_property -net_type trunk route_type trunk_rule
 # 6. Define legal CTS cells from the actual Liberty library
+# 第 1 行　给 CCOpt 配置允许使用的时钟 Buffer 清单。
+# 第 2 行　为上一行的 Tcl 列表或多行参数提供这一项。
 set_ccopt_property buffer_cells \
     {CLKBUF_X2 CLKBUF_X4 CLKBUF_X8}
+# 第 1 行　给 CCOpt 配置允许使用的时钟反相器清单。
+# 第 2 行　为上一行的 Tcl 列表或多行参数提供这一项。
 set_ccopt_property inverter_cells \
     {CLKINV_X2 CLKINV_X4 CLKINV_X8}
+# 第 1 行　给 CCOpt 配置时钟门控单元候选。
+# 第 2 行　为上一行的 Tcl 列表或多行参数提供这一项。
 set_ccopt_property clock_gating_cells \
     {ICG_X1 ICG_X2 ICG_X4}
 # Optional only if validated for the project:
 # set_ccopt_property use_inverters true
 # 7. Set project-approved targets
 # Example only; not universal 40nm signoff values.
+# 设置时钟过渡时间目标，并回读实际属性。
 set_ccopt_property target_max_trans 150ps
 # target_skew is primarily for CCOpt-CTS global skew balancing.
 # set_ccopt_property target_skew 80ps
 # 8. Generate Clock Tree Specification
+# 按当前时钟和属性生成 CCOpt 时钟树规范。
 create_ccopt_clock_tree_spec
 # Optional: write the spec to a file for inspection instead.
 # create_ccopt_clock_tree_spec -file ccopt.spec
 # source ccopt.spec
 # 9. Run ONE selected flow:
 # Full CCOpt:
+# 执行选定模式的 CCOpt 时钟实现流程。
 ccopt_design
 # Alternative: standalone CTS only (do not run both)
 # ccopt_design -cts
 # 10. Post-CTS reports
+# 第 1 行　输出时钟树后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS -expandedViews \
     -outDir "$rpt_dir/postcts_timing"
+# 第 1 行　报告所选时钟树的实例、Sink 或时序统计。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_clock_trees \
     -file "$rpt_dir/clock_trees.rpt"
+# 第 1 行　输出各平衡组的成员、目标和偏斜指标。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_skew_groups \
     -file "$rpt_dir/skew_groups.rpt"
+# 第 1 行　追踪当前报告条件下最差的时钟链。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_worst_chain \
     -file "$rpt_dir/worst_chain_current.rpt"
 # 11. Hold analysis
+# 第 1 行　输出时钟树后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS -hold \
     -outDir "$rpt_dir/postcts_hold"
 # 12. Optional Hold Fix only if required by project flow
@@ -563,8 +683,11 @@ timeDesign -postCTS -hold \
 # report_ccopt_skew_groups \
 #     -file "$rpt_dir/skew_groups_after.rpt"
 # 15. Placement legality and final database
+# 检查标准单元放置和位置合法性。
 checkPlace
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign "$chk_dir/postCTS_reviewed.enc"
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "CTS FINAL PRACTICAL FINISHED: $run_id"
 ```
 

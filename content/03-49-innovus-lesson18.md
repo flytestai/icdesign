@@ -82,6 +82,11 @@ create_clock 是整个 CTS 流程的基础命令之一。它告诉工具时钟�
 
 ```tcl
 # 创建主时钟
+# 第 1 行　在指定端口或对象上创建基础时钟。
+# 第 2 行　给主命令传入 -name 这一配置项。
+# 第 3 行　给主命令传入 -period 这一配置项。
+# 第 4 行　给出时钟有效边和反向边的时间。
+# 第 5 行　查询具体设计对象，并把查询结果作为前一选项的参数。
 create_clock \
     -name clk_sys \
     -period 2.0 \
@@ -109,9 +114,12 @@ f = 1 / T = 1 / 2 ns = 500 MHz
 
 ```tcl
 # 设置时钟不确定性（教学示例）
+# 为对应时钟设置 Setup 或 Hold 的不确定度。
 set_clock_uncertainty -setup 0.05 [get_clocks clk_sys]
+# 为对应时钟设置 Setup 或 Hold 的不确定度。
 set_clock_uncertainty -hold  0.02 [get_clocks clk_sys]
 # 设置时钟最大转换时间（教学示例）
+# 为指定时钟或数据对象设置最大过渡时间。
 set_max_transition 0.10 [get_clocks clk_sys]
 ```
 
@@ -143,11 +151,21 @@ set_max_transition 0.10 [get_clocks clk_sys]
 
 ```tcl
 # 先定义主时钟
+# 第 1 行　在指定端口或对象上创建基础时钟。
+# 第 2 行　给主命令传入 -name 这一配置项。
+# 第 3 行　给主命令传入 -period 这一配置项。
+# 第 4 行　查询具体设计对象，并把查询结果作为前一选项的参数。
 create_clock \
     -name clk_sys \
     -period 2.0 \
     [get_ports clk_sys]
 # 再定义二分频时钟
+# 第 1 行　定义与源时钟相关的生成时钟。
+# 第 2 行　给主命令传入 -name 这一配置项。
+# 第 3 行　指定时钟或信号的来源端点。
+# 第 4 行　关联生成时钟所参考的源时钟。
+# 第 5 行　按给定倍率降低生成时钟频率。
+# 第 6 行　查询具体设计对象，并把查询结果作为前一选项的参数。
 create_generated_clock \
     -name clk_div2 \
     -source [get_pins u_div/CK] \
@@ -182,6 +200,7 @@ CCOpt 需要识别哪个时钟是主时钟、哪个时钟是分频产生的时�
 
 ```tcl
 # 查看当前设计所有时钟
+# 列出当前约束中的时钟及其定义。
 report_clocks
 ```
 
@@ -198,6 +217,7 @@ report_clocks
 
 ```tcl
 # 检查时钟相关约束问题
+# 检查时钟、约束和时序覆盖率。
 check_timing -type clocks -verbose
 ```
 
@@ -214,6 +234,7 @@ check_timing -type clocks -verbose
 
 ```tcl
 # 查看当前时钟传播模式
+# 读回当前时序分析模式。
 getAnalysisMode -clockPropagation
 ```
 
@@ -225,8 +246,10 @@ getAnalysisMode -clockPropagation
 
 ```tcl
 # 功能模式示例
+# 固定模式信号取值以定义该分析场景。
 set_case_analysis 0 [get_ports scan_mode]
 # 扫描模式示例
+# 固定模式信号取值以定义该分析场景。
 set_case_analysis 1 [get_ports scan_mode]
 ```
 
@@ -271,27 +294,44 @@ MMMC 是 Multi-Mode Multi-Corner。它解决同一个设计有多种工作模式
 
 ```tcl
 # 1. 创建 Library Set
+# 将指定 Liberty 文件放入同一个时序库组。
 create_library_set -name lib_slow -timing {<SLOW_LIB_FILES>}
+# 将指定 Liberty 文件放入同一个时序库组。
 create_library_set -name lib_fast -timing {<FAST_LIB_FILES>}
 # 2. 创建 Constraint Mode
+# 第 1 行　用一组 SDC 构建时序约束模式。
+# 第 2 行　指定约束模式所使用的 SDC 文件。
 create_constraint_mode -name func_mode \
     -sdc_files {functional.sdc}
 # 3. 创建 RC Corner
+# 第 1 行　定义当前分析使用的寄生提取条件。
+# 第 2 行　指定该 RC 角的电容表。
 create_rc_corner -name rc_worst \
     -cap_table {<RCMAX_CAP_TABLE>}
+# 第 1 行　定义当前分析使用的寄生提取条件。
+# 第 2 行　指定该 RC 角的电容表。
 create_rc_corner -name rc_best \
     -cap_table {<RCMIN_CAP_TABLE>}
 # 4. 创建 Delay Corner
+# 第 1 行　关联时序库与寄生角，定义延迟计算条件。
+# 第 2 行　为时序计算提供对应的时序库组；选择寄生提取条件。
 create_delay_corner -name dc_setup \
     -library_set lib_slow -rc_corner rc_worst
+# 第 1 行　关联时序库与寄生角，定义延迟计算条件。
+# 第 2 行　为时序计算提供对应的时序库组；选择寄生提取条件。
 create_delay_corner -name dc_hold \
     -library_set lib_fast -rc_corner rc_best
 # 5. 创建 Analysis View
+# 第 1 行　将约束模式与延迟角关联成分析视图。
+# 第 2 行　指定关联的时序约束模式；指定延迟计算使用的角。
 create_analysis_view -name func_setup \
     -constraint_mode func_mode -delay_corner dc_setup
+# 第 1 行　将约束模式与延迟角关联成分析视图。
+# 第 2 行　指定关联的时序约束模式；指定延迟计算使用的角。
 create_analysis_view -name func_hold \
     -constraint_mode func_mode -delay_corner dc_hold
 # 6. 激活 Setup / Hold View
+# 分别指定启用的 Setup 和 Hold 分析视图。
 set_analysis_view -setup {func_setup} -hold {func_hold}
 ```
 
@@ -349,8 +389,11 @@ clk_sys
 
 ```tcl
 # 创建 Clock Tree Specification 后
+# 查询已存在的 CCOpt 时钟树。
 get_ccopt_clock_trees *
+# 读取匹配时钟树的 Sink 清单。
 get_ccopt_clock_tree_sinks
+# 查询当前设计的 Skew Group 对象。
 get_ccopt_skew_groups *
 ```
 
@@ -358,6 +401,8 @@ get_ccopt_skew_groups *
 
 ```tcl
 # 仅为教学示例
+# 第 1 行　指定该 Pin 的时钟追踪或平衡行为。
+# 第 2 行　给主命令传入 -pin 这一配置项。
 set_ccopt_property sink_type ignore \
     -pin {u_clkmux/I1}
 ```
@@ -392,11 +437,18 @@ CTS 不是任意找一个 BUF 或 INV 就可以使用。必须从 40nm PDK 的 L
 
 ```tcl
 # 示例名称必须替换为真实 PDK 单元
+# 第 1 行　给 CCOpt 配置允许使用的时钟 Buffer 清单。
+# 第 2 行　为上一行的 Tcl 列表或多行参数提供这一项。
+# 第 3 行　为上一行的 Tcl 列表或多行参数提供这一项。
+# 第 4 行　为上一行的 Tcl 列表或多行参数提供这一项。
 set_ccopt_property buffer_cells {
     <CLKBUF_X2>
     <CLKBUF_X4>
     <CLKBUF_X8>
 }
+# 第 1 行　给 CCOpt 配置允许使用的时钟反相器清单。
+# 第 2 行　为上一行的 Tcl 列表或多行参数提供这一项。
+# 第 3 行　为上一行的 Tcl 列表或多行参数提供这一项。
 set_ccopt_property inverter_cells {
     <CLKINV_X2>
     <CLKINV_X4>
@@ -409,8 +461,11 @@ set_ccopt_property inverter_cells {
 
 ```tcl
 # 查看 CTS 当前使用的 buffer 列表
+# 查询实际 CCOpt 属性或该属性的帮助。
 get_ccopt_property buffer_cells
+# 查询实际 CCOpt 属性或该属性的帮助。
 get_ccopt_property inverter_cells
+# 查询实际 CCOpt 属性或该属性的帮助。
 get_ccopt_property clock_gating_cells
 ```
 
@@ -418,12 +473,21 @@ get_ccopt_property clock_gating_cells
 
 ```tcl
 # 查看某个单元被排除出时钟树的原因
+# 第 1 行　报告时钟库单元被排除的原因。
+# 第 2 行　限制候选单元类别。
+# 第 3 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_cell_filtering_reasons \
     -cell_type buffer \
     -file reports/cts_buffer_filter.rpt
+# 第 1 行　报告时钟库单元被排除的原因。
+# 第 2 行　限制候选单元类别。
+# 第 3 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_cell_filtering_reasons \
     -cell_type inverter \
     -file reports/cts_inverter_filter.rpt
+# 第 1 行　报告时钟库单元被排除的原因。
+# 第 2 行　限制候选单元类别。
+# 第 3 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_cell_filtering_reasons \
     -cell_type clock_gate \
     -file reports/cts_clock_gate_filter.rpt
@@ -456,6 +520,10 @@ Clock Gate 不只是一个普通逻辑单元。它具有时钟输入 Pin、Enabl
 
 ```tcl
 # 示例：替换成实际 PDK 中合法的 ICG 单元
+# 第 1 行　给 CCOpt 配置时钟门控单元候选。
+# 第 2 行　为上一行的 Tcl 列表或多行参数提供这一项。
+# 第 3 行　为上一行的 Tcl 列表或多行参数提供这一项。
+# 第 4 行　为上一行的 Tcl 列表或多行参数提供这一项。
 set_ccopt_property clock_gating_cells {
     <ICG_X1>
     <ICG_X2>
@@ -467,6 +535,9 @@ set_ccopt_property clock_gating_cells {
 
 ```tcl
 # 查看某个单元被排除出时钟树的原因
+# 第 1 行　报告时钟库单元被排除的原因。
+# 第 2 行　限制候选单元类别。
+# 第 3 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_cell_filtering_reasons \
     -cell_type clock_gate \
     -file reports/cts_clock_gate_filter.rpt
@@ -491,6 +562,7 @@ report_ccopt_cell_filtering_reasons \
 
 ```tcl
 # 教学示例，不代表项目推荐值
+# 设置时钟过渡时间目标，并回读实际属性。
 set_ccopt_property target_max_trans 100ps
 ```
 
@@ -498,6 +570,7 @@ set_ccopt_property target_max_trans 100ps
 
 ```tcl
 # 教学示例，不代表项目推荐值
+# 设置当前范围的目标时钟偏斜，数值按项目时间单位解释。
 set_ccopt_property target_skew 50ps
 ```
 
@@ -509,6 +582,8 @@ set_ccopt_property target_skew 50ps
 
 ```tcl
 # 生成 CCOpt Clock Tree Specification
+# 第 1 行　按当前时钟和属性生成 CCOpt 时钟树规范。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 create_ccopt_clock_tree_spec \
     -file reports/ccopt_spec.tcl
 ```
@@ -517,6 +592,7 @@ create_ccopt_clock_tree_spec \
 
 ```tcl
 # 把之前生成并人工检查过的 spec 读回来
+# 在当前 Tcl 会话加载并执行指定脚本。
 source reports/ccopt_spec.tcl
 ```
 
@@ -526,10 +602,13 @@ source reports/ccopt_spec.tcl
 
 ```tcl
 # 查看所有 Clock Tree
+# 查询已存在的 CCOpt 时钟树。
 get_ccopt_clock_trees *
 # 查看所有 Skew Groups
+# 查询当前设计的 Skew Group 对象。
 get_ccopt_skew_groups *
 # 查看 Clock Tree Sinks
+# 读取匹配时钟树的 Sink 清单。
 get_ccopt_clock_tree_sinks
 ```
 
@@ -578,10 +657,13 @@ get_ccopt_clock_tree_sinks
 
 ```tcl
 # 查看时钟定义
+# 列出当前约束中的时钟及其定义。
 report_clocks
 # 检查时钟相关约束
+# 检查时钟、约束和时序覆盖率。
 check_timing -type clocks -verbose
 # 查看时钟传播模式
+# 读回当前时序分析模式。
 getAnalysisMode -clockPropagation
 ```
 
@@ -591,6 +673,7 @@ getAnalysisMode -clockPropagation
 
 ```tcl
 # 查看当前活动分析视图
+# 读回当前时序分析模式。
 getAnalysisMode
 ```
 
@@ -600,14 +683,23 @@ getAnalysisMode
 
 ```tcl
 # 使用真实 PDK 单元替换占位符
+# 第 1 行　给 CCOpt 配置允许使用的时钟 Buffer 清单。
+# 第 2 行　为上一行的 Tcl 列表或多行参数提供这一项。
+# 第 3 行　为上一行的 Tcl 列表或多行参数提供这一项。
 set_ccopt_property buffer_cells {
     <CLKBUF_X2>
     <CLKBUF_X4>
 }
+# 第 1 行　给 CCOpt 配置允许使用的时钟反相器清单。
+# 第 2 行　为上一行的 Tcl 列表或多行参数提供这一项。
+# 第 3 行　为上一行的 Tcl 列表或多行参数提供这一项。
 set_ccopt_property inverter_cells {
     <CLKINV_X2>
     <CLKINV_X4>
 }
+# 第 1 行　给 CCOpt 配置时钟门控单元候选。
+# 第 2 行　为上一行的 Tcl 列表或多行参数提供这一项。
+# 第 3 行　为上一行的 Tcl 列表或多行参数提供这一项。
 set_ccopt_property clock_gating_cells {
     <ICG_X1>
     <ICG_X2>
@@ -618,12 +710,21 @@ set_ccopt_property clock_gating_cells {
 
 ```tcl
 # 查看某个单元被排除出时钟树的原因
+# 第 1 行　报告时钟库单元被排除的原因。
+# 第 2 行　限制候选单元类别。
+# 第 3 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_cell_filtering_reasons \
     -cell_type buffer \
     -file reports/buffer_filter.rpt
+# 第 1 行　报告时钟库单元被排除的原因。
+# 第 2 行　限制候选单元类别。
+# 第 3 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_cell_filtering_reasons \
     -cell_type inverter \
     -file reports/inverter_filter.rpt
+# 第 1 行　报告时钟库单元被排除的原因。
+# 第 2 行　限制候选单元类别。
+# 第 3 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_cell_filtering_reasons \
     -cell_type clock_gate \
     -file reports/clock_gate_filter.rpt
@@ -633,8 +734,11 @@ report_ccopt_cell_filtering_reasons \
 
 ```tcl
 # 由当前 SDC 自动生成 clock tree specification
+# 第 1 行　按当前时钟和属性生成 CCOpt 时钟树规范。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 create_ccopt_clock_tree_spec \
     -file reports/ccopt_spec.tcl
+# 在当前 Tcl 会话加载并执行指定脚本。
 source reports/ccopt_spec.tcl
 ```
 
@@ -642,11 +746,17 @@ source reports/ccopt_spec.tcl
 
 ```tcl
 # 列出所有时钟树名称
+# 查询已存在的 CCOpt 时钟树。
 get_ccopt_clock_trees *
+# 查询当前设计的 Skew Group 对象。
 get_ccopt_skew_groups *
+# 读取匹配时钟树的 Sink 清单。
 get_ccopt_clock_tree_sinks
+# 查询实际 CCOpt 属性或该属性的帮助。
 get_ccopt_property buffer_cells
+# 查询实际 CCOpt 属性或该属性的帮助。
 get_ccopt_property inverter_cells
+# 查询实际 CCOpt 属性或该属性的帮助。
 get_ccopt_property clock_gating_cells
 ```
 

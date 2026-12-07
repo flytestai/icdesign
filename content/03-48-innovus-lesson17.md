@@ -214,19 +214,26 @@ Pdynamic ≈ α · Ctotal · VDD² · f
 
 ```tcl
 # 1. 查看 CCOpt 属性帮助
+# 查询实际 CCOpt 属性或该属性的帮助。
 get_ccopt_property -help *
 # 2. 配置 CTS 可使用的 Clock Buffer / Inverter
 # 单元名称必须来自当前 40nm Liberty / LEF
+# 给 CCOpt 配置允许使用的时钟 Buffer 清单。
 set_ccopt_property buffer_cells {<CLKBUF_CELL_LIST>}
+# 给 CCOpt 配置允许使用的时钟反相器清单。
 set_ccopt_property inverter_cells {<CLKINV_CELL_LIST>}
 # 3. 设置 Clock Transition / Skew 目标
 # 数值必须来自项目约束 / PDK / CTS 预算
+# 设置时钟过渡时间目标，并回读实际属性。
 set_ccopt_property target_max_trans <TARGET_TRANS>
+# 设置当前范围的目标时钟偏斜，数值按项目时间单位解释。
 set_ccopt_property target_skew <TARGET_SKEW>
 # 4. 从活动时序约束生成 Clock Tree Specification
+# 按当前时钟和属性生成 CCOpt 时钟树规范。
 create_ccopt_clock_tree_spec
 # 5. 运行 CCOpt（完整 CTS + Clock Concurrent Optimization）
 # 正式执行前必须完成 CTS 配置检查和数据库备份
+# 执行选定模式的 CCOpt 时钟实现流程。
 ccopt_design
 # 仅 CTS / Global Skew Balancing 的独立模式
 # ccopt_design -cts
@@ -248,12 +255,16 @@ CCOpt 配置还涉及 Route Type / NDR、Clock Buffer / Inverter / Clock Gating 
 
 ```tcl
 # 报告 Clock Tree 结构和统计信息
+# 报告所选时钟树的实例、Sink 或时序统计。
 report_ccopt_clock_trees -file reports/clock_trees.rpt
 # 报告 Skew Group 的 Insertion Delay / Skew
+# 输出各平衡组的成员、目标和偏斜指标。
 report_ccopt_skew_groups -file reports/skew_groups.rpt
 # 打开 Clock Tree Debugger
+# 打开 Clock Tree Debugger 核对时钟树。
 gui_ctd_open
 # CTS 完成后运行 Post-CTS Timing Analysis
+# 输出时钟树后的默认类型时序检查，并核对使用的 View。
 timeDesign -postCTS -expandedViews -outDir reports/postCTS
 ```
 

@@ -159,12 +159,16 @@ Cadence Innovus User Guide 19.11 说明可以通过主窗口 Visibility toggles�
 
 ```tcl
 # 查看当前 Placement Mode
+# 查询放置流程的实际配置。
 getPlaceMode
 # 查看当前 Density Map 模式设置
+# 查询密度图统计选项。
 getDensityMapMode
 # 生成 / 查看 Placement Density Map
+# 输出当前标准单元密度图的数值。
 reportDensityMap
 # 输出整体 Floorplan 利用率报告，作为整体参考
+# 检查 Floorplan 数据或报告利用率。
 checkFPlan -reportUtil
 ```
 
@@ -211,13 +215,16 @@ Cadence User Guide 19.11 说明 Early Global Route 会在 innovus.log / innovus.
 ```tcl
 # 先确认当前设计已经完成基础 Placement
 # Early Global Route 用于估算拥塞 / 线长，不是最终详细布线
+# 在当前试摆设计上估算布线资源与拥塞。
 earlyGlobalRoute
 # 在 innovus.log / innovus.logv 中查找：
 # Overflow after earlyGlobalRoute ... H + ... V
 # 分别记录水平和垂直方向的 Overflow
 # 某些版本 / 配置提供 reportCongestion：
 # 执行前先用本机 man reportCongestion 核对选项
+# 报告当前布线估计中的拥塞与溢出。
 reportCongestion -overflow
+# 报告当前布线估计中的拥塞与溢出。
 reportCongestion -hotSpot
 ```
 
@@ -238,8 +245,10 @@ reportCongestion -hotSpot
 
 ```tcl
 # 输出当前 Placement Mode
+# 查询放置流程的实际配置。
 getPlaceMode
 # 查看优化模式（如果流程使用）
+# 查询当前优化设置。
 getOptMode
 ```
 
@@ -247,8 +256,10 @@ getOptMode
 
 ```tcl
 # 如果整体拥塞较明显，可在测试副本中尝试提高拥塞优化力度
+# 修改标准单元放置的参数或努力程度。
 setPlaceMode -place_global_cong_effort high
 # 然后重新运行 Placement / 增量优化
+# 执行集成的标准单元放置和预时钟优化。
 place_opt_design -incremental
 ```
 
@@ -259,8 +270,10 @@ Cadence User Guide 19.11 说明 -place_global_cong_effort high 会增加数值�
 ```tcl
 # 示例：对层次模块 u_dma 增加 20% 的 Module Padding
 # 仅当 u_dma 确实是设计中的层次模块时使用
+# 修改标准单元放置的参数或努力程度。
 setPlaceMode -place_global_module_padding u_dma 1.2
 # 重新运行标准单元 Placement
+# 执行集成的标准单元放置和预时钟优化。
 place_opt_design -incremental
 ```
 
@@ -286,6 +299,10 @@ Partial Placement Blockage 不会把区域完全封死，而是限制区域内�
 ```tcl
 # 教学示例：在局部热点区域创建 60% Partial Blockage
 # 坐标必须根据真实 Density Map / Query Area 结果修改
+# 第 1 行　在指定区域建立放置阻挡。
+# 第 2 行　为当前区域设定局部密度参数。
+# 第 3 行　填写以左下和右上为边界的矩形。
+# 第 4 行　给主命令传入 -name 这一配置项。
 createPlaceBlockage -type partial \
     -density 60 \
     -box {120 80 180 140} \
@@ -298,6 +315,7 @@ createPlaceBlockage -type partial \
 
 ```tcl
 # 删除指定测试 Blockage
+# 按名称移除放置阻挡。
 deletePlaceBlockage pb_density_hotspot
 ```
 
@@ -314,14 +332,19 @@ deletePlaceBlockage pb_density_hotspot
 
 ```tcl
 # 保存基线数据库
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign ../checkpoint/place_density_baseline.enc
 # 记录 Placement Mode
+# 查询放置流程的实际配置。
 getPlaceMode
 # 生成 Density Map
+# 输出当前标准单元密度图的数值。
 reportDensityMap
 # 运行 Early Global Route，记录 H / V Overflow
+# 在当前试摆设计上估算布线资源与拥塞。
 earlyGlobalRoute
 # 可选：本机支持时查看拥塞报告
+# 报告当前布线估计中的拥塞与溢出。
 reportCongestion -overflow
 ```
 
@@ -345,17 +368,24 @@ reportCongestion -overflow
 
 ```tcl
 # 示例：提高拥塞优化力度后进行增量优化
+# 修改标准单元放置的参数或努力程度。
 setPlaceMode -place_global_cong_effort high
+# 执行集成的标准单元放置和预时钟优化。
 place_opt_design -incremental
 # 重新生成 Density Map
+# 输出当前标准单元密度图的数值。
 reportDensityMap
 # 重新运行 Early Global Route
+# 在当前试摆设计上估算布线资源与拥塞。
 earlyGlobalRoute
 # 检查放置合法性
+# 检查标准单元放置和位置合法性。
 checkPlace ../reports/place_check_after_cong_opt.rpt
 # 检查时序
+# 输出时钟树前的默认类型时序检查，并核对使用的 View。
 timeDesign -preCTS
 # 保存优化后数据库
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign ../output/place_density_cong_optimized.enc
 ```
 

@@ -348,8 +348,8 @@ Chip 上不同区域的实际 PVT 不同：
 
 ```tcl
 # 设置 derate（举例：所有单元延迟按 1.05 倍算）
-set_timing_derate -late  1.05    # 算「最晚到达」时，路径延迟 ×1.05
-set_timing_derate -early 0.95    # 算「最早到达」时，路径延迟 ×0.95
+set_timing_derate -late  1.05 ;# 算「最晚到达」时，路径延迟 ×1.05
+set_timing_derate -early 0.95 ;# 算「最早到达」时，路径延迟 ×0.95
 ```
 
 | 参数 | 用在哪个检查 | 为什么 |
@@ -411,7 +411,9 @@ CPPR 只解决了时钟共同路径的问题。**数据路径上的 OCV 悲观�
 
 ```tcl
 # AOCV 用一张查表（.aocv 文件），按级数和距离查 derate
+# 加载 AOCV 数据文件，核对其角和库版本。
 read_aocvm chip.aocv
+# 分别指定启用的 Setup 和 Hold 分析视图。
 set_analysis_view -setup {ss_func} -hold {ff_func}
 ```
 
@@ -495,6 +497,9 @@ Hold Slack     = 最早新数据到达 − 最早允许变化
 ```tcl
 # 示例：指定 Setup / Hold Analysis View
 # View 名称必须替换成项目 MMMC 中真实存在的名称
+# 第 1 行　分别指定启用的 Setup 和 Hold 分析视图。
+# 第 2 行　指定 Setup 分析或视图。
+# 第 3 行　指定 Hold 分析或视图。
 set_analysis_view \
     -setup {func_setup_view} \
     -hold  {func_hold_view}
@@ -572,9 +577,12 @@ Cell Sizing、Buffer Insertion 和 Placement Refinement 不是免费的优化。
 
 ```tcl
 # 保存当前 Placement 数据库，作为分析基线
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign ../checkpoint/preCTS_timing_baseline.enc
 # 查看当前 Placement / Optimization Mode
+# 查询放置流程的实际配置。
 getPlaceMode
+# 查询当前优化设置。
 getOptMode
 ```
 
@@ -583,8 +591,10 @@ getOptMode
 ```tcl
 # 运行 Pre-CTS Setup Timing Analysis
 # 输出目录按项目路径修改
+# 输出时钟树前的默认类型时序检查，并核对使用的 View。
 timeDesign -preCTS -outDir ../reports/preCTS_setup
 # 输出关键路径的详细报告（包含 Net 信息）
+# 按所选路径、视图和分析类型生成时序报告。
 report_timing -net
 ```
 
@@ -595,6 +605,7 @@ Cadence Innovus User Guide 19.11 / 22.10 均给出 timeDesign -preCTS 及 -outDi
 ```tcl
 # 可选：如果当前 20.10 版本 / 项目流程支持，生成 Pre-CTS Hold 报告
 # 该结果使用 Pre-CTS 时钟条件，只用于初步观察，不是 Hold Signoff
+# 输出时钟树前的 Hold 时序检查，并核对使用的 View。
 timeDesign -preCTS -hold -outDir ../reports/preCTS_hold
 ```
 
@@ -605,9 +616,11 @@ timeDesign -preCTS -hold -outDir ../reports/preCTS_hold
 ```tcl
 # 流程 A：已经使用 place_opt_design 集成 Placement + Pre-CTS 优化
 # 如果需要增量更新，可按项目流程使用：
+# 执行集成的标准单元放置和预时钟优化。
 place_opt_design -incremental
 # 流程 B：项目采用分开的 Placement / Pre-CTS Optimization 流程
 # 在完成 place_design 后，单独执行：
+# 执行时钟树前优化，具体范围取决于当前模式。
 optDesign -preCTS
 # 两套流程是不同的组织方式；不要在不了解项目脚本时重复执行完整优化
 ```
@@ -618,12 +631,16 @@ optDesign -preCTS
 
 ```tcl
 # 优化后重新运行 Setup Timing Analysis
+# 输出时钟树前的默认类型时序检查，并核对使用的 View。
 timeDesign -preCTS -outDir ../reports/preCTS_after
 # 重新生成关键路径报告
+# 按所选路径、视图和分析类型生成时序报告。
 report_timing -net
 # 检查 Placement 合法性
+# 检查标准单元放置和位置合法性。
 checkPlace ../reports/checkPlace_after_timing_opt.rpt
 # 保存优化后数据库
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign ../output/placement_preCTS_timing_opt.enc
 ```
 
@@ -714,6 +731,7 @@ hold 条件：Tlaunch + Tck2q + Tdatapath > Tcapture + Thold + Tuncertainty
 **做法**：加 `-through` 指定必须经过的中间点：
 
 ```tcl
+# 按所选路径、视图和分析类型生成时序报告。
 report_timing -from <起点> -to <终点> -through <穿过点>
 ```
 

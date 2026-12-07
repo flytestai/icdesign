@@ -242,10 +242,13 @@ delivery_v1.0_20260315/
 
 ```bash
 # 生成校验和
+# 为目标生成 MD5 摘要；校验模式使用对应的 MD5 清单。
 md5sum chip_final.gds > file_checksums.txt
+# 生成目标文件的 SHA-256 摘要。
 sha256sum chip_final.gds >> file_checksums.txt
 
 # 接收方验证
+# 为目标生成 MD5 摘要；校验模式使用对应的 MD5 清单。
 md5sum -c file_checksums.txt
 ```
 

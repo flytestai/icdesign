@@ -17,18 +17,23 @@ summary: proc 函数全套：无参、带参数（return 语义与 [ ] 接收返
 
 ```tcl
 # 定义一个函数：输出 hello
+# 定义可复用的 Tcl 过程与形参。
 proc sayHello {} {
+    # 打印所示变量、提示或查询结果，供练习时核对。
     puts "Hello, Tcl!"
 }
 
 # 使用（调用）函数
-sayHello   # 调用时无 {}
+sayHello ;# 调用时无 {}
 ```
 
 :::tclrun
+# 定义可复用的 Tcl 过程与形参。
 proc sayHello {} {
+    # 打印所示变量、提示或查询结果，供练习时核对。
     puts "Hello, Tcl!"
 }
+# 调用示例过程并按给定实参执行。
 sayHello
 ;# 输出：Hello, Tcl!
 :::
@@ -37,24 +42,34 @@ sayHello
 
 ```tcl
 # 定义：接收两个数字，相加并返回结果
+# 定义可复用的 Tcl 过程与形参。
 proc add {a b} {
+    # 计算表达式，将结果保存到 sum。
     set sum [expr {$a + $b}]
+    # 返回当前过程的结果并结束该过程。
     return $sum
 }
 
 # `return`：退出当前 proc，并且把指定值作为这个 proc 的返回结果。
 
 # 调用
+# 将本行指定的值保存到变量 result。
 set result [add 10 20]
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "10 + 20 = $result"
 ```
 
 :::tclrun
+# 定义可复用的 Tcl 过程与形参。
 proc add {a b} {
+    # 计算表达式，将结果保存到 sum。
     set sum [expr {$a + $b}]
+    # 返回当前过程的结果并结束该过程。
     return $sum
 }
+# 将本行指定的值保存到变量 result。
 set result [add 10 20]
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "10 + 20 = $result"
 ;# 输出：10 + 20 = 30
 :::
@@ -74,20 +89,28 @@ TCL 用 args 或直接给参数默认值：
 
 ```tcl
 # 定义：b 默认是 5
+# 定义可复用的 Tcl 过程与形参。
 proc addDefault {a {b 5}} {
+    # 返回当前过程的结果并结束该过程。
     return [expr {$a + $b}]
 }
 # 只传一个参数（使用默认值）
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts [addDefault 3]   ;# 3+5=8
 # 传两个参数（覆盖默认值）
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts [addDefault 3 7] ;# 3+7=10
 ```
 
 :::tclrun
+# 定义可复用的 Tcl 过程与形参。
 proc addDefault {a {b 5}} {
+    # 返回当前过程的结果并结束该过程。
     return [expr {$a + $b}]
 }
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts [addDefault 3]     ;# 8
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts [addDefault 3 7]   ;# 10
 :::
 
@@ -103,25 +126,36 @@ args 是 TCL 特殊参数：接收调用时传入的所有参数，打包成一�
 
 :::tclrun
 ;# 定义：求任意多个数字之和
+# 定义可复用的 Tcl 过程与形参。
 proc sumAll {args} {
+    # 将本行指定的值保存到变量 total。
     set total 0
+    # 从列表逐个取出元素并执行循环体。
     foreach num $args {
+        # 计算表达式，将结果保存到 total。
         set total [expr {$total + $num}]
     }
+    # 返回当前过程的结果并结束该过程。
     return $total
 }
 ;# 调用
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts [sumAll 1 2 3 4 5]   ;# 15
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts [sumAll 10 20]       ;# 30
 :::
 
 **混合写法**（固定参数 + 可变参数）：
 
 :::tclrun
+# 定义可复用的 Tcl 过程与形参。
 proc test {a args} {
+    # 打印所示变量、提示或查询结果，供练习时核对。
     puts "a = $a"
+    # 打印所示变量、提示或查询结果，供练习时核对。
     puts "剩下所有参数args = $args"
 }
+# 调用本课定义的命令，观察过程或返回结果。
 test 10 20 30 40
 ;# 输出 a = 10，args = 20 30 40
 :::
@@ -136,12 +170,16 @@ TCL 函数内部默认访问不到外面的变量（比 Python 严格：读也�
 
 :::tclrun
 set globalVal 100 ;# 全局变量
+# 定义可复用的 Tcl 过程与形参。
 proc testGlobal {} {
     global globalVal ;# 声明使用全局变量
     set localVal 200 ;# 局部变量（函数外无法访问）
+    # 打印所示变量、提示或查询结果，供练习时核对。
     puts "全局变量 globalVal = $globalVal"
+    # 打印所示变量、提示或查询结果，供练习时核对。
     puts "局部变量 localVal = $localVal"
 }
+# 运行演示全局与局部变量作用域的过程。
 testGlobal
 :::
 
@@ -153,14 +191,20 @@ testGlobal
 
 :::tclrun
 ;# 定义函数：返回两个数的最大值
+# 定义可复用的 Tcl 过程与形参。
 proc max {x y} {
+    # 按条件执行对应 Tcl 分支。
     if {$x > $y} {
+        # 返回当前过程的结果并结束该过程。
         return $x
     } else {
+        # 结束当前 Tcl 代码体或多行构造。
+        # 返回当前过程的结果并结束该过程。
         return $y
     }
 }
 ;# 调用
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "max(5, 9) = [max 5 9]"
 ;# 输出：max(5, 9) = 9
 :::
@@ -168,8 +212,10 @@ puts "max(5, 9) = [max 5 9]"
 ## proc 核心语法总结（文档原文） {#summary}
 
 ```tcl
+# 定义可复用的 Tcl 过程与形参。
 proc 函数名 {参数1 参数2 ...} {
     ;# 函数体
+    # 返回当前过程的结果并结束该过程。
     return 返回值
 }
 ```
@@ -195,20 +241,30 @@ proc 函数名 {参数1 参数2 ...} {
 :::tclrun
 ;# 参考答案（先自己写再对照）
 ;# 1
+# 定义可复用的 Tcl 过程与形参。
 proc area {w h} { return [expr {$w * $h}] }
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "面积 = [area 3 4]"          ;# 12
 
 ;# 2
+# 定义可复用的 Tcl 过程与形参。
 proc greet {name {prefix "Hello"}} { return "$prefix, $name!" }
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts [greet "TCL"]                ;# Hello, TCL!
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts [greet "TCL" "Hi"]           ;# Hi, TCL!
 
 ;# 3
+# 定义可复用的 Tcl 过程与形参。
 proc avg {args} {
+    # 将本行指定的值保存到变量 total。
     set total 0
+    # 从列表逐个取出元素并执行循环体。
     foreach num $args { set total [expr {$total + $num}] }
+    # 返回当前过程的结果并结束该过程。
     return [expr {$total / double([llength $args])}]
 }
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts [avg 1 2 3 4]                ;# 2.5
 :::
 

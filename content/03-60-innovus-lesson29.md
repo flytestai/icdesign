@@ -49,16 +49,27 @@ summary: 真正的 Debug 不是看到报错就直接改命令，而是先判断�
 
 ```tcl
 # 先生成报告，不先修改数据库
+# 列出当前约束中的时钟及其定义。
 report_clocks
+# 列出分析视图及 Setup/Hold 使用状态。
 report_analysis_views
+# 第 1 行　报告所选时钟树的实例、Sink 或时序统计。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_clock_trees \
     -file reports/debug_clock_trees.rpt
+# 第 1 行　输出各平衡组的成员、目标和偏斜指标。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_skew_groups \
     -file reports/debug_skew_groups.rpt
+# 第 1 行　输出时钟树后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS \
     -outDir reports/debug_setup
+# 第 1 行　输出时钟树后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS -hold \
     -outDir reports/debug_hold
+# 打开 Clock Tree Debugger 核对时钟树。
 gui_ctd_open
 ```
 
@@ -95,10 +106,15 @@ gui_ctd_open
 
 ```tcl
 # 查所有时钟树的 sink 数、latency、skew，先确认树建全了
+# 第 1 行　报告所选时钟树的实例、Sink 或时序统计。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_clock_trees \
     -file reports/clock_trees_missing_sink.rpt
+# 第 1 行　输出各平衡组的成员、目标和偏斜指标。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_skew_groups \
     -file reports/skew_groups_missing_sink.rpt
+# 打开 Clock Tree Debugger 核对时钟树。
 gui_ctd_open
 ```
 
@@ -132,8 +148,11 @@ gui_ctd_open
 
 ```tcl
 # 按 group 查 skew，定位是哪个组不达标
+# 第 1 行　输出各平衡组的成员、目标和偏斜指标。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_skew_groups \
     -file reports/skew_debug.rpt
+# 打开 Clock Tree Debugger 核对时钟树。
 gui_ctd_open
 ```
 
@@ -177,7 +196,9 @@ gui_ctd_open
 ```tcl
 # 仅在 Pre-CTS 数据库副本上做诊断
 # Cluster 阶段进行 DRV Buffering，不做完整 Skew Balancing
+# 设置本轮时钟树综合的目标、库候选或路由属性。
 set_ccopt_property balance_mode cluster
+# 执行选定模式的 CCOpt 时钟实现流程。
 ccopt_design
 ```
 
@@ -201,6 +222,8 @@ Cluster 阶段适合先检查最大 Insertion Delay 路径是否合理，尤其�
 
 ```tcl
 # 报 setup（慢角），看违例路径分布
+# 第 1 行　输出时钟树后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS \
     -outDir reports/setup_before_fix
 ```
@@ -216,6 +239,8 @@ timeDesign -postCTS \
 
 ```tcl
 # 仅用于 CCOpt-CTS 或项目规定的 Post-CTS Setup 修复流程
+# 第 1 行　执行时钟树后优化，具体范围取决于当前模式。
+# 第 2 行　把结果归档到指定报告目录。
 optDesign -postCTS \
     -outDir reports/setup_after_fix
 ```
@@ -224,6 +249,8 @@ optDesign -postCTS \
 
 ```tcl
 # 报 hold（快角），判断是否需要插 delay buffer
+# 第 1 行　输出时钟树后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS -hold \
     -outDir reports/hold_before_fix
 ```
@@ -238,11 +265,17 @@ Hold 违例常见原因：
 
 ```tcl
 # 在项目允许的 Post-CTS Hold Fix 流程中使用
+# 第 1 行　执行时钟树后的 Hold 优化。
+# 第 2 行　给主命令传入 -holdVioData 这一配置项。
 optDesign -postCTS -hold \
     -holdVioData reports/hold_vio_data.rpt
 # 修复后重新检查
+# 第 1 行　输出时钟树后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS -hold \
     -outDir reports/hold_after_fix
+# 第 1 行　输出时钟树后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS \
     -outDir reports/setup_after_hold_fix
 ```
@@ -282,6 +315,8 @@ holdVioData 报告可以显示为什么某些违例没有被修复，例如：
 
 ```tcl
 # 仅执行 DRV 修复
+# 第 1 行　执行时钟树后的 DRV 优化。
+# 第 2 行　把结果归档到指定报告目录。
 optDesign -postCTS -drv \
     -outDir reports/clock_drv_fix
 ```
@@ -291,6 +326,7 @@ optDesign -postCTS -drv \
 ```tcl
 # 如果项目要求优化 Fanout Load，
 # 应在相关 optDesign 阶段之前按 Flow 设置
+# 调整当前阶段优化器设置。
 setOptMode -fixFanoutLoad true
 ```
 
@@ -317,6 +353,8 @@ Cadence 19.11 用户指南说明，默认 optDesign 不修 Fanout Violations；�
 
 ```tcl
 # 示例：替换为实际 ICG 实例和 Liberty Pin 名称
+# 第 1 行　按所选路径、视图和分析类型生成时序报告。
+# 第 2 行　限定路径的终点对象。
 report_timing \
     -to [get_pins u_icg/EN]
 ```
@@ -342,8 +380,11 @@ report_timing \
 
 ```tcl
 # 列出所有 view，确认是否只有一个 view 失败
+# 列出分析视图及 Setup/Hold 使用状态。
 report_analysis_views
+# 列出当前约束中的时钟及其定义。
 report_clocks
+# 检查时序测试覆盖与未分析项目。
 report_analysis_coverage
 ```
 
@@ -378,6 +419,8 @@ CCOpt Log 不只是记录命令执行成功或失败。它还包含阶段性 Sla
 
 ```tcl
 # CCOpt 完成后查看当前最差时序链
+# 第 1 行　追踪当前报告条件下最差的时钟链。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_worst_chain \
     -file reports/worst_chain_current.rpt
 ```
@@ -474,31 +517,51 @@ report_ccopt_worst_chain \
 # CTS Debug / Diagnosis / Optional Repair
 # 教学模板：命令选项以本机 man 和项目 Flow 为准
 # =========================================================
+# 将本行指定的值保存到变量 run_id。
 set run_id "cts_debug_01"
+# 将本行指定的值保存到变量 rpt_dir。
 set rpt_dir "reports/$run_id"
+# 将本行指定的值保存到变量 chk_dir。
 set chk_dir "checkpoints/$run_id"
+# 创建此步骤要写入的目录。
 file mkdir $rpt_dir
+# 创建此步骤要写入的目录。
 file mkdir $chk_dir
 # 1. Save the original database
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign "$chk_dir/before_debug.enc"
 # 2. Clock / MMMC baseline
+# 列出当前约束中的时钟及其定义。
 report_clocks
+# 列出分析视图及 Setup/Hold 使用状态。
 report_analysis_views
+# 检查时序测试覆盖与未分析项目。
 report_analysis_coverage
 # 3. Clock Tree / Skew Group
+# 第 1 行　报告所选时钟树的实例、Sink 或时序统计。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_clock_trees \
     -file "$rpt_dir/clock_trees.rpt"
+# 第 1 行　输出各平衡组的成员、目标和偏斜指标。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_skew_groups \
     -file "$rpt_dir/skew_groups.rpt"
 # 4. Setup / Hold
+# 第 1 行　输出时钟树后的默认类型时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS \
     -outDir "$rpt_dir/setup_before"
+# 第 1 行　输出时钟树后的 Hold 时序检查，并核对使用的 View。
+# 第 2 行　把结果归档到指定报告目录。
 timeDesign -postCTS -hold \
     -outDir "$rpt_dir/hold_before"
 # 5. Open Clock Tree Debugger
+# 打开 Clock Tree Debugger 核对时钟树。
 gui_ctd_open
 # 6. Current worst chain after CCOpt
 # This is the current worst chain, not a historical log snapshot.
+# 第 1 行　追踪当前报告条件下最差的时钟链。
+# 第 2 行　指定输入或输出文件，请结合主命令判断。
 report_ccopt_worst_chain \
     -file "$rpt_dir/worst_chain_current.rpt"
 # 7. Optional: repair only after confirming root cause
@@ -527,7 +590,9 @@ report_ccopt_worst_chain \
 # report_ccopt_skew_groups \
 #     -file "$rpt_dir/skew_groups_after.rpt"
 # 9. Save reviewed result
+# 保存数据库快照与恢复所需的配套数据。
 saveDesign "$chk_dir/after_debug_review.enc"
+# 打印所示变量、提示或查询结果，供练习时核对。
 puts "CTS DEBUG REVIEW FINISHED: $run_id"
 ```
 
