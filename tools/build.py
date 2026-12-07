@@ -481,6 +481,8 @@ def render_block(name, arg, body):
     if name == "note":
         head = f'<div class="note-h">{inline(arg)}</div>' if arg else ""
         return f'<div class="note">{head}{md(chr(10).join(body))}</div>'
+    if name == "fold":
+        return f'<details class="note"><summary>{inline(arg)}</summary>{md(chr(10).join(body))}</details>'
     if name == "check":
         items = "".join(f'<li>{inline(l.strip()[2:])}</li>' for l in body if l.strip().startswith("- "))
         return f'<div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul>{items}</ul></div>'
