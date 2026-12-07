@@ -170,15 +170,16 @@
       <p class="hero-en">Lesson 7: Macro Placement and SRAM/ROM Planning</p>
       <p class="hero-sum">Macro 是预设计好的大功能模块，位置一旦锁定几乎不能改，所以 floorplan 做得好不好八成取决于它们摆得对不对。本课除 LEF、朝向、Halo 之外，给出完整方法论：五条核心原则（靠紧逻辑/不切碎标准单元区/预留通道/考虑朝向/兼顾布线层）、SRAM 与 ROM 的四条规划判据（靠近使用者/读写频率不同要求不同/接口方向匹配/噪声分区）、四种布局模式对比（边缘/分布/集中/混合）、PowerPlan 与 Floorplan 为何必须同步迭代（macro 横跨 stripe 会切断供电）、七条检查清单与七步实战流程。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈66 分钟</span>
+        <span class="pill" title="按正文、代码和练习估算，实机操作与工具运行另计">阅读估算 ≈67 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="66"><section class="ch" id="l7" data-ch="l7" data-title="第 7 课时｜Macro 摆放与 SRAM / ROM 位置规划">
+    <article id="article" data-est-min="67"><section class="ch" id="l7" data-ch="l7" data-title="第 7 课时｜Macro 摆放与 SRAM / ROM 位置规划">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l7"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
-  <div class="goal"><span>本章目标</span>能说出 Standard Cell、Hard Macro 和 SRAM / ROM；能从 LEF 和数据库中识别 Macro；能说清 Macro 的摆放风格和位置规划原则；能独立完成 R0、R90、R180、R270、MX、MY 等方向；能解释 Macro Pin 朝向、Halo 和 Channel；能独立完成在 Innovus 中移动、旋转和固定 Macro；使用 Tcl 完成 Macro 摆放，并检查合法性。</div>
+  <div class="note"><div class="note-h">本课实训</div><ul><li>主任务（建议实操 25–35 分钟）：Macro 位置与朝向。</li><li>交付：两份摆位候选、合法方向与最终坐标。</li><li>跟做范围：Halo、Blockage 和通道的尺寸试验留给第 08 课。</li><li><a href="/lesson/03-01-innovus-plan/#practice">统一项目与各阶段验收</a></li></ul></div>
+<div class="goal"><span>本章目标</span>能说出 Standard Cell、Hard Macro 和 SRAM / ROM；能从 LEF 和数据库中识别 Macro；能说清 Macro 的摆放风格和位置规划原则；能独立完成 R0、R90、R180、R270、MX、MY 等方向；能解释 Macro Pin 朝向、Halo 和 Channel；能独立完成在 Innovus 中移动、旋转和固定 Macro；使用 Tcl 完成 Macro 摆放，并检查合法性。</div>
 <div class="scene"><div class="scene-h">工作场景 · 网表里除了标准单元，还有一堆「大块头」——SRAM、ROM、PLL、模拟 IP。它们不能像标准单元那样被随意摆放和优化，位置一旦定死就几乎不能再改。<strong>你的 floorplan 做得好不好，八成取决于这些大块头摆得对不对。</strong> 这一课讲怎么摆它们。</div><div class="scene-b"></div></div>
 <div class="term open">
   <div class="term-h"><span class="term-en">Macro</span><span class="term-zh">宏单元</span></div>
@@ -217,7 +218,6 @@
 <p><strong>SRAM / ROM 规划的四个重点（与 macro 略有不同）</strong></p>
 <div class="tbl"><table><thead><tr><th>重点</th><th>说明</th></tr></thead><tbody><tr><td><strong>靠近数据通路</strong></td><td>缩短关键数据路径</td></tr><tr><td><strong>电源完整性</strong></td><td>接入 PG 网络，控制 IR Drop</td></tr><tr><td><strong>通道预留</strong></td><td>预留足够布线与 PG 连接空间</td></tr><tr><td><strong>方向与镜像</strong></td><td>匹配接口方向，满足时序与布局</td></tr></tbody></table></div>
 <p><strong>SRAM 为什么要单独强调「靠近数据通路」</strong> 因为 SRAM 是<strong>高频访问</strong>的存储，它的地址、数据、控制线每个周期都要翻转。<strong>离得远一点，线就长一点，延迟和功耗都上去。</strong> 而普通 macro（如模拟 IP）访问频率低，位置就没那么敏感。</p>
-<h4>1.1 Standard Cell 与 Macro 的区别</h4>
 <h4>1.1 Standard Cell 与 Macro 的区别</h4>
 <div class="tbl"><table><thead><tr><th>对象</th><th>物理特点</th><th>后端处理方式</th></tr></thead><tbody><tr><td>Standard Cell</td><td>尺寸较小、按 Row / Site 网格摆放，可由工具优化和移动</td><td>由 Placement 工具大量自动摆放</td></tr><tr><td>Hard Macro</td><td>尺寸较大、内部结构已固定，通常不能拆成普通标准单元</td><td>需要先规划位置、方向、Halo、Pin Access 和电源</td></tr><tr><td>Soft Macro</td><td>通常是 RTL / 逻辑层次模块，物理形态较灵活</td><td>可通过模块约束、Guide / Region / Fence 引导布局</td></tr></tbody></table></div>
 <h4>1.2 Innovus 如何认识一个 Hard Macro？</h4>
@@ -403,7 +403,8 @@
 <div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">位置规划决定上限 —— macro 摆在哪，决定了时序最好能做到多好</span><span class="ln ">                    （摆错了，后面怎么优化都追不回来）</span><span class="ln ">PowerPlan 决定稳定性 —— 电供得稳不稳，决定了能不能稳定工作</span><span class="ln ">                    （供电不好，时序和功能都会飘）</span></code></pre></div>
 <p><strong>为什么这俩必须同步</strong> 因为<strong>它们是互相制约的</strong>：</p>
 <div class="tbl"><table><thead><tr><th>如果不同步</th><th>会怎样</th></tr></thead><tbody><tr><td>先定位置，后补 PG</td><td>PG 挤不进通道，只能降规格或挪 macro</td></tr><tr><td>先画 PG，后摆 macro</td><td>macro 只能塞在 PG 缝隙里，位置不理想</td></tr><tr><td>同步迭代</td><td>每摆一个 macro，立刻确认它能不能接上电</td></tr></tbody></table></div>
-<h3>七、Halo 与 Macro Channel</h3>
+<h3>七、进阶参考：Halo 与 Macro Channel</h3>
+<p>本课先确定 Macro 坐标、合法方向和引脚朝向。Halo 尺寸、通道净宽及阻挡策略集中在 <a href="/lesson/03-39-innovus-lesson8/#l8">第 08 课</a> 用两个候选方案验证。</p>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l7-5.png" data-fig="stage3-l7-5.png"><img src="/fig/stage3-l7-5.png" alt="图 7-13 Halo 是 Macro 周围的 Placement Keep-out；Channel 是宏之间留出的空间" loading="lazy" decoding="async"></a><figcaption>图 7-13 Halo 是 Macro 周围的 Placement Keep-out；Channel 是宏之间留出的空间</figcaption></figure>
 <h4>7.1 Halo 是什么？</h4>
 <p>Halo 是围绕 Hard Macro 的放置保留区域，限制普通 Block / Standard Cell 在指定距离内摆放，以减少 Macro Pin Access 附近的拥塞，并为部分物理单元、缓冲器和后续修复预留空间。</p>
@@ -417,7 +418,7 @@
 <p>= 40 − 5 − 5 = 30 μm</p>
 <p>30 μm 只是扣除 Halo 后的几何净宽，并不代表 30 μm 全部都可用于信号布线。还需要考虑 Macro OBS、Pin 密度、PG Straps、金属层方向、Via、缓冲器需求和穿越通道的信号数量。</p>
 <p><strong>Halo 不是越大越好</strong> Halo 过小可能造成 Pin Access / 拥塞；过大则挤压标准单元区域和通道。应结合 Pin 密度、缓冲器需求、PG 规划和试布线结果调整。</p>
-<h3>八、Placement Blockage：保护通道和预留区域</h3>
+<h3>八、进阶参考：保护通道与预留区域</h3>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l7-6.png" data-fig="stage3-l7-6.png"><img src="/fig/stage3-l7-6.png" alt="图 7-14 Hard、Soft、Partial、Macro-Only Placement Blockage 的差异" loading="lazy" decoding="async"></a><figcaption>图 7-14 Hard、Soft、Partial、Macro-Only Placement Blockage 的差异</figcaption></figure>
 <div class="tbl"><table><thead><tr><th>类型</th><th>作用</th><th>典型用途</th></tr></thead><tbody><tr><td>Hard</td><td>普通 Block 和 Cell 都不能放入</td><td>必须保持空白的区域</td></tr><tr><td>Soft</td><td>普通 Placement 阶段避开；后续优化、CTS、ECO 等阶段仍可能允许特定修复单元进入</td><td>为修复 Buffer / Inverter 等留出可控空间</td></tr><tr><td>Partial</td><td>限制区域内允许的最大放置密度</td><td>局部密度过高时降低拥塞</td></tr><tr><td>Macro-Only</td><td>禁止 Macro 放入；Standard Cell 可以使用</td><td>不希望其他宏进入、但允许标准单元利用的区域</td></tr></tbody></table></div>
 <p>Placement Blockage 只约束放置，不等于禁止信号布线。如果要限制某些金属层穿过某区域，需要另行建立 Routing Blockage。</p>

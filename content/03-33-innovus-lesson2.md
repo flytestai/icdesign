@@ -11,6 +11,13 @@ summary: 本课把前端的门级网表、物理库、时序库和约束正确�
 
 ## 第 2 课时｜设计导入与数据库初始化 {#l2}
 
+:::note 本课实训
+- 主任务（建议实操 25–35 分钟）：导入与恢复。
+- 交付：l02_init.enc、顶层/对象数、视图与导入日志。
+- 跟做范围：GUI 或 Tcl 任选一条主走法，再核对另一条。
+- [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
+:::
+
 课时定位：阶段三：40nm INNOVUS 项目实操；Innovus 的使用（2 课时）第 2 / 2 课时。
 
 #### 一、本课学完你能做什么
@@ -643,9 +650,9 @@ Warning 与 Error：Warning 不等于 Error。部分纯物理单元可能没有�
 #### 九、本课实操考核
 
 :::lab 完整走一遍导入流程
-1. 准备好网表，用 `grep "module " your_netlist.v | head` 确认顶层模块名；
+1. 对照综合交付清单和网表层次核对顶层名，导入后再用 `dbGet top.name` 回读；
 2. 找到 technology LEF 和 standard cell LEF，记住它们的路径；
-3. 启动 Innovus，打开 File → Import Design，逐项填：Verilog / LEF 列表（tech 在前）/ LIB / SDC / MMMC；
+3. 启动 Innovus，打开 File → Import Design，填写 Verilog、Top、LEF（tech 在前）和 MMMC；在 MMMC 中关联 LIB、SDC 与 RC 数据；
 4. 点 OK 后在命令窗确认 `init_design` 没有 ERROR，**警告要逐条看**；
 5. 用 `dbGet top.name` 确认顶层模块名，和你预期的对一遍；
 6. 打开 Design Browser，核对 Ports、Nets、StdCells 的数量；

@@ -36,6 +36,8 @@ import re
 import shutil
 import sys
 from datetime import datetime
+from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONTENT = os.path.join(ROOT, "content")
@@ -1059,7 +1061,7 @@ PAGE = HEAD + """
       <p class="hero-en">{en}</p>
       <p class="hero-sum">{summary}</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈{estMin} 分钟</span>
+        <span class="pill" title="{estTip}">{estLabel} ≈{estMin} 分钟</span>
         <span class="pill">课表学时 {hours}</span>
         {tagPills}
       </div>
@@ -1256,7 +1258,9 @@ def build_lesson(L, plan, by_id):
         stageAnchor=f"stage-{stage}", stageName=STAGE_NAME.get(stage, ""),
         lessonNo=L.get("no", ""), en=L.get("en", ""),
         summary=inline(L.get("summary", "")), minutes=L.get("minutes", 40),
-        estMin=lest,
+        estMin=lest, estLabel="阅读估算" if stage == 3 else "预计学习",
+        estTip=("按正文、代码和练习估算，实机操作与工具运行另计" if stage == 3 else
+                "按正常阅读速度估算的预计学习时长，用于防刷分校验"),
         hours=L.get("hours", "—"), tagPills=tagPills, article=article, figure_assets=figure_assets,
         prevNext=prev_next, refbar=backlink,
     ).replace("%%AUTHCHIP%%", AUTH_CHIP)
@@ -1529,6 +1533,22 @@ def prune_lesson_dirs(keep_ids):
     return removed
 
 
+def build_stage3_download():
+    source = Path(ROOT) / "training" / "stage3"
+    target = Path(WEB) / "downloads" / "stage3-innovus-lab.zip"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    files = (
+        "README.md", "flow.tcl", "project.example.tcl", "review.py", "inputs/top.sdc",
+        "rtl/stage3_block.v", "steps/README.md", "cases/handoff-sample.csv",
+        "cases/handoff-template.csv", "cases/post_cts_before.csv",
+        "cases/post_cts_candidate.csv", "cases/post_cts_repaired.csv", "cases/diagnostics.csv",
+    )
+    with ZipFile(target, "w", compression=ZIP_DEFLATED) as archive:
+        for name in files:
+            text = (source / name).read_text(encoding="utf-8")
+            archive.writestr(ZipInfo(name), text.encode("utf-8"), compress_type=ZIP_DEFLATED)
+
+
 def main():
     for d in (LESSONS, DATA):
         os.makedirs(d, exist_ok=True)
@@ -1545,6 +1565,7 @@ def main():
         build_lesson(L, plan, by_id)
     build_home(lessons, len(gloss), plan)
     build_subpages(lessons, len(gloss))
+    build_stage3_download()
 
     cat = {
         "version": datetime.now().strftime("%Y.%m.%d"),

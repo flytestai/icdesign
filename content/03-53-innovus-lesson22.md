@@ -11,6 +11,13 @@ summary: DRV 全称 Design Rule Violation，中文叫设计规则违例。本课
 
 ## 第 24 课时｜Post-CTS DRV 修复与时钟/数据路径质量 {#l24}
 
+:::note 本课实训
+- 主任务（建议实操 25–35 分钟）：DRV 分类与修复。
+- 交付：一件 DRV 故障的目标与连带影响。
+- 跟做范围：区分 Clock Net 与 Data Net。
+- [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
+:::
+
 :::goal 能说出四类基本 DRV（max transition / max capacitance / max fanout / max length）各自在防什么；能解释为什么时钟网络和数据网络的 DRV 要求不一样；能读懂 DRV 报告，定位到具体是哪个网络、超了多少、什么原因；能在 buffer sizing、buffer insertion、拆扇出三种修法之间做选择，并说出各自代价；能按「先修 DRV、再修 hold、回头看 setup」的顺序收敛；能判断 DRV 是否达到可以进 detailed route 的标准。
 :::
 :::scene 时序（setup/hold）管的是「快慢」，DRV 管的是「信号质量」。一个信号如果边沿太缓、带不动负载、扇出太多、线拉得太长，即便时序数字好看，实际也可能采错、可靠性和寿命都会打折。**DRV 不过关，等于这个设计只是「纸面上能跑」。** 这一课讲四类 DRV 怎么查、怎么修。
@@ -352,7 +359,7 @@ timeDesign -postCTS -hold \
 #### 12.1 实际操作步骤
 
 - 启动 Innovus 20.10。
-- 恢复第二十课 CTS 完成并保存的 Post-CTS 数据库，或使用当前 Post-CTS 修复分支。
+- 恢复[第 22 课](/lesson/03-51-innovus-lesson20/#l22) CTS 完成并保存的 Post-CTS 数据库，或使用当前 Post-CTS 修复分支。
 - 确认底部不再显示 Not in Memory。
 - 点击顶部 Timing 菜单，查找 Timing / Constraint 报告入口。
 - 点击 Clock 菜单，查找 Clock Tree 相关检查入口。

@@ -170,17 +170,23 @@
       <p class="hero-en">Lesson 40: Design for Manufacturability</p>
       <p class="hero-sum">DRC 全绿不代表能造好。本课讲 DFM：天线效应的三道防线、CMP 密度梯度、宽金属开槽、Well Proximity 与 STI 应力、Latch-up 与 ESD 保护环，把「工厂良率」这件设计者平时看不见的事变成可检查的项。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈31 分钟</span>
+        <span class="pill" title="按正文、代码和练习估算，实机操作与工具运行另计">阅读估算 ≈32 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="31"><section class="ch" id="l40" data-ch="l40" data-title="第 40 课时｜ChipFinish 之 DFM 可制造性设计">
+    <article id="article" data-est-min="32"><section class="ch" id="l40" data-ch="l40" data-title="第 40 课时｜ChipFinish 之 DFM 可制造性设计">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l40"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
-  <p>DRC 全绿只是入场券：DFM 关心的是「造出来有多少片是好的」</p>
+  <div class="note"><div class="note-h">本课实训</div><ul><li>主任务（建议实操 30–40 分钟）：DFM 与填充。</li><li>交付：l40_finish_candidate.enc 或项目流程等价节点、密度与复检。</li><li>跟做范围：缺签核工具时完成报告演练并记录 NOT RUN。</li><li><a href="/lesson/03-01-innovus-plan/#practice">统一项目与各阶段验收</a></li></ul></div>
+<p>DRC 全绿只是入场券：DFM 关心的是「造出来有多少片是好的」</p>
 <div class="goal"><span>本章目标</span>能解释 DRC 与 DFM 的根本区别：一个查&quot;能不能画出来&quot;，一个查&quot;造出来良率如何&quot;；能独立完成天线效应的三道防线：比例计算、跳层释放、二极管保护；能解释 CMP 为什么要求金属密度均匀，以及 Window / Step 的作用；能独立完成宽金属开槽（Slotting）的触发条件与做法；能解释 Well Proximity Effect 与 STI Stress 为什么只对模拟电路致命；能说出 Latch-up 与 ESD 的版图约束：保护环、间距、双孔；能解释 Recommended Rules（RDR）与 DFM 打分的意义；建立一套 DFM 自查清单，能在交付前把明显问题挡掉。</div>
 <div class="scene"><div class="scene-h">工作场景 · DRC 全绿、LVS 通过，看着可以送片了。<strong>但 Foundry 会告诉你「这样造出来良率很低」。</strong> 因为 DRC 只查「几何画得合不合规则」，不查「造出来会不会出问题」——密度不均会 CMP 磨薄、长金属会收集电荷击穿栅氧、宽金属会翘曲。DFM 就是补这一块：<strong>从「能画出来」到「能造好」。</strong></div><div class="scene-b"></div></div>
+<h3 id="finish-entry">用第 39 课通过复验的版图开始</h3>
+<p>先检查<a href="/lesson/03-68-innovus-lesson37/#l39">第 39 课</a>的 ECO 回归和版本记录。按项目方法核对 Filler、EndCap、WellTap 与 Decap 的状态，再决定 Via Fill、Metal Fill 与密度检查。Fill 的工具、顺序、窗口和规则来自项目签核 Deck，课内示例用于解释步骤。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l36-3.png" data-fig="stage3-l36-3.png"><img src="/fig/stage3-l36-3.png" alt="局部金属密度窗口与补填的教学示意。" loading="lazy" decoding="async"></a><figcaption>局部金属密度窗口与补填的教学示意。</figcaption></figure>
+<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l36-5.png" data-fig="stage3-l36-5.png"><img src="/fig/stage3-l36-5.png" alt="Fill 靠近关键信号后可能改变耦合电容的教学示意。" loading="lazy" decoding="async"></a><figcaption>Fill 靠近关键信号后可能改变耦合电容的教学示意。</figcaption></figure>
+<p>保留 Fill 前后的 DRC / 密度报告、同口径 RC/STA 结果与实际版图版本。若执行局部 ECO 或修剪金属，使用修改完成的版图重新生成受影响的寄生与报告。第 41 课使用通过复检的最终版本。</p>
 <h3>一、DRC 通过了，为什么还可能造不好</h3>
 <figure class="fig-img"><a class="fig-a" href="/fig/dfm-scope.png" data-fig="dfm-scope.png"><img src="/fig/dfm-scope.png" alt="图 1：DRC 与 DFM 的分工。上半是硬性规则（画得出来吗），下半是软性指标（良率好不好）。DFM 常被忽略，是因为工具不报错、反馈周期又长。" loading="lazy" decoding="async"></a><figcaption>图 1：DRC 与 DFM 的分工。上半是硬性规则（画得出来吗），下半是软性指标（良率好不好）。DFM 常被忽略，是因为工具不报错、反馈周期又长。</figcaption></figure>
 <p>先建立一个基本认识：<strong>DRC 是&quot;设计规则检查&quot;，它保证版图能被光刻出来；DFM 是&quot;可制造性设计&quot;，它关心造出来的良率。</strong></p>
@@ -317,7 +323,7 @@
 <div class="pit"><div class="pit-h">常见坑 · 把天线违例当成可 waiver 的 DRC</div><div class="pit-b"><p><strong>现象</strong>：天线违例有几十个，觉得「不影响功能，waiver 掉」。</p>
 <p><strong>事实</strong>：天线效应会<strong>击穿栅氧</strong>——这是永久性物理损坏，不是性能损失。而且损坏发生在制造阶段，测试时才暴露。</p>
 <p><strong>后果</strong>：waiver 掉的那些位置，芯片做出来就是坏的；而且可能是「大部分芯片都坏」，良率直接崩。</p>
-<p><strong>正确做法</strong>：天线违例必须处理——跳层、插二极管、或断开长金属。<strong>不能 waive。</strong></p></div></div>
+<p><strong>正确做法</strong>：按项目规范评估跳层、天线二极管等修复方式，重跑适用的工艺检查。任何豁免都需要该规则和项目流程允许，并有授权审批和证据。</p></div></div>
 <div class="pit"><div class="pit-h">常见坑 · 只看全局金属密度，不管分窗口</div><div class="pit-b"><p><strong>现象</strong>：全局密度 55%，在规范内（要求 40%~70%），觉得没问题。</p>
 <p><strong>事实</strong>：Foundry 查的是<strong>分窗口密度</strong>：把版图切成固定大小（如 100μm×100μm）的窗口，每个窗口都要在范围内。全局达标，个别窗口可能只有 20% 或高到 85%。</p>
 <p><strong>后果</strong>：低密度窗口 CMP 时被过度磨薄 → 上层塌陷 → 断线或短路。高密度窗口磨不够 → 残留金属 → 短路。</p>
@@ -326,7 +332,7 @@
 <p><strong>事实</strong>：超宽金属在 CMP 时会产生「碟形凹陷」（dishing）——中间被磨得比边缘深。而且宽金属与衬底之间的应力会导致翘曲甚至开裂。</p>
 <p><strong>后果</strong>：凹陷导致该处金属变薄、电阻变大、甚至断开；应力问题可能导致长期可靠性失效。</p>
 <p><strong>做法</strong>：超过工艺规定宽度的金属必须开槽（slotting），工具通常有自动开槽功能，开完要检查是否满足最小宽度/间距要求。</p></div></div>
-<div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul><li>能说清 DRC（及格线）与 DFM（良率线）的区别</li><li>能说出天线效应的三道防线</li><li>知道天线违例不可 waiver，并解释栅氧击穿的后果</li><li>能解释 CMP 与金属密度均匀性的关系</li><li>知道密度要分窗口检查，全局平均不够</li><li>能说出宽金属开槽的两个原因</li><li>理解 DFM 动作会改几何，做完要重跑 DRC</li></ul></div>
+<div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul><li>能说清 DRC（及格线）与 DFM（良率线）的区别</li><li>能说出天线效应的三道防线</li><li>能说明天线违例的风险、修复验证和正式豁免流程</li><li>能解释 CMP 与金属密度均匀性的关系</li><li>知道密度要分窗口检查，全局平均不够</li><li>能说出宽金属开槽的两个原因</li><li>理解 DFM 动作会改几何，做完要重跑 DRC</li></ul></div>
 <h3>知识检测</h3>
 <div class="tbl"><table><thead><tr><th>题号</th><th>问题</th><th>参考答案要点</th></tr></thead><tbody><tr><td>1</td><td>DRC 与 DFM 最根本的区别是什么？</td><td>DRC 查能不能造出来（硬性），DFM 查造出来良率如何（软性）</td></tr><tr><td>2</td><td>天线效应是怎么产生的？</td><td>等离子刻蚀时长金属线收集电荷，灌进栅极击穿栅氧</td></tr><tr><td>3</td><td>天线比例怎么定义？</td><td>金属面积 ÷ 该金属所连的栅总面积</td></tr><tr><td>4</td><td>跳层为什么能降低天线比例？</td><td>比例按层单独算；把长线拆成多段不同层，每层比例都降下来</td></tr><tr><td>5</td><td>天线二极管的作用是什么？</td><td>把积累的电荷泄放到衬底，保护栅氧</td></tr><tr><td>6</td><td>天线二极管为什么必须靠近栅极？</td><td>离太远则中间那段金属仍然收集电荷，保护不到</td></tr><tr><td>7</td><td>CMP 为什么要求金属密度均匀？</td><td>金属与氧化物硬度不同，密度不均会被磨成凹凸不平</td></tr><tr><td>8</td><td>密度检查的 Window 与 Step 各是什么意思？</td><td>Window 是检查窗口大小，Step 是窗口移动步长；Step 小于 Window 才能发现梯度</td></tr><tr><td>9</td><td>为什么宽金属必须开槽？</td><td>CMP 时易磨凹（Dishing），热应力也易产生裂纹</td></tr><tr><td>10</td><td>WPE 与 STI Stress 为什么主要影响模拟电路？</td><td>都会导致阈值/迁移率漂移，数字靠余量吸收，模拟对匹配极其敏感</td></tr><tr><td>11</td><td>加保护环是为了解决什么问题？</td><td>Latch-up：收集少数载流子，阻断寄生 PNPN 的正反馈</td></tr><tr><td>12</td><td>Metal Fill 之后为什么必须重跑 STA？</td><td>Fill 引入耦合电容，寄生参数变了，旧的时序结果不再有效</td></tr></tbody></table></div>
   <div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">学完本课 · 下一课 →</button></div>

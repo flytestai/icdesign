@@ -11,6 +11,13 @@ summary: CTS 建立时钟树以后，时钟已经能够到达各个寄存器，�
 
 ## 第 33 课时｜OptCTS 优化实战：时钟树与数据路径联合优化 {#l33}
 
+:::note 本课实训
+- 主任务（建议实操 30–40 分钟）：OptCTS 数据路径优化。
+- 交付：最小改动前后 Setup、Hold、DRV 对照。
+- 跟做范围：查明完整 CCOpt 已经做过哪些优化。
+- [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
+:::
+
 :::goal 能说清 CTS 和 OptCTS 的分工（建树 vs 在树上做时序优化）；能解释为什么优化前必须先建基线（不然改了什么都不知道）；能区分 setup 优化和 hold 优化的手段，以及两者为什么会互相拆台；能说清 useful skew 在 OptCTS 里的作用和边界；能判断一次 OptCTS 是「真的变好」还是「拆东墙补西墙」（看四项对比）。
 :::
 :::scene 上一课把树建好了。但「树建好」只保证了时钟送得到，不代表数据能按时到达。**时序优化是另一件事**：同样的树，通过调驱动、插/删 buffer、以及挪动时钟相位，可以把 setup 和 hold 都推到合格。这一课讲在树上做优化，核心难点是 **setup 和 hold 天然对立**——修一个必然伤另一个。
@@ -440,7 +447,9 @@ puts "OPTCTS REVIEW FINISHED: $run_id"
 
 **命令选择说明** 若第 32 课使用完整 ccopt_design，额外 Setup Optimization 通常不需要；若使用 ccopt_design -cts，则按项目 Flow 评估 optDesign -postCTS。Hold / DRV 是否修复，以报告和项目标准为准。不要把模板中的所有优化命令全部取消注释后一次执行。
 
-:::lab 上机练一遍
+:::lab 独立验收一项数据路径优化
+可先用实训包的 CTS 基线、候选与修正版报告演练。保持同一 Mode、Corner 和单位，逐个比较 WNS、TNS 与违例数量；解释为什么功能模式的改善无法抵消扫描 Hold 的新违例。
+
 1. 恢复 Post-CTS 数据库，记录 Top、Run ID、Innovus 20.10 版本。
 2. 保存 postCTS_before_opt.enc。
 3. 运行 timeDesign -postCTS，记录 Setup WNS / TNS。

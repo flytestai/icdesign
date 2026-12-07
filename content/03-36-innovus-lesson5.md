@@ -11,6 +11,13 @@ summary: IO Pin 规划是 Floorplan 里最不能返工的一步——位置一�
 
 ## 第 5 课时｜IO Boundary 与 IO Pin 规划 {#l5}
 
+:::note 本课实训
+- 主任务（建议实操 20–30 分钟）：17 个 IO Pin。
+- 交付：四边分配、总线位序与一个合法性报告。
+- 跟做范围：进阶层选择、批量查询留到课后或第 06 课。
+- [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
+:::
+
 :::fig stage3-l5-1.png | 图 5-1 Block-level 设计中 Die/Block 边界、Core 与四边 IO Pin 分布示意
 :::
 

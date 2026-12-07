@@ -11,6 +11,13 @@ summary: 上一课 CTS 建好真实时钟树，本课修 hold。除 Hold Buffer 
 
 ## 第 23 课时｜Post-CTS 优化与 Hold 修复 {#l23}
 
+:::note 本课实训
+- 主任务（建议实操 25–35 分钟）：Hold 根因与修复。
+- 交付：一条短路径的修前修后、Setup 回归。
+- 跟做范围：用同一 Hold View 与时钟模型比较。
+- [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
+:::
+
 :::goal 能解释为什么 CTS 之后 hold 才第一次成为真问题（时钟从 ideal 变真实）；能说清 hold 违例的本质是「数据来得太早」而不是「太晚」；能判断该用 hold buffer 还是 delay cell，以及各自代价；能说清修 hold 为什么会把 setup 弄坏，以及怎么避免；能按「先修 DRV、再修 hold、回头看 setup」的顺序做 Post-CTS 收敛；能用修复前后的 WNS/TNS/违例数对比判断是否真的变好。
 :::
 :::scene CTS 建完时钟树，时钟终于变成真实的了：每个触发器的时钟到达时间都不一样。**这时候一个之前一直隐身的敌人出现了——hold 违例。** place 阶段它一直不存在（因为时钟理想），现在突然大面积冒出来。这一课讲清 hold 是怎么来的、怎么修、以及修它为什么又会把 setup 弄坏。
@@ -429,7 +436,7 @@ Cadence 用户指南给出的示例是 -200 ps，用来把 Post-CTS Hold Fix 的
 #### 12.1 实际界面操作步骤
 
 - 启动 Innovus 20.10。
-- 恢复第二十课 CTS 完成并保存的 Post-CTS 数据库副本。
+- 恢复[第 22 课](/lesson/03-51-innovus-lesson20/#l22) CTS 完成并保存的 Post-CTS 数据库副本。
 - 确认底部不再显示 Not in Memory。
 - 点击顶部 Timing 菜单，查找 Timing Report / Timing Debug 相关入口。
 - 点击顶部 Clock 菜单，查找 CCOpt Clock Tree Debugger。
@@ -508,10 +515,10 @@ saveDesign "$chk_dir/after_hold_fix.enc"
 puts "POST-CTS HOLD REVIEW FINISHED: $run_id"
 ```
 
-**完整 CCOpt 流程提醒** 如果第二十课选择完整 ccopt_design，额外的 Post-CTS Setup 优化通常不是必需的；但仍应检查 Hold，并按项目流程执行 optDesign -postCTS -hold。
+**完整 CCOpt 流程提醒** 如果[第 22 课](/lesson/03-51-innovus-lesson20/#l22)选择完整 ccopt_design，额外的 Post-CTS Setup 优化通常不是必需的；但仍应检查 Hold，并按项目流程执行 optDesign -postCTS -hold。
 
 :::lab 上机练一遍
-1. 恢复第二十课 Post-CTS Checkpoint，确认 Top Name、Run ID 和数据库状态。
+1. 恢复[第 22 课](/lesson/03-51-innovus-lesson20/#l22) Post-CTS Checkpoint，确认 Top Name、Run ID 和数据库状态。
 2. 保存 before_hold_fix.enc，记录当前数据库版本。
 3. 确认活动 Hold View、RC Corner、OCV / AOCV、CPPR 和 Clock Propagation 设置正确。
 4. 运行 timeDesign -postCTS -hold，保存优化前 Hold 报告。
@@ -544,7 +551,7 @@ hold 比较的是「下一个数据」和「当前捕获沿」，两边都含 Tc
 
 **后果**：降频对 hold 一点用没有，反而让 setup 变松、掩盖了真正的 hold 问题。
 
-**记住（第 17 课推导过，本课直接用）**：setup 与频率有关（降频可救），hold 与频率无关（只能加延迟）。
+**沿用第 17 课的同沿模型**：调整周期通常不能修复同沿 Hold。可从最短数据路径、发射和捕获时钟到达、约束与不确定性查起，再选数据路径加延迟或有依据的时钟树调整。
 :::
 
 :::pitfall 修 hold 时只盯着 hold，最后把 setup 修坏了

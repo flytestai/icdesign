@@ -11,6 +11,13 @@ summary: 先用修路来理解：一座城市已经有完整的道路网络，�
 
 ## 第 34 课时｜OptCTS 高级优化：Clock Tree ECO 与 PPA 收敛 {#l34}
 
+:::note 本课实训
+- 主任务（建议实操 30–40 分钟）：OptCTS 时钟树 ECO。
+- 交付：一处物理 ECO 或有证据的回退结论。
+- 跟做范围：复查所有受影响组；沿用第 26 课的共享分支诊断。
+- [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
+:::
+
 :::goal 能说出 Clock Tree ECO 和重跑 CTS 各自适用的场景；能先用 Buffer Tree 看清结构再动手，而不是直接改；能使用 ecoAddRepeater / ecoChangeCell / ecoDeleteRepeater 三条命令，并说出各自参数的作用；能预判一次 ECO 会影响哪些 skew group（因为分支共享）；能在 ECO 之后复验四项（skew、latency、setup/hold、DRV），确认没有按下葫芦浮起瓢。
 :::
 :::scene 时序优化跑完了，大部分都好了，就剩几条路径。**重跑整个 CTS 要几小时，还可能把好的地方弄坏。** 这时候用 ECO：直接改物理树上的几个 buffer，几分钟见效。但 ECO 有个陷阱——时钟树是共享结构，你可能在修 A 的时候把 B 弄坏了。这一课讲三条 ECO 命令，以及动手前怎么预判影响范围。

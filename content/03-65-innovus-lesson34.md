@@ -11,6 +11,13 @@ summary: Global Route 只规划 Net 经过哪些 GCell；Detailed Route 才把�
 
 ## 第 36 课时｜Detailed Route 详细布线实战 {#l36}
 
+:::note 本课实训
+- 主任务（建议实操 30–40 分钟）：Detailed Route。
+- 交付：一个 Pin Access、Open 或 DRC marker 的前后结果。
+- 跟做范围：固定一次局部修复；不要平行修改三处。
+- [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
+:::
+
 :::goal 能说清 Detailed Route 相比 Global Route 多做的那件事（把走廊变成具体 track 和 Via）；能解释 Pin Access 为什么会失败，以及它和 track 分配的关系；能说清 Iteration 0 和 Search & Repair 的区别（初次铺线 vs 反复修冲突）；能读懂 DRC 类型（short / spacing / notch / min area / via enclosure）分别是什么问题；能判断 DRC 该定向修还是回头改上游。
 :::
 :::scene Global Route 给了走廊，但版图上还一根线都没有。**Detailed Route 要真正落到「第几层、哪条 track、从哪儿打 Via」**。这一步最耗算力（几小时到几天），也最容易暴露出前面所有阶段积累的问题：pin 挤得接不进去、某片密度太高线走不动、macro 出线通道不够。这一课讲它怎么工作、以及 DRC 出来怎么处理。

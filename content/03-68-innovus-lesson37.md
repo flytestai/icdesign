@@ -11,6 +11,13 @@ summary: 本课在已布线的设计上做增量优化。除 optDesign -postRout
 
 ## 第 39 课时｜OptRoute 实战：Post-Route ECO 与增量布线 {#l39}
 
+:::note 本课实训
+- 主任务（建议实操 30–40 分钟）：OptRoute ECO。
+- 交付：l39_eco_accept.enc、重新提取及 ECO 复验。
+- 跟做范围：不可复现或恶化其他场景时回退。
+- [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
+:::
+
 :::goal 能说清 OptRoute 和之前 Route 的关系（不是重布，是在已布线基础上做局部优化）；能解释 optDesign -postRoute 与 incremental route 各自改什么；能在 ECO 前保存基线和数据库，并在改完之后对比四项指标；能读懂 DRC marker 的五个字段，判断该修哪一条；能处理 ECO 后常见的三类问题（open / short / 修改过的 net）。
 :::
 :::scene 布完了、DRC 也修了一轮，但离签核还有距离：时序没到、还有些 DRC。**全部重布代价太大**（几小时甚至几天），而且会把已经好的地方弄坏。OptRoute 就是在已布好的线上做局部优化：调驱动、局部重布、定向修 DRC。这一课的核心是「精准下刀」，不动大范围。
@@ -567,7 +574,7 @@ OptRoute 不能只看 WNS。必须同时比较 Setup、Hold、DRC、Open Net、�
 #### 11.1 实际操作步骤
 
 - 启动 Innovus 20.10。
-- 恢复第三十六课保存的最终 Routed / Chip Finishing 数据库副本。
+- 恢复[第 38 课](/lesson/03-67-innovus-lesson36/#l38)保存的 `l38_eco_base.enc` 布线基线数据库副本。
 - 确认设计已载入，底部不再显示 Not in Memory。
 - 保存一个新的 OptRoute 工作 Checkpoint。
 - 在 Layout View 中选中目标 Net / Instance，或通过 Timing Report / GTD 定位关键路径。

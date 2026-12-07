@@ -11,6 +11,13 @@ summary: Powerplan 是建立 VDD/VSS 供电网络的过程，公司里一般由 
 
 ## 第 10 课时｜Floorplan 阶段：供电网络搭建与 Ring / Stripe {#l10}
 
+:::note 本课实训
+- 主任务（建议实操 25–35 分钟）：Ring / Stripe。
+- 交付：一次全局网映射和一组 Ring/Stripe 的版图证据。
+- 跟做范围：压降推导见第 09 课；IR/EM 热点留给第 12 课。
+- [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
+:::
+
 :::goal 能说出 Follow Pin / Power Ring / Power Stripe 三种结构各自给谁供电、三者怎么接力；能解释 EM 为什么会把线「吃掉」（侵蚀与堆积）、为什么金属必须留两层给 top；能在 Innovus 里建立 Global Net Connection、画出 Core Ring 与 Stripe 并让它们真正连通；能用 verifyConnectivity 查 VDD/VSS 有没有 open、用 verify_drc 查几何违规；能说出删电源线时 -use 和 -shape 两个参数必须同时给的原因。
 :::
 :::scene 这一步之前，版图上是一块「没有电」的地——单元摆上去也不工作，因为没人给它们送 VDD 和 VSS。Powerplan 就是给整块芯片铺一套供电网：从外部的 pad 进来，绕一圈 Ring，穿过 Stripe，最后贴到每一行单元的 Follow Pin 上。**这一步做错了后面全废**——供电不够，芯片跑不起来；线打得太宽，信号线没地方走。
@@ -674,7 +681,7 @@ editDelete -use {POWER} -shape {RING}
 
 **为什么"约束文件"也算成果** 因为它记录了「为什么画这么宽」——三个月后别人问「这条 Stripe 为什么是 3μm」，你能从约束文件里查到依据，而不是"当时试出来的"。
 
-### 二之四、参数怎么定？公式速查与经验值
+### 二之四、进阶速查：Ring / Stripe 参数依据
 
 :::fig pp-params-est.jpg | 图 10-11 参数七项、四个估算公式、四步演进、条带宽度三档对比与工程经验
 :::
@@ -958,7 +965,7 @@ saveDesign ../output/powerplan_ring_stripe_part1.enc
 
 重要：Ring / Stripe 还不等于完整供电 本课创建了 PG 逻辑映射、Ring 和 Stripe 的基础形状，但尚未完成所有 Via、Special Route、Follow Pin 和 Macro PG 连接。不要因为屏幕上已经看到 Ring / Stripe，就认为所有标准单元和 SRAM 都已经真正连通。下一课 Part 2 会完成这些步骤。
 
-### 八之二、IR Drop / EM 怎么验：先看懂两张热图
+### 八之二、进阶预览：IR Drop / EM 热图
 
 :::fig pp-ir-em-verify.jpg | 图 10-18 四类验证（静态 IR / 动态 IR / EM / SSN）对照、IR 与 EM 热图、七步分析流程与签核关注点
 :::

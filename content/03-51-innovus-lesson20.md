@@ -11,6 +11,13 @@ summary: CTS 的任务是把 Ideal Clock 变成实际的时钟网络。它会在
 
 ## 第 22 课时｜正式运行 CTS 与结果初步分析 {#l22}
 
+:::note 本课实训
+- 主任务（建议实操 30–40 分钟）：首次 CTS。
+- 交付：l22_cts.enc、Sink 覆盖、时钟树与最差路径。
+- 跟做范围：确认使用完整 CCOpt 还是仅建树模式。
+- [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
+:::
+
 :::goal 能解释 ccopt_design -cts 与完整 ccopt_design 的执行区别；能独立完成 CTS 运行前数据库备份和前置检查；能解释 Clustering、Virtual Balancing、Physical Implementation 三个内部阶段；在正确的 Post-CTS 约束和活动视图下执行 CTS；生成 Clock Tree、Skew Group 和 Post-CTS Timing 报告；检查 Clock Buffer 数量、Tree Level、Area、Insertion Delay 和 Skew；使用 CCOpt Clock Tree Debugger 进行树状检查和 Layout Cross-Probing；识别常见 CTS 失败原因，并学会从同一 Pre-CTS Checkpoint 恢复重跑。
 :::
 :::scene 前置条件确认完了，参数也配好了，现在真正按下「执行」。这一课讲三件事：**跑之前必须先备份**（CTS 失败率高，没备份就得从头做）、**工具内部在三个阶段做什么**（知道这个才能判断失败在哪一步）、**跑完怎么验**（光看「完成」两个字不算数）。CTS 是后端流程里最容易一次跑不对的一步，所以「能重跑」和「知道错在哪」比「一次做对」更实际。
@@ -25,7 +32,7 @@ CTS 的任务是把 Ideal Clock 变成实际的时钟网络。它会在时钟源
 
 | 步骤 | 操作 | 要得到的证据 |
 |---|---|---|
-| 1. 恢复数据库 | 恢复第十九课配置完成的 Placement 候选数据库 | Top、Run ID、数据库状态正确 |
+| 1. 恢复数据库 | 恢复[第 21 课](/lesson/03-50-innovus-lesson19/#l21)配置完成的 Placement 候选数据库 | Top、Run ID、数据库状态正确 |
 | 2. 前置检查 | 运行 CTS prerequisite / CTS config 检查 | 没有未解决的 Blocking Error |
 | 3. 运行 CTS | 选择 ccopt_design 或 ccopt_design -cts | Log 正常完成，时钟树被建立 |
 | 4. 详细布线 | CCOpt / CCOpt-CTS 自动调用 NanoRoute 对 Clock Net 详细布线 | 时钟网络布线结果 |
@@ -441,7 +448,7 @@ puts "CTS RUN FINISHED: $run_id"
 不要执行 update_io_latency CCOpt / CCOpt-CTS 会自动更新 Source Latency。运行后再额外执行 update_io_latency 可能产生无效时序结果。
 
 :::lab 上机练一遍
-1. 恢复第十九课的 Placement / CCOpt 配置数据库，确认 Top Name、Run ID 和 Innovus 版本。
+1. 恢复[第 21 课](/lesson/03-50-innovus-lesson19/#l21)的 Placement / CCOpt 配置数据库，确认 Top Name、Run ID 和 Innovus 版本。
 2. 保存 checkpoints/preCTS_before_ccopt.enc。
 3. 确认 Post-CTS SDC 已加载，但时钟仍处于 Ideal Clock 模式。
 4. 确认 Setup / Hold Views、CPPR、OCV / AOCV 和 Post-CTS Uncertainty 正确。
@@ -537,7 +544,7 @@ saveDesign data/pre_cts_backup.enc
 #### GUI 操作步骤
 
 - 启动 Innovus 20.10。
-- 恢复第十九课配置完成的 Placement 候选数据库，确认底部不再显示 Not in Memory。
+- 恢复[第 21 课](/lesson/03-50-innovus-lesson19/#l21)配置完成的 Placement 候选数据库，确认底部不再显示 Not in Memory。
 - 点击顶部 Clock 菜单，查看 CCOpt / Clock Tree Debugger 入口。
 - 点击 Route 菜单，熟悉后续 Clock Routing / NanoRoute 入口。
 - 点击 Timing 菜单，确认 Post-CTS Timing Report 和 MMMC Browser 入口。

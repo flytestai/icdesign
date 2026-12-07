@@ -11,6 +11,13 @@ summary: Placement 阶段已经把标准单元放到了 Core 内，但时钟网�
 
 ## 第 19 课时｜CTS 基础与时钟树结构 {#l19}
 
+:::note 本课实训
+- 主任务（建议实操 15–25 分钟）：时钟树入门。
+- 交付：标出 Root、Sink，区分 Skew 与 Latency。
+- 跟做范围：树拓扑扩展可在课后读。
+- [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
+:::
+
 :::goal 能解释 Clock Tree Synthesis 的作用及其在后端流程中的位置；能说出 Clock Source / Root、Clock Buffer、Clock Branch、Clock Gate 和 Clock Sink；能解释 Clock Latency、Insertion Delay 和 Clock Skew；能解释 Clock Transition、Fanout、Capacitance 与 Buffer Tree 的关系；能说出 Top / Trunk / Leaf Clock Nets 与 H-Tree 结构；能说出 Innovus 20.10 CCOpt / CTS 的典型配置和命令顺序；通过 Clock Tree Debugger 的入口认识后续真实时钟树调试界面。
 :::
 :::scene 到此为止，时钟一直是「理想」的——工具假设它同一瞬间到达所有寄存器。但真实芯片里，时钟从 pad 进来，要经过一级级 buffer，走很长的线，才能送到几十万个触发器。**每一级的延迟都不同，每个触发器的到达时间都不同。** CTS 就是专门建这套配送网络：让时钟又快又整齐地送到每一个点。这一课先认识时钟树长什么样。
@@ -183,7 +190,7 @@ Pdynamic ≈ α · Ctotal · VDD² · f
 
 #### 9.1 GUI 操作步骤
 
-- 先恢复第十六课交付的 Placement 数据库，确认底部不再显示 Not in Memory。
+- 先恢复[第 18 课](/lesson/03-47-innovus-lesson16/#l18)交付的 Placement 数据库，确认底部不再显示 Not in Memory。
 - 在右侧 All Colors / Display Control 中展开 Net。
 - 根据需要隐藏非 Clock 网络，只显示 Clock 网络；实际选项文字以本机版本和数据状态为准。
 - 点击顶部 Clock 菜单。

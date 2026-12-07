@@ -170,7 +170,7 @@
       <p class="hero-en">Lesson 25: Multi-Clock, Generated Clock and Gating</p>
       <p class="hero-sum">不同模块可能使用不同的时钟频率、相位和工作模式。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈25 分钟</span>
+        <span class="pill" title="按正文、代码和练习估算，实机操作与工具运行另计">阅读估算 ≈25 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
@@ -178,7 +178,8 @@
     <div id="done-state" class="done-state read"></div>
     <article id="article" data-est-min="25"><section class="ch" id="l27" data-ch="l27" data-title="第 27 课时｜多时钟域、Generated Clock 与 Clock Gating">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l27"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
-  <div class="goal"><span>本章目标</span>能解释为什么一颗芯片需要多个时钟域，以及跨域时会带来什么时序问题；能写出 create_generated_clock 并指明源时钟、分频比、相位关系；能说清 Clock Gating 单元的工作原理和它省下的功耗来自哪里；能解释为什么门控单元的控制端（EN）也要检查时序，以及检查的是什么；能区分 Stop Pin / Ignore Pin / Exclude Pin 三种 pin 类型，知道设错会怎样；能说清多时钟域下 CTS 要额外注意什么（域内平衡、域间关系）。</div>
+  <div class="note"><div class="note-h">本课实训</div><ul><li>主任务（建议实操 30–40 分钟）：多时钟与门控故障。</li><li>交付：单一失败 Mode 的复现、修复和邻域验证。</li><li>跟做范围：同第 20 课理清时钟传播和门控窗口。</li><li><a href="/lesson/03-01-innovus-plan/#practice">统一项目与各阶段验收</a></li></ul></div>
+<div class="goal"><span>本章目标</span>能解释为什么一颗芯片需要多个时钟域，以及跨域时会带来什么时序问题；能写出 create_generated_clock 并指明源时钟、分频比、相位关系；能说清 Clock Gating 单元的工作原理和它省下的功耗来自哪里；能解释为什么门控单元的控制端（EN）也要检查时序，以及检查的是什么；能区分 Stop Pin / Ignore Pin / Exclude Pin 三种 pin 类型，知道设错会怎样；能说清多时钟域下 CTS 要额外注意什么（域内平衡、域间关系）。</div>
 <div class="scene"><div class="scene-h">工作场景 · 前面讲的都是「一棵时钟树、一个时钟域」。真实芯片不是这样：CPU 跑 1.5GHz、总线跑 500MHz、外设 48MHz、还有各种分频和门控产生的时钟。<strong>每棵树要各自平衡，而且它们之间还有相位关系要维护。</strong> 这一课讲多时钟域在 CTS 里意味着什么，以及门控时钟（clock gating）这个省功耗的结构为什么会让 CTS 变复杂。</div><div class="scene-b"></div></div>
 <h3>一、Multi-Clock：一颗芯片为什么有多个时钟？</h3>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l25-1.png" data-fig="stage3-l25-1.png"><img src="/fig/stage3-l25-1.png" alt="图 1：CPU、BUS、PERIPH 三个时钟域的示意图。" loading="lazy" decoding="async"></a><figcaption>图 1：CPU、BUS、PERIPH 三个时钟域的示意图。</figcaption></figure>
@@ -223,7 +224,7 @@
 </div>
 <div class="term open">
   <div class="term-h"><span class="term-en">Gating Check</span><span class="term-zh">门控检查</span></div>
-  <div class="term-b"><p>检查门控单元控制端（EN）的时序：EN 必须在时钟的「低电平期间」稳定，不能在时钟高电平中途变化，否则会切出半截脉冲（毛刺），导致下游触发器采错。</p></div>
+  <div class="term-b"><p>检查门控单元控制端（EN）的时序：EN 必须满足所用门控单元 Liberty 定义的 setup/hold 检查窗口。窗口取决于门控结构和有效边沿。</p></div>
 </div>
 <h3>四、Clock Gating：为什么芯片需要时钟门控？</h3>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l25-4.png" data-fig="stage3-l25-4.png"><img src="/fig/stage3-l25-4.png" alt="图 4：ICG 内部锁存使能，再控制时钟输出。" loading="lazy" decoding="async"></a><figcaption>图 4：ICG 内部锁存使能，再控制时钟输出。</figcaption></figure>
@@ -306,7 +307,7 @@
 <h3>十二、真实 Innovus 20.10 GUI：菜单定位</h3>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l25-9.png" data-fig="stage3-l25-9.png"><img src="/fig/stage3-l25-9.png" alt="图 10：你提供的真实 Innovus 20.10 主界面，标注 Clock / Timing 菜单。原始状态显示 Not in Memory。" loading="lazy" decoding="async"></a><figcaption>图 10：你提供的真实 Innovus 20.10 主界面，标注 Clock / Timing 菜单。原始状态显示 Not in Memory。</figcaption></figure>
 <h4>12.1 实际操作步骤</h4>
-<ul><li>启动 Innovus 20.10。</li><li>恢复第二十四课 Clock Tree ECO 完成并保存的数据库副本。</li><li>确认底部不再显示 Not in Memory。</li><li>点击 Timing 菜单，查找时钟与时序报告相关入口。</li><li>点击 Clock 菜单，打开 CCOpt Clock Tree Debugger。</li><li>先在 Tcl Console 中运行 report_clocks，确认 Primary / Generated Clock。</li><li>运行 report_ccopt_clock_trees，确认 Clock Tree 数量。</li><li>运行 report_ccopt_skew_groups，检查各 Mode 下的平衡组。</li><li>在 CTD 中展开 Clock Tree，观察 Divider / ICG / Mux 附近的时钟路径。</li></ul>
+<ul><li>启动 Innovus 20.10。</li><li>恢复<a href="/lesson/03-55-innovus-lesson24/#l26">第 26 课</a> Clock Tree ECO 完成并保存的数据库副本。</li><li>确认底部不再显示 Not in Memory。</li><li>点击 Timing 菜单，查找时钟与时序报告相关入口。</li><li>点击 Clock 菜单，打开 CCOpt Clock Tree Debugger。</li><li>先在 Tcl Console 中运行 report_clocks，确认 Primary / Generated Clock。</li><li>运行 report_ccopt_clock_trees，确认 Clock Tree 数量。</li><li>运行 report_ccopt_skew_groups，检查各 Mode 下的平衡组。</li><li>在 CTD 中展开 Clock Tree，观察 Divider / ICG / Mux 附近的时钟路径。</li></ul>
 <p>你提供的真实截图没有载入设计，也没有展开 Clock / Timing 下拉菜单，因此本课只标注真实菜单位置，不伪造实际运行中的时钟树或报告窗口。</p>
 <h3>十三、常见 Multi-Clock CTS 问题与排查</h3>
 <div class="tbl"><table><thead><tr><th>现象</th><th>可能原因</th><th>处理方向</th></tr></thead><tbody><tr><td>Generated Clock 没有识别</td><td>缺少 create_generated_clock 或 Master / Source 定义错误</td><td>检查 SDC、divider source pin 和 report_clocks</td></tr><tr><td>Generated Clock 频率不对</td><td>divide_by / multiply_by / waveform 设置错误</td><td>按真实分频 / 倍频电路重新定义</td></tr><tr><td>CCOpt 把 Divider 当普通 Sink</td><td>缺少正确的 Generated Clock Tree 关系或 SDC</td><td>检查 create_ccopt_clock_tree_spec 输出</td></tr><tr><td>Clock Gate EN 出现时序违例</td><td>ICG gating setup / hold 不满足</td><td>检查 EN 的 Fan-in Path、ICG Liberty 和 CTS 后真实 Clock Arrival</td></tr><tr><td>Clock Gate 输出没有继续建树</td><td>门控单元识别、库属性或 Clock Graph 追踪有问题</td><td>检查 clock_gating_cells 和 ICG 库模型</td></tr><tr><td>同一 Mux 两个输入都参与平衡</td><td>Case Analysis / Ignore Pin 不正确</td><td>逐 Mode 检查 Mux 选择和自动 Spec</td></tr><tr><td>某些 Sink 不在 Skew Group</td><td>Stop / Ignore / Exclude 定义错误</td><td>检查 Sink Type 和 Skew Group Sink 列表</td></tr><tr><td>不同 Mode 下 Skew 结果不同</td><td>模式选择和 Delay Corner 不同</td><td>分别查看每个 Mode / View 的报告</td></tr><tr><td>时钟树追踪进入 Data Path</td><td>SDC 缺少 Case Analysis / Stop Propagation</td><td>检查收敛报告和时钟传播边界</td></tr></tbody></table></div>

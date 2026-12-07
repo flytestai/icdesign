@@ -11,6 +11,13 @@ summary: Core Utilization 表示标准单元面积与可放置区域面积之间
 
 ## 第 16 课时｜Placement 密度、目标密度与拥塞分析 {#l16}
 
+:::note 本课实训
+- 主任务（建议实操 25–35 分钟）：拥塞定位。
+- 交付：同一设置下 H/V Overflow 和一个热点。
+- 跟做范围：不要同时改目标密度与局部阻挡。
+- [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
+:::
+
 :::goal 区分 Core Utilization、Placement Density 与 Routing Congestion；能解释 Target Density 的作用，以及过高 / 过低密度的风险；使用 Density Map 识别局部高密度区域；通过 Early Global Route 和 Overflow 分析布线拥塞；能独立完成 setPlaceMode 的拥塞力度与 Module Padding 调整思路；使用 Partial Placement Blockage（Density Screen）缓解局部热点；完成优化前后对比，记录 Density、Overflow、Timing 和面积变化。
 :::
 :::scene 上一课把单元摆下去了，但摆完之后要回答一个问题：**「摆得够不够好，能不能往下走？」** 不能靠感觉。这一课给三个可量化的判据——密度、拥塞、利用率，以及它们之间的因果关系。学会看这三个数字，你就能判断一次 placement 成功还是失败。
@@ -104,7 +111,7 @@ Target Density 是 Global Placement 在优化过程中参考的布局密度目�
 
 #### 3.1 GUI 操作步骤
 
-- 先恢复第十二课 Floorplan 数据库，并完成第十三课 Placement，确认底部不再显示 Not in Memory。
+- 先恢复[第 14 课](/lesson/03-43-innovus-lesson12/#l14) Floorplan 数据库，并完成[第 15 课](/lesson/03-44-innovus-lesson13/#l15) Placement，确认底部不再显示 Not in Memory。
 - 点击右侧 All Colors 面板，展开 Overlay。
 - 在 Overlay / View Only 相关显示项中查找 Density Map。
 - 启用 Density Map，观察 Core 内不同 Bin 的颜色分布。
@@ -275,7 +282,7 @@ deletePlaceBlockage pb_density_hotspot
 :::fig pldensity-p2-opt.jpg | 图 16-10：-NN 常见优化方法与实战思路：优化前（宏边缘密度高、存在拥塞热点与窄通道）与优化后（密度更均衡、热点显著减少）对比；六种常见手段——降低目标密度、单元 padding / spacing、调整 pin 分布与通道宽度、添加 placement blockage、宏单元位置与朝向优化、buffer / timing 优化与重布局；五步推荐分析顺序与三条避免误区（不要只追求高利用率、不要忽略宏单元周围局部拥塞、不要只看全局平均值）；一句话总结：Target Density 决定整体松紧，Placement Density 告诉你哪里过密，Congestion Analysis 告诉你这些过密是否会变成布线问题。
 :::
 
-本练习使用第十三课完成的 Placement 数据库。请先复制数据库或保存 checkpoint，保证可以回退。
+本练习使用[第 15 课](/lesson/03-44-innovus-lesson13/#l15)完成的 Placement 数据库。请先复制数据库或保存 checkpoint，保证可以回退。
 
 #### 9.1 Baseline：记录优化前结果
 
@@ -363,7 +370,7 @@ saveDesign ../output/place_density_cong_optimized.enc
 
 **后果**：面积是省了，但 route 阶段 short 大量出现、detour 增加、时序下降。**省下的面积用后面的调试时间还回去了。**
 
-**经验值**：place 阶段目标密度通常控制在 **0.6~0.7**，place 完成后的实际利用率 45%~50%。留出的余量是给后面 CTS 插 buffer 用的。
+**教学示例**：可以用 0.60 和 0.70 做两轮目标密度对照。实际利用率、局部热点和留给 CTS/ECO 的余量要结合宏、布线资源和项目目标，不从这两个输入值推定。
 :::
 
 :::pitfall 看平均密度就判断「没问题」
@@ -392,10 +399,10 @@ saveDesign ../output/place_density_cong_optimized.enc
 
 :::check
 - 能说清 Core Utilization / Placement Density / Congestion 三者的层次关系
-- 知道 Target Density 的合理范围（0.6~0.7）和设太高的后果
+- 能说明示例目标密度的选择依据，以及怎样验证本项目的拥塞与时序余量
 - 会看 Density Map 判断局部热点，而不是只看平均值
 - 能说出 Module Padding 的用途
-- 会跑 Early Global Route 看 overflow，并知道判据是 <1%
+- 会跑 Early Global Route 看 overflow，并按项目的供需与溢出预算判断，课内 1% 只用于示例
 - 遇到拥塞时能先判断局部还是整体，再选处理方式
 - 知道 blockage 只是止痛，整体拥塞要回上游解决
 :::

@@ -11,6 +11,13 @@ summary: Detailed Route 完成以后，芯片中的 Signal Net 已经有真实�
 
 ## 第 37 课时｜Post-Route 优化：RC 提取、SI 串扰与天线修复 {#l37}
 
+:::note 本课实训
+- 主任务（建议实操 30–40 分钟）：Post-Route 寄生与 SI。
+- 交付：一条含 RC / 耦合改变的路径对照。
+- 跟做范围：天线、SI 和时序的检查分开记录。
+- [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
+:::
+
 :::goal 能说清为什么布完线必须重新提取 RC（之前的寄生都是估算）；能解释一根线为什么会「影响到旁边那根线」（耦合电容）；能区分串扰的两种后果（delta delay 和 glitch）以及哪种更危险；能说清天线效应的物理机制（长金属收集电荷击穿栅氧）；能判断这一版布线在时序和串扰上是否达标。
 :::
 :::scene 线布完了，但**之前所有的时序分析都是基于「估算的」寄生参数**。真实金属铺下去之后，电阻电容全变了——可能变好也可能变差。这一课要做三件事：用真实几何重新提取寄生、处理串扰、修天线。做完这一步，时序数字才算「接近真实」，虽然真正的签核还要等寄生提取后的 STA。
@@ -363,7 +370,7 @@ Cadence 指南提醒：在这个阶段尽量不要引入不必要的拓扑改变
 :::fig stage3-l35-8.png | 图 8：保存基线、提取 RC、分析 SI / Timing、定向修复、重新提取、签核复验。
 :::
 
-- 恢复第三十四课 Detailed Route 完成并保存的数据库副本。
+- 恢复[第 36 课](/lesson/03-65-innovus-lesson34/#l36) Detailed Route 完成并保存的数据库副本。
 - 确认 Global / Detailed Route 已完成，记录 Top、Run ID、SDC、MMMC、RC Corner 和软件版本。
 - 保存 Post-Route 优化前 Checkpoint。
 - 配置 Post-Route RC Extraction Engine / EffortLevel / Coupled Cap。
@@ -387,7 +394,7 @@ Cadence 指南提醒：在这个阶段尽量不要引入不必要的拓扑改变
 #### 11.1 GUI 操作步骤
 
 - 启动 Innovus 20.10。
-- 恢复第三十四课完成 Detailed Route 的数据库副本。
+- 恢复[第 36 课](/lesson/03-65-innovus-lesson34/#l36)完成 Detailed Route 的数据库副本。
 - 确认设计已载入，底部不再显示 Not in Memory。
 - 点击 Route 菜单，进入项目指定的 NanoRoute / Route 操作入口。
 - 确认当前数据库是完整 Detailed Route 状态，不要重复执行完整 Routing。

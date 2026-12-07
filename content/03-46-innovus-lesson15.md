@@ -6,10 +6,17 @@ title: 第 17 课时｜Placement 时序优化与 Setup / Hold 初步分析
 en: Lesson 15: Timing-driven Placement and Setup/Hold
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: 本课从时钟周期讲到 WNS/TNS。核心是 OCV 这一块：为什么需要 derate、OCV 缺什么、CPPR 去重复悲观、AOCV 按级数与距离查表、SOCV 用正态分布，四代演进讲清动机；并完整推导 setup/hold 公式，说明为什么 hold 与频率无关、为什么 place 阶段不看 hold。
+summary: 用同沿路径解释 Setup 与 Hold，读懂 WNS、TNS、覆盖率和一条最差路径。OCV 模型与 CPPR 作为进阶阅读。
 ---
 
 ## 第 17 课时｜Placement 时序优化与 Setup / Hold 初步分析 {#l17}
+
+:::note 本课实训
+- 主任务（建议实操 25–35 分钟）：Setup/Hold 路径。
+- 交付：同一条路径的分量、Slack 与修复对照。
+- 跟做范围：OCV/AOCV/SOCV/CPPR 放到进阶阅读。
+- [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
+:::
 
 :::goal 能解释 Setup Time、Hold Time、Arrival Time、Required Time 和 Slack；能说清 WNS、TNS、Violating Paths 与 Path Group 的含义；能识别 Startpoint、Endpoint 和 Critical Path；能解释 Cell Delay、Net Delay、Buffer Insertion 与 Cell Sizing 对时序的影响；使用 timeDesign -preCTS 生成 Pre-CTS 时序报告；通过 report_timing -net 阅读关键路径；能解释 Pre-CTS Hold 分析的局限，知道 Hold 修复主要在 CTS 后进行；使用 Timing-driven Placement / Pre-CTS Optimization 改善 Setup 路径。
 :::
@@ -405,28 +412,14 @@ SOCV：   延迟 ~ 正态分布(均值, 标准差)
 
 **为什么要更乐观** 因为过度悲观会让你**修不该修的违例**——浪费面积、浪费功耗、浪费工时。而且更重要的是：**过度悲观会导致设计做不出来**。你按最坏情况修，修到最后发现面积超了，但其实真实情况根本没那么差。
 
-**5.11 一张表记住这四代**
+**5.11 区分变异模型与共享路径修正**
 
-| 名称 | 全称 | 核心思路 | 悲观程度 | 什么时候用 |
-|---|---|---|---|---|
-| **OCV** | On-Chip Variation | 统一乘 derate | 最悲观 | 早期评估、教学理解 |
-| **CPPR** | Clock Path Pessimism Removal | 去掉时钟共同路径重复悲观 | 比 OCV 好 | 一直要用，是基础 |
-| **AOCV** | Advanced OCV | 按级数/距离查表 | 中等 | 成熟工艺主流做法 |
-| **SOCV/POCV** | Statistical / Parametric OCV | 正态分布概率 | 最接近真实 | 先进工艺 |
+| 类别 | 名称 | 回答的问题 |
+|---|---|---|
+| 片上变异模型 | OCV / AOCV / SOCV | 怎样给早、晚延迟建模，使用哪类 derate 或库数据？ |
+| 公共路径修正 | CPPR | 发射与捕获时钟共享路径上的重复悲观量怎样移除？ |
 
-**学习建议** 这四个概念**不需要一次记全**。记住这条主线就够了：
-
-```text
-先知道「有偏差要加大系数」（OCV）
-  ↓
-发现「长路径被坑了」，去掉重复的（CPPR）
-  ↓
-发现「不同路径该有不同系数」，按情况给（AOCV）
-  ↓
-发现「不该假设一定最坏」，用概率（SOCV）
-```
-
-**每一代都是在解决上一代的「过度悲观」问题**。理解了这个动机，四个名字就不会混。
+两者可以同时出现在同一次分析内。具体使用的模型、库和 CPPR 设置取决于该分析视图及项目方法。[Cadence 变异模型说明](https://www.cadence.com/en_US/home/resources/white-papers/addressing-process-variation-and-reducing-timing-pessimism-wp.html)
 
 **5.12 Setup / Hold 的公式推导（把话说透）**
 
@@ -446,36 +439,21 @@ SOCV：   延迟 ~ 正态分布(均值, 标准差)
 
 **用大白话说**：数据最晚必须在「下一个时钟沿到来之前，提前 Tsetup 的时间」就稳住。晚到就采不到。
 
-**Hold 检查：数据要「晚走」**
+**Hold 检查：当前捕获沿之后，新数据仍要晚到**
+
+同沿、单周期教学模型：
 
 ```text
-第二次数据到达：Tarrive2 = Tlaunch + Tck2q + Tdatapath + Tcycle
-                            （比第一次多一个周期，因为要看「下一个数据」）
-
-要求：Tarrive2 > Trequire
-即：  Tlaunch + Tck2q + Tdatapath + Tcycle > Tcapture + Tcycle + Thold + Tuncertainty
-两边消掉 Tcycle：
-      Tlaunch + Tck2q + Tdatapath > Tcapture + Thold + Tuncertainty
+最早新数据到达 = 发射时钟早到达 + 最小 CK→Q + 最短数据路径延迟
+最早允许变化   = 捕获时钟晚到达 + Hold 要求 + Hold 不确定性
+Hold Slack     = 最早新数据到达 − 最早允许变化
 ```
 
-**注意这里 Tcycle 被消掉了**——这就是为什么 **hold 违例和时钟频率无关**。你把频率降一半，hold 违例一点都不会好。这个结论很多人背下来了，但不知道为什么；**看了推导就明白了**。
+同沿 Hold 无整周期项。异相或派生时钟应按工具的实际边沿关系读报告。即使理想时钟同时到达，最短数据路径也可能不足。忽略不确定性时，20 ps + 10 ps − 40 ps = −10 ps。
 
-**5.13 一个关键结论：place 阶段不看 hold**
+**5.13 怎样使用 Pre-CTS Hold 结果**
 
-文档明确指出：
-
-> **注意：place 阶段不看 hold，因为 clock 还是 ideal（理想）的，此时 hold 天生就满足。**
-
-**为什么** 因为 place 阶段时钟还没真正建出来，工具假设时钟是「同一时刻到达所有寄存器」（ideal clock）。在这种情况下：
-
-```text
-Tlaunch = Tcapture（时钟同时到）
-则 hold 条件变成：Tck2q + Tdatapath > Thold + Tuncertainty
-```
-
-这个条件在正常设计里几乎总是满足的（触发器内部延迟通常大于 hold 要求）。**所以 place 阶段查 hold 只会浪费时间。**
-
-**什么时候 hold 才成为问题** 等 CTS 做完，时钟变成真实的（有延迟、有 skew），Tlaunch 和 Tcapture 不再相等，hold 才会出问题。**这也是为什么 hold 修复总是放在 Post-CTS 阶段。**
+先查活动 Hold View、最小库数据、约束覆盖和明显短路径。Pre-CTS 的理想时钟结果可用于提前调查。进入 Post-CTS，再用传播时钟和项目要求的 MMMC 条件复查，并按原因选择修复方法。
 
 ### 六、运行时序分析前，必须确认 SDC / MMMC
 
@@ -550,7 +528,7 @@ Cell Sizing、Buffer Insertion 和 Placement Refinement 不是免费的优化。
 
 #### 8.1 GUI 操作步骤
 
-- 先载入第十二课交付的 Floorplan 数据库，并恢复第十三 / 十四课 Placement 结果。
+- 先载入第十二课交付的 Floorplan 数据库，并恢复[第 15 课](/lesson/03-44-innovus-lesson13/#l15)与[第 16 课](/lesson/03-45-innovus-lesson14/#l16)的 Placement 结果。
 - 确认底部不再显示 Not in Memory。
 - 确认 SDC、MMMC、Liberty 和 RC Corner 已加载。
 - 点击顶部 Timing 菜单。
@@ -679,25 +657,13 @@ hold 条件：Tlaunch + Tck2q + Tdatapath > Tcapture + Thold + Tuncertainty
 
 **后果**：降频对 hold 一点用都没有，反而让 setup 更松、掩盖了真正的问题。
 
-**记住**：**setup 与频率有关（降频可救），hold 与频率无关（只能加延迟）。**
+**记住**：对普通同沿路径，周期影响 Setup；Hold 需检查最短数据路径、时钟偏斜和实际约束。
 :::
 
 :::pitfall 看到 OCV 就只记「要乘系数」，不理解为什么
 **现象**：知道要设 derate 1.05，但说不清为什么需要，也不知道 OCV/AOCV/SOCV 有什么区别。
 
-**理解主线**（这四代是在依次解决上一代的问题）：
-
-```text
-OCV：给所有路径统一乘 derate
-  ↓ 问题：路径越长，被多算的越多（10 级 ×1.05 比 2 级 ×1.05 多算 5 倍）
-CPPR：先把时钟共同路径那份重复的悲观去掉
-  ↓ 问题：数据路径上的统一悲观还在
-AOCV：按级数和距离分别给 derate（级数多→小，距离远→大）
-  ↓ 问题：仍假设「一定最坏」
-SOCV：用正态分布算概率，覆盖大部分场景而不是极端最坏
-```
-
-**记住**：**每一代都在解决上一代的「过度悲观」。** 理解了动机，四个名字就不会混。
+**复盘两个问题**：当前分析视图采用哪种变异模型？报告中的共享时钟路径悲观量如何校正？把两项单独记入报告记录。
 :::
 
 :::pitfall 只看 WNS 不看 TNS
@@ -733,9 +699,9 @@ report_timing -from <起点> -to <终点> -through <穿过点>
 :::check
 - 能用一句话说清 setup 与 hold 的区别，并指出哪个与频率有关
 - 能用公式说明为什么 hold 与频率无关
-- 知道 place 阶段不看 hold 的原因
+- 能解释 Pre-CTS Hold 为什么可以初查，以及 Post-CTS 为什么要复验
 - 能区分 WNS 与 TNS 各自的作用，会一起看判断工作量
-- 能说出 OCV → CPPR → AOCV → SOCV 四代各自解决什么问题
+- 能区分 OCV / AOCV / SOCV 与 CPPR 的职责（进阶）
 - 能解释为什么统一 derate 对长路径不公平
 - 会说清 CPPR 去掉的是哪部分重复悲观
 - 会用 report_timing 的 -from / -to / -through 精确复现路径

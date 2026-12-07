@@ -170,15 +170,16 @@
       <p class="hero-en">Lesson 37: OptRoute Practice</p>
       <p class="hero-sum">本课在已布线的设计上做增量优化。除 optDesign -postRoute 与 Incremental Route 外，补充 ECO 三条核心命令：ecoAddRepeater 插 buffer（含 fix_drv_0308_01 式的命名规范）、ecoDeleteRepeater 删除（含 -invPair 防误删）、ecoChangeCell 换单元；以及 report_timing 六种用法与「用 -through 复现报告里同一条路径」的技巧。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈31 分钟</span>
+        <span class="pill" title="按正文、代码和练习估算，实机操作与工具运行另计">阅读估算 ≈32 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="31"><section class="ch" id="l39" data-ch="l39" data-title="第 39 课时｜OptRoute 实战：Post-Route ECO 与增量布线">
+    <article id="article" data-est-min="32"><section class="ch" id="l39" data-ch="l39" data-title="第 39 课时｜OptRoute 实战：Post-Route ECO 与增量布线">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l39"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
-  <div class="goal"><span>本章目标</span>能说清 OptRoute 和之前 Route 的关系（不是重布，是在已布线基础上做局部优化）；能解释 optDesign -postRoute 与 incremental route 各自改什么；能在 ECO 前保存基线和数据库，并在改完之后对比四项指标；能读懂 DRC marker 的五个字段，判断该修哪一条；能处理 ECO 后常见的三类问题（open / short / 修改过的 net）。</div>
+  <div class="note"><div class="note-h">本课实训</div><ul><li>主任务（建议实操 30–40 分钟）：OptRoute ECO。</li><li>交付：l39_eco_accept.enc、重新提取及 ECO 复验。</li><li>跟做范围：不可复现或恶化其他场景时回退。</li><li><a href="/lesson/03-01-innovus-plan/#practice">统一项目与各阶段验收</a></li></ul></div>
+<div class="goal"><span>本章目标</span>能说清 OptRoute 和之前 Route 的关系（不是重布，是在已布线基础上做局部优化）；能解释 optDesign -postRoute 与 incremental route 各自改什么；能在 ECO 前保存基线和数据库，并在改完之后对比四项指标；能读懂 DRC marker 的五个字段，判断该修哪一条；能处理 ECO 后常见的三类问题（open / short / 修改过的 net）。</div>
 <div class="scene"><div class="scene-h">工作场景 · 布完了、DRC 也修了一轮，但离签核还有距离：时序没到、还有些 DRC。<strong>全部重布代价太大</strong>（几小时甚至几天），而且会把已经好的地方弄坏。OptRoute 就是在已布好的线上做局部优化：调驱动、局部重布、定向修 DRC。这一课的核心是「精准下刀」，不动大范围。</div><div class="scene-b"></div></div>
 <h3>一、OptRoute 是什么？先理解它和 Route 的区别</h3>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l37-1.png" data-fig="stage3-l37-1.png"><img src="/fig/stage3-l37-1.png" alt="图 1：OptRoute 先保存基线，再定位问题，执行局部优化和增量布线，最后重新检查。" loading="lazy" decoding="async"></a><figcaption>图 1：OptRoute 先保存基线，再定位问题，执行局部优化和增量布线，最后重新检查。</figcaption></figure>
@@ -322,7 +323,7 @@
 <h3>十一、真实 Innovus 20.10 GUI：Route / Timing / Verify 菜单定位</h3>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l37-9.png" data-fig="stage3-l37-9.png"><img src="/fig/stage3-l37-9.png" alt="图 9：使用你之前提供的真实 Innovus 20.10 主界面截图标注 Route、Timing、Verify。原始画布显示 Not in Memory。" loading="lazy" decoding="async"></a><figcaption>图 9：使用你之前提供的真实 Innovus 20.10 主界面截图标注 Route、Timing、Verify。原始画布显示 Not in Memory。</figcaption></figure>
 <h4>11.1 实际操作步骤</h4>
-<ul><li>启动 Innovus 20.10。</li><li>恢复第三十六课保存的最终 Routed / Chip Finishing 数据库副本。</li><li>确认设计已载入，底部不再显示 Not in Memory。</li><li>保存一个新的 OptRoute 工作 Checkpoint。</li><li>在 Layout View 中选中目标 Net / Instance，或通过 Timing Report / GTD 定位关键路径。</li><li>点击 Timing 菜单，生成 Post-Route Setup / Hold 报告。</li><li>点击 Route 菜单，进入 NanoRoute / Route 相关入口；具体 ECO Routing 通过 Tcl Console 执行。</li><li>在 Tcl Console 中执行项目确认过的 <code>optDesign -postRoute</code> 或 <code>ecoRoute</code>。</li><li>点击 Verify 菜单，运行 DRC / Connectivity 等检查。</li><li>保存新的数据库，并导出前后 QoR 报告。</li></ul>
+<ul><li>启动 Innovus 20.10。</li><li>恢复<a href="/lesson/03-67-innovus-lesson36/#l38">第 38 课</a>保存的 <code>l38_eco_base.enc</code> 布线基线数据库副本。</li><li>确认设计已载入，底部不再显示 Not in Memory。</li><li>保存一个新的 OptRoute 工作 Checkpoint。</li><li>在 Layout View 中选中目标 Net / Instance，或通过 Timing Report / GTD 定位关键路径。</li><li>点击 Timing 菜单，生成 Post-Route Setup / Hold 报告。</li><li>点击 Route 菜单，进入 NanoRoute / Route 相关入口；具体 ECO Routing 通过 Tcl Console 执行。</li><li>在 Tcl Console 中执行项目确认过的 <code>optDesign -postRoute</code> 或 <code>ecoRoute</code>。</li><li>点击 Verify 菜单，运行 DRC / Connectivity 等检查。</li><li>保存新的数据库，并导出前后 QoR 报告。</li></ul>
 <p>你提供的真实截图没有载入设计，也没有展开 NanoRoute / Timing / Verify 表单。本图只标注真实菜单位置，不伪造正在运行的 ECO 窗口或芯片版图。</p>
 <h3>十二、完整 Tcl：OptRoute 教学模板</h3>
 <p>本模板以 Post-Route 优化和 Incremental Route 为主。修改动作默认分开执行；不要把所有命令一次性取消注释。</p>
@@ -365,7 +366,7 @@
       <div class="end-card">
         <h3>本课进度已自动记录 ✓</h3>
         <p>滚动阅读时，看完一章就自动记一章，无需手动标记。进度同步到服务器，换电脑用同一个浏览器还能接着看。</p>
-        <div class="end-nav"><a class="nav-btn" href="/lesson/03-67-innovus-lesson36/">← 上一课<i>第 38 课时｜Routing 收尾与 Chip Finishing</i></a><a class="nav-btn next" href="/lesson/03-71-innovus-lesson40/">下一课 →<i>第 40 课时｜ChipFinish 之 DFM 可制造性设计</i></a></div>
+        <div class="end-nav"><a class="nav-btn" href="/lesson/03-67-innovus-lesson36/">← 上一课<i>第 38 课时｜布线验收与 ECO 前基线</i></a><a class="nav-btn next" href="/lesson/03-71-innovus-lesson40/">下一课 →<i>第 40 课时｜ChipFinish 之 DFM 可制造性设计</i></a></div>
       </div>
     </div>
   </main>

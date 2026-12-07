@@ -11,6 +11,13 @@ summary: 上一课生成过 CCOpt Spec，本课讲怎么配。除 NDR、Route Ty
 
 ## 第 21 课时｜CCOpt Spec 与 CTS 参数配置 {#l21}
 
+:::note 本课实训
+- 主任务（建议实操 25–35 分钟）：CCOpt Spec。
+- 交付：已确认的 Buffer 列表、Route Type 与目标值。
+- 跟做范围：高级 Shielding 选择单独对照。
+- [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
+:::
+
 :::goal 能解释 CCOpt Clock Tree Specification 和 Route Type 的关系；能说清 NDR 的双倍线宽、双倍间距和 Via 生成概念；配置 Leaf / Trunk / Top 三类 Clock Route Type；能解释 Preferred Routing Layer 是偏好范围而不是绝对硬限制；能解释 VSS Shielding 的作用、资源代价和检查方式；区分 target_max_trans 与 target_skew 的作用；生成、加载、检查 CCOpt Spec；完成一份可审阅的 CTS 配置 Tcl 模板。
 :::
 :::scene 上一课确认了前置条件都对，现在要告诉工具「怎么建这棵树」——用什么线宽、走哪几层、skew 目标多少、要不要加屏蔽。这些设置集合起来就是 CCOpt Spec。**这一课的价值在于：这些参数不是拍脑袋，每一个都对应一个物理后果**（线宽→电阻→延迟，间距→串扰，层→RC）。学完你能说出每个参数改大改小会怎样。
@@ -578,7 +585,7 @@ ccopt_design -check_prerequisites
 #### 13.1 实际界面操作步骤
 
 - 启动 Innovus 20.10。
-- 恢复第十六课验收通过的 Placement 数据库副本。
+- 恢复[第 18 课](/lesson/03-47-innovus-lesson16/#l18)验收通过的 Placement 数据库副本。
 - 确认底部不再显示 Not in Memory。
 - 点击顶部 Clock 菜单，查看 CCOpt / Clock Tree Debugger 相关入口。
 - 点击顶部 Route 菜单，熟悉后续 Clock Routing / NanoRoute 入口。

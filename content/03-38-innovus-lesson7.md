@@ -11,6 +11,13 @@ summary: Macro 是预设计好的大功能模块，位置一旦锁定几乎不�
 
 ## 第 7 课时｜Macro 摆放与 SRAM / ROM 位置规划 {#l7}
 
+:::note 本课实训
+- 主任务（建议实操 25–35 分钟）：Macro 位置与朝向。
+- 交付：两份摆位候选、合法方向与最终坐标。
+- 跟做范围：Halo、Blockage 和通道的尺寸试验留给第 08 课。
+- [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
+:::
+
 :::goal 能说出 Standard Cell、Hard Macro 和 SRAM / ROM；能从 LEF 和数据库中识别 Macro；能说清 Macro 的摆放风格和位置规划原则；能独立完成 R0、R90、R180、R270、MX、MY 等方向；能解释 Macro Pin 朝向、Halo 和 Channel；能独立完成在 Innovus 中移动、旋转和固定 Macro；使用 Tcl 完成 Macro 摆放，并检查合法性。
 :::
 :::scene 网表里除了标准单元，还有一堆「大块头」——SRAM、ROM、PLL、模拟 IP。它们不能像标准单元那样被随意摆放和优化，位置一旦定死就几乎不能再改。**你的 floorplan 做得好不好，八成取决于这些大块头摆得对不对。** 这一课讲怎么摆它们。
@@ -84,8 +91,6 @@ Macro：几千到几万个 μm²，位置定死后基本不能动
 | **方向与镜像** | 匹配接口方向，满足时序与布局 |
 
 **SRAM 为什么要单独强调「靠近数据通路」** 因为 SRAM 是**高频访问**的存储，它的地址、数据、控制线每个周期都要翻转。**离得远一点，线就长一点，延迟和功耗都上去。** 而普通 macro（如模拟 IP）访问频率低，位置就没那么敏感。
-
-#### 1.1 Standard Cell 与 Macro 的区别
 
 #### 1.1 Standard Cell 与 Macro 的区别
 
@@ -733,7 +738,9 @@ PowerPlan 决定稳定性 —— 电供得稳不稳，决定了能不能稳定�
 | 先画 PG，后摆 macro | macro 只能塞在 PG 缝隙里，位置不理想 |
 | 同步迭代 | 每摆一个 macro，立刻确认它能不能接上电 |
 
-### 七、Halo 与 Macro Channel
+### 七、进阶参考：Halo 与 Macro Channel
+
+本课先确定 Macro 坐标、合法方向和引脚朝向。Halo 尺寸、通道净宽及阻挡策略集中在 [第 08 课](/lesson/03-39-innovus-lesson8/#l8) 用两个候选方案验证。
 
 :::fig stage3-l7-5.png | 图 7-13 Halo 是 Macro 周围的 Placement Keep-out；Channel 是宏之间留出的空间
 :::
@@ -766,7 +773,7 @@ Channel Net Width = G − Halo_A − Halo_B
 
 **Halo 不是越大越好** Halo 过小可能造成 Pin Access / 拥塞；过大则挤压标准单元区域和通道。应结合 Pin 密度、缓冲器需求、PG 规划和试布线结果调整。
 
-### 八、Placement Blockage：保护通道和预留区域
+### 八、进阶参考：保护通道与预留区域
 
 :::fig stage3-l7-6.png | 图 7-14 Hard、Soft、Partial、Macro-Only Placement Blockage 的差异
 :::

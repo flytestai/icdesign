@@ -11,6 +11,13 @@ summary: Floorplan 中文叫布局规划，是在摆标准单元之前先规划�
 
 ## 第 3 课时｜Floorplan 基础：Die、Core、Row 与 Site {#l3}
 
+:::note 本课实训
+- 主任务（建议实操 20–30 分钟）：边界与 Row/Site。
+- 交付：标出 Die/Core、边距与一个可摆放行。
+- 跟做范围：对象术语细节可作为速查。
+- [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
+:::
+
 课时定位：阶段三：40nm INNOVUS 项目实操；Floorplan 与 Powerplan（第 3~14 课时）的第 3 课时。
 
 #### 一、本课学完你能做什么

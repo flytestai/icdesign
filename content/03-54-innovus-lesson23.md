@@ -11,6 +11,13 @@ summary: 上一课我们已经学习了 Max Transition、Max Capacitance、Max F
 
 ## 第 25 课时｜Post-CTS Placement 优化与拥塞分析 {#l25}
 
+:::note 本课实训
+- 主任务（建议实操 25–35 分钟）：CTS 后拥塞。
+- 交付：一个 Clock Buffer、Macro 通道或 PG 资源热点。
+- 跟做范围：固定视图与可用布线层做对照。
+- [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
+:::
+
 :::goal 能解释 CTS 之后为什么还要再动布局（插了成千上万个 clock buffer，密度和拥塞都变了）；能说出 clock buffer 分布不均会造成什么后果（局部密度爆掉、skew 变差）；会看 clock buffer 的物理分布而不是只看数量；能识别局部拥塞热点并判断该局部处理还是回上游改；能解释 clock 布线和 PG stripe 之间的资源冲突，以及怎么协调；能列出进 detailed route 前的物理质量验收项。
 :::
 :::scene CTS 往版图里插了成千上万个 clock buffer——这些新单元会打破你之前精心调好的布局。**密度分布变了、拥塞位置变了、原本宽松的区域可能突然爆掉。** 所以 CTS 之后必须再动一次布局：把挤的地方疏开、把 clock buffer 和 macro 的关系理顺、把拥塞热点提前处理掉。这一课就是 CTS 到 route 之间的最后一次「整理房间」。
@@ -338,7 +345,7 @@ Innovus 19.11 指南说明 congRepair 会使用 Global Route 加 Incremental Pla
 #### 10.1 实际操作步骤
 
 - 启动 Innovus 20.10。
-- 恢复第二十二课 DRV 修复完成的 Post-CTS 数据库副本。
+- 恢复[第 24 课](/lesson/03-53-innovus-lesson22/#l24) DRV 修复完成的 Post-CTS 数据库副本。
 - 确认底部不再显示 Not in Memory。
 - 点击 Place 菜单，查找 Placement / Density Map 相关入口。
 - 点击 Clock 菜单，打开 CCOpt Clock Tree Debugger。

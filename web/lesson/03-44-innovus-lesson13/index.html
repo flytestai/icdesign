@@ -170,7 +170,7 @@
       <p class="hero-en">Lesson 13: Placement Basics and Global Placement</p>
       <p class="hero-sum">Placement 中文叫标准单元布局。本课除全局/合法化/详细布局三段流程外，补充三块硬知识：Scan Reorder 为什么必须在 place 后重排扫描链、Multibit Banking 怎么省面积、group_path 四类分组与 pathmargin 借力技巧；末尾给出用 Tcl 脚本算总面积并反推 Die 尺寸的完整方法（Innovus 与 ICC2 两版系数）。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈41 分钟</span>
+        <span class="pill" title="按正文、代码和练习估算，实机操作与工具运行另计">阅读估算 ≈41 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
@@ -178,7 +178,8 @@
     <div id="done-state" class="done-state read"></div>
     <article id="article" data-est-min="41"><section class="ch" id="l15" data-ch="l15" data-title="第 15 课时｜Placement 基础：标准单元全局布局">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l15"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
-  <div class="goal"><span>本章目标</span>能说出 Global / Legalization / Detailed 三个阶段各在做什么，以及为什么不能一步到位；能解释 Scan Reorder 为什么必须在 place 之后做（物理位置变了，链的顺序也得变）；能说出 group_path 四类分组与 effortLevel 的意义；能解释 pathmargin 这个「虚报目标」技巧为什么有效、代价是什么；能用脚本算出全设计单元总面积并反推 Die 尺寸；能判断 place 之后的密度、拥塞、WNS 是否达标。</div>
+  <div class="note"><div class="note-h">本课实训</div><ul><li>主任务（建议实操 25–35 分钟）：Placement。</li><li>交付：合法化前后未放置与违规数量。</li><li>跟做范围：扫描重排属于项目有要求时的进阶分支。</li><li><a href="/lesson/03-01-innovus-plan/#practice">统一项目与各阶段验收</a></li></ul></div>
+<div class="goal"><span>本章目标</span>能说出 Global / Legalization / Detailed 三个阶段各在做什么，以及为什么不能一步到位；能解释 Scan Reorder 为什么必须在 place 之后做（物理位置变了，链的顺序也得变）；能说出 group_path 四类分组与 effortLevel 的意义；能解释 pathmargin 这个「虚报目标」技巧为什么有效、代价是什么；能用脚本算出全设计单元总面积并反推 Die 尺寸；能判断 place 之后的密度、拥塞、WNS 是否达标。</div>
 <div class="scene"><div class="scene-h">工作场景 · Floorplan 给了一块空地和一堆 macro，现在要把几十万个标准单元「撒」到这块地上。听起来像往地上撒豆子，其实要考虑：时序最紧的那条路径两端要挨近、时钟线要短、别把某个区域挤爆、电源要好接。<strong>这一课就是把「撒豆子」变成「有目的地摆」。</strong> 而且摆得好不好，直接决定后面 CTS 和 route 能不能收敛。</div><div class="scene-b"></div></div>
 <h3>一、Placement 是什么？为什么需要 Placement？</h3>
 <p>Placement 中文叫标准单元布局。在 Floorplan 阶段，虽然已经确定了 Core、Macro、IO 和电源网络，但是设计网表中的大量 Standard Cell 还没有最终物理位置。Placement 工具需要根据逻辑连接关系、标准单元面积、时序约束、Core 可用面积、Macro 和 Blockage 的位置、电源网络和布线资源，为标准单元寻找合适的位置。</p>
@@ -372,19 +373,19 @@
 <p><strong>参数使用提醒</strong> 上面的 high 是可选优化示例，不是默认推荐值。修改前先记录 getPlaceMode 的原始设置，并在测试副本中比较结果。</p>
 <h3>六、Placement 前必须完成的准备工作</h3>
 <p>Placement 会修改大量标准单元的位置，运行前必须确认输入数据库和约束正确。</p>
-<div class="tbl"><table><thead><tr><th>检查项目</th><th>需要确认的内容</th></tr></thead><tbody><tr><td>数据库</td><td>恢复第十二课 Floorplan 交付的正确 .enc checkpoint</td></tr><tr><td>Rows / Sites</td><td>Core 内存在合法 Row，Site 与标准单元 LEF 一致</td></tr><tr><td>Macro</td><td>Hard Macro 已放置，按项目要求设为 fixed</td></tr><tr><td>Halo / Blockage</td><td>Halo、Placement Blockage、Region / Fence 正确</td></tr><tr><td>Power Grid</td><td>PG Ring、Stripe、Follow Pin、Macro PG 已按项目流程完成</td></tr><tr><td>Timing</td><td>SDC、Liberty、MMMC Views 已加载并检查</td></tr><tr><td>Physical-only Cells</td><td>Well Tap、End Cap 等按当前 PDK / Flow 要求准备</td></tr><tr><td>Scan / Clock</td><td>若 Placement 需要 Scan / Clock 信息，确认相应定义已加载</td></tr></tbody></table></div>
+<div class="tbl"><table><thead><tr><th>检查项目</th><th>需要确认的内容</th></tr></thead><tbody><tr><td>数据库</td><td>恢复<a href="/lesson/03-43-innovus-lesson12/#l14">第 14 课</a> Floorplan 交付的正确 .enc checkpoint</td></tr><tr><td>Rows / Sites</td><td>Core 内存在合法 Row，Site 与标准单元 LEF 一致</td></tr><tr><td>Macro</td><td>Hard Macro 已放置，按项目要求设为 fixed</td></tr><tr><td>Halo / Blockage</td><td>Halo、Placement Blockage、Region / Fence 正确</td></tr><tr><td>Power Grid</td><td>PG Ring、Stripe、Follow Pin、Macro PG 已按项目流程完成</td></tr><tr><td>Timing</td><td>SDC、Liberty、MMMC Views 已加载并检查</td></tr><tr><td>Physical-only Cells</td><td>Well Tap、End Cap 等按当前 PDK / Flow 要求准备</td></tr><tr><td>Scan / Clock</td><td>若 Placement 需要 Scan / Clock 信息，确认相应定义已加载</td></tr></tbody></table></div>
 <h4>6.1 为什么 Macro 要固定？</h4>
 <p>本阶段主要移动 Standard Cell。前面已经规划好的 SRAM / ROM 如果没有固定，后续布局工具可能移动它们，导致之前的 Halo、Channel、PG 和布线规划失效。</p>
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 示例：查询指定 SRAM 的放置状态</span><span class="ln ">set m [dbGet top.insts.name u_sram0 -p]</span><span class="ln ">puts &quot;STATUS = [dbGet $m.pStatus]&quot;</span><span class="ln cmt"># 如需固定 Macro，应使用项目允许的状态设置流程</span><span class="ln cmt"># 不要在未确认实例名和状态前批量修改所有 Block</span></code></pre></div>
 <h4>6.2 Placement 前的检查命令</h4>
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 检查设计数据库</span><span class="ln ">checkDesign -all</span><span class="ln cmt"># 查看当前 Placement Mode</span><span class="ln ">getPlaceMode</span><span class="ln cmt"># 如果当前流程支持，可运行 Placement 前的时序基线检查</span><span class="ln ">timeDesign -prePlace</span></code></pre></div>
 <p>如果当前设计没有有效 SDC 或 MMMC 约束，工具可能只能按线长等目标进行布局，不能把这样的结果当作完整的时序驱动布局结果。</p>
-<p><strong>重要</strong> 你之前提供的真实 Innovus 截图底部显示 Not in Memory。执行本课命令前，必须先载入第十二课交付的 Floorplan 数据库。</p>
+<p><strong>重要</strong> 你之前提供的真实 Innovus 截图底部显示 Not in Memory。执行本课命令前，必须先载入<a href="/lesson/03-43-innovus-lesson12/#l14">第 14 课</a>交付的 Floorplan 数据库。</p>
 <h3>七、Innovus 20.10 GUI 实际操作</h3>
 <h4>7.1 找到 Place 菜单</h4>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l13-6.png" data-fig="stage3-l13-6.png"><img src="/fig/stage3-l13-6.png" alt="图 15-13：用户提供的真实 Innovus 20.10 主界面，已标注 Place 菜单入口。原始会话为 Not in Memory。" loading="lazy" decoding="async"></a><figcaption>图 15-13：用户提供的真实 Innovus 20.10 主界面，已标注 Place 菜单入口。原始会话为 Not in Memory。</figcaption></figure>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l13-7.png" data-fig="stage3-l13-7.png"><img src="/fig/stage3-l13-7.png" alt="图 15-14：Place 菜单位置放大图。" loading="lazy" decoding="async"></a><figcaption>图 15-14：Place 菜单位置放大图。</figcaption></figure>
-<ul><li>先恢复第十二课交付的设计数据库，确认底部不再显示 Not in Memory。</li><li>确认 Core、Rows、Macro、PG 和 Blockage 已经载入。</li><li>点击顶部 Place 菜单，查看当前版本提供的 Placement 相关操作。</li><li>在右侧 All Colors / Display Control 中展开 Instance，打开 StdCell 显示。</li><li>根据需要打开 Row、Blockage、Power、Net 和 Route 显示。</li><li>运行 Placement 后使用 Fit / Zoom 查看全局标准单元分布。</li><li>打开 Density Map 显示选项，检查局部密度热点。</li></ul>
+<ul><li>先恢复<a href="/lesson/03-43-innovus-lesson12/#l14">第 14 课</a>交付的设计数据库，确认底部不再显示 Not in Memory。</li><li>确认 Core、Rows、Macro、PG 和 Blockage 已经载入。</li><li>点击顶部 Place 菜单，查看当前版本提供的 Placement 相关操作。</li><li>在右侧 All Colors / Display Control 中展开 Instance，打开 StdCell 显示。</li><li>根据需要打开 Row、Blockage、Power、Net 和 Route 显示。</li><li>运行 Placement 后使用 Fit / Zoom 查看全局标准单元分布。</li><li>打开 Density Map 显示选项，检查局部密度热点。</li></ul>
 <p>说明：你提供的原始截图没有展开 Place 下拉菜单，因此本课只标注真实菜单入口，不猜测具体子菜单文字。Placement 的实际执行命令以 Tcl 和本机 20.10 帮助为准。</p>
 <h4>7.2 查看 Density Map</h4>
 <p>Innovus User Guide 19.11 说明可以通过主窗口 Visibility toggles 或 All Colors → Color Preferences → View Only → Density Map 显示 Placement Density Map。20.10 的菜单布局可能略有差异。</p>
@@ -409,12 +410,8 @@
 <ul><li>标准单元已完成放置，Unplaced 实例数量有合理解释。</li><li>checkPlace 中没有未处理的重叠、Off-grid、Site、Region / Fence 等违规。</li><li>Density Map 没有无法接受的局部热点。</li><li>拥塞估计和日志 Overflow 已检查，异常区域有分析记录。</li><li>Macro、Halo、Blockage 和 PG 结构没有被意外破坏。</li><li>Placement 后数据库已保存，关键报告和 Log 已归档。</li></ul>
 <div class="lab"><div class="lab-h"><span class="lab-tag">动手</span>上机练一遍</div><div class="lab-b"><ol><li>恢复 Floorplan checkpoint，确认设计名称、Core Box 和 Macro 数量正确。</li><li>通过 GUI 显示 Row、StdCell、Macro、Blockage 和 Power 对象。</li><li>使用 getPlaceMode 查看当前 Placement 设置，并记录非默认设置。</li><li>运行 place_opt_design，观察 Log 中 Global Placement 和 Legalization 的执行情况。</li><li>运行 checkPlace，记录 Placed / Fixed / Unplaced 数量和违规类型。</li><li>运行 reportDensityMap，观察局部密度分布并记录热点位置。</li><li>检查 Macro 是否保持原有位置和 fixed 状态，确认 PG / Blockage 没有被意外破坏。</li><li>保存 placement_01.enc，并归档 Placement Log、checkPlace 报告和 Density Map 截图。</li></ol>
 <p>验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。</p></div></div>
-<div class="pit"><div class="pit-h">常见坑 · 把 place 阶段的 hold 违例当真</div><div class="pit-b"><p><strong>现象</strong>：跑完 place，看报告发现 hold 有一堆负 slack，赶紧去修。</p>
-<p><strong>事实</strong>：place 阶段时钟还是 <strong>ideal</strong>（工具假设时钟同时到达所有寄存器），这时候 hold 天生就满足，如果报出 hold 违例，通常是约束或模型配错了。</p>
-<p><strong>为什么 hold 与频率无关</strong> 从公式推导就能看出来：</p>
-<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">hold 条件：Tlaunch + Tck2q + Tdatapath &gt; Tcapture + Thold + Tuncertainty</span><span class="ln ">                                        ↑ 注意 Tcycle 被消掉了</span></code></pre></div>
-<p>因为 hold 比较的是「下一个数据」和「当前捕获沿」，两边都加了同一个周期，相减时抵消。<strong>所以降低频率不会改善 hold。</strong></p>
-<p><strong>记住</strong>：<strong>place 阶段不看 hold，hold 的问题留到 Post-CTS 修</strong>（那时时钟是真实的，才有意义）。</p></div></div>
+<div class="pit"><div class="pit-h">常见坑 · 用 Pre-CTS Hold 报告直接决定修复</div><div class="pit-b"><p>Pre-CTS 通常使用理想时钟。即使同沿发射、捕获且时钟到达相同，最小数据延迟也可能不足。忽略不确定性时，若最小 CK→Q 为 20 ps、最短数据延迟为 10 ps、Hold 要求为 40 ps，Slack 仍为 −10 ps。</p>
+<p>先核对最小延迟条件、Hold View、时钟关系和约束覆盖，记录明显短路径。建立时钟树后使用传播时钟在 Post-CTS 重新检查，再按项目流程决定是否修复。同沿 Hold 算式没有整周期项，降低频率通常无法解决该类违例。</p></div></div>
 <div class="pit"><div class="pit-h">常见坑 · 用平均密度判断「还能不能放进更多单元」</div><div class="pit-b"><p><strong>现象</strong>：<code>checkPlace</code> 报平均密度 55%，觉得还有空间，继续往里塞。</p>
 <p><strong>事实</strong>：平均 55% 可能意味着「大部分区域 50%，某几个角落 95%」。工具报的是汇总值，不反映分布。</p>
 <p><strong>后果</strong>：那个 95% 的角落，CTS 一插 buffer 就爆，route 一绕就 short，而你看总数字觉得没问题。</p>
@@ -427,7 +424,7 @@
 <p><strong>事实</strong>：大驱动单元面积大、漏电大。全换大驱动会让面积暴涨、功耗上升，而且可能把别处的密度挤爆。</p>
 <p><strong>后果</strong>：setup 修好了，但面积超预算、功耗超标、密度爆掉导致 route 绕不通——一个问题换成三个问题。</p>
 <p><strong>正确做法</strong>：优先用 <strong>Path Margin</strong> 让工具多努力一轮；其次才考虑局部换驱动；换的时候只动真正关键的那几条路径。</p></div></div>
-<div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul><li>能说出三个布局阶段各做什么，以及为什么不能合并</li><li>能解释 Scan Reorder 的必要性，以及不做会导致什么</li><li>能说出 Multibit Banking 的收益与代价</li><li>能列出 group_path 四类分组，并说出哪组给 high effort</li><li>能解释 pathmargin 的原理与代价，知道该在什么范围用</li><li>能用脚本算出总面积并反推 Die 尺寸</li><li>知道 place 阶段不看 hold，并能用公式说明原因</li><li>会同时看 WNS 和 TNS 判断收敛工作量</li><li>会看 Density Map 而不是只看平均密度</li></ul></div>
+<div class="check"><div class="check-h">过关标准（都能做到才算学完）</div><ul><li>能说出三个布局阶段各做什么，以及为什么不能合并</li><li>能解释 Scan Reorder 的必要性，以及不做会导致什么</li><li>能说出 Multibit Banking 的收益与代价</li><li>能列出 group_path 四类分组，并说出哪组给 high effort</li><li>能解释 pathmargin 的原理与代价，知道该在什么范围用</li><li>能用脚本算出总面积并反推 Die 尺寸</li><li>能解释理想时钟下为什么仍可能出现 Hold 违例，并区分早期观察和 Post-CTS 复验</li><li>会同时看 WNS 和 TNS 判断收敛工作量</li><li>会看 Density Map 而不是只看平均密度</li></ul></div>
   <div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">学完本课 · 下一课 →</button></div>
 </section></article>
 

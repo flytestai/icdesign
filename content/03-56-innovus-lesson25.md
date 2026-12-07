@@ -11,6 +11,13 @@ summary: 不同模块可能使用不同的时钟频率、相位和工作模式�
 
 ## 第 27 课时｜多时钟域、Generated Clock 与 Clock Gating {#l27}
 
+:::note 本课实训
+- 主任务（建议实操 30–40 分钟）：多时钟与门控故障。
+- 交付：单一失败 Mode 的复现、修复和邻域验证。
+- 跟做范围：同第 20 课理清时钟传播和门控窗口。
+- [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
+:::
+
 :::goal 能解释为什么一颗芯片需要多个时钟域，以及跨域时会带来什么时序问题；能写出 create_generated_clock 并指明源时钟、分频比、相位关系；能说清 Clock Gating 单元的工作原理和它省下的功耗来自哪里；能解释为什么门控单元的控制端（EN）也要检查时序，以及检查的是什么；能区分 Stop Pin / Ignore Pin / Exclude Pin 三种 pin 类型，知道设错会怎样；能说清多时钟域下 CTS 要额外注意什么（域内平衡、域间关系）。
 :::
 :::scene 前面讲的都是「一棵时钟树、一个时钟域」。真实芯片不是这样：CPU 跑 1.5GHz、总线跑 500MHz、外设 48MHz、还有各种分频和门控产生的时钟。**每棵树要各自平衡，而且它们之间还有相位关系要维护。** 这一课讲多时钟域在 CTS 里意味着什么，以及门控时钟（clock gating）这个省功耗的结构为什么会让 CTS 变复杂。
@@ -124,7 +131,7 @@ report_clocks
 :::
 
 :::term Gating Check | 门控检查
-检查门控单元控制端（EN）的时序：EN 必须在时钟的「低电平期间」稳定，不能在时钟高电平中途变化，否则会切出半截脉冲（毛刺），导致下游触发器采错。
+检查门控单元控制端（EN）的时序：EN 必须满足所用门控单元 Liberty 定义的 setup/hold 检查窗口。窗口取决于门控结构和有效边沿。
 :::
 
 ### 四、Clock Gating：为什么芯片需要时钟门控？
@@ -386,7 +393,7 @@ ccopt_design -cts
 #### 12.1 实际操作步骤
 
 - 启动 Innovus 20.10。
-- 恢复第二十四课 Clock Tree ECO 完成并保存的数据库副本。
+- 恢复[第 26 课](/lesson/03-55-innovus-lesson24/#l26) Clock Tree ECO 完成并保存的数据库副本。
 - 确认底部不再显示 Not in Memory。
 - 点击 Timing 菜单，查找时钟与时序报告相关入口。
 - 点击 Clock 菜单，打开 CCOpt Clock Tree Debugger。

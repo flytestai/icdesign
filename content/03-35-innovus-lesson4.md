@@ -11,6 +11,13 @@ summary: Floorplan 尺寸规划的核心是把综合面积换成一个具体的 
 
 ## 第 4 课时｜Floorplan 尺寸规划与利用率实战 {#l4}
 
+:::note 本课实训
+- 主任务（建议实操 20–30 分钟）：尺寸与利用率。
+- 交付：两套计算方案与 Innovus 回读尺寸。
+- 跟做范围：异形 Die 切角作为课后分支。
+- [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
+:::
+
 :::fig stage3-l4-1.png | 本课 配图
 :::
 

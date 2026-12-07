@@ -170,7 +170,7 @@
       <p class="hero-en">Lesson 35: Post-Route Optimization</p>
       <p class="hero-sum">Detailed Route 完成以后，芯片中的 Signal Net 已经有真实的金属线和 Via。但这时仍不能直接认为时序已经满足。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈27 分钟</span>
+        <span class="pill" title="按正文、代码和练习估算，实机操作与工具运行另计">阅读估算 ≈27 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
@@ -178,7 +178,8 @@
     <div id="done-state" class="done-state read"></div>
     <article id="article" data-est-min="27"><section class="ch" id="l37" data-ch="l37" data-title="第 37 课时｜Post-Route 优化：RC 提取、SI 串扰与天线修复">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l37"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
-  <div class="goal"><span>本章目标</span>能说清为什么布完线必须重新提取 RC（之前的寄生都是估算）；能解释一根线为什么会「影响到旁边那根线」（耦合电容）；能区分串扰的两种后果（delta delay 和 glitch）以及哪种更危险；能说清天线效应的物理机制（长金属收集电荷击穿栅氧）；能判断这一版布线在时序和串扰上是否达标。</div>
+  <div class="note"><div class="note-h">本课实训</div><ul><li>主任务（建议实操 30–40 分钟）：Post-Route 寄生与 SI。</li><li>交付：一条含 RC / 耦合改变的路径对照。</li><li>跟做范围：天线、SI 和时序的检查分开记录。</li><li><a href="/lesson/03-01-innovus-plan/#practice">统一项目与各阶段验收</a></li></ul></div>
+<div class="goal"><span>本章目标</span>能说清为什么布完线必须重新提取 RC（之前的寄生都是估算）；能解释一根线为什么会「影响到旁边那根线」（耦合电容）；能区分串扰的两种后果（delta delay 和 glitch）以及哪种更危险；能说清天线效应的物理机制（长金属收集电荷击穿栅氧）；能判断这一版布线在时序和串扰上是否达标。</div>
 <div class="scene"><div class="scene-h">工作场景 · 线布完了，但<strong>之前所有的时序分析都是基于「估算的」寄生参数</strong>。真实金属铺下去之后，电阻电容全变了——可能变好也可能变差。这一课要做三件事：用真实几何重新提取寄生、处理串扰、修天线。做完这一步，时序数字才算「接近真实」，虽然真正的签核还要等寄生提取后的 STA。</div><div class="scene-b"></div></div>
 <h3>一、Post-Route Optimization 是什么？</h3>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l35-1.png" data-fig="stage3-l35-1.png"><img src="/fig/stage3-l35-1.png" alt="图 1：真实布线完成后，依次进行寄生提取、SI / Timing 分析、优化和签核准备。" loading="lazy" decoding="async"></a><figcaption>图 1：真实布线完成后，依次进行寄生提取、SI / Timing 分析、优化和签核准备。</figcaption></figure>
@@ -289,12 +290,12 @@
 <p><strong>工程经验</strong> Post-Route 阶段的目标不是重新设计整棵互连网络，而是在最少的拓扑改变下修复真实布线带来的剩余问题。</p>
 <h3>十、Post-Route 实际操作闭环：每轮都要重新提取和复验</h3>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l35-8.png" data-fig="stage3-l35-8.png"><img src="/fig/stage3-l35-8.png" alt="图 8：保存基线、提取 RC、分析 SI / Timing、定向修复、重新提取、签核复验。" loading="lazy" decoding="async"></a><figcaption>图 8：保存基线、提取 RC、分析 SI / Timing、定向修复、重新提取、签核复验。</figcaption></figure>
-<ul><li>恢复第三十四课 Detailed Route 完成并保存的数据库副本。</li><li>确认 Global / Detailed Route 已完成，记录 Top、Run ID、SDC、MMMC、RC Corner 和软件版本。</li><li>保存 Post-Route 优化前 Checkpoint。</li><li>配置 Post-Route RC Extraction Engine / EffortLevel / Coupled Cap。</li><li>运行 extractRC，生成真实 Routed Parasitics。</li><li>运行 Post-Route Setup / Hold Timing 基线。</li><li>在需要时启用 OCV / CPPR / SI-Aware Timing，分析 Crosstalk。</li><li>定位 Setup、Hold、DRV、SI、Antenna、Via / Wire 问题。</li><li>每次只选择一个主要优化目标，执行对应 Post-Route 优化。</li><li>完成 ECO Route / Via / Wire 修复后重新提取 RC。</li><li>重新运行 Setup / Hold / DRV / SI 和相关 DRC / Connectivity 检查。</li><li>比较优化前后 WNS / TNS、Hold、Delta Delay、Area、Power、Wire / Via。</li><li>保存最终 Post-Route 数据库、脚本、Log、报告和 Waiver。</li></ul>
+<ul><li>恢复<a href="/lesson/03-65-innovus-lesson34/#l36">第 36 课</a> Detailed Route 完成并保存的数据库副本。</li><li>确认 Global / Detailed Route 已完成，记录 Top、Run ID、SDC、MMMC、RC Corner 和软件版本。</li><li>保存 Post-Route 优化前 Checkpoint。</li><li>配置 Post-Route RC Extraction Engine / EffortLevel / Coupled Cap。</li><li>运行 extractRC，生成真实 Routed Parasitics。</li><li>运行 Post-Route Setup / Hold Timing 基线。</li><li>在需要时启用 OCV / CPPR / SI-Aware Timing，分析 Crosstalk。</li><li>定位 Setup、Hold、DRV、SI、Antenna、Via / Wire 问题。</li><li>每次只选择一个主要优化目标，执行对应 Post-Route 优化。</li><li>完成 ECO Route / Via / Wire 修复后重新提取 RC。</li><li>重新运行 Setup / Hold / DRV / SI 和相关 DRC / Connectivity 检查。</li><li>比较优化前后 WNS / TNS、Hold、Delta Delay、Area、Power、Wire / Via。</li><li>保存最终 Post-Route 数据库、脚本、Log、报告和 Waiver。</li></ul>
 <p><strong>流程纪律</strong> 每次 ECO 后都要重新提取或更新寄生，再做 Timing。不能拿 ECO 前的 RC 结果当成 ECO 后的最终时序结果。</p>
 <h3>十一、真实 Innovus 20.10 GUI：Post-Route 菜单定位与操作</h3>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l35-9.png" data-fig="stage3-l35-9.png"><img src="/fig/stage3-l35-9.png" alt="图 9：使用你之前提供的真实 Innovus 20.10 主界面截图标注 Route / Timing 菜单。原始状态显示 Not in Memory。" loading="lazy" decoding="async"></a><figcaption>图 9：使用你之前提供的真实 Innovus 20.10 主界面截图标注 Route / Timing 菜单。原始状态显示 Not in Memory。</figcaption></figure>
 <h4>11.1 GUI 操作步骤</h4>
-<ul><li>启动 Innovus 20.10。</li><li>恢复第三十四课完成 Detailed Route 的数据库副本。</li><li>确认设计已载入，底部不再显示 Not in Memory。</li><li>点击 Route 菜单，进入项目指定的 NanoRoute / Route 操作入口。</li><li>确认当前数据库是完整 Detailed Route 状态，不要重复执行完整 Routing。</li><li>在 Tcl Console 中执行 setExtractRCMode 与 extractRC。</li><li>点击 Timing 菜单，打开 Timing Report / Global Timing Debug 相关入口。</li><li>生成 Post-Route Setup / Hold 报告，定位最差 Startpoint / Endpoint。</li><li>如果怀疑 SI，启用 SI-Aware Timing 并查看 Crosstalk / Noise 相关报告。</li><li>根据问题类型执行 optDesign -postRoute、-hold、Via / Wire Optimization 或 Antenna Repair。</li><li>优化后重新提取 RC、重新 Timing，并保存新的 Checkpoint。</li></ul>
+<ul><li>启动 Innovus 20.10。</li><li>恢复<a href="/lesson/03-65-innovus-lesson34/#l36">第 36 课</a>完成 Detailed Route 的数据库副本。</li><li>确认设计已载入，底部不再显示 Not in Memory。</li><li>点击 Route 菜单，进入项目指定的 NanoRoute / Route 操作入口。</li><li>确认当前数据库是完整 Detailed Route 状态，不要重复执行完整 Routing。</li><li>在 Tcl Console 中执行 setExtractRCMode 与 extractRC。</li><li>点击 Timing 菜单，打开 Timing Report / Global Timing Debug 相关入口。</li><li>生成 Post-Route Setup / Hold 报告，定位最差 Startpoint / Endpoint。</li><li>如果怀疑 SI，启用 SI-Aware Timing 并查看 Crosstalk / Noise 相关报告。</li><li>根据问题类型执行 optDesign -postRoute、-hold、Via / Wire Optimization 或 Antenna Repair。</li><li>优化后重新提取 RC、重新 Timing，并保存新的 Checkpoint。</li></ul>
 <p>真实截图没有载入设计，也没有展开 Post-Route Timing / RC Extraction / SI 窗口，因此本图只标注真实主界面菜单，不伪造运行中的真实报告或芯片版图。</p>
 <h3>十二、完整 Tcl：Post-Route Optimization 教学模板</h3>
 <p>本模板演示 Post-Route 基线、RC Extraction、SI / Timing 分析、Setup / Hold 优化和复验。Via / Wire / Antenna 优化命令单独列出，不默认全部执行。</p>
@@ -343,7 +344,7 @@
       <div class="end-card">
         <h3>本课进度已自动记录 ✓</h3>
         <p>滚动阅读时，看完一章就自动记一章，无需手动标记。进度同步到服务器，换电脑用同一个浏览器还能接着看。</p>
-        <div class="end-nav"><a class="nav-btn" href="/lesson/03-65-innovus-lesson34/">← 上一课<i>第 36 课时｜Detailed Route 详细布线实战</i></a><a class="nav-btn next" href="/lesson/03-67-innovus-lesson36/">下一课 →<i>第 38 课时｜Routing 收尾与 Chip Finishing</i></a></div>
+        <div class="end-nav"><a class="nav-btn" href="/lesson/03-65-innovus-lesson34/">← 上一课<i>第 36 课时｜Detailed Route 详细布线实战</i></a><a class="nav-btn next" href="/lesson/03-67-innovus-lesson36/">下一课 →<i>第 38 课时｜布线验收与 ECO 前基线</i></a></div>
       </div>
     </div>
   </main>

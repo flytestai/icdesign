@@ -11,9 +11,16 @@ summary: 一颗芯片里不同模块可能需要不同电压，甚至要能单�
 
 ## 第 13 课时｜PowerPlan 多电源域与 UPF 基础 {#l13}
 
+:::note 本课实训
+- 主任务（建议实操 25–35 分钟）：多域 PG / UPF。
+- 交付：域、供电网与隔离单元核对表。
+- 跟做范围：单域主线仍可继续第 14 课。
+- [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
+:::
+
 一颗芯片里为什么要有好几个电源：域划分、隔离单元、电平转换、多域 PG
 
-:::goal 能解释单电源域设计的局限，以及什么情况下必须划分多个电源域；能独立完成电源域的四种常见划分依据：功能、电压、功耗、噪声；能解释断电域必须配的三种单元：Isolation、Level Shifter、Retention；能说出 UPF 文件在流程里的位置，以及它和电源域划分的关系；能用 Innovus 中检查 UPF 是否读入正确的方法；能解释多域 PG 规划与单域的本质差异：VDD 不再只有一个网络；能识别多电源域最常踩的四个坑，并在 Powerplan 阶段提前规避。
+:::goal 能用功能、电压、功耗和噪声需求解释电源域划分；用实际跨域关系判断 Isolation、Level Shifter 和 Retention 的适用条件；能在 Innovus 核对 UPF、电源域和 PG 连通证据。
 :::
 :::scene 前面两课讲的都是「一个 VDD 供全片」的算法。但真实芯片里，CPU 跑 1.1V、外设接口只能跑 1.0V、待机时某些模块要完全断电——**PG 网络不再是一个 VDD，而是一组互不相通的电源网络**。这一课讲多域设计：域怎么划、断电时电路怎么不崩、UPF 是什么，以及多域 PG 和单域的本质差别。**进阶定位**：本课偏低功耗设计方法层，标记为「进阶选学」——40nm 单域项目用不到 UPF 也能完成 Powerplan，初学可先跳到第 14 课做综合检查交接，做多域项目前再回来细读。
 :::
@@ -115,7 +122,9 @@ PD_DEEP_OFF   → 深度睡眠时断电（可以丢数据的模块）
 :::fig pg-pd-p3-domain.jpg | 图 4：多电源域的基本组成。SoC 内 PD_AON / PD_CORE / PD_GPU / PD_PERI 四个域共享 VSS，Power Switch、Level Shifter、Isolation、Retention 四种特殊单元各就各位；底部 ON → SAVE → ISO ON → POWER OFF → WAKEUP → RESTORE → ISO OFF 是一个可断域的完整生命周期。
 :::
 
-### 三、断电域必须配的三种单元
+### 三、按电源意图选 Isolation、Level Shifter 与 Retention
+
+三类单元对应不同条件：跨到活跃域时检查隔离策略，跨不同电压接口时检查是否需要电平转换，断电恢复时仅对要求保留的状态应用 Retention。具体单元、放置域与供电引脚由 UPF、Liberty 和项目规则决定。[Cadence 低功耗核对说明](https://www.cadence.com/content/dam/cadence-www/global/en_US/documents/tools/system-design-verification/low-power-wp.pdf#page=4)
 
 :::fig pg-pd-cells.png | 图 5：三种边界单元与它们的供电要求。ISO 的电源接错（接到被断的域）是最常见的致命错误；LS 是双电源单元，版图上两侧都要接到电。
 :::
@@ -441,7 +450,7 @@ Powerplan 阶段每完成一个多域设计，逐条过一遍。
 :::pitfall Level Shifter 只接了一侧的电源
 **现象**：板上跑起来某些跨域信号时好时坏，或者 LVS 报「LS 单元电源未连接」。
 
-**事实**：LS 天生需要**两个电源**——输入侧接 A 域、输出侧接 B 域。它在版图上必须摆在两个域的交界处，让左右两半分别落在两个域的 PG 覆盖范围内。
+**检查方法**：以该 Level Shifter 的供电引脚模型、UPF 的放置策略和项目可布置区域为准。核对输入和输出电压对应的供电网，并在批准的放置域验证 PG 接入。域边界是常见候选位置。
 
 **后果**：LS 摆深了（深入 B 域），左侧要拉很长的线才接得到 A 域，容易漏接；或者 PG 规划时没在边界预留双电源接入位，导致物理上接不上。
 
@@ -473,7 +482,7 @@ Powerplan 阶段每完成一个多域设计，逐条过一遍。
 - 能说出四种划分电源域的依据，并举例说明
 - 能说清 Isolation / Level Shifter / Retention 三种单元各解决什么问题
 - 知道 ISO 必须接常开电源，并能解释接错的后果
-- 能解释 LS 为什么必须摆在域边界，以及摆错的代价
+- 能用 UPF 与库电源引脚说明 LS 的合法放置域、供电连接与异常后果
 - 能说清多域 PG 与单域 PG 的本质差异（多个必须隔离的网络）
 - 知道 Stripe 跨域会导致短接，会先定边界再画 PG
 - 能说出电源开关数量要按峰值算、要分散布置、可分级开启

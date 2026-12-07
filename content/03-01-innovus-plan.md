@@ -6,71 +6,56 @@ title: 阶段三导读：40nm Innovus 项目实操路线
 en: Stage 3 Guide: Innovus 40nm Project Lab
 hours: 0
 tags: [导读, 阶段三, Innovus, 学习路线]
-summary: 按阶段三课表逐项列出 41 个课时，保留模块原课件与钉钉知识库的 20 项资料索引。
+summary: 41 个独立课时、统一练习项目、各阶段交接证据与进阶学习顺序。
 ---
 
 ## 阶段三主线：按课表顺序学 {#course-mainline}
 
-按表从第 1 课时往下学。点击课时标题可直接打开对应章节。**已更新**用于标明已经重做的实操课，**已更新 · 进阶**表示该课偏方案 / 方法层、初学可跳过（第 9、13 课时），**原站资料**提供可阅读的既有章节，**课件待补**列出后续课时的主题。模块原课件与选学资料可以在课时目录下方展开查看。
+九个模块共 41 个课时。每课开头列出实操任务、建议操作时间和要提交的证据。标题旁的「阅读估算」根据正文长度计算。操作时间单列，工具运行、排队与回退重跑按实际记录。第 09、13 课为进阶选学，单域主线可用第 10 课提供的项目参数练习并在第 14 课统一验收。
 
 :::mainline
 
-下方钉钉目录按知识库原序保留，用于对照资料，不是另一套主课顺序。
+## 用同一个项目贯穿各阶段 {#practice}
 
-## 资料索引：保留钉钉知识库原序 {#plan}
+实训包提供 `stage3_block` RTL、SDC 起点、Legacy Tcl 驱动、样本报告和可填写的交接表。真实上机需要实验环境的 Innovus 许可、综合网表、工艺库、MMMC 和各阶段脚本。桌面练习可直接使用同一 Top 的样本报告，练习定位和验收判断。
 
-下表用于查阅资料，不替代上方课表。第 01 项 [Floorplan 实操](/lesson/03-01a-flp-lab/) 对应切角与端口清单，放在主线的 Floorplan 模块选学；未成课的条目保留原位，不用其他资料代替。
+[下载阶段三统一项目实训包](/downloads/stage3-innovus-lab.zip)
 
-| 知识库顺序 | 资料主题 | 网站课件安排 |
+| 验收课 | 保存点 | 操作与交接证据 |
 |---|---|---|
-| 01 | flp实操 | [第一讲：芯片切角与端口清单](/lesson/03-01a-flp-lab/)，原文和图来自上传的 Word |
-| 02 | 教案-何济达 | 原资料正文待核实 |
-| 03 | 芯片后端理论 | 原资料正文待核实 |
-| 04 | 数字后端理论及实践-Innovus教程终极版.docx | WPS 预览正文待核实 |
-| 05 | INNOVUS项目 | [项目主线：从准备到 ECO](/lesson/03-01b-innovus-flow/) |
-| 06 | 新版floorplan | 独立保留，原资料正文待核实 |
-| 07 | INNOVUS项目基础 | [补充实操：Memory 面积、Floorplan 评估与密度检查](/lesson/03-01c-project-details/) |
-| 08 | Floorplan | [进阶 Floorplan：按层级摆放宏单元](/lesson/03-01d-floorplan-advanced/) |
-| 09 | Placement | [Placement：从布局流程到密度与拥塞诊断](/lesson/03-01e-placement-diagnostics/) |
-| 10 | Cts | [CTS：从前置检查到时钟树验收](/lesson/03-01f-cts-practice/) |
-| 11 | Route | [Route：检查天线、串扰、短路与开路](/lesson/03-01g-route-debug/) |
-| 12 | Setup、Hold、Max Cap、Max Tran、Max Fanout、Noise 优化 | [按流程阶段诊断时序与噪声](/lesson/03-01h-timing-noise/) |
-| 13 | 手动修复 Calibre DRC（Innovus） | [Calibre DRC：手修与复查](/lesson/03-01i-calibre-drc/) |
-| 14 | dbGet 用法详细教程 | [dbGet：只读查询与结果验证](/lesson/03-01j-dbget/) |
-| 15 | 闩锁效应（Latch-up） | [闩锁效应：理解触发与预防](/lesson/03-01k-latch-up/) |
-| 16 | Overflow | [Overflow：算 GCell 溢出、读拥塞热力图](/lesson/03-01l-overflow/) |
-| 17 | ECO 常用命令 | [ECO 命令：变更、合法化与验证](/lesson/03-01m-eco-commands/) |
-| 18 | 修复 DRV | [修复 DRV：分类、修改与复查](/lesson/03-01n-drv-repair/) |
-| 19 | 分析 Clock Skew | [Clock Skew：从三类报告定位偏斜](/lesson/03-01o-clock-skew/) |
-| 20 | 先进工艺 | [双重图形化：光刻分解与签核](/lesson/03-01p-double-patterning/) |
+| [02 导入](/lesson/03-33-innovus-lesson2/#l2) | `l02_init.enc` | 顶层、端口和活动视图，导入日志，新会话恢复 |
+| [14 Floorplan / PG](/lesson/03-43-innovus-lesson12/#l14) | `l14_fp_pg.enc` | IO、Macro、行与几何、PG 端点和电源连通 |
+| [18 Placement](/lesson/03-47-innovus-lesson16/#l18) | `l18_pre_cts.enc` | 合法性、拥塞、活动 Setup/Hold View 和覆盖率 |
+| [22 首次 CTS](/lesson/03-51-innovus-lesson20/#l22) | `l22_cts.enc` | CCOpt 模式、树与 Sink、同条件时序基线 |
+| [32 CTS 综合交接](/lesson/03-61-innovus-lesson30/#l32) | `l32_clock_accept.enc` | 多视图验收表，第 33、34 课取副本做优化回归 |
+| [38 Route 验收](/lesson/03-67-innovus-lesson36/#l38) | `l38_eco_base.enc` | 布线几何、连通、天线、提取、时序基线 |
+| [39 OptRoute](/lesson/03-68-innovus-lesson37/#l39) | `l39_eco_accept.enc` | 按目标修复、重新提取与复验 |
+| [40 DFM](/lesson/03-71-innovus-lesson40/#l40) | `l40_finish_candidate.enc` | 密度、填充、几何和寄生回归 |
+| [41 同版交付](/lesson/03-72-innovus-lesson41/#l41) | `l41_handoff.enc` | 同版版图、网表、寄生、签核矩阵与校验和 |
 
-## 怎么跟做：先读报告，再决定改什么 {#practice}
+复现问题时先记录 Top、Run ID、分析 View 和报告单位，提出根因，再只改一个主要因素。检查目标是否改善，也检查其他 View、连通和 DRC 是否退化。若依据不足，回到上一份已验收的快照。未执行的项目填 `NOT RUN`，豁免记录审批依据与责任人。
 
-第 05、07–20 项每讲有教学示意图和可跟做案例。建议按下面的方法完成一讲：
+## 如何分配时间 {#supplement}
 
-1. **记下基线**：先抄报告所属阶段、分析视图、单位和初始指标。不要拿不同条件下的两份报告直接比。
-2. **提出一个判断**：找出支持它的两条证据，并说出什么现象会推翻它。比如布局很密，不代表布线热点一定由密度造成，还要看对应层的可用容量。
-3. **只改一个主要因素**：在教学案例里写出拟改对象和预计影响；有 Innovus 环境时，也只在练习副本上动手，并根据版本帮助和项目规则选命令。
-4. **验收或回退**：既看目标指标有没有改善，也看是否损害时序、连通性或规则检查；未达到课内验收条件，就回退到改前快照并说明原因。
-
-没有工具也能跟做：直接用课中的模拟报告和自拟数据完成计算、排查与验收判断。示例数据不等于生产签核阈值。
-
-## 补充课：按需要回看，不改变主线顺序 {#supplement}
-
-上机请从[第 1 课时](/lesson/03-32-innovus-lesson1/#l1)开始，学完再看[第 2 课时](/lesson/03-33-innovus-lesson2/#l2)的数据库初始化与导入检查。其余工序的补充材料在[课时目录](#course-mainline)下方的「模块原课件与选学资料」中。
-
-:::note 资料来源
-知识库决定主题与顺序。第 01 项使用上传的 Word 对应示例；第 05、07–20 项是依据核实主题编写的原创专题，案例用于教学，不是钉钉原文或原图。已导入的九个 Word 主题仍保留原文及随文图；init_design 是原站补充课。第 02、03、04、06 项暂保留目录位置，不用猜测补写原资料。
-:::
-
-## 专项深练：从供电检查走到签核交付 {#deep-labs}
-
-主线第 01 项及第 05、07–20 项的对应课件末尾都可找到新增深练：先独立写出判断，再对照答案、验收与回退条件。已经做过某道工序、但没有经历项目收尾的学员，按下面顺序补三套实训。
-
-| 专项 | 最终要交什么 | 常见误判 |
+| 范围 | 课内主任务 | 课后或进阶 |
 |---|---|---|
-| [电源完整性：PG 连通、IR Drop 与 EM](/lesson/03-12-pg-ir-em/) | 一张宏电源端点核对表，一组静态／动态压降及金属／过孔 EM 的修前修后证据。 | 连通性通过，就以为宏端压降和过孔电流合格。 |
-| [寄生回标与多场景 ECO](/lesson/03-13-mmmc-eco-lab/) | 一份按模式和分析角划分的对照表，注明 SPEF 对应关系、覆盖率和 ECO 放行结论。 | 只看功能模式的 WNS，不查扫描模式或回标错版。 |
-| [ChipFinish：签核与交付](/lesson/03-14-chipfinish-handoff/) | 同版交付清单、签核运行矩阵和阻断原因；能指出哪份报告必须重跑。 | 报告全绿就放行，不核对是否检查了最终版图和网表。 |
+| 01–06 | 导入并验证同一 Top，算一套尺寸，分配 17 个管脚 | 调度、异形切角、更多批量查询 |
+| 07–14 | Macro 先选位置与朝向，再比较两套通道方案；完成单域 PG 并交接 | 供电预算推导、多域 UPF、复杂宏接入 |
+| 15–18 | 定位一个拥塞点，独立读一条 Setup 和 Hold 路径，完成 Pre-CTS 验收 | 扫描重排、变异模型与共享路径悲观量 |
+| 19–34 | 前检、建树、读报告、修一个故障、多场景验收 | 复杂多时钟、功耗优化、共享时钟树 ECO |
+| 35–41 | 布通一版、保存基线、一次增量 ECO、同版交付评审 | 外部签核工具与 Deck 有许可时上机，其余先做报告判读 |
 
-这三讲是为补齐实操闭环新增的原创课程，模拟数据可用于桌面练习，不是钉钉目录 02、03、04、06 项的替代，也不代表生产签核阈值。
+第 05、07、10、11 课正文和图例较多，45 分钟课堂可先做每课开头的主任务。工具耗时超出课堂时，先交操作记录，课后补运行报告。
+
+## 专项复习与故障练习 {#deep-labs}
+
+| 想解决的问题 | 复习入口 | 做完的判断 |
+|---|---|---|
+| PG 连通但宏边缘出现压降热点 | [第 11 课](/lesson/03-41-innovus-lesson10/#l11)、[第 12 课](/lesson/03-42-innovus-lesson11/#l12) | 分开记录连通、Via、电流密度与压降，标明实际运行项 |
+| 功能 Setup 改善，扫描 Hold 退化 | [第 23 课](/lesson/03-52-innovus-lesson21/#l23)、[第 33 课](/lesson/03-62-innovus-lesson31/#l33) | 用实训包三份 CSV 做同视图对照，判断应否回退 |
+| Clock Tree 出现缺失 Sink 或共享分支异常 | [第 26 课](/lesson/03-55-innovus-lesson24/#l26)、[第 31 课](/lesson/03-60-innovus-lesson29/#l31)、[第 34 课](/lesson/03-63-innovus-lesson32/#l34) | 指出该改 Spec、做局部 ECO，还是恢复基线重跑 |
+| 修复后报告版本不一致 | [第 39 课](/lesson/03-68-innovus-lesson37/#l39)、[第 41 课](/lesson/03-72-innovus-lesson41/#l41) | 说明哪些报告失效、哪些需要重跑，核验重新交付的文件 |
+
+## 工具资料 {#plan}
+
+本课程以实验室 Innovus 20.10 Legacy 流程为主要操作口径。命令用于教学，先核对安装版本、项目约束和库。实机图、教学示意与样本报告各自标明来源和用途。可对照 [Cadence CCOpt 培训](https://www.cadence.com/en_US/home/training/all-courses/86198.html)、[Berkeley Innovus 项目实验](https://www-inst.eecs.berkeley.edu/~eecs151/fa24/static/asic/lab4/docs/pg7-running-the-flow/) 和 [Cornell 后端实验](https://cornell-ece6745.github.io/ece6745-mkdocs/ece6745-lab7/)。

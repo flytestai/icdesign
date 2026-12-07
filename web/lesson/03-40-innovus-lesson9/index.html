@@ -170,15 +170,16 @@
       <p class="hero-en">Lesson 9: Powerplan Basics and PG Network</p>
       <p class="hero-sum">Powerplan 是建立 VDD/VSS 供电网络的过程，公司里一般由 DFP 部门负责脚本，本课目标是看懂结构、判断好坏、知道往哪查。内容覆盖完整体系：为什么需要（稳定供电/降 IR/降 EM/支持时序）、由什么组成（Bump→Ring→Stripe/Mesh→Via→Rail 五级）、三种拓扑怎么选（Stripe/Mesh/局部加强）、八个规划步骤、四个参数估算公式（I=P/V、ΔV=I×R、J=I/A、R=ρL/A）、多电压域与 macro 供电、IR/EM 四类验证与七步排查、七种优化手段与设计 Checklist。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正常阅读速度估算的预计学习时长，用于防刷分校验">预计学习 ≈65 分钟</span>
+        <span class="pill" title="按正文、代码和练习估算，实机操作与工具运行另计">阅读估算 ≈66 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="65"><section class="ch" id="l10" data-ch="l10" data-title="第 10 课时｜Floorplan 阶段：供电网络搭建与 Ring / Stripe">
+    <article id="article" data-est-min="66"><section class="ch" id="l10" data-ch="l10" data-title="第 10 课时｜Floorplan 阶段：供电网络搭建与 Ring / Stripe">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l10"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
-  <div class="goal"><span>本章目标</span>能说出 Follow Pin / Power Ring / Power Stripe 三种结构各自给谁供电、三者怎么接力；能解释 EM 为什么会把线「吃掉」（侵蚀与堆积）、为什么金属必须留两层给 top；能在 Innovus 里建立 Global Net Connection、画出 Core Ring 与 Stripe 并让它们真正连通；能用 verifyConnectivity 查 VDD/VSS 有没有 open、用 verify_drc 查几何违规；能说出删电源线时 -use 和 -shape 两个参数必须同时给的原因。</div>
+  <div class="note"><div class="note-h">本课实训</div><ul><li>主任务（建议实操 25–35 分钟）：Ring / Stripe。</li><li>交付：一次全局网映射和一组 Ring/Stripe 的版图证据。</li><li>跟做范围：压降推导见第 09 课；IR/EM 热点留给第 12 课。</li><li><a href="/lesson/03-01-innovus-plan/#practice">统一项目与各阶段验收</a></li></ul></div>
+<div class="goal"><span>本章目标</span>能说出 Follow Pin / Power Ring / Power Stripe 三种结构各自给谁供电、三者怎么接力；能解释 EM 为什么会把线「吃掉」（侵蚀与堆积）、为什么金属必须留两层给 top；能在 Innovus 里建立 Global Net Connection、画出 Core Ring 与 Stripe 并让它们真正连通；能用 verifyConnectivity 查 VDD/VSS 有没有 open、用 verify_drc 查几何违规；能说出删电源线时 -use 和 -shape 两个参数必须同时给的原因。</div>
 <div class="scene"><div class="scene-h">工作场景 · 这一步之前，版图上是一块「没有电」的地——单元摆上去也不工作，因为没人给它们送 VDD 和 VSS。Powerplan 就是给整块芯片铺一套供电网：从外部的 pad 进来，绕一圈 Ring，穿过 Stripe，最后贴到每一行单元的 Follow Pin 上。<strong>这一步做错了后面全废</strong>——供电不够，芯片跑不起来；线打得太宽，信号线没地方走。</div><div class="scene-b"></div></div>
 <h3>一、为什么需要 Powerplan？</h3>
 <p>Powerplan（电源规划）是在物理设计中建立 VDD / VSS 供电网络的过程。它要把电源从芯片供电入口分配到 Core 内部的标准单元和 Macro，并保证网络具备足够的导电能力、合理的压降和可制造性。</p>
@@ -404,7 +405,7 @@
 <p>做完 Powerplan，你交付的不只是版图，而是这五样：</p>
 <div class="tbl"><table><thead><tr><th>输出</th><th>内容</th></tr></thead><tbody><tr><td><strong>电源环</strong></td><td>芯片四周/分区的电源环结构与尺寸规格</td></tr><tr><td><strong>主干条带</strong></td><td>核内/分区的主干条带规划（层次、宽度与间距）</td></tr><tr><td><strong>连接策略</strong></td><td>环/条带/网格的连接关系、跨层与 Via 布局策略</td></tr><tr><td><strong>约束文件</strong></td><td>用于实现与验证的约束（如 UPF/P&amp;R 约束、层与宽间距设置等）</td></tr><tr><td><strong>验证报告</strong></td><td>IR Drop / EM 验证结果、热点分析与优化建议</td></tr></tbody></table></div>
 <p><strong>为什么&quot;约束文件&quot;也算成果</strong> 因为它记录了「为什么画这么宽」——三个月后别人问「这条 Stripe 为什么是 3μm」，你能从约束文件里查到依据，而不是&quot;当时试出来的&quot;。</p>
-<h3>二之四、参数怎么定？公式速查与经验值</h3>
+<h3>二之四、进阶速查：Ring / Stripe 参数依据</h3>
 <figure class="fig-img"><a class="fig-a" href="/fig/pp-params-est.jpg" data-fig="pp-params-est.jpg"><img src="/fig/pp-params-est.jpg" alt="图 10-11 参数七项、四个估算公式、四步演进、条带宽度三档对比与工程经验" loading="lazy" decoding="async"></a><figcaption>图 10-11 参数七项、四个估算公式、四步演进、条带宽度三档对比与工程经验</figcaption></figure>
 <p>完整的预算推导（从功耗一路算到金属宽度和 Via 数量）是<strong>上一课（第 9 课）</strong>的主线，这里只留一份画网时随手查的速查版。</p>
 <p><strong>四个公式</strong></p>
@@ -471,7 +472,7 @@
 <p>下面把本课逻辑 PG 映射、Core Ring 和一组 Stripe 命令放在一起，便于你逐行学习。请先在测试数据库中执行，并替换成真实 PG Pin 名称、金属层和 PDK 参数。</p>
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># ============================================</span><span class="ln cmt"># Innovus 20.10 Legacy Tcl - Powerplan Part 1</span><span class="ln cmt"># 教学模板：执行前按真实 PDK / 项目参数修改</span><span class="ln cmt"># ============================================</span><span class="ln cmt"># 1. Global Net Connection</span><span class="ln ">globalNetConnect VDD -type pgpin -pin VDD -all -verbose</span><span class="ln ">globalNetConnect VSS -type pgpin -pin VSS -all -verbose</span><span class="ln cmt"># 2. 检查 PG Pin 映射</span><span class="ln ">checkDesign -powerGround -noHtml \</span><span class="ln ">    -outfile ../reports/power_ground_check.rpt</span><span class="ln cmt"># 3. Core Power Ring（教学示例）</span><span class="ln ">set RING_W 2.0</span><span class="ln ">set RING_S 1.5</span><span class="ln ">set RING_O 2.0</span><span class="ln ">addRing -nets {VDD VSS} \</span><span class="ln ">    -type core_rings \</span><span class="ln ">    -follow core \</span><span class="ln ">    -layer {top M7 bottom M7 left M6 right M6} \</span><span class="ln ">    -width $RING_W \</span><span class="ln ">    -spacing $RING_S \</span><span class="ln ">    -offset $RING_O</span><span class="ln cmt"># 4. Core Power Stripe（教学示例）</span><span class="ln ">set STRIPE_W      1.0</span><span class="ln ">set STRIPE_S      1.0</span><span class="ln ">set STRIPE_PITCH 40.0</span><span class="ln ">set STRIPE_OFFSET 10.0</span><span class="ln ">addStripe -nets {VDD VSS} \</span><span class="ln ">    -layer M5 \</span><span class="ln ">    -direction vertical \</span><span class="ln ">    -width $STRIPE_W \</span><span class="ln ">    -spacing $STRIPE_S \</span><span class="ln ">    -set_to_set_distance $STRIPE_PITCH \</span><span class="ln ">    -start_from left \</span><span class="ln ">    -start_offset $STRIPE_OFFSET</span><span class="ln cmt"># 5. 保存设计数据库</span><span class="ln ">saveDesign ../output/powerplan_ring_stripe_part1.enc</span></code></pre></div>
 <p>重要：Ring / Stripe 还不等于完整供电 本课创建了 PG 逻辑映射、Ring 和 Stripe 的基础形状，但尚未完成所有 Via、Special Route、Follow Pin 和 Macro PG 连接。不要因为屏幕上已经看到 Ring / Stripe，就认为所有标准单元和 SRAM 都已经真正连通。下一课 Part 2 会完成这些步骤。</p>
-<h3>八之二、IR Drop / EM 怎么验：先看懂两张热图</h3>
+<h3>八之二、进阶预览：IR Drop / EM 热图</h3>
 <figure class="fig-img"><a class="fig-a" href="/fig/pp-ir-em-verify.jpg" data-fig="pp-ir-em-verify.jpg"><img src="/fig/pp-ir-em-verify.jpg" alt="图 10-18 四类验证（静态 IR / 动态 IR / EM / SSN）对照、IR 与 EM 热图、七步分析流程与签核关注点" loading="lazy" decoding="async"></a><figcaption>图 10-18 四类验证（静态 IR / 动态 IR / EM / SSN）对照、IR 与 EM 热图、七步分析流程与签核关注点</figcaption></figure>
 <p>画完、跑完检查，还不算完。<strong>真正判断「供电够不够」，要做 IR/EM 分析</strong>，共四类：静态 IR（平均电流，反映持续供电能力）、动态 IR（瞬时开关电流，反映峰值压降）、EM（电流密度对比可靠性限值）、电源噪声 SSN（地弹与同步开关噪声）。</p>
 <p><strong>静态达标不代表动态达标</strong>：所有单元同时翻转的瞬间，电流远超平均值，会形成电压凹陷——只有动态分析才看得到。</p>

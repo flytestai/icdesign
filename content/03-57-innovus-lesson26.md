@@ -11,6 +11,13 @@ summary: 这四个指标不能混为一谈。例如，一棵树的 Sink Arrival 
 
 ## 第 28 课时｜Clock Tree 报告分析与 QoR 评估 {#l28}
 
+:::note 本课实训
+- 主任务（建议实操 25–35 分钟）：CTS 报告定位。
+- 交付：一个异常 Sink 的树结构、Skew Group 与 Latency 对照。
+- 跟做范围：建议在第 22 课后先读基本报表字段。
+- [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
+:::
+
 :::goal 能读懂 Clock Tree 报告里的四个核心指标（latency、skew、transition、buffer 数）并说出各自的意义；能区分 Source Latency 与 Network Latency，知道 CTS 后为什么要更新 Source Latency；能手算 skew（同一 group 内最大到达时间减最小）；能看 histogram 判断延迟分布是否健康（是整体偏还是个别离群）；能判断一棵树「建得好不好」而不只是「有没有违例」。
 :::
 :::scene CTS 跑完了，报告有几十页。**大部分人是先看「有没有红字」，没有就往下走。** 但时钟树的质量远不止「不违例」——insertion delay 是不是太长、buffer 是不是插太多、skew 分布是整体偏还是个别离群。这一课教你把报告读成「树的体检报告」，而不是「有没有报错」。
@@ -371,7 +378,7 @@ QoR 是 Quality of Results。判断 CTS 是否收敛，不能只看 ccopt_design
 #### 14.1 实际操作步骤
 
 - 启动 Innovus 20.10。
-- 恢复第二十五课 Multi-Clock CTS 检查完成的数据库副本。
+- 恢复[第 27 课](/lesson/03-56-innovus-lesson25/#l27) Multi-Clock CTS 检查完成的数据库副本。
 - 确认底部不再显示 Not in Memory。
 - 点击 Clock 菜单，选择 CCOpt Clock Tree Debugger。
 - 查看 Clock Tree Graph 和 Insertion Delay Scale。

@@ -11,6 +11,13 @@ summary: Placement 阶段结束，不是只要标准单元“看起来放满了�
 
 ## 第 18 课时｜Placement 收尾、Pre-CTS 验收与 CTS 交接 {#l18}
 
+:::note 本课实训
+- 主任务（建议实操 30–40 分钟）：Pre-CTS 验收。
+- 交付：l18_pre_cts.enc、覆盖率与活动视图。
+- 跟做范围：记录初步 Hold 观察与需要重验的路径。
+- [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
+:::
+
 :::goal 完成 Placement 最终合法性检查，识别 Unplaced、Overlap、Off-grid 和 Pin Access 问题；通过 Early Global Route、Density Map 和 H / V Overflow 判断布局可布线性；按活动 Analysis View 检查 Pre-CTS Setup、WNS、TNS、DRV 和 Timing Coverage；能解释 Pre-CTS Ideal Clock 与 CTS 后 Propagated Clock 的区别；整理 Placement 数据库、优化后网表、DEF、约束、模式和检查报告；在新会话中恢复数据库，验证交接结果可复现；建立 CTS 前 Gate Review，明确已关闭问题、Waiver 和 NOT RUN 项。
 :::
 :::scene Placement 做完了，要交给 CTS。**但「做完了」和「可以交」是两回事。** 这一课是 placement 的收尾关卡：四道验收门、每门查什么、什么算过、什么可以 waiver、什么必须硬性解决。过不了这一关就进 CTS，问题会在时钟树阶段被放大十倍——因为 CTS 会插入大量 buffer，把原本就紧的地方彻底挤爆。
@@ -242,7 +249,7 @@ Cadence 建议在 Pre-CTS 优化过程中跟踪每个活动 Path Group 的 WNS /
 
 #### 7.1 GUI 操作步骤
 
-- 在新会话或当前会话中恢复第十五课完成的 Placement 数据库，确认底部不再显示 Not in Memory。
+- 在新会话或当前会话中恢复[第 17 课](/lesson/03-46-innovus-lesson15/#l17)完成的 Placement 数据库，确认底部不再显示 Not in Memory。
 - 点击 Place 菜单，查看当前版本提供的 Placement / Optimization 功能。
 - 点击 Timing 菜单，查找 Report Timing / Debug Timing 相关功能。
 - 点击 Verify 菜单，查看可用的 Placement / Connectivity 检查入口。

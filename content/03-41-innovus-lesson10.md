@@ -11,6 +11,13 @@ summary: 上一课画完 Ring 和 Stripe，本课做连接。核心是 PG Via �
 
 ## 第 11 课时｜Floorplan 阶段：PG Via 阵列与 Special Route 连接 {#l11}
 
+:::note 本课实训
+- 主任务（建议实操 25–35 分钟）：PG Via / Special Route。
+- 交付：标准单元与宏 PG 端点各一例，附 Via 和连通结果。
+- 跟做范围：复杂多域分支留给第 13 课。
+- [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
+:::
+
 :::goal 能解释 PG Via 为什么必须「打一片」而不是打一个（电流容量与电阻）；能说清 Via Array 与 Via Stack 的区别，以及什么时候需要 stack；能说出 sroute 要连哪几类目标（Follow Pin / Macro Pin / Ring / Stripe / Pad）；能解释 Standard Cell 的 Follow Pin 是怎么形成的、为什么它天然就和单元引脚对齐；能查 Macro 的 PG Pin 名称不一致时怎么映射；能用 verifyPowerVia / verifyConnectivity / verify_drc 三条命令分别检查不同的东西。
 :::
 :::scene 上一课把 Ring 和 Stripe 画出来了，但版图上它们**互不相通**——Ring 悬在四周、Stripe 穿过中间、单元下面还没有电。这一课做的是「接线」：用 Via 把上下层金属连起来，用 sroute 把电真正接到每一行单元和每个 macro 的引脚上。**画得再漂亮的 PG，不通电就是一堆装饰。**

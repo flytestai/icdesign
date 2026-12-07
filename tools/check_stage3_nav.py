@@ -2,8 +2,7 @@
 # -*- coding: utf-8 -*-
 """阶段三结构与导航校验（对应「一课一章」结构）。
 
-当前阶段三 = 用户提供的 4 份 Word 课件 = 6 个课时 = 6 门课，
-每门课只有一个章（`##`），文档内的大节降为 `###`/`####`。
+阶段三共 41 课，每课保留独立课程与章节锚点。
 
 核对：
   1. 课时数与主线课程数一致，编号连续、标题不重复；
@@ -18,6 +17,9 @@ import json
 import os
 import re
 import sys
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+from zipfile import ZipFile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB = os.path.join(ROOT, "web")
@@ -102,6 +104,26 @@ def main():
     if miss:
         for lid, src in miss:
             fail.append("配图缺失：%s -> %s" % (lid, src))
+
+    # ---- 6. 导读、课间引用与项目入口必须能到达 ----
+    root = Path(WEB)
+    for lid in [build.INNOVUS_GUIDE, *(p["lesson"] for p in periods if p.get("lesson"))]:
+        html = lesson_html(lid)
+        for href in set(re.findall(r'href="(/(?:lesson|downloads)/[^"\s]+)"', html)):
+            url = urlsplit(href)
+            target = root / unquote(url.path.lstrip("/"))
+            if url.path.endswith("/"):
+                target /= "index.html"
+            if not target.is_file() or (url.fragment and f'id="{unquote(url.fragment)}"' not in read(target)):
+                fail.append(f"课程链接不可达：{lid} -> {href}")
+        if lid != build.INNOVUS_GUIDE and not all(key in html for key in ("本课实训", "交付：", "#practice")):
+            fail.append(f"课程缺少实训任务或交付要求：{lid}")
+    pack = root / "downloads" / "stage3-innovus-lab.zip"
+    if pack.is_file():
+        with ZipFile(pack) as project:
+            required = {"README.md", "flow.tcl", "review.py", "rtl/stage3_block.v", "inputs/top.sdc"}
+            if project.testzip() is not None or not required.issubset(project.namelist()):
+                fail.append("阶段三实训包损坏或不完整")
 
     if fail:
         print("FAIL")

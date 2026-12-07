@@ -11,6 +11,13 @@ summary: Placement 中文叫标准单元布局。本课除全局/合法化/详�
 
 ## 第 15 课时｜Placement 基础：标准单元全局布局 {#l15}
 
+:::note 本课实训
+- 主任务（建议实操 25–35 分钟）：Placement。
+- 交付：合法化前后未放置与违规数量。
+- 跟做范围：扫描重排属于项目有要求时的进阶分支。
+- [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
+:::
+
 :::goal 能说出 Global / Legalization / Detailed 三个阶段各在做什么，以及为什么不能一步到位；能解释 Scan Reorder 为什么必须在 place 之后做（物理位置变了，链的顺序也得变）；能说出 group_path 四类分组与 effortLevel 的意义；能解释 pathmargin 这个「虚报目标」技巧为什么有效、代价是什么；能用脚本算出全设计单元总面积并反推 Die 尺寸；能判断 place 之后的密度、拥塞、WNS 是否达标。
 :::
 :::scene Floorplan 给了一块空地和一堆 macro，现在要把几十万个标准单元「撒」到这块地上。听起来像往地上撒豆子，其实要考虑：时序最紧的那条路径两端要挨近、时钟线要短、别把某个区域挤爆、电源要好接。**这一课就是把「撒豆子」变成「有目的地摆」。** 而且摆得好不好，直接决定后面 CTS 和 route 能不能收敛。
@@ -580,7 +587,7 @@ Placement 会修改大量标准单元的位置，运行前必须确认输入数�
 
 | 检查项目 | 需要确认的内容 |
 |---|---|
-| 数据库 | 恢复第十二课 Floorplan 交付的正确 .enc checkpoint |
+| 数据库 | 恢复[第 14 课](/lesson/03-43-innovus-lesson12/#l14) Floorplan 交付的正确 .enc checkpoint |
 | Rows / Sites | Core 内存在合法 Row，Site 与标准单元 LEF 一致 |
 | Macro | Hard Macro 已放置，按项目要求设为 fixed |
 | Halo / Blockage | Halo、Placement Blockage、Region / Fence 正确 |
@@ -614,7 +621,7 @@ timeDesign -prePlace
 
 如果当前设计没有有效 SDC 或 MMMC 约束，工具可能只能按线长等目标进行布局，不能把这样的结果当作完整的时序驱动布局结果。
 
-**重要** 你之前提供的真实 Innovus 截图底部显示 Not in Memory。执行本课命令前，必须先载入第十二课交付的 Floorplan 数据库。
+**重要** 你之前提供的真实 Innovus 截图底部显示 Not in Memory。执行本课命令前，必须先载入[第 14 课](/lesson/03-43-innovus-lesson12/#l14)交付的 Floorplan 数据库。
 
 ### 七、Innovus 20.10 GUI 实际操作
 
@@ -626,7 +633,7 @@ timeDesign -prePlace
 :::fig stage3-l13-7.png | 图 15-14：Place 菜单位置放大图。
 :::
 
-- 先恢复第十二课交付的设计数据库，确认底部不再显示 Not in Memory。
+- 先恢复[第 14 课](/lesson/03-43-innovus-lesson12/#l14)交付的设计数据库，确认底部不再显示 Not in Memory。
 - 确认 Core、Rows、Macro、PG 和 Blockage 已经载入。
 - 点击顶部 Place 菜单，查看当前版本提供的 Placement 相关操作。
 - 在右侧 All Colors / Display Control 中展开 Instance，打开 StdCell 显示。
@@ -729,21 +736,10 @@ saveDesign ../output/placement_01.enc
 验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
 :::
 
-:::pitfall 把 place 阶段的 hold 违例当真
-**现象**：跑完 place，看报告发现 hold 有一堆负 slack，赶紧去修。
+:::pitfall 用 Pre-CTS Hold 报告直接决定修复
+Pre-CTS 通常使用理想时钟。即使同沿发射、捕获且时钟到达相同，最小数据延迟也可能不足。忽略不确定性时，若最小 CK→Q 为 20 ps、最短数据延迟为 10 ps、Hold 要求为 40 ps，Slack 仍为 −10 ps。
 
-**事实**：place 阶段时钟还是 **ideal**（工具假设时钟同时到达所有寄存器），这时候 hold 天生就满足，如果报出 hold 违例，通常是约束或模型配错了。
-
-**为什么 hold 与频率无关** 从公式推导就能看出来：
-
-```text
-hold 条件：Tlaunch + Tck2q + Tdatapath > Tcapture + Thold + Tuncertainty
-                                        ↑ 注意 Tcycle 被消掉了
-```
-
-因为 hold 比较的是「下一个数据」和「当前捕获沿」，两边都加了同一个周期，相减时抵消。**所以降低频率不会改善 hold。**
-
-**记住**：**place 阶段不看 hold，hold 的问题留到 Post-CTS 修**（那时时钟是真实的，才有意义）。
+先核对最小延迟条件、Hold View、时钟关系和约束覆盖，记录明显短路径。建立时钟树后使用传播时钟在 Post-CTS 重新检查，再按项目流程决定是否修复。同沿 Hold 算式没有整周期项，降低频率通常无法解决该类违例。
 :::
 
 :::pitfall 用平均密度判断「还能不能放进更多单元」
@@ -784,7 +780,7 @@ hold 条件：Tlaunch + Tck2q + Tdatapath > Tcapture + Thold + Tuncertainty
 - 能列出 group_path 四类分组，并说出哪组给 high effort
 - 能解释 pathmargin 的原理与代价，知道该在什么范围用
 - 能用脚本算出总面积并反推 Die 尺寸
-- 知道 place 阶段不看 hold，并能用公式说明原因
+- 能解释理想时钟下为什么仍可能出现 Hold 违例，并区分早期观察和 Post-CTS 复验
 - 会同时看 WNS 和 TNS 判断收敛工作量
 - 会看 Density Map 而不是只看平均密度
 :::

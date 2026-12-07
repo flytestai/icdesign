@@ -11,6 +11,13 @@ summary: 工具全称 Cadence Innovus Implementation System。本课从零讲清
 
 ## 第 1 课时｜认识 Innovus 与后端流程 {#l1}
 
+:::note 本课实训
+- 主任务（建议实操 20–25 分钟）：环境与日志。
+- 交付：启动记录与界面状态。
+- 跟做范围：已有演示库才练对象属性；集群调度选读。
+- [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
+:::
+
 课时定位：阶段三：40nm INNOVUS 项目实操；Innovus 的使用（2 课时）第 1 / 2 课时。
 
 #### 一、本课学完你能做什么
@@ -407,28 +414,21 @@ restoreDesign data/floorplan_01.enc.dat 当前tile名称
 
 #### 十一、课后练习
 
-:::lab 在真机上跑一遍完整流程
-按顺序做完这 8 步，全程都在自己的练习目录里，不要碰别人的数据：
+:::lab 启动会话与核对日志
+1. 在自己的 `run/` 目录确认 `pwd`、`which innovus`，按实验环境启动 Innovus。
+2. 记录版本、会话状态和日志位置。空白会话出现 `Not in Memory` 属于可预期结果。
+3. 找到版图区、状态栏、命令窗口和 Log Viewer。空会话完成到此即可。
+4. 若讲师提供已加载的演示库，按图练 F、Q、K。数据库保存和新会话恢复在第 02 课完成。
 
-1. `cd` 到练习目录，`pwd` 确认位置——**这是为了防止你在 data 目录里启动工具**；
-2. `which innovus` 和 `innovus -version`，确认环境配好了；
-3. 用 `innovus -log day1.log -cpus 2` 启动，注意日志名不是默认的 innovus.log；
-4. 在界面上用 `z` 放大、`shift+z` 缩小、`f` 恢复全图；
-5. 选中任意一个 cell 按 `q`，看属性栏里有哪些字段；
-6. 按 `k` 量两点距离，再 `shift+k` 删掉尺子；
-7. 退出后 `ls` 一下，找到 innovus.cmd、day1.log、innovus.logv 三个文件，打开各看一眼；
-8. 重新启动，`saveDesign data/test_day1.enc`，退出后 `ls data/`，确认生成的是一个目录。
-
-验收标准：第 7 步能说出三个日志文件各自的差别；第 8 步看到的是目录不是文件。
+交付一张带标注的主界面和一份包含启动命令、版本、日志路径的记录。
 :::
-
 
 :::check
 - 能用 `innovus -log xxx.log -cpus 2` 启动，并说出三个参数各是什么
-- 能说出 data / rpts / logs / scripts 各存什么，以及为什么真实项目没有 work 目录
+- 能说出 data / rpts / logs / scripts 各存什么，以及为什么项目常把 run/work 与输入库分开
 - 会用 bsub 提交、bjobs -w 查看、bkill 终止，知道杀错任务的后果
 - 启动后能立刻找到 innovus.cmd / .log / .logv，并说出各自看什么
-- 会用 saveDesign 存库、source 读回，理解 .enc 是目录
+- 能判断数据库有没有载入，并指出第 02 课的保存与恢复入口
 - 能用 z / shift+z / f 缩放自适应，q 查属性，k 量距离
 - 能说出工具箱、结构浏览、违例窗口三个窗口各自回答什么问题
 - 能解释 LEF 与 LIB 的分工，缺一个会怎样

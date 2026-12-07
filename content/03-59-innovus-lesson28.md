@@ -11,6 +11,13 @@ summary: CTS 完成不等于设计已经完成。验收需要回答六个问题�
 
 ## 第 30 课时｜CTS 完整验收与 Post-CTS 时序收敛 {#l30}
 
+:::note 本课实训
+- 主任务（建议实操 30–40 分钟）：CTS 验收。
+- 交付：按 Setup/Hold View 填放行矩阵。
+- 跟做范围：把具体修复动作留到案例课。
+- [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
+:::
+
 :::goal 能说出 CTS 验收要查的七类项目，以及每类的合格判据；能确认当前时钟模型确实是 propagated 而不是 ideal（这一步错了后面全白验）；能核对所有时钟树的 sink 数量和 skew group 是否齐全；能按 MMMC 逐个 view 验证，知道只在 setup view 通过不算合格；能判断一个 CTS 结果是「可以进 route」还是「需要返工」；能整理出一份别人能接手的验收记录。
 :::
 :::scene CTS 优化做完了，现在要交出去进 route。**但「看起来没问题」和「真的合格」差得很远。** route 阶段会引入真实的寄生参数，CTS 里任何隐患都会在 route 后放大。这一课是 CTS 的最终关卡：七类项目、每类的判据、以及怎么确认自己验的是真的（而不是在 ideal clock 下自欺欺人）。
@@ -409,7 +416,7 @@ Early Global Route 和 Congestion Map 可帮助判断局部资源是否充足。
 :::
 
 - 启动 Innovus 20.10。
-- 恢复第二十七课之后、项目批准用于 CTS 验收的 Post-CTS 数据库副本。
+- 恢复[第 29 课](/lesson/03-58-innovus-lesson27/#l29)之后、项目批准用于 CTS 验收的 Post-CTS 数据库副本。
 - 确认底部不再显示 Not in Memory。
 - 点击 Clock 菜单，打开 CCOpt Clock Tree Debugger。
 - 在 CTD 中选择每一棵 Clock Tree，查看结构和 Insertion Delay Scale。

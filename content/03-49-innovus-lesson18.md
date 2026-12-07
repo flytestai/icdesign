@@ -11,6 +11,13 @@ summary: CTS 不是打开数据库就直接运行 ccopt_design。正式运行前
 
 ## 第 20 课时｜CTS 前置条件与时钟约束检查 {#l20}
 
+:::note 本课实训
+- 主任务（建议实操 25–35 分钟）：SDC 与 CTS 前检。
+- 交付：分频和 ICG 对照、时钟覆盖与结果记录。
+- 跟做范围：多模式冲突练习放到第 27 课。
+- [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
+:::
+
 :::goal 能写出正确的 create_clock（周期、波形、名称）；能判断什么时候需要 create_generated_clock，以及它和主时钟的关系；能检查 SDC 里的时钟约束有没有问题（周期对不上、时钟名在网表里不存在、generated clock 的源没定义）；能说清 CTS 前必须确认的五项前置条件；能解释为什么 CTS 需要 MMMC 的多 view 支持；能筛出 CTS 可用的 clock buffer / inverter 列表，并知道为什么有些单元不能用于时钟树。
 :::
 :::scene CTS 是后端流程里**最不能返工**的一步。它一旦建错，后面 OptCTS、route 全建立在错的基础上；而且时钟树改起来比布局改起来难十倍。所以在跑 `ccopt_design` 之前，必须把前置条件逐条确认——**SDC 对不对、时钟名在网表里存不存在、buffer 列表能不能用、MMMC 有没有配全**。这一课就是跑之前的那张检查表。
@@ -52,7 +59,7 @@ SDC 里用来定义主时钟的命令。要写清三件事：时钟名（`-name`
 :::
 
 :::term Generated Clock | 派生时钟
-由主时钟经分频、倍频、或经过某个逻辑单元后产生的时钟（比如 div_clk、经过 ICG 的门控时钟）。用 `create_generated_clock` 定义，必须指明它的源时钟和分频关系，工具才能正确算出相位关系。
+主时钟经过分频、倍频或边沿变换产生的时钟，例如 div_clk。用 `create_generated_clock` 描述源点及边沿关系。普通 ICG 先核对主时钟能否传播和门控检查是否存在。
 :::
 
 :::term Clock Uncertainty | 时钟不确定性
@@ -537,7 +544,7 @@ get_ccopt_clock_tree_sinks
 #### 10.1 找到 Clock 菜单
 
 - 打开 Innovus 20.10。
-- 恢复第十六课交付的 Placement 数据库。
+- 恢复[第 18 课](/lesson/03-47-innovus-lesson16/#l18)交付的 Placement 数据库。
 - 确认底部不再显示 Not in Memory。
 - 找到顶部 Clock 菜单。
 - 点击 Clock，查看 CTS / CCOpt 相关入口。
@@ -703,7 +710,7 @@ get_ccopt_property clock_gating_cells
 
 **后果**：跨这两个时钟域的路径时序算错——可能假通过，也可能假违例。而且 CTS 会分别给两棵树定目标，做完发现两边对不齐。
 
-**做法**：所有分频、倍频、门控后产生的时钟，都要用 `create_generated_clock` 显式定义，并指明 `-source`（源时钟）和 `-divide_by`（分频比）。
+**做法**：器件改变频率或边沿时，按真实时钟关系定义派生时钟。普通 ICG 输出通常沿主时钟传播，先核对 Liberty 时序弧、下游时钟与 gating check；确需独立约束时才由 SDC 所有者定义。[Cadence 门控时钟说明](https://community.cadence.com/cadence_technology_forums/f/digital-implementation/57357/how-to-resolve-clock-gating-hold-checks-nets-could-not-be-fixed-because-it-is-clock-net/1391220)
 :::
 
 :::pitfall clock buffer 列表里混进了不能用于时钟树的单元
@@ -733,7 +740,7 @@ get_ccopt_property clock_gating_cells
 
 :::check
 - 能写出正确的 create_clock，说清周期/波形各自的作用
-- 能判断哪些时钟必须用 create_generated_clock（分频/倍频/门控）
+- 能用一张电路图区分分频 Q 输出和普通 ICG 输出，并验证各自的时钟传播与检查
 - 能检查 SDC 时钟名与网表端口是否一致
 - 能说清 Clock Uncertainty 设大设小各有什么问题
 - 能解释 CTS 为什么需要多 view，只在 setup view 调好会出什么问题

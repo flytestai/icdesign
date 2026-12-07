@@ -11,6 +11,13 @@ summary: ECO 是 Engineering Change Order，工程变更。
 
 ## 第 26 课时｜Clock Tree ECO 与局部时钟树优化 {#l26}
 
+:::note 本课实训
+- 主任务（建议实操 25–35 分钟）：Spec 与物理 ECO 诊断。
+- 交付：共享分支影响范围与是否重跑的决定。
+- 跟做范围：先做诊断；三种物理 ECO 的实操留给第 34 课。
+- [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
+:::
+
 :::goal 能说清 Clock Tree ECO 和「重跑一次 CTS」的区别，知道什么情况该用 ECO、什么情况必须重跑；能区分「改 Spec（改目标）」和「改物理树（动 buffer）」这两类动作，不会混着用；能判断局部 skew 异常该从哪查（是某分支太长，还是某个 sink 天生偏）；能说清为什么改一个 skew group 会影响别的分支（树是共享的）；能评估一次 ECO 的代价（面积、功耗、对别处的影响）。
 :::
 :::scene CTS 跑完了，整体看着还行，但有几个局部问题：某两条路径之间 skew 大、某个分支 insertion delay 明显偏长。**重跑整个 CTS 代价太大**（几小时算力、而且可能把已经好的地方弄坏）。这一课讲 ECO——只动有问题的那一小块，不动全局。核心难点是：**时钟树是共享的，你动一根分支，整棵树都要重新平衡**。
@@ -356,7 +363,7 @@ timeDesign -postCTS -hold \
 #### 12.1 实际操作步骤
 
 - 启动 Innovus 20.10。
-- 恢复第二十三课物理质量检查通过的 Post-CTS 数据库副本。
+- 恢复[第 25 课](/lesson/03-54-innovus-lesson23/#l25)物理质量检查通过的 Post-CTS 数据库副本。
 - 确认底部不再显示 Not in Memory。
 - 点击 Clock 菜单，打开 CCOpt Clock Tree Debugger。
 - 点击 ECO 菜单，熟悉 Optimize Design / ECO 相关入口。
@@ -429,7 +436,7 @@ puts "CLOCK TREE ECO REVIEW TEMPLATE FINISHED: $run_id"
 
 **重要** 模板默认不会自动执行物理 ECO。先诊断，再由项目负责人批准修改；完成物理修复和布线更新后，再取消注释相应报告与保存步骤。
 
-:::lab 上机练一遍
+:::lab 诊断共享时钟分支并写修复决策
 1. 恢复 Post-CTS 数据库，确认 Top Name、Run ID 和 Innovus 20.10 版本。
 2. 保存 before_clock_eco.enc。
 3. 生成 report_ccopt_clock_trees 和 report_ccopt_skew_groups 基线报告。
@@ -440,14 +447,10 @@ puts "CLOCK TREE ECO REVIEW TEMPLATE FINISHED: $run_id"
 8. 记录该路径上的 Clock Buffer / Inverter / Net 和物理位置。
 9. 检查目标 Sink 是否属于多个 Skew Group。
 10. 判断问题属于 Clock Tree Spec 定义、Cell Delay、Wire Delay 还是 Clock DRV。
-11. 如果是 Sink / Ignore Pin 定义错误，编写 modify_ccopt_skew_group 修改脚本，但先不执行。
-12. 如果需要物理 Clock Repair，先检查本机 man clock_post_route_repair 和项目 Flow。
-13. 在项目批准的修复分支中执行 ECO，并保存修复 Log。
-14. 重新生成所有相关 Skew Group、Clock Tree、Setup / Hold 报告。
-15. 比较目标组与其他组，确认没有新的 Skew / DRV / Setup / Hold 问题。
-16. 保存 after_clock_eco.enc、报告、Log 和 CTD 关键路径截图。
+11. 写下修 Spec、局部物理 ECO 或恢复基线重跑三者中的选择，并指出会受影响的其他 Skew Group。
+12. 保留 CTD 截图、报告和诊断记录，把批准后的物理变更留给 [第 34 课](/lesson/03-63-innovus-lesson32/#l34) 执行。
 
-验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
+验收标准：能用报告证明异常在哪条分支、哪些 Sink 或 Group 会受影响、哪种证据会推翻当前判断。
 :::
 
 :::pitfall 把「改 Spec」当成「改树」

@@ -11,6 +11,13 @@ summary: 上一课学会看 Clock Tree 报告，本课把数字变成动作。�
 
 ## 第 29 课时｜Clock Tree 优化：降低 Skew 与 Clock Power {#l29}
 
+:::note 本课实训
+- 主任务（建议实操 25–35 分钟）：Skew / Latency / Power。
+- 交付：一个改动的 PPA 和 Setup/Hold 差分。
+- 跟做范围：同一次只动一个主要参数。
+- [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
+:::
+
 :::goal 能说出 clock tree 优化的三个目标（降 skew、降 latency、降功耗）以及它们的冲突关系；能诊断 skew 是「某个分支太长」还是「整棵树分配不均」，两条路的修法完全不同；能用 bound sink 调整单个 sink 的延迟，并知道什么情况下该用；能写出 latency 超标的三步排查流程；能解释 useful skew 的原理，以及它的风险边界（不能滥用）；能判断一次优化是否真的更好（不只看 skew，还要看 latency 和功耗）。
 :::
 :::scene 报告读懂了，知道哪里不好，现在要动手改。但 clock tree 优化有个根本矛盾：**降 skew、降 latency、降功耗，这三件事互相打架**。想 skew 小就要多插 buffer 做平衡（功耗上升）；想 latency 短就要少插 buffer（可能平衡不好）。这一课讲怎么在这三个目标之间做取舍，以及具体怎么动手。
