@@ -681,7 +681,7 @@
         "</div>" +
         '<div class="aiw-foot"><div class="aiw-inph" id="aiw-inph" title="拖拽调整输入框高度，双击恢复默认"></div><textarea id="aiw-input" placeholder="' +
           (IS_TOUCH ? "输入问题，点右侧按钮发送"
-                    : "输入问题，点右侧「发送」按钮发送（Enter 换行）") + '"></textarea>' +
+                    : "输入问题，Enter 发送；Shift+Enter 换行") + '"></textarea>' +
         '<button class="aiw-send" id="aiw-send" type="button" title="发送">' + SEND + "</button></div>" +
       "</div>";
     document.body.appendChild(panel);
@@ -737,13 +737,12 @@
       }).catch(function () {});
     });
     sendEl.addEventListener("click", send);
-    /* 输入框里 Enter 就是换行，只有点击右侧「发送」按钮才发出去。
-     * 早先绑过 "Enter 发送 / Shift+Enter 换行"，但提问经常要写好几行
-     * （贴一段报错、列几条现象），手一快回车就把半截问题发出去了。
-     * 现在保留 Enter 的原生换行行为，不拦截、不 preventDefault。
-     * 想快捷发送仍可用 Ctrl/⌘+Enter，属于额外便利，不影响默认操作。 */
+    /* 输入快捷键：Enter 直接发送，Shift+Enter 换行（多行提问），
+     * Ctrl/⌘+Enter 同样发送。改回通用聊天习惯（2026-12-08 用户要求）。 */
     inputEl.addEventListener("keydown", function (e) {
-      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+      /* Enter 直接发送；Shift+Enter 保留原生换行（多行提问用）。
+       * Ctrl/⌘+Enter 也走发送，与 Enter 行为一致。 */
+      if (e.key === "Enter" && !e.shiftKey) {
         e.preventDefault();
         send();
       }
