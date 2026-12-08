@@ -133,6 +133,14 @@
     ".aiw-msg .aiw-tb th{background:#f0f3fb;font-weight:700}",
     ".aiw-msg .aiw-tb tbody tr:nth-child(even){background:#fafbfe}",
     ".aiw-msg .aiw-twrap:last-child{margin-bottom:0}",
+    /* 全站划词浮窗：选中文字后弹出简单/工作两个模式入口 */
+    ".aiw-selbar{position:fixed;z-index:9002;display:none;align-items:center;gap:7px;padding:7px 10px;background:#fff;border:1px solid #dde3f0;border-radius:12px;box-shadow:0 6px 24px rgba(20,30,80,.18)}",
+    ".aiw-selbar.show{display:flex;animation:aiwin .18s ease}",
+    ".aiw-selb-t{font-size:12px;color:#8a93a8;font-weight:600;letter-spacing:.3px}",
+    ".aiw-selbtn{display:inline-flex;align-items:center;gap:4px;border:1.5px solid #d4daea;background:#fff;border-radius:9px;padding:5px 11px;font-size:12.5px;font-weight:600;color:#3d4d5f;cursor:pointer;font-family:inherit;transition:border-color .12s,color .12s,background .12s,transform .1s}",
+    ".aiw-selbtn:hover{border-color:" + ACCENT + ";color:" + ACCENT + ";background:#f5f8ff}",
+    ".aiw-selbtn:active{transform:scale(.96)}",
+    "@media (max-width:640px){.aiw-selbtn{padding:6px 13px;font-size:13px}}",
     ".aiw-hint{color:#8a94ad;font-size:12.5px;text-align:center;line-height:1.7;padding:10px 8px}",
     ".aiw-hint b{color:" + ACCENT + "}",
     ".aiw-typing{display:inline-flex;gap:4px;align-items:center;padding:10px 14px;background:#fff;",
@@ -1617,4 +1625,103 @@
     .then(function (r) { return r.json(); })
     .then(function (s) { configured = !!s.configured; refreshStatus(); })
     .catch(function () { configured = false; });
+})();
+
+/* ============================================================
+   全站划词讲解：任意页面选中一段文字（≥2 字），松开鼠标/手指后
+   在选区旁弹出「🧒 简单」「💼 工作」两个入口，点击即以对应模式
+   调 ICL_AI.explain 解释这段原文 —— 与课程页 AI 按钮、面试题
+   AI 按钮共用同一套讲解接口。
+
+   行为细节：
+   - 选区结算延迟 30ms（等浏览器完成选择再定位）
+   - 点击浮窗自身不触发重新定位/隐藏（mousedown preventDefault
+     还能防止点击瞬间选区被浏览器清掉）
+   - 点浮窗外、滚动、清空选区 → 浮窗隐藏
+   - 输入框/textarea 内的选区不弹（那里是编辑场景）
+   ============================================================ */
+(function () {
+  var bar = null;
+
+  function selText() {
+    var s = window.getSelection && window.getSelection();
+    if (!s || s.rangeCount === 0 || s.isCollapsed) return "";
+    var n = s.anchorNode;
+    /* 输入控件内的选区交给原生编辑行为，不弹浮窗 */
+    if (n && n.parentNode) {
+      var tag = n.parentNode.nodeName;
+      if (tag === "TEXTAREA" || tag === "INPUT") return "";
+    }
+    var t = String(s);
+    return t.trim().length >= 2 ? t.trim() : "";
+  }
+
+  function hide() {
+    if (bar) bar.classList.remove("show");
+  }
+
+  function positionBar(cx, top) {
+    var w = bar.offsetWidth, h = bar.offsetHeight;
+    var px = Math.min(cx - w / 2, window.innerWidth - w - 10);
+    px = Math.max(8, px);
+    var py = top - h - 10;
+    if (py < 8) py = top + 22;         /* 顶部放不下 → 弹到选区下方 */
+    bar.style.left = px + "px";
+    bar.style.top = py + "px";
+  }
+
+  function onUp(e) {
+    /* 点浮窗自身不重新定位 */
+    if (bar && e.target && bar.contains(e.target)) return;
+    setTimeout(function () {
+      var t = selText();
+      if (!t || !window.ICL_AI || !window.ICL_AI.explain) { hide(); return; }
+      var s = window.getSelection();
+      var r = s.getRangeAt(0).getBoundingClientRect();
+      bar.setAttribute("data-sel", t);
+      positionBar(r.left + r.width / 2, r.top);
+      bar.classList.add("show");
+    }, 30);
+  }
+
+  function build() {
+    bar = document.createElement("div");
+    bar.className = "aiw-selbar";
+    bar.innerHTML =
+      '<span class="aiw-selb-t">AI 讲解</span>' +
+      '<button type="button" class="aiw-selbtn" data-mode="simple"><span>🧒</span>简单</button>' +
+      '<button type="button" class="aiw-selbtn" data-mode="work"><span>💼</span>工作</button>';
+    document.body.appendChild(bar);
+    /* 阻止按下浮窗时浏览器清空选区（否则点击瞬间选区没了） */
+    bar.addEventListener("mousedown", function (e) { e.preventDefault(); });
+    bar.addEventListener("click", function (e) {
+      var btn = e.target.closest ? e.target.closest(".aiw-selbtn") : null;
+      if (!btn) return;
+      var text = bar.getAttribute("data-sel") || "";
+      var mode = btn.getAttribute("data-mode") || "simple";
+      hide();
+      if (text && window.ICL_AI && window.ICL_AI.explain) {
+        window.ICL_AI.explain(mode, {
+          title: "划词讲解：" + text.slice(0, 30) + (text.length > 30 ? "…" : ""),
+          text: "用户在页面中选中并希望按你讲的内容解释的原文：\n" + text
+        });
+      }
+    });
+    document.addEventListener("mouseup", onUp);
+    document.addEventListener("touchend", onUp);
+    /* 点浮窗之外、滚动、清空选区 → 收起 */
+    document.addEventListener("mousedown", function (e) {
+      if (bar && bar.classList.contains("show") && e.target && !bar.contains(e.target)) hide();
+    });
+    window.addEventListener("scroll", hide, true);
+    document.addEventListener("selectionchange", function () {
+      if (bar && bar.classList.contains("show") && !selText()) hide();
+    });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", build);
+  } else {
+    build();
+  }
 })();
