@@ -1599,7 +1599,9 @@
       window.ICL_AI.lastPrompt = q;
       window.ICL_AI.lastMode = mode;
       var opts = {
-        label: m.label + "：" + title,
+        /* 气泡显示文案可由调用方覆盖（划词讲解直接显示选中原文全文），
+           默认仍用「模式标签：标题」 */
+        label: ctx.label || (m.label + "：" + title),
         waiting: m.label.replace(/^[^\u4e00-\u9fa5]*/, "") + "生成中"
       };
       // 关键：必须等历史渲染完再发。
@@ -1701,9 +1703,13 @@
       var mode = btn.getAttribute("data-mode") || "simple";
       hide();
       if (text && window.ICL_AI && window.ICL_AI.explain) {
+        /* 气泡里直接显示选中的原文全文（最多 800 字），不再加「划词讲解：」前缀——
+           模式（🧒/💼）保留在气泡开头；发给模型的提示词走 title+text 标准结构 */
+        var short = mode === "work" ? "💼 工作讲解：" : "🧒 简单讲解：";
         window.ICL_AI.explain(mode, {
-          title: "划词讲解：" + text.slice(0, 30) + (text.length > 30 ? "…" : ""),
-          text: "用户在页面中选中并希望按你讲的内容解释的原文：\n" + text
+          title: "用户划词选中的内容",
+          text: "用户在页面中选中并希望按你讲的内容解释的原文：\n" + text,
+          label: short + text.slice(0, 800) + (text.length > 800 ? "…（后文略）" : "")
         });
       }
     });
