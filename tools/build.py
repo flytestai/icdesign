@@ -1798,30 +1798,32 @@ def build_cheatsheet():
 #   if(window.self!==window.top){window.top.location.replace(...)}
 # 整页 iframe 会被顶开跳转，所以这里直接嵌内容源域名 bilibilitoy.com，
 # 并用 sandbox 不给 allow-top-navigation——即使内页将来也加防嵌套，
-# 也无法把访客标签页劫持到 B 站。若内容源域名改版/失效，页面留有
-# 「打开 B 站原页」的降级按钮。
-ANIMATION_URL = "https://www.bilibili.com/toy/7A0zh16BXmNf9igJ/index.html"
+# 也无法把访客标签页劫持到 B 站。
+# 2026-12-08 按魏董要求：去掉页内标题/导语/说明条/「打开原页」按钮，
+# 动画铺满首屏（56px 顶栏 + 100vh-56px 舞台 = 视口正好，外层不出滚动条），
+# 观感与站内原生页一致。
 ANIMATION_SRC = "https://www.bilibilitoy.com/toy/7A0zh16BXmNf9igJ/index.html"
 
 ANIMATION_BODY = """
-<div class="ivp-bar">
-  <div class="ivp-search" style="max-width:none">
-    <span class="gn">「数字后端流程动画」来自 B 站 H5 小页。若下方区域加载空白，点右边按钮到 B 站原页观看。</span>
-    <a class="ivp-pill" style="text-decoration:none;flex:none" href="%s" target="_blank" rel="noopener">↗ 打开 B 站原页</a>
-  </div>
-</div>
-<div style="border:1px solid var(--line2);border-radius:12px;overflow:hidden;background:#0b0f14">
+<style>
+  /* /animation/ 专属：去标题导语与页边距，动画铺满首屏
+     （56px 顶栏 + 100vh-56px 舞台 = 视口正好，外层不出滚动条） */
+  .sub-h{display:none}
+  main.sub{padding:0}
+  .anim-stage{height:calc(100vh - 56px);overflow:hidden}
+  .anim-stage iframe{display:block;width:100%%;height:100%%;border:0;background:#0b0f14}
+</style>
+<div class="anim-stage">
   <iframe src="%s" title="数字后端流程动画" loading="lazy" allowfullscreen
-    style="display:block;width:100%%;height:calc(100vh - 210px);min-height:420px;border:0"
     sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-same-origin allow-downloads allow-pointer-lock"
     allow="fullscreen; pointer-lock; gyroscope; accelerometer; magnetometer"
     referrerpolicy="no-referrer"></iframe>
 </div>
-""" % (ANIMATION_URL, ANIMATION_SRC)
+""" % ANIMATION_SRC
 
 
 def build_animation():
-    subpage("animation", "流程动画", "数字后端流程动画（B 站 H5 嵌入），看一遍整个 PR 流程怎么跑。",
+    subpage("animation", "流程动画", "数字后端流程动画（B 站 H5），看一遍整个 PR 流程怎么跑。",
             ANIMATION_BODY)
 
 
