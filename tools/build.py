@@ -1292,7 +1292,7 @@ def build_lesson(L, plan, by_id, code_comment_overrides):
             f'<script src="/assets/figure-steps.js?v={versions[files[1]]}" defer></script>\n'
         )
     html = PAGE.format(
-        doctitle=f"{L.get('title','')} · {L.get('no','')} | IC 后端学院", title=L.get('title',''),
+        doctitle="IC后端", title=L.get('title',''),
         desc=re.sub(r"[`*]", "", L.get("summary", "")),
         page="lesson", lesson=L["id"], nav=nav_html(),
         right='<div class="lp"><div class="lp-bar"><i id="lp-bar"></i></div><span id="lp-txt">0%</span></div>'
@@ -1395,7 +1395,7 @@ def build_home(lessons, nterm, plan):
              f'<div><b>{nch}</b><span>章节</span></div>'
              f'<div><b>{nhours}</b><span>已上线学时</span></div>')
     html = HOME.format(
-        doctitle="IC 后端学院 · 零基础到能上手做项目", title="IC 后端学院",
+        doctitle="IC后端", title="IC 后端学院",
         desc="面向零基础的 IC 数字后端课程：113 学时、9 个阶段，概念讲到能听懂，命令逐行注释，每一课都有可验收的实战。",
         page="home", lesson="home", nav=nav_html("/"),
         right='<a class="ghost" href="#plan">学习路线</a><a class="ghost" href="/progress/">我的进度</a>',
@@ -1416,7 +1416,7 @@ def subpage(slug, title, lead, body, active=""):
     right = ('<span class="lp-time" id="lp-time" title="本页累计学习时长"></span>'
              if slug in STUDY_SUBPAGES else '') + '<a class="ghost" href="/">← 课程</a>'
     html = SUB.format(
-        doctitle=f"{title} | IC 后端学院", title=title, desc=lead, page=slug,
+        doctitle="IC后端", title=title, desc=lead, page=slug,
         lesson=slug, nav=nav_html(active or f"/{slug}/"),
         right=right,
         body=f'<div class="sub-h"><h1>{title}</h1><p>{lead}</p></div>' + body,
