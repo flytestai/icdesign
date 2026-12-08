@@ -298,7 +298,7 @@ def bust(html):
     return html
 
 
-NAV = [("/", "课程"), ("/playground/", "练习场"), ("/interview/", "面试"), ("/glossary/", "术语"),
+NAV = [("/", "课程"), ("/playground/", "练习场"), ("/interview/", "面试"), ("/animation/", "动画"), ("/glossary/", "术语"),
        ("/abbr/", "缩写"), ("/cheatsheet/", "速查"), ("/search/", "搜索"), ("/progress/", "进度"),
        ("/leaderboard/", "排行")]
 
