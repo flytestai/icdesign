@@ -1545,6 +1545,79 @@ def build_subpages(lessons, nterm):
 # 归类口径：Tcl/脚本题→1，overflow 等概念题→2，floorplan/CTS/route/PG/
 # H-tree/摆 pin 实操→3，signoff/交付/物理验证→5，STA 时序→6，低功耗/UPF/
 # IR/switch→7，项目经历/车规/职责→8，自我介绍/跳槽/转行→9。
+# ---------------------------------------------------------------- 面试题「技术环节」分类
+# 与课程阶段（stage，按课程进度）平行的第二个维度：按 PR 流程环节给题目打标签。
+# 一题可打多个标签（如「H-tree 在布局阶段做」同时属于 布局规划+时钟树），
+# 前端按多标签筛选，place/cts 之类的交集天然支持。标签来源优先级：
+#   1) 行尾第 4 列手工指定（「题目 | 答案 | 追问 | place,cts」），以手工为准
+#   2) 题干关键词自动匹配（IV_TOPIC_RULES）
+#   3) 题干没命中时扫答案/追问文本，最多取前 2 个命中
+#   4) 都没命中 → 流程经验（flow）
+INTERVIEW_TOPICS = (
+    ("floorplan", "布局规划", "#c98a1e"),
+    ("place",     "布局",     "#2f7fd0"),
+    ("cts",       "时钟树",   "#18a07a"),
+    ("route",     "布线",     "#7a5cd6"),
+    ("sta",       "时序",     "#b8860b"),
+    ("power",     "功耗 IR",  "#a34a3a"),
+    ("upf",       "低功耗",   "#c05a7a"),
+    ("verify",    "物理验证", "#4a7a8a"),
+    ("script",    "脚本工具", "#6a4a8a"),
+    ("career",    "项目职业", "#5a6b7a"),
+    ("flow",      "流程经验", "#3a8a6a"),
+)
+IV_TOPIC_NAME = {t[0]: t[1] for t in INTERVIEW_TOPICS}
+IV_TOPIC_COLOR = {t[0]: t[2] for t in INTERVIEW_TOPICS}
+IV_TOPIC_ORDER = {t[0]: i for i, t in enumerate(INTERVIEW_TOPICS)}
+
+# 关键词规则：题干/答案文本小写后逐条匹配；英文词用 \b 防止误命中
+# （如 threshold 里的 hold、dielectric 里的 die、deviation 里的 via）。
+IV_TOPIC_RULES = (
+    ("cts", r"\bcts\b|时钟树|clock ?tree|\bskew\b|htree|h-tree|insertion ?delay|clock ?latency|时钟延迟|时钟偏斜|时钟缓冲|时钟收敛|useful ?skew|时钟平衡|\bbalance\b|做 ?tree|挪 ?tree"),
+    ("upf", r"\bupf\b|低功耗|power ?domain|电压域|电源域|多电压|shut ?off|isolation|隔离单元|level ?shif|retention|状态保持|\bdvfs\b|always ?on"),
+    ("sta", r"时序|timing|\bsetup\b|\bhold\b|\bsta\b|\bslack\b|关键路径|critical ?path|时序违例|频率|\bocv\b|aocv|pocv|derate|多周期|multicycle|false ?path|transition|\bslew\b|驱动能力|repeater|buffer ?插入|插 ?buffer|\bcdc\b|时钟频率|reg2reg"),
+    ("verify", r"\bdrc\b|\blvs\b|\berc\b|antenna|天线|物理验证|calibre|签核|sign ?off|短路|开路|starr?c"),
+    ("power", r"功耗|\bpower\b|ir ?drop|电压降|电迁|electromigrat|\bem\b|redhawk|leakage|漏电|动态功耗|静态功耗|\bpdn\b|power ?plan|供电|\bstripe\b|\bring\b|\brail\b|special ?net|specialnet|电源网络|电源开关|switch|\bpa\b|ppnn|开关模块|开关单元"),
+    ("route", r"布线|route|绕线|\bvia\b|通孔|金属层|\bmetal\b|走线|antenna|天线|top ?metal|\bsi\b|串扰"),
+    ("place", r"布局|place|placement|合法化|legaliz|拥塞|congestion|密度|摆放|标准单元|std ?cell|utilization|利用率|place ?opt|\bdensity\b|挪.{0,2}cell|overflow|\blvt\b|\bhvt\b|\bsvt\b|\bvt\b"),
+    ("floorplan", r"floorplan|布局规划|io ?规划|macro|宏单元|halo|keepout|blockage|region|fence|guide|\brow\b|\bsite\b|track|轨道|摆 ?pin|pin ?摆|io ?pin|\bpad\b|\bdie\b|core ?area|面积|utilization|利用率|间距|channel|通道|\bblock\b|尺寸|memory ?的 ?位置|mem ?的 ?位置|io ?port"),
+    ("script", r"\btcl\b|脚本|script|python|\bsed\b|\bawk\b|\bgrep\b|正则|shell|perl|linux|命令"),
+    ("career", r"面试|介绍|团队|薪资|offer|跳槽|离职|入职|应届|实习|加班|职业|主管|经理|领导|英语|学历|背景|优势|(?<!优)缺点|流片|tape ?out|车规|复用|交付|评价|建议|成长|公司|简历|几年|工作 ?年|多少 ?人|上海|北京|深圳|成都|武汉|西安|苏州|南京|杭州|外包|\bbase\b|你负责|负责的|你学的是|为什么做|转行|跨行|新闻学|软件测试|做测试"),
+    ("flow", r"流程|顺序|步骤|先后|经验|方法论|checklist|怎么学|新人|学习方法|学习 ?路线|\bdft\b|\bscan\b"),
+)
+# 问句形态规则：题干没命中任何技术关键词时，先识别「项目经历/多久/工具类」
+# 这类行为与工具问题——它们的答案常大段讲技术细节，直接扫答案会误导打标。
+IV_META_RULES = (
+    ("script", r"哪些 ?eda|eda ?工具|什么工具|用什么工具|用的什么工具|哪些工具|\bdmsa\b|\bstarr?c\b|什么软件|什么语言|吃什么文件|吐什么文件|需要哪些 ?文件"),
+    ("career", r"项目经历|项目周期|多长时间|多久|几个项目|做过几个|更熟悉|问我的吗|你还做了什么|你还做过|说说你|讲一下你|你的项目|印象深|难点|学的什么|什么专业|培训|了解吗|契机|转换做|先做的还是后做的"),
+)
+IV_META_RE = [(tid, re.compile(pat, re.I)) for tid, pat in IV_META_RULES]
+IV_TOPIC_RE = [(tid, re.compile(pat, re.I)) for tid, pat in IV_TOPIC_RULES]
+
+
+def iv_topics(q, a="", extra="", manual=""):
+    """决定一道面试题的技术环节标签（可多选，返回按权威顺序排列的 id 列表）。
+    优先级：第 4 列手工指定 > 题干关键词 > 问句形态（项目经历/工具类等行为题）
+    > 答案/追问关键词兜底（最多取 2 个）> 流程经验。"""
+    if manual.strip():
+        tags = [t.strip().lower() for t in re.split(r"[,，、;；/]+", manual) if t.strip()]
+        bad = [t for t in tags if t not in IV_TOPIC_ORDER]
+        if bad:
+            raise ValueError("面试题手工标签无效: %s（可选: %s）"
+                             % (",".join(bad), ",".join(IV_TOPIC_ORDER)))
+        return sorted(set(tags), key=IV_TOPIC_ORDER.get)
+    ql = q or ""
+    hits = [tid for tid, rx in IV_TOPIC_RE if rx.search(ql)]
+    if hits:
+        return sorted(set(hits), key=IV_TOPIC_ORDER.get)
+    meta = [tid for tid, rx in IV_META_RE if rx.search(ql)]
+    if meta:
+        return sorted(set(meta), key=IV_TOPIC_ORDER.get)
+    al = (a or "") + " " + (extra or "")
+    hits = [tid for tid, rx in IV_TOPIC_RE if rx.search(al)]
+    return sorted(set(hits[:2] if hits else ["flow"]), key=IV_TOPIC_ORDER.get)
+
+
 INTERVIEW_STAGES = (
     [8],                              # R1 项目概况
     [5, 5],                           # R1 Special Net 与 Signoff
@@ -1578,6 +1651,7 @@ INTERVIEW_STAGES = (
 INTERVIEW_BODY = """
 <div class="ivp-bar">
   <div id="ivp-pills" class="ivp-pills"></div>
+  <div id="ivp-tpills" class="ivp-pills ivp-tpills"></div>
   <div class="ivp-search">
     <input id="ivp-q" type="search" placeholder="搜问题或答案关键词，例如 H-tree / hold / switch / 摆 pin">
     <span id="ivp-n" class="gn"></span>
@@ -1652,7 +1726,8 @@ def build_interview():
             parts = split_row(line)
             rows.append({"hot": hot, "q": iv_question(parts[0]),
                          "a": parts[1] if len(parts) > 1 else "",
-                         "extra": parts[2] if len(parts) > 2 else ""})
+                         "extra": parts[2] if len(parts) > 2 else "",
+                         "topics_manual": parts[3].strip() if len(parts) > 3 else ""})
         if len(rows) != len(stages):
             raise ValueError(
                 f"面试块「{head}」共 {len(rows)} 题，阶段映射给了 {len(stages)} 项，"
@@ -1661,13 +1736,16 @@ def build_interview():
             row["stage"] = st
             row["round"] = head
             row["id"] = "iv-%03d" % (len(items) + 1)
+            # 技术环节标签：第 4 列手工指定优先，否则关键词自动打标
+            row["topics"] = iv_topics(row["q"], row["a"], row["extra"],
+                                      row.pop("topics_manual", ""))
             # 纯文本字段给 AI 按钮喂词用；html 字段给前端排版渲染用
             row["q_html"] = inline(row["q"])
             row["a_html"] = iv_paras_html(row["a"])
             row["extra_html"] = iv_paras_html(row["extra"])
             items.append(row)
     if len(items) != 218:
-        raise ValueError(f"面试题总数 {len(items)} != 221")
+        raise ValueError(f"面试题总数 {len(items)} != 218")
     # 全局查重：题目文本规范化后必须唯一，防止同一题被重复收录
     seen = set()
     for it in items:
@@ -1680,12 +1758,22 @@ def build_interview():
         counts[it["stage"]] = counts.get(it["stage"], 0) + 1
     stages = [{"id": sid, "name": STAGE_SHORT[sid], "color": STAGE_COLOR[sid],
                "count": counts[sid]} for sid, _, _, _ in STAGES if sid in counts]
+    # 技术环节分类：计数与元信息一并写入 JSON，供前端渲染第二行筛选 pill
+    tcounts = {}
+    for it in items:
+        for t in it["topics"]:
+            tcounts[t] = tcounts.get(t, 0) + 1
+    topics_meta = [{"id": tid, "name": IV_TOPIC_NAME[tid], "color": IV_TOPIC_COLOR[tid],
+                    "count": tcounts.get(tid, 0)} for tid, _, _ in INTERVIEW_TOPICS]
+    print("面试技术环节分布: " +
+          " ".join("%s=%d" % (IV_TOPIC_NAME[tid], tcounts.get(tid, 0))
+                   for tid, _, _ in INTERVIEW_TOPICS))
     os.makedirs(DATA, exist_ok=True)
     open(os.path.join(DATA, "interview.json"), "w", encoding="utf-8").write(
-        json.dumps({"total": len(items), "stages": stages, "items": items},
-                   ensure_ascii=False, separators=(",", ":")))
+        json.dumps({"total": len(items), "stages": stages, "topics": topics_meta,
+                    "items": items}, ensure_ascii=False, separators=(",", ":")))
     subpage("interview", meta.get("title", "面试实战题库"),
-            "十四轮真实 PR 面试加立芯专场，共 218 道真题，按课程阶段归类，每题配 AI 简单/工作双模式讲解。",
+            "十四轮真实 PR 面试加立芯专场，共 218 道真题，按课程阶段与技术环节（布局、时钟树、时序、功耗等）双维度归类，每题配 AI 简单/工作双模式讲解。",
             INTERVIEW_BODY)
 
 
