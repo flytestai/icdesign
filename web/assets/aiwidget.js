@@ -126,6 +126,13 @@
     ".aiw-msg a{color:inherit;text-decoration:underline}",
     ".aiw-math{white-space:nowrap}",
     ".aiw-msg sub,.aiw-msg sup{font-size:.72em}",
+    /* AI 回复里的 markdown 表格 */
+    ".aiw-msg .aiw-twrap{overflow-x:auto;margin:8px 0}",
+    ".aiw-msg .aiw-tb{border-collapse:collapse;font-size:12.5px;min-width:100%}",
+    ".aiw-msg .aiw-tb th,.aiw-msg .aiw-tb td{border:1px solid #dde3f0;padding:5px 9px;text-align:left;line-height:1.5}",
+    ".aiw-msg .aiw-tb th{background:#f0f3fb;font-weight:700}",
+    ".aiw-msg .aiw-tb tbody tr:nth-child(even){background:#fafbfe}",
+    ".aiw-msg .aiw-twrap:last-child{margin-bottom:0}",
     ".aiw-hint{color:#8a94ad;font-size:12.5px;text-align:center;line-height:1.7;padding:10px 8px}",
     ".aiw-hint b{color:" + ACCENT + "}",
     ".aiw-typing{display:inline-flex;gap:4px;align-items:center;padding:10px 14px;background:#fff;",
@@ -1162,12 +1169,44 @@
     s = mdInline(s);
     /* 块级结构 */
     var out = [], list = null, buf = [];
+    var tbl = null;   // 表格缓冲：{head:[...], rows:[[...],...]}
     function closeList() { if (list) { out.push("</" + list + ">"); list = null; } }
+    function closeTable() {
+      if (tbl) {
+        if (tbl.rows.length) {
+          var h = '<div class="aiw-twrap"><table class="aiw-tb"><thead><tr>' +
+            tbl.head.map(function (c) { return "<th>" + c + "</th>"; }).join("") +
+            "</tr></thead><tbody>" +
+            tbl.rows.map(function (r) {
+              return "<tr>" + r.map(function (c) { return "<td>" + c + "</td>"; }).join("") + "</tr>";
+            }).join("") +
+            "</tbody></table></div>";
+          out.push(h);
+        } else {
+          /* 收集到的行不构成表格（没有后续数据行），按原文退回段落 */
+          flushBuf();
+          out.push('<div class="aiw-p">' + tbl.head.join("<br>") + "</div>");
+        }
+        tbl = null;
+      }
+    }
     function flushBuf() {
       if (buf.length) { out.push('<div class="aiw-p">' + buf.join("<br>") + "</div>"); buf = []; }
     }
     s.split(/\r?\n/).forEach(function (line) {
       var m;
+      /* markdown 表格：| 开头的行，收集到缓冲；分隔行（---）确认表头 */
+      var tline = line.trim();
+      if (/^\|.*\|?$/.test(tline)) {
+        flushBuf(); closeList();
+        if (/^\|?[\s:|-]+$/.test(tline)) { return; }   // 表头分隔行，丢弃
+        var cells = tline.replace(/^\|/, "").replace(/\|\s*$/, "")
+          .split("|").map(function (c) { return mdInline(c.trim()); });
+        if (!tbl) tbl = { head: cells, rows: [] };
+        else tbl.rows.push(cells);
+        return;
+      }
+      closeTable();
       if (/^\s*$/.test(line)) { flushBuf(); closeList(); return; }
       if ((m = line.match(/^\u0000C(\d+)\u0000\s*$/))) {
         flushBuf(); closeList();
@@ -1194,7 +1233,7 @@
       closeList();
       buf.push(line);
     });
-    flushBuf(); closeList();
+    flushBuf(); closeList(); closeTable();
     var html = out.join("");
     /* 恢复代码占位 */
     html = html.replace(/\u0000I(\d+)\u0000/g, function (m, i) {
