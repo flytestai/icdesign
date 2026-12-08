@@ -414,7 +414,9 @@
         try {
           var q = JSON.parse(localStorage.getItem(LS_BATCH) || '[]');
           return Array.isArray(q) ? q.filter(function (b) {
-            return b && typeof b.id === 'string' && typeof b.seconds === 'number' && b.seconds > 0;
+            // seconds 允许负值：挂机追减的负向修正批也要持久化补传
+            return b && typeof b.id === 'string' && typeof b.seconds === 'number' &&
+              b.seconds !== 0 && Math.abs(b.seconds) <= 620;
           }) : [];
         } catch (e) { return []; }
       }
@@ -436,7 +438,7 @@
         if (!timeEl) return;
         var pending = batches.length || accMs >= 1000;
         var state = stopped ? '登录已失效，请重新登录' :
-          paused === 'away' ? '已暂停：本页不在前台，切回继续计时' :
+          paused === 'away' ? '已暂停：页面已切到后台，切回继续计时' :
           paused === 'idle' ? '已暂停：10 分钟无操作，动一下鼠标或滚动继续' :
           batches.some(function (b) { return b.failed; }) ? '上报未成功，正在重试' :
           pending ? '计时中，待同步' : '计时中';
@@ -463,7 +465,10 @@
       }).catch(function () { });
 
       /* ---------- 计时状态 ---------- */
-      function active() { return !away && !document.hidden && document.hasFocus(); }
+      // 2026-12-08 放宽：只要页面可见就计时（焦点在别的窗口也算）——
+      // 背题场景经常「开着页面对照手机/笔记」，之前焦点一走就整段不计，
+      // 学员实际在学却记不到时间。防挂机仍由「10 分钟无真实操作」兜底。
+      function active() { return !away && !document.hidden; }
 
       // 每秒结算：按真实流逝时间累加，但不超过空闲截止点。
       // winAcc：自上次真实操作以来累计了多少毫秒。判定挂机时整段退回，
@@ -604,7 +609,9 @@
             }
           } else if (Number.isFinite(d.lesson_seconds)) {
             hasServerTotal = true;
-            known = Math.max(known, d.lesson_seconds);
+            /* 负向追减批以服务端回执为准（显示要跟着降）；
+               正向仍取较大值，避免多 tab 乱序回包把显示抖下去 */
+            known = batch.seconds < 0 ? d.lesson_seconds : Math.max(known, d.lesson_seconds);
           } else if (!hasServerTotal) {
             known += Number.isFinite(d.added) ? d.added : batch.seconds;
           }
@@ -630,6 +637,13 @@
       function flush(leaving) {
         if (stopped) return;
         var s;
+        /* 先排挂机追减的负向修正批（服务端只减不增、保底归零），
+           再排正向批次 —— 修正必须真的发出去，之前只攒不发导致多记。 */
+        while (pendingBack > 0) {
+          var cut = Math.min(pendingBack, 620);
+          batches.unshift({ id: batchId(), seconds: -cut, sending: false });
+          pendingBack -= cut;
+        }
         while ((s = Math.min(MAX_BATCH, Math.floor(accMs / 1000))) > 0) {
           batches.push({ id: batchId(), seconds: s, sending: false });
           accMs -= s * 1000;
@@ -676,8 +690,8 @@
       }, FLUSH_MS);
 
       window.addEventListener('online', function () { flush(false); });
-      window.addEventListener('blur', function () { setForeground(false); });
-      window.addEventListener('focus', function () { setForeground(active()); });
+      /* 焦点切换不再暂停计时（页面可见即计时）；只有切到后台/最小化
+         （visibilitychange → hidden）和关页才停。 */
       document.addEventListener('visibilitychange', function () { setForeground(active()); });
       window.addEventListener('pagehide', function () {
         tick();

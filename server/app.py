@@ -968,7 +968,9 @@ def _study_pages() -> tuple:
 
 class StudyTimeIn(BaseModel):
     lesson: str = Field(..., max_length=64)
-    seconds: int = Field(..., ge=0, le=60)
+    # 正向计时单批 ≤60 秒；负向为挂机追减（客户端判 10 分钟无操作后，把已上报
+    # 的最后窗口退回），上限 = 挂机窗口 600 秒 + 富余。
+    seconds: int = Field(..., ge=-620, le=60)
     by_chapter: Dict[str, int] = Field(default_factory=dict)  # 章级秒数（防刷分校验用）
     # 必填：没有它就无法去重，同一次学习会被重复累加。
     batch_id: UUID
@@ -996,7 +998,8 @@ def study_time_add(r: StudyTimeIn, request: Request):
         if not duplicate and lesson not in _study_pages():
             raise HTTPException(400, "unknown study page")
         added = 0 if duplicate else r.seconds
-        if added:
+        day = time.strftime("%Y-%m-%d", time.localtime(now))
+        if added > 0:
             c.execute(
                 "INSERT INTO study_time(user_id,lesson,seconds,updated_at) VALUES(?,?,?,?) "
                 "ON CONFLICT(user_id,lesson) DO UPDATE SET seconds=seconds+excluded.seconds, "
@@ -1004,7 +1007,6 @@ def study_time_add(r: StudyTimeIn, request: Request):
                 (user_id, lesson, added, now))
             # 同时按「本地日期」记一份日累计，供排行榜显示当日学习时长。
             # 用本地时区而不是 UTC：学生看到的是自己当天的学习量。
-            day = time.strftime("%Y-%m-%d", time.localtime(now))
             c.execute(
                 "INSERT INTO study_time_day(user_id,day,seconds,updated_at) VALUES(?,?,?,?) "
                 "ON CONFLICT(user_id,day) DO UPDATE SET seconds=seconds+excluded.seconds, "
@@ -1019,6 +1021,17 @@ def study_time_add(r: StudyTimeIn, request: Request):
                     "ON CONFLICT(user_id,lesson,chapter) DO UPDATE SET seconds=seconds+excluded.seconds, "
                     "updated_at=excluded.updated_at",
                     (user_id, lesson, ch, min(int(s), 7200), now))
+        elif added < 0:
+            # 挂机追减：判挂机时已上报的那段窗口要退回。只减不增、保底归零；
+            # 日账没有对应行（如跨天追减）就跳过——宁可少减不可减成负数。
+            c.execute(
+                "UPDATE study_time SET seconds=MAX(0, seconds+?), updated_at=? "
+                "WHERE user_id=? AND lesson=?",
+                (added, now, user_id, lesson))
+            c.execute(
+                "UPDATE study_time_day SET seconds=MAX(0, seconds+?), updated_at=? "
+                "WHERE user_id=? AND day=?",
+                (added, now, user_id, day))
         row = c.execute("SELECT seconds FROM study_time WHERE user_id=? AND lesson=?",
                         (user_id, lesson)).fetchone()
         # 惰性清理：回执只用于「短时间内重试去重」，超过 7 天就没意义了。
