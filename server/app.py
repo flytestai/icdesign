@@ -53,6 +53,18 @@ DATA.mkdir(exist_ok=True)
 app = FastAPI(title="IC 后端学院 API", version=VERSION, docs_url="/api/docs", openapi_url="/api/openapi.json")
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 
+
+@app.middleware("http")
+async def no_cache_html(request: Request, call_next):
+    """HTML 页面一律 no-cache：页面逻辑都在 HTML 里改（内嵌样式/脚本），
+    被 Heuristic 缓存住就会出现「改了看不见」。资源文件带 ?v=指纹，
+    不受影响；该头只对 text/html 生效。"""
+    resp = await call_next(request)
+    if resp.headers.get("content-type", "").startswith("text/html"):
+        resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
 UID_RE = re.compile(r"^[A-Za-z0-9_\-]{4,40}$")
 KEY_RE = re.compile(r"^[A-Za-z0-9_\-]{1,48}$")
 PHONE_RE = re.compile(r"^1[3-9]\d{9}$")
