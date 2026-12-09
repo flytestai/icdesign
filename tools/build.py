@@ -1858,7 +1858,7 @@ TEACHING3D_COURSES = [
     ("synthesis", "Synthesis", "逻辑综合",
      "RTL 怎么变成门级网表：展开、映射、约束与 PPA 权衡一屏看懂。", "netlist + SDC + QoR"),
     ("floorplan", "Floorplan", "布图规划",
-     "die / core / IO / macro 怎么定，利用率与通道一屏看懂。", "DEF · 框定 die/core"),
+     "die / core 尺寸与 core/pad 双约束、macro 摆放与飞线分析一屏看懂。", "DEF · 框定 die/core"),
     ("powerplan", "Power Plan", "电源规划",
      "电流预算 → ring / stripe / rail 三级供电网，IR drop 与 EM 一屏看懂。", "DEF + PG 网格"),
     ("placement", "Placement", "布局阶段",

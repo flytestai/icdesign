@@ -212,7 +212,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
     <header class="hero">
       <div class="tag">DIGITAL PHYSICAL DESIGN · FLOORPLAN</div>
       <h1>Floorplan：<br>决定这颗芯片长什么样</h1>
-      <p>placement 定单元位置、CTS 定节奏、routing 定通路——但它们全都在 <strong>floorplan 画好的框里</strong>干活。core 有多大、macro 摆哪儿、IO 朝哪边，这一步定下来的东西，后面 80% 的时序和拥塞问题都已经决定了。本页用 10 个 3D 场景拆开它。</p>
+      <p>placement 定单元位置、CTS 定节奏、routing 定通路——但它们全都在 <strong>floorplan 画好的框里</strong>干活。core 有多大、macro 摆哪儿、IO 朝哪边，这一步定下来的东西，后面 80% 的时序和拥塞问题都已经决定了。本页用 11 个 3D 场景拆开它。</p>
     </header>
 
     <section id="s-what" data-scene="overview">
@@ -309,8 +309,51 @@ die_h      = core_h + 2 * (io_ring_w + core_to_io_gap)
       </ul>
     </section>
 
+    <section id="s-limited" data-scene="size">
+      <div class="kicker">05 / 受限类型</div>
+      <h2>die 是被谁撑大的：core-limited 与 pad-limited</h2>
+      <p class="lead">上一节只给了一条路：单元面积 ÷ 利用率 → core → 加边距 → die。这条路只对一半芯片成立。真实世界里 die 的尺寸由<strong>两条完全不同的约束</strong>决定，取其中<strong>大的那个</strong>。混淆这两者，是 floorplan 阶段最容易犯、也最贵的错误。</p>
+
+      <h3>两条路径，两种芯片</h3>
+      <table>
+        <tr><th>类型</th><th>die 由什么决定</th><th>典型场景</th><th>特征</th></tr>
+        <tr><td><strong>core-limited</strong></td><td>标准单元面积 ÷ 利用率，再撑出 IO 边距</td><td>逻辑密集、IO 少：计算核、GPU 主体、DSP 阵列</td><td>core 几乎占满 die，四周边距很薄</td></tr>
+        <tr><td><strong>pad-limited</strong></td><td><strong>单边 pad 数 × pad pitch</strong>，再撑出边距</td><td>IO 密集、逻辑少：接口芯片、MCU、传感器 hub、多路 SerDes</td><td>core 只占中间一小块，四周大片空白环</td></tr>
+      </table>
+      <p>判定方法很简单，两条都算一遍，<strong>谁说的大就听谁的</strong>：</p>
+      <pre>core 推导：die_side_core = sqrt(std_cell_area / util) + 2 × IO 边距
+pad  推导：die_side_pad  = n_pad_单边 × pad_pitch  + 2 × IO 边距
+实际 die  = max(die_side_core, die_side_pad)</pre>
+
+      <h3>算一遍：同一片单元面积，两种命运</h3>
+      <p>假设单元总面积 1.0 mm²、利用率 70%、pad pitch 60 μm、IO 边距 60 μm。core 推导恒定为：</p>
+      <pre>sqrt(1.0 / 0.70) + 2 × 0.06 = 1.195 + 0.12 ≈ 1.32 mm</pre>
+      <table>
+        <tr><th>设计</th><th>单边 pad 数</th><th>pad 推导</th><th>取大者 → die</th><th>core 占 die 面积</th></tr>
+        <tr><td>A（计算核）</td><td>20 个</td><td>20 × 0.06 + 0.12 = 1.32 mm</td><td>1.32 mm <em>core-limited</em></td><td>约 82%</td></tr>
+        <tr><td>B（接口芯片）</td><td>80 个</td><td>80 × 0.06 + 0.12 = 4.92 mm</td><td><strong>4.92 mm</strong> <em>pad-limited</em></td><td>约 <strong>6%</strong></td></tr>
+      </table>
+      <p>B 这个数字很刺眼：<strong>die 面积 24 mm²，其中只有 1.43 mm² 是 core</strong>，剩下 94% 是不产生任何逻辑的空白环。这不是设计失误——是 IO 数量逼出来的。此时你把利用率从 70% 优化到 85%，core 缩小了 18%，<strong>die 一寸都没变小</strong>，成本一分没省。</p>
+
+      <div class="card warn">
+        <h4>pad-limited 下，优化利用率是白费力气</h4>
+        <p>这是本课最想让你记住的一条：<strong>先判断受限类型，再决定优化方向</strong>。core-limited 的芯片，利用率是命门；pad-limited 的芯片，利用率只是余量指标，真正的成本杠杆是<strong>减少 pad 数</strong>（换封装、串行化接口、合并电源 pad）或者<strong>把多余面积利用起来</strong>。</p>
+      </div>
+
+      <h3>空白环怎么处理：三种真实做法</h3>
+      <ul>
+        <li><strong>放 decap</strong>：空白区不需要布线，正适合铺去耦电容，顺便改善动态 IR。这是最常见也最省事的用法。</li>
+        <li><strong>放 always-on 逻辑</strong>：常开域的单元、isolation、retention 寄存器可以放在这里，不占 core 资源。</li>
+        <li><strong>放电源网格的加固区</strong>：pad 到 core 的电流必须穿过这个环，这里自然成为电源 stripe 的汇聚区，可以加密 via 与 stripe。</li>
+      </ul>
+      <p>反过来，绝对不要做的事是<strong>把 core 拉大去填满 die</strong>。core 变大会让布线资源分布变差、连线变长，时序反而更差。空白环是"既成事实"，要利用它，不是消灭它。</p>
+
+      <h3>用场景验证</h3>
+      <p>左下角两个滑块：利用率、单边 pad 数。把 pad 数从 10 拉到 60，你会看到 die 边长完全跟着 pad 数线性增长，而 core 一动不动——stat 里的标签从<strong>受限于 core</strong> 翻成<strong>受限于 pad</strong>，那一刻就是 die 定价逻辑换轨的地方。橙色虚框标出的是被 pad 撑出来、不产生逻辑的空白环。</p>
+    </section>
+
     <section id="s-io" data-scene="io">
-      <div class="kicker">05 / IO 规划</div>
+      <div class="kicker">06 / IO 规划</div>
       <h2>IO Ring：芯片对外的接口，也是最难改的部分</h2>
       <p class="lead">IO pad 沿 die 边缘排一圈，位置由<strong>封装打线、板级走线、信号流向</strong>共同决定。它和 core 里的东西不一样：改一个 pad 位置，可能整套封装基板都要重做。</p>
       <h3>关键约束</h3>
@@ -329,7 +372,7 @@ die_h      = core_h + 2 * (io_ring_w + core_to_io_gap)
     </section>
 
     <section id="s-macro" data-scene="place">
-      <div class="kicker">06 / Macro 摆放</div>
+      <div class="kicker">07 / Macro 摆放</div>
       <h2>Macro：摆对了就成功一半</h2>
       <p class="lead">SRAM、PLL、模拟 IP 这些 macro 面积大、位置固定、pin 位置固定，它们决定了核心区域的<strong>形状</strong>。标准单元只能被塞进 macro 之间剩下的空间里。</p>
       <h3>六个摆放原则</h3>
@@ -344,8 +387,66 @@ die_h      = core_h + 2 * (io_ring_w + core_to_io_gap)
       <p>点「修正 pin 朝向」看差别：pin 朝外时，每条 net 都要先绕出 macro 再折回 core，线长翻三倍，还把通道一起占满。</p>
     </section>
 
+    <section id="s-flyline" data-scene="flyline">
+      <div class="kicker">08 / 飞线分析</div>
+      <h2>飞线：摆 macro 之前，先看连接关系</h2>
+      <p class="lead">上一节（Macro 摆放）给了六条摆放原则，其中一条是「相关 macro 要靠近」。但<strong>「相关」由什么决定？</strong>靠感觉摆，十有八九会摆错。工程上的依据是<strong>飞线（flyline）</strong>——把所有 net 用直线连起来，密度就是逻辑相关性。</p>
+
+      <h3>飞线是什么，为什么它有用</h3>
+      <p>把设计里每条 net 的两个端点（驱动端和接收端）用一条直线连起来，画在 die 平面上，你会得到一张「蜘蛛网」。这张网的信息量极大：</p>
+      <ul>
+        <li><strong>线密集的地方</strong>，就是逻辑通信最频繁的地方 —— 这些 macro 必须相邻</li>
+        <li><strong>横跨整个 die 的长线</strong>，说明有一对应该在一起的东西被摆到了两端</li>
+        <li><strong>穿过 macro 本体</strong>的线，说明这个 macro 挡住了主干道，必须挪开</li>
+      </ul>
+      <p>飞线不是估算，它是<strong>网表本身的拓扑</strong>画出来的图。所以它比任何经验法则都可靠——经验法则只是飞线的结论。</p>
+
+      <h3>怎么跑：一条命令</h3>
+      <p>主流工具都有对应命令，跑完之后在版图窗口里叠一层飞线：</p>
+      <pre># Innovus：读入连接的宏观定义（footprint），画飞线
+loadFootprint fp.txt
+createFlyLine -nets all          # 全设计飞线
+createFlyLine -net <net_name>    # 只看某一族
+
+# ICC2
+create_net_shape -flyline
+
+# 也有工具直接叫「connectivity view」或「rats nest」</pre>
+      <p>关键在于<strong>跑之前在 macro 已摆放的状态下跑</strong>，这样看到的飞线才是"你这个摆法"的结果，而不是网表的抽象连接。摆一次、跑一次、看一次，迭代几轮就能找到好方案。</p>
+
+      <h3>三个判读要点</h3>
+      <table>
+        <tr><th>看到什么</th><th>说明什么</th><th>怎么办</th></tr>
+        <tr><td>某区域飞线极密，形成"束"</td><td>这些 macro 是同一数据通路，被拆开了</td><td>把它们挪到一起，飞线束会立刻消失</td></tr>
+        <tr><td>少量飞线横跨整个 die</td><td>有一对强相关的 macro 分居两端</td><td>优先挪动其中之一——一条长线比十条短线更贵</td></tr>
+        <tr><td>飞线大量穿过某个 macro</td><td>这个 macro 压在主干道上</td><td>把它挪到角落，或换成更窄的形状</td></tr>
+      </table>
+
+      <h3>和第 7 节那六条原则的关系</h3>
+      <p>原则是<strong>结论</strong>，飞线是<strong>依据</strong>。比如「成组」这条原则，怎么判断哪几块该成组？就是看飞线密度。同理「别放中间」——中间是主干道，飞线穿过它就会暴露这个错误。<strong>学会看飞线，六条原则就从"要背的规则"变成"自己推得出的结论"。</strong></p>
+
+      <div class="card tip">
+        <h4>飞线总长是一个可量化的评分</h4>
+        <p>同一组 macro，不同摆法的飞线总长可能差一倍。所以摆 macro 不是"摆到看起来整齐"，而是<strong>让飞线总长最小、长飞线（跨 die 的那种）消失</strong>。很多团队会把这个数当 KPI 记进 floorplan 评审表：飞线总长比上一版降了多少、最长的那条从多少降到多少。</p>
+      </div>
+
+      <h3>用场景验证</h3>
+      <p>左下角滑块切换三种摆法：<strong>按逻辑分组</strong>（推荐）、<strong>按尺寸排成一行</strong>（视觉上最整齐）、<strong>随意打散</strong>（最差）。同一批 8 条 net，看两个数字怎么变：</p>
+      <table>
+        <tr><th>摆法</th><th>飞线总长</th><th>最长那条</th><th>结论</th></tr>
+        <tr><td>按逻辑分组</td><td>最短</td><td>约 9.7</td><td>组内相邻，线都短而直</td></tr>
+        <tr><td>按尺寸排成一行</td><td>长 36%</td><td><strong>约 12.6</strong></td><td><strong>看着最整齐，却拉出了最长飞线</strong></td></tr>
+        <tr><td>随意打散</td><td>长 130%</td><td>约 13.4</td><td>同组被拆到对角，全片穿插</td></tr>
+      </table>
+      <div class="card warn">
+        <h4>注意：交叉数不能当唯一指标</h4>
+        <p>这一组 macro 内部是<strong>两两互连</strong>（A/B/C/D 各自都连着），数学上六条线无论怎么摆都必然交叉——所以「交叉数」在这里区分不出好坏，甚至「排成一行」因为线段彼此平行而交叉更少。<strong>判断摆法好坏要看飞线总长和最长那条，不是交叉数</strong>。交叉数只在"不同逻辑簇之间的线是否打架"时才有意义，也就是看<strong>局部</strong>而不是全局。</p>
+      </div>
+      <p>第二行是这个场景最想让你看到的事：一个「按尺寸从大到小排列」的摆法，在任何评审图里都显得规整漂亮，但它把 A 和 D 从相邻变成了相距 8 个单位，那条飞线立刻变红。<strong>整齐不等于好，飞线才说实话。</strong></p>
+    </section>
+
     <section id="s-channel" data-scene="macro">
-      <div class="kicker">07 / Macro Channel</div>
+      <div class="kicker">09 / Macro Channel</div>
       <h2>通道：macro 之间那条命脉</h2>
       <p class="lead">macro 之间的空隙不只是「空着」，它是穿越这条缝的所有 net 的唯一通路。通道宽度由三个量决定：<strong>穿越 net 数量、可用布线层数、以及电源 stripe 占用的轨道</strong>。</p>
       <table>
@@ -363,7 +464,7 @@ die_h      = core_h + 2 * (io_ring_w + core_to_io_gap)
     </section>
 
     <section id="s-halo" data-scene="halo">
-      <div class="kicker">08 / Halo</div>
+      <div class="kicker">10 / Halo</div>
       <h2>Halo / Keepout：macro 的安全距离</h2>
       <p class="lead">halo 是 macro 周围一圈<strong>禁止放标准单元</strong>的区域。它不是 DRC 要求，而是为了保证 macro 的 pin 有地方出线、以及它的电源能接上。</p>
       <h3>为什么要留</h3>
@@ -380,7 +481,7 @@ die_h      = core_h + 2 * (io_ring_w + core_to_io_gap)
     </section>
 
     <section id="s-orient" data-scene="orient">
-      <div class="kicker">09 / 朝向</div>
+      <div class="kicker">11 / 朝向</div>
       <h2>Orientation：八种摆法，只有几种能用</h2>
       <p class="lead">macro 可以绕 Z 轴旋转（R0 / R90 / R180 / R270）和镜像（MX / MY）。选错朝向的后果很直接：<strong>pin 朝着 core 外面，所有连线都要绕半圈</strong>。</p>
       <table>
@@ -399,7 +500,7 @@ die_h      = core_h + 2 * (io_ring_w + core_to_io_gap)
     </section>
 
     <section id="s-aspect" data-scene="aspect">
-      <div class="kicker">10 / 形状</div>
+      <div class="kicker">12 / 形状</div>
       <h2>Aspect Ratio：正方形为什么最优</h2>
       <p class="lead">面积固定时，正方形的周长最小。而芯片内部的平均连线长度、最长路径、边界布线的绕行量，都和周长正相关。</p>
       <table>
@@ -417,7 +518,7 @@ die_h      = core_h + 2 * (io_ring_w + core_to_io_gap)
     </section>
 
     <section id="s-block" data-scene="block">
-      <div class="kicker">11 / 层次化</div>
+      <div class="kicker">13 / 层次化</div>
       <h2>Partition：大芯片怎么切块</h2>
       <p class="lead">芯片规模一大，一次做完整的 flatten 流程跑不动（工具能力、迭代时间都不允许）。做法是把设计切成若干 <strong>block</strong>，每个 block 独立做 floorplan / placement / CTS / route，最后在顶层拼起来。</p>
       <h3>切块的四个原则</h3>
@@ -435,8 +536,8 @@ die_h      = core_h + 2 * (io_ring_w + core_to_io_gap)
     </section>
 
     <section id="s-check" data-scene="overview">
-      <div class="kicker">12 / 流程与检查</div>
-      <h2>标准 floorplan 流程与六道检查</h2>
+      <div class="kicker">14 / 流程与检查</div>
+      <h2>标准 floorplan 流程与七道检查</h2>
       <div class="flow">
         <span class="hot">① 定 die / core</span><i>→</i>
         <span>② IO ring</span><i>→</i>
@@ -464,11 +565,12 @@ checkFloorplan
       <table>
         <tr><th>#</th><th>检查项</th><th>不过会怎样</th></tr>
         <tr><td>1</td><td>die / core 尺寸与利用率复核</td><td>面积浪费或后期布不通</td></tr>
-        <tr><td>2</td><td>core 高度是行高整数倍</td><td>末尾留半行空隙</td></tr>
-        <tr><td>3</td><td>macro 全部 fixed 且无重叠</td><td>placement 阶段被挪走，时序全变</td></tr>
-        <tr><td>4</td><td>macro 通道 + halo 合理</td><td>局部拥塞、pin 出不来</td></tr>
-        <tr><td>5</td><td>trialRoute overflow ≈ 0</td><td>全局布线布不通</td></tr>
-        <tr><td>6</td><td>IO pad 顺序 / 电源比例 / corner</td><td>改封装，DRC 违规</td></tr>
+        <tr><td>2</td><td><strong>确认 die 是 core-limited 还是 pad-limited，两条路径都算过</strong></td><td>pad-limited 时优化利用率白费力气，成本一分没省</td></tr>
+        <tr><td>3</td><td>core 高度是行高整数倍</td><td>末尾留半行空隙</td></tr>
+        <tr><td>4</td><td>macro 全部 fixed 且无重叠</td><td>placement 阶段被挪走，时序全变</td></tr>
+        <tr><td>5</td><td>macro 通道 + halo 合理，飞线总长已比对</td><td>局部拥塞、pin 出不来</td></tr>
+        <tr><td>6</td><td>trialRoute overflow ≈ 0</td><td>全局布线布不通</td></tr>
+        <tr><td>7</td><td>IO pad 顺序 / 电源比例 / corner</td><td>改封装，DRC 违规</td></tr>
       </table>
       <div class="card warn">
         <h4>三个血泪教训</h4>
@@ -481,7 +583,7 @@ checkFloorplan
     </section>
 
     <section id="s-gloss" data-scene="overview">
-      <div class="kicker">13 / 术语</div>
+      <div class="kicker">15 / 术语</div>
       <h2>名词速查</h2>
       <dl class="gloss">
         <dt>Die</dt><dd>整块硅片边界，决定芯片面积与成本</dd>
@@ -500,7 +602,7 @@ checkFloorplan
     </section>
 
     <section id="s-quiz" data-scene="null">
-      <div class="kicker">14 / 自测</div>
+      <div class="kicker">16 / 自测</div>
       <h2>检验一下</h2>
       <div class="quiz" id="quiz"></div>
       <div class="score" id="score">已完成 0/6</div>
@@ -1097,17 +1199,37 @@ function buildSize(){
   const A_CELL = 1.0;      // 标准单元总面积（mm²）
   const IO = 0.06;         // 单边 IO ring + 边距（mm）
   const S = 3.1;           // 1 mm 折 3.1 场景单位
-  const NPAD = 10;         // 每边 pad 数（由信号数决定，不随尺寸变）
+  const PAD_PITCH = 0.06;  // pad pitch（mm）= 60 μm
 
   const dyn = new THREE.Group();
   g.add(dyn);
   let util = 0.70;
+  let nPad = 10;           // 单边 pad 数（pad-limited 时由它撑大 die）
+
+  /* die 边长取两条路径的大者：
+     core-limited —— 单元面积 ÷ 利用率 再撑出 IO 边距
+     pad-limited  —— 单边 pad 数 × pitch（pad 沿边排满，边长必须容得下）      */
+  function solve(){
+    const coreSide = Math.sqrt(A_CELL / util);
+    const byCore = coreSide + 2 * IO;
+    const byPad = nPad * PAD_PITCH + 2 * IO;
+    // 相等时判 core-limited：两边一样大说明 pad 还没成为瓶颈
+    const limitedBy = byPad > byCore + 1e-9 ? 'pad' : 'core';
+    return {
+      coreSide: coreSide,
+      byCore: byCore,
+      byPad: byPad,
+      dieSide: Math.max(byCore, byPad),
+      limitedBy: limitedBy
+    };
+  }
 
   function draw(){
     while(dyn.children.length) dyn.remove(dyn.children[0]);
 
-    const coreSide = Math.sqrt(A_CELL / util);
-    const dieSide = coreSide + 2 * IO;
+    const r = solve();
+    const dieSide = r.dieSide;
+    const coreSide = r.coreSide;
     const dieHalf = dieSide * S / 2;
     const coreHalf = coreSide * S / 2;
 
@@ -1118,9 +1240,10 @@ function buildSize(){
     dyn.add(bx(coreSide * S, 0.08, coreSide * S, 0, 0.02, 0, 0xffffff, {edge:0x18a07a, eop:0.5}));
     dyn.add(edgeBox(coreSide * S, 0.02, coreSide * S, 0, 0.36, 0, 0x18a07a, 0.95));
 
-    // IO pad：四边各一排，间距随 die 边长自然拉开
-    for(let i = 0; i < NPAD; i++){
-      const p = ((i + 0.5) / NPAD - 0.5) * dieSide * S;
+    // IO pad：四边各一排，间距由 pad 数决定（pad-limited 时它们把 die 撑开）
+    const padSpan = dieSide * S - 0.52;
+    for(let i = 0; i < nPad; i++){
+      const p = nPad > 1 ? ((i + 0.5) / nPad - 0.5) * padSpan : 0;
       const off = dieHalf - 0.26;
       dyn.add(bx(0.26, 0.14, 0.16, p, 0.02, -off, 0x2f7fd0));
       dyn.add(bx(0.26, 0.14, 0.16, p, 0.02,  off, 0x2f7fd0));
@@ -1139,28 +1262,161 @@ function buildSize(){
                    (j / (n - 1) - 0.5) * span, 0xbdd4e6, {tr:1, op:0.85}));
       }
     }
+
+    // pad-limited 时，core 四周多出来的环形空白用橙色虚框标出来——
+    // 这块面积不产生逻辑，是纯浪费，也是"利用率算得再准也没用"的地方
+    if(r.limitedBy === 'pad' && dieSide > coreSide){
+      const ringW = dieSide * S - coreSide * S;
+      dyn.add(edgeBox(coreSide * S + ringW, 0.02, dieSide * S, 0, 0.30, 0, 0xd9901e, 0.85));
+      dyn.add(edgeBox(dieSide * S, 0.02, coreSide * S + ringW, 0, 0.30, 0, 0xd9901e, 0.85));
+    }
+  }
+  draw();
+
+  return {
+    group: g,
+    controls: [
+      {type: 'range', label: '利用率 utilization', min: 0.45, max: 0.90, step: 0.01, value: util,
+       fmt: function(v){ return (v * 100).toFixed(0) + '%'; },
+       on: function(v){ util = v; draw(); }},
+      {type: 'range', label: '单边 pad 数', min: 4, max: 60, step: 1, value: nPad,
+       fmt: function(v){ return v + ' 个（pitch 60 μm）'; },
+       on: function(v){ nPad = v; draw(); }}
+    ],
+    legend: '<div style="color:#2f7fd0">■ IO pad</div>' +
+            '<div style="color:#18a07a">■ core 边界</div>' +
+            '<div style="color:#d9901e">▭ pad 撑出的空白环</div>',
+    stat: function(){
+      const r = solve();
+      const tag = r.limitedBy === 'pad'
+        ? ' · <b style="color:#d9901e">受限于 pad</b>'
+        : ' · <b style="color:#18a07a">受限于 core</b>';
+      return 'core <b>' + r.coreSide.toFixed(2) + ' mm</b> · die <b>' +
+             r.dieSide.toFixed(2) + ' mm</b>（' + (r.dieSide * r.dieSide).toFixed(2) +
+             ' mm²）<br>core 推导 ' + r.byCore.toFixed(2) + ' / pad 推导 ' +
+             r.byPad.toFixed(2) + tag;
+    },
+    cam: {p: [12, 12, 15], t: [0, 0.4, 0]}
+  };
+}
+
+/* ---------------- 场景：飞线分析（摆 macro 之前先看连接关系） ---------------- */
+/* 教学点：macro 该怎么分组不是凭直觉，是看飞线密度。
+   三种摆法切换，飞线总长与交叉数跟着变——同一批 net，摆法不同差一倍。 */
+function buildFlyline(){
+  const g = new THREE.Group();
+  const D = 18;
+  g.add(bx(D, 0.24, D, 0, -0.12, 0, 0xeef3f8, {edge:0xc4d0dc, eop:0.9}));
+
+  // 六个 macro：前四个（A/B/C/D）彼此连接密集，E/F 各自只连一个
+  // 这是典型的"两组逻辑"，正确摆法应让组内相邻
+  const MACROS = [
+    {id:'A', w:2.6, d:2.2, group:0},
+    {id:'B', w:2.6, d:2.2, group:0},
+    {id:'C', w:2.0, d:2.6, group:0},
+    {id:'D', w:2.0, d:2.6, group:0},
+    {id:'E', w:2.2, d:1.8, group:1},
+    {id:'F', w:2.2, d:1.8, group:1}
+  ];
+  // 连接的 net：组内全连（密集），跨组各一条
+  const NETS = [
+    [0,1],[0,2],[0,3],[1,2],[1,3],[2,3],   // A-B-C-D 组内 6 条
+    [4,5],                                  // E-F
+    [0,4]                                   // 跨组一条
+  ];
+
+  /* 三种摆法：0 逻辑分组（好的）、1 按尺寸排成一行（看着整齐，但拉出长飞线）、2 打散（最差） */
+  const LAYOUTS = [
+    // 0：组内相邻 —— A B C D 紧凑成 2×2 块，E F 在右侧
+    [[-5.2, 3.4],[-2.6, 3.4],[-5.2, 0.8],[-2.6, 0.8],[4.4, 2.4],[4.4, -0.4]],
+    // 1：按尺寸从大到小排成一行 —— 视觉上最整齐，但 A 与 D 被拉开，长飞线出现
+    [[-5.6,-3.8],[-3.0,-3.8],[-0.4,-3.8],[2.2,-3.8],[5.2, 2.6],[5.2, 0.0]],
+    // 2：打散 —— 同组被拆到对角
+    [[-5.8, 3.8],[4.8,-4.4],[-2.0,-4.4],[-3.2, 3.0],[3.8, 1.6],[-5.2,-1.6]]
+  ];
+  const LAYOUT_NAME = ['按逻辑分组（推荐）', '按尺寸排成一行', '随意打散'];
+
+  let mode = 0;
+  let drawFly = {totalLen: 0, crossings: 0, maxLen: 0, n: NETS.length};   // 必须在 draw() 之前声明
+  const mg = new THREE.Group();   // macro
+  const lg = new THREE.Group();   // 飞线
+  g.add(mg); g.add(lg);
+
+  function pos(i){
+    const L = LAYOUTS[mode][i];
+    return [L[0], L[1]];
+  }
+
+  function draw(){
+    while(mg.children.length) mg.remove(mg.children[0]);
+    while(lg.children.length) lg.remove(lg.children[0]);
+
+    // 先画 macro
+    MACROS.forEach(function(m, i){
+      const p = pos(i);
+      const col = m.group === 0 ? 0x1b3247 : 0x2f5170;
+      mg.add(bx(m.w, 0.75, m.d, p[0], 0.30, p[1], col,
+                {edge:0x6f8fb0, eop:0.55, r:0.55, m:0.25}));
+    });
+
+    // 再画飞线（抬到 macro 上方，颜色随长度变化：越红越长）
+    let totalLen = 0;
+    let crossings = 0;
+    let maxLen = 0;
+    const segs = [];
+    NETS.forEach(function(net){
+      const a = pos(net[0]), b = pos(net[1]);
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      totalLen += len;
+      if(len > maxLen) maxLen = len;
+      segs.push({a:a, b:b, len:len});
+    });
+
+    // 交叉数：两两线段求交（教学用粗略判定）
+    for(let i = 0; i < segs.length; i++){
+      for(let j = i + 1; j < segs.length; j++){
+        const p1 = segs[i].a, p2 = segs[i].b, p3 = segs[j].a, p4 = segs[j].b;
+        const d1 = (p2[0]-p1[0])*(p3[1]-p1[1]) - (p2[1]-p1[1])*(p3[0]-p1[0]);
+        const d2 = (p2[0]-p1[0])*(p4[1]-p1[1]) - (p2[1]-p1[1])*(p4[0]-p1[0]);
+        const d3 = (p4[0]-p3[0])*(p1[1]-p3[1]) - (p4[1]-p3[1])*(p1[0]-p3[0]);
+        const d4 = (p4[0]-p3[0])*(p2[1]-p3[1]) - (p4[1]-p3[1])*(p2[0]-p3[0]);
+        if(((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) &&
+           ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) crossings++;
+      }
+    }
+
+    // 线段用细长 box 画：1px 的 Line 在白底上几乎看不见
+    segs.forEach(function(s){
+      const dx = s.b[0] - s.a[0], dz = s.b[1] - s.a[1];
+      const len = Math.hypot(dx, dz);
+      const ang = Math.atan2(dz, dx);
+      const w = 0.075;
+      const m = bx(len, 0.055, w, (s.a[0] + s.b[0]) / 2, 0.86, (s.a[1] + s.b[1]) / 2,
+        len > 9 ? 0xd9534f : (len > 6 ? 0xd9901e : 0x18a07a));
+      m.rotation.y = -ang;
+      lg.add(m);
+    });
+
+    drawFly = {totalLen: totalLen, crossings: crossings, maxLen: maxLen, n: NETS.length};
   }
   draw();
 
   return {
     group: g,
     controls: [{
-      type: 'range', label: '利用率 utilization', min: 0.45, max: 0.90, step: 0.01, value: util,
-      fmt: function(v){ return (v * 100).toFixed(0) + '%'; },
-      on: function(v){ util = v; draw(); }
+      type: 'range', label: '摆法', min: 0, max: 2, step: 1, value: 0,
+      fmt: function(v){ return LAYOUT_NAME[Math.round(v)]; },
+      on: function(v){ mode = Math.round(v); draw(); }
     }],
-    legend: '<div style="color:#2f7fd0">■ IO pad</div>' +
-            '<div style="color:#18a07a">■ core 边界</div>' +
-            '<div style="color:#bdd4e6">■ 标准单元（总面积固定 1.0 mm²）</div>',
+    legend: '<div style="color:#18a07a">— 短飞线（&lt;6）</div>' +
+            '<div style="color:#d9901e">— 中（6~9）</div>' +
+            '<div style="color:#d9534f">— 长飞线（&gt;9，说明位置错了）</div>',
     stat: function(){
-      const coreSide = Math.sqrt(A_CELL / util);
-      const dieSide = coreSide + 2 * IO;
-      return 'core <b>' + coreSide.toFixed(2) + ' mm</b> 见方（' + (A_CELL / util).toFixed(2) +
-             ' mm²）· die <b>' + dieSide.toFixed(2) + ' mm</b>（' + (dieSide * dieSide).toFixed(2) +
-             ' mm²）· 周长 <b>' + (dieSide * 4).toFixed(2) + ' mm</b>' +
-             (util > 0.85 ? ' · <b style="color:#d9534f">利用率过高</b>' : '');
+      return '摆法：<b>' + LAYOUT_NAME[mode] + '</b> · 飞线总长 <b>' +
+             drawFly.totalLen.toFixed(1) + '</b> · 最长 <b>' + drawFly.maxLen.toFixed(1) +
+             '</b> · 交叉 ' + drawFly.crossings + ' 处';
     },
-    cam: {p: [12, 12, 15], t: [0, 0.4, 0]}
+    cam: {p: [15, 20, 21], t: [0, 0.3, 0]}
   };
 }
 
@@ -1247,10 +1503,11 @@ function buildPlace(){
 
 const SCENES = {
   overview: {label:'层级全景',   title:'Die · Core · IO · Macro',      cap:'一颗芯片从外到内四层嵌套：die 是硅片边界，IO ring 沿边缘排一圈 pad，core 是真正放单元和 macro 的区域，四角的大块是 macro。', build:buildOverview},
-  size:     {label:'尺寸计算',   title:'Die · Core · 面积放大',        cap:'单元总面积固定 1.0 mm²，利用率从 70% 提到 85%，core 只小了一点；但 die 还要加上每边 60 μm 的 IO 边距，面积放大得比直觉更快，周长也跟着涨。', build:buildSize},
+  size:     {label:'尺寸计算',   title:'Die · Core · 面积放大',        cap:'单元总面积固定 1.0 mm²，利用率从 70% 提到 85%，core 只小了一点；但 die 还要加上每边 60 μm 的 IO 边距，面积放大得比直觉更快，周长也跟着涨。再把 pad 数拉大，die 会翻成受 pad 限制——核心区别看 stat 里的标签。', build:buildSize},
   util:     {label:'利用率',     title:'Utilization · 一个数字定生死', cap:'标准单元总面积固定，core 边界随利用率收缩。拉到 85% 以上，单元几乎挤满 core，留给定单元挪动的空间就没了——布线从这里开始崩。', build:buildUtil},
   io:       {label:'IO ring',    title:'IO Ring · 对外的接口',          cap:'pad 沿 die 边缘排一圈，每 6 个信号 pad 插一对电源 pad，四角是专用 corner cell。间距受封装打线能力约束，改 pad 位置等于改封装。', build:buildIO},
   place:    {label:'Macro 摆放', title:'Pin 朝向 · 一条线的代价',       cap:'macro 的 pin 朝外，每条 net 都得先绕出 macro 再折回 core，线长翻三倍还占了通道。点按钮把 pin 转向 core 内部，net 立刻变直。', build:buildPlace},
+  flyline:  {label:'飞线分析',   title:'Flyline · 连接关系决定摆法',    cap:'把每条 net 连成直线就是飞线图：密集处是强相关 macro，必须相邻。切三种摆法看飞线总长与最长那条——「按尺寸排成一行」看着最整齐，飞线却比按逻辑分组长 36%，最长那条直接变红。', build:buildFlyline},
   macro:    {label:'Macro 通道', title:'Macro · Channel',              cap:'macro 分成两组贴左右边界，中间留给标准单元。拖动「通道宽度」看可用单元区如何被挤压——通道太窄，穿越这条缝的 net 立刻溢出。', build:buildMacro},
   halo:     {label:'Halo',       title:'Halo · 安全距离',               cap:'halo 是 macro 周围禁止放单元的保护区。它保证 pin 有地方出线、电源能接上；但设太宽会直接吃掉可用面积。', build:buildHalo},
   orient:   {label:'朝向',       title:'Orientation · pin 指向',        cap:'同一个 macro 有 R0 / MX / MY / R180 等摆法。判断标准只有一条：pin 要朝着 core 中心。点「切换朝向」看橙色 pin 转到哪边。', build:buildOrient},
@@ -1365,6 +1622,10 @@ function renderControls(sc){
     }
   });
   legendEl.innerHTML = sc.legend || '';
+  /* 控件换行成两排时（如尺寸计算有两个滑块），图例要抬到它上方，否则会叠住 */
+  requestAnimationFrame(function(){
+    legendEl.style.bottom = ((ctrlsEl.offsetHeight || 0) + 28) + 'px';
+  });
 }
 
 function setScene(key){
@@ -1499,6 +1760,20 @@ requestAnimationFrame(function(t){ prev = t; animate(t); });
       a: 1,
       s: 's-macro',
       e: '未 fixed 的 macro 会被 placement 当成可移动对象重新优化位置。一旦挪动，之前基于其位置做的时序预算、通道规划、电源连接全部失效，且很难回到原方案。'
+    },
+    {
+      q: '一颗接口芯片每边 80 个 pad、pitch 60 μm，单元面积只有 1.0 mm²。它的 die 尺寸由什么决定？',
+      o: ['标准单元面积 ÷ 利用率', '按 pad 数 × pitch 算出来更大，属于 pad-limited', '两者取平均', '由封装基板尺寸直接给定'],
+      a: 1,
+      s: 's-limited',
+      e: 'core 推导 sqrt(1.0/0.7)+0.12 ≈ 1.32 mm；pad 推导 80×0.06+0.12 = 4.92 mm。取大者就是 4.92 mm，die 被 pad 撑开。此时 core 只占 die 面积约 6%，优化利用率对 die 尺寸毫无影响。'
+    },
+    {
+      q: '摆 macro 时判断"哪几块应该相邻"，工程上最可靠的依据是？',
+      o: ['按面积大小排，大的靠边', '看飞线图：连接密集的 macro 必须相邻', '按名字字母顺序摆', '先把所有 macro 塞进角落再挪'],
+      a: 1,
+      s: 's-flyline',
+      e: '飞线把每条 net 连成直线，密集处就是通信最频繁的地方。它直接来自网表拓扑，比任何经验法则都可靠——「成组」这条原则的判据就是飞线密度。'
     }
   ];
 
