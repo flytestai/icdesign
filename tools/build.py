@@ -298,7 +298,7 @@ def bust(html):
     return html
 
 
-NAV = [("/", "课程"), ("/playground/", "练习场"), ("/interview/", "面试"), ("/animation/", "动画"), ("/glossary/", "术语"),
+NAV = [("/", "课程"), ("/playground/", "练习场"), ("/interview/", "面试"), ("/animation/", "动画"), ("/3d/", "3D教学"), ("/glossary/", "术语"),
        ("/abbr/", "缩写"), ("/cheatsheet/", "速查"), ("/search/", "搜索"), ("/progress/", "进度"),
        ("/leaderboard/", "排行")]
 
@@ -1539,6 +1539,7 @@ def build_subpages(lessons, nterm):
     build_abbr()
     build_interview()
     build_animation()
+    build_teaching3d()
 
 
 # 面试题库的阶段归属：与 content/_interview.md 的 27 个 :::interview 块按文件
@@ -1830,6 +1831,49 @@ ANIMATION_BODY = """
 def build_animation():
     subpage("animation", "流程动画", "数字后端流程动画（B 站 H5），看一遍整个 PR 流程怎么跑。",
             ANIMATION_BODY)
+
+
+# ---------------------------------------------------------------- 3D 教学
+# /3d/ 是课程列表（每个课程一个标题）；每个 3D 课程是「站内外壳 + 全屏 iframe」，
+# 内容文件直接放 web/3d/<课程>/app.html（构建不生成、随 web 一起部署）。
+# 首个课程：Placement（源：demo/deliverables/ic-placement-3d/index.html，单文件自包含）。
+TEACHING3D_LIST = """
+<style>
+  .t3d-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+  .t3d-card{gap:6px}
+  .t3d-card em{font-style:normal;font-size:12.5px;font-weight:600;color:var(--brand);margin-top:4px}
+</style>
+<div class="t3d-grid">
+  <a class="qcard t3d-card" href="/3d/placement/">
+    <b>Placement</b>
+    <span>布局阶段 · 3D 互动教学：标准单元怎么落进 Core，密度、拥塞、合法化一屏看懂。</span>
+    <em>进入学习 →</em>
+  </a>
+</div>
+"""
+
+TEACHING3D_PLACEMENT = """
+<style>
+  /* 3D 课程页：与 /animation/ 同款铺满——去标题导语、锁外层滚动，
+     内容自带深色主题，整屏就是教学界面 */
+  .sub-h{display:none}
+  main.sub{padding:0}
+  html,body{overflow:hidden;overscroll-behavior:none}
+  .t3d-stage{height:calc(100vh - 56px);overflow:hidden;background:#070a10}
+  .t3d-stage iframe{display:block;width:100%;height:100%;border:0}
+</style>
+<div class="t3d-stage">
+  <iframe src="/3d/placement/app.html" title="Placement 3D 互动教学" loading="lazy"
+    allowfullscreen allow="fullscreen; gyroscope; accelerometer"></iframe>
+</div>
+"""
+
+
+def build_teaching3d():
+    subpage("3d", "3D教学", "每个课程用 3D 方式讲一个后端环节，点进去就能上手看。",
+            TEACHING3D_LIST)
+    subpage("3d/placement", "Placement", "布局阶段 3D 互动教学：标准单元怎么落进 Core。",
+            TEACHING3D_PLACEMENT, active="/3d/")
 
 
 def build_abbr():

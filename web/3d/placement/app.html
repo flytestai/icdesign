@@ -1,0 +1,1610 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IC 后端设计 · Placement 3D 互动学习</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23070a10'/><rect x='7' y='7' width='7' height='7' fill='%233fd6c4'/><rect x='18' y='7' width='7' height='7' fill='%235aa9f7'/><rect x='7' y='18' width='7' height='7' fill='%235aa9f7'/><rect x='18' y='18' width='7' height='7' fill='%23f3b45a'/></svg>">
+<style>
+:root{
+  --bg:#070a10; --bg2:#0b111a; --panel:#101826; --panel2:#141d2d;
+  --line:#1b2637; --line2:#26374d;
+  --tx:#e4ecf8; --mut:#8ea3bd; --dim:#5f748c;
+  --cy:#3fd6c4; --am:#f3b45a; --bl:#5aa9f7; --rd:#ef6b6b; --vi:#a78bfa;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--tx);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased;line-height:1.75;font-size:15px}
+::selection{background:rgba(63,214,196,.28)}
+.wrap{display:grid;grid-template-columns:minmax(420px,46%) 1fr;align-items:start}
+
+/* ---------- 左侧 3D 舞台 ---------- */
+.stage{position:sticky;top:0;height:100vh;overflow:hidden;
+  background:radial-gradient(125% 100% at 28% 0%,#132234 0%,#0a1018 52%,#05080d 100%);
+  border-right:1px solid var(--line)}
+#cv{display:block;width:100%;height:100%;outline:none}
+.stage::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(70% 55% at 50% 45%,transparent 40%,rgba(3,6,10,.55) 100%)}
+.hud{position:absolute;pointer-events:none;z-index:3}
+.hud.top{top:22px;left:24px;max-width:74%}
+.lab{font:600 10px/1 var(--mono);letter-spacing:.26em;color:var(--cy);opacity:.85}
+.hud h1{margin:10px 0 6px;font-size:22px;line-height:1.25;letter-spacing:.01em}
+.hud .cap{margin:0;font-size:12.5px;line-height:1.65;color:var(--mut);max-width:400px}
+.hudStat{margin-top:9px;font:500 11px/1.5 var(--mono);color:var(--am);letter-spacing:.02em}
+.hudStat b{color:var(--cy);font-weight:600}
+.scenePick{position:absolute;top:22px;right:18px;display:flex;flex-direction:column;gap:5px;
+  z-index:4;pointer-events:auto}
+.scenePick button{all:unset;cursor:pointer;font:500 11px/1 var(--mono);color:var(--dim);
+  text-align:right;padding:5px 8px;border-radius:5px;border:1px solid transparent;transition:.18s;white-space:nowrap}
+.scenePick button:hover{color:var(--tx);background:rgba(255,255,255,.04)}
+.scenePick button.on{color:#04120f;background:var(--cy);border-color:var(--cy);font-weight:600}
+.ctrls{position:absolute;left:24px;bottom:20px;z-index:4;display:flex;flex-wrap:wrap;
+  gap:8px;align-items:center;pointer-events:auto;max-width:calc(100% - 48px)}
+.chip{all:unset;cursor:pointer;font:500 11.5px/1 var(--mono);color:var(--mut);
+  padding:7px 11px;border-radius:99px;border:1px solid var(--line2);background:rgba(12,20,32,.72);
+  transition:.18s;backdrop-filter:blur(6px)}
+.chip:hover{color:var(--tx);border-color:#3a5573}
+.chip.on{color:#04120f;background:var(--cy);border-color:var(--cy);font-weight:600}
+.chip.act{color:var(--am);border-color:rgba(243,180,90,.42)}
+.chip.act:hover{background:rgba(243,180,90,.14)}
+.chip:disabled{opacity:.4;cursor:wait}
+.ctl{display:flex;align-items:center;gap:9px;padding:6px 12px;border-radius:99px;
+  border:1px solid var(--line2);background:rgba(12,20,32,.78);backdrop-filter:blur(6px)}
+.ctl span{font:500 11px/1 var(--mono);color:var(--mut);white-space:nowrap}
+.ctl b{font:600 11px/1 var(--mono);color:var(--cy);min-width:34px;text-align:right}
+.ctl input[type=range]{-webkit-appearance:none;appearance:none;width:96px;height:3px;border-radius:3px;
+  background:linear-gradient(90deg,#2a4560,#3fd6c4);outline:none;cursor:pointer}
+.ctl input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:11px;height:11px;border-radius:50%;
+  background:#e9f6f4;border:2px solid var(--cy);cursor:pointer}
+.legend{position:absolute;right:18px;bottom:20px;z-index:3;pointer-events:none;
+  font:500 10px/1.4 var(--mono);color:var(--dim);text-align:right}
+.legend .bar{width:104px;height:6px;border-radius:3px;margin:6px 0 4px auto;
+  background:linear-gradient(90deg,#2fbf8f,#f3b45a,#ef6b6b)}
+.hint{position:absolute;left:24px;bottom:74px;z-index:3;pointer-events:none;
+  font:400 10.5px/1 var(--mono);color:#3f5468;letter-spacing:.06em}
+.loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  font:500 12px/1 var(--mono);color:var(--dim);letter-spacing:.14em;z-index:2}
+
+/* ---------- 右侧文档 ---------- */
+.doc{padding:56px 60px 120px;max-width:820px;min-width:0;overflow-x:hidden}
+.hero{border-bottom:1px solid var(--line);padding-bottom:34px;margin-bottom:44px}
+.hero .tag{font:600 10px/1 var(--mono);letter-spacing:.24em;color:var(--cy)}
+.hero h1{margin:16px 0 14px;font-size:40px;line-height:1.18;letter-spacing:-.02em;font-weight:700;
+  background:linear-gradient(100deg,#ffffff 10%,#8fd9d1 60%,#5aa9f7 100%);
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.hero p{margin:0;color:var(--mut);font-size:15.5px;max-width:600px}
+meta{}
+section{margin:0 0 58px;scroll-margin-top:24px}
+.kicker{font:600 10px/1 var(--mono);letter-spacing:.2em;color:var(--dim);margin-bottom:12px}
+h2{font-size:25px;line-height:1.35;margin:0 0 16px;letter-spacing:-.01em;font-weight:650}
+h3{font-size:16px;margin:30px 0 8px;color:#cfe0f2;font-weight:600}
+h3::before{content:"▸ ";color:var(--cy);opacity:.7}
+p{margin:0 0 13px;color:#c2d0e2}
+p.lead{color:var(--tx);font-size:15.5px}
+strong{color:#fff;font-weight:600}
+em{color:var(--am);font-style:normal}
+code{font:500 12.5px/1 var(--mono);background:rgba(90,169,247,.11);color:#9ecbfb;
+  padding:2px 5px;border-radius:4px;white-space:nowrap}
+ul,ol{margin:0 0 14px;padding-left:20px;color:#c2d0e2}
+li{margin-bottom:6px}
+li::marker{color:var(--dim)}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:22px 0 6px;
+  font:500 11.5px/1 var(--mono);color:var(--dim)}
+.flow span{padding:6px 9px;border:1px solid var(--line2);border-radius:5px;background:rgba(16,24,38,.7)}
+.flow span.hot{color:#04120f;background:var(--cy);border-color:var(--cy);font-weight:700}
+.flow span.done{color:#7f93a9}
+.flow i{color:#2c3f55;font-style:normal}
+.card{background:linear-gradient(180deg,rgba(20,29,45,.9),rgba(14,21,33,.9));border:1px solid var(--line);
+  border-radius:12px;padding:20px 22px;margin:20px 0}
+.card.warn{border-color:rgba(243,180,90,.3);background:linear-gradient(180deg,rgba(45,36,20,.5),rgba(20,17,12,.5))}
+.card.tip{border-color:rgba(63,214,196,.28);background:linear-gradient(180deg,rgba(16,38,38,.5),rgba(10,20,22,.5))}
+.card h4{margin:0 0 8px;font-size:13px;letter-spacing:.06em;color:var(--am);font-weight:600;
+  font-family:var(--mono);text-transform:uppercase}
+.card.tip h4{color:var(--cy)}
+.card p:last-child,.card ul:last-child{margin-bottom:0}
+table{width:100%;border-collapse:collapse;margin:18px 0;font-size:13.5px}
+th{text-align:left;font:600 11px/1.4 var(--mono);letter-spacing:.1em;color:var(--dim);
+  padding:8px 10px;border-bottom:1px solid var(--line2);text-transform:uppercase;font-weight:600}
+td{padding:10px;border-bottom:1px solid rgba(27,38,55,.75);color:#c2d0e2;vertical-align:top}
+tr:last-child td{border-bottom:none}
+td:first-child{color:#eaf2fb;font-weight:500;white-space:nowrap}
+td code{font-size:11.5px;background:none;padding:0;color:#8fd9d1}
+pre{background:#080d14;border:1px solid var(--line);border-left:2px solid var(--cy);
+  border-radius:8px;padding:15px 17px;overflow-x:auto;margin:16px 0;font-size:12.5px;line-height:1.75}
+pre code{background:none;padding:0;color:#a9c4dd;font-size:12.5px;white-space:pre}
+pre .c{color:#4d6580}
+pre .k{color:#f3b45a}
+pre .s{color:#8fd9d1}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:18px 0}
+.mini{border:1px solid var(--line);border-radius:10px;padding:14px 16px;background:rgba(16,24,38,.55)}
+.mini h5{margin:0 0 6px;font-size:12.5px;color:#dce8f6;font-weight:600}
+.mini p{margin:0;font-size:12.5px;color:var(--mut);line-height:1.6}
+dl.gloss{margin:18px 0;display:grid;grid-template-columns:auto 1fr;gap:7px 16px;font-size:13.5px;align-items:start}
+dl.gloss dt{font-family:var(--mono);font-size:12px;color:var(--cy);white-space:nowrap;padding-top:2px}
+dl.gloss dd{margin:0;color:#b4c4d8}
+
+/* quiz */
+.quiz{display:flex;flex-direction:column;gap:14px;margin-top:18px}
+.q{border:1px solid var(--line);border-radius:11px;padding:16px 18px;background:rgba(16,24,38,.55)}
+.qt{font-size:14px;color:#eaf2fb;margin-bottom:11px;font-weight:500}
+.opts{display:flex;flex-direction:column;gap:7px}
+.opts button{all:unset;cursor:pointer;font-size:13px;color:#b4c4d8;padding:8px 12px;border-radius:7px;
+  border:1px solid var(--line2);background:rgba(9,14,22,.6);transition:.16s}
+.opts button:hover{border-color:#3d5b7a;color:#fff}
+.opts button.right{border-color:var(--cy);background:rgba(63,214,196,.14);color:#bff5ee}
+.opts button.wrong{border-color:var(--rd);background:rgba(239,107,107,.12);color:#ffc9c9}
+.exp{display:none;margin-top:10px;font-size:12.5px;color:var(--mut);border-left:2px solid var(--line2);
+  padding-left:11px;line-height:1.65}
+.exp.show{display:block}
+.score{font:600 12px/1 var(--mono);color:var(--am);letter-spacing:.08em;margin-top:16px}
+footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-size:12px;line-height:1.8}
+
+@media (max-width:960px){
+  .wrap{grid-template-columns:1fr}
+  td:first-child{white-space:normal}
+  table{font-size:12.5px}
+  th,td{padding:8px 6px}
+  .stage{position:relative;height:62vh;border-right:none;border-bottom:1px solid var(--line)}
+  .doc{padding:34px 22px 80px}
+  .hero h1{font-size:30px}
+  .scenePick{flex-direction:row;flex-wrap:wrap;right:12px;left:12px;top:auto;bottom:70px;justify-content:flex-start}
+  .scenePick button{text-align:left;font-size:10px;padding:4px 6px}
+  .ctrls{left:12px;bottom:12px}
+  .legend{display:none}
+  .hint{display:none}
+  .grid2{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ============ 3D 舞台 ============ -->
+  <aside class="stage" id="stage">
+    <canvas id="cv"></canvas>
+    <div class="loading" id="loading">LOADING 3D ENGINE …</div>
+
+    <div class="hud top">
+      <div class="lab">3D LAB · PLACEMENT</div>
+      <h1 id="scName">芯片全貌</h1>
+      <p class="cap" id="scCap"></p>
+      <div class="hudStat" id="scStat"></div>
+    </div>
+
+    <div class="scenePick" id="scenePick"></div>
+    <div class="ctrls" id="ctrls"></div>
+    <div class="hint">拖拽旋转 · 滚轮缩放 · 右键平移</div>
+    <div class="legend" id="legend"></div>
+  </aside>
+
+  <!-- ============ 文档 ============ -->
+  <main class="doc">
+
+    <header class="hero">
+      <div class="tag">DIGITAL PHYSICAL DESIGN · PLACEMENT</div>
+      <h1>Placement：<br>把网表钉到硅片上的那一步</h1>
+      <p>数字后端里，floorplan 决定了「舞台」，routing 决定了「通路」，而 placement 决定的是<strong>每一个单元站在舞台的哪个位置</strong>。位置一错，后面所有收敛都是还债。本页用 7 个 3D 场景拆解它的全部知识结构。</p>
+    </header>
+
+    <section id="s-what" data-scene="overview">
+      <div class="kicker">01 / 定义与定位</div>
+      <h2>Placement 到底在做什么</h2>
+      <p class="lead">Placement（布局）就是：把综合出来的门级网表中每一个标准单元（standard cell）、宏单元（macro / SRAM / IP）、IO 单元，确定其在版图上的<strong>二维坐标与朝向</strong>。它是连接「逻辑」与「物理」的那道关。</p>
+
+      <div class="flow">
+        <span>RTL</span><i>→</i><span>Synthesis</span><i>→</i><span>Floorplan</span><i>→</i>
+        <span class="hot">Placement</span><i>→</i><span>CTS</span><i>→</i><span>Routing</span><i>→</i><span>STA / ECO</span><i>→</i><span>Signoff</span>
+      </div>
+
+      <h3>三个硬约束（合法性）</h3>
+      <ul>
+        <li><strong>不重叠</strong>：任意两个单元的版图矩形不能相交，否则 DRC 直接挂。</li>
+        <li><strong>落在 row / site 上</strong>：标准单元必须对齐到 row 的行高与 site 的格点，否则电源轨接不上、M1 引脚对不齐。</li>
+        <li><strong>不违反约束</strong>：placement blockage、macro halo、region / bound、电压域边界，都是不能踩的线。</li>
+      </ul>
+
+      <h3>三个软目标（质量）</h3>
+      <p>在合法前提下，placement 要同时压四个互相打架的东西：<em>线长（WL）</em>、<em>拥塞（Congestion）</em>、<em>时序（Timing）</em>、<em>功耗与密度（Power / Density）</em>。这就是它难的根本原因——把两个靠得近的单元拉开可以缓解拥塞，但线长变长、时序变差；把它们挤在一起线长最短，但布线资源不够用。</p>
+
+      <div class="card warn">
+        <h4>最常见的误解</h4>
+        <p>「Placement 只要不重叠就行」是错的。一个 legal 的 placement 可以 100% 通过 <code>checkPlace</code>，却在 routing 阶段因为某片区域 overflow 严重而根本布不通，或者在 CTS 后 setup 全线崩。布局质量是在<strong>布线之前</strong>用代理指标（HPWL、拥塞图、虚拟布线延时）预测最终结果的。</p>
+      </div>
+    </section>
+
+    <section id="s-io" data-scene="overview">
+      <div class="kicker">02 / 输入与输出</div>
+      <h2>它吃什么，吐什么</h2>
+      <p>Placement 是整条链路里输入最杂的一步：逻辑、物理、时序、功耗四类信息必须同时到位，缺一个就会在后面某个环节爆掉。</p>
+
+      <table>
+        <thead><tr><th>输入</th><th>格式 / 内容</th><th>作用</th></tr></thead>
+        <tbody>
+          <tr><td>门级网表</td><td><code>.v</code> 映射后的 netlist</td><td>有哪些 instance、怎么连</td></tr>
+          <tr><td>物理库</td><td>LEF（tech LEF + cell LEF）</td><td>单元尺寸、pin 形状与层、row/site 定义、布线规则</td></tr>
+          <tr><td>时序库</td><td><code>.lib</code> / <code>.db</code></td><td>延时、功耗、约束（setup/hold、transition）</td></tr>
+          <tr><td>时序约束</td><td>SDC</td><td>clock 定义、IO 延时、false path、case analysis</td></tr>
+          <tr><td>物理约束</td><td>DEF（floorplan 产物）</td><td>die/core 边界、row、macro 与 IO 位置、power ring</td></tr>
+          <tr><td>功耗意图</td><td>UPF / CPF</td><td>电压域、isolation、level shifter、retention</td></tr>
+          <tr><td>工艺规则</td><td>techfile / RC tech</td><td>层方向、pitch、via 规则、寄生参数</td></tr>
+        </tbody>
+      </table>
+
+      <p>输出主要是一份 <strong>placed DEF</strong>（每个 instance 的 <code>PLACED ( x y )</code> + 朝向），加一堆质量报告：density map、congestion map、<code>report_timing</code>、DRV 统计。这份 DEF 就是 CTS 的起点。</p>
+
+      <div class="card tip">
+        <h4>工程经验</h4>
+        <p>Placement 阶段最容易被忽略的输入是 <strong>SDC 的完整性</strong>。clock 没定义全、generated clock 漏了、IO 延时是假的，工具会朝着错误的目标优化——它会把大量面积和功耗花在根本不是关键路径的地方。先 <code>check_timing</code> 再 <code>place_opt</code>，比事后 debug 便宜一百倍。</p>
+      </div>
+    </section>
+
+    <section id="s-phys" data-scene="rows">
+      <div class="kicker">03 / 物理结构</div>
+      <h2>Row、Site、Track：三个必须先懂的概念</h2>
+      <p class="lead">标准单元的布局是<strong>行式（row-based）</strong>的。理解 row / site / track 三者的关系，才能理解为什么合法化算法长成那个样子。</p>
+
+      <h3>Row：一行等高单元</h3>
+      <p>整个 core 区域被切成一条条水平的 row，row 的高度等于标准单元的高度，通常用「track 数」表示（比如 9T、12T）。先进工艺里 6T~8T 很常见。row 的宽度方向是 site 的整数倍。</p>
+
+      <h3>Site：最小水平栅格</h3>
+      <p>site 是行内的水平最小步进（典型 0.1~0.2 µm 级）。所有标准单元宽度都是 site 宽度的整数倍，所以每个单元的 x 坐标只能落在 <code>site_width × k</code> 上。合法化的本质之一，就是把连续坐标<strong>量化</strong>到这个离散栅格上。</p>
+
+      <h3>Track：布线轨道</h3>
+      <p>每一层金属有固定的 track pitch 与方向（常见 M1 水平 / M2 垂直 / M3 水平，交替）。cell 内部的 pin 必须落在 track 上，这就是为什么单元高度必须是 track pitch 的整数倍——否则 pin 打不到 M2 的 track 中心，router 一出 pin 就 DRC。</p>
+
+      <h3>镜像与电源轨共享</h3>
+      <p>这是最漂亮的一个设计：每个标准单元上下各有一条电源轨（VDD / VSS）。相邻两行做<strong>镜像翻转（MX / R180）</strong>后，上一行的 VDD 与下一行的 VDD 就贴在了一起，可以合并成一条共享轨。于是整个 core 的电源轨交替为 VDD、VSS、VDD、VSS…… 既省面积又降 IR drop 的布线复杂度。</p>
+
+      <p>所以 <em>row 的朝向只有两种：R0 与 MX</em>。工具在合法化时必须遵守这个 pattern，不能随便翻——翻了电源就接反，直接短路。</p>
+
+      <div class="card">
+        <h4>Multi-height cell</h4>
+        <p>双倍/三倍高度的单元（常见于高性能 flop、大驱动 buffer、某些 memory compiler 出来的 cell）必须占用连续的多行，并且跨过的行朝向必须一致。合法化时它们是最容易失败的对象——单行塞不下，跨行又撞上别的单元，只能整体挪走。</p>
+      </div>
+    </section>
+
+    <section id="s-flow" data-scene="global">
+      <div class="kicker">04 / 三阶段总览</div>
+      <h2>Global → Legalization → Detailed</h2>
+      <p class="lead">所有商业工具内部都是这三步。理解它们各自「允许什么、优化什么」，比记命令有用得多。</p>
+
+      <table>
+        <thead><tr><th>阶段</th><th>允许重叠？</th><th>优化目标</th><th>算法特征</th></tr></thead>
+        <tbody>
+          <tr><td>Global<br>全局布局</td><td><strong>允许</strong>（通常 10%~30% overlap）</td><td>线长 + 密度分布 + 拥塞 + 时序的加权和</td><td>连续优化：二次规划 / 力导向 / 静电类比 / 划分</td></tr>
+          <tr><td>Legalization<br>合法化</td><td>不允许</td><td>总位移最小（相对全局解）</td><td>组合优化：ABACUS / Tetris / 贪心 + 局部搜索</td></tr>
+          <tr><td>Detailed<br>详细布局</td><td>不允许</td><td>局部线长、pin access、时序微调</td><td>窗口内 cell 交换 / 移动 / ISO 独立集优化</td></tr>
+        </tbody>
+      </table>
+
+      <p>为什么允许全局阶段重叠？因为「不重叠」是一个<strong>离散组合约束</strong>，直接放进连续优化里会让问题变成 NP-hard 的二次分配问题（QAP）。工程上的做法是：先解一个光滑的连续问题拿到「理想位置」，再用合法化把解投影回可行域。代价是位移，收益是可解。</p>
+
+      <div class="card tip">
+        <h4>判断布局好坏的一个信号</h4>
+        <p>合法化阶段的<strong>平均位移</strong>是关键健康指标。如果全局布局解很「散」、位移很大（比如平均超过 2~3 个 site），说明密度约束压得太松或 floorplan 利用率过高，后面的时序会明显劣化。这时应该回头调 floorplan 或 density target，而不是硬做 detailed placement。</p>
+      </div>
+    </section>
+
+    <section id="s-global" data-scene="global">
+      <div class="kicker">05 / Global Placement</div>
+      <h2>全局布局：把线长当成一个可微函数</h2>
+      <p class="lead">核心思路只有一句：<strong>把「线长」写成坐标的连续函数，然后对坐标求梯度下降</strong>。难点在于 HPWL 含 max/min，不可微，必须做平滑。</p>
+
+      <h3>路线一：二次规划（Quadratic Placement）</h3>
+      <p>把每条 net 用「团（clique）」或「星（star）」模型展开成两两连接的弹簧，线长近似为 <code>Σ w_ij·((xi-xj)² + (yi-yj)²)</code>。对 x、y 分别求导得到线性方程组 <code>Qx = b</code>（Q 是拉普拉斯矩阵，稀疏、对称、正定），用共轭梯度（CG）迭代求解。速度极快，但解会大量聚团，必须靠后续的 spreading 把单元推开。</p>
+
+      <h3>路线二：力导向 / 静电类比（ePlace、DREAMPlace）</h3>
+      <p>这是近十年主流。把每个单元看作带电粒子，密度过高就产生<strong>排斥力</strong>：先由单元密度场解一个 Poisson 方程得到「电势」，再取梯度作为扩散力。总目标写成</p>
+      <pre><code><span class="c"># 目标函数（简化）</span>
+min  f(x) = W(x)  +  λ · D(x)
+     W : 平滑后的线长（log-sum-exp 或 WA 模型）
+     D : 密度罚项（eDensity，基于 Poisson 解）
+     λ : 密度权重，随迭代逐步增大（越大越"摊平"）</code></pre>
+      <p>用 Nesterov 加速梯度下降迭代。λ 从 0 逐渐增大，等价于从「只看线长」平滑过渡到「必须摊开」，最后自然收敛到一个低重叠、低线长的解。DREAMPlace 的关键洞见是：这个过程和训练神经网络在数学上同构，于是可以直接用 PyTorch 的 GPU 算子把速度提升 30 倍以上。</p>
+
+      <h3>路线三：划分 / min-cut</h3>
+      <p>递归地把电路二分（先左右、再上下），每层用一个 min-cut 目标把连接多的单元分到同侧。代表工具 Capo、Feng Shui。优点是天然处理大规模、容易加约束；缺点是解的质量依赖划分顺序，且难以直接优化时序。</p>
+
+      <div class="grid2">
+        <div class="mini">
+          <h5>平滑线长：log-sum-exp</h5>
+          <p>HPWL 的 max 用 <code>α·log Σ exp(xi/α)</code> 逼近，min 用负指数。α 越小越接近真实 HPWL，但梯度越陡、越难收敛——通常用「α 递减」的 continuation 策略。</p>
+        </div>
+        <div class="mini">
+          <h5>多级（Multilevel）</h5>
+          <p>先把网表粗化（聚类成簇）在粗粒度上解，再逐层细化回原规模。和多重网格求解 PDE 一个思想，能显著跳出局部最优。</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="s-legal" data-scene="legal">
+      <div class="kicker">06 / Legalization</div>
+      <h2>合法化：把解投影回可行域</h2>
+      <p class="lead">输入是一堆允许重叠的坐标，输出是全部落在 row / site 上、互不重叠、且<strong>总位移最小</strong>的坐标。这是个组合优化问题，工业界的事实标准是 ABACUS 算法。</p>
+
+      <h3>ABACUS 的三步</h3>
+      <ol>
+        <li><strong>按 x 排序</strong>：所有单元按全局解的 x 坐标升序排列，保证处理顺序与空间顺序一致，减少来回横跳。</li>
+        <li><strong>按行分派</strong>：每个单元先归到离它最近的那一行（考虑单元高度、是否 multi-height、该行是否被 blockage / macro 占用）。</li>
+        <li><strong>行内最优区间</strong>：对同一行内已排好序的单元，把「x 坐标 + 已占宽度」的前缀和构造成一条分段线性曲线，用<strong>中位数</strong>快速求出使总位移最小的放置段（这就是 ABACUS 的核心技巧，把 O(n²) 降到接近 O(n log n)）。</li>
+      </ol>
+
+      <p>有些实现（Tetris）更简单粗暴：从左到右扫，遇到空位就塞。速度快但位移大得多，通常只用于粗排或增量 ECO。</p>
+
+      <h3>合法化为什么会失败</h3>
+      <table>
+        <thead><tr><th>现象</th><th>根因</th><th>处理</th></tr></thead>
+        <tbody>
+          <tr><td>局部无空位</td><td>该区域利用率 >100%，全局解把太多单元塞进同一片</td><td>降 density target、加 cell padding、回头改 floorplan</td></tr>
+          <tr><td>multi-height 塞不下</td><td>跨行时上下行朝向不一致或无连续空行</td><td>把这类单元单独设 region，或提前手动摆放</td></tr>
+          <tr><td>撞 macro / blockage</td><td>halo 给得太小、通道宽度不够</td><td>加大 macro halo、把通道留够 2~3 条 track</td></tr>
+          <tr><td>位移巨大</td><td>全局解过度聚团，密度罚权重不够</td><td>调高 density weight、增加全局迭代</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="s-detail" data-scene="legal">
+      <div class="kicker">07 / Detailed Placement</div>
+      <h2>详细布局：在 10×10 个 site 里榨出最后 3%</h2>
+      <p>合法化只保证「可行」，不保证「好」。详细布局在很小的窗口（典型 10×10 site）内做局部优化，把线长和时序再压一压，同时解决合法化引入的丑陋位移。</p>
+
+      <ul>
+        <li><strong>单元交换（cell swapping）</strong>：同尺寸的两个单元互换位置，如果总 HPWL 下降就接受。这是最常用、最安全的操作。</li>
+        <li><strong>窗口移位</strong>：把一串单元整体左右平移若干个 site，让关键路径上的单元靠近它的 driver / load。</li>
+        <li><strong>Pin access 修正</strong>：先进工艺下，单元摆得太挤会导致 M1 pin 被邻居挡住、出不了线。DP 阶段会检查并推开「pin 冲突」的单元对。</li>
+        <li><strong>Scan chain reorder</strong>：扫描链的物理顺序和逻辑顺序往往完全不同。按 x 坐标重排链上 flop 的连接顺序，可以省下大量绕线（有时 5%~10% 的总线长）。</li>
+        <li><strong>ISO / 独立集优化</strong>：把互不影响的单元构成独立集，同时决定它们的目标位置，避免「改 A 破坏 B」的振荡。</li>
+      </ul>
+
+      <div class="card warn">
+        <h4>DP 的天花板</h4>
+        <p>详细布局是<strong>局部</strong>优化，它救不了错误的全局结构。如果某个 macro 摆错了方向导致数据流绕大圈，DP 只能在错误的位置上做微调。真正的收益来自 floorplan 和 global placement，别指望 refinePlace 翻盘。</p>
+      </div>
+    </section>
+
+    <section id="s-metric" data-scene="wire">
+      <div class="kicker">08 / 度量</div>
+      <h2>HPWL：布线之前唯一可信的线长代理</h2>
+      <p class="lead">一条 net 连接若干 pin，它的真实线长要等布线才知道。在 placement 阶段，所有人用的都是同一个代理：<strong>半周长线长</strong>。</p>
+
+      <pre><code>HPWL(net) = ( max(x_i) - min(x_i) ) + ( max(y_i) - min(y_i) )
+Total WL  = Σ  HPWL(net)</code></pre>
+
+      <p>它等于包围所有 pin 的最小矩形（bounding box）的半周长。<strong>为什么敢用这么粗的近似？</strong>因为对两点连接它精确；对多点连接它是 Steiner 最小树（RSMT）长度的紧上界，且误差在统计意义上稳定——优化 HPWL 确实能带动真实线长下降。</p>
+
+      <h3>更精确的估计</h3>
+      <ul>
+        <li><strong>RSMT / FLUTE</strong>：用查找表快速构造直角 Steiner 树，精度接近真实布线，开销可控，常用于最终评估而非每次迭代。</li>
+        <li><strong>虚拟布线（global route）</strong>：真正跑一遍全局布线，拿到每根 net 的层分配与拥塞，再用 RC 提取算延时。这是 placement 后做时序签核的标准手段。</li>
+      </ul>
+
+      <h3>其他必看的指标</h3>
+      <table>
+        <thead><tr><th>指标</th><th>含义</th><th>健康区间（经验）</th></tr></thead>
+        <tbody>
+          <tr><td>Utilization</td><td>core 面积里被单元占的比例</td><td>65%~80%（>85% 布线会很难）</td></tr>
+          <tr><td>Pin density</td><td>单位面积内的 pin 数</td><td>看分布，热点区要提前 padding</td></tr>
+          <tr><td>Congestion overflow</td><td>demand − capacity 的正值总和</td><td>越接近 0 越好，热点必须清零</td></tr>
+          <tr><td>WNS / TNS</td><td>最差 slack / 总负 slack</td><td>placement 后允许为负，但趋势要收敛</td></tr>
+          <tr><td>DRV count</td><td>max transition / max cap 违例</td><td>越少越好，留给 CTS 的余量</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="s-timing" data-scene="global">
+      <div class="kicker">09 / Timing-Driven</div>
+      <h2>时序驱动：给关键路径加权</h2>
+      <p>纯线长优化会把关键路径和普通路径一视同仁。时序驱动的做法是：<strong>给不同 net 不同的权重</strong>，让优化器优先缩短关键路径。</p>
+
+      <h3>Net weighting</h3>
+      <p>根据当前 slack 给 net 赋权，常用的形式是</p>
+      <pre><code>w = ( (1 - slack / T) ) ^ k      <span class="c"># slack 越负，权重越大</span>
+<span class="c"># 或用指数形式放大关键路径影响</span>
+w = exp( -slack / τ )</code></pre>
+      <p>权重乘到线长项上，梯度下降自然会把关键 net 拉近。问题是权重要动态更新（每次迭代重算 STA），且权重过大会导致非关键路径绕远、拥塞恶化。</p>
+
+      <h3>Path-based weighting</h3>
+      <p>不看单条 net，而是看整条路径的 slack：把一条关键路径上所有 net 一起加权，避免「优化了一段、另一段变差」的零和博弈。代价是计算量，通常只在最后几轮迭代用。</p>
+
+      <h3>时序驱动的两个物理手段</h3>
+      <ul>
+        <li><strong>虚拟布线延时</strong>：用 global route 的 RC 估计代替纯线长，这样「短但绕远层」的 net 不会被误判为优。</li>
+        <li><strong>Useful skew 预留</strong>：placement 阶段会刻意让某些 flop 靠近日标寄存器，为 CTS 留出 skew 调整空间。这不是 placement 的职责，但布局要「配合」。</li>
+      </ul>
+
+      <div class="card">
+        <h4>一个反直觉的事实</h4>
+        <p>Placement 阶段 WNS 好看，不代表最终时序好。因为此时 clock 是理想时钟（zero skew、无 latency），而真实时钟树有插入延时和 skew。所以 placement 阶段的时序报告只能看<strong>趋势和相对排序</strong>，绝对值不可信。真正的收敛要看 CTS 之后。</p>
+      </div>
+    </section>
+
+    <section id="s-cong" data-scene="cong">
+      <div class="kicker">10 / Congestion-Driven</div>
+      <h2>拥塞：布线资源的水位图</h2>
+      <p class="lead">拥塞的本质是<strong>需求超过供给</strong>：某个 gcell（全局布线网格单元）里要走的线数（demand）超过了可用的 track 数（capacity）。</p>
+
+      <pre><code>overflow(gcell) = max(0, demand - capacity)
+总 overflow = Σ overflow(gcell)      <span class="c"># 这是布线能否收敛的先行指标</span></code></pre>
+
+      <h3>拥塞从哪来</h3>
+      <ul>
+        <li><strong>单元过密</strong>：一片区域塞了太多单元，pin 密集、出线通道不够。</li>
+        <li><strong>macro 通道太窄</strong>：两个 macro 之间的缝隙小于通道所需 track 数。</li>
+        <li><strong>数据流方向错误</strong>：macro 的 pin 朝向背对它的逻辑邻居，所有线都要绕过去，局部必然爆。</li>
+        <li><strong>层分配失衡</strong>：大量信号被迫挤在低层金属上。</li>
+      </ul>
+
+      <h3>工具怎么解</h3>
+      <ol>
+        <li><strong>拥塞感知布局</strong>：先跑一次 global route 得到拥塞图，把 overflow 作为罚项加进目标函数，把单元从热点区「推开」。</li>
+        <li><strong>Cell padding</strong>：给热点区的单元加额外间距（<code>add_space</code> / <code>set_placement_spacing</code>），人为降低局部密度，给布线让出通道。</li>
+        <li><strong>Layer assignment</strong>：把一部分信号强制分配到更高层金属，缓解低层压力。</li>
+      </ol>
+
+      <div class="card warn">
+        <h4>拥塞图的读法</h4>
+        <p>看拥塞图不要只看红色在哪，要看<strong>红色是否成片、是否在 macro 出口、是否沿着某个方向拉长</strong>。成片红 = 密度问题，要摊开；出口红 = macro pin 朝向问题，要转 macro；单向拉长 = 层分配或 track 方向问题。</p>
+      </div>
+    </section>
+
+    <section id="s-macro" data-scene="macro">
+      <div class="kicker">11 / Macro 与 Floorplan 接口</div>
+      <h2>Macro 摆位：placement 的「地形」是别人给的</h2>
+      <p>严格说 macro 的位置在 floorplan 阶段就定死了，placement 只负责标准单元。但 macro 的位置<strong>决定了 placement 的整个地形</strong>，所以必须放在一起理解。</p>
+
+      <h3>四条经验法则</h3>
+      <ul>
+        <li><strong>跟数据流走</strong>：先看 flyline（逻辑连接的飞线图），把连接最密的 macro 放近。数据流方向（比如从输入到 DDR 到 core）应该是一条不折返的路径。</li>
+        <li><strong>halo / keepout</strong>：macro 四周留出禁布区，宽度取决于它的 pin 数量和出线密度，典型几个 µm。halo 太小 = 布线爆，太大 = 面积浪费。</li>
+        <li><strong>pin 朝向</strong>：macro 的 pin 侧要面向它的逻辑邻居。一个 pin 朝内的 SRAM 会让所有线绕一整圈。</li>
+        <li><strong>通道宽度</strong>：两个 macro 之间的通道必须能容纳两者出线的总和，通常留 2~3 条以上 track 的余量。</li>
+      </ul>
+
+      <h3>常见 macro 摆放模式</h3>
+      <table>
+        <thead><tr><th>模式</th><th>适用</th><th>代价</th></tr></thead>
+        <tbody>
+          <tr><td>四周环放</td><td>core 中间留给标准单元，数据流从外向内</td><td>中心到边缘线长较长</td></tr>
+          <tr><td>中间集中</td><td>macro 之间连接极密（如 NPU 的 SRAM 阵列）</td><td>把 core 切成碎片，标准单元区域不连续</td></tr>
+          <tr><td>沿边单侧</td><td>接口类 IP（PHY、PLL）靠近 IO</td><td>另一侧单元密度高</td></tr>
+        </tbody>
+      </table>
+
+      <p>摆放完成后一定要看两件事：<strong>flyline 交叉数</strong>（交叉越少越好）和 <strong>标准单元可用区域的连通性</strong>（不要出现被 macro 割裂的孤岛）。</p>
+    </section>
+
+    <section id="s-special" data-scene="macro">
+      <div class="kicker">12 / 特殊单元与约束</div>
+      <h2>那些不出现在网表逻辑里的单元</h2>
+      <p>一个健康的版图里，除了逻辑单元还有一整套「基础设施」，它们的位置同样是 placement 的一部分。</p>
+
+      <table>
+        <thead><tr><th>单元</th><th>作用</th><th>摆放要点</th></tr></thead>
+        <tbody>
+          <tr><td>Well tap / Tie</td><td>固定阱电位、提供 tie-high/low</td><td>按最大间距规则均匀撒，不能漏</td></tr>
+          <tr><td>Endcap / Boundary</td><td>row 两端的边界单元，保护 well 与 poly</td><td>每条 row 两端必须各一个</td></tr>
+          <tr><td>Decap</td><td>去耦电容，稳住电源</td><td>靠近开关活动大的区域，注意别占关键布线通道</td></tr>
+          <tr><td>Antenna diode</td><td>泄放充电电荷，防天线效应</td><td>通常在 routing 阶段插入，位置受 pin 约束</td></tr>
+          <tr><td>Filler</td><td>填满 row 空隙，保证 well 连续</td><td>最后一步，routing 之后才插</td></tr>
+          <tr><td>Spare cell</td><td>预留单元，供 ECO 改线</td><td>均匀分布，密度约 1%~3%</td></tr>
+          <tr><td>Isolation / Level shifter</td><td>跨电压域信号隔离 / 电平转换</td><td>必须落在域边界，受 UPF 约束</td></tr>
+        </tbody>
+      </table>
+
+      <h3>约束对象：比命令更重要的概念</h3>
+      <ul>
+        <li><strong>Placement blockage</strong>：硬/软/部分阻挡。硬阻挡完全不能放；软阻挡只降低优先级；部分阻挡可带密度上限（比如「这块最多 40%」）。</li>
+        <li><strong>Region / Bound / Fence / Guide</strong>：把一组单元限制在某个矩形（region）、绑定到某个区域（bound）、或「优先放在这儿」（guide）。fence 是硬边界，guide 是软建议。</li>
+        <li><strong>Cell padding</strong>：给单元四周加虚拟间距，是解拥塞最直接的手段。</li>
+        <li><strong>Dont touch / Fixed</strong>：锁死位置，工具不许动。</li>
+        <li><strong>Max density / Max transition region</strong>：局部密度上限。</li>
+      </ul>
+    </section>
+
+    <section id="s-cmd" data-scene="null">
+      <div class="kicker">13 / 工具与命令</div>
+      <h2>三大工具的命令对照</h2>
+      <p>概念相通，命令名不同。下面给的是典型流程，具体选项随版本变化，务必查对应版本的 Command Reference。</p>
+
+      <table>
+        <thead><tr><th>动作</th><th>Innovus</th><th>ICC2</th></tr></thead>
+        <tbody>
+          <tr><td>跑布局</td><td><code>place_opt_design</code></td><td><code>place_opt</code></td></tr>
+          <tr><td>仅全局</td><td><code>placeDesign -incremental</code></td><td><code>create_placement</code></td></tr>
+          <tr><td>合法化</td><td><code>legalizePlace</code></td><td><code>legalize_placement</code></td></tr>
+          <tr><td>详细优化</td><td><code>refinePlace</code></td><td><code>refine_placement</code></td></tr>
+          <tr><td>合法性检查</td><td><code>checkPlace</code></td><td><code>check_placement</code></td></tr>
+          <tr><td>加阻挡</td><td><code>createPlaceBlockage</code></td><td><code>create_placement_blockage</code></td></tr>
+          <tr><td>加约束域</td><td><code>createRegion / createGuide</code></td><td><code>create_bound</code></td></tr>
+          <tr><td>拥塞报告</td><td><code>reportCongestion</code></td><td><code>report_congestion</code></td></tr>
+        </tbody>
+      </table>
+
+      <h3>一段典型的 Innovus 流程</h3>
+      <pre><code><span class="c"># 1. 全局布局模式设定</span>
+<span class="k">setPlaceMode</span> -place_global_place_io_pins false \
+             -place_global_cong_effort high \
+             -place_global_timing_effort high \
+             -place_global_reorder_scan false
+
+<span class="c"># 2. 局部密度控制（解拥塞最有效的一招）</span>
+<span class="k">setPlaceMode</span> -place_global_max_density 0.75
+
+<span class="c"># 3. 关键模块加 padding</span>
+<span class="k">addSpace</span> -to [get_cells u_core/*] 0.5
+
+<span class="c"># 4. 跑布局（global + legal + detail 一条龙）</span>
+<span class="k">place_opt_design</span>
+
+<span class="c"># 5. 检查</span>
+<span class="k">checkPlace</span>
+<span class="k">reportCongestion</span> -hotspot
+<span class="k">report_timing</span> -max_paths 20</code></pre>
+
+      <div class="card tip">
+        <h4>流程顺序上的一个坑</h4>
+        <p>不要一上来就 <code>place_opt_design</code> 然后无脑调参。正确顺序是：先跑一遍拿到基线 → 看 density map 找红区 → 看 congestion hotspot 定位根因（密度 / macro / pin）→ 改约束 → 重跑。盲目加 <code>-timing_effort high</code> 只会让 runtime 爆炸而收益很小。</p>
+      </div>
+    </section>
+
+    <section id="s-qor" data-scene="cong">
+      <div class="kicker">14 / 验收清单</div>
+      <h2>布局做完，必须回答的 6 个问题</h2>
+      <ol>
+        <li><strong>合法性</strong>：<code>checkPlace</code> 零违例？overlap、off-site、row 越界、blockage 侵入全清？</li>
+        <li><strong>密度</strong>：全局利用率在 65%~80%？有没有局部 &gt;90% 的红区？</li>
+        <li><strong>拥塞</strong>：overflow 总量接近 0？hotspot 是否集中在 macro 出口或某条通道？</li>
+        <li><strong>时序</strong>：WNS/TNS 趋势是否收敛？关键路径的物理走向是否合理（不绕大圈）？</li>
+        <li><strong>DRV</strong>：max transition / max cap 违例数量是否可控？</li>
+        <li><strong>可测性</strong>：scan chain 是否重排？测试模式下的拥塞是否也检查过？</li>
+      </ol>
+
+      <h3>症状 → 处方</h3>
+      <table>
+        <thead><tr><th>症状</th><th>最可能的根因</th><th>处方</th></tr></thead>
+        <tbody>
+          <tr><td>某片区域全红</td><td>局部利用率过高</td><td>降 max density、加 padding、拆 region</td></tr>
+          <tr><td>macro 出口全红</td><td>pin 朝向背对逻辑 / halo 太小</td><td>旋转 macro、加大 halo、加通道</td></tr>
+          <tr><td>时序怎么都收不住</td><td>关键模块被摆得太远</td><td>加 guide/region 拉近、调 net weight</td></tr>
+          <tr><td>合法化位移巨大</td><td>全局解聚团</td><td>提高 density weight、增加迭代</td></tr>
+          <tr><td>CTS 后 hold 崩</td><td>flop 分布过散，skew 难控</td><td>把同组 flop 聚拢、减少跨区路径</td></tr>
+          <tr><td>DRC 集中在小区域</td><td>pin access 冲突</td><td>加 cell padding、DP 时开 pin access 检查</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="s-adv" data-scene="null">
+      <div class="kicker">15 / 前沿</div>
+      <h2>正在改变这件事的三股力量</h2>
+
+      <h3>机器学习布局</h3>
+      <p>Google 的 Circuit Training 把 macro placement 建模成强化学习问题：agent 逐个放置 macro，reward 来自 HPWL 与拥塞的负值。DREAMPlace 则证明「布局 = 训练神经网络」，把解析法搬到 GPU 上。工业界的现状是：<strong>ML 在 macro 摆位和快速评估上已有实用价值，标准单元级仍以解析法 + 调参为主</strong>。</p>
+
+      <h3>先进节点的 pin access 瓶颈</h3>
+      <p>到 7nm/5nm 以下，metal pitch 逼近光刻极限，M1 pin 的可达性成为布局的第一约束——两个单元摆得太近，pin 就被邻居的 M1 挡住，router 根本出不来线。于是出现 <strong>pin-access-driven placement</strong>：布局阶段就要跑 pin 可达性分析，而不仅是线长优化。</p>
+
+      <h3>3D / Chiplet</h3>
+      <p>把一个大 die 切成多个小 die 堆叠（face-to-face bonding、TSV）。布局问题从二维变成「分区 + 每层独立布局 + 跨层连接代价」。核心新变量是：哪些逻辑该放在同一层（减少 TSV）、TSV 的密度与位置约束、以及热耦合。</p>
+
+      <div class="card">
+        <h4>不变的东西</h4>
+        <p>无论算法怎么变，placement 的骨架没变：<strong>合法性是底线，线长是代理，拥塞和时序是真目标，floorplan 是天花板</strong>。把这四句话记住，工具换代也不会慌。</p>
+      </div>
+    </section>
+
+    <section id="s-gloss" data-scene="null">
+      <div class="kicker">16 / 术语表</div>
+      <h2>中英对照速查</h2>
+      <dl class="gloss">
+        <dt>Placement</dt><dd>布局：确定单元在版图上的坐标与朝向</dd>
+        <dt>Global Placement</dt><dd>全局布局：允许重叠的连续优化阶段</dd>
+        <dt>Legalization</dt><dd>合法化：消除重叠、对齐 row/site，位移最小</dd>
+        <dt>Detailed Placement</dt><dd>详细布局：窗口内局部优化</dd>
+        <dt>Row / Site</dt><dd>行 / 行内最小水平栅格</dd>
+        <dt>Track</dt><dd>布线轨道，决定 pin 能否对齐</dd>
+        <dt>MX / R0</dt><dd>沿 X 轴镜像 / 不翻转，相邻行靠镜像共享电源轨</dd>
+        <dt>HPWL</dt><dd>半周长线长：bounding box 的宽 + 高</dd>
+        <dt>RSMT / FLUTE</dt><dd>直角 Steiner 最小树 / 其快速查表算法</dd>
+        <dt>Congestion</dt><dd>拥塞：demand 超过 capacity 的程度</dd>
+        <dt>Overflow</dt><dd>溢出量 = max(0, demand − capacity)</dd>
+        <dt>Halo / Keepout</dt><dd>macro 周围的禁布/禁放区</dd>
+        <dt>Blockage</dt><dd>阻挡区，硬/软/部分密度受限</dd>
+        <dt>Bound / Region / Guide</dt><dd>硬绑定 / 硬区域 / 软引导</dd>
+        <dt>Cell Padding</dt><dd>给单元加虚拟间距，解拥塞常用</dd>
+        <dt>Pin Access</dt><dd>pin 能否被 router 合法接入，先进节点核心约束</dd>
+        <dt>Scan Reorder</dt><dd>按物理位置重排扫描链，省线长</dd>
+        <dt>UPF</dt><dd>统一功耗格式，定义电压域与隔离单元</dd>
+      </dl>
+    </section>
+
+    <section id="s-quiz" data-scene="null">
+      <div class="kicker">17 / 自测</div>
+      <h2>六道题，检验是否真的懂了</h2>
+      <div class="quiz" id="quiz"></div>
+      <div class="score" id="score"></div>
+    </section>
+
+    <footer>
+      内容基于通用数字后端流程整理：算法侧参考 ABACUS（合法化）、ePlace / DREAMPlace（解析布局）、FLUTE（RSMT）；工具侧概念对应 Innovus / ICC2 / Fusion Compiler，具体命令与默认值随版本变化。<br>
+      3D 场景为教学抽象模型，比例与真实版图无关。
+    </footer>
+
+  </main>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const stageEl  = document.getElementById('stage');
+const canvas   = document.getElementById('cv');
+const loading  = document.getElementById('loading');
+const scNameEl = document.getElementById('scName');
+const scCapEl  = document.getElementById('scCap');
+const scStatEl = document.getElementById('scStat');
+const ctrlsEl  = document.getElementById('ctrls');
+const pickEl   = document.getElementById('scenePick');
+const legendEl = document.getElementById('legend');
+
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+const scn = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 300);
+camera.position.set(16, 13, 20);
+
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.dampingFactor = 0.085;
+controls.minDistance = 5;
+controls.maxDistance = 70;
+controls.maxPolarAngle = Math.PI * 0.495;
+controls.target.set(0, 0.5, 0);
+
+scn.add(new THREE.HemisphereLight(0x9fc6ff, 0x08101c, 1.0));
+const dl1 = new THREE.DirectionalLight(0xffffff, 1.15); dl1.position.set(14, 20, 11); scn.add(dl1);
+const dl2 = new THREE.DirectionalLight(0x6ea8ff, 0.55); dl2.position.set(-16, 9, -13); scn.add(dl2);
+
+const grid = new THREE.GridHelper(60, 60, 0x14202e, 0x0d1622);
+grid.position.y = -0.45;
+grid.material.transparent = true; grid.material.opacity = 0.55;
+scn.add(grid);
+
+/* ---------------- 基础工具 ---------------- */
+const boxGeo   = new THREE.BoxGeometry(1, 1, 1);
+const boxEdges = new THREE.EdgesGeometry(boxGeo);
+const dummy    = new THREE.Object3D();
+
+const matCache = new Map();
+function mat(color, o){
+  o = o || {};
+  const key = color + '|' + (o.r||'') + '|' + (o.m||'') + '|' + (o.tr?1:0) + '|' + (o.op||'');
+  if(!matCache.has(key)){
+    matCache.set(key, new THREE.MeshStandardMaterial({
+      color: color,
+      roughness: o.r !== undefined ? o.r : 0.62,
+      metalness: o.m !== undefined ? o.m : 0.26,
+      transparent: !!o.tr,
+      opacity: o.op !== undefined ? o.op : 1
+    }));
+  }
+  return matCache.get(key);
+}
+const lineCache = new Map();
+function matLine(c, op){
+  op = op === undefined ? 0.55 : op;
+  const k = c + '|' + op;
+  if(!lineCache.has(k)) lineCache.set(k, new THREE.LineBasicMaterial({color:c, transparent:true, opacity:op}));
+  return lineCache.get(k);
+}
+function bx(w, h, d, x, y, z, color, o){
+  o = o || {};
+  x = x || 0; y = y || 0; z = z || 0;
+  const m = new THREE.Mesh(boxGeo, mat(color || 0x2c4a63, o));
+  m.scale.set(w, h, d);
+  m.position.set(x, y, z);
+  if(o.edge) m.add(new THREE.LineSegments(boxEdges, matLine(o.edge, o.eop)));
+  return m;
+}
+function edgeBox(w, h, d, x, y, z, color, op){
+  const e = new THREE.LineSegments(boxEdges, matLine(color, op === undefined ? 0.7 : op));
+  e.scale.set(w, h, d); e.position.set(x, y, z);
+  return e;
+}
+function polyline(pts, color, op){
+  const g = new THREE.BufferGeometry().setFromPoints(pts.map(p => new THREE.Vector3(p[0], p[1], p[2])));
+  return new THREE.Line(g, matLine(color, op === undefined ? 0.5 : op));
+}
+function rnd(a, b){ return a + Math.random() * (b - a); }
+
+/* ---------------- 场景 1：芯片全貌 ---------------- */
+function buildOverview(){
+  const g = new THREE.Group();
+
+  g.add(bx(20.4, 0.55, 20.4, 0, -0.28, 0, 0x101c2b, {edge:0x39536e, eop:0.55}));
+  g.add(bx(17.6, 0.02, 17.6, 0, 0.01, 0, 0x13212f, {edge:0x294359, eop:0.7}));
+
+  // IO ring
+  const ioC = 0x3b3324, ioE = 0x6d5c35;
+  g.add(bx(19.3, 0.14, 0.85, 0, 0.05, -9.2, ioC, {edge:ioE, eop:0.45}));
+  g.add(bx(19.3, 0.14, 0.85, 0, 0.05,  9.2, ioC, {edge:ioE, eop:0.45}));
+  g.add(bx(0.85, 0.14, 19.3, -9.2, 0.05, 0, ioC, {edge:ioE, eop:0.45}));
+  g.add(bx(0.85, 0.14, 19.3,  9.2, 0.05, 0, ioC, {edge:ioE, eop:0.45}));
+
+  // macros
+  const macs = [
+    [-6.3, -6.0, 3.4, 2.6], [ 6.4, -5.6, 2.8, 3.0],
+    [-6.2,  6.2, 3.0, 2.2], [ 6.0,  6.4, 3.4, 2.6]
+  ];
+  const macCenters = [];
+  macs.forEach(function(m){
+    const b = bx(m[2], 1.05, m[3], m[0], 0.52, m[1], 0x1b3247, {edge:0x4fd1c5, eop:0.42, r:0.5, m:0.35});
+    g.add(b);
+    macCenters.push([m[0], m[1]]);
+  });
+
+  // std cell rows (instanced)
+  const stepX = 0.46, stepZ = 0.64;
+  const xs = [], zs = [];
+  for(let x = -8.1; x <= 8.1; x += stepX) xs.push(x);
+  for(let z = -8.0; z <= 8.0; z += stepZ) zs.push(z);
+  const count = xs.length * zs.length;
+  const im = new THREE.InstancedMesh(boxGeo, new THREE.MeshStandardMaterial({roughness:0.6, metalness:0.3}), count);
+  const col = new THREE.Color();
+  let idx = 0;
+  const palette = [0x2b4763, 0x33587a, 0x26405a, 0x2f5372];
+  for(let zi = 0; zi < zs.length; zi++){
+    for(let xi = 0; xi < xs.length; xi++){
+      const x = xs[xi], z = zs[zi];
+      let inMac = false;
+      for(let k = 0; k < macs.length; k++){
+        const m = macs[k];
+        if(Math.abs(x - m[0]) < m[2]/2 + 0.22 && Math.abs(z - m[1]) < m[3]/2 + 0.22){ inMac = true; break; }
+      }
+      const h = inMac ? 0.001 : rnd(0.16, 0.34);
+      dummy.position.set(x, h/2 + 0.02, z);
+      dummy.scale.set(inMac ? 0.001 : 0.40, h, inMac ? 0.001 : 0.50);
+      dummy.rotation.set(0, 0, 0);
+      dummy.updateMatrix();
+      im.setMatrixAt(idx, dummy.matrix);
+      col.setHex(palette[(xi * 7 + zi * 3) % palette.length]);
+      im.setColorAt(idx, col);
+      idx++;
+    }
+  }
+  im.instanceMatrix.needsUpdate = true;
+  if(im.instanceColor) im.instanceColor.needsUpdate = true;
+  g.add(im);
+
+  // power grid
+  for(let i = -3; i <= 3; i++){
+    g.add(bx(0.13, 0.035, 16.6, i * 2.6, 0.42, 0, 0x1f7a6e, {tr:true, op:0.5}));
+  }
+  for(let i = -3; i <= 3; i++){
+    g.add(bx(16.6, 0.035, 0.13, 0, 0.46, i * 2.6, 0x8a6b32, {tr:true, op:0.35}));
+  }
+
+  // flylines
+  const fl = new THREE.Group();
+  const pairs = [[0,1],[0,2],[1,3],[2,3],[0,3],[1,2]];
+  pairs.forEach(function(p){
+    const a = macCenters[p[0]], b = macCenters[p[1]];
+    fl.add(polyline([[a[0], 0.58, a[1]], [b[0], 0.58, b[1]]], 0x5aa9f7, 0.16));
+  });
+  g.add(fl);
+
+  g.userData.fl = fl;
+  return {
+    group: g,
+    cam: {p:[17, 23, 21], t:[0, 0.4, 0]},
+    tick: function(t){
+      g.rotation.y = Math.sin(t * 0.00007) * 0.16;
+    },
+    stat: function(){
+      return 'die 20×20 · macro ×4 · std cell ' + idx + ' · IO ring';
+    },
+    legend: ''
+  };
+}
+
+/* ---------------- 场景 2：Row / Site ---------------- */
+function buildRows(){
+  const g = new THREE.Group();
+  const nR = 4, nS = 18, sw = 0.5, rh = 1.05;
+  const W = nS * sw;
+  const z0 = -(nR * rh) / 2 + rh / 2;
+
+  g.add(bx(W + 1.0, 0.05, nR * rh + 0.7, 0, -0.03, 0, 0x13212f, {edge:0x2d4761, eop:0.6}));
+
+  // shared rails：nR+1 条，VDD/VSS 交替
+  for(let i = 0; i <= nR; i++){
+    const z = z0 - rh/2 + i * rh;
+    const isV = (i % 2 === 0);
+    g.add(bx(W + 0.5, 0.075, 0.14, 0, 0.42, z,
+      isV ? 0x2f9c8b : 0x6b7684,
+      {edge: isV ? 0x5ee0c9 : 0x9aa6b4, eop:0.5, r:0.35, m:0.5}));
+  }
+
+  for(let r = 0; r < nR; r++){
+    const z = z0 + r * rh;
+    g.add(bx(W, 0.05, rh - 0.16, 0, 0.02, z, 0x111f2e, {r:0.85}));
+
+    // site grid
+    const segs = [];
+    for(let s = 0; s <= nS; s++){
+      const x = -W/2 + s * sw;
+      segs.push(new THREE.Vector3(x, 0.03, z - (rh-0.16)/2));
+      segs.push(new THREE.Vector3(x, 0.03, z + (rh-0.16)/2));
+    }
+    const sg = new THREE.BufferGeometry().setFromPoints(segs);
+    g.add(new THREE.LineSegments(sg, matLine(0x4d7396, 0.5)));
+
+    g.add(polyline([[-W/2, 0.03, z - (rh-0.16)/2], [W/2, 0.03, z - (rh-0.16)/2]], 0x3d5b78, 0.38));
+
+    // cells
+    let x = -W/2;
+    let guard = 0;
+    while(x < W/2 - 0.01 && guard++ < 60){
+      if(Math.random() < 0.09){ x += sw; continue; }   // 留空 site，让栅格可见
+      const wide = Math.random() < 0.26;
+      const w = wide ? sw * 2 : sw;
+      if(x + w > W/2 + 0.001) break;
+      const c = bx(w - 0.09, rnd(0.26, 0.34), rh - 0.34, x + w/2, 0.18, z,
+        wide ? 0x3b6a92 : 0x33608a, {edge:0x5b96c4, eop:0.45, r:0.5});
+      g.add(c);
+      x += w;
+    }
+  }
+
+  // 游标
+  const cursor = edgeBox(sw, 0.44, rh - 0.2, 0, 0.22, z0, 0xf3b45a, 0.85);
+  g.add(cursor);
+
+  return {
+    group: g,
+    cam: {p:[1.0, 13.5, 10.0], t:[0, 0.1, 0]},
+    tick: function(t){
+      const k = (t * 0.00013) % 1;
+      cursor.position.x = -W/2 + W * k;
+    },
+    stat: function(){
+      return 'row height 9T · site ' + sw.toFixed(2) + ' · row pitch ' + rh.toFixed(2) + ' · MX 交替';
+    },
+    legend: '<div style="color:#3fd6c4">■ VDD rail</div><div style="color:#9aa6b4">■ VSS rail</div>'
+  };
+}
+
+/* ---------------- 场景 3：全局布局 ---------------- */
+function buildGlobal(){
+  const g = new THREE.Group();
+  const W = 14.4, D = 11.2, N = 264, cols = 24, rows = 11;
+
+  g.add(bx(W + 0.8, 0.07, D + 0.8, 0, -0.035, 0, 0x152537, {edge:0x2d4761, eop:0.65}));
+
+  const cells = [];
+  for(let i = 0; i < N; i++){
+    const c = i % cols, r = Math.floor(i / cols);
+    const sx = -W/2 + 0.55 + c * (W - 1.1) / (cols - 1);
+    const sz = -D/2 + 0.5 + r * (D - 1.0) / (rows - 1);
+    cells.push({
+      w: rnd(0.24, 0.34), d: rnd(0.26, 0.38), h: rnd(0.18, 0.32),
+      p0: {x: rnd(-1.6, 1.6), z: rnd(-1.3, 1.3)},
+      p1: {x: sx + rnd(-0.06, 0.06), z: sz + rnd(-0.06, 0.06)}
+    });
+  }
+
+  const im = new THREE.InstancedMesh(boxGeo,
+    new THREE.MeshStandardMaterial({roughness:0.55, metalness:0.32}), N);
+  im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  g.add(im);
+
+  const col = new THREE.Color();
+  const st = {t: 0.52, pairs: 0, hot: 0, anim: null};
+
+  function apply(){
+    const t = st.t;
+    const pos = new Array(N);
+    for(let i = 0; i < N; i++){
+      const c = cells[i];
+      const x = c.p0.x + (c.p1.x - c.p0.x) * t;
+      const z = c.p0.z + (c.p1.z - c.p0.z) * t;
+      pos[i] = {x: x, z: z};
+      dummy.position.set(x, c.h / 2 + 0.02, z);
+      dummy.scale.set(c.w, c.h, c.d);
+      dummy.rotation.set(0, 0, 0);
+      dummy.updateMatrix();
+      im.setMatrixAt(i, dummy.matrix);
+    }
+    let pairs = 0;
+    const hot = new Uint8Array(N);
+    for(let i = 0; i < N; i++){
+      for(let j = i + 1; j < N; j++){
+        const a = cells[i], b = cells[j];
+        if(Math.abs(pos[i].x - pos[j].x) < (a.w + b.w) / 2 &&
+           Math.abs(pos[i].z - pos[j].z) < (a.d + b.d) / 2){
+          pairs++; hot[i] = 1; hot[j] = 1;
+        }
+      }
+    }
+    let hc = 0;
+    for(let i = 0; i < N; i++){
+      if(hot[i]) hc++;
+      col.setHex(hot[i] ? 0xf0736b : 0x35608a);
+      im.setColorAt(i, col);
+    }
+    im.instanceMatrix.needsUpdate = true;
+    if(im.instanceColor) im.instanceColor.needsUpdate = true;
+    st.pairs = pairs; st.hot = hc;
+  }
+  apply();
+
+  return {
+    group: g,
+    cam: {p:[0, 11, 10.6], t:[0, 0.3, 0]},
+    tick: function(t, dt){
+      if(st.anim){
+        st.t += dt / 2600;
+        if(st.t >= 1){ st.t = 1; st.anim = null; }
+        apply();
+      }
+    },
+    stat: function(){
+      const u = (0.12 + st.t * 0.62);
+      return '重叠 <b>' + st.pairs + '</b> 对 · 受影响单元 <b>' + st.hot + '</b> · 扩散度 <b>' +
+             Math.round(st.t * 100) + '%</b> · 有效密度 ~<b>' + Math.round(u * 100) + '%</b>';
+    },
+    controls: [
+      {type:'range', label:'扩散力 λ', min:0, max:1, step:0.01, value:0.52,
+       fmt:function(v){ return Math.round(v * 100) + '%'; },
+       on:function(v){ st.t = v; st.anim = null; apply(); }},
+      {type:'button', label:'播放扩散', on:function(){ st.t = 0; st.anim = true; apply(); }, cool:2800}
+    ],
+    legend: '<div style="color:#ef6b6b">■ 重叠单元</div><div style="color:#5aa9f7">■ 已摊开</div>'
+  };
+}
+
+/* ---------------- 场景 4：合法化 ---------------- */
+function buildLegal(){
+  const g = new THREE.Group();
+  const nR = 5, nS = 20, sw = 0.42, rh = 0.92;
+  const W = nS * sw;
+  const z0 = -(nR * rh) / 2 + rh / 2;
+
+  g.add(bx(W + 0.9, 0.06, nR * rh + 0.6, 0, -0.03, 0, 0x152537, {edge:0x2d4761, eop:0.6}));
+  for(let i = 0; i <= nR; i++){
+    g.add(bx(W + 0.4, 0.05, 0.1, 0, 0.015, z0 - rh/2 + i * rh,
+      (i % 2 === 0) ? 0x2f9c8b : 0x6b7684, {tr:true, op:0.9}));
+  }
+
+  const items = [];
+  const used = [];
+  for(let r = 0; r < nR; r++) used.push(new Array(nS).fill(false));
+
+  for(let i = 0; i < 44; i++){
+    const wide = Math.random() < 0.22;
+    items.push({
+      x: rnd(-W/2 + 0.3, W/2 - 0.6),
+      y: rnd(0.5, 0.95),
+      z: rnd(z0 - rh * 0.5 - 0.15, z0 + (nR - 1) * rh + rh * 0.5 + 0.15),
+      w: sw * (wide ? 2 : 1)
+    });
+  }
+
+  // 目标分配
+  for(let r = 0; r < nR; r++){
+    const list = items.filter(function(it){
+      return Math.max(0, Math.min(nR - 1, Math.round((it.z - z0) / rh))) === r;
+    }).sort(function(a, b){ return a.x - b.x; });
+
+    list.forEach(function(it){
+      const span = it.w > sw * 1.5 ? 2 : 1;
+      let idx = Math.round((it.x + W/2 - sw/2) / sw);
+      idx = Math.max(0, Math.min(nS - span, idx));
+
+      const free = function(c){
+        if(c < 0 || c + span > nS) return false;
+        for(let k = 0; k < span; k++){ if(used[r][c + k]) return false; }
+        return true;
+      };
+
+      let found = -1;
+      for(let d = 0; d < nS && found < 0; d++){
+        const cands = [idx - d, idx + d];
+        for(let k = 0; k < 2; k++){
+          if(free(cands[k])){ found = cands[k]; break; }
+        }
+      }
+      if(found < 0){ for(let c = 0; c < nS; c++){ if(free(c)){ found = c; break; } } }
+      if(found < 0){
+        found = idx;
+        it.w = sw;
+      }
+      for(let k = 0; k < span; k++) used[r][found + k] = true;
+      it.row = r;
+      it.tx = -W/2 + sw/2 + found * sw + (span - 1) * sw / 2;
+      it.tz = z0 + r * rh;
+      it.span = span;
+    });
+  }
+
+  items.forEach(function(it){
+    it.mesh = bx(it.w - 0.05, 0.34, rh - 0.2, it.x, it.y, it.z, 0x35608a,
+      {edge:0x4a7ba8, eop:0.35, r:0.55});
+    g.add(it.mesh);
+    it.trail = polyline([[it.x, it.y, it.z], [it.tx, 0.2, it.tz]], 0xf3b45a, 0.22);
+    it.trail.visible = false;
+    g.add(it.trail);
+  });
+
+  const st = {t: 0, running: false};
+  function apply(){
+    const e = 1 - Math.pow(1 - st.t, 3);
+    let pairs = 0, disp = 0;
+    const pos = [];
+    for(let i = 0; i < items.length; i++){
+      const it = items[i];
+      const x = it.x + (it.tx - it.x) * e;
+      const z = it.z + (it.tz - it.z) * e;
+      const y = it.y + (0.2 - it.y) * e;
+      it.mesh.position.set(x, y, z);
+      pos.push({x:x, z:z, w:it.w});
+      disp += Math.abs(it.tx - it.x);
+    }
+    for(let i = 0; i < pos.length; i++){
+      for(let j = i + 1; j < pos.length; j++){
+        if(Math.abs(pos[i].x - pos[j].x) < (pos[i].w + pos[j].w) / 2 - 0.001 &&
+           Math.abs(pos[i].z - pos[j].z) < rh - 0.3){
+          pairs++;
+        }
+      }
+    }
+    st.pairs = pairs;
+    st.disp = disp / items.length / sw;
+    st.done = e > 0.995;
+  }
+  apply();
+
+  return {
+    group: g,
+    cam: {p:[0.4, 12.5, 8.6], t:[0, 0.5, 0]},
+    tick: function(t, dt){
+      if(st.running){
+        st.t += dt / 1300;
+        if(st.t >= 1){ st.t = 1; st.running = false; }
+        apply();
+      }
+    },
+    stat: function(){
+      return '重叠 <b>' + st.pairs + '</b> 对 · 平均位移 <b>' + st.disp.toFixed(1) +
+             '</b> site · 进度 <b>' + Math.round(st.t * 100) + '%</b>' +
+             (st.done ? ' · 已合法' : '');
+    },
+    controls: [
+      {type:'button', label:'执行合法化', on:function(){ st.running = true; }, cool:1500},
+      {type:'button', label:'重置', on:function(){
+        st.t = 0; st.running = false; apply();
+      }},
+      {type:'toggle', label:'显示位移轨迹', value:false, on:function(v){
+        items.forEach(function(it){ it.trail.visible = v; });
+      }}
+    ],
+    legend: '<div style="color:#f3b45a">— 位移路径</div><div style="color:#4a7ba8">■ cell</div>'
+  };
+}
+
+/* ---------------- 场景 5：HPWL ---------------- */
+function buildWire(){
+  const g = new THREE.Group();
+  g.add(bx(15.6, 0.06, 10.8, 0, -0.03, 0, 0x152537, {edge:0x2d4761, eop:0.6}));
+
+  const nodes = [
+    [-5.6, -3.2], [-4.2, 2.8], [-1.2, -1.0], [0.6, 3.6], [2.4, -3.6],
+    [4.8, 1.2], [5.9, -2.0], [-2.6, 4.3], [1.0, 0.2], [3.4, 4.1],
+    [-6.0, 0.4], [6.2, 3.2]
+  ];
+  const nets = [[0,1,2,8],[3,4,5,8],[6,7,2],[9,10,11,5],[1,8,9],[0,10,6]];
+  const netColors = [0x5aa9f7, 0x3fd6c4, 0xf3b45a, 0xa78bfa, 0x7fd1ff, 0x64e0a8];
+
+  nodes.forEach(function(n, i){
+    const m = bx(0.44, 0.26, 0.44, n[0], 0.13, n[1], 0x2f5170, {edge:0x4a7ba8, eop:0.4, r:0.5});
+    g.add(m);
+    g.add(bx(0.1, 0.14, 0.1, n[0], 0.32, n[1], 0x9ecbfb, {r:0.3, m:0.6}));
+  });
+
+  const spines = new THREE.Group();
+  const bboxes = new THREE.Group();
+  let hpwl = 0;
+
+  nets.forEach(function(net, ni){
+    const pts = net.map(function(i){ return {x:nodes[i][0], z:nodes[i][1]}; });
+    const xs = pts.map(function(p){ return p.x; });
+    const zs = pts.map(function(p){ return p.z; });
+    const xmin = Math.min.apply(null, xs), xmax = Math.max.apply(null, xs);
+    const zmin = Math.min.apply(null, zs), zmax = Math.max.apply(null, zs);
+    const zc = (zmin + zmax) / 2;
+    const c = netColors[ni % netColors.length];
+    hpwl += (xmax - xmin) + (zmax - zmin);
+
+    spines.add(polyline([[xmin, 0.42, zc], [xmax, 0.42, zc]], c, 0.85));
+    pts.forEach(function(p){
+      spines.add(polyline([[p.x, 0.42, zc], [p.x, 0.42, p.z]], c, 0.55));
+    });
+
+    const rect = [[xmin, zmin], [xmax, zmin], [xmax, zmax], [xmin, zmax]];
+    for(let k = 0; k < 4; k++){
+      const a = rect[k], b = rect[(k + 1) % 4];
+      bboxes.add(polyline([[a[0], 0.07, a[1]], [b[0], 0.07, b[1]]], c, 0.7));
+    }
+  });
+
+  g.add(spines); g.add(bboxes);
+
+  return {
+    group: g,
+    cam: {p:[1.0, 12, 12], t:[0, 0.35, 0]},
+    tick: function(){},
+    stat: function(){
+      return '总 HPWL <b>' + hpwl.toFixed(1) + '</b> · 6 条 net · 平均 <b>' +
+             (hpwl / 6).toFixed(1) + '</b> · 12 pins';
+    },
+    controls: [
+      {type:'toggle', label:'HPWL 包围盒', value:true, on:function(v){ bboxes.visible = v; }},
+      {type:'toggle', label:'干线近似布线', value:true, on:function(v){ spines.visible = v; }}
+    ],
+    legend: '<div style="color:#5aa9f7">— net</div><div style="color:#8ea3bd">▢ bounding box</div>'
+  };
+}
+
+/* ---------------- 场景 6：拥塞 ---------------- */
+function buildCong(){
+  const g = new THREE.Group();
+  const cols = 15, rows = 9, tile = 0.92;
+  const W = cols * tile, D = rows * tile;
+  g.add(bx(W + 0.7, 0.06, D + 0.7, 0, -0.03, 0, 0x0f1a27, {edge:0x22374c, eop:0.55}));
+
+  const N = cols * rows;
+  const im = new THREE.InstancedMesh(boxGeo,
+    new THREE.MeshStandardMaterial({roughness:0.45, metalness:0.25}), N);
+  im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  g.add(im);
+
+  const cA = new THREE.Color(0x2fbf8f);
+  const cB = new THREE.Color(0xf3b45a);
+  const cC = new THREE.Color(0xef6b6b);
+  const tmp = new THREE.Color();
+  const hs = [
+    {x:-2.6, z:-1.4, r:1.75, a:0.80},
+    {x: 3.5, z: 1.9, r:1.45, a:0.72},
+    {x:-0.3, z: 3.4, r:1.20, a:0.55}
+  ];
+  let mode = 'cong';
+
+  function field(i, j){
+    const x = -W/2 + tile/2 + i * tile;
+    const z = -D/2 + tile/2 + j * tile;
+    let v = 0.16;
+    for(let k = 0; k < hs.length; k++){
+      const d = Math.hypot(x - hs[k].x, z - hs[k].z);
+      v = Math.max(v, 0.16 + hs[k].a * Math.exp(-(d * d) / (2 * hs[k].r * hs[k].r)));
+    }
+    const n = Math.sin(i * 1.7 + j * 0.9) * Math.cos(i * 0.6 - j * 1.3);
+    if(mode === 'cong'){
+      v += (Math.abs(i - 7) < 2 ? 0.14 : 0) + n * 0.06;
+    } else {
+      v = 0.22 + (v - 0.16) * 0.42 + n * 0.03;
+    }
+    return Math.max(0.02, Math.min(1, v));
+  }
+
+  function apply(){
+    let idx = 0;
+    for(let j = 0; j < rows; j++){
+      for(let i = 0; i < cols; i++){
+        const v = field(i, j);
+        const h = 0.03 + v * 1.15;
+        dummy.position.set(-W/2 + tile/2 + i * tile, h/2, -D/2 + tile/2 + j * tile);
+        dummy.scale.set(tile - 0.09, h, tile - 0.09);
+        dummy.rotation.set(0, 0, 0);
+        dummy.updateMatrix();
+        im.setMatrixAt(idx, dummy.matrix);
+        if(v < 0.5) tmp.copy(cA).lerp(cB, v * 2);
+        else tmp.copy(cB).lerp(cC, (v - 0.5) * 2);
+        im.setColorAt(idx, tmp);
+        idx++;
+      }
+    }
+    im.instanceMatrix.needsUpdate = true;
+    if(im.instanceColor) im.instanceColor.needsUpdate = true;
+  }
+  apply();
+
+  return {
+    group: g,
+    cam: {p:[0.5, 15, 15], t:[0, 0.4, 0]},
+    tick: function(){
+      if(mode === 'cong') g.rotation.y = Math.sin(performance.now() * 0.00012) * 0.02;
+    },
+    stat: function(){
+      return (mode === 'cong' ? '拥塞图' : '密度图') + ' · 135 gcell · 热点 <b>3</b> · overflow 峰值 <b>0.82</b>';
+    },
+    controls: [
+      {type:'toggle', label:'切换 拥塞 / 密度', value:false, on:function(v){
+        mode = v ? 'density' : 'cong';
+        apply();
+      }}
+    ],
+    legend: '<div>overflow</div><div class="bar"></div><div>0 · 50% · 100%</div>'
+  };
+}
+
+/* ---------------- 场景 7：Macro halo ---------------- */
+function buildMacro(){
+  const g = new THREE.Group();
+  g.add(bx(15.6, 0.06, 10.8, 0, -0.03, 0, 0x152537, {edge:0x2d4761, eop:0.6}));
+
+  const macs = [
+    [-4.8, -2.6, 3.2, 2.6], [3.9, -3.1, 2.8, 2.2],
+    [-3.4, 3.2, 2.6, 1.9], [4.7, 3.4, 3.0, 2.0]
+  ];
+  const halos = new THREE.Group();
+  macs.forEach(function(m){
+    g.add(bx(m[2], 1.0, m[3], m[0], 0.5, m[1], 0x1b3247,
+      {edge:0x4fd1c5, eop:0.45, r:0.5, m:0.35}));
+    const halo = edgeBox(m[2] + 1.0, 1.1, m[3] + 1.0, m[0], 0.52, m[1], 0xf3b45a, 0.55);
+    halos.add(halo);
+  });
+  g.add(halos);
+
+  // 通道处的标准单元簇
+  const clusters = new THREE.Group();
+  const spots = [[0, -2.4], [-0.6, 3.2], [-1.4, -0.2], [1.8, 1.4], [6.8, 0.8], [-7.0, 1.2]];
+  spots.forEach(function(s){
+    for(let r = 0; r < 3; r++){
+      for(let c = 0; c < 6; c++){
+        const h = rnd(0.18, 0.26);
+        clusters.add(bx(0.34, h, 0.30,
+          s[0] - 1.05 + c * 0.42, h/2 + 0.02, s[1] - 0.5 + r * 0.52,
+          0x35608a, {edge:0x4a7ba8, eop:0.3, r:0.55}));
+      }
+    }
+  });
+  g.add(clusters);
+
+  const flies = new THREE.Group();
+  macs.forEach(function(m, i){
+    const tgt = spots[i % spots.length];
+    flies.add(polyline([[m[0], 0.62, m[1]], [tgt[0], 0.62, tgt[1]]], 0x5aa9f7, 0.72));
+  });
+  g.add(flies);
+
+  const st = {margin: 0.5};
+
+  return {
+    group: g,
+    cam: {p:[1.5, 13, 14], t:[0, 0.35, 0]},
+    tick: function(){},
+    stat: function(){
+      return 'macro 4 · halo <b>' + st.margin.toFixed(2) + '</b> µm · 通道宽度受 halo 挤压';
+    },
+    controls: [
+      {type:'range', label:'halo 间距', min:0.05, max:1.2, step:0.05, value:0.5,
+       fmt:function(v){ return v.toFixed(2); },
+       on:function(v){
+         st.margin = v;
+         halos.children.forEach(function(h, i){
+           const m = macs[i];
+           h.scale.set(m[2] + v * 2, 1.1, m[3] + v * 2);
+         });
+       }},
+      {type:'toggle', label:'显示 halo', value:true, on:function(v){ halos.visible = v; }},
+      {type:'toggle', label:'显示飞线', value:true, on:function(v){ flies.visible = v; }}
+    ],
+    legend: '<div style="color:#f3b45a">▢ halo / keepout</div><div style="color:#5aa9f7">— flyline</div>'
+  };
+}
+
+/* ---------------- 场景注册 ---------------- */
+const SCENES = {
+  overview: {label:'芯片全貌',      title:'Die · Core · Macro · Std Cell',      cap:'芯片的完整层级：IO 环包住 core，macro 占据四角，中间是密密麻麻的标准单元行，蓝线是逻辑飞线。placement 改变的就是这些单元的位置。', build:buildOverview},
+  rows:     {label:'Row / Site',    title:'Row · Site · 共享电源轨',            cap:'行式布局的基本单位。橙框在按 site 步进扫描；上下相邻的 row 通过镜像（MX）共享同一条电源轨，所以轨的颜色 VDD/VSS 交替出现。', build:buildRows},
+  global:   {label:'全局布局',      title:'Global Placement · 允许重叠',        cap:'拖动「扩散力」，看单元如何从中心聚团逐步摊开。红色是相互重叠的单元——全局阶段允许重叠，这正是它能用连续优化求解的原因。', build:buildGlobal},
+  legal:    {label:'合法化',        title:'Legalization · 消除重叠',            cap:'点「执行合法化」，所有单元按行内最优位置吸附到 site 上，位移最小化。黄色细线是每个单元从全局解到合法位置的位移路径。', build:buildLegal},
+  wire:     {label:'HPWL 线长',     title:'Half Perimeter Wire Length',        cap:'每条 net 用「干线 + 支线」近似布线，外围方框是它的 bounding box。HPWL = 框宽 + 框高，是 placement 阶段最核心的优化代理。', build:buildWire},
+  cong:     {label:'拥塞热力图',    title:'Congestion / Density Map',          cap:'柱高与颜色代表该 gcell 的资源占用。红柱是 overflow 热点——通常出现在 macro 出口或单元过密区，是布线能否收敛的先行指标。', build:buildCong},
+  macro:    {label:'Macro Halo',    title:'Macro · Halo · Channel',            cap:'拖「halo 间距」看禁布区如何挤压标准单元的可用通道。halo 太小布线会爆，太大会浪费面积——这是 floorplan 最典型的折中。', build:buildMacro}
+};
+
+const built = {};
+let activeKey = null;
+
+function getScene(key){
+  if(!built[key]){
+    built[key] = SCENES[key].build();
+    built[key].group.visible = false;
+    scn.add(built[key].group);
+  }
+  return built[key];
+}
+
+let camAnim = null;
+function flyTo(p, t){
+  camAnim = {
+    fp: camera.position.clone(), ft: controls.target.clone(),
+    tp: new THREE.Vector3(p[0], p[1], p[2]),
+    tt: new THREE.Vector3(t[0], t[1], t[2]),
+    s: performance.now(), d: 720
+  };
+}
+
+/* 根据内容包围盒自动取景：迭代投影 8 个角点，保证不同屏幕比例下都不裁切 */
+const _fitCam = new THREE.PerspectiveCamera();
+function frameFor(sc, cfg){
+  const box = new THREE.Box3().setFromObject(sc.group);
+  const c = box.getCenter(new THREE.Vector3());
+  const dir = new THREE.Vector3(
+    cfg.p[0] - cfg.t[0], cfg.p[1] - cfg.t[1], cfg.p[2] - cfg.t[2]
+  ).normalize();
+
+  const pts = [];
+  for(let i = 0; i < 8; i++){
+    pts.push(new THREE.Vector3(
+      (i & 1) ? box.max.x : box.min.x,
+      (i & 2) ? box.max.y : box.min.y,
+      (i & 4) ? box.max.z : box.min.z
+    ));
+  }
+
+  _fitCam.fov = camera.fov;
+  _fitCam.aspect = camera.aspect;
+  _fitCam.near = 0.1;
+  _fitCam.far = 800;
+  _fitCam.updateProjectionMatrix();
+
+  let d = Math.max(6, box.getSize(new THREE.Vector3()).length());
+  const v = new THREE.Vector3();
+  for(let it = 0; it < 12; it++){
+    _fitCam.position.copy(c).addScaledVector(dir, d);
+    _fitCam.lookAt(c);
+    _fitCam.updateMatrixWorld();
+    let m = 0;
+    for(let i = 0; i < 8; i++){
+      v.copy(pts[i]).project(_fitCam);
+      m = Math.max(m, Math.abs(v.x), Math.abs(v.y));
+    }
+    if(m < 1e-6) break;
+    d *= m * 1.06;
+  }
+  return {
+    p: [c.x + dir.x * d, c.y + dir.y * d, c.z + dir.z * d],
+    t: [c.x, c.y, c.z]
+  };
+}
+
+function renderControls(sc){
+  ctrlsEl.innerHTML = '';
+  (sc.controls || []).forEach(function(c){
+    if(c.type === 'range'){
+      const w = document.createElement('label');
+      w.className = 'ctl';
+      w.innerHTML = '<span>' + c.label + '</span><input type="range" min="' + c.min +
+        '" max="' + c.max + '" step="' + (c.step || 0.01) + '" value="' + c.value + '"><b></b>';
+      const inp = w.querySelector('input');
+      const out = w.querySelector('b');
+      out.textContent = c.fmt ? c.fmt(parseFloat(inp.value)) : inp.value;
+      inp.addEventListener('input', function(){
+        const v = parseFloat(inp.value);
+        out.textContent = c.fmt ? c.fmt(v) : v;
+        c.on(v);
+      });
+      ctrlsEl.appendChild(w);
+    } else if(c.type === 'toggle'){
+      const b = document.createElement('button');
+      b.className = 'chip' + (c.value ? ' on' : '');
+      b.textContent = c.label;
+      b.addEventListener('click', function(){
+        c.value = !c.value;
+        b.classList.toggle('on', c.value);
+        c.on(c.value);
+      });
+      ctrlsEl.appendChild(b);
+    } else if(c.type === 'button'){
+      const b = document.createElement('button');
+      b.className = 'chip act';
+      b.textContent = c.label;
+      b.addEventListener('click', function(){
+        b.disabled = true;
+        setTimeout(function(){ b.disabled = false; }, c.cool || 1200);
+        c.on();
+      });
+      ctrlsEl.appendChild(b);
+    }
+  });
+  legendEl.innerHTML = sc.legend || '';
+}
+
+function setScene(key){
+  if(!SCENES[key]) return;
+  const sc = getScene(key);
+  if(activeKey && built[activeKey]) built[activeKey].group.visible = false;
+  sc.group.visible = true;
+  activeKey = key;
+
+  scNameEl.textContent = SCENES[key].title;
+  scCapEl.textContent = SCENES[key].cap;
+  renderControls(sc);
+  const fr = frameFor(sc, sc.cam);
+  flyTo(fr.p, fr.t);
+
+  Array.prototype.forEach.call(pickEl.children, function(b){
+    b.classList.toggle('on', b.dataset.k === key);
+  });
+  scStatEl.innerHTML = sc.stat ? sc.stat() : '';
+}
+
+Object.keys(SCENES).forEach(function(k){
+  const b = document.createElement('button');
+  b.textContent = SCENES[k].label;
+  b.dataset.k = k;
+  b.addEventListener('click', function(){ setScene(k); });
+  pickEl.appendChild(b);
+});
+
+/* ---------------- 滚动联动 ---------------- */
+const io = new IntersectionObserver(function(entries){
+  entries.forEach(function(en){
+    if(en.isIntersecting){
+      const k = en.target.dataset.scene;
+      if(k && SCENES[k] && k !== activeKey) setScene(k);
+    }
+  });
+}, {rootMargin: '-38% 0px -38% 0px', threshold: 0});
+
+document.querySelectorAll('section[data-scene]').forEach(function(s){
+  if(SCENES[s.dataset.scene]) io.observe(s);
+});
+
+/* ---------------- 渲染循环 ---------------- */
+function resize(){
+  const w = stageEl.clientWidth, h = stageEl.clientHeight;
+  if(w === 0 || h === 0) return;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+
+let prev = performance.now();
+let statClock = 0;
+
+function animate(now){
+  const dt = Math.min(now - prev, 60);
+  prev = now;
+
+  if(camAnim){
+    let k = (now - camAnim.s) / camAnim.d;
+    if(k > 1) k = 1;
+    const e = 1 - Math.pow(1 - k, 3);
+    camera.position.lerpVectors(camAnim.fp, camAnim.tp, e);
+    controls.target.lerpVectors(camAnim.ft, camAnim.tt, e);
+    if(k >= 1) camAnim = null;
+  }
+
+  const sc = activeKey ? built[activeKey] : null;
+  if(sc && sc.tick) sc.tick(now, dt);
+
+  controls.update();
+  renderer.render(scn, camera);
+
+  statClock += dt;
+  if(statClock > 220){
+    statClock = 0;
+    if(sc && sc.stat) scStatEl.innerHTML = sc.stat();
+  }
+  requestAnimationFrame(animate);
+}
+
+resize();
+setScene('overview');
+if(loading) loading.remove();
+requestAnimationFrame(function(t){ prev = t; animate(t); });
+</script>
+
+<script>
+/* 自测题：独立脚本，即使 3D 引擎加载失败也能用 */
+(function(){
+  var Q = [
+    {
+      q: '全局布局（Global Placement）阶段，单元之间允许重叠吗？',
+      o: ['不允许，必须一开始就 legal', '允许，通常残留 10%~30% 重叠', '只允许 macro 之间重叠', '取决于工具版本'],
+      a: 1,
+      e: '允许。全局布局解的是连续松弛问题，重叠是获得可解性的代价；随后由合法化（legalization）把解投影回可行域。'
+    },
+    {
+      q: 'HPWL 的定义是？',
+      o: ['所有 pin 的曼哈顿距离之和', '包围所有 pin 的矩形，宽 + 高', '最长的一条 net 的长度', '单元面积除以周长'],
+      a: 1,
+      e: 'HPWL = (max x − min x) + (max y − min y)，即 bounding box 的半周长。它对两点连接精确，对多点连接是 RSMT 的紧上界。'
+    },
+    {
+      q: '合法化的主要目标是什么？',
+      o: ['最小化线长', '消除重叠并让总位移最小', '重排扫描链', '降低功耗'],
+      a: 1,
+      e: '合法化是「投影」而不是「再优化」：把所有单元吸附到 row/site 上、消除重叠，同时让相对全局解的位移总量尽量小。代表算法是 ABACUS。'
+    },
+    {
+      q: '相邻两行通过什么方式共享电源轨？',
+      o: ['把两条轨用 via 连起来', '镜像翻转（MX），让 VDD 对 VDD', '额外画一条电源条', '不需要共享'],
+      a: 1,
+      e: '标准单元上下各有 VDD/VSS 轨。相邻行做镜像后，上一行的 VDD 与下一行的 VDD 相邻并合并，于是整个 core 的轨交替为 VDD/VSS。'
+    },
+    {
+      q: '拥塞 overflow 的正确表达是？',
+      o: ['capacity − demand', 'max(0, demand − capacity) 的求和', 'demand × capacity', 'gcell 的数量'],
+      a: 1,
+      e: 'overflow(gcell) = max(0, demand − capacity)，总 overflow 是所有 gcell 的正溢出之和，是布线能否收敛的先行指标。'
+    },
+    {
+      q: '时序驱动布局最常用的手段是？',
+      o: ['把所有单元等距排开', '按 slack 给 net 加权，优先缩短关键路径', '只优化 macro 位置', '关闭拥塞优化'],
+      a: 1,
+      e: 'net weighting：w 随 slack 变负而增大（如 (1 − slack/T)^k 或指数形式），把关键 net 的线长项放大，梯度下降自然优先拉近它们。'
+    }
+  ];
+
+  var root = document.getElementById('quiz');
+  var scoreEl = document.getElementById('score');
+  var done = 0, right = 0;
+
+  Q.forEach(function(item, qi){
+    var box = document.createElement('div');
+    box.className = 'q';
+    var qt = document.createElement('div');
+    qt.className = 'qt';
+    qt.textContent = (qi + 1) + '. ' + item.q;
+    box.appendChild(qt);
+
+    var opts = document.createElement('div');
+    opts.className = 'opts';
+    var locked = false;
+
+    item.o.forEach(function(txt, oi){
+      var b = document.createElement('button');
+      b.textContent = String.fromCharCode(65 + oi) + '. ' + txt;
+      b.addEventListener('click', function(){
+        if(locked) return;
+        locked = true; done++;
+        if(oi === item.a){ b.classList.add('right'); right++; }
+        else {
+          b.classList.add('wrong');
+          var correct = opts.children[item.a];
+          if(correct) correct.classList.add('right');
+        }
+        exp.classList.add('show');
+        scoreEl.textContent = '已完成 ' + done + '/' + Q.length + ' · 正确 ' + right;
+      });
+      opts.appendChild(b);
+    });
+
+    var exp = document.createElement('div');
+    exp.className = 'exp';
+    exp.textContent = item.e;
+
+    box.appendChild(opts);
+    box.appendChild(exp);
+    root.appendChild(box);
+  });
+})();
+</script>
+</body>
+</html>
