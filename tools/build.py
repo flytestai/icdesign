@@ -1807,11 +1807,14 @@ ANIMATION_SRC = "https://www.bilibilitoy.com/toy/7A0zh16BXmNf9igJ/index.html"
 ANIMATION_BODY = """
 <style>
   /* /animation/ 专属：去标题导语与页边距，动画铺满首屏
-     （56px 顶栏 + 100vh-56px 舞台 = 视口正好，外层不出滚动条） */
+     （56px 顶栏 + 100vh-56px 舞台 = 视口正好，外层零滚动条）。
+     内页是跨域文档，它自己的滚动条外层样式管不到——把 iframe 加宽 17px、
+     舞台 overflow:hidden 裁掉右缘，内页滚动条（约 17px）正好被裁出视野，
+     鼠标滚轮/触摸滚动不受影响，观感与站内原生页一致。 */
   .sub-h{display:none}
   main.sub{padding:0}
   .anim-stage{height:calc(100vh - 56px);overflow:hidden}
-  .anim-stage iframe{display:block;width:100%%;height:100%%;border:0;background:#0b0f14}
+  .anim-stage iframe{display:block;width:calc(100%% + 17px);height:100%%;border:0;background:#0b0f14}
 </style>
 <div class="anim-stage">
   <iframe src="%s" title="数字后端流程动画" loading="lazy" allowfullscreen
