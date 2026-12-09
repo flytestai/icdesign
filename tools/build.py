@@ -1409,6 +1409,7 @@ def build_home(lessons, nterm, plan):
 # 这些页面也计学习时长（与 server/app.py 的 EXTRA_STUDY_PAGES 对应）。
 STUDY_SUBPAGES = ("playground", "glossary", "abbr",
                   "cheatsheet", "interview", "search", "progress", "leaderboard",
+                  "animation",
                   "3d/placement", "3d/dft", "3d/powerplan", "3d/floorplan",
                   "3d/cts", "3d/routing", "3d/sta", "3d/power",
                   "3d/signoff")

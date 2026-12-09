@@ -385,10 +385,17 @@
   var PAGE_STUDY = {
     lesson: 1, playground: 1, glossary: 1, abbr: 1,
     cheatsheet: 1, interview: 1, search: 1, progress: 1, leaderboard: 1,
+    /* 流程动画：整页就是一节课，当然要记。 */
+    animation: 1,
     /* 3D 互动教学：整节课就是一个全屏课件，读了多久就该记多久 */
     '3d/placement': 1, '3d/dft': 1, '3d/powerplan': 1, '3d/floorplan': 1,
     '3d/cts': 1, '3d/routing': 1, '3d/sta': 1, '3d/power': 1, '3d/signoff': 1
   };
+  /* 内容是跨域 iframe 的页面（/animation/ 里放的是 bilibilitoy 的 H5）：
+     学员在里面的点击、滚轮、触摸都冒泡不到外层，10 分钟挂机判定会把整段
+     时长误判成「人走了」再退回去——看半小时动画只记到 10 分钟。这类页
+     改成「页面可见即计时」，只靠 document.hidden 停表。 */
+  var NO_IDLE_PAGE = { animation: 1 };
   var studyKey = isLesson && sections.length ? lessonId :
     (PAGE_STUDY[document.body.getAttribute('data-page')] ? '_' + document.body.getAttribute('data-page') : '');
   if (studyKey) {
@@ -406,6 +413,7 @@
       var away = false;
       var stopped = false;
       var foreground = active();
+      var noIdle = !!NO_IDLE_PAGE[document.body.getAttribute('data-page')];
       var batches = loadQueue();
       var posted = false;
       var hasServerTotal = false;
@@ -512,7 +520,8 @@
         if (gap <= 0) return;
         // 关键：判「是否已经离开」要看距**最后一次真实操作**有多久，
         // 而不是距上一次采样。lastTick 每秒都在动，用它永远判不出空闲。
-        if (now - last > IDLE_MS) {
+        // noIdle 的页（跨域 iframe）感知不到内部操作，不做这项判定。
+        if (!noIdle && now - last > IDLE_MS) {
           markIdle();                  // 人已经走了：把这一窗口内已记的整段退回
           return;
         }

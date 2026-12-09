@@ -1062,6 +1062,8 @@ EXTRA_STUDY_PAGES = (
     PRACTICE_TIME_KEY,
     "_quiz", "_exam", "_glossary", "_abbr",
     "_cheatsheet", "_interview", "_search", "_progress", "_leaderboard",
+    # 流程动画（跨域 iframe，前端对该页不做挂机判定）
+    "_animation",
     # 3D 互动教学（每个 3D 课件一页，键 = 页面 slug）
     "_3d/placement", "_3d/dft", "_3d/powerplan", "_3d/floorplan",
     "_3d/cts", "_3d/routing", "_3d/sta", "_3d/power", "_3d/signoff",
