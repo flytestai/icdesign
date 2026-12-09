@@ -1412,7 +1412,7 @@ STUDY_SUBPAGES = ("playground", "glossary", "abbr",
                   "animation",
                   "3d/placement", "3d/dft", "3d/powerplan", "3d/floorplan",
                   "3d/cts", "3d/routing", "3d/sta", "3d/power",
-                  "3d/signoff")
+                  "3d/signoff", "3d/synthesis")
 
 
 def subpage(slug, title, lead, body, active="", back=None):
@@ -1847,6 +1847,8 @@ def build_animation():
 # 首个课程：Placement（源：demo/deliverables/ic-placement-3d/index.html，单文件自包含）。
 # 九门课：key、卡片标题、卡片副标题、一句话、流程条上的交付物
 TEACHING3D_COURSES = [
+    ("synthesis", "Synthesis", "逻辑综合",
+     "RTL 怎么变成门级网表：展开、映射、约束与 PPA 权衡一屏看懂。", "netlist + SDC + QoR"),
     ("floorplan", "Floorplan", "布图规划",
      "die / core / IO / macro 怎么定，利用率与通道一屏看懂。", "DEF · 框定 die/core"),
     ("powerplan", "Power Plan", "电源规划",
@@ -1924,7 +1926,7 @@ TEACHING3D_LIST = """<style>
   .t3d-flow-line{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));
     gap:0 18px;list-style:none;margin:0;padding:0}
   .t3d-flow-line + .t3d-flow-line{margin-top:12px}
-  .t3d-flow-line--cont{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .t3d-flow-line--cont{grid-template-columns:repeat(5,minmax(0,1fr))}
   .t3d-flow-line li{position:relative;background:#fff;border:1px solid var(--line);
     border-radius:10px;padding:8px 10px 9px;min-width:0}
   .t3d-flow-line li::after{content:"→";position:absolute;right:-14px;top:calc(50% - 9px);
@@ -1954,7 +1956,7 @@ TEACHING3D_LIST = """<style>
     .t3d-flow-line li b{white-space:normal}
   }
 </style>
-<p class="t3d-lead">九门课连成一条完整的后端流水线，共 <b>__TOTAL__</b>。建议按顺序学：每一门讲的东西，都是下一门的前置。</p>
+<p class="t3d-lead">__NCOURSE__ 门课连成一条完整的后端流水线，共 <b>__TOTAL__</b>。建议按顺序学：每一门讲的东西，都是下一门的前置。</p>
 <div class="t3d-flow">
   <div class="t3d-flow-h">这条流水线上，上一门的产出就是下一门的输入</div>
   <ol class="t3d-flow-line">
@@ -2012,10 +2014,11 @@ def teaching3d_list():
             '    <li%s><i>%02d</i><b>%s</b><span>%s</span></li>'
             % (' class="t3d-flow-alt"' if key == "dft" else "",
                len(flow) + 1, name, deliver))
-    # 九站一行放不下（1280 屏只有约 800px），拆成 5 + 4 两行，避免被横向滚动裁掉最后一站
+    # 十站一行放不下（1280 屏只有约 800px），拆成 5 + 5 两行，避免被横向滚动裁掉最后一站
     cut = 5
     print("    3D 课程: %d 门 · %d 场景 · %d 节讲义" % (len(cards), total_s, total_l))
     return (TEACHING3D_LIST
+            .replace("__NCOURSE__", "%d" % len(cards))
             .replace("__TOTAL__", "%d 个 3D 场景 · %d 节讲义" % (total_s, total_l))
             .replace("__FLOW1__", "\n".join(flow[:cut]))
             .replace("__FLOW2__", "\n".join(flow[cut:]))
@@ -2075,6 +2078,9 @@ def teaching3d_shell(src, title):
 def build_teaching3d():
     subpage("3d", "3D教学", "每个课程用 3D 方式讲一个后端环节，点进去就能上手看。",
             teaching3d_list())
+    subpage("3d/synthesis", "Synthesis", "逻辑综合 3D 互动教学：RTL → 通用门 → 库单元，约束与 PPA 权衡。",
+            teaching3d_shell("/3d/synthesis/app.html", "Synthesis 3D 互动教学"),
+            active="/3d/", back=("/3d/", "← 3D教学"))
     subpage("3d/floorplan", "Floorplan", "布图规划 3D 互动教学：die / core / IO / macro 怎么定。",
             teaching3d_shell("/3d/floorplan/app.html", "Floorplan 3D 互动教学"),
             active="/3d/", back=("/3d/", "← 3D教学"))

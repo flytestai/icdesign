@@ -1,0 +1,350 @@
+<main class="doc">
+
+    <header class="hero">
+      <div class="tag">LOGIC SYNTHESIS · RTL TO NETLIST</div>
+      <h1>Synthesis：<br>把「行为」翻译成「门」</h1>
+      <p>写完 RTL，芯片还只是一段<strong>描述行为的文本</strong>——它没说用哪个门、几级逻辑、多大驱动。综合就是这道翻译：把 <code>always @</code> 块变成标准单元与连线，同时决定这颗芯片<strong>七成的时序命运</strong>。本页用 10 个 3D 场景拆开它。</p>
+    </header>
+
+    <section id="s-what" data-scene="overview">
+      <div class="kicker">01 / 定义与定位</div>
+      <h2>综合到底在做什么</h2>
+      <p class="lead">综合（synthesis）= <strong>把寄存器传输级描述，在给定工艺库与约束下，映射成门级网表</strong>。它不是「翻译」，因为同一个 <code>a+b</code> 有几十种门级实现：串行进位还是超前进位、几级逻辑、多大驱动的单元，全由综合工具权衡。</p>
+
+      <table>
+        <thead><tr><th>输入</th><th>内容</th><th>缺了会怎样</th></tr></thead>
+        <tbody>
+          <tr><td>RTL（.v / .sv）</td><td>行为描述：模块、always 块、assign</td><td>没有起点</td></tr>
+          <tr><td>工艺库（.lib / .db）</td><td>每个标准单元的时序、面积、功耗、功能</td><td>不知道该映射到什么门</td></tr>
+          <tr><td>约束（.sdc）</td><td>时钟周期、输入输出延迟、例外路径</td><td>工具按「最快」优化，面积功耗爆表且方向错</td></tr>
+          <tr><td>选项（.tcl）</td><td>effort 等级、面积/时序权重、命名规则</td><td>默认值往往不是你要的</td></tr>
+        </tbody>
+      </table>
+      <p><strong>输出</strong>：门级网表（.v）、面积/时序/功耗报告（.rpt）、SDC（可能被工具补全或改写）、以及一份 <code>.ddc</code>/<code>.db</code> 形式的中间数据库。</p>
+
+      <div class="card warn">
+        <h4>为什么综合比 PR 更值得抠</h4>
+        <p>物理实现能做的只有「局部微调」——挪位置、插 buffer、换 Vt，通常只能改善 10~30% 的违例。而<strong>逻辑级数、层次结构、单元选择在综合那一刻就定了</strong>。一条 40 级逻辑的路径，物理实现再怎么努力也救不回来，只能回综合重做。所以行业里的说法是：<em>时序是综合决定的，PR 只是把它实现出来</em>。</p>
+      </div>
+
+      <h3>它在流程里的位置</h3>
+      <div class="flow">
+        <span>RTL</span><i>→</i>
+        <span class="hot">synthesis</span><i>→</i>
+        <span>DFT 插入</span><i>→</i>
+        <span>floorplan</span><i>→</i>
+        <span>placement</span><i>→</i>
+        <span>CTS / routing</span>
+      </div>
+      <p>注意它在 DFT 之前：综合出的是<strong>纯功能网表</strong>，scan chain 是后面才插进去的。所以综合阶段的时序分析里没有 scan mux，插完 DFT 后时序会变差一点，这个差值要在预算里留出来。</p>
+    </section>
+
+    <section id="s-steps" data-scene="steps">
+      <div class="kicker">02 / 三步走</div>
+      <h2>elaborate → GTECH → map</h2>
+      <p class="lead">几乎所有综合工具内部都是这三段。理解这三段，才知道报错该在哪一段查。</p>
+
+      <h3>第一段：elaborate（ elaboration / 展开）</h3>
+      <p>把 RTL 读进来，展开 <code>generate</code>、展开 <code>parameter</code>、展开 <code>function</code>，把层次结构拍平成一张完整的<strong>通用布尔网络</strong>。这一段只做语法与结构，不碰工艺。</p>
+      <p>常见报错都在这：<code>Error: Cannot find module 'xxx'</code>（漏了文件或 <code>-y</code> 路径）、<code>Warning: Latch inferred</code>（always 块条件不全）、<code>Warning: Port mismatch</code>（位宽不一致）。<strong>latch 推断一定要在这一段清零</strong>，因为它意味着你的 RTL 有未覆盖分支，到后仿会变成真的锁存器。</p>
+
+      <h3>第二段：GTECH（generic technology）</h3>
+      <p>展开后的布尔网络被翻译成<strong>与工艺无关的通用门</strong>：AND/OR/NAND/NOR/DFF/MUX 等。这一步开始做第一轮逻辑优化——常量传播、无关项消除、公共子表达式提取、有限状态机重编码。</p>
+      <p>GTECH 阶段是<strong>唯一「工艺无关」的观察窗口</strong>：这时的面积和时序数字没有物理意义，但逻辑级数和结构是真实的。想评估「我的 RTL 逻辑深不深」，看这里最准。</p>
+
+      <h3>第三段：map（映射 + 优化）</h3>
+      <p>把通用门映射到目标库里<strong>具体的 cell</strong>：一个 2 输入 AND 在库里可能有 4 个驱动强度的版本，选哪个由负载和时序决定。映射完成后还要做多轮增量优化：upsize、buffer 插入、逻辑重构、pin 交换。</p>
+
+      <pre><code><span class="c"># dc_shell 概念骨架（Genus 命名略有差异）</span>
+<span class="k">read_verilog</span>  {rtl/*.v}          <span class="c"># ① 读 RTL</span>
+<span class="k">read_db</span>       ss_0p99v_125c.db   <span class="c">#    读工艺库</span>
+<span class="k">current_design</span> top
+<span class="k">link</span>                             <span class="c"># ② elaborate：展开 + 查缺失</span>
+<span class="k">source</span>        constraints.sdc   <span class="c"># ③ 约束必须在 compile 之前</span>
+<span class="k">check_design</span>                     <span class="c">#    先查，别等编译完才发现</span>
+<span class="k">compile_ultra</span> -gate_clock        <span class="c"># ④ GTECH → map + 优化</span>
+<span class="k">report_qor</span>                       <span class="c"># ⑤ 看结果</span>
+<span class="k">write</span> -hierarchy -format verilog -output netlist.v</code></pre>
+
+      <div class="card tip">
+        <h4>顺序不能颠倒</h4>
+        <p><code>source constraints.sdc</code> 必须在 <code>compile</code> <strong>之前</strong>。约束是优化的目标函数，编译之后再加约束只是「测量」，不会改善任何东西。这是新手最常犯的错：跑完发现违例，补一句约束重跑 <code>report_timing</code>，然后疑惑为什么数字没变。</p>
+      </div>
+    </section>
+
+    <section id="s-lib" data-scene="lib">
+      <div class="kicker">03 / 读库</div>
+      <h2>.lib 里一个 cell 有四个数</h2>
+      <p class="lead">综合的所有决策都建立在库上。看懂了库，就明白了工具的每一个选择——为什么这里选了 X1 而不是 X4，为什么同一个门有两个版本。</p>
+
+      <table>
+        <thead><tr><th>字段</th><th>含义</th><th>怎么用</th></tr></thead>
+        <tbody>
+          <tr><td><code>cell_footprint</code> / <code>area</code></td><td>版图占位面积</td><td>面积成本的唯一来源</td></tr>
+          <tr><td><code>cell_leakage_power</code></td><td>静态漏电</td><td>HVT/LVT 选择的代价项</td></tr>
+          <tr><td><code>delay_model</code> + 时序表</td><td>输入转换 × 输出负载 → 延迟</td><td>NLDM 是二维查找表，CCS/ECSM 是电流波形</td></tr>
+          <tr><td><code>function</code></td><td>布尔表达式</td><td>工具靠它做逻辑等价与重构</td></tr>
+        </tbody>
+      </table>
+
+      <h3>延迟不是一个数，是一张表</h3>
+      <p>同一个 NAND2_X2，输入转换时间从 10 ps 到 200 ps、输出负载从 1 fF 到 30 fF，延迟可能从 12 ps 变到 180 ps——<strong>差 15 倍</strong>。这就是为什么工具需要知道「下游接了多大的负载」才能算延迟，也是为什么一条路径的延迟在 PR 前后会变（线长变了，负载变了）。</p>
+
+      <h3>Vt 家族：三档，两个数量级</h3>
+      <table>
+        <thead><tr><th>Vt</th><th>相对延迟</th><th>相对漏电</th><th>什么时候用</th></tr></thead>
+        <tbody>
+          <tr><td>LVT（低阈值）</td><td>0.75×</td><td>10×</td><td>关键路径救火，面积不变但漏电猛涨</td></tr>
+          <tr><td>SVT（标准）</td><td>1.00×</td><td>1×</td><td>默认，绝大多数逻辑</td></tr>
+          <tr><td>HVT（高阈值）</td><td>1.35×</td><td>0.1×</td><td>非关键路径、大块慢逻辑，省漏电主力</td></tr>
+        </tbody>
+      </table>
+      <p>所以真实项目里，<strong>综合会先全用 LVT 把时序压过去，再做一轮 Vt-swap 把非关键的换回 HVT</strong>。这个「先快后省」的顺序很关键：反过来做（先省再快）会陷入无穷的局部修补。</p>
+
+      <div class="card warn">
+        <h4>库必须和 corner 配对</h4>
+        <p><code>ss_0p99v_125c</code> 这套库里的延迟表本身就是慢角数据，不能再叠加 derate 之外的人为放大。混用 <code>ss</code> 库跑 hold 分析、或者把 <code>ff</code> 库当通用库，得到的所有数字都是废的。<strong>综合至少要跑 ss 和 ff 两套库</strong>：ss 看 setup，ff 看 hold。</p>
+      </div>
+    </section>
+
+    <section id="s-constraint" data-scene="constraint">
+      <div class="kicker">04 / 约束</div>
+      <h2>SDC：告诉工具什么叫「够快」</h2>
+      <p class="lead">没有约束的综合等于没有目标。工具会按「所有路径都尽量快」去优化，结果面积翻倍、功耗爆炸，而且方向未必对——因为真正的瓶颈可能根本不在它优化的地方。</p>
+
+      <table>
+        <thead><tr><th>约束</th><th>命令</th><th>写错的后果</th></tr></thead>
+        <tbody>
+          <tr><td>时钟定义</td><td><code>create_clock -period 2.0</code></td><td>没定义时钟 → 这条路径根本没被分析</td></tr>
+          <tr><td>输入延迟</td><td><code>set_input_delay 0.6 -clock clk [all_inputs]</code></td><td>设 0 → 综合以为端口是理想的，到 PR 全爆</td></tr>
+          <tr><td>输出延迟</td><td><code>set_output_delay 0.8</code></td><td>设太小 → 输出级驱动不足</td></tr>
+          <tr><td>输出负载</td><td><code>set_load 0.05 [all_outputs]</code></td><td>设 0 → 输出级选最弱的驱动</td></tr>
+          <tr><td>例外路径</td><td><code>set_false_path</code> / <code>set_multicycle_path</code></td><td>漏写 → 工具拼命优化本来不用管的路径</td></tr>
+        </tbody>
+      </table>
+
+      <h3>input_delay 设 0 是最贵的错</h3>
+      <p>假设时钟周期 2.0 ns，你把 <code>set_input_delay</code> 设成 0，等于告诉工具「外部数据在时钟沿那一刻才到，我有整整 2.0 ns 可以用」。综合于是把这条路径优化得很松。</p>
+      <p>但真实情况是：外部器件有 Tco、板级有走线延迟、芯片 pad 有延迟，通常要吃掉 0.5~0.8 ns。等到 PR 阶段换成真实约束，这条路径瞬间从「余量 300 ps」变成「违例 400 ps」——而这时候逻辑结构已经冻结了。<strong>input_delay 在综合阶段就要按 spec 给足，宁可保守</strong>。</p>
+
+      <div class="card tip">
+        <h4>先把例外路径清完，再编译</h4>
+        <p>复位、测试模式、静态配置寄存器、跨域同步器——这些路径不该被优化。如果漏写 <code>set_false_path</code>，工具会花大量面积去加速它们，同时把真正关键路径的资源抢走。<strong>先跑一次 <code>report_timing -max_paths 100</code>，把 top 违例逐条确认「是不是真路径」</strong>，这个动作比调 effort 有用得多。</p>
+      </div>
+    </section>
+
+    <section id="s-logic" data-scene="logic">
+      <div class="kicker">05 / 逻辑级数</div>
+      <h2>决定频率的不是门，是「几级门」</h2>
+      <p class="lead">先进工艺里一级 FO4（fanout-of-4 反相器）延迟大约 20~30 ps。所以「这条路径有几级逻辑」几乎就决定了它能跑多快——这是综合阶段最重要的一个数，也是唯一回到 RTL 才有救的数。</p>
+
+      <table>
+        <thead><tr><th>关键路径级数</th><th>组合延迟估算（28nm, 25ps/级）</th><th>对应周期上限</th><th>典型场景</th></tr></thead>
+        <tbody>
+          <tr><td>8~12 级</td><td>200~300 ps</td><td>~1.0 GHz+</td><td>流水线切得细的设计</td></tr>
+          <tr><td>20 级</td><td>~500 ps</td><td>~600 MHz</td><td>普通控制逻辑</td></tr>
+          <tr><td>40 级</td><td>~1000 ps</td><td>~300 MHz</td><td>大位宽加法/比较、多级 mux 树</td></tr>
+          <tr><td>80 级+</td><td>~2000 ps</td><td>~150 MHz</td><td>单周期大乘法、未切流水线的算法块</td></tr>
+        </tbody>
+      </table>
+      <p>注意这只是组合延迟，还要加 Tcq（~100 ps）和 setup/uncertainty（~150 ps），剩下的才是你能用的余量。所以「目标 1 GHz」= 周期 1000 ps，能用的组合延迟只有约 750 ps ≈ 30 级。</p>
+
+      <h3>综合能救什么，不能救什么</h3>
+      <ul>
+        <li><strong>能救</strong>：同一逻辑的等价重构（<code>(a&amp;b)|(a&amp;c)</code> → <code>a&amp;(b|c)</code>）、超前进位代替串行进位、共享公共子表达式。通常能砍掉 20~40% 的级数。</li>
+        <li><strong>不能救</strong>：本质串行的依赖链（一个 64 位比较器的进位链）、单周期大位宽乘法、深度优先的优先级编码。这些只能靠<strong>改架构</strong>——切流水线、拆周期、换算法。</li>
+      </ul>
+
+      <div class="card warn">
+        <h4>综合报「已尽力」的时候</h4>
+        <p>如果综合反复跑都是同一个量级的违例（比如稳定在 −800 ps），调 effort、换 Vt、加大面积都只能改善几十 ps，说明<strong>病根在逻辑级数，不在优化力度</strong>。这时候正确的动作是回 RTL 加一级流水，而不是继续在综合里磨。判断方法：看 <code>report_timing</code> 里逻辑级的延迟占比，超过 70% 就是架构问题。</p>
+      </div>
+    </section>
+
+    <section id="s-opt" data-scene="opt">
+      <div class="kicker">06 / 优化手段</div>
+      <h2>五种武器，各有各的代价</h2>
+      <p class="lead">综合真正能动的只有五件事。知道每件事的「买什么、花什么」，才不会被工具的数字牵着走。</p>
+
+      <table>
+        <thead><tr><th>手段</th><th>买到的</th><th>花的代价</th><th>副作用</th></tr></thead>
+        <tbody>
+          <tr><td>Upsize（加驱动）</td><td>输出转换更快、线延迟更小</td><td>面积、动态功耗</td><td>输入电容变大，<strong>可能拖慢上一级</strong></td></tr>
+          <tr><td>Buffer 插入</td><td>长线分段、扇出解耦</td><td>面积 + 一级延迟</td><td>插多了反而变慢，级数上升</td></tr>
+          <tr><td>逻辑重构</td><td>减少级数、共享子表达式</td><td>几乎免费</td><td>可读性变差，网表难 debug</td></tr>
+          <tr><td>Pin swap（引脚交换）</td><td>把关键信号接到更快的输入脚</td><td>免费</td><td>只在单元内部等价，需工具支持</td></tr>
+          <tr><td>降 Vt / 换 LVT</td><td>延迟直接降 25%</td><td>漏电 ×10</td><td>大面积用会把静态功耗打爆</td></tr>
+          <tr><td>Retiming</td><td>把寄存器穿过组合逻辑挪位置，平衡两级</td><td>功能等价但结构变了</td><td>网表与 RTL 对不上，验证/DFT 都麻烦</td></tr>
+        </tbody>
+      </table>
+
+      <h3>upsize 有个反直觉的坑</h3>
+      <p>把驱动从 X2 加到 X8，输出变快，但<strong>输入电容也变成 4 倍</strong>。如果这一级的驱动来自一条已经很紧的路径，upsize 会把违例从后级推到前级——你会看到「修好了这条，另一条冒出来」，来回拉锯。这就是为什么工具做的是<strong>全局的增量优化</strong>而不是逐条修：它需要同时看上下游。</p>
+
+      <div class="card tip">
+        <h4>修违例的优先顺序</h4>
+        <p>① 先删假路径（<code>false_path</code>）——很多「违例」根本不该存在；<br>
+        ② 再逻辑重构（免费，不花面积）；<br>
+        ③ 再 upsize / 降 Vt（花面积和漏电，但立竿见影）；<br>
+        ④ 最后插 buffer（有延迟成本，容易越修越糟）；<br>
+        ⑤ retiming 慎用（验证成本高）。</p>
+      </div>
+    </section>
+
+    <section id="s-tradeoff" data-scene="tradeoff">
+      <div class="kicker">07 / 三角权衡</div>
+      <h2>面积、时序、功耗，只能挑两个</h2>
+      <p class="lead">综合的 effort 旋钮本质上是在这个三角里选一个点。工具没有「全都要」的选项——你必须说清楚哪个是硬指标，哪个可以退。</p>
+
+      <table>
+        <thead><tr><th>设定</th><th>工具行为</th><th>结果</th></tr></thead>
+        <tbody>
+          <tr><td>面积优先</td><td>选最小单元、共享逻辑、少插 buffer</td><td>面积 −20%，时序余量被吃光，漏电低</td></tr>
+          <tr><td>时序优先（默认）</td><td>upsize + 降 Vt 拼命压延迟</td><td>时序达标，面积 +30%，漏电 ×3</td></tr>
+          <tr><td>功耗优先</td><td>优先 HVT、开 clock gating、限翻转</td><td>漏电 −60%，时序变紧，需降频</td></tr>
+        </tbody>
+      </table>
+
+      <h3>为什么「综合省下的面积，PR 要还三倍」</h3>
+      <p>把面积压到 65% 利用率，综合出来的网表看起来很漂亮。但到 placement 阶段，密度太高导致布线绕远、拥塞，工具只能插大量 buffer 去解 DRV——<strong>这些 buffer 会把面积吃回去，还把时序拖坏</strong>。真实项目里，综合阶段的合理利用率通常在 70~75%，留出物理实现的空间。</p>
+
+      <div class="card warn">
+        <h4>别用综合的面积数字做决策</h4>
+        <p>综合阶段的面积是<strong>纯单元面积</strong>，不含布线资源、不含 CTS 的时钟树 buffer、不含 DFT 的 scan 逻辑、不含 ECO spare cell。真实版图面积通常是综合数字的 <strong>1.4~1.8 倍</strong>。拿综合数字去估算 die size，会低估 40% 以上。</p>
+      </div>
+    </section>
+
+    <section id="s-naming" data-scene="naming">
+      <div class="kicker">08 / 层次与命名</div>
+      <h2>ungroup 换来优化自由度，也换走了可调试性</h2>
+      <p class="lead">综合默认会保留 RTL 的层次结构。但层次边界会<strong>挡住跨模块的逻辑优化</strong>——边界两侧的门没法被合并、没法共享、没法互相 upsize。</p>
+
+      <table>
+        <thead><tr><th>做法</th><th>优化自由度</th><th>可调试性</th><th>什么时候用</th></tr></thead>
+        <tbody>
+          <tr><td>保留层次（默认）</td><td>低（边界冻结）</td><td>高（网表与 RTL 一一对应）</td><td>调试期、需要后仿对齐</td></tr>
+          <tr><td><code>ungroup</code> 全部</td><td>高（跨模块优化）</td><td>低（层次全平，难定位）</td><td>最终量产版本，追求 PPA</td></tr>
+          <tr><td>部分 <code>ungroup</code></td><td>中</td><td>中</td><td>只打平关键路径穿过的模块（最常用）</td></tr>
+          <tr><td><code>set_dont_touch</code></td><td>无（完全不优化）</td><td>最高</td><td>IP 核、模拟模块、已收敛的子块</td></tr>
+        </tbody>
+      </table>
+
+      <h3>命名规则不是小事</h3>
+      <p>综合默认会给每个门起名，如 <code>u_core/U1234</code>。如果 <code>U1234</code> 每次编译都变，就没法做 ECO——你无法说「把上次那个 U1234 换个驱动」。<strong>量产项目一定要定死命名规则</strong>：按 RTL 信号名派生（<code>u_core/n_state_reg[3]__gate_12</code>），保证多次编译的对应关系稳定。</p>
+
+      <div class="card tip">
+        <h4>dont_touch 用多了会反噬</h4>
+        <p>为了「保护」某个模块而加 <code>set_dont_touch</code>，结果是这块完全不优化，违例只能从别处补。如果这块正好在关键路径上，就会变成死结。<strong>用法是「只保护确实不能动的」（IP、模拟、已流片子块），不是「保护我懒得调的部分」</strong>。</p>
+      </div>
+    </section>
+
+    <section id="s-qor" data-scene="qor">
+      <div class="kicker">09 / 综合后必查</div>
+      <h2>五项不查，等于没做</h2>
+      <p class="lead">综合跑完看到 <code>compile</code> 没有 error 就往下走，是最危险的。下面五项每一项都对应一类真实翻车。</p>
+
+      <table>
+        <thead><tr><th>检查</th><th>命令</th><th>看什么</th></tr></thead>
+        <tbody>
+          <tr><td>未约束路径</td><td><code>report_timing -unconstrained</code></td><td>必须为空。有输出就说明有时钟没定义、或端口没约束</td></tr>
+          <tr><td>时序汇总</td><td><code>report_qor</code></td><td>WNS、TNS、违例路径数、按 path group 分开看</td></tr>
+          <tr><td>设计规则</td><td><code>report_constraint -all_violators</code></td><td>max_transition / max_capacitance / max_fanout 违例</td></tr>
+          <tr><td>面积与单元</td><td><code>report_area</code> / <code>report_cell</code></td><td>总面积、各类 cell 占比、LVT 用了多少</td></tr>
+          <tr><td>设计一致性</td><td><code>check_design</code></td><td>latch、multiple driver、floating net、端口悬空</td></tr>
+        </tbody>
+      </table>
+
+      <h3>unconstrained 为什么排第一</h3>
+      <p>因为<strong>未约束的路径不参与分析，也就不会出现在 WNS 里</strong>。你可能看到 WNS +20 ps 一片绿，同时有 300 条路径根本没被检查——到 PR 加上真实约束才发现全爆。这个坑每年都有人踩。</p>
+      <p>典型来源：内部生成的时钟没 <code>create_clock</code>、门控时钟的输出没定义、跨域路径只写了 false_path 但忘了同步器本身的约束、以及 <code>set_case_analysis</code> 用错导致整块逻辑被常量折叠。</p>
+
+      <div class="card warn">
+        <h4>DRV 违例在综合阶段就要清</h4>
+        <p>max_transition 超限会让下游延迟计算失真（库的查找表在边界外是外插值），max_fanout 超限会让真实延迟远超估计。这些在综合阶段看着「不影响 WNS」，但到 PR 会变成大量真实违例。<strong>综合报告里 DRV 违例应该是 0 才往下走</strong>。</p>
+      </div>
+    </section>
+
+    <section id="s-flow" data-scene="flow">
+      <div class="kicker">10 / 流程与命令</div>
+      <h2>一次完整的综合</h2>
+      <p class="lead">把前面九节串成一条命令流。真实项目还会有多 corner、多场景、增量编译，但骨架就是这个。</p>
+
+      <pre><code><span class="c"># ===== 1. 环境准备 =====</span>
+<span class="k">set</span> target_library  "ss_0p99v_125c.db"     <span class="c"># 映射目标（慢角）</span>
+<span class="k">set</span> link_library    "* $target_library"    <span class="c"># 实例化时查的库</span>
+<span class="k">set</span> symbol_library  "smic28.sdb"
+
+<span class="c"># ===== 2. 读设计 =====</span>
+<span class="k">read_verilog</span> {rtl/top.v rtl/*.v}
+<span class="k">current_design</span> top
+<span class="k">link</span>
+<span class="k">check_design</span> &gt; rpt/check_design.rpt   <span class="c"># 先查 latch / 多驱动</span>
+
+<span class="c"># ===== 3. 约束 =====</span>
+<span class="k">source</span> constraints.sdc
+<span class="k">check_timing</span> &gt; rpt/check_timing.rpt    <span class="c"># 未约束路径在这里暴露</span>
+
+<span class="c"># ===== 4. 编译 =====</span>
+<span class="k">compile_ultra</span> -gate_clock -retime       <span class="c"># 优化 + 门控时钟 + 可选 retiming</span>
+
+<span class="c"># ===== 5. 验收 =====</span>
+<span class="k">report_qor</span>            &gt; rpt/qor.rpt
+<span class="k">report_timing</span> -max_paths 50 &gt; rpt/timing.rpt
+<span class="k">report_constraint</span> -all_violators &gt; rpt/drv.rpt
+<span class="k">report_area</span>          &gt; rpt/area.rpt
+
+<span class="c"># ===== 6. 输出 =====</span>
+<span class="k">write</span> -hierarchy -format verilog -output netlist/top.v
+<span class="k">write_sdc</span> netlist/top.sdc                <span class="c"># 工具可能补了约束，要一起交</span>
+<span class="k">write_sdf</span> netlist/top.sdf                <span class="c"># 后仿用</span></code></pre>
+
+      <h3>交付物清单</h3>
+      <table>
+        <thead><tr><th>文件</th><th>给谁</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td><code>netlist.v</code></td><td>PR / DFT</td><td>门级网表，PR 的输入</td></tr>
+          <tr><td><code>top.sdc</code></td><td>PR</td><td>综合后的约束，可能被工具补全过</td></tr>
+          <tr><td><code>top.sdf</code></td><td>后仿</td><td>标准延时格式，用于门级仿真</td></tr>
+          <tr><td><code>*.rpt</code></td><td>自己 / 评审</td><td>QoR 报告，评审时逐项对</td></tr>
+          <tr><td><code>top.ddc</code> / <code>.db</code></td><td>下游工具</td><td>含全部上下文，比重新读网表快</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="s-gloss" data-scene="null">
+      <div class="kicker">11 / 术语表</div>
+      <h2>这一课的名词</h2>
+      <table class="gloss">
+        <thead><tr><th>术语</th><th>全称</th><th>一句话</th></tr></thead>
+        <tbody>
+          <tr><td>RTL</td><td>Register Transfer Level</td><td>寄存器传输级，综合的输入</td></tr>
+          <tr><td>GTECH</td><td>Generic Technology</td><td>与工艺无关的通用门网表</td></tr>
+          <tr><td>SDC</td><td>Synopsys Design Constraints</td><td>约束文件格式，全行业通用</td></tr>
+          <tr><td>NLDM</td><td>Non-Linear Delay Model</td><td>二维查找表延迟模型</td></tr>
+          <tr><td>CCS / ECSM</td><td>Composite Current Source</td><td>基于电流波形的更精确延迟模型</td></tr>
+          <tr><td>Vt</td><td>Threshold Voltage</td><td>阈值电压，分 LVT/SVT/HVT 三档</td></tr>
+          <tr><td>FO4</td><td>Fanout of 4</td><td>扇出 4 的反相器延迟，工艺速度基准</td></tr>
+          <tr><td>WNS</td><td>Worst Negative Slack</td><td>最差的一条 slack</td></tr>
+          <tr><td>TNS</td><td>Total Negative Slack</td><td>所有违例 slack 之和</td></tr>
+          <tr><td>DRV</td><td>Design Rule Violation</td><td>转换/电容/扇出超限</td></tr>
+          <tr><td>QoR</td><td>Quality of Results</td><td>综合结果的整体质量指标</td></tr>
+          <tr><td>ECO</td><td>Engineering Change Order</td><td>定稿后的增量改动</td></tr>
+          <tr><td>Retiming</td><td>—</td><td>把寄存器穿过组合逻辑挪位置</td></tr>
+          <tr><td>Ungroup</td><td>—</td><td>打平层次边界，换取跨模块优化</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="s-quiz" data-scene="null">
+      <div class="kicker">12 / 自测</div>
+      <h2>检验一下</h2>
+      <div class="quiz" id="quiz"></div>
+      <div class="score" id="score">已完成 0/6</div>
+    </section>
+
+    <footer>
+      内容基于通用数字后端流程整理：命令骨架对应 dc_shell / Design Compiler，Genus 命名略有差异；工艺数字以 28nm 量级为例，具体值随工艺与库变化。<br>
+      3D 场景为教学抽象模型，比例与真实版图无关。
+    </footer>
+
+  </main>

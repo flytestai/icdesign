@@ -1,0 +1,1760 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IC 后端设计 · 综合 Synthesis 3D 互动学习</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23fbfcfd'/><rect x='7' y='7' width='7' height='7' fill='%2318a07a'/><rect x='18' y='7' width='7' height='7' fill='%232f7fd0'/><rect x='7' y='18' width='7' height='7' fill='%232f7fd0'/><rect x='18' y='18' width='7' height='7' fill='%23d9901e'/></svg>">
+<style>
+/* 浅色主题：与站点课程页 (web/assets/app.css) 完全同源 —— bg/panel/line/ink 直接对齐，
+   强调色取站点的 brand/mint/amber/red/violet（白底下需加深，亮青在白底不可读） */
+:root{
+  --bg:#fbfcfd; --bg2:#f4f8fc; --panel:#ffffff; --panel2:#f7fafd;
+  --line:#e3e9f0; --line2:#cfd9e4;
+  --tx:#1a2430; --mut:#5d7186; --dim:#8b9cb0;
+  --cy:#18a07a; --am:#d9901e; --bl:#2f7fd0; --rd:#d9534f; --vi:#7a5cd6;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--tx);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased;line-height:1.75;font-size:15px}
+::selection{background:rgba(24,160,122,.18)}
+.wrap{display:grid;grid-template-columns:minmax(420px,46%) 1fr;align-items:start}
+
+/* ---------- 左侧 3D 舞台 ---------- */
+.stage{position:sticky;top:0;height:100vh;overflow:hidden;
+  background:radial-gradient(125% 100% at 28% 0%,#ffffff 0%,#f2f7fc 52%,#e7eff8 100%);
+  border-right:1px solid var(--line)}
+#cv{display:block;width:100%;height:100%;outline:none}
+.stage::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(70% 55% at 50% 45%,transparent 45%,rgba(140,168,196,.13) 100%)}
+.hud{position:absolute;pointer-events:none;z-index:3}
+.hud.top{top:22px;left:24px;max-width:74%}
+.lab{font:600 10px/1 var(--mono);letter-spacing:.26em;color:var(--cy);opacity:.95}
+.hud h1{margin:10px 0 6px;font-size:22px;line-height:1.25;letter-spacing:.01em}
+.hud .cap{margin:0;font-size:12.5px;line-height:1.65;color:var(--mut);max-width:400px}
+.hudStat{margin-top:9px;font:500 11px/1.5 var(--mono);color:var(--am);letter-spacing:.02em}
+.hudStat b{color:var(--cy);font-weight:600}
+.scenePick{position:absolute;top:22px;right:18px;display:flex;flex-direction:column;gap:5px;
+  z-index:4;pointer-events:auto}
+.scenePick button{all:unset;cursor:pointer;font:500 11.5px/1 var(--mono);color:#4a5f76;
+  text-align:right;padding:6px 11px;border-radius:6px;border:1px solid var(--line);
+  background:rgba(255,255,255,.78);backdrop-filter:blur(6px);transition:.18s;white-space:nowrap}
+.scenePick button:hover{color:var(--tx);background:rgba(47,127,208,.08)}
+.scenePick button.on{color:#0b6b52;background:rgba(24,160,122,.13);border-color:rgba(24,160,122,.45);font-weight:600}
+.ctrls{position:absolute;left:24px;bottom:20px;z-index:4;display:flex;flex-wrap:wrap;
+  gap:8px;align-items:center;pointer-events:auto;max-width:calc(100% - 48px)}
+.chip{all:unset;cursor:pointer;font:500 11.5px/1 var(--mono);color:var(--mut);
+  padding:7px 11px;border-radius:99px;border:1px solid var(--line2);background:rgba(255,255,255,.88);
+  transition:.18s;backdrop-filter:blur(6px)}
+.chip:hover{color:var(--tx);border-color:#9fb4c8}
+.chip.on{color:#0b6b52;background:rgba(24,160,122,.14);border-color:rgba(24,160,122,.5);font-weight:600}
+.chip.act{color:var(--am);border-color:rgba(217,144,30,.45)}
+.chip.act:hover{background:rgba(217,144,30,.1)}
+.chip:disabled{opacity:.45;cursor:wait}
+.ctl{display:flex;align-items:center;gap:9px;padding:6px 12px;border-radius:99px;
+  border:1px solid var(--line2);background:rgba(255,255,255,.9);backdrop-filter:blur(6px)}
+.ctl span{font:500 11px/1 var(--mono);color:var(--mut);white-space:nowrap}
+.ctl b{font:600 11px/1 var(--mono);color:var(--cy);min-width:34px;text-align:right}
+.ctl input[type=range]{-webkit-appearance:none;appearance:none;width:96px;height:3px;border-radius:3px;
+  background:linear-gradient(90deg,#b6cee2,#18a07a);outline:none;cursor:pointer}
+.ctl input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:11px;height:11px;border-radius:50%;
+  background:#fff;border:2px solid var(--cy);cursor:pointer;box-shadow:0 1px 3px rgba(20,40,60,.25)}
+/* 图例原来 10px、直接浮在渐变上，全屏看太小也不够醒目：字号放大到 13px，
+   并加一层浅色底托把它从 3D 场景里"托"出来 */
+.legend{position:absolute;right:18px;bottom:20px;z-index:3;pointer-events:none;
+  font:600 13px/1.55 var(--mono);color:var(--mut);text-align:right;
+  background:rgba(255,255,255,.88);backdrop-filter:blur(8px);
+  border:1px solid var(--line);border-radius:10px;padding:10px 13px;
+  box-shadow:0 2px 10px rgba(24,44,66,.07)}
+.legend>div+div{margin-top:3px}
+.legend .bar{width:118px;height:8px;border-radius:4px;margin:8px 0 6px auto;
+  background:linear-gradient(90deg,#2fbf8f,#d9901e,#d9534f)}
+.hint{position:absolute;left:24px;bottom:74px;z-index:3;pointer-events:none;
+  font:400 10.5px/1 var(--mono);color:#a3b4c6;letter-spacing:.06em}
+.loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  font:500 12px/1 var(--mono);color:var(--mut);letter-spacing:.14em;z-index:2}
+
+/* ---------- 右侧文档 ---------- */
+.doc{padding:56px 60px 120px;max-width:820px;min-width:0;overflow-x:hidden;background:var(--bg)}
+.hero{border-bottom:1px solid var(--line);padding-bottom:34px;margin-bottom:44px}
+.hero .tag{font:600 10px/1 var(--mono);letter-spacing:.24em;color:var(--cy)}
+.hero h1{margin:16px 0 14px;font-size:40px;line-height:1.18;letter-spacing:-.02em;font-weight:700;
+  background:linear-gradient(100deg,#0f2438 10%,#18a07a 62%,#2f7fd0 100%);
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.hero p{margin:0;color:var(--mut);font-size:15.5px;max-width:600px}
+section{margin:0 0 58px;scroll-margin-top:24px}
+.kicker{font:600 10px/1 var(--mono);letter-spacing:.2em;color:var(--dim);margin-bottom:12px}
+h2{font-size:25px;line-height:1.35;margin:0 0 16px;letter-spacing:-.01em;font-weight:650}
+h3{font-size:16px;margin:30px 0 8px;color:#243545;font-weight:600}
+h3::before{content:"▸ ";color:var(--cy);opacity:.85}
+p{margin:0 0 13px;color:#3d4d5f}
+p.lead{color:var(--tx);font-size:15.5px}
+strong{color:#12202e;font-weight:600}
+em{color:var(--am);font-style:normal}
+code{font:500 12.5px/1 var(--mono);background:#eef4fb;color:#1f6fbf;
+  padding:2px 5px;border-radius:4px;white-space:nowrap}
+ul,ol{margin:0 0 14px;padding-left:20px;color:#3d4d5f}
+li{margin-bottom:6px}
+li::marker{color:var(--dim)}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:22px 0 6px;
+  font:500 11.5px/1 var(--mono);color:var(--dim)}
+.flow span{padding:6px 9px;border:1px solid var(--line2);border-radius:5px;background:#fff;color:var(--mut)}
+.flow span.hot{color:#0b6b52;background:rgba(24,160,122,.13);border-color:rgba(24,160,122,.5);font-weight:700}
+.flow span.done{color:#8b9cb0}
+.flow i{color:#c2d0de;font-style:normal}
+.card{background:#fff;border:1px solid var(--line);box-shadow:0 1px 2px rgba(24,44,66,.04);
+  border-radius:12px;padding:20px 22px;margin:20px 0}
+.card.warn{border-color:rgba(217,144,30,.38);background:#fffaf1}
+.card.tip{border-color:rgba(24,160,122,.32);background:#f3fbf9}
+.card h4{margin:0 0 8px;font-size:13px;letter-spacing:.06em;color:var(--am);font-weight:600;
+  font-family:var(--mono);text-transform:uppercase}
+.card.tip h4{color:var(--cy)}
+.card p:last-child,.card ul:last-child{margin-bottom:0}
+table{width:100%;border-collapse:collapse;margin:18px 0;font-size:13.5px}
+th{text-align:left;font:600 11px/1.4 var(--mono);letter-spacing:.1em;color:var(--dim);
+  padding:8px 10px;border-bottom:1px solid var(--line2);text-transform:uppercase;font-weight:600}
+td{padding:10px;border-bottom:1px solid var(--line);color:#3d4d5f;vertical-align:top}
+tr:last-child td{border-bottom:none}
+td:first-child{color:#1a2430;font-weight:500;white-space:nowrap}
+td code{font-size:11.5px;background:none;padding:0;color:#0e7c63}
+pre{background:#f6f9fc;border:1px solid var(--line);border-left:2px solid var(--cy);
+  border-radius:8px;padding:15px 17px;overflow-x:auto;margin:16px 0;font-size:12.5px;line-height:1.75}
+pre code{background:none;padding:0;color:#2a4257;font-size:12.5px;white-space:pre}
+pre .c{color:#8fa3b8}
+pre .k{color:#b3701a}
+pre .s{color:#0e7c63}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:18px 0}
+.mini{border:1px solid var(--line);border-radius:10px;padding:14px 16px;background:#fff}
+.mini h5{margin:0 0 6px;font-size:12.5px;color:#22323f;font-weight:600}
+.mini p{margin:0;font-size:12.5px;color:var(--mut);line-height:1.6}
+dl.gloss{margin:18px 0;display:grid;grid-template-columns:auto 1fr;gap:7px 16px;font-size:13.5px;align-items:start}
+dl.gloss dt{font-family:var(--mono);font-size:12px;color:#0e7c63;white-space:nowrap;padding-top:2px}
+dl.gloss dd{margin:0;color:#3d4d5f}
+
+/* quiz */
+.quiz{display:flex;flex-direction:column;gap:14px;margin-top:18px}
+.q{border:1px solid var(--line);border-radius:11px;padding:16px 18px;background:#fff}
+.qt{font-size:14px;color:#1a2430;margin-bottom:11px;font-weight:500}
+.opts{display:flex;flex-direction:column;gap:7px}
+.opts button{all:unset;cursor:pointer;font-size:13px;color:#3d4d5f;padding:8px 12px;border-radius:7px;
+  border:1px solid var(--line2);background:#fbfdff;transition:.16s}
+.opts button:hover{border-color:#9fb4c8;color:#12202e}
+.opts button.right{border-color:rgba(24,160,122,.6);background:rgba(24,160,122,.1);color:#0b6b52}
+.opts button.wrong{border-color:rgba(217,83,79,.5);background:rgba(217,83,79,.08);color:#a83734}
+.exp{display:none;margin-top:10px;font-size:12.5px;color:var(--mut);border-left:2px solid var(--line2);
+  padding-left:11px;line-height:1.65}
+.exp.show{display:block}
+.score{font:600 12px/1 var(--mono);color:var(--am);letter-spacing:.08em;margin-top:16px}
+.exp .back{display:inline-flex;align-items:center;gap:4px;margin-top:9px;font-size:12px;font-weight:600;
+  color:#17558c;text-decoration:none;border-bottom:1px dashed rgba(23,85,140,.4);cursor:pointer}
+.exp .back:hover{color:#0f3f6b;border-bottom-style:solid}
+section.flash{animation:flashSec 2.4s ease}
+@keyframes flashSec{0%,100%{background:transparent}10%,55%{background:rgba(47,127,208,.075)}}
+.qbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:16px 0 0}
+.qbar .redo{all:unset;cursor:pointer;font:600 11.5px/1 var(--mono);letter-spacing:.06em;color:#17558c;
+  border:1px solid rgba(23,85,140,.28);border-radius:6px;padding:7px 11px;background:#f4f9ff}
+.qbar .redo:hover{background:#e8f2fd;border-color:rgba(23,85,140,.45)}
+.diag{font-size:12.5px;color:#3d4d5f;line-height:1.75;flex:1 1 280px}
+.diag b{color:#0b6b52}
+.diag em{font-style:normal;color:#a83734;font-weight:600}
+.diag i{font-style:normal;color:#17558c}
+.qmark{font-style:normal;display:inline-block;margin-left:9px;font-size:10.5px;font-weight:600;
+  color:#a83734;background:rgba(217,83,79,.08);border:1px solid rgba(217,83,79,.26);
+  border-radius:5px;padding:1px 6px;vertical-align:1px}
+.qnote{font-size:11.5px;font-weight:600;color:#0b6b52}
+.qbadge{font-size:11.5px;font-weight:600;color:#a83734}
+
+footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-size:12px;line-height:1.8}
+
+@media (max-width:960px){
+  .wrap{grid-template-columns:1fr}
+  td:first-child{white-space:normal}
+  table{font-size:12.5px}
+  th,td{padding:8px 6px}
+  .stage{position:relative;height:62vh;border-right:none;border-bottom:1px solid var(--line)}
+  .doc{padding:34px 22px 80px}
+  .hero h1{font-size:30px}
+  .scenePick{flex-direction:row;flex-wrap:wrap;right:12px;left:12px;top:auto;bottom:70px;justify-content:flex-start}
+  .scenePick button{text-align:left;font-size:10px;padding:4px 6px}
+  .ctrls{left:12px;bottom:12px}
+  .legend{display:none}
+  .hint{display:none}
+  .grid2{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ============ 3D 舞台 ============ -->
+  <aside class="stage" id="stage">
+    <canvas id="cv"></canvas>
+    <div class="loading" id="loading">LOADING 3D ENGINE …</div>
+
+    <div class="hud top">
+      <div class="lab">3D LAB · SYNTHESIS</div>
+      <h1 id="scName">电源网络全景</h1>
+      <p class="cap" id="scCap"></p>
+      <div class="hudStat" id="scStat"></div>
+    </div>
+
+    <div class="scenePick" id="scenePick"></div>
+    <div class="ctrls" id="ctrls"></div>
+    <div class="hint">拖拽旋转 · 滚轮缩放 · 右键平移</div>
+    <div class="legend" id="legend"></div>
+  </aside>
+
+  <!-- ============ 文档 ============ -->
+  <main class="doc">
+
+    <header class="hero">
+      <div class="tag">LOGIC SYNTHESIS · RTL TO NETLIST</div>
+      <h1>Synthesis：<br>把「行为」翻译成「门」</h1>
+      <p>写完 RTL，芯片还只是一段<strong>描述行为的文本</strong>——它没说用哪个门、几级逻辑、多大驱动。综合就是这道翻译：把 <code>always @</code> 块变成标准单元与连线，同时决定这颗芯片<strong>七成的时序命运</strong>。本页用 10 个 3D 场景拆开它。</p>
+    </header>
+
+    <section id="s-what" data-scene="overview">
+      <div class="kicker">01 / 定义与定位</div>
+      <h2>综合到底在做什么</h2>
+      <p class="lead">综合（synthesis）= <strong>把寄存器传输级描述，在给定工艺库与约束下，映射成门级网表</strong>。它不是「翻译」，因为同一个 <code>a+b</code> 有几十种门级实现：串行进位还是超前进位、几级逻辑、多大驱动的单元，全由综合工具权衡。</p>
+
+      <table>
+        <thead><tr><th>输入</th><th>内容</th><th>缺了会怎样</th></tr></thead>
+        <tbody>
+          <tr><td>RTL（.v / .sv）</td><td>行为描述：模块、always 块、assign</td><td>没有起点</td></tr>
+          <tr><td>工艺库（.lib / .db）</td><td>每个标准单元的时序、面积、功耗、功能</td><td>不知道该映射到什么门</td></tr>
+          <tr><td>约束（.sdc）</td><td>时钟周期、输入输出延迟、例外路径</td><td>工具按「最快」优化，面积功耗爆表且方向错</td></tr>
+          <tr><td>选项（.tcl）</td><td>effort 等级、面积/时序权重、命名规则</td><td>默认值往往不是你要的</td></tr>
+        </tbody>
+      </table>
+      <p><strong>输出</strong>：门级网表（.v）、面积/时序/功耗报告（.rpt）、SDC（可能被工具补全或改写）、以及一份 <code>.ddc</code>/<code>.db</code> 形式的中间数据库。</p>
+
+      <div class="card warn">
+        <h4>为什么综合比 PR 更值得抠</h4>
+        <p>物理实现能做的只有「局部微调」——挪位置、插 buffer、换 Vt，通常只能改善 10~30% 的违例。而<strong>逻辑级数、层次结构、单元选择在综合那一刻就定了</strong>。一条 40 级逻辑的路径，物理实现再怎么努力也救不回来，只能回综合重做。所以行业里的说法是：<em>时序是综合决定的，PR 只是把它实现出来</em>。</p>
+      </div>
+
+      <h3>它在流程里的位置</h3>
+      <div class="flow">
+        <span>RTL</span><i>→</i>
+        <span class="hot">synthesis</span><i>→</i>
+        <span>DFT 插入</span><i>→</i>
+        <span>floorplan</span><i>→</i>
+        <span>placement</span><i>→</i>
+        <span>CTS / routing</span>
+      </div>
+      <p>注意它在 DFT 之前：综合出的是<strong>纯功能网表</strong>，scan chain 是后面才插进去的。所以综合阶段的时序分析里没有 scan mux，插完 DFT 后时序会变差一点，这个差值要在预算里留出来。</p>
+    </section>
+
+    <section id="s-steps" data-scene="steps">
+      <div class="kicker">02 / 三步走</div>
+      <h2>elaborate → GTECH → map</h2>
+      <p class="lead">几乎所有综合工具内部都是这三段。理解这三段，才知道报错该在哪一段查。</p>
+
+      <h3>第一段：elaborate（ elaboration / 展开）</h3>
+      <p>把 RTL 读进来，展开 <code>generate</code>、展开 <code>parameter</code>、展开 <code>function</code>，把层次结构拍平成一张完整的<strong>通用布尔网络</strong>。这一段只做语法与结构，不碰工艺。</p>
+      <p>常见报错都在这：<code>Error: Cannot find module 'xxx'</code>（漏了文件或 <code>-y</code> 路径）、<code>Warning: Latch inferred</code>（always 块条件不全）、<code>Warning: Port mismatch</code>（位宽不一致）。<strong>latch 推断一定要在这一段清零</strong>，因为它意味着你的 RTL 有未覆盖分支，到后仿会变成真的锁存器。</p>
+
+      <h3>第二段：GTECH（generic technology）</h3>
+      <p>展开后的布尔网络被翻译成<strong>与工艺无关的通用门</strong>：AND/OR/NAND/NOR/DFF/MUX 等。这一步开始做第一轮逻辑优化——常量传播、无关项消除、公共子表达式提取、有限状态机重编码。</p>
+      <p>GTECH 阶段是<strong>唯一「工艺无关」的观察窗口</strong>：这时的面积和时序数字没有物理意义，但逻辑级数和结构是真实的。想评估「我的 RTL 逻辑深不深」，看这里最准。</p>
+
+      <h3>第三段：map（映射 + 优化）</h3>
+      <p>把通用门映射到目标库里<strong>具体的 cell</strong>：一个 2 输入 AND 在库里可能有 4 个驱动强度的版本，选哪个由负载和时序决定。映射完成后还要做多轮增量优化：upsize、buffer 插入、逻辑重构、pin 交换。</p>
+
+      <pre><code><span class="c"># dc_shell 概念骨架（Genus 命名略有差异）</span>
+<span class="k">read_verilog</span>  {rtl/*.v}          <span class="c"># ① 读 RTL</span>
+<span class="k">read_db</span>       ss_0p99v_125c.db   <span class="c">#    读工艺库</span>
+<span class="k">current_design</span> top
+<span class="k">link</span>                             <span class="c"># ② elaborate：展开 + 查缺失</span>
+<span class="k">source</span>        constraints.sdc   <span class="c"># ③ 约束必须在 compile 之前</span>
+<span class="k">check_design</span>                     <span class="c">#    先查，别等编译完才发现</span>
+<span class="k">compile_ultra</span> -gate_clock        <span class="c"># ④ GTECH → map + 优化</span>
+<span class="k">report_qor</span>                       <span class="c"># ⑤ 看结果</span>
+<span class="k">write</span> -hierarchy -format verilog -output netlist.v</code></pre>
+
+      <div class="card tip">
+        <h4>顺序不能颠倒</h4>
+        <p><code>source constraints.sdc</code> 必须在 <code>compile</code> <strong>之前</strong>。约束是优化的目标函数，编译之后再加约束只是「测量」，不会改善任何东西。这是新手最常犯的错：跑完发现违例，补一句约束重跑 <code>report_timing</code>，然后疑惑为什么数字没变。</p>
+      </div>
+    </section>
+
+    <section id="s-lib" data-scene="lib">
+      <div class="kicker">03 / 读库</div>
+      <h2>.lib 里一个 cell 有四个数</h2>
+      <p class="lead">综合的所有决策都建立在库上。看懂了库，就明白了工具的每一个选择——为什么这里选了 X1 而不是 X4，为什么同一个门有两个版本。</p>
+
+      <table>
+        <thead><tr><th>字段</th><th>含义</th><th>怎么用</th></tr></thead>
+        <tbody>
+          <tr><td><code>cell_footprint</code> / <code>area</code></td><td>版图占位面积</td><td>面积成本的唯一来源</td></tr>
+          <tr><td><code>cell_leakage_power</code></td><td>静态漏电</td><td>HVT/LVT 选择的代价项</td></tr>
+          <tr><td><code>delay_model</code> + 时序表</td><td>输入转换 × 输出负载 → 延迟</td><td>NLDM 是二维查找表，CCS/ECSM 是电流波形</td></tr>
+          <tr><td><code>function</code></td><td>布尔表达式</td><td>工具靠它做逻辑等价与重构</td></tr>
+        </tbody>
+      </table>
+
+      <h3>延迟不是一个数，是一张表</h3>
+      <p>同一个 NAND2_X2，输入转换时间从 10 ps 到 200 ps、输出负载从 1 fF 到 30 fF，延迟可能从 12 ps 变到 180 ps——<strong>差 15 倍</strong>。这就是为什么工具需要知道「下游接了多大的负载」才能算延迟，也是为什么一条路径的延迟在 PR 前后会变（线长变了，负载变了）。</p>
+
+      <h3>Vt 家族：三档，两个数量级</h3>
+      <table>
+        <thead><tr><th>Vt</th><th>相对延迟</th><th>相对漏电</th><th>什么时候用</th></tr></thead>
+        <tbody>
+          <tr><td>LVT（低阈值）</td><td>0.75×</td><td>10×</td><td>关键路径救火，面积不变但漏电猛涨</td></tr>
+          <tr><td>SVT（标准）</td><td>1.00×</td><td>1×</td><td>默认，绝大多数逻辑</td></tr>
+          <tr><td>HVT（高阈值）</td><td>1.35×</td><td>0.1×</td><td>非关键路径、大块慢逻辑，省漏电主力</td></tr>
+        </tbody>
+      </table>
+      <p>所以真实项目里，<strong>综合会先全用 LVT 把时序压过去，再做一轮 Vt-swap 把非关键的换回 HVT</strong>。这个「先快后省」的顺序很关键：反过来做（先省再快）会陷入无穷的局部修补。</p>
+
+      <div class="card warn">
+        <h4>库必须和 corner 配对</h4>
+        <p><code>ss_0p99v_125c</code> 这套库里的延迟表本身就是慢角数据，不能再叠加 derate 之外的人为放大。混用 <code>ss</code> 库跑 hold 分析、或者把 <code>ff</code> 库当通用库，得到的所有数字都是废的。<strong>综合至少要跑 ss 和 ff 两套库</strong>：ss 看 setup，ff 看 hold。</p>
+      </div>
+    </section>
+
+    <section id="s-constraint" data-scene="constraint">
+      <div class="kicker">04 / 约束</div>
+      <h2>SDC：告诉工具什么叫「够快」</h2>
+      <p class="lead">没有约束的综合等于没有目标。工具会按「所有路径都尽量快」去优化，结果面积翻倍、功耗爆炸，而且方向未必对——因为真正的瓶颈可能根本不在它优化的地方。</p>
+
+      <table>
+        <thead><tr><th>约束</th><th>命令</th><th>写错的后果</th></tr></thead>
+        <tbody>
+          <tr><td>时钟定义</td><td><code>create_clock -period 2.0</code></td><td>没定义时钟 → 这条路径根本没被分析</td></tr>
+          <tr><td>输入延迟</td><td><code>set_input_delay 0.6 -clock clk [all_inputs]</code></td><td>设 0 → 综合以为端口是理想的，到 PR 全爆</td></tr>
+          <tr><td>输出延迟</td><td><code>set_output_delay 0.8</code></td><td>设太小 → 输出级驱动不足</td></tr>
+          <tr><td>输出负载</td><td><code>set_load 0.05 [all_outputs]</code></td><td>设 0 → 输出级选最弱的驱动</td></tr>
+          <tr><td>例外路径</td><td><code>set_false_path</code> / <code>set_multicycle_path</code></td><td>漏写 → 工具拼命优化本来不用管的路径</td></tr>
+        </tbody>
+      </table>
+
+      <h3>input_delay 设 0 是最贵的错</h3>
+      <p>假设时钟周期 2.0 ns，你把 <code>set_input_delay</code> 设成 0，等于告诉工具「外部数据在时钟沿那一刻才到，我有整整 2.0 ns 可以用」。综合于是把这条路径优化得很松。</p>
+      <p>但真实情况是：外部器件有 Tco、板级有走线延迟、芯片 pad 有延迟，通常要吃掉 0.5~0.8 ns。等到 PR 阶段换成真实约束，这条路径瞬间从「余量 300 ps」变成「违例 400 ps」——而这时候逻辑结构已经冻结了。<strong>input_delay 在综合阶段就要按 spec 给足，宁可保守</strong>。</p>
+
+      <div class="card tip">
+        <h4>先把例外路径清完，再编译</h4>
+        <p>复位、测试模式、静态配置寄存器、跨域同步器——这些路径不该被优化。如果漏写 <code>set_false_path</code>，工具会花大量面积去加速它们，同时把真正关键路径的资源抢走。<strong>先跑一次 <code>report_timing -max_paths 100</code>，把 top 违例逐条确认「是不是真路径」</strong>，这个动作比调 effort 有用得多。</p>
+      </div>
+    </section>
+
+    <section id="s-logic" data-scene="logic">
+      <div class="kicker">05 / 逻辑级数</div>
+      <h2>决定频率的不是门，是「几级门」</h2>
+      <p class="lead">先进工艺里一级 FO4（fanout-of-4 反相器）延迟大约 20~30 ps。所以「这条路径有几级逻辑」几乎就决定了它能跑多快——这是综合阶段最重要的一个数，也是唯一回到 RTL 才有救的数。</p>
+
+      <table>
+        <thead><tr><th>关键路径级数</th><th>组合延迟估算（28nm, 25ps/级）</th><th>对应周期上限</th><th>典型场景</th></tr></thead>
+        <tbody>
+          <tr><td>8~12 级</td><td>200~300 ps</td><td>~1.0 GHz+</td><td>流水线切得细的设计</td></tr>
+          <tr><td>20 级</td><td>~500 ps</td><td>~600 MHz</td><td>普通控制逻辑</td></tr>
+          <tr><td>40 级</td><td>~1000 ps</td><td>~300 MHz</td><td>大位宽加法/比较、多级 mux 树</td></tr>
+          <tr><td>80 级+</td><td>~2000 ps</td><td>~150 MHz</td><td>单周期大乘法、未切流水线的算法块</td></tr>
+        </tbody>
+      </table>
+      <p>注意这只是组合延迟，还要加 Tcq（~100 ps）和 setup/uncertainty（~150 ps），剩下的才是你能用的余量。所以「目标 1 GHz」= 周期 1000 ps，能用的组合延迟只有约 750 ps ≈ 30 级。</p>
+
+      <h3>综合能救什么，不能救什么</h3>
+      <ul>
+        <li><strong>能救</strong>：同一逻辑的等价重构（<code>(a&amp;b)|(a&amp;c)</code> → <code>a&amp;(b|c)</code>）、超前进位代替串行进位、共享公共子表达式。通常能砍掉 20~40% 的级数。</li>
+        <li><strong>不能救</strong>：本质串行的依赖链（一个 64 位比较器的进位链）、单周期大位宽乘法、深度优先的优先级编码。这些只能靠<strong>改架构</strong>——切流水线、拆周期、换算法。</li>
+      </ul>
+
+      <div class="card warn">
+        <h4>综合报「已尽力」的时候</h4>
+        <p>如果综合反复跑都是同一个量级的违例（比如稳定在 −800 ps），调 effort、换 Vt、加大面积都只能改善几十 ps，说明<strong>病根在逻辑级数，不在优化力度</strong>。这时候正确的动作是回 RTL 加一级流水，而不是继续在综合里磨。判断方法：看 <code>report_timing</code> 里逻辑级的延迟占比，超过 70% 就是架构问题。</p>
+      </div>
+    </section>
+
+    <section id="s-opt" data-scene="opt">
+      <div class="kicker">06 / 优化手段</div>
+      <h2>五种武器，各有各的代价</h2>
+      <p class="lead">综合真正能动的只有五件事。知道每件事的「买什么、花什么」，才不会被工具的数字牵着走。</p>
+
+      <table>
+        <thead><tr><th>手段</th><th>买到的</th><th>花的代价</th><th>副作用</th></tr></thead>
+        <tbody>
+          <tr><td>Upsize（加驱动）</td><td>输出转换更快、线延迟更小</td><td>面积、动态功耗</td><td>输入电容变大，<strong>可能拖慢上一级</strong></td></tr>
+          <tr><td>Buffer 插入</td><td>长线分段、扇出解耦</td><td>面积 + 一级延迟</td><td>插多了反而变慢，级数上升</td></tr>
+          <tr><td>逻辑重构</td><td>减少级数、共享子表达式</td><td>几乎免费</td><td>可读性变差，网表难 debug</td></tr>
+          <tr><td>Pin swap（引脚交换）</td><td>把关键信号接到更快的输入脚</td><td>免费</td><td>只在单元内部等价，需工具支持</td></tr>
+          <tr><td>降 Vt / 换 LVT</td><td>延迟直接降 25%</td><td>漏电 ×10</td><td>大面积用会把静态功耗打爆</td></tr>
+          <tr><td>Retiming</td><td>把寄存器穿过组合逻辑挪位置，平衡两级</td><td>功能等价但结构变了</td><td>网表与 RTL 对不上，验证/DFT 都麻烦</td></tr>
+        </tbody>
+      </table>
+
+      <h3>upsize 有个反直觉的坑</h3>
+      <p>把驱动从 X2 加到 X8，输出变快，但<strong>输入电容也变成 4 倍</strong>。如果这一级的驱动来自一条已经很紧的路径，upsize 会把违例从后级推到前级——你会看到「修好了这条，另一条冒出来」，来回拉锯。这就是为什么工具做的是<strong>全局的增量优化</strong>而不是逐条修：它需要同时看上下游。</p>
+
+      <div class="card tip">
+        <h4>修违例的优先顺序</h4>
+        <p>① 先删假路径（<code>false_path</code>）——很多「违例」根本不该存在；<br>
+        ② 再逻辑重构（免费，不花面积）；<br>
+        ③ 再 upsize / 降 Vt（花面积和漏电，但立竿见影）；<br>
+        ④ 最后插 buffer（有延迟成本，容易越修越糟）；<br>
+        ⑤ retiming 慎用（验证成本高）。</p>
+      </div>
+    </section>
+
+    <section id="s-tradeoff" data-scene="tradeoff">
+      <div class="kicker">07 / 三角权衡</div>
+      <h2>面积、时序、功耗，只能挑两个</h2>
+      <p class="lead">综合的 effort 旋钮本质上是在这个三角里选一个点。工具没有「全都要」的选项——你必须说清楚哪个是硬指标，哪个可以退。</p>
+
+      <table>
+        <thead><tr><th>设定</th><th>工具行为</th><th>结果</th></tr></thead>
+        <tbody>
+          <tr><td>面积优先</td><td>选最小单元、共享逻辑、少插 buffer</td><td>面积 −20%，时序余量被吃光，漏电低</td></tr>
+          <tr><td>时序优先（默认）</td><td>upsize + 降 Vt 拼命压延迟</td><td>时序达标，面积 +30%，漏电 ×3</td></tr>
+          <tr><td>功耗优先</td><td>优先 HVT、开 clock gating、限翻转</td><td>漏电 −60%，时序变紧，需降频</td></tr>
+        </tbody>
+      </table>
+
+      <h3>为什么「综合省下的面积，PR 要还三倍」</h3>
+      <p>把面积压到 65% 利用率，综合出来的网表看起来很漂亮。但到 placement 阶段，密度太高导致布线绕远、拥塞，工具只能插大量 buffer 去解 DRV——<strong>这些 buffer 会把面积吃回去，还把时序拖坏</strong>。真实项目里，综合阶段的合理利用率通常在 70~75%，留出物理实现的空间。</p>
+
+      <div class="card warn">
+        <h4>别用综合的面积数字做决策</h4>
+        <p>综合阶段的面积是<strong>纯单元面积</strong>，不含布线资源、不含 CTS 的时钟树 buffer、不含 DFT 的 scan 逻辑、不含 ECO spare cell。真实版图面积通常是综合数字的 <strong>1.4~1.8 倍</strong>。拿综合数字去估算 die size，会低估 40% 以上。</p>
+      </div>
+    </section>
+
+    <section id="s-naming" data-scene="naming">
+      <div class="kicker">08 / 层次与命名</div>
+      <h2>ungroup 换来优化自由度，也换走了可调试性</h2>
+      <p class="lead">综合默认会保留 RTL 的层次结构。但层次边界会<strong>挡住跨模块的逻辑优化</strong>——边界两侧的门没法被合并、没法共享、没法互相 upsize。</p>
+
+      <table>
+        <thead><tr><th>做法</th><th>优化自由度</th><th>可调试性</th><th>什么时候用</th></tr></thead>
+        <tbody>
+          <tr><td>保留层次（默认）</td><td>低（边界冻结）</td><td>高（网表与 RTL 一一对应）</td><td>调试期、需要后仿对齐</td></tr>
+          <tr><td><code>ungroup</code> 全部</td><td>高（跨模块优化）</td><td>低（层次全平，难定位）</td><td>最终量产版本，追求 PPA</td></tr>
+          <tr><td>部分 <code>ungroup</code></td><td>中</td><td>中</td><td>只打平关键路径穿过的模块（最常用）</td></tr>
+          <tr><td><code>set_dont_touch</code></td><td>无（完全不优化）</td><td>最高</td><td>IP 核、模拟模块、已收敛的子块</td></tr>
+        </tbody>
+      </table>
+
+      <h3>命名规则不是小事</h3>
+      <p>综合默认会给每个门起名，如 <code>u_core/U1234</code>。如果 <code>U1234</code> 每次编译都变，就没法做 ECO——你无法说「把上次那个 U1234 换个驱动」。<strong>量产项目一定要定死命名规则</strong>：按 RTL 信号名派生（<code>u_core/n_state_reg[3]__gate_12</code>），保证多次编译的对应关系稳定。</p>
+
+      <div class="card tip">
+        <h4>dont_touch 用多了会反噬</h4>
+        <p>为了「保护」某个模块而加 <code>set_dont_touch</code>，结果是这块完全不优化，违例只能从别处补。如果这块正好在关键路径上，就会变成死结。<strong>用法是「只保护确实不能动的」（IP、模拟、已流片子块），不是「保护我懒得调的部分」</strong>。</p>
+      </div>
+    </section>
+
+    <section id="s-qor" data-scene="qor">
+      <div class="kicker">09 / 综合后必查</div>
+      <h2>五项不查，等于没做</h2>
+      <p class="lead">综合跑完看到 <code>compile</code> 没有 error 就往下走，是最危险的。下面五项每一项都对应一类真实翻车。</p>
+
+      <table>
+        <thead><tr><th>检查</th><th>命令</th><th>看什么</th></tr></thead>
+        <tbody>
+          <tr><td>未约束路径</td><td><code>report_timing -unconstrained</code></td><td>必须为空。有输出就说明有时钟没定义、或端口没约束</td></tr>
+          <tr><td>时序汇总</td><td><code>report_qor</code></td><td>WNS、TNS、违例路径数、按 path group 分开看</td></tr>
+          <tr><td>设计规则</td><td><code>report_constraint -all_violators</code></td><td>max_transition / max_capacitance / max_fanout 违例</td></tr>
+          <tr><td>面积与单元</td><td><code>report_area</code> / <code>report_cell</code></td><td>总面积、各类 cell 占比、LVT 用了多少</td></tr>
+          <tr><td>设计一致性</td><td><code>check_design</code></td><td>latch、multiple driver、floating net、端口悬空</td></tr>
+        </tbody>
+      </table>
+
+      <h3>unconstrained 为什么排第一</h3>
+      <p>因为<strong>未约束的路径不参与分析，也就不会出现在 WNS 里</strong>。你可能看到 WNS +20 ps 一片绿，同时有 300 条路径根本没被检查——到 PR 加上真实约束才发现全爆。这个坑每年都有人踩。</p>
+      <p>典型来源：内部生成的时钟没 <code>create_clock</code>、门控时钟的输出没定义、跨域路径只写了 false_path 但忘了同步器本身的约束、以及 <code>set_case_analysis</code> 用错导致整块逻辑被常量折叠。</p>
+
+      <div class="card warn">
+        <h4>DRV 违例在综合阶段就要清</h4>
+        <p>max_transition 超限会让下游延迟计算失真（库的查找表在边界外是外插值），max_fanout 超限会让真实延迟远超估计。这些在综合阶段看着「不影响 WNS」，但到 PR 会变成大量真实违例。<strong>综合报告里 DRV 违例应该是 0 才往下走</strong>。</p>
+      </div>
+    </section>
+
+    <section id="s-flow" data-scene="flow">
+      <div class="kicker">10 / 流程与命令</div>
+      <h2>一次完整的综合</h2>
+      <p class="lead">把前面九节串成一条命令流。真实项目还会有多 corner、多场景、增量编译，但骨架就是这个。</p>
+
+      <pre><code><span class="c"># ===== 1. 环境准备 =====</span>
+<span class="k">set</span> target_library  "ss_0p99v_125c.db"     <span class="c"># 映射目标（慢角）</span>
+<span class="k">set</span> link_library    "* $target_library"    <span class="c"># 实例化时查的库</span>
+<span class="k">set</span> symbol_library  "smic28.sdb"
+
+<span class="c"># ===== 2. 读设计 =====</span>
+<span class="k">read_verilog</span> {rtl/top.v rtl/*.v}
+<span class="k">current_design</span> top
+<span class="k">link</span>
+<span class="k">check_design</span> &gt; rpt/check_design.rpt   <span class="c"># 先查 latch / 多驱动</span>
+
+<span class="c"># ===== 3. 约束 =====</span>
+<span class="k">source</span> constraints.sdc
+<span class="k">check_timing</span> &gt; rpt/check_timing.rpt    <span class="c"># 未约束路径在这里暴露</span>
+
+<span class="c"># ===== 4. 编译 =====</span>
+<span class="k">compile_ultra</span> -gate_clock -retime       <span class="c"># 优化 + 门控时钟 + 可选 retiming</span>
+
+<span class="c"># ===== 5. 验收 =====</span>
+<span class="k">report_qor</span>            &gt; rpt/qor.rpt
+<span class="k">report_timing</span> -max_paths 50 &gt; rpt/timing.rpt
+<span class="k">report_constraint</span> -all_violators &gt; rpt/drv.rpt
+<span class="k">report_area</span>          &gt; rpt/area.rpt
+
+<span class="c"># ===== 6. 输出 =====</span>
+<span class="k">write</span> -hierarchy -format verilog -output netlist/top.v
+<span class="k">write_sdc</span> netlist/top.sdc                <span class="c"># 工具可能补了约束，要一起交</span>
+<span class="k">write_sdf</span> netlist/top.sdf                <span class="c"># 后仿用</span></code></pre>
+
+      <h3>交付物清单</h3>
+      <table>
+        <thead><tr><th>文件</th><th>给谁</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td><code>netlist.v</code></td><td>PR / DFT</td><td>门级网表，PR 的输入</td></tr>
+          <tr><td><code>top.sdc</code></td><td>PR</td><td>综合后的约束，可能被工具补全过</td></tr>
+          <tr><td><code>top.sdf</code></td><td>后仿</td><td>标准延时格式，用于门级仿真</td></tr>
+          <tr><td><code>*.rpt</code></td><td>自己 / 评审</td><td>QoR 报告，评审时逐项对</td></tr>
+          <tr><td><code>top.ddc</code> / <code>.db</code></td><td>下游工具</td><td>含全部上下文，比重新读网表快</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="s-gloss" data-scene="null">
+      <div class="kicker">11 / 术语表</div>
+      <h2>这一课的名词</h2>
+      <table class="gloss">
+        <thead><tr><th>术语</th><th>全称</th><th>一句话</th></tr></thead>
+        <tbody>
+          <tr><td>RTL</td><td>Register Transfer Level</td><td>寄存器传输级，综合的输入</td></tr>
+          <tr><td>GTECH</td><td>Generic Technology</td><td>与工艺无关的通用门网表</td></tr>
+          <tr><td>SDC</td><td>Synopsys Design Constraints</td><td>约束文件格式，全行业通用</td></tr>
+          <tr><td>NLDM</td><td>Non-Linear Delay Model</td><td>二维查找表延迟模型</td></tr>
+          <tr><td>CCS / ECSM</td><td>Composite Current Source</td><td>基于电流波形的更精确延迟模型</td></tr>
+          <tr><td>Vt</td><td>Threshold Voltage</td><td>阈值电压，分 LVT/SVT/HVT 三档</td></tr>
+          <tr><td>FO4</td><td>Fanout of 4</td><td>扇出 4 的反相器延迟，工艺速度基准</td></tr>
+          <tr><td>WNS</td><td>Worst Negative Slack</td><td>最差的一条 slack</td></tr>
+          <tr><td>TNS</td><td>Total Negative Slack</td><td>所有违例 slack 之和</td></tr>
+          <tr><td>DRV</td><td>Design Rule Violation</td><td>转换/电容/扇出超限</td></tr>
+          <tr><td>QoR</td><td>Quality of Results</td><td>综合结果的整体质量指标</td></tr>
+          <tr><td>ECO</td><td>Engineering Change Order</td><td>定稿后的增量改动</td></tr>
+          <tr><td>Retiming</td><td>—</td><td>把寄存器穿过组合逻辑挪位置</td></tr>
+          <tr><td>Ungroup</td><td>—</td><td>打平层次边界，换取跨模块优化</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="s-quiz" data-scene="null">
+      <div class="kicker">12 / 自测</div>
+      <h2>检验一下</h2>
+      <div class="quiz" id="quiz"></div>
+      <div class="score" id="score">已完成 0/6</div>
+    </section>
+
+    <footer>
+      内容基于通用数字后端流程整理：命令骨架对应 dc_shell / Design Compiler，Genus 命名略有差异；工艺数字以 28nm 量级为例，具体值随工艺与库变化。<br>
+      3D 场景为教学抽象模型，比例与真实版图无关。
+    </footer>
+
+  </main>
+
+
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const stageEl  = document.getElementById('stage');
+const canvas   = document.getElementById('cv');
+const loading  = document.getElementById('loading');
+const scNameEl = document.getElementById('scName');
+const scCapEl  = document.getElementById('scCap');
+const scStatEl = document.getElementById('scStat');
+const ctrlsEl  = document.getElementById('ctrls');
+const pickEl   = document.getElementById('scenePick');
+const legendEl = document.getElementById('legend');
+
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+const scn = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 300);
+camera.position.set(16, 13, 20);
+
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.dampingFactor = 0.085;
+controls.minDistance = 5;
+controls.maxDistance = 70;
+controls.maxPolarAngle = Math.PI * 0.495;
+controls.target.set(0, 0.5, 0);
+
+/* 灯光/网格按浅色底重调：半球光的地面色由近黑改浅（否则物体底/侧面发黑），
+   环境光抬亮，网格由深蓝改浅灰蓝（深网格在 #fbfcfd 上会显脏） */
+scn.add(new THREE.HemisphereLight(0xffffff, 0xdfe8f2, 1.5));
+const dl1 = new THREE.DirectionalLight(0xffffff, 1.35); dl1.position.set(14, 20, 11); scn.add(dl1);
+const dl2 = new THREE.DirectionalLight(0xbcd8f5, 0.5); dl2.position.set(-16, 9, -13); scn.add(dl2);
+
+const grid = new THREE.GridHelper(60, 60, 0xb9cbdb, 0xdae4ee);
+grid.position.y = -0.45;
+grid.material.transparent = true; grid.material.opacity = 0.85;
+scn.add(grid);
+
+/* ---------------- 基础工具 ---------------- */
+const boxGeo   = new THREE.BoxGeometry(1, 1, 1);
+const boxEdges = new THREE.EdgesGeometry(boxGeo);
+const dummy    = new THREE.Object3D();
+
+const matCache = new Map();
+function mat(color, o){
+  o = o || {};
+  const key = color + '|' + (o.r||'') + '|' + (o.m||'') + '|' + (o.tr?1:0) + '|' + (o.op||'');
+  if(!matCache.has(key)){
+    matCache.set(key, new THREE.MeshStandardMaterial({
+      color: color,
+      roughness: o.r !== undefined ? o.r : 0.62,
+      metalness: o.m !== undefined ? o.m : 0.26,
+      transparent: !!o.tr,
+      opacity: o.op !== undefined ? o.op : 1
+    }));
+  }
+  return matCache.get(key);
+}
+const lineCache = new Map();
+function matLine(c, op){
+  op = op === undefined ? 0.55 : op;
+  const k = c + '|' + op;
+  if(!lineCache.has(k)) lineCache.set(k, new THREE.LineBasicMaterial({color:c, transparent:true, opacity:op}));
+  return lineCache.get(k);
+}
+function bx(w, h, d, x, y, z, color, o){
+  o = o || {};
+  x = x || 0; y = y || 0; z = z || 0;
+  const m = new THREE.Mesh(boxGeo, mat(color || 0x2c4a63, o));
+  m.scale.set(w, h, d);
+  m.position.set(x, y, z);
+  if(o.edge) m.add(new THREE.LineSegments(boxEdges, matLine(o.edge, o.eop)));
+  return m;
+}
+function edgeBox(w, h, d, x, y, z, color, op){
+  const e = new THREE.LineSegments(boxEdges, matLine(color, op === undefined ? 0.7 : op));
+  e.scale.set(w, h, d); e.position.set(x, y, z);
+  return e;
+}
+function polyline(pts, color, op){
+  const g = new THREE.BufferGeometry().setFromPoints(pts.map(p => new THREE.Vector3(p[0], p[1], p[2])));
+  return new THREE.Line(g, matLine(color, op === undefined ? 0.5 : op));
+}
+function rnd(a, b){ return a + Math.random() * (b - a); }
+
+/* 动态改色要用独立材质，不能走 mat() 缓存（缓存按颜色 key，改一个会串一片） */
+function matDyn(color, o){
+  o = o || {};
+  return new THREE.MeshStandardMaterial({
+    color: color,
+    roughness: o.r !== undefined ? o.r : 0.62,
+    metalness: o.m !== undefined ? o.m : 0.26,
+    transparent: !!o.tr,
+    opacity: o.op !== undefined ? o.op : 1
+  });
+}
+
+/* ---------------- Synthesis 通用：配色与时间轴 helper ---------------- */
+const C_SLATE = 0xf2f6fa, C_EDGE2 = 0xcfd9e4;
+const C_RTL = 0x2f7fd0, C_GEN = 0x7a5cd6, C_CELL = 0x18a07a,
+      C_MET2 = 0x4a7ba8, C_HOT2 = 0xd9534f, C_WARN2 = 0xd9901e;
+
+/* 时间轴：1 ps = 0.0072 场景单位，2000 ps 正好铺满 14.4 单位宽 */
+const TX = 0.0072, TX0 = -7.2;
+function tSeg(p0, p1, y, z, h, d, color, o){
+  const w = Math.max(0.04, (p1 - p0) * TX);
+  return bx(w, h, d, TX0 + ((p0 + p1) / 2) * TX, y, z, color, o || {});
+}
+/* 竖柱：把 ps 换成柱高，用于「级数/延迟」这类量 */
+function tBar(ps, x, z, color, base, w, d, o){
+  const h = Math.max(0.06, ps * 0.0035);
+  return bx(w || 1.0, h, d || 1.0, x, (base || 0) + h / 2, z, color, o || {});
+}
+
+/* ---------------- 场景 1：综合在做什么 ---------------- */
+function buildOverview(){
+  const g = new THREE.Group();
+  g.add(bx(18, 0.24, 7.4, 0, -0.32, 0, C_SLATE, {edge:C_EDGE2, eop:0.9}));
+
+  /* 五段管线：RTL 只是文本，netlist 已经是具体的门 */
+  const stages = [
+    {x:-7.2, c:C_RTL,  h:1.0, op:0.55},
+    {x:-3.6, c:C_GEN,  h:1.9, op:0.70},
+    {x: 0.0, c:C_GEN,  h:2.8, op:0.85},
+    {x: 3.6, c:C_CELL, h:3.4, op:0.95},
+    {x: 7.2, c:C_CELL, h:2.2, op:0.80}
+  ];
+  stages.forEach(function(s){
+    g.add(bx(2.3, s.h, 2.7, s.x, s.h / 2, 0, s.c,
+      {tr:true, op:s.op, edge:0x8fb0c9, eop:0.4}));
+  });
+  /* 段间箭头：用细长条，1px 线在白底几乎看不见 */
+  for(let i = 0; i < 4; i++){
+    const x0 = -7.2 + i * 3.6;
+    g.add(bx(1.0, 0.10, 0.20, x0 + 1.8, 0.62, 0, 0x9fb4c8, {}));
+    g.add(bx(0.22, 0.44, 0.44, x0 + 2.3, 0.62, 0, 0x9fb4c8, {}));
+  }
+  /* 右侧网表上撒几个小方块，暗示「已经是具体的门」 */
+  for(let i = 0; i < 7; i++){
+    g.add(bx(0.36, 0.16, 0.36, 6.2 + (i % 3) * 0.8, 2.3 + Math.floor(i / 3) * 0.5,
+       -0.7 + (i % 3) * 0.7, 0x0f7a5c, {tr:true, op:0.85}));
+  }
+  /* 左侧 RTL 只有一块平板：还没被翻译，没有面积也没有延迟 */
+  g.add(bx(1.9, 0.10, 2.2, -7.2, 1.02, 0, 0x6f9ec8, {tr:true, op:0.9}));
+
+  return {
+    group: g,
+    legend: '<div style="color:#2f7fd0">■ 行为描述（RTL，无面积无延迟）</div>' +
+            '<div style="color:#7a5cd6">■ 中间表示（展开 / 通用门）</div>' +
+            '<div style="color:#18a07a">■ 已映射的门级网表</div>',
+    stat: function(){
+      return '输入 <b>RTL + .lib + .sdc</b> · 输出 <b>netlist.v + .sdc + .sdf</b> · ' +
+             '五段管线 · 综合定下<b>约 70% 的时序命运</b>';
+    },
+    cam: {p: [5.5, 9.0, 16.5], t: [0, 1.6, 0]}
+  };
+}
+
+/* ---------------- 场景 2：elaborate → GTECH → map ---------------- */
+function buildSteps(){
+  const g = new THREE.Group();
+  g.add(bx(18, 0.24, 8.4, 0, -0.32, 0, C_SLATE, {edge:C_EDGE2, eop:0.9}));
+
+  const G1 = new THREE.Group(); G1.position.x = -5.4; g.add(G1);
+  const G2 = new THREE.Group(); G2.position.x = 0;    g.add(G2);
+  const G3 = new THREE.Group(); G3.position.x = 5.4;  g.add(G3);
+
+  /* 第一段：RTL 只有 3 个大的行为块，平铺成一排（不是阶梯，阶段之间才可比） */
+  for(let i = 0; i < 3; i++){
+    G1.add(bx(1.5, 1.5, 3.2, -1.9 + i * 1.9, 0.75, 0, C_RTL,
+      {tr:true, op:0.9, edge:0x1f5f9e, eop:0.45}));
+  }
+  /* 第二段：展开成通用布尔网络（3×3 小门，每个都比 RTL 块小得多） */
+  for(let i = 0; i < 9; i++){
+    const c = i % 3, r = Math.floor(i / 3);
+    G2.add(bx(1.35, 0.62, 1.5, -2.3 + c * 2.3, 0.31, -2.2 + r * 2.2, C_GEN,
+      {tr:true, op:0.88, edge:0x5a3fb0, eop:0.45}));
+  }
+  /* 第三段：映射到库里具体的 cell，宽窄不一（驱动强度不同） */
+  const sizes = [1.0, 1.5, 2.0, 0.8, 1.2, 1.8, 0.9, 1.4, 1.6, 1.1, 1.7, 1.3];
+  for(let i = 0; i < 12; i++){
+    const c = i % 4, r = Math.floor(i / 4);
+    G3.add(bx(sizes[i], 0.50, 1.1, -2.7 + c * 1.85, 0.25, -2.0 + r * 2.0, C_CELL,
+      {tr:true, op:0.9, edge:0x0f7a5c, eop:0.4}));
+  }
+
+  /* 两条地面分界带：让「三段」在视觉上真的是三段，而不是一堆块 */
+  [-2.85, 2.85].forEach(function(x){
+    g.add(bx(0.30, 0.05, 8.2, x, 0.02, 0, 0x8ba3bb, {tr:true, op:0.6}));
+  });
+
+  const st = {s: 2};
+  function apply(){
+    G2.visible = st.s >= 1;
+    G3.visible = st.s >= 2;
+  }
+  apply();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'range', label: '推进到第几段', min: 0, max: 2, step: 1, value: st.s,
+      fmt: function(v){ return ['① elaborate', '② GTECH', '③ map'][v]; },
+      on: function(v){ st.s = v; apply(); }
+    }],
+    legend: '<div style="color:#2f7fd0">■ RTL 行为块（3 个）</div>' +
+            '<div style="color:#7a5cd6">■ 展开后的通用布尔网络（9 个通用门）</div>' +
+            '<div style="color:#18a07a">■ 映射后的库单元（12 个，驱动大小不一）</div>',
+    stat: function(){
+      if(st.s === 0) return 'elaborate：展开 generate / parameter / function · ' +
+        '此时<b>只查语法与结构</b> · latch 推断必须在这一段清零';
+      if(st.s === 1) return 'GTECH：翻译成 AND/NAND/DFF/MUX 等<b>与工艺无关</b>的门 · ' +
+        '唯一能看「逻辑级数」的窗口 · 面积时序数字还没有物理意义';
+      return 'map：映射到库里<b>具体 cell</b>（同一个 AND 有 4 种驱动）· ' +
+        '再做 upsize / buffer / 重构 · 这时才有真实的面积与延迟';
+    },
+    cam: {p: [2.5, 10.5, 17.5], t: [0, 0.8, 0]}
+  };
+}
+
+/* ---------------- 场景 3：读库，延迟是一张表 ---------------- */
+function buildLib(){
+  const g = new THREE.Group();
+  g.add(bx(15, 0.24, 9.4, 0, -0.32, 0, C_SLATE, {edge:C_EDGE2, eop:0.9}));
+
+  const VOLTS_K = [
+    {n: 'LVT', k: 0.75, c: C_CELL,  z:  2.6},
+    {n: 'SVT', k: 1.00, c: C_RTL,   z:  0.0},
+    {n: 'HVT', k: 1.35, c: C_WARN2, z: -2.6}
+  ];
+  const LOADS = [1, 4, 10, 20];
+  const SLEWS = [10, 40, 100, 200];      /* 输入转换时间 ps */
+
+  /* NLDM 是二维查找表：延迟 ≈ 基准 × Vt系数 × 负载项 × 转换项。
+     名义点（4 fF / 40 ps）约 26 ps；两维都拉到极值差约 16 倍，
+     这就是讲义里「同一个门延迟能差十几倍」的来源。 */
+  function delay(k, load, slew){
+    return 35 * k * (0.45 + 0.085 * load) * (0.55 + 0.010 * slew);
+  }
+  const BAR_K = 0.052;    /* ps → 场景单位：192 ps → 9.98 单位，柱子够高才看得出差别 */
+
+  /* 柱阵按 Vt 分三行（z），按负载分四列（x）；每行柱子都从同一块底板长出 */
+  const X0 = -5.1, DX = 3.4;
+  const bars = [];
+  VOLTS_K.forEach(function(v){
+    LOADS.forEach(function(ld, j){
+      const d = delay(v.k, ld, SLEWS[1]);
+      const b = tBar(d * BAR_K / 0.0035, X0 + j * DX, v.z, v.c);
+      bars.push(b);
+      g.add(b);
+    });
+  });
+
+  /* 高亮：选中那一列的地面窄带（贴地，不往上长，避免挡住柱子与数据） */
+  const slice = bx(2.4, 0.06, 10.0, X0 + DX, 0.02, 0, C_GEN, {tr:true, op:0.55});
+  g.add(slice);
+
+  const st = {j: 1, s: 1};
+  function apply(){
+    slice.position.x = X0 + st.j * DX;
+    /* 转换时间变了要重算柱高——这也正好演示「同一负载下转换慢会怎样」 */
+    let i = 0;
+    VOLTS_K.forEach(function(v){
+      LOADS.forEach(function(ld){
+        const b = bars[i++];
+        const h = Math.max(0.06, delay(v.k, ld, SLEWS[st.s]) * BAR_K);
+        b.scale.y = h;
+        b.position.y = h / 2;
+      });
+    });
+  }
+  apply();
+
+  return {
+    group: g,
+    controls: [
+      {
+        type: 'range', label: '输出负载', min: 0, max: 3, step: 1, value: st.j,
+        fmt: function(v){ return LOADS[v] + ' fF'; },
+        on: function(v){ st.j = v; apply(); }
+      },
+      {
+        type: 'range', label: '输入转换', min: 0, max: 3, step: 1, value: st.s,
+        fmt: function(v){ return SLEWS[v] + ' ps'; },
+        on: function(v){ st.s = v; apply(); }
+      }
+    ],
+    legend: '<div style="color:#18a07a">■ LVT 低阈值（快，漏电 ×10）</div>' +
+            '<div style="color:#2f7fd0">■ SVT 标准（默认）</div>' +
+            '<div style="color:#d9901e">■ HVT 高阈值（慢 35%，漏电 ×0.1）</div>',
+    stat: function(){
+      const ld = LOADS[st.j], sw = SLEWS[st.s];
+      const a = Math.round(delay(0.75, ld, sw)),
+            b = Math.round(delay(1.00, ld, sw)),
+            c = Math.round(delay(1.35, ld, sw));
+      const lo = delay(1.0, 1, 10), hi = delay(1.0, 20, 200);
+      return '负载 <b>' + ld + ' fF</b> · 转换 <b>' + sw + ' ps</b> · LVT <b>' + a +
+             ' ps</b> · SVT <b>' + b + ' ps</b> · HVT <b>' + c + ' ps</b> · 两维都拉满 vs 都拉最小，延迟差 <b>' +
+             Math.round(hi / lo) + '×</b>';
+    },
+    cam: {p: [10.5, 10.0, 15.0], t: [0, 1.8, 0]}
+  };
+}
+
+/* ---------------- 场景 4：SDC，input_delay 吃掉多少 ---------------- */
+function buildConstraint(){
+  const g = new THREE.Group();
+  g.add(bx(16.4, 0.24, 6.0, 0, -0.32, 0, C_SLATE, {edge:C_EDGE2, eop:0.9}));
+
+  const PERIOD = 2000, TCQ = 100, SETUP = 100, UNC = 50;
+  const dyn = new THREE.Group(); g.add(dyn);
+
+  let inpd = 400;
+  function draw(){
+    while(dyn.children.length) dyn.remove(dyn.children[0]);
+    const logic = PERIOD - TCQ - inpd - SETUP - UNC;
+    /* 一条 2000 ps 的横轴，按段染色。段块做成有厚度的方柱（不是扁片），
+       浅色底下扁平的长条几乎看不出体积，也就不像一根「时间轴」。 */
+    const Y = 1.15, H = 1.9, D = 2.0;
+    dyn.add(tSeg(0, TCQ, Y, 0, H, D, C_MET2, {edge:0x2f5d86, eop:0.45}));
+    dyn.add(tSeg(TCQ, TCQ + inpd, Y, 0, H, D, C_WARN2, {edge:0xb07010, eop:0.45}));
+    dyn.add(tSeg(TCQ + inpd, TCQ + inpd + Math.max(logic, 0), Y, 0, H, D,
+      logic > 600 ? C_CELL : C_HOT2, {edge:0x0f7a5c, eop:0.45}));
+    dyn.add(tSeg(PERIOD - SETUP - UNC, PERIOD, Y, 0, H, D, 0x8b9cb0, {}));
+    /* 周期终点：一条竖板，越过它就是这个周期装不下 */
+    dyn.add(bx(0.16, H + 1.0, D + 1.0, TX0 + PERIOD * TX, Y + 0.5, 0, C_HOT2, {tr:true, op:0.85}));
+    /* 底板：让这根轴「站在」某个东西上 */
+    dyn.add(bx((PERIOD) * TX + 0.5, 0.08, D + 0.5, TX0 + PERIOD * TX / 2, 0.16, 0, 0xb9cbdb, {tr:true, op:0.8}));
+  }
+  draw();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'range', label: 'input_delay', min: 0, max: 1000, step: 50, value: inpd,
+      fmt: function(v){ return v + ' ps'; },
+      on: function(v){ inpd = v; draw(); }
+    }],
+    legend: '<div style="color:#4a7ba8">■ Tcq 100 ps（工艺决定，动不了）</div>' +
+            '<div style="color:#d9901e">■ input_delay（外部器件的延迟）</div>' +
+            '<div style="color:#18a07a">■ 留给组合逻辑的预算</div>' +
+            '<div style="color:#d9534f">— 2000 ps 周期终点</div>',
+    stat: function(){
+      const logic = PERIOD - TCQ - inpd - SETUP - UNC;
+      const lv = Math.round(logic / 25);
+      const risk = logic > 1200 ? '低' : (logic > 800 ? '中' : '高');
+      const col = logic > 1200 ? '#18a07a' : (logic > 800 ? '#d9901e' : '#d9534f');
+      return 'input_delay <b>' + inpd + ' ps</b> · 可用组合时间 <b>' + logic +
+             ' ps</b>（≈ <b>' + lv + ' 级</b> FO4）· 风险 <b style="color:' + col + '">' + risk + '</b>';
+    },
+    cam: {p: [1.6, 7.4, 12.2], t: [0, 1.0, 0]}
+  };
+}
+
+/* ---------------- 场景 5：逻辑级数决定频率 ---------------- */
+function buildLogic(){
+  const g = new THREE.Group();
+  g.add(bx(16.4, 0.24, 7.2, 0, -0.32, 0, C_SLATE, {edge:C_EDGE2, eop:0.9}));
+
+  const dyn = new THREE.Group(); g.add(dyn);
+  const TARGET = 1000;   /* 目标周期 1 GHz */
+  let lv = 30;
+
+  function draw(){
+    while(dyn.children.length) dyn.remove(dyn.children[0]);
+    const logicPs = lv * 25;
+    const total = 100 + logicPs + 150;
+    const ok = total <= TARGET;
+    /* 时间轴：做成有体积的方柱（同 constraint 那根），三色分段 + 目标竖板 */
+    const Y = 1.15, H = 1.9, D = 2.0;
+    dyn.add(tSeg(0, 100, Y, 0, H, D, C_MET2, {edge:0x2f5d86, eop:0.45}));
+    dyn.add(tSeg(100, 100 + logicPs, Y, 0, H, D,
+      ok ? C_CELL : C_HOT2, {edge:0x0f7a5c, eop:0.45}));
+    dyn.add(tSeg(100 + logicPs, total, Y, 0, H, D, 0x8b9cb0, {}));
+    /* 底板 */
+    dyn.add(bx(Math.max(total, TARGET) * TX + 0.6, 0.08, D + 0.5,
+      TX0 + Math.max(total, TARGET) * TX / 2, 0.16, 0, 0xb9cbdb, {tr:true, op:0.8}));
+    /* 目标周期竖板：比时间轴高出一截，才看得见「有没有越线」 */
+    dyn.add(bx(0.18, H + 1.3, D + 1.2, TX0 + TARGET * TX, Y + 0.6, 0,
+      C_WARN2, {tr:true, op:0.9}));
+
+    /* 级数可视化：每级一个小方块，摆在时间轴的后方（z 负向），不挡轴 */
+    const n = Math.min(lv, 60);
+    const PER = 12;
+    for(let i = 0; i < n; i++){
+      const c = i % PER, r = Math.floor(i / PER);
+      dyn.add(bx(1.00, 0.62, 1.00, -6.2 + c * 1.08, 0.31, -2.6 - r * 1.20,
+        ok ? C_CELL : C_HOT2, {tr:true, op:0.85, edge:0x0f7a5c, eop:0.3}));
+    }
+  }
+  draw();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'range', label: '关键路径级数', min: 5, max: 60, step: 1, value: lv,
+      fmt: function(v){ return v + ' 级'; },
+      on: function(v){ lv = v; draw(); }
+    }],
+    legend: '<div style="color:#4a7ba8">■ Tcq 100 ps</div>' +
+            '<div style="color:#18a07a">■ 组合逻辑（25 ps/级）</div>' +
+            '<div style="color:#8b9cb0">■ setup + uncertainty 150 ps</div>' +
+            '<div style="color:#d9901e">— 目标周期 1000 ps（1 GHz）</div>',
+    stat: function(){
+      const logicPs = lv * 25, total = 100 + logicPs + 150;
+      const ghz = Math.round(1000 / total * 100) / 100;
+      const ok = total <= 1000;
+      return '逻辑 <b>' + lv + ' 级</b> · 组合延迟 <b>' + logicPs +
+             ' ps</b> · 实际周期 <b>' + total + ' ps</b> · 频率 <b>' + ghz +
+             ' GHz</b> · <b style="color:' + (ok ? '#18a07a' : '#d9534f') + '">' +
+             (ok ? '达得到 1 GHz' : '达不到了，得切流水线') + '</b>';
+    },
+    cam: {p: [1.8, 7.6, 12.6], t: [0, 1.2, 0.6]}
+  };
+}
+
+/* ---------------- 场景 6：五种优化手段的代价 ---------------- */
+function buildOpt(){
+  const g = new THREE.Group();
+  g.add(bx(16, 0.24, 8.0, 0, -0.32, 0, C_SLATE, {edge:C_EDGE2, eop:0.9}));
+
+  /* 每种手段各能砍掉多少 ps，以及它花的代价 */
+  const OPS = [
+    {k: 'restruct', n: '逻辑重构', save: 250, cost: '免费',         area: 0,    c: C_CELL},
+    {k: 'lvt',      n: '降 Vt',    save: 150, cost: '漏电 ×10',     area: 0,    c: C_HOT2},
+    {k: 'upsize',   n: 'upsize',  save: 120, cost: '面积 +18%',     area: 18,   c: C_RTL},
+    {k: 'pinswap',  n: 'pin swap',save:  60, cost: '免费',          area: 0,    c: C_GEN},
+    {k: 'buffer',   n: '插 buffer',save:  50, cost: '面积 +8%、多一级', area: 8, c: C_WARN2}
+  ];
+  const st = {restruct: true, lvt: false, upsize: false, pinswap: false, buffer: false};
+
+  const bars = [];
+  /* 满标 = 最大那一项（250 ps）对应 5.2 单位高，五根柱子才能拉开差距 */
+  const OPT_K = 5.2 / 250;
+  OPS.forEach(function(o, i){
+    const x = -5.6 + i * 2.8;
+    const h = Math.max(0.12, o.save * OPT_K);
+    const b = bx(1.9, h, 1.7, x, h / 2, 0, o.c, {tr:true, op:0.9, edge:0x8fb0c9, eop:0.35});
+    b.material = matDyn(o.c, {tr:true, op:0.9});
+    g.add(b);
+    g.add(edgeBox(2.0, 0.02, 1.6, x, 0, 0, 0x9fb4c8, 0.7));
+    bars.push(b);
+  });
+
+  function apply(){
+    OPS.forEach(function(o, i){
+      const on = !!st[o.k];
+      bars[i].material.opacity = on ? 0.95 : 0.22;
+      bars[i].material.transparent = true;
+    });
+  }
+  apply();
+
+  return {
+    group: g,
+    controls: OPS.map(function(o){
+      return {
+        type: 'toggle', label: o.n, value: !!st[o.k],
+        on: function(v){ st[o.k] = v; apply(); }
+      };
+    }),
+    legend: '<div style="color:#18a07a">■ 逻辑重构（免费，首选）</div>' +
+            '<div style="color:#d9534f">■ 降 Vt（漏电 ×10）</div>' +
+            '<div style="color:#2f7fd0">■ upsize（面积 +18%，输入电容也涨）</div>' +
+            '<div style="color:#7a5cd6">■ pin swap（免费）</div>' +
+            '<div style="color:#d9901e">■ 插 buffer（有延迟成本）</div>',
+    stat: function(){
+      let save = 0, area = 0, lvt = false;
+      OPS.forEach(function(o){
+        if(!st[o.k]) return;
+        save += o.save; area += o.area;
+        if(o.k === 'lvt') lvt = true;
+      });
+      const delay = Math.max(200, 1000 - save);
+      return '砍掉 <b>' + save + ' ps</b> · 延迟 <b>1000 → ' + delay +
+             ' ps</b> · 面积 <b>+' + area + '%</b> · 漏电 <b>' +
+             (lvt ? '×10' : '×1') + '</b> · 注意：各手段<b>收益会重叠</b>，实际小于相加';
+    },
+    cam: {p: [3.0, 9.4, 15.6], t: [0, 2.4, 0]}
+  };
+}
+
+/* ---------------- 场景 7：面积 / 时序 / 功耗三角 ---------------- */
+function buildTradeoff(){
+  const g = new THREE.Group();
+  g.add(bx(15, 0.24, 8.4, 0, -0.32, 0, C_SLATE, {edge:C_EDGE2, eop:0.9}));
+
+  /* 三种策略下的三项得分（0~100，越高越好；面积/功耗的分数是「省得好」） */
+  const MODES = [
+    {n: '面积优先', s: [100, 78, 90], tip: '面积 −20%，余量被吃光，漏电低'},
+    {n: '时序优先', s: [ 62, 100, 55], tip: '时序达标，面积 +30%，漏电 ×3'},
+    {n: '功耗优先', s: [ 70, 72, 100], tip: '漏电 −60%，时序变紧，要降频'}
+  ];
+  const st = {m: 1};
+
+  const dyn = new THREE.Group(); g.add(dyn);
+  function draw(){
+    while(dyn.children.length) dyn.remove(dyn.children[0]);
+    const s = MODES[st.m].s;
+    ['面积', '时序', '功耗'].forEach(function(nm, i){
+      const x = -3.6 + i * 3.6;
+      const h = s[i] * 0.048;                 /* 100 分 → 4.8 单位高 */
+      /* 颜色看「得分」，不是看柱高——100 分和 55 分柱高只差不到一倍，容易全判成绿的 */
+      const c = s[i] >= 85 ? C_CELL : (s[i] >= 70 ? C_WARN2 : C_HOT2);
+      dyn.add(bx(2.0, h, 2.0, x, h / 2, 0, c,
+        {tr:true, op:0.92, edge:0x8fb0c9, eop:0.4}));
+      /* 地板方块：让每根柱子有「站在哪」的参照 */
+      dyn.add(edgeBox(2.2, 0.02, 2.2, x, 0.02, 0, 0xb9cbdb, 0.75));
+    });
+    /* 85 分及格线：给每根柱子在同一高度套一个空心环（四条细边围起来）。
+       柱顶低于环 → 环悬在柱子上方，一眼看出「这项没到 85 分」；
+       柱顶高于环 → 环嵌在柱身里，表示达标。比一条横贯线直观得多。 */
+    const Y85 = 85 * 0.048, RS = 1.13, RT = 0.085;
+    [-3.6, 0, 3.6].forEach(function(x){
+      dyn.add(bx(2 * RS, RT, RT, x, Y85, -RS, C_GEN, {tr:true, op:0.9}));   /* 后边 */
+      dyn.add(bx(2 * RS, RT, RT, x, Y85,  RS, C_GEN, {tr:true, op:0.9}));   /* 前边 */
+      dyn.add(bx(RT, RT, 2 * RS, x - RS, Y85, 0, C_GEN, {tr:true, op:0.9})); /* 左边 */
+      dyn.add(bx(RT, RT, 2 * RS, x + RS, Y85, 0, C_GEN, {tr:true, op:0.9})); /* 右边 */
+    });
+  }
+  draw();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'range', label: '策略', min: 0, max: 2, step: 1, value: st.m,
+      fmt: function(v){ return MODES[v].n; },
+      on: function(v){ st.m = v; draw(); }
+    }],
+    legend: '<div style="color:#18a07a">■ 达标（≥85 分）</div>' +
+            '<div style="color:#d9901e">■ 勉强（70~84）</div>' +
+            '<div style="color:#d9534f">■ 被牺牲（&lt;70）</div>' +
+            '<div style="color:#7a5cd6">— 85 分及格线</div>',
+    stat: function(){
+      const m = MODES[st.m];
+      return '策略 <b>' + m.n + '</b> · 面积 <b>' + m.s[0] + '</b> / 时序 <b>' +
+             m.s[1] + '</b> / 功耗 <b>' + m.s[2] + '</b> · ' + m.tip;
+    },
+    cam: {p: [4.5, 9.0, 14.0], t: [0, 2.0, 0]}
+  };
+}
+
+/* ---------------- 场景 8：层次与 ungroup ---------------- */
+function buildNaming(){
+  const g = new THREE.Group();
+  g.add(bx(15.6, 0.24, 7.6, 0, -0.32, 0, C_SLATE, {edge:C_EDGE2, eop:0.9}));
+
+  const frame = new THREE.Group(); g.add(frame);
+  const cells = new THREE.Group(); g.add(cells);
+  const bridge = new THREE.Group(); g.add(bridge);
+
+  /* 两个模块边界，各装 4 个 cell */
+  const BOX = [[-3.9, -1.6], [3.9, -1.6]];
+  BOX.forEach(function(b){
+    frame.add(edgeBox(5.6, 0.03, 5.0, b[0], 0.02, b[1] + 0.0, C_RTL, 0.85));
+  });
+  const pos = [];
+  for(let m = 0; m < 2; m++){
+    for(let i = 0; i < 4; i++){
+      const x = BOX[m][0] - 1.8 + (i % 2) * 3.6;
+      const z = BOX[m][1] - 1.6 + Math.floor(i / 2) * 3.2;
+      cells.add(bx(1.5, 0.34, 1.5, x, 0.18, z, C_CELL, {tr:true, op:0.9, edge:0x0f7a5c, eop:0.4}));
+      pos.push([x, z, m]);
+    }
+  }
+  /* 跨模块那条「本该被优化掉的连线」：只有打平之后工具才看得到 */
+  bridge.add(bx(3.4, 0.10, 0.10, 0, 0.55, 0.0, C_HOT2, {tr:true, op:0.9}));
+
+  const st = {flat: false};
+  function apply(){
+    frame.visible = !st.flat;
+    bridge.visible = st.flat;
+    cells.children.forEach(function(c){
+      c.position.y = st.flat ? 0.18 : 0.18;
+    });
+  }
+  apply();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'toggle', label: 'ungroup 打平层次', value: false,
+      on: function(v){ st.flat = v; apply(); }
+    }],
+    legend: '<div style="color:#2f7fd0">— 模块边界（挡住跨模块优化）</div>' +
+            '<div style="color:#18a07a">■ 标准单元</div>' +
+            '<div style="color:#d9534f">■ 打平后才能合并的那条逻辑</div>',
+    stat: function(){
+      return st.flat
+        ? 'ungroup <b>已打平</b> · 跨模块逻辑可合并 / 共享 / 互调驱动 · ' +
+          '优化自由度 <b>高</b> · 代价：网表与 RTL <b>不再一一对应</b>，难调试'
+        : '保留层次 <b>默认</b> · 边界冻结，两侧的门<b>不能合并</b> · ' +
+          '优化自由度 <b>低</b> · 好处：网表能对回 RTL，好 debug';
+    },
+    cam: {p: [5.6, 10.4, 14.4], t: [0, 0.4, 0]}
+  };
+}
+
+/* ---------------- 场景 9：综合后必查五项 ---------------- */
+function buildQor(){
+  const g = new THREE.Group();
+  g.add(bx(14.4, 0.24, 7.2, 0, -0.32, 0, C_SLATE, {edge:C_EDGE2, eop:0.9}));
+
+  const ITEMS = ['unconstrained', 'QoR', 'DRV', 'area', 'check_design'];
+  const tops = [];
+  ITEMS.forEach(function(nm, i){
+    const x = -5.2 + i * 2.6;
+    g.add(bx(2.2, 0.36, 3.0, x, 0.18, 0, 0xffffff, {edge:C_EDGE2, eop:0.95}));
+    const t = bx(1.9, 0.26, 2.7, x, 0.49, 0, C_HOT2, {tr:true, op:0.9});
+    g.add(t); tops.push(t);
+  });
+
+  const st = {fixed: false};
+  function apply(){
+    tops.forEach(function(t, i){
+      /* 只修「未约束路径」这一项，其余保持：红色 = 还没查清 */
+      const ok = st.fixed ? true : (i === 1 || i === 3);
+      t.material = mat(ok ? C_CELL : C_HOT2, {tr:true, op:0.9});
+    });
+  }
+  apply();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'toggle', label: '清完未约束路径 + DRV', value: false,
+      on: function(v){ st.fixed = v; apply(); }
+    }],
+    legend: '<div style="color:#18a07a">■ 已确认（数对得上）</div>' +
+            '<div style="color:#d9534f">■ 还没查 / 有问题，不能往下走</div>',
+    stat: function(){
+      return st.fixed
+        ? 'unconstrained <b>0</b> · WNS <b>+12 ps</b> · TNS <b>0</b> · ' +
+          'DRV <b>0</b> · latch <b>0</b> · <b style="color:#18a07a">可以交 PR 了</b>'
+        : 'unconstrained <b style="color:#d9534f">312 条</b> · WNS <b>+12 ps</b>（假象）· ' +
+          'DRV <b style="color:#d9534f">48 违例</b> · <b style="color:#d9534f">未验收</b>';
+    },
+    cam: {p: [5.0, 9.6, 13.6], t: [0, 0.4, 0]}
+  };
+}
+
+/* ---------------- 场景 10：一次完整的综合 -------------------------------------------------- */
+function buildFlow(){
+  const g = new THREE.Group();
+  g.add(bx(18, 0.24, 6.4, 0, -0.32, 0, C_SLATE, {edge:C_EDGE2, eop:0.9}));
+
+  const STEPS = [
+    {n: 'env',   c: C_MET2},
+    {n: 'read',  c: C_RTL},
+    {n: 'link',  c: C_GEN},
+    {n: 'sdc',   c: C_WARN2},
+    {n: 'compile', c: C_CELL},
+    {n: 'report', c: C_CELL}
+  ];
+  const pads = [];
+  STEPS.forEach(function(s, i){
+    const x = -7.5 + i * 3.0;
+    g.add(bx(2.4, 0.30, 2.6, x, 0.15, 0, 0xffffff, {edge:C_EDGE2, eop:0.9}));
+    const p = bx(2.1, 0.20, 2.3, x, 0.40, 0, s.c, {tr:true, op:0.9});
+    g.add(p); pads.push(p);
+    if(i < 5){
+      g.add(bx(0.5, 0.08, 0.16, x + 1.45, 0.35, 0, 0x9fb4c8, {}));
+    }
+  });
+  /* 每一步产出的东西：越往后越具体 */
+  const out = [];
+  for(let i = 0; i < 6; i++){
+    const x = -7.5 + i * 3.0;
+    const o = bx(0.9 + i * 0.12, 0.24, 0.9, x, 1.0 + i * 0.10, 2.6,
+      i >= 4 ? C_CELL : C_RTL, {tr:true, op:0.55 + i * 0.07});
+    g.add(o); out.push(o);
+  }
+
+  const st = {i: 5};
+  function apply(){
+    pads.forEach(function(p, i){
+      p.material.opacity = i <= st.i ? 0.95 : 0.20;
+      p.material.transparent = true;
+    });
+    out.forEach(function(o, i){
+      o.visible = i <= st.i;
+    });
+  }
+  apply();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'range', label: '推进到第几步', min: 0, max: 5, step: 1, value: st.i,
+      fmt: function(v){
+        return ['① 环境', '② 读设计', '③ link', '④ 约束', '⑤ compile', '⑥ 报告'][v];
+      },
+      on: function(v){ st.i = v; apply(); }
+    }],
+    legend: '<div style="color:#4a7ba8">■ 环境：target / link library</div>' +
+            '<div style="color:#2f7fd0">■ 读设计 + check_design</div>' +
+            '<div style="color:#7a5cd6">■ link（展开，查缺失模块）</div>' +
+            '<div style="color:#d9901e">■ 约束（必须在 compile 之前）</div>' +
+            '<div style="color:#18a07a">■ compile_ultra + 五项验收</div>',
+    stat: function(){
+      const txt = [
+        'set target_library / link_library —— <b>选错库，后面全废</b>',
+        'read_verilog + current_design + <b>check_design</b>：先查 latch / 多驱动',
+        'link：把模块实例接上实现，<b>缺失文件在这一步暴露</b>',
+        'source .sdc + check_timing：<b>未约束路径在这里现形</b>',
+        'compile_ultra -gate_clock：GTECH → map，真正的优化在这里发生',
+        'report_qor / timing / constraint / area：<b>五项验收缺一不可</b>'
+      ];
+      return 'step <b>' + (st.i + 1) + '/6</b> · ' + txt[st.i];
+    },
+    cam: {p: [1.0, 10.0, 15.6], t: [0, 0.8, 0]}
+  };
+}
+
+const SCENES = {
+  overview:  {label:'综合在做什么', title:'Synthesis · 把行为翻译成门',      cap:'RTL 只是一段描述行为的文本，没有面积也没有延迟。综合在给定库与约束下把它映射成具体的门——这一步就定下了这颗芯片约七成的时序命运。', build:buildOverview},
+  steps:     {label:'三步走',       title:'Elaborate → GTECH → map',        cap:'工具内部三段：展开结构、翻成通用门、映射到库单元。拖滑块逐段推进，看清每一步之后设计「长什么样」——报错该在哪一段查也就清楚了。', build:buildSteps},
+  lib:       {label:'读库',         title:'.lib · 延迟是一张表，不是一个数', cap:'同一种门，输出负载从 1 fF 涨到 20 fF，延迟能差好几倍；换个 Vt 档又差 35%。综合的每个决策都建立在这张表上。', build:buildLib},
+  constraint:{label:'SDC 约束',     title:'input_delay · 吃掉多少预算',      cap:'周期 2000 ps 里，Tcq 固定 100、setup 与 uncertainty 再占 150。剩下的才是组合逻辑能用的——input_delay 设小了，等于骗自己预算很宽。', build:buildConstraint},
+  logic:     {label:'逻辑级数',     title:'级数 · 决定频率的那个数',          cap:'一级 FO4 约 25 ps，所以「几级逻辑」几乎就决定了能跑多快。拖滑块加到 30 级以上，看 1 GHz 什么时候守不住——这个数只能回 RTL 才有救。', build:buildLogic},
+  opt:       {label:'优化手段',     title:'五种武器，各有各的代价',            cap:'逻辑重构免费、pin swap 免费，upsize 花面积、降 Vt 花漏电、插 buffer 还要多一级延迟。开开关看能砍多少 ps、付出什么。', build:buildOpt},
+  tradeoff:  {label:'三角权衡',     title:'面积 / 时序 / 功耗',              cap:'工具的 effort 旋钮本质是在这个三角里选一个点。它没有「全都要」这个选项——你必须说清哪个是硬指标。', build:buildTradeoff},
+  naming:    {label:'层次与命名',   title:'ungroup · 换自由度还是换可调试性',  cap:'层次边界会挡住跨模块优化。打平能合并逻辑，但网表就再也对不回 RTL 了。量产版本和调试版本，通常不是同一套设定。', build:buildNaming},
+  qor:       {label:'综合后必查',   title:'五项不查，等于没做',              cap:'unconstrained 排第一，因为未约束的路径根本不进 WNS——你会看到一片绿，同时有三百条路径没被检查过。', build:buildQor},
+  flow:      {label:'完整流程',     title:'六步，一次完整的综合',            cap:'环境、读设计、link、约束、compile、验收。顺序不能乱：约束必须在 compile 之前，否则它只是测量、不是优化目标。', build:buildFlow}
+};
+
+
+
+const built = {};
+let activeKey = null;
+
+function getScene(key){
+  if(!built[key]){
+    built[key] = SCENES[key].build();
+    built[key].group.visible = false;
+    scn.add(built[key].group);
+  }
+  return built[key];
+}
+
+let camAnim = null;
+function flyTo(p, t){
+  camAnim = {
+    fp: camera.position.clone(), ft: controls.target.clone(),
+    tp: new THREE.Vector3(p[0], p[1], p[2]),
+    tt: new THREE.Vector3(t[0], t[1], t[2]),
+    s: performance.now(), d: 720
+  };
+}
+
+/* 根据内容包围盒自动取景：迭代投影 8 个角点，保证不同屏幕比例下都不裁切 */
+const _fitCam = new THREE.PerspectiveCamera();
+function frameFor(sc, cfg){
+  const box = new THREE.Box3().setFromObject(sc.group);
+  const c = box.getCenter(new THREE.Vector3());
+  const dir = new THREE.Vector3(
+    cfg.p[0] - cfg.t[0], cfg.p[1] - cfg.t[1], cfg.p[2] - cfg.t[2]
+  ).normalize();
+
+  const pts = [];
+  for(let i = 0; i < 8; i++){
+    pts.push(new THREE.Vector3(
+      (i & 1) ? box.max.x : box.min.x,
+      (i & 2) ? box.max.y : box.min.y,
+      (i & 4) ? box.max.z : box.min.z
+    ));
+  }
+
+  _fitCam.fov = camera.fov;
+  _fitCam.aspect = camera.aspect;
+  _fitCam.near = 0.1;
+  _fitCam.far = 800;
+  _fitCam.updateProjectionMatrix();
+
+  let d = Math.max(6, box.getSize(new THREE.Vector3()).length());
+  const v = new THREE.Vector3();
+  for(let it = 0; it < 12; it++){
+    _fitCam.position.copy(c).addScaledVector(dir, d);
+    _fitCam.lookAt(c);
+    _fitCam.updateMatrixWorld();
+    let m = 0;
+    for(let i = 0; i < 8; i++){
+      v.copy(pts[i]).project(_fitCam);
+      m = Math.max(m, Math.abs(v.x), Math.abs(v.y));
+    }
+    if(m < 1e-6) break;
+    d *= m * 1.06;
+  }
+  return {
+    p: [c.x + dir.x * d, c.y + dir.y * d, c.z + dir.z * d],
+    t: [c.x, c.y, c.z]
+  };
+}
+
+function renderControls(sc){
+  ctrlsEl.innerHTML = '';
+  (sc.controls || []).forEach(function(c){
+    if(c.type === 'range'){
+      const w = document.createElement('label');
+      w.className = 'ctl';
+      w.innerHTML = '<span>' + c.label + '</span><input type="range" min="' + c.min +
+        '" max="' + c.max + '" step="' + (c.step || 0.01) + '" value="' + c.value + '"><b></b>';
+      const inp = w.querySelector('input');
+      const out = w.querySelector('b');
+      out.textContent = c.fmt ? c.fmt(parseFloat(inp.value)) : inp.value;
+      inp.addEventListener('input', function(){
+        const v = parseFloat(inp.value);
+        out.textContent = c.fmt ? c.fmt(v) : v;
+        c.on(v);
+      });
+      ctrlsEl.appendChild(w);
+    } else if(c.type === 'toggle'){
+      const b = document.createElement('button');
+      b.className = 'chip' + (c.value ? ' on' : '');
+      b.textContent = c.label;
+      b.addEventListener('click', function(){
+        c.value = !c.value;
+        b.classList.toggle('on', c.value);
+        c.on(c.value);
+      });
+      ctrlsEl.appendChild(b);
+    } else if(c.type === 'button'){
+      const b = document.createElement('button');
+      b.className = 'chip act';
+      b.textContent = c.label;
+      b.addEventListener('click', function(){
+        b.disabled = true;
+        setTimeout(function(){ b.disabled = false; }, c.cool || 1200);
+        c.on();
+      });
+      ctrlsEl.appendChild(b);
+    }
+  });
+  legendEl.innerHTML = sc.legend || '';
+  /* 控件可能换行成两排，图例跟着抬到它上方，否则会叠在一起 */
+  requestAnimationFrame(function(){
+    legendEl.style.bottom = ((ctrlsEl.offsetHeight || 0) + 28) + 'px';
+  });
+}
+
+function setScene(key){
+  if(!SCENES[key]) return;
+  const sc = getScene(key);
+  if(activeKey && built[activeKey]) built[activeKey].group.visible = false;
+  sc.group.visible = true;
+  activeKey = key;
+
+  scNameEl.textContent = SCENES[key].title;
+  scCapEl.textContent = SCENES[key].cap;
+  renderControls(sc);
+  const fr = frameFor(sc, sc.cam);
+  flyTo(fr.p, fr.t);
+
+  Array.prototype.forEach.call(pickEl.children, function(b){
+    b.classList.toggle('on', b.dataset.k === key);
+  });
+  scStatEl.innerHTML = sc.stat ? sc.stat() : '';
+}
+
+Object.keys(SCENES).forEach(function(k){
+  const b = document.createElement('button');
+  b.textContent = SCENES[k].label;
+  b.dataset.k = k;
+  b.addEventListener('click', function(){ setScene(k); });
+  pickEl.appendChild(b);
+});
+
+/* ---------------- 滚动联动 ---------------- */
+const io = new IntersectionObserver(function(entries){
+  entries.forEach(function(en){
+    if(en.isIntersecting){
+      const k = en.target.dataset.scene;
+      if(k && SCENES[k] && k !== activeKey) setScene(k);
+    }
+  });
+}, {rootMargin: '-38% 0px -38% 0px', threshold: 0});
+
+document.querySelectorAll('section[data-scene]').forEach(function(s){
+  if(SCENES[s.dataset.scene]) io.observe(s);
+});
+
+/* ---------------- 渲染循环 ---------------- */
+function resize(){
+  const w = stageEl.clientWidth, h = stageEl.clientHeight;
+  if(w === 0 || h === 0) return;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+
+let prev = performance.now();
+let statClock = 0;
+
+function animate(now){
+  const dt = Math.min(now - prev, 60);
+  prev = now;
+
+  if(camAnim){
+    let k = (now - camAnim.s) / camAnim.d;
+    if(k > 1) k = 1;
+    const e = 1 - Math.pow(1 - k, 3);
+    camera.position.lerpVectors(camAnim.fp, camAnim.tp, e);
+    controls.target.lerpVectors(camAnim.ft, camAnim.tt, e);
+    if(k >= 1) camAnim = null;
+  }
+
+  const sc = activeKey ? built[activeKey] : null;
+  if(sc && sc.tick) sc.tick(now, dt);
+
+  controls.update();
+  renderer.render(scn, camera);
+
+  statClock += dt;
+  if(statClock > 220){
+    statClock = 0;
+    if(sc && sc.stat) scStatEl.innerHTML = sc.stat();
+  }
+  requestAnimationFrame(animate);
+}
+
+resize();
+setScene('overview');
+if(loading) loading.remove();
+requestAnimationFrame(function(t){ prev = t; animate(t); });
+</script>
+
+<script>
+/* 自测题：独立脚本，即使 3D 引擎加载失败也能用 */
+(function(){
+  var Q = [
+    {
+      q: '为什么说「时序是综合决定的，PR 只是把它实现出来」？',
+      o: ['因为综合跑得更快', '因为逻辑级数、层次结构、单元选择在综合就定了，物理实现只能局部微调', '因为 PR 工具不够强', '因为综合的工具更贵'],
+      a: 1,
+      s: 's-what',
+      e: '物理实现能做的只有挪位置、插 buffer、换 Vt，通常改善 10~30% 的违例。而一条 40 级逻辑的路径在综合那一刻就注定跑不快，PR 再怎么努力也救不回来，只能回综合甚至回 RTL 重做。'
+    },
+    {
+      q: '顺序写错的是哪一条？',
+      o: ['source constraints.sdc 在 compile 之前', 'read_db 在 link 之前', 'check_design 在 compile 之前', 'report_qor 在 compile 之后'],
+      a: 0,
+      s: 's-steps',
+      e: '约束是优化的目标函数，必须在 compile 之前给。编译之后再 source 约束只是「测量」，数字会变但设计不会改善——这是新手最常见的误解。'
+    },
+    {
+      q: '同一个 NAND2 在库里延迟能从 12 ps 变到 180 ps，主要原因是？',
+      o: ['库文件写错了', '延迟是「输入转换时间 × 输出负载」的二维查找表，两个维度都会大幅影响结果', '工具在随机取值', '温度变化导致的'],
+      a: 1,
+      s: 's-lib',
+      e: 'NLDM 用二维查找表描述延迟。输入转换慢、输出负载大，延迟就长，差 15 倍完全正常。这也是为什么线长一变（负载变了）时序就跟着变。'
+    },
+    {
+      q: '把 set_input_delay 设成 0 最坏的后果是？',
+      o: ['综合会直接报错', '综合以为端口是理想的、把这条路径优化得很松，到 PR 换成真实约束后大面积违例', '面积会变大', '时钟定义会失效'],
+      a: 1,
+      s: 's-constraint',
+      e: 'input_delay = 0 等于说「外部数据在时钟沿才到，我有整个周期可用」。真实情况是外部 Tco、板级走线、pad 延迟要吃掉 0.5~0.8 ns。等 PR 改回真实值，逻辑结构已冻结，只能硬修。'
+    },
+    {
+      q: '综合反复跑都是同一个量级的违例（比如稳定在 −800 ps），调 effort 只改善几十 ps，说明？',
+      o: ['工具版本太旧', '病根在逻辑级数，不是优化力度——该回 RTL 加流水线', '库用错了', '需要更多 CPU'],
+      a: 1,
+      s: 's-logic',
+      e: '如果各种优化手段都只能改善几十 ps，说明瓶颈是本质串行的依赖链。判断方法：看 report_timing 里逻辑级延迟占比，超过 70% 就是架构问题，只能改 RTL。'
+    },
+    {
+      q: '综合报 WNS = +12 ps 一片绿，最该先确认什么？',
+      o: ['面积够不够小', '有没有 unconstrained 路径——未约束的路径不参与分析，也就不会出现在 WNS 里', '功耗是否达标', '命名规则是否统一'],
+      a: 1,
+      s: 's-qor',
+      e: '未约束路径根本没被检查，所以不会拉低 WNS。可能看到 +12 ps 一片绿，同时有 312 条路径从未被分析过。这就是为什么 report_timing -unconstrained 必须排在第一项检查。'
+    }
+  ];
+
+
+
+
+
+  var root = document.getElementById('quiz');
+  root.classList.add('quiz');   /* signoff 那页的容器漏了这个类，题目之间会没间距 */
+  var scoreEl = document.getElementById('score');
+  var done = 0, right = 0, missed = [];
+
+  /* 课程 key 从地址里取（/3d/sta/app.html → sta），不在九个文件里各写一遍 */
+  var COURSE = (location.pathname.match(/\/3d\/([a-z]+)\//) || [])[1] || '';
+  var wrongQids = [];   /* 服务端说「还没做对」的题 */
+
+  function paintBadge(total){
+    badge.textContent = total > 0 ? ('本课还有 ' + total + ' 道错题') : '';
+    badge.style.display = total > 0 ? '' : 'none';
+  }
+
+  function qnote(txt){
+    var el = document.createElement('span');
+    el.className = 'qnote';
+    el.textContent = txt;
+    bar.appendChild(el);
+    setTimeout(function(){ if(el.parentNode) el.remove(); }, 4200);
+  }
+
+  function postAnswer(qi, ok, item){
+    if(!COURSE) return;
+    var qid = 'q' + (qi + 1);
+    fetch('/api/quiz-wrong', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({
+        course: COURSE, qid: qid, ok: ok,
+        stem: (item.q || '').slice(0, 120), section: item.s || ''
+      })
+    }).then(function(r){ return r.ok ? r.json() : null; }).then(function(d){
+      if(!d) return;
+      var k = wrongQids.indexOf(qid);
+      if(ok){
+        if(d.removed) qnote('已从错题本移出 ✓');
+        if(k >= 0) wrongQids.splice(k, 1);
+      } else if(k < 0){
+        wrongQids.push(qid);
+      }
+      paintBadge(d.total);
+    }).catch(function(){});
+  }
+
+  /* 每题在 Q 里标了 s（回看锚点）：答错就把「回看第几节」直接摆出来，
+     学员不用自己翻上去找。节号与标题从页面里读，不在这里重复写。 */
+  function secMeta(id){
+    var el = document.getElementById(id);
+    if(!el) return null;
+    var k = el.querySelector('.kicker');
+    var h = el.querySelector('h2');
+    var kt = k ? k.textContent.trim() : '';
+    var m = /^(\d+)\s*\/\s*(.+)$/.exec(kt);
+    return { el: el, label: m ? ('第 ' + parseInt(m[1], 10) + ' 节 · ' + m[2])
+                              : (h ? h.textContent.trim() : kt) };
+  }
+
+  function jumpTo(id, link){
+    var s = document.getElementById(id);
+    if(!s) return;
+    if(link) link.blur();
+    s.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    s.classList.remove('flash');
+    void s.offsetWidth;
+    s.classList.add('flash');
+    setTimeout(function(){ s.classList.remove('flash'); }, 2500);
+  }
+
+  var bar = document.createElement('div');
+  bar.className = 'qbar';
+  var redo = document.createElement('button');
+  redo.className = 'redo';
+  redo.textContent = '重做本页自测';
+  var badge = document.createElement('span');
+  badge.className = 'qbadge';
+  badge.style.display = 'none';
+  var diag = document.createElement('div');
+  diag.className = 'diag';
+  bar.appendChild(redo);
+  bar.appendChild(badge);
+  bar.appendChild(diag);
+
+  function finish(){
+    if(done < Q.length) return;
+    if(!missed.length){
+      diag.innerHTML = '<b>' + Q.length + ' 题全对</b> —— 这一课的概念可以过关了。';
+      return;
+    }
+    var seen = [], names = [];
+    missed.forEach(function(id){
+      if(!id || seen.indexOf(id) >= 0) return;
+      seen.push(id);
+      var m = secMeta(id);
+      if(m) names.push(m.label);
+    });
+    var tail = right <= Q.length / 2
+      ? '。错的过半了，建议整节重看，别只背答案。'
+      : '。';
+    diag.innerHTML = '错了 <em>' + (Q.length - right) + ' 题</em>，' +
+      (names.length ? '回看<i>' + names.join('、') + '</i>' : '把上面走过的场景再看一遍') + tail;
+  }
+
+  function markItems(){
+    if(!wrongQids.length) return;
+    var qs = root.querySelectorAll('.q');
+    for(var i = 0; i < qs.length; i++){
+      if(wrongQids.indexOf('q' + (i + 1)) < 0) continue;
+      var qt = qs[i].querySelector('.qt');
+      if(qt && !qt.querySelector('.qmark')){
+        var m = document.createElement('i');
+        m.className = 'qmark';
+        m.textContent = '上次错过';
+        qt.appendChild(m);
+      }
+    }
+  }
+
+  function build(){
+    root.innerHTML = '';
+    done = 0; right = 0; missed = [];
+    diag.innerHTML = '';
+    scoreEl.textContent = '共 ' + Q.length + ' 题 · 点选项立即判分';
+
+    Q.forEach(function(item, qi){
+      var box = document.createElement('div');
+      box.className = 'q';
+      var qt = document.createElement('div');
+      qt.className = 'qt';
+      qt.textContent = (qi + 1) + '. ' + item.q;
+      box.appendChild(qt);
+
+      var opts = document.createElement('div');
+      opts.className = 'opts';
+      var locked = false;
+
+      var exp = document.createElement('div');
+      exp.className = 'exp';
+      exp.textContent = item.e;
+
+      item.o.forEach(function(txt, oi){
+        var b = document.createElement('button');
+        b.textContent = String.fromCharCode(65 + oi) + '. ' + txt;
+        b.addEventListener('click', function(){
+          if(locked) return;
+          locked = true; done++;
+          var hit = (oi === item.a);
+          if(hit){
+            b.classList.add('right'); right++;
+          } else {
+            b.classList.add('wrong');
+            var correct = opts.children[item.a];
+            if(correct) correct.classList.add('right');
+            missed.push(item.s || '');
+            var meta = item.s ? secMeta(item.s) : null;
+            if(meta){
+              var back = document.createElement('a');
+              back.className = 'back';
+              back.href = '#' + item.s;
+              back.textContent = '↗ 回看 ' + meta.label;
+              back.addEventListener('click', function(ev){
+                ev.preventDefault();
+                jumpTo(item.s, back);
+              });
+              exp.appendChild(back);
+            }
+          }
+          exp.classList.add('show');
+          scoreEl.textContent = '已完成 ' + done + '/' + Q.length + ' · 正确 ' + right;
+          postAnswer(qi, hit, item);
+          finish();
+        });
+        opts.appendChild(b);
+      });
+
+      box.appendChild(opts);
+      box.appendChild(exp);
+      root.appendChild(box);
+    });
+    markItems();
+  }
+
+  redo.addEventListener('click', function(){
+    build();
+    root.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
+  /* 工具条插在 #quiz 之前，不改各页原有 HTML（signoff 少一层 .quiz，也能兼容） */
+  root.parentNode.insertBefore(bar, root);
+  build();
+
+  /* 进页面就把「上次错过哪些题」取回来，标在题号后面 */
+  if(COURSE){
+    fetch('/api/quiz-wrong?course=' + encodeURIComponent(COURSE), { credentials: 'same-origin' })
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(d){
+        if(!d) return;
+        wrongQids = (d.items || []).map(function(x){ return x.qid; });
+        paintBadge(d.total);
+        markItems();
+      }).catch(function(){});
+  }
+})();
+</script>
+</body>
+</html>

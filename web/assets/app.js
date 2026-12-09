@@ -389,8 +389,9 @@
     animation: 1,
     /* 3D 互动教学：整节课就是一个全屏课件，读了多久就该记多久 */
     '3d/placement': 1, '3d/dft': 1, '3d/powerplan': 1, '3d/floorplan': 1,
-    '3d/cts': 1, '3d/routing': 1, '3d/sta': 1, '3d/power': 1, '3d/signoff': 1
-  };
+'3d/cts': 1, '3d/routing': 1, '3d/sta': 1, '3d/power': 1, '3d/signoff': 1,
+  '3d/synthesis': 1
+};
   /* 内容是跨域 iframe 的页面（/animation/ 里放的是 bilibilitoy 的 H5）：
      学员在里面的点击、滚轮、触摸都冒泡不到外层，10 分钟挂机判定会把整段
      时长误判成「人走了」再退回去——看半小时动画只记到 10 分钟。这类页

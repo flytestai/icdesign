@@ -977,7 +977,7 @@ def quiz_stats_get(request: Request):
 
 # 3D 课件目录（与 tools/build.py 的 TEACHING3D_COURSES 对应）。
 # 这里再写一份是为了校验入参：不接受任意 course 值被写进库。
-QUIZ_COURSES = ("floorplan", "powerplan", "placement", "dft", "cts",
+QUIZ_COURSES = ("synthesis", "floorplan", "powerplan", "placement", "dft", "cts",
                 "routing", "sta", "power", "signoff")
 QUIZ_QID_RE = re.compile(r"^q\d{1,3}$")
 
@@ -1067,6 +1067,7 @@ EXTRA_STUDY_PAGES = (
     # 3D 互动教学（每个 3D 课件一页，键 = 页面 slug）
     "_3d/placement", "_3d/dft", "_3d/powerplan", "_3d/floorplan",
     "_3d/cts", "_3d/routing", "_3d/sta", "_3d/power", "_3d/signoff",
+    "_3d/synthesis",
 )
 
 
