@@ -1412,10 +1412,13 @@ STUDY_SUBPAGES = ("playground", "glossary", "abbr",
                   "3d/placement")
 
 
-def subpage(slug, title, lead, body, active=""):
+def subpage(slug, title, lead, body, active="", back=None):
     # 计时的页面要在右上角显示本页累计时长，否则用户不知道自己记了多少。
+    # back=(href, 文案)：二级页（如 3D 单个课件）要退回自己的列表页，而不是课程首页。
+    back_href, back_text = back or ("/", "← 课程")
     right = ('<span class="lp-time" id="lp-time" title="本页累计学习时长"></span>'
-             if slug in STUDY_SUBPAGES else '') + '<a class="ghost" href="/">← 课程</a>'
+             if slug in STUDY_SUBPAGES else '') + \
+        f'<a class="ghost" href="{back_href}">{back_text}</a>'
     html = SUB.format(
         doctitle="IC后端", title=title, desc=lead, page=slug,
         lesson=slug, nav=nav_html(active or f"/{slug}/"),
@@ -1903,7 +1906,7 @@ def build_teaching3d():
     subpage("3d", "3D教学", "每个课程用 3D 方式讲一个后端环节，点进去就能上手看。",
             TEACHING3D_LIST)
     subpage("3d/placement", "Placement", "布局阶段 3D 互动教学：标准单元怎么落进 Core。",
-            TEACHING3D_PLACEMENT, active="/3d/")
+            TEACHING3D_PLACEMENT, active="/3d/", back=("/3d/", "← 3D教学"))
 
 
 def build_abbr():
