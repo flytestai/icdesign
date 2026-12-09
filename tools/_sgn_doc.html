@@ -1,0 +1,218 @@
+  <main class="doc">
+
+    <header class="hero">
+      <div class="tag">SIGNOFF · PHYSICAL VERIFICATION</div>
+      <h1>Signoff：<br>按下 tapeout 之前的最后一道关</h1>
+      <p>版图做完不等于能做出来。<strong>signoff 是把「设计意图」和「能制造出来」对齐的最后一段路</strong>：DRC 说形状合法、LVS 说连接没错、ERC 说电学安全、STA 说速度够、IR/EM 说供电撑得住。全部 clean，才允许出 GDS。</p>
+    </header>
+
+    <section id="s-what" data-scene="signoff">
+      <div class="kicker">01 / 定义与定位</div>
+      <h2>signoff 到底在签什么</h2>
+      <p class="lead">「signoff」不是一个工具，是一组<strong>必须全部通过才能交付</strong>的检查。每一项都有一个「谁签字」的问题——出了问题，是 fiz 团队、还是 timing 团队、还是 foundry 的责任。</p>
+
+      <table>
+        <thead><tr><th>检查项</th><th>回答什么问题</th><th>典型工具</th></tr></thead>
+        <tbody>
+          <tr><td>DRC</td><td>每一层的形状、间距、宽度合不合 foundry 规则</td><td>Calibre / PVS / ICV</td></tr>
+          <tr><td>LVS</td><td>版图提取出来的网表，和原理图是不是同一个电路</td><td>Calibre LVS</td></tr>
+          <tr><td>ERC</td><td>有没有浮空 well、电源短路、missing via 这类电学问题</td><td>Calibre ERC</td></tr>
+          <tr><td>Antenna</td><td>制造过程中的电荷积累会不会打穿栅氧</td><td>Calibre / in-design</td></tr>
+          <tr><td>STA</td><td>所有 corner 下 setup / hold 都过</td><td>PrimeTime / Tempus</td></tr>
+          <tr><td>IR / EM</td><td>供电网络的压降与电迁移在限内</td><td>RedHawk / Voltus</td></tr>
+          <tr><td>DFM</td><td>密度、CMP、光刻热点是否可控</td><td>Calibre DFM</td></tr>
+        </tbody>
+      </table>
+
+      <div class="card tip">
+        <h4>「clean」是有前提的</h4>
+        <p>DRC clean 不代表版图没问题，只代表<strong>在给定的规则文件（rule deck）和选项下没问题</strong>。规则文件版本、metal stack、是否包含 DFM 选项，任何一个不同，结论都会变。所以签核报告里必须写清楚：用的哪版 deck、哪版 PDK、哪些 check 被 waive 了、waive 的理由是什么。</p>
+      </div>
+    </section>
+
+    <section id="s-drc" data-scene="drc">
+      <div class="kicker">02 / DRC</div>
+      <h2>设计规则：foundry 的物理底线</h2>
+      <p class="lead">DRC（Design Rule Check）检查的是<strong>几何</strong>：线宽够不够、间距够不够、via 包不包得住、密度够不够。每一条规则背后都是一个真实的工艺限制——间距太小会短路，线太细会断。</p>
+
+      <h3>规则分几类</h3>
+      <ul>
+        <li><strong>Width / Spacing</strong>：最小线宽、最小间距（还有同层不同 net、同层同 net 的区别）。</li>
+        <li><strong>Enclosure / Overlap</strong>：上层金属要把 via 包住多少、diff 要被 poly 盖住多少。</li>
+        <li><strong>Density</strong>：每层金属在窗口内的占比上下限（配合 CMP）。</li>
+        <li><strong>Antenna</strong>：金属面积 / 栅面积的比例上限。</li>
+        <li><strong>Latch-up / Well</strong>：tap 到 well 的最大距离、N/P well 的间距。</li>
+      </ul>
+
+      <table>
+        <thead><tr><th>违例类型</th><th>怎么修</th><th>代价</th></tr></thead>
+        <tbody>
+          <tr><td>Spacing（太近）</td><td>挪线、缩线宽、换层</td><td>可能引入新的拥塞或时序问题</td></tr>
+          <tr><td>Width（太细）</td><td>加宽或并行走线</td><td>占用布线资源</td></tr>
+          <tr><td>Enclosure（包不住）</td><td>放大 via 或加 metal landing pad</td><td>面积、可能影响密度</td></tr>
+          <tr><td>Density（太稀/太密）</td><td>加 dummy fill 或挖空</td><td>寄生电容变化 → 要重跑 STA</td></tr>
+        </tbody>
+      </table>
+
+      <div class="card warn">
+        <h4>假错（false violation）要先分类</h4>
+        <p>几十万条 DRC 里，很大一部分是<strong>工具没理解设计意图</strong>造成的假错：well 实际上由别的层连上了、metal 是故意重叠的电源网、某些 cell 内部已经被验证过。正确做法是先按 cell 名 / 层 / 区域聚类，把「已知可 waive」的先剔掉，再一条条看真违例——否则你会花两周修一堆不存在的问题。</p>
+      </div>
+    </section>
+
+    <section id="s-lvs" data-scene="lvs">
+      <div class="kicker">03 / LVS 与 ERC</div>
+      <h2>版图是不是你画的那个电路</h2>
+      <p class="lead">LVS 做两件事：<strong>从版图提取出器件和连接（extraction），再和原理图网表做图同构比对</strong>。比的是「拓扑」——器件类型、数量、谁连谁，而不是形状。</p>
+
+      <h3>常见 LVS 错</h3>
+      <table>
+        <thead><tr><th>错误</th><th>含义</th><th>典型原因</th></tr></thead>
+        <tbody>
+          <tr><td>Short</td><td>两条本该分开的 net 连在一起了</td><td>金属重叠、via 多打、fill 压到信号线</td></tr>
+          <tr><td>Open</td><td>一条 net 中间断了</td><td>少一个 via、金属没接上</td></tr>
+          <tr><td>Property error</td><td>器件存在但参数不对（W/L、m）</td><td>版图尺寸画错、并联数不对</td></tr>
+          <tr><td>Unmatched</td><td>一边有、另一边没有</td><td>漏画/多画器件，或提取时被 merge</td></tr>
+          <tr><td>ERC（软连接）</td><td>well 没接电源、衬底浮空</td><td>漏 tap、well 断开</td></tr>
+        </tbody>
+      </table>
+
+      <p>LVS 的难度不在比对本身，而在<strong>准备</strong>：hcell 列表（哪些 cell 按黑盒处理）、power/ground 的全局 net 名、device 的识别方式（串联的 MOS 会被 merge 成一个）。配置不对，会出来成片的假错。</p>
+    </section>
+
+    <section id="s-ant" data-scene="antenna">
+      <div class="kicker">04 / Antenna 与 ERC</div>
+      <h2>制造过程中，金属会「充电」</h2>
+      <p class="lead">等离子刻蚀时，长金属线会像天线一样收集电荷。如果这条线只连到栅极、没有别的泄放路径，电荷积累到一定程度会<strong>打穿栅氧</strong>——芯片在制造阶段就坏了，而且测不出来。</p>
+
+      <pre><code>antenna ratio = 金属面积(或周长) / 连接的栅面积
+超过 foundry 给的上限（常见 300~500×）就要处理</code></pre>
+
+      <h3>三种修法</h3>
+      <ul>
+        <li><strong>插二极管</strong>：在靠近栅的地方加一个反向 diode，把电荷泄到衬底。最常用，代价是面积和一点寄生电容。</li>
+        <li><strong>跳层（layer hopping）</strong>：把长线在制造顺序靠后的层上走，前面层的天线比例就降下来了。</li>
+        <li><strong>断线（bridging）</strong>：把一条长线拆成两段，中间用高层连——本质也是跳层。</li>
+      </ul>
+
+      <div class="card">
+        <h4>Antenna 也分「过程中」和「最终」</h4>
+        <p>刻蚀是一层一层来的：M1 刻完时，M1 上的长线已经连着栅了，此时 M2 还没接上。所以 <strong>antenna check 要按「累积到某一层为止」算</strong>，而不是看最终版图。这也是为什么有些看起来「已经连到 driver」的线，仍然会报 antenna。</p>
+      </div>
+    </section>
+
+    <section id="s-fill" data-scene="fill">
+      <div class="kicker">05 / Metal Fill 与 DFM</div>
+      <h2>让密度均匀，是给 CMP 铺路</h2>
+      <p class="lead">CMP（化学机械抛光）在密度不均的版图上会「过磨」稀疏区、「欠磨」密集区，导致金属厚度不一致，进而影响电阻和良率。<strong>Metal fill 就是往空的地方塞无连接的 dummy 金属，把密度拉平。</strong></p>
+
+      <h3>fill 的三种形态</h3>
+      <ul>
+        <li><strong>Floating fill</strong>：完全悬空的方块阵列，最常用。</li>
+        <li><strong>Grounded / tied fill</strong>：接到电源或地，减少寄生和噪声耦合，但要走线。</li>
+        <li><strong>Slotting / cheeze</strong>：在大块金属上开孔，降低局部密度、缓解应力。</li>
+      </ul>
+
+      <p>代价很实际：fill 会增加<strong>寄生电容</strong>。信号线旁边的 fill 会把耦合电容抬高 5%~15%，所以 fill 之后必须<strong>重新提取寄生参数、重跑 STA</strong>——这一步经常被漏掉，然后在 silicon 上表现为「时序比仿真差一点」。</p>
+
+      <div class="card warn">
+        <h4>fill 也有 DRC</h4>
+        <p>fill 本身要满足最小间距、最小面积、密度窗口规则，还要和信号线保持距离（否则耦合太强）。所以 fill 不是一个「随便塞」的动作：通常是<strong>先在稀疏区生成候选，再跑 DRC，再迭代</strong>，直到密度窗口全部达标。</p>
+      </div>
+    </section>
+
+    <section id="s-eco" data-scene="eco">
+      <div class="kicker">06 / ECO</div>
+      <h2>改一版，代价差一个数量级</h2>
+      <p class="lead">ECO（Engineering Change Order）是「设计定稿之后还要改」的机制。改的层次不同，代价差得很远。</p>
+
+      <table>
+        <thead><tr><th>类型</th><th>改什么</th><th>要重跑什么</th></tr></thead>
+        <tbody>
+          <tr><td>Metal-only ECO</td><td>只改金属层与 via（base layer 不动）</td><td>只需重做金属掩模，最便宜</td></tr>
+          <tr><td>Base-layer ECO</td><td>动 poly / diff / well，要加单元</td><td>全部掩模重做，成本大幅上升</td></tr>
+          <tr><td>Functional ECO</td><td>改逻辑功能（RTL 层面）</td><td>重综合、重布局布线，等同改版</td></tr>
+        </tbody>
+      </table>
+
+      <h3>spare cell 与 gate array</h3>
+      <p>为了让 ECO 只动金属，设计阶段会<strong>预先撒 spare cell</strong>（1%~3% 密度）——它们是功能上悬空的现成门，需要改逻辑时只要改金属把它们连进去。没有 spare cell，一个 functional ECO 就可能要求改 base layer，掩模成本直接翻倍。</p>
+
+      <div class="card tip">
+        <h4>timing ECO 是最常见的形态</h4>
+        <p>signoff STA 收不干净时，最后一招是 timing ECO：<strong>只改金属，插 buffer / 改驱动 / 换 via</strong>。它的约束很硬——不能加新单元（除非用 spare）、不能动 base layer、还要保证改动本身不引入新的 DRC。所以 ECO 工程师手里通常只有几百个「可用 spare」的位置资源。</p>
+      </div>
+    </section>
+
+    <section id="s-gds" data-scene="gds">
+      <div class="kicker">07 / GDS 与掩模</div>
+      <h2>交付的不是图，是一叠掩模数据</h2>
+      <p class="lead">最终交付给 foundry 的是 GDSII（或 OASIS）——每一层一张「黑白图」。从 GDS 到真正的掩模，中间还有一段<strong>mask data prep</strong>：OPC、PSM、SRAF、layer Boolean。</p>
+
+      <h3>几个必知的概念</h3>
+      <ul>
+        <li><strong>Hierarchy</strong>：GDS 用 cell 引用组织，一个 cell 定义一次、实例化多次。层次结构不对，文件会从几百 MB 涨到几十 GB。</li>
+        <li><strong>Layer map</strong>：GDS 的 layer/datatype 号必须和 foundry 的工艺层一一对应，错一个就是灾难。</li>
+        <li><strong>OPC（光学邻近校正）</strong>：光刻会把方角磨圆、线宽偏移，OPC 通过修改图形来补偿。它由 foundry 做，但你的版图要「OPC friendly」。</li>
+        <li><strong>SRAF</strong>：亚分辨率辅助图形，帮助主图形成像，本身不印出来。</li>
+        <li><strong>Fill / dummy</strong>：既包括金属 fill，也包括 poly/diff 的 dummy。</li>
+      </ul>
+
+      <div class="card">
+        <h4>数据量为什么是个问题</h4>
+        <p>一个先进工艺的大芯片，GDS 打平（flatten）后可能超过 1 TB。所以交付时要做<strong>层次优化</strong>：合并重复结构、去掉空层、压缩坐标精度。很多项目在 tapeout 前最后一周的时间，全花在「把 GDS 压到 foundry 能收」这件事上。</p>
+      </div>
+    </section>
+
+    <section id="s-check" data-scene="funnel">
+      <div class="kicker">08 / Tapeout Checklist</div>
+      <h2>按下按钮前的最后一次清单</h2>
+      <p class="lead">tapeout 是一个不可逆的动作。签字之前，通常要过一份几十项的 checklist——每一项背后都对应一次真实的翻车事故。</p>
+
+      <table>
+        <thead><tr><th>类别</th><th>检查项</th><th>不通过会怎样</th></tr></thead>
+        <tbody>
+          <tr><td>物理验证</td><td>DRC / LVS / ERC / antenna 全 clean</td><td>foundry 直接拒收，或做出来是坏的</td></tr>
+          <tr><td>时序</td><td>全 corner setup/hold 收敛，WNS 与 TNS 达标</td><td>频率上不去，或高温/低压下挂</td></tr>
+          <tr><td>功耗</td><td>IR drop &lt; 限值、EM 无违例、峰值电流满足</td><td>掉压复位、电迁移导致长期失效</td></tr>
+          <tr><td>DFM</td><td>密度窗口、CMP、光刻热点</td><td>良率崩塌</td></tr>
+          <tr><td>交付物</td><td>GDS、网表、SDF、UPF、test pattern、README</td><td>foundry/测试厂无法开工</td></tr>
+          <tr><td>评审</td><td>design review 记录、waive 清单签字</td><td>出问题没人担责</td></tr>
+        </tbody>
+      </table>
+
+      <div class="card warn">
+        <h4>最贵的一类错误：版本错配</h4>
+        <p>GDS 用的是 A 版网表，STA 跑的是 B 版，SDF 又是 C 版——这种「版本对不上」在赶工期的项目里非常常见，而且极难在事后发现。所以 tapeout 前必须做一次<strong>版本一致性核对</strong>：所有交付物的 git commit / 时间戳 / checksum 必须指向同一次 release。</p>
+      </div>
+    </section>
+
+    <section id="s-gloss" data-scene="null">
+      <div class="kicker">09 / 术语</div>
+      <h2>缩写对照</h2>
+      <table>
+        <thead><tr><th>缩写</th><th>全称</th><th>一句话</th></tr></thead>
+        <tbody>
+          <tr><td>DRC</td><td>Design Rule Check</td><td>几何规则检查</td></tr>
+          <tr><td>LVS</td><td>Layout vs Schematic</td><td>版图与原理图一致性</td></tr>
+          <tr><td>ERC</td><td>Electrical Rule Check</td><td>电学规则（well/via/浮空）</td></tr>
+          <tr><td>DFM</td><td>Design for Manufacturability</td><td>可制造性设计</td></tr>
+          <tr><td>CMP</td><td>Chemical Mechanical Polishing</td><td>化学机械抛光</td></tr>
+          <tr><td>OPC</td><td>Optical Proximity Correction</td><td>光学邻近校正</td></tr>
+          <tr><td>SRAF</td><td>Sub-Resolution Assist Feature</td><td>亚分辨率辅助图形</td></tr>
+          <tr><td>ECO</td><td>Engineering Change Order</td><td>设计定稿后的改动</td></tr>
+          <tr><td>GDSII</td><td>Graphic Data System II</td><td>版图交付格式</td></tr>
+          <tr><td>MPW</td><td>Multi-Project Wafer</td><td>多项目晶圆，用于流片验证</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="s-quiz" data-scene="null">
+      <div class="kicker">10 / 自测</div>
+      <h2>六道题，检验一下</h2>
+      <p>做完再看解析。答错的题建议回到对应场景再看一遍。</p>
+      <div id="quiz"></div>
+      <div class="score" id="score"></div>
+    </section>
+
+  </main>

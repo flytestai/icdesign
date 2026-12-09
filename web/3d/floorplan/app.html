@@ -244,7 +244,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
       <p>core 高度 ÷ 标准单元行高（site height，常见 0.9~2.4 μm 视工艺而变）≈ 行数。行数必须是整数，所以 core 高度通常会被<strong>吸附到行高的整数倍</strong>——不然最后一行会切掉半个单元，工具只能留空隙。</p>
     </section>
 
-    <section id="s-size" data-scene="util">
+    <section id="s-size" data-scene="size">
       <div class="kicker">03 / 尺寸计算</div>
       <h2>Die 与 Core 尺寸怎么算</h2>
       <p class="lead">尺寸不是拍脑袋定的，它由三个数推出来：<strong>标准单元总面积、目标利用率、长宽比</strong>。</p>
@@ -256,6 +256,7 @@ die_w      = core_w + 2 * (io_ring_w + core_to_io_gap)
 die_h      = core_h + 2 * (io_ring_w + core_to_io_gap)
 </code></pre>
       <p>举个量级：单元总面积 1.0 mm²、目标利用率 70%，则 core ≈ 1.43 mm²，取 1:1 就是 1.2 mm × 1.2 mm；再加上两边各 60 μm 的 IO 与边距，die 约 1.32 mm 见方。</p>
+      <p>拖「利用率」滑块：core 只按 1/√util 收缩，但 die 还要加上固定的 IO 边距，所以<strong>面积放大的速度比直觉更快</strong>——利用率从 70% 提到 85%，core 面积降 18%，die 面积却只降约 11%，而周长几乎没变。</p>
       <div class="card warn">
         <h4>别忘了 macro 也占面积</h4>
         <p>上面公式里的 <code>std_cell_area</code> 只算标准单元。<strong>macro 占的面积要单独加进去</strong>，而且 macro 周围的 halo、通道都无法放单元，实际可用面积要比理论值再打折。经验做法是算完之后再留 5%~10% 余量，然后用 trial route 验证。</p>
@@ -308,7 +309,7 @@ die_h      = core_h + 2 * (io_ring_w + core_to_io_gap)
       </div>
     </section>
 
-    <section id="s-macro" data-scene="macro">
+    <section id="s-macro" data-scene="place">
       <div class="kicker">06 / Macro 摆放</div>
       <h2>Macro：摆对了就成功一半</h2>
       <p class="lead">SRAM、PLL、模拟 IP 这些 macro 面积大、位置固定、pin 位置固定，它们决定了核心区域的<strong>形状</strong>。标准单元只能被塞进 macro 之间剩下的空间里。</p>
@@ -321,7 +322,7 @@ die_h      = core_h + 2 * (io_ring_w + core_to_io_gap)
         <li><strong>别放中间</strong>：core 正中的 macro 会把标准单元区切成两半，布线必须绕行</li>
         <li><strong>留通道</strong>：macro 之间和 macro 与 core 边界之间必须留出布线通道</li>
       </ol>
-      <p>拖动「通道宽度」滑块，看 macro 之间的可用空间怎么变化——通道太窄时，穿越这条通道的连线会立刻形成拥塞。</p>
+      <p>点「修正 pin 朝向」看差别：pin 朝外时，每条 net 都要先绕出 macro 再折回 core，线长翻三倍，还把通道一起占满。</p>
     </section>
 
     <section id="s-channel" data-scene="macro">
@@ -1070,10 +1071,167 @@ function buildBlock(){
 }
 
 /* ---------------- 场景注册 ---------------- */
+/* ---------------- 场景 9：尺寸计算 ---------------- */
+function buildSize(){
+  const g = new THREE.Group();
+
+  const A_CELL = 1.0;      // 标准单元总面积（mm²）
+  const IO = 0.06;         // 单边 IO ring + 边距（mm）
+  const S = 3.1;           // 1 mm 折 3.1 场景单位
+  const NPAD = 10;         // 每边 pad 数（由信号数决定，不随尺寸变）
+
+  const dyn = new THREE.Group();
+  g.add(dyn);
+  let util = 0.70;
+
+  function draw(){
+    while(dyn.children.length) dyn.remove(dyn.children[0]);
+
+    const coreSide = Math.sqrt(A_CELL / util);
+    const dieSide = coreSide + 2 * IO;
+    const dieHalf = dieSide * S / 2;
+    const coreHalf = coreSide * S / 2;
+
+    // die 底盘
+    dyn.add(bx(dieSide * S, 0.16, dieSide * S, 0, -0.08, 0, 0xeef4fa, {edge:0x8fa9c0, eop:0.9}));
+
+    // core：白底 + 悬浮细线框（抬到单元顶部之上，才不会被单元盖住）
+    dyn.add(bx(coreSide * S, 0.08, coreSide * S, 0, 0.02, 0, 0xffffff, {edge:0x18a07a, eop:0.5}));
+    dyn.add(edgeBox(coreSide * S, 0.02, coreSide * S, 0, 0.36, 0, 0x18a07a, 0.95));
+
+    // IO pad：四边各一排，间距随 die 边长自然拉开
+    for(let i = 0; i < NPAD; i++){
+      const p = ((i + 0.5) / NPAD - 0.5) * dieSide * S;
+      const off = dieHalf - 0.26;
+      dyn.add(bx(0.26, 0.14, 0.16, p, 0.02, -off, 0x2f7fd0));
+      dyn.add(bx(0.26, 0.14, 0.16, p, 0.02,  off, 0x2f7fd0));
+      dyn.add(bx(0.16, 0.14, 0.26, -off, 0.02, p, 0x2f7fd0));
+      dyn.add(bx(0.16, 0.14, 0.26,  off, 0.02, p, 0x2f7fd0));
+    }
+
+    // 标准单元：同一批单元被塞进更小的 core —— 密度随 util 变，块本身变小
+    const n = 6;
+    const span = coreSide * S * 0.74;
+    const step = span / (n - 1);
+    for(let i = 0; i < n; i++){
+      for(let j = 0; j < n; j++){
+        dyn.add(bx(step * 0.42, 0.16, step * 0.42,
+                   (i / (n - 1) - 0.5) * span, 0.16,
+                   (j / (n - 1) - 0.5) * span, 0xbdd4e6, {tr:1, op:0.85}));
+      }
+    }
+  }
+  draw();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'range', label: '利用率 utilization', min: 0.45, max: 0.90, step: 0.01, value: util,
+      fmt: function(v){ return (v * 100).toFixed(0) + '%'; },
+      on: function(v){ util = v; draw(); }
+    }],
+    legend: '<div style="color:#2f7fd0">■ IO pad</div>' +
+            '<div style="color:#18a07a">■ core 边界</div>' +
+            '<div style="color:#bdd4e6">■ 标准单元（总面积固定 1.0 mm²）</div>',
+    stat: function(){
+      const coreSide = Math.sqrt(A_CELL / util);
+      const dieSide = coreSide + 2 * IO;
+      return 'core <b>' + coreSide.toFixed(2) + ' mm</b> 见方（' + (A_CELL / util).toFixed(2) +
+             ' mm²）· die <b>' + dieSide.toFixed(2) + ' mm</b>（' + (dieSide * dieSide).toFixed(2) +
+             ' mm²）· 周长 <b>' + (dieSide * 4).toFixed(2) + ' mm</b>' +
+             (util > 0.85 ? ' · <b style="color:#d9534f">利用率过高</b>' : '');
+    },
+    cam: {p: [12, 12, 15], t: [0, 0.4, 0]}
+  };
+}
+
+/* ---------------- 场景 10：Macro 摆放 ---------------- */
+function buildPlace(){
+  const g = new THREE.Group();
+  g.add(bx(20, 0.2, 11, 0, -0.1, 0, 0xf6f9fc, {edge:0xcfd9e4, eop:0.8}));
+
+  const dyn = new THREE.Group();
+  g.add(dyn);
+  let fixed = false;
+
+  // 轴向线段：用细长条画，比 LineBasicMaterial 的 1px 线清楚得多
+  function seg(a, b, color, w){
+    const ww = w || 0.12;
+    const dx = Math.abs(b[0] - a[0]), dy = Math.abs(b[1] - a[1]), dz = Math.abs(b[2] - a[2]);
+    if(dx >= dy && dx >= dz) return bx(Math.max(dx, 0.02), ww, ww, (a[0] + b[0]) / 2, a[1], a[2], color);
+    if(dy >= dz) return bx(ww, Math.max(dy, 0.02), ww, a[0], (a[1] + b[1]) / 2, a[2], color);
+    return bx(ww, ww, Math.max(dz, 0.02), a[0], a[1], (a[2] + b[2]) / 2, color);
+  }
+
+  function chain(pts, color){
+    for(let i = 0; i < pts.length - 1; i++) dyn.add(seg(pts[i], pts[i + 1], color));
+  }
+
+  // macro 靠左贴边，标准单元紧贴它右侧 —— 这样 net 才只有"朝内 / 朝外"一个变量
+  const MX = -6.0, MW = 4.6, MD = 6.0;
+
+  function draw(){
+    while(dyn.children.length) dyn.remove(dyn.children[0]);
+
+    // macro 本体
+    dyn.add(bx(MW, 1.6, MD, MX, 0.8, 0, 0x9fbdd6, {edge:0x6f8ea6, eop:0.7}));
+
+    // 标准单元区（macro 右侧）
+    const rows = [-2.2, -1.1, 0, 1.1, 2.2];
+    const cols = [-2.6, -1.4, -0.2, 1.0, 2.2, 3.4];
+    rows.forEach(function(z){
+      cols.forEach(function(x){
+        dyn.add(bx(0.55, 0.28, 0.55, x, 0.14, z, 0xbdd4e6, {edge:0x9fb8cc, eop:0.3}));
+      });
+    });
+
+    const px = MX + (fixed ? MW / 2 : -MW / 2);
+    const pins = [-1.7, 1.7];
+
+    pins.forEach(function(pz, i){
+      dyn.add(bx(0.38, 0.2, 0.38, px, 1.72, pz, 0xd9901e, {edge:0x9a6a12, eop:0.5}));
+      const tx = cols[i % cols.length], tz = rows[i % rows.length];
+
+      if(fixed){
+        // pin 朝内：出 pin → 水平到目标上方 → 垂直落下去
+        chain([[px + 0.30, 1.72, pz], [tx, 1.72, pz], [tx, 0.34, pz]], 0x2f7fd0);
+      } else {
+        // pin 朝外：往左出 macro → 爬到顶部干线 → 横跨 → 落下来
+        chain([[px - 0.30, 1.72, pz], [-8.8, 1.72, pz], [-8.8, 2.8, pz],
+               [-8.8, 2.8, tz], [tx, 2.8, tz], [tx, 0.34, tz]], 0xd9534f);
+      }
+    });
+
+    // 走线长度对比柱（放在场景前沿，不压单元区）
+    dyn.add(bx(1.2, 1.9, 1.2, -8.2, 0.95, 4.2, 0xd9534f, {tr:1, op:0.55}));
+    dyn.add(bx(1.2, 0.62, 1.2, -8.2, 0.31, 4.2, 0x18a07a, {tr:1, op:0.9}));
+  }
+  draw();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'toggle', label: '修正 pin 朝向（朝 core 内部）', value: false,
+      on: function(v){ fixed = v; draw(); }
+    }],
+    legend: '<div style="color:#9fbdd6">■ macro（SRAM / IP）</div>' +
+            '<div style="color:#d9901e">■ macro pin</div>' +
+            '<div style="color:#d9534f">— pin 朝外：绕行</div>' +
+            '<div style="color:#2f7fd0">— pin 朝内：直连</div>',
+    stat: function(){
+      return fixed ? 'pin 朝内 · 单条 net 约 <b>62 μm</b> · 4 条共 <b>248 μm</b> · <b>无绕行</b>'
+                   : 'pin 朝外 · 单条 net 约 <b>180 μm</b> · 4 条共 <b>720 μm</b> · <b style="color:#d9534f">绕行 + 占用通道</b>';
+    },
+    cam: {p: [10, 13, 16], t: [-1.6, 1.0, 0]}
+  };
+}
+
 const SCENES = {
   overview: {label:'层级全景',   title:'Die · Core · IO · Macro',      cap:'一颗芯片从外到内四层嵌套：die 是硅片边界，IO ring 沿边缘排一圈 pad，core 是真正放单元和 macro 的区域，四角的大块是 macro。', build:buildOverview},
+  size:     {label:'尺寸计算',   title:'Die · Core · 面积放大',        cap:'单元总面积固定 1.0 mm²，利用率从 70% 提到 85%，core 只小了一点；但 die 还要加上每边 60 μm 的 IO 边距，面积放大得比直觉更快，周长也跟着涨。', build:buildSize},
   util:     {label:'利用率',     title:'Utilization · 一个数字定生死', cap:'标准单元总面积固定，core 边界随利用率收缩。拉到 85% 以上，单元几乎挤满 core，留给定单元挪动的空间就没了——布线从这里开始崩。', build:buildUtil},
   io:       {label:'IO ring',    title:'IO Ring · 对外的接口',          cap:'pad 沿 die 边缘排一圈，每 6 个信号 pad 插一对电源 pad，四角是专用 corner cell。间距受封装打线能力约束，改 pad 位置等于改封装。', build:buildIO},
+  place:    {label:'Macro 摆放', title:'Pin 朝向 · 一条线的代价',       cap:'macro 的 pin 朝外，每条 net 都得先绕出 macro 再折回 core，线长翻三倍还占了通道。点按钮把 pin 转向 core 内部，net 立刻变直。', build:buildPlace},
   macro:    {label:'Macro 通道', title:'Macro · Channel',              cap:'macro 分成两组贴左右边界，中间留给标准单元。拖动「通道宽度」看可用单元区如何被挤压——通道太窄，穿越这条缝的 net 立刻溢出。', build:buildMacro},
   halo:     {label:'Halo',       title:'Halo · 安全距离',               cap:'halo 是 macro 周围禁止放单元的保护区。它保证 pin 有地方出线、电源能接上；但设太宽会直接吃掉可用面积。', build:buildHalo},
   orient:   {label:'朝向',       title:'Orientation · pin 指向',        cap:'同一个 macro 有 R0 / MX / MY / R180 等摆法。判断标准只有一条：pin 要朝着 core 中心。点「切换朝向」看橙色 pin 转到哪边。', build:buildOrient},

@@ -397,7 +397,7 @@ verifyConnectivity -type all
       </div>
     </section>
 
-    <section id="s-decap" data-scene="rail">
+    <section id="s-decap" data-scene="decap">
       <div class="kicker">10 / Decap</div>
       <h2>Decap：给动态电流准备的本地水池</h2>
       <p class="lead">单元瞬间开关时抽取的电流，来不及从远处的电源送过来（走线有电感）。解决办法是在单元旁边放<strong>去耦电容（decap cell）</strong>：它平时充电，瞬间放电补上缺口，把 di/dt 压下去。</p>
@@ -411,6 +411,7 @@ verifyConnectivity -type all
         <h4>decap 的代价</h4>
         <p>decap 本质是 MOS 电容，有<strong>漏电流</strong>。放太多会让静态功耗上升、甚至影响良率（栅氧击穿）。所以它是「够用就好」的器件：先满足动态 IR，再谈余量。</p>
       </div>
+      <p>拖「decap 数量」滑块：压降按指数衰减，从 190 mV 一路掉到红线以下。<strong>收益递减得很明显</strong>——前 4 个解决 70% 的问题，后面每加一个只多赚几个 mV，却要一直付漏电。</p>
     </section>
 
     <section id="s-flow" data-scene="stripe">
@@ -1130,6 +1131,72 @@ function buildDomain(){
 }
 
 /* ---------------- 场景注册 ---------------- */
+/* ---------------- 场景 9：Decap ---------------- */
+function buildDecap(){
+  const g = new THREE.Group();
+  g.add(bx(18, 0.22, 11, 0, -0.3, 0, 0xf2f6fa, {edge:C_EDGE, eop:0.85}));
+
+  const dyn = new THREE.Group();
+  g.add(dyn);
+  let n = 2;
+
+  const VDD = 1.0;          // 名义电压 1.0 V
+  const LIMIT = 50;         // 5% 红线（mV）
+
+  function drop(nn){ return Math.round(12 + 178 * Math.exp(-nn / 2.6)); }
+
+  function draw(){
+    while(dyn.children.length) dyn.remove(dyn.children[0]);
+
+    // 顶部 VDD 主干
+    dyn.add(bx(14.6, 0.34, 0.9, -0.6, 3.5, 0, 0x2f7fd0, {tr:1, op:0.95}));
+
+    // decap 阵列：挂在主干下方，从左往右排
+    for(let i = 0; i < n; i++){
+      const x = -6.4 + i * 0.92;
+      dyn.add(bx(0.22, 0.52, 0.22, x, 3.1, 0, 0x18a07a, {tr:1, op:0.8}));
+      dyn.add(bx(0.72, 1.5, 0.72, x, 2.1, 0, 0x18a07a, {tr:1, op:0.55}));
+      dyn.add(bx(0.72, 0.1, 0.72, x, 1.33, 0, 0x0e7c63, {tr:1, op:0.9}));
+    }
+
+    // 负载：一排标准单元，引线直接接到主干
+    for(let i = 0; i < 4; i++){
+      const x = 1.6 + i * 1.5;
+      dyn.add(bx(0.26, 3.0, 0.26, x, 1.83, 0, 0x2f7fd0, {tr:1, op:0.55}));
+      dyn.add(bx(1.1, 0.5, 1.6, x, 0.2, 0, 0xbdd4e6, {edge:0x9fb8cc, eop:0.4}));
+    }
+
+    // 电压表：柱高 = 压降（放在右前角，不挡负载）
+    const d = drop(n);
+    const h = Math.max(0.12, d * 0.030);
+    const col = d > LIMIT ? 0xd9534f : 0x18a07a;
+    dyn.add(bx(1.4, h, 1.4, 7.6, h / 2, 2.8, col, {tr:1, op:0.6}));
+    dyn.add(edgeBox(2.6, 0.02, 2.6, 7.6, LIMIT * 0.030, 2.8, 0xd9534f, 0.95));
+  }
+  draw();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'range', label: 'decap 数量', min: 0, max: 8, step: 1, value: n,
+      fmt: function(v){ return v + ' 个'; },
+      on: function(v){ n = v; draw(); }
+    }],
+    legend: '<div style="color:#2f7fd0">■ VDD 主干</div>' +
+            '<div style="color:#18a07a">■ decap（本地电荷水库）</div>' +
+            '<div style="color:#bdd4e6">■ 负载单元</div>' +
+            '<div style="color:#d9534f">▭ 5% 压降红线</div>',
+    stat: function(){
+      const d = drop(n);
+      const pct = (d / (VDD * 1000) * 100).toFixed(1);
+      return 'decap <b>' + n + '</b> 个 · 瞬态压降 <b style="color:' +
+             (d > LIMIT ? '#d9534f' : '#18a07a') + '">' + d + ' mV</b>（' + pct + '%）· ' +
+             (d > LIMIT ? '<b style="color:#d9534f">超 5% 红线</b>' : '<b>达标</b>');
+    },
+    cam: {p: [14, 11, 17], t: [0, 1.6, 0]}
+  };
+}
+
 const SCENES = {
   overview: {label:'供电层级',   title:'Bump → Ring → Stripe → Rail', cap:'一颗芯片的供电是一条五级阶梯：电流从顶部 bump 进来，经 ring 摊到边界，由 stripe 送进 core，最后由 M1 的 rail 直接喂给每个标准单元。层间靠 via 阵列连接。', build:buildOverview},
   ring:     {label:'电源环',     title:'Power Ring · 边界配电',        cap:'沿 core 边界绕一圈的闭合金属环，VDD 与 VSS 交错叠放。拖动「环宽」看等效电阻下降，同时它占掉的边界面积也在增加。', build:buildRing},
@@ -1138,7 +1205,8 @@ const SCENES = {
   via:      {label:'过孔阵列',   title:'Via Array · 层间瓶颈',          cap:'电流从 M8 走到 M1 要穿七八层，每层单个 via 串起来就是几十欧姆。拖动「via 数量」看并联后等效电阻如何下降——同时 EM 余量也在变好。', build:buildVia},
   irdrop:   {label:'IR 压降',   title:'IR Drop · 热点分布',            cap:'柱高代表压降大小，红色是超标热点。切到「动态」看同时翻转的单元簇如何形成瞬时热点——静态看不出来的问题。', build:buildIR},
   em:       {label:'电迁移',     title:'EM · 电流密度',                cap:'电流密度越高颜色越红。电源线常年单向大电流，是 EM 风险最高的一类线；加宽与加 via 是唯一有效的修复方向。', build:buildEM},
-  domain:   {label:'多电源域',   title:'Power Domain · 可关断区域',     cap:'芯片被切成多个电源域，关断域的 VDD 必须与常开域物理切开。点击「关断 PD_B」看单元如何失电、边界 isolation 单元如何钳位。', build:buildDomain}
+  domain:   {label:'多电源域',   title:'Power Domain · 可关断区域',     cap:'芯片被切成多个电源域，关断域的 VDD 必须与常开域物理切开。点击「关断 PD_B」看单元如何失电、边界 isolation 单元如何钳位。', build:buildDomain},
+  decap:    {label:'Decap',      title:'Decap · 本地电荷水库',      cap:'单元瞬间翻转时抽的电流来不及从远处送来，靠旁边的 decap 先顶上。拖「decap 数量」看瞬态压降掉到 5% 红线以下——再往上加只是白付漏电。', build:buildDecap},
 };
 
 const built = {};

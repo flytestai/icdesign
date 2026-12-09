@@ -1409,8 +1409,9 @@ def build_home(lessons, nterm, plan):
 # 这些页面也计学习时长（与 server/app.py 的 EXTRA_STUDY_PAGES 对应）。
 STUDY_SUBPAGES = ("playground", "glossary", "abbr",
                   "cheatsheet", "interview", "search", "progress", "leaderboard",
-                  "3d/placement", "3d/powerplan", "3d/floorplan",
-                  "3d/cts", "3d/routing", "3d/sta", "3d/power")
+                  "3d/placement", "3d/dft", "3d/powerplan", "3d/floorplan",
+                  "3d/cts", "3d/routing", "3d/sta", "3d/power",
+                  "3d/signoff")
 
 
 def subpage(slug, title, lead, body, active="", back=None):
@@ -1865,6 +1866,11 @@ TEACHING3D_LIST = """
     <span>布局阶段 · 3D 互动教学：标准单元怎么落进 Core，密度、拥塞、合法化一屏看懂。</span>
     <em>进入学习 →</em>
   </a>
+  <a class="qcard t3d-card" href="/3d/dft/">
+    <b>DFT</b>
+    <span>可测性设计 · 3D 互动教学：scan chain / shift-capture / ATPG 覆盖率 / MBIST 一屏看懂。</span>
+    <em>进入学习 →</em>
+  </a>
   <a class="qcard t3d-card" href="/3d/cts/">
     <b>CTS</b>
     <span>时钟树综合 · 3D 互动教学：skew / latency / useful skew / clock gating 一屏看懂。</span>
@@ -1883,6 +1889,11 @@ TEACHING3D_LIST = """
   <a class="qcard t3d-card" href="/3d/power/">
     <b>Power 分析</b>
     <span>功耗分析 · 3D 互动教学：动态/漏电、功耗密度、峰值与 DVFS 一屏看懂。</span>
+    <em>进入学习 →</em>
+  </a>
+  <a class="qcard t3d-card" href="/3d/signoff/">
+    <b>Signoff</b>
+    <span>签核与流片 · 3D 互动教学：DRC / LVS / antenna / fill / ECO / GDS 一屏看懂。</span>
     <em>进入学习 →</em>
   </a>
 </div>
@@ -1950,6 +1961,9 @@ def build_teaching3d():
     subpage("3d/placement", "Placement", "布局阶段 3D 互动教学：标准单元怎么落进 Core。",
             teaching3d_shell("/3d/placement/app.html", "Placement 3D 互动教学"),
             active="/3d/", back=("/3d/", "← 3D教学"))
+    subpage("3d/dft", "DFT", "可测性设计 3D 互动教学：scan chain、shift/capture、ATPG 覆盖率、MBIST 与 JTAG。",
+            teaching3d_shell("/3d/dft/app.html", "DFT 3D 互动教学"),
+            active="/3d/", back=("/3d/", "← 3D教学"))
     subpage("3d/cts", "CTS", "时钟树综合 3D 互动教学：skew、latency、useful skew 与 clock gating。",
             teaching3d_shell("/3d/cts/app.html", "CTS 3D 互动教学"),
             active="/3d/", back=("/3d/", "← 3D教学"))
@@ -1961,6 +1975,9 @@ def build_teaching3d():
             active="/3d/", back=("/3d/", "← 3D教学"))
     subpage("3d/power", "Power 分析", "功耗分析 3D 互动教学：动态与漏电、功耗密度、峰值与 DVFS。",
             teaching3d_shell("/3d/power/app.html", "Power 3D 互动教学"),
+            active="/3d/", back=("/3d/", "← 3D教学"))
+    subpage("3d/signoff", "Signoff", "签核与流片 3D 互动教学：DRC、LVS、antenna、metal fill、ECO 与 GDS。",
+            teaching3d_shell("/3d/signoff/app.html", "Signoff 3D 互动教学"),
             active="/3d/", back=("/3d/", "← 3D教学"))
 
 

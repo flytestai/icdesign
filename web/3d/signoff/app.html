@@ -1,0 +1,1263 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IC 后端设计 · Signoff 与流片 3D 互动学习</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23fbfcfd'/><rect x='7' y='7' width='7' height='7' fill='%2318a07a'/><rect x='18' y='7' width='7' height='7' fill='%232f7fd0'/><rect x='7' y='18' width='7' height='7' fill='%232f7fd0'/><rect x='18' y='18' width='7' height='7' fill='%23d9901e'/></svg>">
+<style>
+/* 浅色主题：与站点课程页 (web/assets/app.css) 完全同源 —— bg/panel/line/ink 直接对齐，
+   强调色取站点的 brand/mint/amber/red/violet（白底下需加深，亮青在白底不可读） */
+:root{
+  --bg:#fbfcfd; --bg2:#f4f8fc; --panel:#ffffff; --panel2:#f7fafd;
+  --line:#e3e9f0; --line2:#cfd9e4;
+  --tx:#1a2430; --mut:#5d7186; --dim:#8b9cb0;
+  --cy:#18a07a; --am:#d9901e; --bl:#2f7fd0; --rd:#d9534f; --vi:#7a5cd6;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--tx);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased;line-height:1.75;font-size:15px}
+::selection{background:rgba(24,160,122,.18)}
+.wrap{display:grid;grid-template-columns:minmax(420px,46%) 1fr;align-items:start}
+
+/* ---------- 左侧 3D 舞台 ---------- */
+.stage{position:sticky;top:0;height:100vh;overflow:hidden;
+  background:radial-gradient(125% 100% at 28% 0%,#ffffff 0%,#f2f7fc 52%,#e7eff8 100%);
+  border-right:1px solid var(--line)}
+#cv{display:block;width:100%;height:100%;outline:none}
+.stage::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(70% 55% at 50% 45%,transparent 45%,rgba(140,168,196,.13) 100%)}
+.hud{position:absolute;pointer-events:none;z-index:3}
+.hud.top{top:22px;left:24px;max-width:74%}
+.lab{font:600 10px/1 var(--mono);letter-spacing:.26em;color:var(--cy);opacity:.95}
+.hud h1{margin:10px 0 6px;font-size:22px;line-height:1.25;letter-spacing:.01em}
+.hud .cap{margin:0;font-size:12.5px;line-height:1.65;color:var(--mut);max-width:400px}
+.hudStat{margin-top:9px;font:500 11px/1.5 var(--mono);color:var(--am);letter-spacing:.02em}
+.hudStat b{color:var(--cy);font-weight:600}
+.scenePick{position:absolute;top:22px;right:18px;display:flex;flex-direction:column;gap:5px;
+  z-index:4;pointer-events:auto}
+.scenePick button{all:unset;cursor:pointer;font:500 11.5px/1 var(--mono);color:#4a5f76;
+  text-align:right;padding:6px 11px;border-radius:6px;border:1px solid var(--line);
+  background:rgba(255,255,255,.78);backdrop-filter:blur(6px);transition:.18s;white-space:nowrap}
+.scenePick button:hover{color:var(--tx);background:rgba(47,127,208,.08)}
+.scenePick button.on{color:#0b6b52;background:rgba(24,160,122,.13);border-color:rgba(24,160,122,.45);font-weight:600}
+.ctrls{position:absolute;left:24px;bottom:20px;z-index:4;display:flex;flex-wrap:wrap;
+  gap:8px;align-items:center;pointer-events:auto;max-width:calc(100% - 48px)}
+.chip{all:unset;cursor:pointer;font:500 11.5px/1 var(--mono);color:var(--mut);
+  padding:7px 11px;border-radius:99px;border:1px solid var(--line2);background:rgba(255,255,255,.88);
+  transition:.18s;backdrop-filter:blur(6px)}
+.chip:hover{color:var(--tx);border-color:#9fb4c8}
+.chip.on{color:#0b6b52;background:rgba(24,160,122,.14);border-color:rgba(24,160,122,.5);font-weight:600}
+.chip.act{color:var(--am);border-color:rgba(217,144,30,.45)}
+.chip.act:hover{background:rgba(217,144,30,.1)}
+.chip:disabled{opacity:.45;cursor:wait}
+.ctl{display:flex;align-items:center;gap:9px;padding:6px 12px;border-radius:99px;
+  border:1px solid var(--line2);background:rgba(255,255,255,.9);backdrop-filter:blur(6px)}
+.ctl span{font:500 11px/1 var(--mono);color:var(--mut);white-space:nowrap}
+.ctl b{font:600 11px/1 var(--mono);color:var(--cy);min-width:34px;text-align:right}
+.ctl input[type=range]{-webkit-appearance:none;appearance:none;width:96px;height:3px;border-radius:3px;
+  background:linear-gradient(90deg,#b6cee2,#18a07a);outline:none;cursor:pointer}
+.ctl input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:11px;height:11px;border-radius:50%;
+  background:#fff;border:2px solid var(--cy);cursor:pointer;box-shadow:0 1px 3px rgba(20,40,60,.25)}
+/* 图例原来 10px、直接浮在渐变上，全屏看太小也不够醒目：字号放大到 13px，
+   并加一层浅色底托把它从 3D 场景里"托"出来 */
+.legend{position:absolute;right:18px;bottom:20px;z-index:3;pointer-events:none;
+  font:600 13px/1.55 var(--mono);color:var(--mut);text-align:right;
+  background:rgba(255,255,255,.88);backdrop-filter:blur(8px);
+  border:1px solid var(--line);border-radius:10px;padding:10px 13px;
+  box-shadow:0 2px 10px rgba(24,44,66,.07)}
+.legend>div+div{margin-top:3px}
+.legend .bar{width:118px;height:8px;border-radius:4px;margin:8px 0 6px auto;
+  background:linear-gradient(90deg,#2fbf8f,#d9901e,#d9534f)}
+.hint{position:absolute;left:24px;bottom:74px;z-index:3;pointer-events:none;
+  font:400 10.5px/1 var(--mono);color:#a3b4c6;letter-spacing:.06em}
+.loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  font:500 12px/1 var(--mono);color:var(--mut);letter-spacing:.14em;z-index:2}
+
+/* ---------- 右侧文档 ---------- */
+.doc{padding:56px 60px 120px;max-width:820px;min-width:0;overflow-x:hidden;background:var(--bg)}
+.hero{border-bottom:1px solid var(--line);padding-bottom:34px;margin-bottom:44px}
+.hero .tag{font:600 10px/1 var(--mono);letter-spacing:.24em;color:var(--cy)}
+.hero h1{margin:16px 0 14px;font-size:40px;line-height:1.18;letter-spacing:-.02em;font-weight:700;
+  background:linear-gradient(100deg,#0f2438 10%,#18a07a 62%,#2f7fd0 100%);
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.hero p{margin:0;color:var(--mut);font-size:15.5px;max-width:600px}
+section{margin:0 0 58px;scroll-margin-top:24px}
+.kicker{font:600 10px/1 var(--mono);letter-spacing:.2em;color:var(--dim);margin-bottom:12px}
+h2{font-size:25px;line-height:1.35;margin:0 0 16px;letter-spacing:-.01em;font-weight:650}
+h3{font-size:16px;margin:30px 0 8px;color:#243545;font-weight:600}
+h3::before{content:"▸ ";color:var(--cy);opacity:.85}
+p{margin:0 0 13px;color:#3d4d5f}
+p.lead{color:var(--tx);font-size:15.5px}
+strong{color:#12202e;font-weight:600}
+em{color:var(--am);font-style:normal}
+code{font:500 12.5px/1 var(--mono);background:#eef4fb;color:#1f6fbf;
+  padding:2px 5px;border-radius:4px;white-space:nowrap}
+ul,ol{margin:0 0 14px;padding-left:20px;color:#3d4d5f}
+li{margin-bottom:6px}
+li::marker{color:var(--dim)}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:22px 0 6px;
+  font:500 11.5px/1 var(--mono);color:var(--dim)}
+.flow span{padding:6px 9px;border:1px solid var(--line2);border-radius:5px;background:#fff;color:var(--mut)}
+.flow span.hot{color:#0b6b52;background:rgba(24,160,122,.13);border-color:rgba(24,160,122,.5);font-weight:700}
+.flow span.done{color:#8b9cb0}
+.flow i{color:#c2d0de;font-style:normal}
+.card{background:#fff;border:1px solid var(--line);box-shadow:0 1px 2px rgba(24,44,66,.04);
+  border-radius:12px;padding:20px 22px;margin:20px 0}
+.card.warn{border-color:rgba(217,144,30,.38);background:#fffaf1}
+.card.tip{border-color:rgba(24,160,122,.32);background:#f3fbf9}
+.card h4{margin:0 0 8px;font-size:13px;letter-spacing:.06em;color:var(--am);font-weight:600;
+  font-family:var(--mono);text-transform:uppercase}
+.card.tip h4{color:var(--cy)}
+.card p:last-child,.card ul:last-child{margin-bottom:0}
+table{width:100%;border-collapse:collapse;margin:18px 0;font-size:13.5px}
+th{text-align:left;font:600 11px/1.4 var(--mono);letter-spacing:.1em;color:var(--dim);
+  padding:8px 10px;border-bottom:1px solid var(--line2);text-transform:uppercase;font-weight:600}
+td{padding:10px;border-bottom:1px solid var(--line);color:#3d4d5f;vertical-align:top}
+tr:last-child td{border-bottom:none}
+td:first-child{color:#1a2430;font-weight:500;white-space:nowrap}
+td code{font-size:11.5px;background:none;padding:0;color:#0e7c63}
+pre{background:#f6f9fc;border:1px solid var(--line);border-left:2px solid var(--cy);
+  border-radius:8px;padding:15px 17px;overflow-x:auto;margin:16px 0;font-size:12.5px;line-height:1.75}
+pre code{background:none;padding:0;color:#2a4257;font-size:12.5px;white-space:pre}
+pre .c{color:#8fa3b8}
+pre .k{color:#b3701a}
+pre .s{color:#0e7c63}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:18px 0}
+.mini{border:1px solid var(--line);border-radius:10px;padding:14px 16px;background:#fff}
+.mini h5{margin:0 0 6px;font-size:12.5px;color:#22323f;font-weight:600}
+.mini p{margin:0;font-size:12.5px;color:var(--mut);line-height:1.6}
+dl.gloss{margin:18px 0;display:grid;grid-template-columns:auto 1fr;gap:7px 16px;font-size:13.5px;align-items:start}
+dl.gloss dt{font-family:var(--mono);font-size:12px;color:#0e7c63;white-space:nowrap;padding-top:2px}
+dl.gloss dd{margin:0;color:#3d4d5f}
+
+/* quiz */
+.quiz{display:flex;flex-direction:column;gap:14px;margin-top:18px}
+.q{border:1px solid var(--line);border-radius:11px;padding:16px 18px;background:#fff}
+.qt{font-size:14px;color:#1a2430;margin-bottom:11px;font-weight:500}
+.opts{display:flex;flex-direction:column;gap:7px}
+.opts button{all:unset;cursor:pointer;font-size:13px;color:#3d4d5f;padding:8px 12px;border-radius:7px;
+  border:1px solid var(--line2);background:#fbfdff;transition:.16s}
+.opts button:hover{border-color:#9fb4c8;color:#12202e}
+.opts button.right{border-color:rgba(24,160,122,.6);background:rgba(24,160,122,.1);color:#0b6b52}
+.opts button.wrong{border-color:rgba(217,83,79,.5);background:rgba(217,83,79,.08);color:#a83734}
+.exp{display:none;margin-top:10px;font-size:12.5px;color:var(--mut);border-left:2px solid var(--line2);
+  padding-left:11px;line-height:1.65}
+.exp.show{display:block}
+.score{font:600 12px/1 var(--mono);color:var(--am);letter-spacing:.08em;margin-top:16px}
+footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-size:12px;line-height:1.8}
+
+@media (max-width:960px){
+  .wrap{grid-template-columns:1fr}
+  td:first-child{white-space:normal}
+  table{font-size:12.5px}
+  th,td{padding:8px 6px}
+  .stage{position:relative;height:62vh;border-right:none;border-bottom:1px solid var(--line)}
+  .doc{padding:34px 22px 80px}
+  .hero h1{font-size:30px}
+  .scenePick{flex-direction:row;flex-wrap:wrap;right:12px;left:12px;top:auto;bottom:70px;justify-content:flex-start}
+  .scenePick button{text-align:left;font-size:10px;padding:4px 6px}
+  .ctrls{left:12px;bottom:12px}
+  .legend{display:none}
+  .hint{display:none}
+  .grid2{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ============ 3D 舞台 ============ -->
+  <aside class="stage" id="stage">
+    <canvas id="cv"></canvas>
+    <div class="loading" id="loading">LOADING 3D ENGINE …</div>
+
+    <div class="hud top">
+      <div class="lab">3D LAB · SIGNOFF</div>
+      <h1 id="scName">电源网络全景</h1>
+      <p class="cap" id="scCap"></p>
+      <div class="hudStat" id="scStat"></div>
+    </div>
+
+    <div class="scenePick" id="scenePick"></div>
+    <div class="ctrls" id="ctrls"></div>
+    <div class="hint">拖拽旋转 · 滚轮缩放 · 右键平移</div>
+    <div class="legend" id="legend"></div>
+  </aside>
+
+  <!-- ============ 文档 ============ -->
+    <main class="doc">
+
+    <header class="hero">
+      <div class="tag">SIGNOFF · PHYSICAL VERIFICATION</div>
+      <h1>Signoff：<br>按下 tapeout 之前的最后一道关</h1>
+      <p>版图做完不等于能做出来。<strong>signoff 是把「设计意图」和「能制造出来」对齐的最后一段路</strong>：DRC 说形状合法、LVS 说连接没错、ERC 说电学安全、STA 说速度够、IR/EM 说供电撑得住。全部 clean，才允许出 GDS。</p>
+    </header>
+
+    <section id="s-what" data-scene="signoff">
+      <div class="kicker">01 / 定义与定位</div>
+      <h2>signoff 到底在签什么</h2>
+      <p class="lead">「signoff」不是一个工具，是一组<strong>必须全部通过才能交付</strong>的检查。每一项都有一个「谁签字」的问题——出了问题，是 fiz 团队、还是 timing 团队、还是 foundry 的责任。</p>
+
+      <table>
+        <thead><tr><th>检查项</th><th>回答什么问题</th><th>典型工具</th></tr></thead>
+        <tbody>
+          <tr><td>DRC</td><td>每一层的形状、间距、宽度合不合 foundry 规则</td><td>Calibre / PVS / ICV</td></tr>
+          <tr><td>LVS</td><td>版图提取出来的网表，和原理图是不是同一个电路</td><td>Calibre LVS</td></tr>
+          <tr><td>ERC</td><td>有没有浮空 well、电源短路、missing via 这类电学问题</td><td>Calibre ERC</td></tr>
+          <tr><td>Antenna</td><td>制造过程中的电荷积累会不会打穿栅氧</td><td>Calibre / in-design</td></tr>
+          <tr><td>STA</td><td>所有 corner 下 setup / hold 都过</td><td>PrimeTime / Tempus</td></tr>
+          <tr><td>IR / EM</td><td>供电网络的压降与电迁移在限内</td><td>RedHawk / Voltus</td></tr>
+          <tr><td>DFM</td><td>密度、CMP、光刻热点是否可控</td><td>Calibre DFM</td></tr>
+        </tbody>
+      </table>
+
+      <div class="card tip">
+        <h4>「clean」是有前提的</h4>
+        <p>DRC clean 不代表版图没问题，只代表<strong>在给定的规则文件（rule deck）和选项下没问题</strong>。规则文件版本、metal stack、是否包含 DFM 选项，任何一个不同，结论都会变。所以签核报告里必须写清楚：用的哪版 deck、哪版 PDK、哪些 check 被 waive 了、waive 的理由是什么。</p>
+      </div>
+    </section>
+
+    <section id="s-drc" data-scene="drc">
+      <div class="kicker">02 / DRC</div>
+      <h2>设计规则：foundry 的物理底线</h2>
+      <p class="lead">DRC（Design Rule Check）检查的是<strong>几何</strong>：线宽够不够、间距够不够、via 包不包得住、密度够不够。每一条规则背后都是一个真实的工艺限制——间距太小会短路，线太细会断。</p>
+
+      <h3>规则分几类</h3>
+      <ul>
+        <li><strong>Width / Spacing</strong>：最小线宽、最小间距（还有同层不同 net、同层同 net 的区别）。</li>
+        <li><strong>Enclosure / Overlap</strong>：上层金属要把 via 包住多少、diff 要被 poly 盖住多少。</li>
+        <li><strong>Density</strong>：每层金属在窗口内的占比上下限（配合 CMP）。</li>
+        <li><strong>Antenna</strong>：金属面积 / 栅面积的比例上限。</li>
+        <li><strong>Latch-up / Well</strong>：tap 到 well 的最大距离、N/P well 的间距。</li>
+      </ul>
+
+      <table>
+        <thead><tr><th>违例类型</th><th>怎么修</th><th>代价</th></tr></thead>
+        <tbody>
+          <tr><td>Spacing（太近）</td><td>挪线、缩线宽、换层</td><td>可能引入新的拥塞或时序问题</td></tr>
+          <tr><td>Width（太细）</td><td>加宽或并行走线</td><td>占用布线资源</td></tr>
+          <tr><td>Enclosure（包不住）</td><td>放大 via 或加 metal landing pad</td><td>面积、可能影响密度</td></tr>
+          <tr><td>Density（太稀/太密）</td><td>加 dummy fill 或挖空</td><td>寄生电容变化 → 要重跑 STA</td></tr>
+        </tbody>
+      </table>
+
+      <div class="card warn">
+        <h4>假错（false violation）要先分类</h4>
+        <p>几十万条 DRC 里，很大一部分是<strong>工具没理解设计意图</strong>造成的假错：well 实际上由别的层连上了、metal 是故意重叠的电源网、某些 cell 内部已经被验证过。正确做法是先按 cell 名 / 层 / 区域聚类，把「已知可 waive」的先剔掉，再一条条看真违例——否则你会花两周修一堆不存在的问题。</p>
+      </div>
+    </section>
+
+    <section id="s-lvs" data-scene="lvs">
+      <div class="kicker">03 / LVS 与 ERC</div>
+      <h2>版图是不是你画的那个电路</h2>
+      <p class="lead">LVS 做两件事：<strong>从版图提取出器件和连接（extraction），再和原理图网表做图同构比对</strong>。比的是「拓扑」——器件类型、数量、谁连谁，而不是形状。</p>
+
+      <h3>常见 LVS 错</h3>
+      <table>
+        <thead><tr><th>错误</th><th>含义</th><th>典型原因</th></tr></thead>
+        <tbody>
+          <tr><td>Short</td><td>两条本该分开的 net 连在一起了</td><td>金属重叠、via 多打、fill 压到信号线</td></tr>
+          <tr><td>Open</td><td>一条 net 中间断了</td><td>少一个 via、金属没接上</td></tr>
+          <tr><td>Property error</td><td>器件存在但参数不对（W/L、m）</td><td>版图尺寸画错、并联数不对</td></tr>
+          <tr><td>Unmatched</td><td>一边有、另一边没有</td><td>漏画/多画器件，或提取时被 merge</td></tr>
+          <tr><td>ERC（软连接）</td><td>well 没接电源、衬底浮空</td><td>漏 tap、well 断开</td></tr>
+        </tbody>
+      </table>
+
+      <p>LVS 的难度不在比对本身，而在<strong>准备</strong>：hcell 列表（哪些 cell 按黑盒处理）、power/ground 的全局 net 名、device 的识别方式（串联的 MOS 会被 merge 成一个）。配置不对，会出来成片的假错。</p>
+    </section>
+
+    <section id="s-ant" data-scene="antenna">
+      <div class="kicker">04 / Antenna 与 ERC</div>
+      <h2>制造过程中，金属会「充电」</h2>
+      <p class="lead">等离子刻蚀时，长金属线会像天线一样收集电荷。如果这条线只连到栅极、没有别的泄放路径，电荷积累到一定程度会<strong>打穿栅氧</strong>——芯片在制造阶段就坏了，而且测不出来。</p>
+
+      <pre><code>antenna ratio = 金属面积(或周长) / 连接的栅面积
+超过 foundry 给的上限（常见 300~500×）就要处理</code></pre>
+
+      <h3>三种修法</h3>
+      <ul>
+        <li><strong>插二极管</strong>：在靠近栅的地方加一个反向 diode，把电荷泄到衬底。最常用，代价是面积和一点寄生电容。</li>
+        <li><strong>跳层（layer hopping）</strong>：把长线在制造顺序靠后的层上走，前面层的天线比例就降下来了。</li>
+        <li><strong>断线（bridging）</strong>：把一条长线拆成两段，中间用高层连——本质也是跳层。</li>
+      </ul>
+
+      <div class="card">
+        <h4>Antenna 也分「过程中」和「最终」</h4>
+        <p>刻蚀是一层一层来的：M1 刻完时，M1 上的长线已经连着栅了，此时 M2 还没接上。所以 <strong>antenna check 要按「累积到某一层为止」算</strong>，而不是看最终版图。这也是为什么有些看起来「已经连到 driver」的线，仍然会报 antenna。</p>
+      </div>
+    </section>
+
+    <section id="s-fill" data-scene="fill">
+      <div class="kicker">05 / Metal Fill 与 DFM</div>
+      <h2>让密度均匀，是给 CMP 铺路</h2>
+      <p class="lead">CMP（化学机械抛光）在密度不均的版图上会「过磨」稀疏区、「欠磨」密集区，导致金属厚度不一致，进而影响电阻和良率。<strong>Metal fill 就是往空的地方塞无连接的 dummy 金属，把密度拉平。</strong></p>
+
+      <h3>fill 的三种形态</h3>
+      <ul>
+        <li><strong>Floating fill</strong>：完全悬空的方块阵列，最常用。</li>
+        <li><strong>Grounded / tied fill</strong>：接到电源或地，减少寄生和噪声耦合，但要走线。</li>
+        <li><strong>Slotting / cheeze</strong>：在大块金属上开孔，降低局部密度、缓解应力。</li>
+      </ul>
+
+      <p>代价很实际：fill 会增加<strong>寄生电容</strong>。信号线旁边的 fill 会把耦合电容抬高 5%~15%，所以 fill 之后必须<strong>重新提取寄生参数、重跑 STA</strong>——这一步经常被漏掉，然后在 silicon 上表现为「时序比仿真差一点」。</p>
+
+      <div class="card warn">
+        <h4>fill 也有 DRC</h4>
+        <p>fill 本身要满足最小间距、最小面积、密度窗口规则，还要和信号线保持距离（否则耦合太强）。所以 fill 不是一个「随便塞」的动作：通常是<strong>先在稀疏区生成候选，再跑 DRC，再迭代</strong>，直到密度窗口全部达标。</p>
+      </div>
+    </section>
+
+    <section id="s-eco" data-scene="eco">
+      <div class="kicker">06 / ECO</div>
+      <h2>改一版，代价差一个数量级</h2>
+      <p class="lead">ECO（Engineering Change Order）是「设计定稿之后还要改」的机制。改的层次不同，代价差得很远。</p>
+
+      <table>
+        <thead><tr><th>类型</th><th>改什么</th><th>要重跑什么</th></tr></thead>
+        <tbody>
+          <tr><td>Metal-only ECO</td><td>只改金属层与 via（base layer 不动）</td><td>只需重做金属掩模，最便宜</td></tr>
+          <tr><td>Base-layer ECO</td><td>动 poly / diff / well，要加单元</td><td>全部掩模重做，成本大幅上升</td></tr>
+          <tr><td>Functional ECO</td><td>改逻辑功能（RTL 层面）</td><td>重综合、重布局布线，等同改版</td></tr>
+        </tbody>
+      </table>
+
+      <h3>spare cell 与 gate array</h3>
+      <p>为了让 ECO 只动金属，设计阶段会<strong>预先撒 spare cell</strong>（1%~3% 密度）——它们是功能上悬空的现成门，需要改逻辑时只要改金属把它们连进去。没有 spare cell，一个 functional ECO 就可能要求改 base layer，掩模成本直接翻倍。</p>
+
+      <div class="card tip">
+        <h4>timing ECO 是最常见的形态</h4>
+        <p>signoff STA 收不干净时，最后一招是 timing ECO：<strong>只改金属，插 buffer / 改驱动 / 换 via</strong>。它的约束很硬——不能加新单元（除非用 spare）、不能动 base layer、还要保证改动本身不引入新的 DRC。所以 ECO 工程师手里通常只有几百个「可用 spare」的位置资源。</p>
+      </div>
+    </section>
+
+    <section id="s-gds" data-scene="gds">
+      <div class="kicker">07 / GDS 与掩模</div>
+      <h2>交付的不是图，是一叠掩模数据</h2>
+      <p class="lead">最终交付给 foundry 的是 GDSII（或 OASIS）——每一层一张「黑白图」。从 GDS 到真正的掩模，中间还有一段<strong>mask data prep</strong>：OPC、PSM、SRAF、layer Boolean。</p>
+
+      <h3>几个必知的概念</h3>
+      <ul>
+        <li><strong>Hierarchy</strong>：GDS 用 cell 引用组织，一个 cell 定义一次、实例化多次。层次结构不对，文件会从几百 MB 涨到几十 GB。</li>
+        <li><strong>Layer map</strong>：GDS 的 layer/datatype 号必须和 foundry 的工艺层一一对应，错一个就是灾难。</li>
+        <li><strong>OPC（光学邻近校正）</strong>：光刻会把方角磨圆、线宽偏移，OPC 通过修改图形来补偿。它由 foundry 做，但你的版图要「OPC friendly」。</li>
+        <li><strong>SRAF</strong>：亚分辨率辅助图形，帮助主图形成像，本身不印出来。</li>
+        <li><strong>Fill / dummy</strong>：既包括金属 fill，也包括 poly/diff 的 dummy。</li>
+      </ul>
+
+      <div class="card">
+        <h4>数据量为什么是个问题</h4>
+        <p>一个先进工艺的大芯片，GDS 打平（flatten）后可能超过 1 TB。所以交付时要做<strong>层次优化</strong>：合并重复结构、去掉空层、压缩坐标精度。很多项目在 tapeout 前最后一周的时间，全花在「把 GDS 压到 foundry 能收」这件事上。</p>
+      </div>
+    </section>
+
+    <section id="s-check" data-scene="funnel">
+      <div class="kicker">08 / Tapeout Checklist</div>
+      <h2>按下按钮前的最后一次清单</h2>
+      <p class="lead">tapeout 是一个不可逆的动作。签字之前，通常要过一份几十项的 checklist——每一项背后都对应一次真实的翻车事故。</p>
+
+      <table>
+        <thead><tr><th>类别</th><th>检查项</th><th>不通过会怎样</th></tr></thead>
+        <tbody>
+          <tr><td>物理验证</td><td>DRC / LVS / ERC / antenna 全 clean</td><td>foundry 直接拒收，或做出来是坏的</td></tr>
+          <tr><td>时序</td><td>全 corner setup/hold 收敛，WNS 与 TNS 达标</td><td>频率上不去，或高温/低压下挂</td></tr>
+          <tr><td>功耗</td><td>IR drop &lt; 限值、EM 无违例、峰值电流满足</td><td>掉压复位、电迁移导致长期失效</td></tr>
+          <tr><td>DFM</td><td>密度窗口、CMP、光刻热点</td><td>良率崩塌</td></tr>
+          <tr><td>交付物</td><td>GDS、网表、SDF、UPF、test pattern、README</td><td>foundry/测试厂无法开工</td></tr>
+          <tr><td>评审</td><td>design review 记录、waive 清单签字</td><td>出问题没人担责</td></tr>
+        </tbody>
+      </table>
+
+      <div class="card warn">
+        <h4>最贵的一类错误：版本错配</h4>
+        <p>GDS 用的是 A 版网表，STA 跑的是 B 版，SDF 又是 C 版——这种「版本对不上」在赶工期的项目里非常常见，而且极难在事后发现。所以 tapeout 前必须做一次<strong>版本一致性核对</strong>：所有交付物的 git commit / 时间戳 / checksum 必须指向同一次 release。</p>
+      </div>
+    </section>
+
+    <section id="s-gloss" data-scene="null">
+      <div class="kicker">09 / 术语</div>
+      <h2>缩写对照</h2>
+      <table>
+        <thead><tr><th>缩写</th><th>全称</th><th>一句话</th></tr></thead>
+        <tbody>
+          <tr><td>DRC</td><td>Design Rule Check</td><td>几何规则检查</td></tr>
+          <tr><td>LVS</td><td>Layout vs Schematic</td><td>版图与原理图一致性</td></tr>
+          <tr><td>ERC</td><td>Electrical Rule Check</td><td>电学规则（well/via/浮空）</td></tr>
+          <tr><td>DFM</td><td>Design for Manufacturability</td><td>可制造性设计</td></tr>
+          <tr><td>CMP</td><td>Chemical Mechanical Polishing</td><td>化学机械抛光</td></tr>
+          <tr><td>OPC</td><td>Optical Proximity Correction</td><td>光学邻近校正</td></tr>
+          <tr><td>SRAF</td><td>Sub-Resolution Assist Feature</td><td>亚分辨率辅助图形</td></tr>
+          <tr><td>ECO</td><td>Engineering Change Order</td><td>设计定稿后的改动</td></tr>
+          <tr><td>GDSII</td><td>Graphic Data System II</td><td>版图交付格式</td></tr>
+          <tr><td>MPW</td><td>Multi-Project Wafer</td><td>多项目晶圆，用于流片验证</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="s-quiz" data-scene="null">
+      <div class="kicker">10 / 自测</div>
+      <h2>六道题，检验一下</h2>
+      <p>做完再看解析。答错的题建议回到对应场景再看一遍。</p>
+      <div id="quiz"></div>
+      <div class="score" id="score"></div>
+    </section>
+
+  </main>
+
+
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const stageEl  = document.getElementById('stage');
+const canvas   = document.getElementById('cv');
+const loading  = document.getElementById('loading');
+const scNameEl = document.getElementById('scName');
+const scCapEl  = document.getElementById('scCap');
+const scStatEl = document.getElementById('scStat');
+const ctrlsEl  = document.getElementById('ctrls');
+const pickEl   = document.getElementById('scenePick');
+const legendEl = document.getElementById('legend');
+
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+const scn = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 300);
+camera.position.set(16, 13, 20);
+
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.dampingFactor = 0.085;
+controls.minDistance = 5;
+controls.maxDistance = 70;
+controls.maxPolarAngle = Math.PI * 0.495;
+controls.target.set(0, 0.5, 0);
+
+/* 灯光/网格按浅色底重调：半球光的地面色由近黑改浅（否则物体底/侧面发黑），
+   环境光抬亮，网格由深蓝改浅灰蓝（深网格在 #fbfcfd 上会显脏） */
+scn.add(new THREE.HemisphereLight(0xffffff, 0xdfe8f2, 1.5));
+const dl1 = new THREE.DirectionalLight(0xffffff, 1.35); dl1.position.set(14, 20, 11); scn.add(dl1);
+const dl2 = new THREE.DirectionalLight(0xbcd8f5, 0.5); dl2.position.set(-16, 9, -13); scn.add(dl2);
+
+const grid = new THREE.GridHelper(60, 60, 0xb9cbdb, 0xdae4ee);
+grid.position.y = -0.45;
+grid.material.transparent = true; grid.material.opacity = 0.85;
+scn.add(grid);
+
+/* ---------------- 基础工具 ---------------- */
+const boxGeo   = new THREE.BoxGeometry(1, 1, 1);
+const boxEdges = new THREE.EdgesGeometry(boxGeo);
+const dummy    = new THREE.Object3D();
+
+const matCache = new Map();
+function mat(color, o){
+  o = o || {};
+  const key = color + '|' + (o.r||'') + '|' + (o.m||'') + '|' + (o.tr?1:0) + '|' + (o.op||'');
+  if(!matCache.has(key)){
+    matCache.set(key, new THREE.MeshStandardMaterial({
+      color: color,
+      roughness: o.r !== undefined ? o.r : 0.62,
+      metalness: o.m !== undefined ? o.m : 0.26,
+      transparent: !!o.tr,
+      opacity: o.op !== undefined ? o.op : 1
+    }));
+  }
+  return matCache.get(key);
+}
+const lineCache = new Map();
+function matLine(c, op){
+  op = op === undefined ? 0.55 : op;
+  const k = c + '|' + op;
+  if(!lineCache.has(k)) lineCache.set(k, new THREE.LineBasicMaterial({color:c, transparent:true, opacity:op}));
+  return lineCache.get(k);
+}
+function bx(w, h, d, x, y, z, color, o){
+  o = o || {};
+  x = x || 0; y = y || 0; z = z || 0;
+  const m = new THREE.Mesh(boxGeo, mat(color || 0x2c4a63, o));
+  m.scale.set(w, h, d);
+  m.position.set(x, y, z);
+  if(o.edge) m.add(new THREE.LineSegments(boxEdges, matLine(o.edge, o.eop)));
+  return m;
+}
+function edgeBox(w, h, d, x, y, z, color, op){
+  const e = new THREE.LineSegments(boxEdges, matLine(color, op === undefined ? 0.7 : op));
+  e.scale.set(w, h, d); e.position.set(x, y, z);
+  return e;
+}
+function polyline(pts, color, op){
+  const g = new THREE.BufferGeometry().setFromPoints(pts.map(p => new THREE.Vector3(p[0], p[1], p[2])));
+  return new THREE.Line(g, matLine(color, op === undefined ? 0.5 : op));
+}
+function rnd(a, b){ return a + Math.random() * (b - a); }
+
+/* 动态改色要用独立材质，不能走 mat() 缓存（缓存按颜色 key，改一个会串一片） */
+function matDyn(color, o){
+  o = o || {};
+  return new THREE.MeshStandardMaterial({
+    color: color,
+    roughness: o.r !== undefined ? o.r : 0.62,
+    metalness: o.m !== undefined ? o.m : 0.26,
+    transparent: !!o.tr,
+    opacity: o.op !== undefined ? o.op : 1
+  });
+}
+
+/* ---------------- Signoff 通用：配色与连线 ---------------- */
+const C_PLATE = 0xf2f6fa, C_EDGE = 0xcfd9e4;
+const C_LAYOUT = 0x2f7fd0, C_NET = 0x7a5cd6, C_MET = 0x4a7ba8;
+const C_HOT = 0xd9534f, C_OK = 0x18a07a, C_WARN = 0xd9901e;
+
+function sWire(ax, az, bx2, bz, y, color, t, op){
+  const w = t || 0.08;
+  const grp = new THREE.Group();
+  grp.add(bx(Math.max(Math.abs(bx2 - ax), 0.02), w, w, (ax + bx2) / 2, y, az,
+    color, {tr:true, op:(op === undefined ? 0.9 : op)}));
+  grp.add(bx(w, w, Math.max(Math.abs(bz - az), 0.02), bx2, y, (az + bz) / 2,
+    color, {tr:true, op:(op === undefined ? 0.9 : op)}));
+  return grp;
+}
+
+/* ---------------- 场景 1：signoff 清单 ---------------- */
+function buildSignoff(){
+  const g = new THREE.Group();
+  g.add(bx(13.6, 0.24, 7.6, 0, -0.32, 0, C_PLATE, {edge:C_EDGE, eop:0.9}));
+
+  const items = ['DRC', 'LVS', 'ERC', 'Antenna', 'STA', 'IR/EM', 'DFM', 'GDS'];
+  const state0 = [0, 0, 1, 1, 2, 0, 1, 0];   // 0 clean 1 warn 2 fail
+  const slabs = [];
+  const tops = [];
+
+  for(let i = 0; i < items.length; i++){
+    const c = i % 4, r = Math.floor(i / 4);
+    const x = -4.6 + c * 3.1, z = -1.9 + r * 3.6;
+    g.add(bx(2.5, 0.36, 2.6, x, 0.18, z, 0xffffff, {edge:C_EDGE, eop:0.95}));
+    const top = bx(2.2, 0.24, 2.3, x, 0.48, z, C_OK, {tr:true, op:0.9});
+    g.add(top); tops.push(top);
+    slabs.push(x);
+  }
+
+  const st = {pass: false};
+  function apply(){
+    tops.forEach(function(t, i){
+      const s = st.pass ? 0 : state0[i];
+      t.material = mat(s === 0 ? C_OK : (s === 1 ? C_WARN : C_HOT), {tr:true, op:0.9});
+    });
+  }
+  apply();
+
+  return {
+    group: g,
+    controls: [{
+      type:'toggle', label:'标记为全部 clean', value:false,
+      on:function(v){ st.pass = v; apply(); }
+    }],
+    legend: '<div style="color:#18a07a">■ clean</div>' +
+            '<div style="color:#d9901e">■ warning（有 waive）</div>' +
+            '<div style="color:#d9534f">■ violation（不能签）</div>',
+    stat: function(){
+      return st.pass
+        ? 'DRC <b>0</b> · LVS <b>0</b> · ERC <b>0</b> · antenna <b>0</b> · WNS <b>+0.02 ns</b> · ' +
+          'IR <b>3.8%</b> · <b style="color:#18a07a">全部 clean → 可以 tapeout</b>'
+        : 'DRC <b>0</b> · LVS <b>0</b> · ERC <b>3 warnings</b> · antenna <b>1 违例</b> · ' +
+          'WNS <b style="color:#d9534f">-0.02 ns</b> · <b style="color:#d9534f">未签核</b>';
+    },
+    cam: {p:[11.4, 11.6, 15.6], t:[0, 0.4, 0]}
+  };
+}
+
+/* ---------------- 场景 2：DRC 间距违例 ---------------- */
+function buildDrc(){
+  const g = new THREE.Group();
+  g.add(bx(12.6, 0.24, 6.0, 0, -0.32, 0, C_PLATE, {edge:C_EDGE, eop:0.9}));
+
+  // 三条固定走线 + 一条可移动走线
+  [-2.6, -1.5, -0.4].forEach(function(z){
+    g.add(bx(10.6, 0.28, 0.62, 0, 0.14, z, C_MET, {edge:0x2f5d86, eop:0.85}));
+  });
+  const moving = bx(10.6, 0.28, 0.62, 0, 0.14, 0.02, C_MET, {edge:0x2f5d86, eop:0.85});
+  g.add(moving);
+
+  // 违例高亮（填充两条线之间的缝）
+  const mHi = matDyn(C_HOT, {tr:true, op:0.5});
+  const hi = new THREE.Mesh(boxGeo, mHi);
+  g.add(hi);
+
+  const LIMIT = 0.14;
+
+  function apply(){
+    const gap = st.gap;
+    const zc = -0.4 + 0.31 + gap + 0.31;   // 上一条的下沿 + 间距 + 自身半宽
+    moving.position.z = zc;
+    hi.scale.set(10.4, 0.62, Math.max(gap, 0.02));
+    hi.position.set(0, 0.31, -0.4 + 0.31 + gap / 2);
+    mHi.opacity = gap < LIMIT ? 0.8 : 0.0;
+  }
+
+  const st = {gap: 0.06};
+  apply();
+
+  return {
+    group: g,
+    controls: [{
+      type:'range', label:'M2 间距', min:0.06, max:0.50, step:0.01, value:0.06,
+      fmt:function(v){ return v.toFixed(2) + ' µm'; },
+      on:function(v){ st.gap = v; apply(); }
+    }],
+    legend: '<div style="color:#4a7ba8">■ M2 走线</div>' +
+            '<div style="color:#d9534f">■ spacing 违例区域</div>',
+    stat: function(){
+      const bad = st.gap < LIMIT;
+      return '规则 <b>M2.S.1 ≥ ' + LIMIT.toFixed(2) + ' µm</b> · 实测 <b>' + st.gap.toFixed(2) +
+             ' µm</b> · ' + (bad
+               ? '<b style="color:#d9534f">违例 1 处</b> · 修法：缩线宽 / 换层 / 挪线'
+               : '<b style="color:#18a07a">clean</b> · 这条规则可以关掉了');
+    },
+    cam: {p:[9.8, 9.0, 13.4], t:[0, 0.3, 0]}
+  };
+}
+
+/* ---------------- 场景 3：LVS 比对 ---------------- */
+function buildLvs(){
+  const g = new THREE.Group();
+  g.add(bx(15.6, 0.24, 7.2, 0, -0.32, 0, C_PLATE, {edge:C_EDGE, eop:0.9}));
+
+  // 左：版图提取；右：原理图网表
+  const rows = 4;
+  for(let i = 0; i < rows; i++){
+    const z = -2.4 + i * 1.6;
+    g.add(bx(2.6, 0.34, 1.1, -4.6, 0.17, z, C_LAYOUT, {edge:0x1c5a99, eop:0.8}));
+    g.add(sWire(-6.4, z, -5.9, z, 0.5, 0x8fb6d8, 0.08, 0.85));
+    g.add(bx(2.0, 0.34, 1.1, 3.9, 0.17, z, C_NET, {edge:0x57419b, eop:0.8}));
+    g.add(sWire(-1.9, z, 2.9, z, 0.5, 0x7fa8cc, 0.09, 0.7));
+  }
+
+  // short 标记（第 2 行）
+  const mBad = matDyn(C_HOT, {tr:true, op:0.85});
+  const bad = new THREE.Mesh(boxGeo, mBad);
+  bad.scale.set(2.2, 0.46, 1.3);
+  bad.position.set(-1.9, 0.3, -0.8);
+  g.add(bad);
+
+  // 修正后的绿色短接线
+  const mFix = matDyn(C_OK, {tr:true, op:0.0});
+  const fix = new THREE.Mesh(boxGeo, mFix);
+  fix.scale.set(1.4, 0.3, 0.5);
+  fix.position.set(-1.9, 0.3, -0.8);
+  g.add(fix);
+
+  const st = {fixed: false};
+  function apply(){
+    mBad.opacity = st.fixed ? 0.0 : 0.8;
+    mFix.opacity = st.fixed ? 0.95 : 0.0;
+  }
+  apply();
+
+  return {
+    group: g,
+    controls: [{
+      type:'toggle', label:'修正 short', value:false,
+      on:function(v){ st.fixed = v; apply(); }
+    }],
+    legend: '<div style="color:#2f7fd0">■ 版图提取（extracted）</div>' +
+            '<div style="color:#7a5cd6">■ 原理图网表</div>' +
+            '<div style="color:#d9534f">■ short / mismatch</div>',
+    stat: function(){
+      return st.fixed
+        ? 'LVS <b style="color:#18a07a">CORRECT</b> · 器件 4/4 匹配 · net 6/6 匹配 · 0 short / 0 open'
+        : 'LVS <b style="color:#d9534f">INCORRECT</b> · short <b>1</b>（net A 与 net B 被 fill 短接）· ' +
+          '器件 4/4 匹配 · 其余 net 正常';
+    },
+    cam: {p:[11.0, 10.4, 15.4], t:[0, 0.3, 0]}
+  };
+}
+
+/* ---------------- 场景 4：天线效应 ---------------- */
+function buildAntenna(){
+  const g = new THREE.Group();
+  g.add(bx(13.6, 0.24, 8.6, 0, -0.32, 0, C_PLATE, {edge:C_EDGE, eop:0.9}));
+
+  // 栅极
+  g.add(bx(2.0, 0.5, 1.4, 0, 0.25, 3.2, C_NET, {edge:0x57419b, eop:0.85}));
+  // 阶梯状的金属：M1 → M2 → M3 → M4
+  const steps = [
+    {w: 1.0, d: 6.0, x: 0.0, z: 0.0, y: 0.3},
+    {w: 6.6, d: 1.0, x: 1.0, z: -2.4, y: 0.9},
+    {w: 1.0, d: 5.0, x: 4.0, z: -4.0, y: 1.5}
+  ];
+  steps.forEach(function(s){
+    g.add(bx(s.w, 0.22, s.d, s.x, s.y, s.z, C_MET, {edge:0x2f5d86, eop:0.8}));
+  });
+
+  // 电荷点
+  const charges = [];
+  for(let i = 0; i < 9; i++){
+    const c = new THREE.Mesh(boxGeo, matDyn(C_WARN, {tr:true, op:0.95}));
+    c.scale.set(0.3, 0.3, 0.3);
+    c.position.set(rnd(-0.4, 4.4), 1.75, rnd(-6.2, 3.0));
+    g.add(c); charges.push(c);
+  }
+
+  // diode
+  const mD = matDyn(C_OK, {tr:true, op:0.0});
+  const dio = new THREE.Mesh(boxGeo, mD);
+  dio.scale.set(1.0, 0.6, 1.0);
+  dio.position.set(0, 0.35, 1.6);
+  g.add(dio);
+
+  const st = {diode: false};
+  function apply(){
+    mD.opacity = st.diode ? 0.95 : 0.0;
+    charges.forEach(function(c, i){ c.visible = !st.diode || i > 2; });
+  }
+  apply();
+
+  return {
+    group: g,
+    controls: [{
+      type:'toggle', label:'插入 antenna diode', value:false,
+      on:function(v){ st.diode = v; apply(); }
+    }],
+    legend: '<div style="color:#4a7ba8">■ 逐层堆叠的金属</div>' +
+            '<div style="color:#d9901e">■ 刻蚀时积累的电荷</div>' +
+            '<div style="color:#18a07a">■ antenna diode（泄放）</div>',
+    stat: function(){
+      return st.diode
+        ? 'antenna ratio <b>820×</b> → 加 diode 后等效 <b>&lt;120×</b> · <b style="color:#18a07a">clean</b> · ' +
+          '代价：面积 +1 个 diode、栅上多一点电容'
+        : 'antenna ratio <b style="color:#d9534f">820×</b> &gt; 上限 <b>400×</b> · ' +
+          'M3 段贡献最大 · 修法：插 diode / 跳层 / 断线重连';
+    },
+    cam: {p:[11.4, 10.6, 15.0], t:[1.0, 0.6, -1.0]}
+  };
+}
+
+/* ---------------- 场景 5：Metal fill 与密度 ---------------- */
+function buildFill(){
+  const g = new THREE.Group();
+  g.add(bx(14.6, 0.24, 9.0, 0, -0.32, 0, C_PLATE, {edge:C_EDGE, eop:0.9}));
+
+  const cols = 12, rows = 8, tile = 1.0;
+  const W = cols * tile, D = rows * tile;
+  const cellG = new THREE.Group();
+  g.add(cellG);
+
+  // 稀疏区在右下，密集区在左上
+  function dens(i, j){
+    const u = i / (cols - 1), v = j / (rows - 1);
+    return Math.max(0.06, Math.min(0.95, 0.82 - 0.75 * (u * 0.65 + v * 0.45) +
+      Math.sin(i * 1.1 + j * 0.7) * 0.08));
+  }
+
+  const st = {fill: false};
+  function apply(){
+    while(cellG.children.length) cellG.remove(cellG.children[0]);
+    for(let j = 0; j < rows; j++){
+      for(let i = 0; i < cols; i++){
+        const d = dens(i, j);
+        const x = -W / 2 + tile / 2 + i * tile;
+        const z = -D / 2 + tile / 2 + j * tile;
+        // 真实金属
+        const h = 0.08 + d * 1.15;
+        const col = d > 0.62 ? 0x2f5d86 : (d > 0.34 ? 0x4a7ba8 : 0x8fb0cc);
+        cellG.add(bx(tile - 0.22, h, tile - 0.22, x, h / 2 - 0.06, z,
+          col, {edge:0x274d70, eop:0.45}));
+        // fill：稀疏处补小块
+        if(st.fill && d < 0.35){
+          const hf = 0.3 + (0.42 - d) * 1.6;
+          cellG.add(bx(tile - 0.5, hf, tile - 0.5, x, hf / 2 - 0.05, z,
+            0xdfe7ef, {edge:0x93aec5, eop:0.85}));
+        }
+      }
+    }
+  }
+  apply();
+
+  return {
+    group: g,
+    controls: [{
+      type:'toggle', label:'插入 metal fill', value:false,
+      on:function(v){ st.fill = v; apply(); }
+    }],
+    legend: '<div style="color:#4a7ba8">■ 真实金属（柱高 = 局部密度）</div>' +
+            '<div style="color:#93aec5">■ dummy fill（无连接）</div>',
+    stat: function(){
+      return st.fill
+        ? '密度 <b>min 6% / max 82%</b> → 加 fill 后 <b>42% / 55%</b> · CMP 窗口达标 · ' +
+          '代价：寄生电容 +8%，需重跑 extraction 与 STA'
+        : '密度 <b style="color:#d9534f">min 6% / max 82%</b> · 超出 CMP 窗口（要求 35%~60%）· ' +
+          '右下角会被过磨';
+    },
+    cam: {p:[11.0, 8.2, 14.4], t:[0, 0.4, 0]}
+  };
+}
+
+/* ---------------- 场景 6：ECO 的代价 ---------------- */
+function buildEco(){
+  const g = new THREE.Group();
+  g.add(bx(14.2, 0.24, 8.0, 0, -0.32, 0, C_PLATE, {edge:C_EDGE, eop:0.9}));
+
+  const names = ['BASE（poly/diff）', 'M1~M3', 'M4~M6'];
+  const ys = [0.6, 1.7, 2.8];
+  const layers = [];
+
+  for(let i = 0; i < 3; i++){
+    const m = bx(9.0, 0.18, 5.6, 0, ys[i], 0, [0x9fb8cc, C_MET, 0x4a7ba8][i],
+      {tr:true, op:0.85, edge:0x2f5d86, eop:0.7});
+    g.add(m); layers.push(m);
+  }
+
+  // 改动点
+  const patch = new THREE.Mesh(boxGeo, matDyn(C_WARN, {tr:true, op:0.95}));
+  patch.scale.set(1.8, 0.5, 1.2);
+  patch.position.set(2.6, 1.7, 1.2);
+  g.add(patch);
+
+  // 成本柱
+  const costBars = new THREE.Group();
+  g.add(costBars);
+  const st = {metal: true};
+
+  function apply(){
+    while(costBars.children.length) costBars.remove(costBars.children[0]);
+    patch.position.y = st.metal ? 1.7 : 0.6;
+    if(!st.metal){ patch.scale.set(1.8, 0.7, 1.2); }
+    else patch.scale.set(1.8, 0.42, 1.2);
+    const cost = st.metal ? 1 : 4.2;
+    const h = cost * 0.9;
+    costBars.add(bx(0.9, h, 0.9, -5.4, h / 2 - 0.1, 3.2,
+      st.metal ? C_OK : C_HOT, {tr:true, op:0.9, edge:0xffffff, eop:0.4}));
+    costBars.add(bx(0.9, 0.9, 0.9, -4.2, 0.35, 3.2,
+      0xdfe7ef, {edge:C_EDGE, eop:0.9}));
+  }
+  apply();
+
+  return {
+    group: g,
+    controls: [{
+      type:'toggle', label:'只改金属（metal-only）', value:true,
+      on:function(v){ st.metal = v; apply(); }
+    }],
+    legend: '<div style="color:#9fb8cc">■ BASE 层（poly/diff）</div>' +
+            '<div style="color:#4a7ba8">■ M1~M3</div>' +
+            '<div style="color:#d9901e">■ 改动位置</div>' +
+            '<div style="color:#18a07a">■ 掩模成本（相对）</div>',
+    stat: function(){
+      return st.metal
+        ? 'metal-only ECO · 只重做 <b>3</b> 层掩模 · 成本 <b>≈1×</b> · ' +
+          '需要 spare cell 或纯改线才做得到'
+        : 'base-layer ECO · 要动 poly/diff · 全套 <b>20+</b> 层掩模重做 · 成本 <b>≈4×</b> · 周期 +3~4 周';
+    },
+    cam: {p:[11.0, 9.6, 14.6], t:[-0.6, 1.3, 0.6]}
+  };
+}
+
+/* ---------------- 场景 7：GDS 层次结构 ---------------- */
+function buildGds(){
+  const g = new THREE.Group();
+  g.add(bx(14.6, 0.24, 9.0, 0, -0.32, 0, C_PLATE, {edge:C_EDGE, eop:0.9}));
+
+  const topG = new THREE.Group();
+  g.add(topG);
+
+  // top cell
+  topG.add(bx(11.0, 0.3, 6.6, 0, 0.15, 0, 0xffffff, {edge:C_EDGE, eop:0.95}));
+  const subs = [[-3.4, -1.6], [0.2, -1.6], [-3.4, 1.6], [0.2, 1.6]];
+  subs.forEach(function(p){
+    topG.add(bx(3.0, 0.3, 2.6, p[0] + 1.6, 0.45, p[1], 0xdbe7f2,
+      {edge:0x9fb8cc, eop:0.9}));
+    // 叶子
+    for(let i = 0; i < 4; i++){
+      topG.add(bx(1.2, 0.24, 1.0, p[0] + 0.9 + (i % 2) * 1.4, 0.75,
+        p[1] - 0.6 + Math.floor(i / 2) * 1.2, C_MET, {edge:0x2f5d86, eop:0.75}));
+    }
+  });
+
+  const flatG = new THREE.Group();
+  g.add(flatG);
+  function buildFlat(){
+    while(flatG.children.length) flatG.remove(flatG.children[0]);
+    for(let i = 0; i < 160; i++){
+      const x = -6.0 + (i % 16) * 0.78;
+      const z = -3.6 + Math.floor(i / 16) * 0.8;
+      flatG.add(bx(0.6, 0.18, 0.6, x, 0.1, z, C_MET, {edge:0x2f5d86, eop:0.4}));
+    }
+  }
+  buildFlat();
+
+  const st = {flat: false};
+  function apply(){ topG.visible = !st.flat; flatG.visible = st.flat; }
+  apply();
+
+  return {
+    group: g,
+    controls: [{
+      type:'toggle', label:'打平（flatten）', value:false,
+      on:function(v){ st.flat = v; apply(); }
+    }],
+    legend: '<div style="color:#ffffff">▢ top cell</div>' +
+            '<div style="color:#9fb8cc">▢ 子 cell（引用）</div>' +
+            '<div style="color:#4a7ba8">■ 叶子 cell 实例</div>',
+    stat: function(){
+      return st.flat
+        ? '<b style="color:#d9534f">已打平</b> · 160 个实例各自一份几何 · 数据量 ×<b>12</b> · ' +
+          '无法复用、无法局部重跑'
+        : '层次结构 · top 1 + sub 4 + leaf 16 定义 · 160 个实例只引用不复制 · ' +
+          'GDS 体积 ∝ <b>定义数</b>，不是实例数';
+    },
+    cam: {p:[11.0, 10.6, 15.0], t:[0, 0.4, 0]}
+  };
+}
+
+/* ---------------- 场景 8：收敛漏斗 ---------------- */
+function buildFunnel(){
+  const g = new THREE.Group();
+  g.add(bx(14.4, 0.24, 8.6, 0, -0.32, 0, C_PLATE, {edge:C_EDGE, eop:0.9}));
+
+  const stages = [
+    {x: -5.4, n: 42000, col: C_HOT, w: 2.0},
+    {x: -2.7, n: 8600, col: 0xd97a4f, w: 1.9},
+    {x: 0.0, n: 940, col: C_WARN, w: 1.8},
+    {x: 2.7, n: 63, col: 0x4a9fb8, w: 1.7},
+    {x: 5.4, n: 0, col: C_OK, w: 1.6}
+  ];
+
+  stages.forEach(function(s){
+    const h = 0.4 + Math.log10(s.n + 1) * 1.1;
+    g.add(bx(s.w, h, s.w, s.x, h / 2 - 0.08, 0, s.col,
+      {tr:true, op:0.88, edge:0xffffff, eop:0.35}));
+  });
+
+  // 连接箭头
+  for(let i = 0; i < stages.length - 1; i++){
+    g.add(sWire(stages[i].x + 1.0, 0, stages[i + 1].x - 1.0, 0, 0.16, 0x9fb8cc, 0.1, 0.8));
+  }
+
+  return {
+    group: g,
+    controls: [],
+    legend: '<div style="color:#d9534f">■ DRC 原始违例</div>' +
+            '<div style="color:#d9901e">■ 真违例</div>' +
+            '<div style="color:#18a07a">■ clean</div>',
+    stat: function(){
+      return 'DRC 原始 <b>42,000</b> → 去假错 <b>8,600</b> → 修完 <b>940</b> → ' +
+             'waive 后 <b>63</b> → <b style="color:#18a07a">0</b>（共 6 轮迭代，约 3 周）';
+    },
+    cam: {p:[10.4, 9.6, 14.6], t:[0, 1.2, 0]}
+  };
+}
+
+const SCENES = {
+  signoff: {label:'signoff 清单', title:'Signoff · 八项全绿才放行',      cap:'每一项都对应一次真实的翻车。有一项红着就不能 tapeout——而最贵的错误往往不是某一项没过，是版本对不上。', build:buildSignoff},
+  drc:     {label:'DRC 间距',     title:'DRC · 几何红线',               cap:'两条 M2 靠得太近就会短路。拖动间距看违例出现与消失——真违例要修，假违例要分类 waive，别一锅端。', build:buildDrc},
+  lvs:     {label:'LVS 比对',     title:'LVS · 版图 vs 网表',            cap:'左边是从版图提取的电路，右边是原理图。中间那条红线是 fill 压到信号线上造成的 short——LVS 只比拓扑，不比形状。', build:buildLvs},
+  antenna: {label:'天线效应',     title:'Antenna · 刻蚀时的充电',        cap:'长金属在刻蚀时收集电荷，只连到栅、没有泄放路径就会打穿栅氧。插一个反向 diode 把电荷泄到衬底就解决了。', build:buildAntenna},
+  fill:    {label:'Metal Fill',   title:'Density · 给 CMP 铺路',         cap:'密度不均会被「过磨」和「欠磨」。往稀疏区塞无连接的 dummy 金属把密度拉平——代价是寄生电容变大，必须重跑 STA。', build:buildFill},
+  eco:     {label:'ECO 代价',     title:'ECO · 改一版差一个数量级',      cap:'只改金属是 1×，动 base layer 是 4×，改功能等于重做。这就是为什么设计阶段要预先撒 spare cell。', build:buildEco},
+  gds:     {label:'GDS 层次',     title:'Hierarchy · 引用不是复制',      cap:'GDS 用 cell 引用组织：定义一次、实例化多次。打平之后体积暴涨十几倍，而且再也没法局部重跑。', build:buildGds},
+  funnel:  {label:'收敛漏斗',     title:'Convergence · 42,000 → 0',      cap:'DRC 从四万多条收敛到零，靠的不是一条条硬修，而是「聚类 → 分真假 → 批量修 → 迭代」。', build:buildFunnel}
+};
+
+
+
+const built = {};
+let activeKey = null;
+
+function getScene(key){
+  if(!built[key]){
+    built[key] = SCENES[key].build();
+    built[key].group.visible = false;
+    scn.add(built[key].group);
+  }
+  return built[key];
+}
+
+let camAnim = null;
+function flyTo(p, t){
+  camAnim = {
+    fp: camera.position.clone(), ft: controls.target.clone(),
+    tp: new THREE.Vector3(p[0], p[1], p[2]),
+    tt: new THREE.Vector3(t[0], t[1], t[2]),
+    s: performance.now(), d: 720
+  };
+}
+
+/* 根据内容包围盒自动取景：迭代投影 8 个角点，保证不同屏幕比例下都不裁切 */
+const _fitCam = new THREE.PerspectiveCamera();
+function frameFor(sc, cfg){
+  const box = new THREE.Box3().setFromObject(sc.group);
+  const c = box.getCenter(new THREE.Vector3());
+  const dir = new THREE.Vector3(
+    cfg.p[0] - cfg.t[0], cfg.p[1] - cfg.t[1], cfg.p[2] - cfg.t[2]
+  ).normalize();
+
+  const pts = [];
+  for(let i = 0; i < 8; i++){
+    pts.push(new THREE.Vector3(
+      (i & 1) ? box.max.x : box.min.x,
+      (i & 2) ? box.max.y : box.min.y,
+      (i & 4) ? box.max.z : box.min.z
+    ));
+  }
+
+  _fitCam.fov = camera.fov;
+  _fitCam.aspect = camera.aspect;
+  _fitCam.near = 0.1;
+  _fitCam.far = 800;
+  _fitCam.updateProjectionMatrix();
+
+  let d = Math.max(6, box.getSize(new THREE.Vector3()).length());
+  const v = new THREE.Vector3();
+  for(let it = 0; it < 12; it++){
+    _fitCam.position.copy(c).addScaledVector(dir, d);
+    _fitCam.lookAt(c);
+    _fitCam.updateMatrixWorld();
+    let m = 0;
+    for(let i = 0; i < 8; i++){
+      v.copy(pts[i]).project(_fitCam);
+      m = Math.max(m, Math.abs(v.x), Math.abs(v.y));
+    }
+    if(m < 1e-6) break;
+    d *= m * 1.06;
+  }
+  return {
+    p: [c.x + dir.x * d, c.y + dir.y * d, c.z + dir.z * d],
+    t: [c.x, c.y, c.z]
+  };
+}
+
+function renderControls(sc){
+  ctrlsEl.innerHTML = '';
+  (sc.controls || []).forEach(function(c){
+    if(c.type === 'range'){
+      const w = document.createElement('label');
+      w.className = 'ctl';
+      w.innerHTML = '<span>' + c.label + '</span><input type="range" min="' + c.min +
+        '" max="' + c.max + '" step="' + (c.step || 0.01) + '" value="' + c.value + '"><b></b>';
+      const inp = w.querySelector('input');
+      const out = w.querySelector('b');
+      out.textContent = c.fmt ? c.fmt(parseFloat(inp.value)) : inp.value;
+      inp.addEventListener('input', function(){
+        const v = parseFloat(inp.value);
+        out.textContent = c.fmt ? c.fmt(v) : v;
+        c.on(v);
+      });
+      ctrlsEl.appendChild(w);
+    } else if(c.type === 'toggle'){
+      const b = document.createElement('button');
+      b.className = 'chip' + (c.value ? ' on' : '');
+      b.textContent = c.label;
+      b.addEventListener('click', function(){
+        c.value = !c.value;
+        b.classList.toggle('on', c.value);
+        c.on(c.value);
+      });
+      ctrlsEl.appendChild(b);
+    } else if(c.type === 'button'){
+      const b = document.createElement('button');
+      b.className = 'chip act';
+      b.textContent = c.label;
+      b.addEventListener('click', function(){
+        b.disabled = true;
+        setTimeout(function(){ b.disabled = false; }, c.cool || 1200);
+        c.on();
+      });
+      ctrlsEl.appendChild(b);
+    }
+  });
+  legendEl.innerHTML = sc.legend || '';
+}
+
+function setScene(key){
+  if(!SCENES[key]) return;
+  const sc = getScene(key);
+  if(activeKey && built[activeKey]) built[activeKey].group.visible = false;
+  sc.group.visible = true;
+  activeKey = key;
+
+  scNameEl.textContent = SCENES[key].title;
+  scCapEl.textContent = SCENES[key].cap;
+  renderControls(sc);
+  const fr = frameFor(sc, sc.cam);
+  flyTo(fr.p, fr.t);
+
+  Array.prototype.forEach.call(pickEl.children, function(b){
+    b.classList.toggle('on', b.dataset.k === key);
+  });
+  scStatEl.innerHTML = sc.stat ? sc.stat() : '';
+}
+
+Object.keys(SCENES).forEach(function(k){
+  const b = document.createElement('button');
+  b.textContent = SCENES[k].label;
+  b.dataset.k = k;
+  b.addEventListener('click', function(){ setScene(k); });
+  pickEl.appendChild(b);
+});
+
+/* ---------------- 滚动联动 ---------------- */
+const io = new IntersectionObserver(function(entries){
+  entries.forEach(function(en){
+    if(en.isIntersecting){
+      const k = en.target.dataset.scene;
+      if(k && SCENES[k] && k !== activeKey) setScene(k);
+    }
+  });
+}, {rootMargin: '-38% 0px -38% 0px', threshold: 0});
+
+document.querySelectorAll('section[data-scene]').forEach(function(s){
+  if(SCENES[s.dataset.scene]) io.observe(s);
+});
+
+/* ---------------- 渲染循环 ---------------- */
+function resize(){
+  const w = stageEl.clientWidth, h = stageEl.clientHeight;
+  if(w === 0 || h === 0) return;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+
+let prev = performance.now();
+let statClock = 0;
+
+function animate(now){
+  const dt = Math.min(now - prev, 60);
+  prev = now;
+
+  if(camAnim){
+    let k = (now - camAnim.s) / camAnim.d;
+    if(k > 1) k = 1;
+    const e = 1 - Math.pow(1 - k, 3);
+    camera.position.lerpVectors(camAnim.fp, camAnim.tp, e);
+    controls.target.lerpVectors(camAnim.ft, camAnim.tt, e);
+    if(k >= 1) camAnim = null;
+  }
+
+  const sc = activeKey ? built[activeKey] : null;
+  if(sc && sc.tick) sc.tick(now, dt);
+
+  controls.update();
+  renderer.render(scn, camera);
+
+  statClock += dt;
+  if(statClock > 220){
+    statClock = 0;
+    if(sc && sc.stat) scStatEl.innerHTML = sc.stat();
+  }
+  requestAnimationFrame(animate);
+}
+
+resize();
+setScene('overview');
+if(loading) loading.remove();
+requestAnimationFrame(function(t){ prev = t; animate(t); });
+</script>
+
+<script>
+/* 自测题：独立脚本，即使 3D 引擎加载失败也能用 */
+(function(){
+  var Q = [
+    {
+      q: 'DRC 报 clean，下面哪个说法是对的？',
+      o: ['版图一定没问题了', '只是在所用 rule deck 与选项下没违例，waive 项和 deck 版本必须一起看', '说明 LVS 也一定 clean', '说明时序也收敛了'],
+      a: 1,
+      e: 'DRC clean 是「在给定规则文件与选项下没有几何违例」，与功能、时序、电学是否正确无关。签核报告必须写清 deck 版本、PDK 版本、哪些 check 被 waive 及理由。'
+    },
+    {
+      q: 'LVS 报 short，最可能是哪种情况？',
+      o: ['器件尺寸画错了', '两条本该分离的 net 在版图上连在一起了', 'well 没有接电源', '栅氧太薄'],
+      a: 1,
+      e: 'short 是两条 net 短接，常见于金属重叠、多打 via、fill 压到信号线。器件尺寸错是 property error，well 没接电源属于 ERC。'
+    },
+    {
+      q: '为什么天线检查要按「累积到某一层」算？',
+      o: ['因为工具只能这么算', '刻蚀是逐层进行的，某一层刻蚀时上层金属还没连上，天线比例要按当时的状态算', '因为 via 会导电', '因为密度规则要求'],
+      a: 1,
+      e: '制造是一层一层刻的：M1 刻完时只有 M1 连着栅，此时 M2 还没接上。所以天线比例要按每一层「当时」连到栅的金属面积算，这也是为什么最终看起来已经接了 driver 的线仍可能报 antenna。'
+    },
+    {
+      q: '加 metal fill 之后最容易被漏掉的一步是？',
+      o: ['重跑 DRC', '重新提取寄生并重跑 STA', '重做 LVS', '重跑 antenna'],
+      a: 1,
+      e: 'fill 会把信号线旁边的耦合电容抬高 5%~15%，时序会变差。很多项目 fill 完只跑了 DRC/LVS 就交付，结果 silicon 上时序比仿真差一截，原因就在这里。'
+    },
+    {
+      q: 'metal-only ECO 的前提条件是什么？',
+      o: ['只要有 spare cell 就行', '不改 base layer，且改动所需的门要么已存在、要么用 spare cell，且不引入新 DRC', '必须重新综合', '必须重跑 CTS'],
+      a: 1,
+      e: 'metal-only 只重做金属掩模，成本约为全掩模的 1/4。代价是资源极受限：只能用已有单元或 spare cell，改线还要保证不引入新 DRC 和时序问题。'
+    },
+    {
+      q: 'tapeout 前最贵的一类错误是？',
+      o: ['某条 DRC 没修', '交付物之间版本不一致（GDS / 网表 / SDF 不是同一次 release）', 'fill 密度不够均匀', 'GDS 文件太大'],
+      a: 1,
+      e: 'DRC 没修 foundry 会拒收，反而是「能被发现」的错误。版本错配没有任何自动检查能拦住，做出来的芯片可能功能不对，而且事后极难定位。所以签核前必须做版本一致性核对。'
+    }
+  ];
+
+
+
+
+
+  var root = document.getElementById('quiz');
+  var scoreEl = document.getElementById('score');
+  var done = 0, right = 0;
+
+  Q.forEach(function(item, qi){
+    var box = document.createElement('div');
+    box.className = 'q';
+    var qt = document.createElement('div');
+    qt.className = 'qt';
+    qt.textContent = (qi + 1) + '. ' + item.q;
+    box.appendChild(qt);
+
+    var opts = document.createElement('div');
+    opts.className = 'opts';
+    var locked = false;
+
+    item.o.forEach(function(txt, oi){
+      var b = document.createElement('button');
+      b.textContent = String.fromCharCode(65 + oi) + '. ' + txt;
+      b.addEventListener('click', function(){
+        if(locked) return;
+        locked = true; done++;
+        if(oi === item.a){ b.classList.add('right'); right++; }
+        else {
+          b.classList.add('wrong');
+          var correct = opts.children[item.a];
+          if(correct) correct.classList.add('right');
+        }
+        exp.classList.add('show');
+        scoreEl.textContent = '已完成 ' + done + '/' + Q.length + ' · 正确 ' + right;
+      });
+      opts.appendChild(b);
+    });
+
+    var exp = document.createElement('div');
+    exp.className = 'exp';
+    exp.textContent = item.e;
+
+    box.appendChild(opts);
+    box.appendChild(exp);
+    root.appendChild(box);
+  });
+})();
+</script>
+</body>
+</html>

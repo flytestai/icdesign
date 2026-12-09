@@ -1,0 +1,290 @@
+  <main class="doc">
+
+    <header class="hero">
+      <div class="tag">DESIGN FOR TEST · DFT</div>
+      <h1>DFT：<br>让芯片自己证明自己没坏</h1>
+      <p>流片回来第一次上电，你没法拿探针去戳几亿个晶体管。<strong>DFT 做的事就是：在设计的阶段就把「可控制性」和「可观测性」焊进电路</strong>，让 ATE 只用几百个引脚，就能判定这颗芯片是好的还是坏的。</p>
+    </header>
+
+    <section id="s-what" data-scene="overview">
+      <div class="kicker">01 / 定义与定位</div>
+      <h2>为什么一颗芯片需要「可测试性设计」</h2>
+      <p class="lead">一颗 5 亿门的设计，内部节点比头发丝还密。ATE 能接触到的只有封装引脚——几百个。要在这几百个点上判断内部上亿个节点有没有坏，靠的不是运气，是<strong>让人为设计出来的通路把内部状态搬到引脚上</strong>。</p>
+
+      <h3>三个词说清 DFT</h3>
+      <ul>
+        <li><strong>可控制性（controllability）</strong>：你能不能从引脚把某个内部节点设成想要的 0/1。</li>
+        <li><strong>可观测性（observability）</strong>：内部节点算出的结果，能不能被搬到引脚上看到。</li>
+        <li><strong>覆盖率（coverage）</strong>：把所有「可能坏的坏法」列成一张清单，pattern 能检出其中多大比例。</li>
+      </ul>
+      <p>三个词里最反直觉的是第三个。<strong>覆盖率不是「测了多少点」，而是「清单上勾掉了多少条」</strong>——清单叫 fault list，后面会专门讲。</p>
+
+      <h3>在流程里的位置</h3>
+      <div class="flow">
+        <span>RTL</span><i>›</i><span class="hot">DFT 插入</span><i>›</i><span>Synthesis</span><i>›</i><span>Floorplan</span><i>›</i><span>Placement</span><i>›</i><span>CTS</span><i>›</i><span>Routing</span><i>›</i><span>STA</span><i>›</i><span>ATPG</span><i>›</i><span>Tapeout</span>
+      </div>
+      <p>两个时间点必须记住：<strong>scan 结构在 RTL 之后、综合之前插入</strong>（综合时把它当普通逻辑一起优化），<strong>而 ATPG 生成 pattern 是在 signoff 之后</strong>——版图都定了，用真实的 SDF 反标去算 at-speed 的 pattern。</p>
+
+      <div class="card tip">
+        <h4>一句话记住 DFT 的价值</h4>
+        <p>没有 DFT 的芯片不是「不能测」，是「只能测到引脚那一层」。测试成本按 <strong>每颗芯片 × 测试秒数</strong> 计费，量产百万颗时，测试时间省下 1 秒就是几十万的账。<strong>DFT 是唯一能在设计阶段直接改测试成本的环节。</strong></p>
+      </div>
+    </section>
+
+    <section id="s-fault" data-scene="fault">
+      <div class="kicker">02 / 故障模型</div>
+      <h2>用模型代替真实缺陷</h2>
+      <p class="lead">真实的制造缺陷有无数种：金属断线、via 没通、栅氧击穿、掺杂偏差、颗粒污染……<strong>没法枚举，就没法算覆盖率</strong>。所以工业界用几种「故障模型」去近似它们。</p>
+
+      <table>
+        <thead><tr><th>模型</th><th>模拟的真实缺陷</th><th>怎么测</th></tr></thead>
+        <tbody>
+          <tr><td>Stuck-at（固定 0/1）</td><td>节点被短路到电源或地、断线</td><td>单周期 pattern，把节点设成相反值再观察</td></tr>
+          <tr><td>Transition delay</td><td>电阻变大、驱动变弱导致变慢</td><td>at-speed：两个时钟周期，先 launch 再 capture</td></tr>
+          <tr><td>Bridging</td><td>两根线短路在一起</td><td>给两根线设相反值，短接后会读到中间态或冲突</td></tr>
+          <tr><td>Open</td><td>线断了、via 空洞</td><td>常表现为浮空或序列相关，需要多周期 pattern</td></tr>
+          <tr><td>IDDQ</td><td>栅氧漏电、桥接</td><td>静态电流测量（先进工艺下已基本不可用）</td></tr>
+        </tbody>
+      </table>
+
+      <p>规模感：一个 100 万门的网表，stuck-at fault 大约 <strong>200 万~400 万条</strong>。覆盖率 99% 的意思是——这 300 万条里，只有 3 万条是 pattern 检测不到的，而那 3 万条必须能一条条解释清楚为什么测不到（叫 <em>untestable / ATPG untestable</em>）。</p>
+
+      <div class="card warn">
+        <h4>覆盖率的分母是可以被「优化」的</h4>
+        <p>把测不到的逻辑标成 <code>false path</code> 或 <code>don't care</code>，覆盖率数字立刻上去。所以看覆盖率报告，永远要同时看 <strong>testable / untestable 的拆分</strong>和 <strong>覆盖率是怎么算的</strong>（是 stuck-at 还是 transition，是 flatten 还是 hierarchical）。</p>
+      </div>
+    </section>
+
+    <section id="s-chain" data-scene="chain">
+      <div class="kicker">03 / Scan Chain 基础</div>
+      <h2>把触发器串成一条移位寄存器</h2>
+      <p class="lead">scan 的核心动作只有一句话：<strong>在测试模式下，把所有的触发器连成一条（或几条）串行的移位寄存器</strong>。这样你就能用一根线把任意 pattern「推」进所有触发器，再用一根线把结果「推」出来。</p>
+
+      <h3>mux-D 结构：一个 2:1 mux 换来全部可测性</h3>
+      <p>每个触发器前面加一个 2:1 多路选择器：</p>
+      <pre><code>D  ──┐
+     ├─[mux]── FF.D
+SI ──┘     ▲
+           │
+          SE          SE=0 → 走功能路径 D（正常工作）
+                      SE=1 → 走扫描路径 SI（测试模式）</code></pre>
+      <p>就是这么一个 mux，让 100% 的触发器都变成了「可控 + 可观测」的节点。代价是面积（约 5%~15% 的寄存器面积）和一个全局的 SE 控制信号。</p>
+
+      <h3>链的划分</h3>
+      <p>理论上所有 FF 串成一条链也能工作，但实际不会：</p>
+      <ul>
+        <li><strong>链太长 → shift 次数太多</strong>。一条 12,000 个 FF 的链，一个 pattern 要 shift 12,000 个周期，测试时间爆炸。</li>
+        <li><strong>链太少 → 受引脚数限制</strong>。测试引脚一般只有几个到几十个，链数不能超过 scan-in 引脚数。</li>
+        <li>实际做法：链数 = scan-in 引脚数（常见 8~64 条），<strong>每条链长度尽量相等</strong>（因为 shift 时间由最长的那条决定）。</li>
+      </ul>
+
+      <div class="card">
+        <h4>lockup latch：跨时钟域的那把锁</h4>
+        <p>如果一条链跨越了两个时钟域（或同一时钟的正负沿），前后两级 FF 之间会出现 race——前一级刚翻转，后一级在同一个边沿就采到了。<strong>做法是在跨域处插一个 lockup latch</strong>，用相反的相位锁半个周期，把 hold 违例挡掉。这是 scan chain 里最常见、也最容易被 DFT DRC 抓住的错误。</p>
+      </div>
+    </section>
+
+    <section id="s-shift" data-scene="shift">
+      <div class="kicker">04 / Shift · Capture · Shift-out</div>
+      <h2>一个 pattern 的三段动作</h2>
+      <p class="lead">每个测试 pattern 执行时都是三段：<strong>shift in（把激励推进去）→ capture（打一个（或两个）功能时钟，让电路算出结果）→ shift out（把结果推出来比对）</strong>。</p>
+
+      <table>
+        <thead><tr><th>阶段</th><th>SE</th><th>时钟</th><th>发生了什么</th></tr></thead>
+        <tbody>
+          <tr><td>Shift in</td><td>1</td><td>N 个 shift 时钟</td><td>pattern 从 scan-in 一位一位推进所有 FF</td></tr>
+          <tr><td>Capture</td><td>0</td><td>1 个（stuck-at）或 2 个（at-speed）功能时钟</td><td>组合逻辑算出结果，被 FF 采走</td></tr>
+          <tr><td>Shift out</td><td>1</td><td>N 个 shift 时钟</td><td>结果从 scan-out 推出，与 golden response 逐位比对</td></tr>
+        </tbody>
+      </table>
+
+      <h3>两次 capture：at-speed 的关键</h3>
+      <ul>
+        <li><strong>Launch-off-shift (LOS)</strong>：最后一个 shift 时钟就当作 launch，紧接着 capture。优点是时序好收敛，缺点是 launch 沿走的是 scan 路径，和真实功能路径的延迟不一样，容易过测（over-test）或漏测。</li>
+        <li><strong>Launch-off-capture (LOC)</strong>：shift 完先打一个功能时钟 launch，再打第二个功能时钟 capture。更接近真实工作状态，是现在的主流做法，但对时序收敛要求高——<strong>capture 时钟必须是真实的 at-speed 时钟</strong>，通常由 PLL 直接供。</li>
+      </ul>
+
+      <div class="card warn">
+        <h4>X 传播：一个 X 污染一整条链</h4>
+        <p>未初始化的寄存器、多路时钟的冲突、模拟 IP 的输出、未连接的输入——都会产生 X。X 在 shift out 时会把比对结果打成「不确定」，等于这个 pattern 白跑。<strong>所以 ATPG 前必须做 X-masking / X-bounding</strong>：给 X 源加一个可控的 bypass 或者用 mask 位把它屏蔽掉。</p>
+      </div>
+    </section>
+
+    <section id="s-atpg" data-scene="atpg">
+      <div class="kicker">05 / ATPG 与覆盖率</div>
+      <h2>pattern 是怎么被「算」出来的</h2>
+      <p class="lead">ATPG（Automatic Test Pattern Generation）不是随机撒点，而是<strong>对 fault list 里每一条故障，反推一组能「激活它 + 传播到可观测点」的输入</strong>。</p>
+
+      <h3>两种 pattern 来源</h3>
+      <ul>
+        <li><strong>Random pattern</strong>：伪随机生成，跑仿真筛选。对组合逻辑效率极高（几十万条/秒），但覆盖率会卡在 70~85% 上不去。</li>
+        <li><strong>Deterministic ATPG</strong>：用 D 算法 / PODEM / SAT 求解，针对剩下那些「随机测不到」的 fault 精确构造。慢，但能把覆盖率推到 99% 以上。</li>
+        <li>实际流程是两者结合：<strong>先 random 铺量，再 deterministic 补漏</strong>，最后对残余 fault 做分类解释。</li>
+      </ul>
+
+      <h3>覆盖率曲线</h3>
+      <p>覆盖率随 pattern 数的增长是一条典型的长尾曲线：前 10% 的 pattern 就能拿到 80% 的覆盖率，后面 90% 的 pattern 只为了最后那几个百分点。这条曲线的拐点，就是「pattern 数」和「测试时间」的谈判依据。</p>
+
+      <table>
+        <thead><tr><th>指标</th><th>典型目标</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>Stuck-at coverage</td><td>&gt; 99%</td><td>门槛指标，低于这个客户不收货</td></tr>
+          <tr><td>Transition coverage</td><td>&gt; 90%</td><td>at-speed 测试，考核真实延迟缺陷</td></tr>
+          <tr><td>Pattern count</td><td>几万条</td><td>直接乘上 shift 周期数 = 测试时间</td></tr>
+          <tr><td>Test time</td><td>受成本约束</td><td>pattern × (shift 周期 + capture 周期) / 频率</td></tr>
+        </tbody>
+      </table>
+
+      <div class="card tip">
+        <h4>测试时间是怎么算出来的</h4>
+        <p>假设 8 条链、每条 1,500 个 FF、20,000 个 pattern、shift 频率 50 MHz：<br>
+        单 pattern 时间 ≈ 1,500 × 2（in + out）/ 50 MHz ≈ 60 µs，
+        20,000 个 pattern ≈ <strong>1.2 秒/颗</strong>。乘以百万颗，就是 33 小时的纯测试时间——这就是为什么要压缩 pattern、为什么要把链做短。</p>
+      </div>
+    </section>
+
+    <section id="s-compress" data-scene="compress">
+      <div class="kicker">06 / 测试压缩</div>
+      <h2>把 pattern 的体积压下去</h2>
+      <p class="lead">瓶颈通常不是「能不能测」，而是「要花多久」。压缩的思路是：<strong>片上放一个解压器，把少量外部引脚上的数据广播成多链的内部数据；输出侧反过来用一个压缩器把多链结果压成少数几根线</strong>。</p>
+
+      <h3>两端的结构</h3>
+      <ul>
+        <li><strong>输入侧</strong>：ATE 只驱动几根通道，片上 XOR/广播网络把它展开成 32、64 甚至 128 条内部 scan-in。pattern 数不变，但<strong>每个 pattern 的位数大幅减少</strong>。</li>
+        <li><strong>输出侧</strong>：多链结果经过 XOR 树或 MISR（多输入签名寄存器）压成 4~8 位。代价是不能直接定位是哪条链错——只能知道「这个 pattern 失败了」，再靠诊断流程回溯。</li>
+        <li><strong>X-masking</strong>：压缩前必须把 X 屏蔽掉，否则一个 X 会污染整个 XOR 树的所有输出位。</li>
+      </ul>
+
+      <p>典型压缩比 10×~100×。一个 20,000 pattern、每 pattern 12,000 bit 的设计，压到 400 bit 后，测试数据量从 240 Mbit 降到 8 Mbit——<strong>ATE 的存储深度和传输时间同时下降</strong>。</p>
+
+      <div class="card warn">
+        <h4>压缩不是免费的</h4>
+        <p>解压器/压缩器本身是纯组合逻辑，但它<strong>挂在所有 scan 链的输入端</strong>，扇出极大，布线拥塞和 IR drop 都在这里爆。而且它必须能在 shift 频率下工作，timing 很紧。压缩比越高，越容易出现「为了省测试时间，赔上 PPA」的情况。</p>
+      </div>
+    </section>
+
+    <section id="s-mbist" data-scene="mbist">
+      <div class="kicker">07 / MBIST</div>
+      <h2>存储器不能 scan，只能自己测自己</h2>
+      <p class="lead">SRAM/ROM 的阵列是规则结构，几万个 bit cell 串不进 scan chain（面积和布线都不允许）。所以存储器用另一套办法：<strong>片上的 BIST 引擎自动生成地址、写数据、读回来比对</strong>。</p>
+
+      <h3>March 算法</h3>
+      <p>最经典的是 March C-：</p>
+      <pre><code>↑(w0)  ↑(r0,w1)  ↑(r1,w0)  ↓(r0,w1)  ↓(r1,w0)  ↑(r0)
+                    6 段，覆盖 stuck-at / transition / coupling</code></pre>
+      <p>每一段都是「全阵列扫一遍」。一个 4K×64 的 SRAM 跑完 March C- 大约需要 <strong>4K × 6 × 2 个周期</strong>。算法越复杂（March SS、Checkerboard、Walking 1/0），覆盖的缺陷越多，时间也越长。</p>
+
+      <h3>BIST 的三块</h3>
+      <ul>
+        <li><strong>地址/数据发生器</strong>：按算法生成激励序列。</li>
+        <li><strong>比较器</strong>：读回值和期望值逐位比，不一致就置 fail 位并记录地址。</li>
+        <li><strong>repair 逻辑</strong>：如果 SRAM 带冗余行/列，BIST 会把坏地址记下来，算出一组 repair solution 烧进 efuse，上电时把坏行换掉。</li>
+      </ul>
+
+      <div class="card tip">
+        <h4>为什么 repair 这么值钱</h4>
+        <p>大容量 SRAM 的缺陷密度决定了良率。一颗 100 Mb 的 SRAM 阵列，不 repair 的良率可能只有 60%；加上几行冗余 + repair 后能到 95% 以上。<strong>repair 是先进工艺里性价比最高的良率手段</strong>，而它完全依赖 MBIST 能不能准确报出坏地址。</p>
+      </div>
+    </section>
+
+    <section id="s-jtag" data-scene="jtag">
+      <div class="kicker">08 / Boundary Scan · JTAG</div>
+      <h2>板级的 DFT</h2>
+      <p class="lead">芯片焊到板子上之后，BGA 的球在底下，探针碰不到。IEEE 1149.1（JTAG）在<strong>每个 IO 旁边放一个 boundary scan cell</strong>，把它们串成一条链，就能从 4 根线测整块板子的互连。</p>
+
+      <h3>TAP 的四个（或五个）引脚</h3>
+      <table>
+        <thead><tr><th>引脚</th><th>作用</th></tr></thead>
+        <tbody>
+          <tr><td>TCK</td><td>测试时钟（与功能时钟无关，可很慢）</td></tr>
+          <tr><td>TMS</td><td>模式选择，驱动 16 状态的 TAP 状态机</td></tr>
+          <tr><td>TDI</td><td>数据输入</td></tr>
+          <tr><td>TDO</td><td>数据输出</td></tr>
+          <tr><td>TRST*</td><td>可选，异步复位 TAP</td></tr>
+        </tbody>
+      </table>
+
+      <p>JTAG 后来被扩展出很多用途：<strong>调试（CPU 的 on-chip debug）、配置 FPGA、读写 efuse、访问片上仪器</strong>。<code>EXTEST</code> 测板级互连，<code>INTEST</code> 测芯片内部，<code>BYPASS</code> 让数据一跳而过（多器件串联时缩短链）。</p>
+
+      <div class="card">
+        <h4>JTAG 和 scan chain 不是一回事</h4>
+        <p>scan chain 测的是<strong>芯片内部的逻辑</strong>，用 SE + scan clk；boundary scan 测的是<strong>芯片之间的互连</strong>，用 TCK/TMS。两者在芯片里是两套独立的结构，共用一些引脚，但可以同时存在，也可以只做其中一个。</p>
+      </div>
+    </section>
+
+    <section id="s-cost" data-scene="cost">
+      <div class="kicker">09 / Test mode 的代价</div>
+      <h2>测试模式不是免费的</h2>
+      <p class="lead">DFT 结构在功能模式下是「死」的，但它一直在版图里占面积、在关键路径上插 mux、在 shift 时把功耗顶到峰值。</p>
+
+      <table>
+        <thead><tr><th>代价</th><th>量级</th><th>缓解手段</th></tr></thead>
+        <tbody>
+          <tr><td>面积</td><td>寄存器面积 +5%~15%</td><td>共享 mux、只在需要的 FF 上插 scan</td></tr>
+          <tr><td>时序</td><td>D 路径上多一级 mux（几十 ps）</td><td>把 mux 放在时序宽松的一侧、用 clock gating cell 集成 scan</td></tr>
+          <tr><td>动态功耗</td><td>shift 时翻转率接近 50%（正常约 10%~20%）</td><td>shift 降频、分区 shift、低功耗 pattern 填充</td></tr>
+          <tr><td>IR drop</td><td>shift 峰值电流可达功能的 2 倍</td><td>加 decap、错峰 shift、power-aware ATPG</td></tr>
+          <tr><td>测试时间</td><td>pattern × 链长</td><td>压缩、缩短链、提高 shift 频率</td></tr>
+        </tbody>
+      </table>
+
+      <div class="card warn">
+        <h4>最容易被忽略的一条：shift 功耗</h4>
+        <p>功能模式下大部分逻辑是安静的，而 shift 时<strong>每个时钟都在把一半的触发器翻一遍</strong>。所以「功能功耗达标、测试时烧片」是真实发生过的事故。低功耗 DFT 的标准动作是：shift 频率降到 capture 的 1/4~1/10、把大模块分区轮流 shift、用填充位把相邻翻转压下来。</p>
+      </div>
+    </section>
+
+    <section id="s-check" data-scene="drc">
+      <div class="kicker">10 / DFT 检查与交付</div>
+      <h2>ATPG 之前必须过的检查</h2>
+      <p class="lead">scan 插入完之后，不能直接跑 ATPG。<strong>要先过一遍 DFT DRC</strong>，把结构问题清干净，否则 ATPG 会报一堆假的 untestable，覆盖率上不去还查不出原因。</p>
+
+      <h3>常见 DRC 项</h3>
+      <ul>
+        <li><strong>Chain integrity</strong>：每条链能不能从头 shift 到尾（pattern 全 0 / 全 1 / 棋盘，能原样出来）。</li>
+        <li><strong>Clock 一致性</strong>：同一条链上的 FF 必须由同一个（或同相）时钟驱动，否则 shift 时会错位。</li>
+        <li><strong>Async 控制</strong>：reset / set 在 shift 期间必须被关掉，否则 FF 被强制置位，pattern 全乱。</li>
+        <li><strong>X 源</strong>：未初始化寄存器、模拟输出、多驱动、未连接输入，全部要标出来并处理。</li>
+        <li><strong>链长不均衡</strong>：最长链和最短链差太多 → 测试时间被最长链拖住，要做 chain reorder / balance。</li>
+      </ul>
+
+      <h3>交付物清单</h3>
+      <table>
+        <thead><tr><th>交付物</th><th>给谁</th><th>内容</th></tr></thead>
+        <tbody>
+          <tr><td>Pattern 文件（STIL/WGL）</td><td>ATE / 测试工程师</td><td>激励 + 期望响应 + 时序</td></tr>
+          <tr><td>Test protocol</td><td>ATE</td><td>引脚定义、电平、时序、pattern 顺序</td></tr>
+          <tr><td>覆盖率报告</td><td>设计 / 客户</td><td>stuck-at、transition、untestable 分类</td></tr>
+          <tr><td>DFT spec</td><td>后端 / 系统</td><td>链数、链长、测试引脚、test mode 定义</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="s-gloss" data-scene="null">
+      <div class="kicker">11 / 术语</div>
+      <h2>缩写对照</h2>
+      <table>
+        <thead><tr><th>缩写</th><th>全称</th><th>一句话</th></tr></thead>
+        <tbody>
+          <tr><td>DFT</td><td>Design for Testability</td><td>为可测性做的设计</td></tr>
+          <tr><td>ATPG</td><td>Automatic Test Pattern Generation</td><td>自动生成测试向量</td></tr>
+          <tr><td>SE</td><td>Scan Enable</td><td>扫描使能，切功能/测试模式</td></tr>
+          <tr><td>LOS / LOC</td><td>Launch-off-Shift / Capture</td><td>at-speed 的两种 launch 方式</td></tr>
+          <tr><td>MBIST</td><td>Memory Built-In Self-Test</td><td>存储器自测</td></tr>
+          <tr><td>BISR</td><td>Built-In Self-Repair</td><td>存储器自修复</td></tr>
+          <tr><td>JTAG</td><td>Joint Test Action Group (IEEE 1149.1)</td><td>边界扫描 / 板级测试</td></tr>
+          <tr><td>X-masking</td><td>—</td><td>把不确定值屏蔽掉，别污染比对</td></tr>
+          <tr><td>Fault list</td><td>—</td><td>覆盖率的分母</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="s-quiz" data-scene="null">
+      <div class="kicker">12 / 自测</div>
+      <h2>六道题，检验一下</h2>
+      <p>做完再看解析。答错的题建议回到对应场景再看一遍。</p>
+      <div id="quiz"></div>
+      <div class="score" id="score"></div>
+    </section>
+
+  </main>

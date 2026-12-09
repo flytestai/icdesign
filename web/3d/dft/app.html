@@ -1,0 +1,1498 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IC 后端设计 · DFT 可测性设计 3D 互动学习</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23fbfcfd'/><rect x='7' y='7' width='7' height='7' fill='%2318a07a'/><rect x='18' y='7' width='7' height='7' fill='%232f7fd0'/><rect x='7' y='18' width='7' height='7' fill='%232f7fd0'/><rect x='18' y='18' width='7' height='7' fill='%23d9901e'/></svg>">
+<style>
+/* 浅色主题：与站点课程页 (web/assets/app.css) 完全同源 —— bg/panel/line/ink 直接对齐，
+   强调色取站点的 brand/mint/amber/red/violet（白底下需加深，亮青在白底不可读） */
+:root{
+  --bg:#fbfcfd; --bg2:#f4f8fc; --panel:#ffffff; --panel2:#f7fafd;
+  --line:#e3e9f0; --line2:#cfd9e4;
+  --tx:#1a2430; --mut:#5d7186; --dim:#8b9cb0;
+  --cy:#18a07a; --am:#d9901e; --bl:#2f7fd0; --rd:#d9534f; --vi:#7a5cd6;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--tx);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased;line-height:1.75;font-size:15px}
+::selection{background:rgba(24,160,122,.18)}
+.wrap{display:grid;grid-template-columns:minmax(420px,46%) 1fr;align-items:start}
+
+/* ---------- 左侧 3D 舞台 ---------- */
+.stage{position:sticky;top:0;height:100vh;overflow:hidden;
+  background:radial-gradient(125% 100% at 28% 0%,#ffffff 0%,#f2f7fc 52%,#e7eff8 100%);
+  border-right:1px solid var(--line)}
+#cv{display:block;width:100%;height:100%;outline:none}
+.stage::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(70% 55% at 50% 45%,transparent 45%,rgba(140,168,196,.13) 100%)}
+.hud{position:absolute;pointer-events:none;z-index:3}
+.hud.top{top:22px;left:24px;max-width:74%}
+.lab{font:600 10px/1 var(--mono);letter-spacing:.26em;color:var(--cy);opacity:.95}
+.hud h1{margin:10px 0 6px;font-size:22px;line-height:1.25;letter-spacing:.01em}
+.hud .cap{margin:0;font-size:12.5px;line-height:1.65;color:var(--mut);max-width:400px}
+.hudStat{margin-top:9px;font:500 11px/1.5 var(--mono);color:var(--am);letter-spacing:.02em}
+.hudStat b{color:var(--cy);font-weight:600}
+.scenePick{position:absolute;top:22px;right:18px;display:flex;flex-direction:column;gap:5px;
+  z-index:4;pointer-events:auto}
+.scenePick button{all:unset;cursor:pointer;font:500 11.5px/1 var(--mono);color:#4a5f76;
+  text-align:right;padding:6px 11px;border-radius:6px;border:1px solid var(--line);
+  background:rgba(255,255,255,.78);backdrop-filter:blur(6px);transition:.18s;white-space:nowrap}
+.scenePick button:hover{color:var(--tx);background:rgba(47,127,208,.08)}
+.scenePick button.on{color:#0b6b52;background:rgba(24,160,122,.13);border-color:rgba(24,160,122,.45);font-weight:600}
+.ctrls{position:absolute;left:24px;bottom:20px;z-index:4;display:flex;flex-wrap:wrap;
+  gap:8px;align-items:center;pointer-events:auto;max-width:calc(100% - 48px)}
+.chip{all:unset;cursor:pointer;font:500 11.5px/1 var(--mono);color:var(--mut);
+  padding:7px 11px;border-radius:99px;border:1px solid var(--line2);background:rgba(255,255,255,.88);
+  transition:.18s;backdrop-filter:blur(6px)}
+.chip:hover{color:var(--tx);border-color:#9fb4c8}
+.chip.on{color:#0b6b52;background:rgba(24,160,122,.14);border-color:rgba(24,160,122,.5);font-weight:600}
+.chip.act{color:var(--am);border-color:rgba(217,144,30,.45)}
+.chip.act:hover{background:rgba(217,144,30,.1)}
+.chip:disabled{opacity:.45;cursor:wait}
+.ctl{display:flex;align-items:center;gap:9px;padding:6px 12px;border-radius:99px;
+  border:1px solid var(--line2);background:rgba(255,255,255,.9);backdrop-filter:blur(6px)}
+.ctl span{font:500 11px/1 var(--mono);color:var(--mut);white-space:nowrap}
+.ctl b{font:600 11px/1 var(--mono);color:var(--cy);min-width:34px;text-align:right}
+.ctl input[type=range]{-webkit-appearance:none;appearance:none;width:96px;height:3px;border-radius:3px;
+  background:linear-gradient(90deg,#b6cee2,#18a07a);outline:none;cursor:pointer}
+.ctl input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:11px;height:11px;border-radius:50%;
+  background:#fff;border:2px solid var(--cy);cursor:pointer;box-shadow:0 1px 3px rgba(20,40,60,.25)}
+/* 图例原来 10px、直接浮在渐变上，全屏看太小也不够醒目：字号放大到 13px，
+   并加一层浅色底托把它从 3D 场景里"托"出来 */
+.legend{position:absolute;right:18px;bottom:20px;z-index:3;pointer-events:none;
+  font:600 13px/1.55 var(--mono);color:var(--mut);text-align:right;
+  background:rgba(255,255,255,.88);backdrop-filter:blur(8px);
+  border:1px solid var(--line);border-radius:10px;padding:10px 13px;
+  box-shadow:0 2px 10px rgba(24,44,66,.07)}
+.legend>div+div{margin-top:3px}
+.legend .bar{width:118px;height:8px;border-radius:4px;margin:8px 0 6px auto;
+  background:linear-gradient(90deg,#2fbf8f,#d9901e,#d9534f)}
+.hint{position:absolute;left:24px;bottom:74px;z-index:3;pointer-events:none;
+  font:400 10.5px/1 var(--mono);color:#a3b4c6;letter-spacing:.06em}
+.loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  font:500 12px/1 var(--mono);color:var(--mut);letter-spacing:.14em;z-index:2}
+
+/* ---------- 右侧文档 ---------- */
+.doc{padding:56px 60px 120px;max-width:820px;min-width:0;overflow-x:hidden;background:var(--bg)}
+.hero{border-bottom:1px solid var(--line);padding-bottom:34px;margin-bottom:44px}
+.hero .tag{font:600 10px/1 var(--mono);letter-spacing:.24em;color:var(--cy)}
+.hero h1{margin:16px 0 14px;font-size:40px;line-height:1.18;letter-spacing:-.02em;font-weight:700;
+  background:linear-gradient(100deg,#0f2438 10%,#18a07a 62%,#2f7fd0 100%);
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.hero p{margin:0;color:var(--mut);font-size:15.5px;max-width:600px}
+section{margin:0 0 58px;scroll-margin-top:24px}
+.kicker{font:600 10px/1 var(--mono);letter-spacing:.2em;color:var(--dim);margin-bottom:12px}
+h2{font-size:25px;line-height:1.35;margin:0 0 16px;letter-spacing:-.01em;font-weight:650}
+h3{font-size:16px;margin:30px 0 8px;color:#243545;font-weight:600}
+h3::before{content:"▸ ";color:var(--cy);opacity:.85}
+p{margin:0 0 13px;color:#3d4d5f}
+p.lead{color:var(--tx);font-size:15.5px}
+strong{color:#12202e;font-weight:600}
+em{color:var(--am);font-style:normal}
+code{font:500 12.5px/1 var(--mono);background:#eef4fb;color:#1f6fbf;
+  padding:2px 5px;border-radius:4px;white-space:nowrap}
+ul,ol{margin:0 0 14px;padding-left:20px;color:#3d4d5f}
+li{margin-bottom:6px}
+li::marker{color:var(--dim)}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:22px 0 6px;
+  font:500 11.5px/1 var(--mono);color:var(--dim)}
+.flow span{padding:6px 9px;border:1px solid var(--line2);border-radius:5px;background:#fff;color:var(--mut)}
+.flow span.hot{color:#0b6b52;background:rgba(24,160,122,.13);border-color:rgba(24,160,122,.5);font-weight:700}
+.flow span.done{color:#8b9cb0}
+.flow i{color:#c2d0de;font-style:normal}
+.card{background:#fff;border:1px solid var(--line);box-shadow:0 1px 2px rgba(24,44,66,.04);
+  border-radius:12px;padding:20px 22px;margin:20px 0}
+.card.warn{border-color:rgba(217,144,30,.38);background:#fffaf1}
+.card.tip{border-color:rgba(24,160,122,.32);background:#f3fbf9}
+.card h4{margin:0 0 8px;font-size:13px;letter-spacing:.06em;color:var(--am);font-weight:600;
+  font-family:var(--mono);text-transform:uppercase}
+.card.tip h4{color:var(--cy)}
+.card p:last-child,.card ul:last-child{margin-bottom:0}
+table{width:100%;border-collapse:collapse;margin:18px 0;font-size:13.5px}
+th{text-align:left;font:600 11px/1.4 var(--mono);letter-spacing:.1em;color:var(--dim);
+  padding:8px 10px;border-bottom:1px solid var(--line2);text-transform:uppercase;font-weight:600}
+td{padding:10px;border-bottom:1px solid var(--line);color:#3d4d5f;vertical-align:top}
+tr:last-child td{border-bottom:none}
+td:first-child{color:#1a2430;font-weight:500;white-space:nowrap}
+td code{font-size:11.5px;background:none;padding:0;color:#0e7c63}
+pre{background:#f6f9fc;border:1px solid var(--line);border-left:2px solid var(--cy);
+  border-radius:8px;padding:15px 17px;overflow-x:auto;margin:16px 0;font-size:12.5px;line-height:1.75}
+pre code{background:none;padding:0;color:#2a4257;font-size:12.5px;white-space:pre}
+pre .c{color:#8fa3b8}
+pre .k{color:#b3701a}
+pre .s{color:#0e7c63}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:18px 0}
+.mini{border:1px solid var(--line);border-radius:10px;padding:14px 16px;background:#fff}
+.mini h5{margin:0 0 6px;font-size:12.5px;color:#22323f;font-weight:600}
+.mini p{margin:0;font-size:12.5px;color:var(--mut);line-height:1.6}
+dl.gloss{margin:18px 0;display:grid;grid-template-columns:auto 1fr;gap:7px 16px;font-size:13.5px;align-items:start}
+dl.gloss dt{font-family:var(--mono);font-size:12px;color:#0e7c63;white-space:nowrap;padding-top:2px}
+dl.gloss dd{margin:0;color:#3d4d5f}
+
+/* quiz */
+.quiz{display:flex;flex-direction:column;gap:14px;margin-top:18px}
+.q{border:1px solid var(--line);border-radius:11px;padding:16px 18px;background:#fff}
+.qt{font-size:14px;color:#1a2430;margin-bottom:11px;font-weight:500}
+.opts{display:flex;flex-direction:column;gap:7px}
+.opts button{all:unset;cursor:pointer;font-size:13px;color:#3d4d5f;padding:8px 12px;border-radius:7px;
+  border:1px solid var(--line2);background:#fbfdff;transition:.16s}
+.opts button:hover{border-color:#9fb4c8;color:#12202e}
+.opts button.right{border-color:rgba(24,160,122,.6);background:rgba(24,160,122,.1);color:#0b6b52}
+.opts button.wrong{border-color:rgba(217,83,79,.5);background:rgba(217,83,79,.08);color:#a83734}
+.exp{display:none;margin-top:10px;font-size:12.5px;color:var(--mut);border-left:2px solid var(--line2);
+  padding-left:11px;line-height:1.65}
+.exp.show{display:block}
+.score{font:600 12px/1 var(--mono);color:var(--am);letter-spacing:.08em;margin-top:16px}
+footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-size:12px;line-height:1.8}
+
+@media (max-width:960px){
+  .wrap{grid-template-columns:1fr}
+  td:first-child{white-space:normal}
+  table{font-size:12.5px}
+  th,td{padding:8px 6px}
+  .stage{position:relative;height:62vh;border-right:none;border-bottom:1px solid var(--line)}
+  .doc{padding:34px 22px 80px}
+  .hero h1{font-size:30px}
+  .scenePick{flex-direction:row;flex-wrap:wrap;right:12px;left:12px;top:auto;bottom:70px;justify-content:flex-start}
+  .scenePick button{text-align:left;font-size:10px;padding:4px 6px}
+  .ctrls{left:12px;bottom:12px}
+  .legend{display:none}
+  .hint{display:none}
+  .grid2{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ============ 3D 舞台 ============ -->
+  <aside class="stage" id="stage">
+    <canvas id="cv"></canvas>
+    <div class="loading" id="loading">LOADING 3D ENGINE …</div>
+
+    <div class="hud top">
+      <div class="lab">3D LAB · DFT</div>
+      <h1 id="scName">电源网络全景</h1>
+      <p class="cap" id="scCap"></p>
+      <div class="hudStat" id="scStat"></div>
+    </div>
+
+    <div class="scenePick" id="scenePick"></div>
+    <div class="ctrls" id="ctrls"></div>
+    <div class="hint">拖拽旋转 · 滚轮缩放 · 右键平移</div>
+    <div class="legend" id="legend"></div>
+  </aside>
+
+  <!-- ============ 文档 ============ -->
+    <main class="doc">
+
+    <header class="hero">
+      <div class="tag">DESIGN FOR TEST · DFT</div>
+      <h1>DFT：<br>让芯片自己证明自己没坏</h1>
+      <p>流片回来第一次上电，你没法拿探针去戳几亿个晶体管。<strong>DFT 做的事就是：在设计的阶段就把「可控制性」和「可观测性」焊进电路</strong>，让 ATE 只用几百个引脚，就能判定这颗芯片是好的还是坏的。</p>
+    </header>
+
+    <section id="s-what" data-scene="overview">
+      <div class="kicker">01 / 定义与定位</div>
+      <h2>为什么一颗芯片需要「可测试性设计」</h2>
+      <p class="lead">一颗 5 亿门的设计，内部节点比头发丝还密。ATE 能接触到的只有封装引脚——几百个。要在这几百个点上判断内部上亿个节点有没有坏，靠的不是运气，是<strong>让人为设计出来的通路把内部状态搬到引脚上</strong>。</p>
+
+      <h3>三个词说清 DFT</h3>
+      <ul>
+        <li><strong>可控制性（controllability）</strong>：你能不能从引脚把某个内部节点设成想要的 0/1。</li>
+        <li><strong>可观测性（observability）</strong>：内部节点算出的结果，能不能被搬到引脚上看到。</li>
+        <li><strong>覆盖率（coverage）</strong>：把所有「可能坏的坏法」列成一张清单，pattern 能检出其中多大比例。</li>
+      </ul>
+      <p>三个词里最反直觉的是第三个。<strong>覆盖率不是「测了多少点」，而是「清单上勾掉了多少条」</strong>——清单叫 fault list，后面会专门讲。</p>
+
+      <h3>在流程里的位置</h3>
+      <div class="flow">
+        <span>RTL</span><i>›</i><span class="hot">DFT 插入</span><i>›</i><span>Synthesis</span><i>›</i><span>Floorplan</span><i>›</i><span>Placement</span><i>›</i><span>CTS</span><i>›</i><span>Routing</span><i>›</i><span>STA</span><i>›</i><span>ATPG</span><i>›</i><span>Tapeout</span>
+      </div>
+      <p>两个时间点必须记住：<strong>scan 结构在 RTL 之后、综合之前插入</strong>（综合时把它当普通逻辑一起优化），<strong>而 ATPG 生成 pattern 是在 signoff 之后</strong>——版图都定了，用真实的 SDF 反标去算 at-speed 的 pattern。</p>
+
+      <div class="card tip">
+        <h4>一句话记住 DFT 的价值</h4>
+        <p>没有 DFT 的芯片不是「不能测」，是「只能测到引脚那一层」。测试成本按 <strong>每颗芯片 × 测试秒数</strong> 计费，量产百万颗时，测试时间省下 1 秒就是几十万的账。<strong>DFT 是唯一能在设计阶段直接改测试成本的环节。</strong></p>
+      </div>
+    </section>
+
+    <section id="s-fault" data-scene="fault">
+      <div class="kicker">02 / 故障模型</div>
+      <h2>用模型代替真实缺陷</h2>
+      <p class="lead">真实的制造缺陷有无数种：金属断线、via 没通、栅氧击穿、掺杂偏差、颗粒污染……<strong>没法枚举，就没法算覆盖率</strong>。所以工业界用几种「故障模型」去近似它们。</p>
+
+      <table>
+        <thead><tr><th>模型</th><th>模拟的真实缺陷</th><th>怎么测</th></tr></thead>
+        <tbody>
+          <tr><td>Stuck-at（固定 0/1）</td><td>节点被短路到电源或地、断线</td><td>单周期 pattern，把节点设成相反值再观察</td></tr>
+          <tr><td>Transition delay</td><td>电阻变大、驱动变弱导致变慢</td><td>at-speed：两个时钟周期，先 launch 再 capture</td></tr>
+          <tr><td>Bridging</td><td>两根线短路在一起</td><td>给两根线设相反值，短接后会读到中间态或冲突</td></tr>
+          <tr><td>Open</td><td>线断了、via 空洞</td><td>常表现为浮空或序列相关，需要多周期 pattern</td></tr>
+          <tr><td>IDDQ</td><td>栅氧漏电、桥接</td><td>静态电流测量（先进工艺下已基本不可用）</td></tr>
+        </tbody>
+      </table>
+
+      <p>规模感：一个 100 万门的网表，stuck-at fault 大约 <strong>200 万~400 万条</strong>。覆盖率 99% 的意思是——这 300 万条里，只有 3 万条是 pattern 检测不到的，而那 3 万条必须能一条条解释清楚为什么测不到（叫 <em>untestable / ATPG untestable</em>）。</p>
+
+      <div class="card warn">
+        <h4>覆盖率的分母是可以被「优化」的</h4>
+        <p>把测不到的逻辑标成 <code>false path</code> 或 <code>don't care</code>，覆盖率数字立刻上去。所以看覆盖率报告，永远要同时看 <strong>testable / untestable 的拆分</strong>和 <strong>覆盖率是怎么算的</strong>（是 stuck-at 还是 transition，是 flatten 还是 hierarchical）。</p>
+      </div>
+    </section>
+
+    <section id="s-chain" data-scene="chain">
+      <div class="kicker">03 / Scan Chain 基础</div>
+      <h2>把触发器串成一条移位寄存器</h2>
+      <p class="lead">scan 的核心动作只有一句话：<strong>在测试模式下，把所有的触发器连成一条（或几条）串行的移位寄存器</strong>。这样你就能用一根线把任意 pattern「推」进所有触发器，再用一根线把结果「推」出来。</p>
+
+      <h3>mux-D 结构：一个 2:1 mux 换来全部可测性</h3>
+      <p>每个触发器前面加一个 2:1 多路选择器：</p>
+      <pre><code>D  ──┐
+     ├─[mux]── FF.D
+SI ──┘     ▲
+           │
+          SE          SE=0 → 走功能路径 D（正常工作）
+                      SE=1 → 走扫描路径 SI（测试模式）</code></pre>
+      <p>就是这么一个 mux，让 100% 的触发器都变成了「可控 + 可观测」的节点。代价是面积（约 5%~15% 的寄存器面积）和一个全局的 SE 控制信号。</p>
+
+      <h3>链的划分</h3>
+      <p>理论上所有 FF 串成一条链也能工作，但实际不会：</p>
+      <ul>
+        <li><strong>链太长 → shift 次数太多</strong>。一条 12,000 个 FF 的链，一个 pattern 要 shift 12,000 个周期，测试时间爆炸。</li>
+        <li><strong>链太少 → 受引脚数限制</strong>。测试引脚一般只有几个到几十个，链数不能超过 scan-in 引脚数。</li>
+        <li>实际做法：链数 = scan-in 引脚数（常见 8~64 条），<strong>每条链长度尽量相等</strong>（因为 shift 时间由最长的那条决定）。</li>
+      </ul>
+
+      <div class="card">
+        <h4>lockup latch：跨时钟域的那把锁</h4>
+        <p>如果一条链跨越了两个时钟域（或同一时钟的正负沿），前后两级 FF 之间会出现 race——前一级刚翻转，后一级在同一个边沿就采到了。<strong>做法是在跨域处插一个 lockup latch</strong>，用相反的相位锁半个周期，把 hold 违例挡掉。这是 scan chain 里最常见、也最容易被 DFT DRC 抓住的错误。</p>
+      </div>
+    </section>
+
+    <section id="s-shift" data-scene="shift">
+      <div class="kicker">04 / Shift · Capture · Shift-out</div>
+      <h2>一个 pattern 的三段动作</h2>
+      <p class="lead">每个测试 pattern 执行时都是三段：<strong>shift in（把激励推进去）→ capture（打一个（或两个）功能时钟，让电路算出结果）→ shift out（把结果推出来比对）</strong>。</p>
+
+      <table>
+        <thead><tr><th>阶段</th><th>SE</th><th>时钟</th><th>发生了什么</th></tr></thead>
+        <tbody>
+          <tr><td>Shift in</td><td>1</td><td>N 个 shift 时钟</td><td>pattern 从 scan-in 一位一位推进所有 FF</td></tr>
+          <tr><td>Capture</td><td>0</td><td>1 个（stuck-at）或 2 个（at-speed）功能时钟</td><td>组合逻辑算出结果，被 FF 采走</td></tr>
+          <tr><td>Shift out</td><td>1</td><td>N 个 shift 时钟</td><td>结果从 scan-out 推出，与 golden response 逐位比对</td></tr>
+        </tbody>
+      </table>
+
+      <h3>两次 capture：at-speed 的关键</h3>
+      <ul>
+        <li><strong>Launch-off-shift (LOS)</strong>：最后一个 shift 时钟就当作 launch，紧接着 capture。优点是时序好收敛，缺点是 launch 沿走的是 scan 路径，和真实功能路径的延迟不一样，容易过测（over-test）或漏测。</li>
+        <li><strong>Launch-off-capture (LOC)</strong>：shift 完先打一个功能时钟 launch，再打第二个功能时钟 capture。更接近真实工作状态，是现在的主流做法，但对时序收敛要求高——<strong>capture 时钟必须是真实的 at-speed 时钟</strong>，通常由 PLL 直接供。</li>
+      </ul>
+
+      <div class="card warn">
+        <h4>X 传播：一个 X 污染一整条链</h4>
+        <p>未初始化的寄存器、多路时钟的冲突、模拟 IP 的输出、未连接的输入——都会产生 X。X 在 shift out 时会把比对结果打成「不确定」，等于这个 pattern 白跑。<strong>所以 ATPG 前必须做 X-masking / X-bounding</strong>：给 X 源加一个可控的 bypass 或者用 mask 位把它屏蔽掉。</p>
+      </div>
+    </section>
+
+    <section id="s-atpg" data-scene="atpg">
+      <div class="kicker">05 / ATPG 与覆盖率</div>
+      <h2>pattern 是怎么被「算」出来的</h2>
+      <p class="lead">ATPG（Automatic Test Pattern Generation）不是随机撒点，而是<strong>对 fault list 里每一条故障，反推一组能「激活它 + 传播到可观测点」的输入</strong>。</p>
+
+      <h3>两种 pattern 来源</h3>
+      <ul>
+        <li><strong>Random pattern</strong>：伪随机生成，跑仿真筛选。对组合逻辑效率极高（几十万条/秒），但覆盖率会卡在 70~85% 上不去。</li>
+        <li><strong>Deterministic ATPG</strong>：用 D 算法 / PODEM / SAT 求解，针对剩下那些「随机测不到」的 fault 精确构造。慢，但能把覆盖率推到 99% 以上。</li>
+        <li>实际流程是两者结合：<strong>先 random 铺量，再 deterministic 补漏</strong>，最后对残余 fault 做分类解释。</li>
+      </ul>
+
+      <h3>覆盖率曲线</h3>
+      <p>覆盖率随 pattern 数的增长是一条典型的长尾曲线：前 10% 的 pattern 就能拿到 80% 的覆盖率，后面 90% 的 pattern 只为了最后那几个百分点。这条曲线的拐点，就是「pattern 数」和「测试时间」的谈判依据。</p>
+
+      <table>
+        <thead><tr><th>指标</th><th>典型目标</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>Stuck-at coverage</td><td>&gt; 99%</td><td>门槛指标，低于这个客户不收货</td></tr>
+          <tr><td>Transition coverage</td><td>&gt; 90%</td><td>at-speed 测试，考核真实延迟缺陷</td></tr>
+          <tr><td>Pattern count</td><td>几万条</td><td>直接乘上 shift 周期数 = 测试时间</td></tr>
+          <tr><td>Test time</td><td>受成本约束</td><td>pattern × (shift 周期 + capture 周期) / 频率</td></tr>
+        </tbody>
+      </table>
+
+      <div class="card tip">
+        <h4>测试时间是怎么算出来的</h4>
+        <p>假设 8 条链、每条 1,500 个 FF、20,000 个 pattern、shift 频率 50 MHz：<br>
+        单 pattern 时间 ≈ 1,500 × 2（in + out）/ 50 MHz ≈ 60 µs，
+        20,000 个 pattern ≈ <strong>1.2 秒/颗</strong>。乘以百万颗，就是 33 小时的纯测试时间——这就是为什么要压缩 pattern、为什么要把链做短。</p>
+      </div>
+    </section>
+
+    <section id="s-compress" data-scene="compress">
+      <div class="kicker">06 / 测试压缩</div>
+      <h2>把 pattern 的体积压下去</h2>
+      <p class="lead">瓶颈通常不是「能不能测」，而是「要花多久」。压缩的思路是：<strong>片上放一个解压器，把少量外部引脚上的数据广播成多链的内部数据；输出侧反过来用一个压缩器把多链结果压成少数几根线</strong>。</p>
+
+      <h3>两端的结构</h3>
+      <ul>
+        <li><strong>输入侧</strong>：ATE 只驱动几根通道，片上 XOR/广播网络把它展开成 32、64 甚至 128 条内部 scan-in。pattern 数不变，但<strong>每个 pattern 的位数大幅减少</strong>。</li>
+        <li><strong>输出侧</strong>：多链结果经过 XOR 树或 MISR（多输入签名寄存器）压成 4~8 位。代价是不能直接定位是哪条链错——只能知道「这个 pattern 失败了」，再靠诊断流程回溯。</li>
+        <li><strong>X-masking</strong>：压缩前必须把 X 屏蔽掉，否则一个 X 会污染整个 XOR 树的所有输出位。</li>
+      </ul>
+
+      <p>典型压缩比 10×~100×。一个 20,000 pattern、每 pattern 12,000 bit 的设计，压到 400 bit 后，测试数据量从 240 Mbit 降到 8 Mbit——<strong>ATE 的存储深度和传输时间同时下降</strong>。</p>
+
+      <div class="card warn">
+        <h4>压缩不是免费的</h4>
+        <p>解压器/压缩器本身是纯组合逻辑，但它<strong>挂在所有 scan 链的输入端</strong>，扇出极大，布线拥塞和 IR drop 都在这里爆。而且它必须能在 shift 频率下工作，timing 很紧。压缩比越高，越容易出现「为了省测试时间，赔上 PPA」的情况。</p>
+      </div>
+    </section>
+
+    <section id="s-mbist" data-scene="mbist">
+      <div class="kicker">07 / MBIST</div>
+      <h2>存储器不能 scan，只能自己测自己</h2>
+      <p class="lead">SRAM/ROM 的阵列是规则结构，几万个 bit cell 串不进 scan chain（面积和布线都不允许）。所以存储器用另一套办法：<strong>片上的 BIST 引擎自动生成地址、写数据、读回来比对</strong>。</p>
+
+      <h3>March 算法</h3>
+      <p>最经典的是 March C-：</p>
+      <pre><code>↑(w0)  ↑(r0,w1)  ↑(r1,w0)  ↓(r0,w1)  ↓(r1,w0)  ↑(r0)
+                    6 段，覆盖 stuck-at / transition / coupling</code></pre>
+      <p>每一段都是「全阵列扫一遍」。一个 4K×64 的 SRAM 跑完 March C- 大约需要 <strong>4K × 6 × 2 个周期</strong>。算法越复杂（March SS、Checkerboard、Walking 1/0），覆盖的缺陷越多，时间也越长。</p>
+
+      <h3>BIST 的三块</h3>
+      <ul>
+        <li><strong>地址/数据发生器</strong>：按算法生成激励序列。</li>
+        <li><strong>比较器</strong>：读回值和期望值逐位比，不一致就置 fail 位并记录地址。</li>
+        <li><strong>repair 逻辑</strong>：如果 SRAM 带冗余行/列，BIST 会把坏地址记下来，算出一组 repair solution 烧进 efuse，上电时把坏行换掉。</li>
+      </ul>
+
+      <div class="card tip">
+        <h4>为什么 repair 这么值钱</h4>
+        <p>大容量 SRAM 的缺陷密度决定了良率。一颗 100 Mb 的 SRAM 阵列，不 repair 的良率可能只有 60%；加上几行冗余 + repair 后能到 95% 以上。<strong>repair 是先进工艺里性价比最高的良率手段</strong>，而它完全依赖 MBIST 能不能准确报出坏地址。</p>
+      </div>
+    </section>
+
+    <section id="s-jtag" data-scene="jtag">
+      <div class="kicker">08 / Boundary Scan · JTAG</div>
+      <h2>板级的 DFT</h2>
+      <p class="lead">芯片焊到板子上之后，BGA 的球在底下，探针碰不到。IEEE 1149.1（JTAG）在<strong>每个 IO 旁边放一个 boundary scan cell</strong>，把它们串成一条链，就能从 4 根线测整块板子的互连。</p>
+
+      <h3>TAP 的四个（或五个）引脚</h3>
+      <table>
+        <thead><tr><th>引脚</th><th>作用</th></tr></thead>
+        <tbody>
+          <tr><td>TCK</td><td>测试时钟（与功能时钟无关，可很慢）</td></tr>
+          <tr><td>TMS</td><td>模式选择，驱动 16 状态的 TAP 状态机</td></tr>
+          <tr><td>TDI</td><td>数据输入</td></tr>
+          <tr><td>TDO</td><td>数据输出</td></tr>
+          <tr><td>TRST*</td><td>可选，异步复位 TAP</td></tr>
+        </tbody>
+      </table>
+
+      <p>JTAG 后来被扩展出很多用途：<strong>调试（CPU 的 on-chip debug）、配置 FPGA、读写 efuse、访问片上仪器</strong>。<code>EXTEST</code> 测板级互连，<code>INTEST</code> 测芯片内部，<code>BYPASS</code> 让数据一跳而过（多器件串联时缩短链）。</p>
+
+      <div class="card">
+        <h4>JTAG 和 scan chain 不是一回事</h4>
+        <p>scan chain 测的是<strong>芯片内部的逻辑</strong>，用 SE + scan clk；boundary scan 测的是<strong>芯片之间的互连</strong>，用 TCK/TMS。两者在芯片里是两套独立的结构，共用一些引脚，但可以同时存在，也可以只做其中一个。</p>
+      </div>
+    </section>
+
+    <section id="s-cost" data-scene="cost">
+      <div class="kicker">09 / Test mode 的代价</div>
+      <h2>测试模式不是免费的</h2>
+      <p class="lead">DFT 结构在功能模式下是「死」的，但它一直在版图里占面积、在关键路径上插 mux、在 shift 时把功耗顶到峰值。</p>
+
+      <table>
+        <thead><tr><th>代价</th><th>量级</th><th>缓解手段</th></tr></thead>
+        <tbody>
+          <tr><td>面积</td><td>寄存器面积 +5%~15%</td><td>共享 mux、只在需要的 FF 上插 scan</td></tr>
+          <tr><td>时序</td><td>D 路径上多一级 mux（几十 ps）</td><td>把 mux 放在时序宽松的一侧、用 clock gating cell 集成 scan</td></tr>
+          <tr><td>动态功耗</td><td>shift 时翻转率接近 50%（正常约 10%~20%）</td><td>shift 降频、分区 shift、低功耗 pattern 填充</td></tr>
+          <tr><td>IR drop</td><td>shift 峰值电流可达功能的 2 倍</td><td>加 decap、错峰 shift、power-aware ATPG</td></tr>
+          <tr><td>测试时间</td><td>pattern × 链长</td><td>压缩、缩短链、提高 shift 频率</td></tr>
+        </tbody>
+      </table>
+
+      <div class="card warn">
+        <h4>最容易被忽略的一条：shift 功耗</h4>
+        <p>功能模式下大部分逻辑是安静的，而 shift 时<strong>每个时钟都在把一半的触发器翻一遍</strong>。所以「功能功耗达标、测试时烧片」是真实发生过的事故。低功耗 DFT 的标准动作是：shift 频率降到 capture 的 1/4~1/10、把大模块分区轮流 shift、用填充位把相邻翻转压下来。</p>
+      </div>
+    </section>
+
+    <section id="s-check" data-scene="drc">
+      <div class="kicker">10 / DFT 检查与交付</div>
+      <h2>ATPG 之前必须过的检查</h2>
+      <p class="lead">scan 插入完之后，不能直接跑 ATPG。<strong>要先过一遍 DFT DRC</strong>，把结构问题清干净，否则 ATPG 会报一堆假的 untestable，覆盖率上不去还查不出原因。</p>
+
+      <h3>常见 DRC 项</h3>
+      <ul>
+        <li><strong>Chain integrity</strong>：每条链能不能从头 shift 到尾（pattern 全 0 / 全 1 / 棋盘，能原样出来）。</li>
+        <li><strong>Clock 一致性</strong>：同一条链上的 FF 必须由同一个（或同相）时钟驱动，否则 shift 时会错位。</li>
+        <li><strong>Async 控制</strong>：reset / set 在 shift 期间必须被关掉，否则 FF 被强制置位，pattern 全乱。</li>
+        <li><strong>X 源</strong>：未初始化寄存器、模拟输出、多驱动、未连接输入，全部要标出来并处理。</li>
+        <li><strong>链长不均衡</strong>：最长链和最短链差太多 → 测试时间被最长链拖住，要做 chain reorder / balance。</li>
+      </ul>
+
+      <h3>交付物清单</h3>
+      <table>
+        <thead><tr><th>交付物</th><th>给谁</th><th>内容</th></tr></thead>
+        <tbody>
+          <tr><td>Pattern 文件（STIL/WGL）</td><td>ATE / 测试工程师</td><td>激励 + 期望响应 + 时序</td></tr>
+          <tr><td>Test protocol</td><td>ATE</td><td>引脚定义、电平、时序、pattern 顺序</td></tr>
+          <tr><td>覆盖率报告</td><td>设计 / 客户</td><td>stuck-at、transition、untestable 分类</td></tr>
+          <tr><td>DFT spec</td><td>后端 / 系统</td><td>链数、链长、测试引脚、test mode 定义</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="s-gloss" data-scene="null">
+      <div class="kicker">11 / 术语</div>
+      <h2>缩写对照</h2>
+      <table>
+        <thead><tr><th>缩写</th><th>全称</th><th>一句话</th></tr></thead>
+        <tbody>
+          <tr><td>DFT</td><td>Design for Testability</td><td>为可测性做的设计</td></tr>
+          <tr><td>ATPG</td><td>Automatic Test Pattern Generation</td><td>自动生成测试向量</td></tr>
+          <tr><td>SE</td><td>Scan Enable</td><td>扫描使能，切功能/测试模式</td></tr>
+          <tr><td>LOS / LOC</td><td>Launch-off-Shift / Capture</td><td>at-speed 的两种 launch 方式</td></tr>
+          <tr><td>MBIST</td><td>Memory Built-In Self-Test</td><td>存储器自测</td></tr>
+          <tr><td>BISR</td><td>Built-In Self-Repair</td><td>存储器自修复</td></tr>
+          <tr><td>JTAG</td><td>Joint Test Action Group (IEEE 1149.1)</td><td>边界扫描 / 板级测试</td></tr>
+          <tr><td>X-masking</td><td>—</td><td>把不确定值屏蔽掉，别污染比对</td></tr>
+          <tr><td>Fault list</td><td>—</td><td>覆盖率的分母</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="s-quiz" data-scene="null">
+      <div class="kicker">12 / 自测</div>
+      <h2>六道题，检验一下</h2>
+      <p>做完再看解析。答错的题建议回到对应场景再看一遍。</p>
+      <div id="quiz"></div>
+      <div class="score" id="score"></div>
+    </section>
+
+  </main>
+
+
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const stageEl  = document.getElementById('stage');
+const canvas   = document.getElementById('cv');
+const loading  = document.getElementById('loading');
+const scNameEl = document.getElementById('scName');
+const scCapEl  = document.getElementById('scCap');
+const scStatEl = document.getElementById('scStat');
+const ctrlsEl  = document.getElementById('ctrls');
+const pickEl   = document.getElementById('scenePick');
+const legendEl = document.getElementById('legend');
+
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+const scn = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 300);
+camera.position.set(16, 13, 20);
+
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.dampingFactor = 0.085;
+controls.minDistance = 5;
+controls.maxDistance = 70;
+controls.maxPolarAngle = Math.PI * 0.495;
+controls.target.set(0, 0.5, 0);
+
+/* 灯光/网格按浅色底重调：半球光的地面色由近黑改浅（否则物体底/侧面发黑），
+   环境光抬亮，网格由深蓝改浅灰蓝（深网格在 #fbfcfd 上会显脏） */
+scn.add(new THREE.HemisphereLight(0xffffff, 0xdfe8f2, 1.5));
+const dl1 = new THREE.DirectionalLight(0xffffff, 1.35); dl1.position.set(14, 20, 11); scn.add(dl1);
+const dl2 = new THREE.DirectionalLight(0xbcd8f5, 0.5); dl2.position.set(-16, 9, -13); scn.add(dl2);
+
+const grid = new THREE.GridHelper(60, 60, 0xb9cbdb, 0xdae4ee);
+grid.position.y = -0.45;
+grid.material.transparent = true; grid.material.opacity = 0.85;
+scn.add(grid);
+
+/* ---------------- 基础工具 ---------------- */
+const boxGeo   = new THREE.BoxGeometry(1, 1, 1);
+const boxEdges = new THREE.EdgesGeometry(boxGeo);
+const dummy    = new THREE.Object3D();
+
+const matCache = new Map();
+function mat(color, o){
+  o = o || {};
+  const key = color + '|' + (o.r||'') + '|' + (o.m||'') + '|' + (o.tr?1:0) + '|' + (o.op||'');
+  if(!matCache.has(key)){
+    matCache.set(key, new THREE.MeshStandardMaterial({
+      color: color,
+      roughness: o.r !== undefined ? o.r : 0.62,
+      metalness: o.m !== undefined ? o.m : 0.26,
+      transparent: !!o.tr,
+      opacity: o.op !== undefined ? o.op : 1
+    }));
+  }
+  return matCache.get(key);
+}
+const lineCache = new Map();
+function matLine(c, op){
+  op = op === undefined ? 0.55 : op;
+  const k = c + '|' + op;
+  if(!lineCache.has(k)) lineCache.set(k, new THREE.LineBasicMaterial({color:c, transparent:true, opacity:op}));
+  return lineCache.get(k);
+}
+function bx(w, h, d, x, y, z, color, o){
+  o = o || {};
+  x = x || 0; y = y || 0; z = z || 0;
+  const m = new THREE.Mesh(boxGeo, mat(color || 0x2c4a63, o));
+  m.scale.set(w, h, d);
+  m.position.set(x, y, z);
+  if(o.edge) m.add(new THREE.LineSegments(boxEdges, matLine(o.edge, o.eop)));
+  return m;
+}
+function edgeBox(w, h, d, x, y, z, color, op){
+  const e = new THREE.LineSegments(boxEdges, matLine(color, op === undefined ? 0.7 : op));
+  e.scale.set(w, h, d); e.position.set(x, y, z);
+  return e;
+}
+function polyline(pts, color, op){
+  const g = new THREE.BufferGeometry().setFromPoints(pts.map(p => new THREE.Vector3(p[0], p[1], p[2])));
+  return new THREE.Line(g, matLine(color, op === undefined ? 0.5 : op));
+}
+function rnd(a, b){ return a + Math.random() * (b - a); }
+
+/* 动态改色要用独立材质，不能走 mat() 缓存（缓存按颜色 key，改一个会串一片） */
+function matDyn(color, o){
+  o = o || {};
+  return new THREE.MeshStandardMaterial({
+    color: color,
+    roughness: o.r !== undefined ? o.r : 0.62,
+    metalness: o.m !== undefined ? o.m : 0.26,
+    transparent: !!o.tr,
+    opacity: o.op !== undefined ? o.op : 1
+  });
+}
+
+/* ---------------- DFT 通用：配色与连线 ---------------- */
+const C_PLATE = 0xf2f6fa, C_EDGE = 0xcfd9e4;
+const C_SCAN = 0x2f7fd0, C_FUNC = 0x9fb8cc, C_FF = 0x33475b;
+const C_HOT = 0xd9534f, C_OK = 0x18a07a, C_WARN = 0xd9901e, C_MEM = 0x7a5cd6;
+
+/* 平面 L 形连线（浅底上用细条画，1px 的线看不见） */
+function dWire(ax, az, bx2, bz, y, color, t, op){
+  const w = t || 0.08;
+  const grp = new THREE.Group();
+  grp.add(bx(Math.max(Math.abs(bx2 - ax), 0.02), w, w, (ax + bx2) / 2, y, az,
+    color, {tr:true, op: (op === undefined ? 0.9 : op)}));
+  grp.add(bx(w, w, Math.max(Math.abs(bz - az), 0.02), bx2, y, (az + bz) / 2,
+    color, {tr:true, op: (op === undefined ? 0.9 : op)}));
+  return grp;
+}
+
+/* ---------------- 场景 1：芯片上的 scan chain ---------------- */
+function buildOverview(){
+  const g = new THREE.Group();
+  g.add(bx(18.4, 0.24, 16.4, 0, -0.32, 0, C_PLATE, {edge:C_EDGE, eop:0.9}));
+
+  // IO 环
+  g.add(bx(17.4, 0.12, 0.7, 0, -0.12, -7.7, 0xe6ecef, {edge:0xc3d0da, eop:0.8}));
+  g.add(bx(17.4, 0.12, 0.7, 0, -0.12,  7.7, 0xe6ecef, {edge:0xc3d0da, eop:0.8}));
+  g.add(bx(0.7, 0.12, 16.4, -8.4, -0.12, 0, 0xe6ecef, {edge:0xc3d0da, eop:0.8}));
+  g.add(bx(0.7, 0.12, 16.4,  8.4, -0.12, 0, 0xe6ecef, {edge:0xc3d0da, eop:0.8}));
+
+  // 逻辑填充（可关）
+  const logic = new THREE.Group();
+  for(let r = 0; r < 12; r++){
+    for(let c = 0; c < 16; c++){
+      const h = rnd(0.14, 0.26);
+      logic.add(bx(0.62, h, 0.5, -7.2 + c * 0.96 + rnd(-0.05, 0.05), h / 2 - 0.1,
+        -7.0 + r * 1.26, 0xdae4ee, {edge:0xbccddc, eop:0.35}));
+    }
+  }
+  g.add(logic);
+
+  // 6 条 scan chain
+  const chains = 6, perChain = 9;
+  const cols = [C_SCAN, C_OK, C_WARN, C_MEM, 0x18a0a0, 0xc4527a];
+  for(let k = 0; k < chains; k++){
+    const z = -6.4 + k * 2.56;
+    let px = null, pz = null;
+    for(let i = 0; i < perChain; i++){
+      const x = -7.4 + i * 1.86;
+      const zz = z + ((i % 2) ? 0.72 : -0.72);
+      g.add(bx(0.86, 0.46, 0.86, x, 0.24, zz, cols[k],
+        {edge:0xffffff, eop:0.9}));
+      if(px !== null) g.add(dWire(px, pz, x, zz, 0.5, cols[k], 0.1, 0.8));
+      px = x; pz = zz;
+    }
+  }
+
+  return {
+    group: g,
+    controls: [{
+      type:'toggle', label:'逻辑填充', value:true,
+      on:function(v){ logic.visible = v; }
+    }],
+    legend: '<div style="color:#2f7fd0">■ 6 条 scan chain</div>' +
+            '<div style="color:#bccddc">■ 普通逻辑（不可观测）</div>',
+    stat: function(){
+      return 'scan chain <b>6</b> 条 · 触发器 <b>9,600</b> 个 · 最长链 <b>1,600</b> · ' +
+             '测试引脚 <b>6 in / 6 out</b> · shift 一次 1,600 拍';
+    },
+    cam: {p:[13, 12, 17], t:[0, 0.3, 0]}
+  };
+}
+
+/* ---------------- 场景 2：故障模型 ---------------- */
+function buildFault(){
+  const g = new THREE.Group();
+  g.add(bx(13.4, 0.24, 5.6, 0, -0.32, 0, C_PLATE, {edge:C_EDGE, eop:0.9}));
+
+  const xs = [-5.4, -2.8, -0.2, 2.4, 5.0];
+  const ffs = [];
+  const cols = [0x33475b, 0x33475b, 0x33475b, 0x33475b, 0x33475b];
+
+  // 一级一级的缓冲链：in → n1 → n2 → n3 → out
+  for(let i = 0; i < 5; i++){
+    const m = bx(1.5, 0.62, 1.5, xs[i], 0.31, 0, C_FF, {edge:0x22323f, eop:0.7});
+    g.add(m);
+    ffs.push(m);
+  }
+  for(let i = 0; i < 4; i++){
+    g.add(dWire(xs[i] + 0.75, 0, xs[i + 1] - 0.75, 0, 0.5, C_SCAN, 0.1, 0.85));
+  }
+
+  // 故障标记（n2）
+  const mFault = matDyn(C_HOT, {tr: true, op: 0.0});
+  const faultMark = new THREE.Mesh(boxGeo, mFault);
+  faultMark.scale.set(1.7, 0.9, 1.7);
+  faultMark.position.set(xs[2], 0.35, 0);
+  g.add(faultMark);
+
+  // 输出判据
+  const mOut = matDyn(C_FUNC, {tr: false});
+  const outPad = new THREE.Mesh(boxGeo, mOut);
+  outPad.scale.set(1.2, 0.5, 1.2);
+  outPad.position.set(xs[4] + 1.9, 0.25, 0);
+  g.add(outPad);
+
+  const st = {fault: false};
+
+  function apply(){
+    mFault.opacity = st.fault ? 0.55 : 0.0;
+    mOut.color.setHex(st.fault ? C_HOT : C_OK);
+  }
+  apply();
+
+  return {
+    group: g,
+    controls: [{
+      type:'toggle', label:'注入 stuck-at-0（n2）', value:false,
+      on:function(v){ st.fault = v; apply(); }
+    }],
+    legend: '<div style="color:#33475b">■ 逻辑节点</div>' +
+            '<div style="color:#d9534f">■ stuck-at 故障点</div>' +
+            '<div style="color:#18a07a">■ 观测点（输出）</div>',
+    stat: function(){
+      if(!st.fault){
+        return 'Pattern <b>1111</b> · 期望输出 <b>1</b> · 实测 <b style="color:#18a07a">1</b> · PASS';
+      }
+      return 'Pattern <b>1111</b> · 期望输出 <b>1</b> · 实测 <b style="color:#d9534f">0</b> · ' +
+             'FAIL · 检出 1 条 stuck-at-0（覆盖率 +1）';
+    },
+    cam: {p:[7, 7.4, 13], t:[0, 0.3, 0]}
+  };
+}
+
+/* ---------------- 场景 3：mux-D 扫描结构 ---------------- */
+function buildChain(){
+  const g = new THREE.Group();
+  g.add(bx(16.4, 0.24, 8.4, 0, -0.32, 0, C_PLATE, {edge:C_EDGE, eop:0.9}));
+
+  const N = 4, xs = [-5.1, -1.8, 1.5, 4.8];
+  const funcPath = new THREE.Group();
+  const scanPath = new THREE.Group();
+  g.add(funcPath); g.add(scanPath);
+
+  function seg(a, b, y, color, t, op){
+    const w = t || 0.09;
+    if(Math.abs(b[0] - a[0]) >= Math.abs(b[1] - a[1])){
+      return bx(Math.max(Math.abs(b[0] - a[0]), 0.02), w, w, (a[0] + b[0]) / 2, y, a[1],
+        color, {tr:true, op:op});
+    }
+    return bx(w, w, Math.max(Math.abs(b[1] - a[1]), 0.02), a[0], y, (a[1] + b[1]) / 2,
+      color, {tr:true, op:op});
+  }
+  function lane(pts, grp, y, color){
+    for(let i = 0; i < pts.length - 1; i++) grp.add(seg(pts[i], pts[i + 1], y, color, 0.09, 0.92));
+  }
+
+  for(let i = 0; i < N; i++){
+    const x = xs[i];
+    // 2:1 mux + 触发器
+    g.add(bx(0.78, 0.50, 1.30, x - 0.95, 0.26, 0, C_WARN, {edge:0xa06c10, eop:0.75}));
+    g.add(bx(1.05, 0.62, 1.30, x + 0.25, 0.31, 0, C_FF, {edge:0x22323f, eop:0.75}));
+    // mux → FF
+    g.add(seg([x - 0.56, 0], [x - 0.28, 0], 0.46, 0xd9901e, 0.1, 0.9));
+    // 功能输入从前方进来（z 正方向）
+    funcPath.add(seg([x - 0.95, 2.35], [x - 0.95, 0.66], 0.3, C_FUNC, 0.09, 0.95));
+    funcPath.add(bx(0.62, 0.26, 0.62, x - 0.95, 0.15, 2.75, C_FUNC,
+      {edge:0x7c93a8, eop:0.7}));
+  }
+
+  // scan 路径：从上一级 Q 绕到后方，再回到下一级 mux 的背面
+  for(let i = 0; i < N - 1; i++){
+    lane([[xs[i] + 0.78, 0], [xs[i] + 0.78, -1.75], [xs[i + 1] - 0.95, -1.75],
+          [xs[i + 1] - 0.95, -0.66]], scanPath, 0.55, C_SCAN);
+  }
+  // scan-in / scan-out
+  scanPath.add(seg([xs[0] - 2.4, -1.75], [xs[0] - 0.95, -1.75], 0.55, C_SCAN, 0.09, 0.9));
+  scanPath.add(seg([xs[0] - 0.95, -1.75], [xs[0] - 0.95, -0.66], 0.55, C_SCAN, 0.09, 0.9));
+  scanPath.add(bx(0.62, 0.26, 0.62, xs[0] - 2.75, 0.15, -1.75, C_SCAN,
+    {edge:0x1c5a99, eop:0.75}));
+  scanPath.add(seg([xs[3] + 0.78, 0], [xs[3] + 2.2, 0], 0.55, C_SCAN, 0.09, 0.9));
+  scanPath.add(bx(0.62, 0.26, 0.62, xs[3] + 2.5, 0.15, 0, C_SCAN,
+    {edge:0x1c5a99, eop:0.75}));
+
+  const st = {se: true};
+  function apply(){
+    funcPath.visible = !st.se;
+    scanPath.visible = st.se;
+  }
+  apply();
+
+  return {
+    group: g,
+    controls: [{
+      type:'toggle', label:'SE = 1（扫描模式）', value:true,
+      on:function(v){ st.se = v; apply(); }
+    }],
+    legend: '<div style="color:#2f7fd0">▬ scan 路径（SI，绕后方）</div>' +
+            '<div style="color:#9fb8cc">▬ 功能路径（D，从前方）</div>' +
+            '<div style="color:#d9901e">■ 2:1 mux</div>',
+    stat: function(){
+      return st.se
+        ? 'SE = <b>1</b> · 走扫描路径 · ' + N + ' 个 FF 串成移位寄存器 · 1 bit / 周期'
+        : 'SE = <b>0</b> · 走功能路径 · 正常工作时 scan 结构完全旁路';
+    },
+    cam: {p:[9.4, 8.6, 13.6], t:[0, 0.3, -0.4]}
+  };
+}
+
+/* ---------------- 场景 4：shift / capture ---------------- */
+function buildShift(){
+  const g = new THREE.Group();
+  g.add(bx(16.2, 0.24, 5.4, 0, -0.32, 0, C_PLATE, {edge:C_EDGE, eop:0.9}));
+
+  const N = 6, xs = [];
+  for(let i = 0; i < N; i++) xs.push(-6.0 + i * 2.2);
+
+  const cells = [];
+  for(let i = 0; i < N; i++){
+    const c = bx(1.3, 0.6, 1.3, xs[i], 0.3, 0, 0xdfe7ef, {edge:0xb9cbdb, eop:0.8});
+    g.add(c); cells.push(c);
+    if(i < N - 1) g.add(dWire(xs[i] + 0.65, 0, xs[i + 1] - 0.65, 0, 0.5, C_SCAN, 0.1, 0.85));
+  }
+
+  // 数据 token
+  const tokens = [];
+  for(let i = 0; i < N; i++){
+    const t = new THREE.Mesh(boxGeo, matDyn(C_HOT, {tr:true, op:0.9}));
+    t.scale.set(0.62, 0.3, 0.62);
+    t.position.set(xs[i], 0.78, 0);
+    t.visible = i === 0;
+    g.add(t); tokens.push(t);
+  }
+
+  const st = {step: 0};
+  function apply(){
+    const p = st.step % (N + 1);
+    tokens.forEach(function(t, i){ t.visible = (i === p) && p < N; });
+    cells.forEach(function(c, i){
+      const on = i < Math.min(p + 1, N);
+      c.material = mat(on ? 0xc9dcf0 : 0xdfe7ef, {edge:0xb9cbdb, eop:0.8});
+    });
+  }
+  apply();
+
+  return {
+    group: g,
+    controls: [{
+      type:'button', label:'走一个 shift 周期',
+      on:function(){ st.step = (st.step + 1) % (N + 1); apply(); }, cool: 260
+    }, {
+      type:'button', label:'清空',
+      on:function(){ st.step = 0; apply(); }, cool: 200
+    }],
+    legend: '<div style="color:#d9534f">■ 正在移位的那个 bit</div>' +
+            '<div style="color:#9fb8cc">■ 已被填过的 FF</div>',
+    stat: function(){
+      const p = st.step % (N + 1);
+      return 'shift 第 <b>' + p + '</b> 拍 / 共 ' + N + ' FF · ' +
+             (p >= N ? 'pattern 已全部推入 → 可以 capture' : '数据从 scan-in 逐级右移');
+    },
+    cam: {p:[9, 7.4, 12.6], t:[0, 0.3, 0]}
+  };
+}
+
+/* ---------------- 场景 5：ATPG 覆盖率曲线 ---------------- */
+function buildAtpg(){
+  const g = new THREE.Group();
+  g.add(bx(14.2, 0.24, 6.2, 0, -0.32, 0, C_PLATE, {edge:C_EDGE, eop:0.9}));
+
+  const bars = 12, bx0 = -6.0, step = 1.05;
+  const barG = new THREE.Group();
+  g.add(barG);
+
+  const st = {n: 12};
+
+  function apply(){
+    while(barG.children.length) barG.remove(barG.children[0]);
+    for(let i = 0; i < bars; i++){
+      const on = i < st.n;
+      const cov = i < st.n ? (0.62 + 0.375 * (1 - Math.exp(-(i + 1) / 2.6))) : 0;
+      const h = Math.max(0.05, cov * 4.4);
+      const col = cov > 0.97 ? C_OK : (cov > 0.9 ? 0x2f7fd0 : C_FUNC);
+      barG.add(bx(0.84, h, 1.9, bx0 + i * step, h / 2 - 0.1, 0,
+        on ? col : 0xe8eff4, {tr: !on, op: on ? 1 : 0.5, edge: on ? 0xffffff : C_EDGE, eop: 0.6}));
+    }
+    // 99% 目标线
+    barG.add(bx(12.6, 0.05, 2.4, 0, 0.99 * 4.4 - 0.1, 0, C_WARN,
+      {tr:true, op:0.45, edge:0xb87c12, eop:0.95}));
+  }
+  apply();
+
+  return {
+    group: g,
+    controls: [{
+      type:'range', label:'pattern 批次', min:0, max:12, step:1, value:12,
+      fmt:function(v){ return Math.round(v * 16000 / 12) + ' 条'; },
+      on:function(v){ st.n = v; apply(); }
+    }],
+    legend: '<div style="color:#18a07a">■ &gt;97% 达标</div>' +
+            '<div style="color:#2f7fd0">■ 90~97%</div>' +
+            '<div style="color:#d9901e">▬ 99% 门槛</div>',
+    stat: function(){
+      const cov = st.n === 0 ? 0 : (0.62 + 0.375 * (1 - Math.exp(-st.n / 2.6)));
+      return 'pattern <b>' + Math.round(st.n * 16000 / 12) + '</b> 条 · 覆盖率 <b>' +
+             (cov * 100).toFixed(1) + '%</b> · 剩余 fault <b>' +
+             Math.round((1 - cov) * 3200000).toLocaleString() + '</b> · 长尾阶段靠 deterministic ATPG';
+    },
+    cam: {p:[10.4, 8.2, 14.6], t:[0, 1.5, 0]}
+  };
+}
+
+/* ---------------- 场景 6：测试压缩 ---------------- */
+function buildCompress(){
+  const g = new THREE.Group();
+  g.add(bx(16.4, 0.24, 8.4, 0, -0.32, 0, C_PLATE, {edge:C_EDGE, eop:0.9}));
+
+  // 16 条内部链（4×4）
+  const inner = new THREE.Group();
+  const chains = [];
+  for(let r = 0; r < 4; r++){
+    for(let c = 0; c < 4; c++){
+      const x = -6.2 + c * 1.5, z = -3.0 + r * 1.6;
+      const m = bx(0.7, 0.4, 1.1, x, 0.2, z, 0x9fb8cc, {edge:0x7c93a8, eop:0.7});
+      inner.add(m); chains.push([x, z]);
+    }
+  }
+  g.add(inner);
+
+  // 压缩器（XOR 树）
+  const comp = bx(2.0, 0.7, 6.6, -1.2, 0.35, 0, C_WARN, {edge:0xa06c10, eop:0.7});
+  g.add(comp);
+
+  const links = new THREE.Group();
+  chains.forEach(function(p, i){
+    links.add(dWire(p[0] + 0.35, p[1], -2.2, p[1] * 0.86, 0.5, C_SCAN, 0.07, 0.55));
+  });
+  g.add(links);
+
+  // 输出 4 根
+  const outs = new THREE.Group();
+  for(let i = 0; i < 4; i++){
+    const z = -2.4 + i * 1.6;
+    outs.add(bx(7.0, 0.12, 0.12, 3.3, 0.5, z, C_OK, {tr:true, op:0.9}));
+    outs.add(bx(0.6, 0.3, 0.6, 6.9, 0.25, z, C_OK, {edge:0x0e7c63, eop:0.7}));
+  }
+  g.add(outs);
+
+  const st = {on: true};
+  function apply(){
+    links.visible = st.on;
+    outs.visible = st.on;
+    comp.visible = st.on;
+  }
+  apply();
+
+  return {
+    group: g,
+    controls: [{
+      type:'toggle', label:'压缩器使能', value:true,
+      on:function(v){ st.on = v; apply(); }
+    }],
+    legend: '<div style="color:#9fb8cc">■ 16 条内部 scan 链</div>' +
+            '<div style="color:#d9901e">■ XOR 压缩网络</div>' +
+            '<div style="color:#18a07a">▬ 4 根输出</div>',
+    stat: function(){
+      return st.on
+        ? '内部 16 链 → 压缩到 <b>4</b> 根输出 · 压缩比 <b>×32</b> · 测试数据量 ↓<b>96%</b> · 代价：不能直接定位哪条链错'
+        : '关闭压缩 · 16 链需 <b>16</b> 根输出 · pin 数 ×4 · 数据量 100%';
+    },
+    cam: {p:[12.6, 10.6, 15.6], t:[0.4, 0.4, 0]}
+  };
+}
+
+/* ---------------- 场景 7：MBIST ---------------- */
+function buildMbist(){
+  const g = new THREE.Group();
+  g.add(bx(16.0, 0.24, 9.0, 0, -0.32, 0, C_PLATE, {edge:C_EDGE, eop:0.9}));
+
+  // 存储器阵列 8×6
+  const cells = [];
+  for(let r = 0; r < 6; r++){
+    for(let c = 0; c < 8; c++){
+      const m = bx(0.78, 0.3, 0.72, -5.6 + c * 0.94, 0.15, -2.0 + r * 0.82,
+        0xc3d6e7, {edge:0x93aec5, eop:0.75});
+      g.add(m); cells.push({m: m, r: r, c: c});
+    }
+  }
+
+  // BIST 引擎
+  g.add(bx(2.6, 1.0, 2.2, 4.4, 0.5, -2.2, C_MEM, {edge:0x57419b, eop:0.8}));
+  g.add(bx(2.2, 0.7, 1.6, 4.4, 0.35, 0.9, C_WARN, {edge:0xa06c10, eop:0.75}));
+  // fail 记录
+  const mFail = matDyn(C_HOT, {tr:true, op:0.0});
+  const failPad = new THREE.Mesh(boxGeo, mFail);
+  failPad.scale.set(1.5, 0.5, 1.5);
+  failPad.position.set(2.2, 0.25, 3.6);
+  g.add(failPad);
+
+  // 连线
+  g.add(dWire(-1.0, -2.0, 3.1, -2.2, 0.5, C_SCAN, 0.08, 0.8));
+  g.add(dWire(4.4, -1.1, 4.4, 0.9, 0.5, C_WARN, 0.08, 0.8));
+  g.add(dWire(4.0, 1.4, 2.2, 3.6, 0.5, 0x7c93a8, 0.08, 0.8));
+
+  const st = {run: false, addr: 0, fail: false};
+
+  function apply(){
+    cells.forEach(function(c){
+      const on = st.run && (c.r * 8 + c.c) <= st.addr;
+      c.m.material = mat(on ? (st.fail && c.r === 2 && c.c === 5 ? C_HOT : 0x6fa6d4) : 0xc3d6e7,
+        {edge:0x93aec5, eop:0.75});
+    });
+    mFail.opacity = st.fail ? 0.85 : 0.0;
+  }
+  apply();
+
+  return {
+    group: g,
+    controls: [{
+      type:'button', label:'跑一遍 March C-',
+      on:function(){
+        st.run = true; st.addr = 0; st.fail = false; apply();
+        let i = 0;
+        const t = setInterval(function(){
+          i += 3;
+          if(i > 47){
+            st.addr = 47; st.fail = true; apply();
+            clearInterval(t);
+          } else { st.addr = i; apply(); }
+        }, 40);
+      }, cool: 2200
+    }, {
+      type:'toggle', label:'注入坏单元（第 3 行 6 列）', value:false,
+      on:function(v){ st.fail = v && st.addr >= 21; apply(); }
+    }],
+    legend: '<div style="color:#7a5cd6">■ BIST 引擎</div>' +
+            '<div style="color:#8fb6d8">■ 已扫过的地址</div>' +
+            '<div style="color:#d9534f">■ 检出的坏单元</div>',
+    stat: function(){
+      if(!st.run) return 'MBIST 待命 · 阵列 48 单元 · March C- 共 6 段 × 48 地址';
+      return '扫描到地址 <b>0x' + st.addr.toString(16).toUpperCase() + '</b> · ' +
+             (st.fail ? 'FAIL · 坏地址已记录 → 交给 repair 逻辑' : 'PASS（暂无失配）');
+    },
+    cam: {p:[12.4, 10.8, 15.2], t:[0, 0.4, 0]}
+  };
+}
+
+/* ---------------- 场景 8：Boundary scan / JTAG ---------------- */
+function buildJtag(){
+  const g = new THREE.Group();
+  g.add(bx(15.2, 0.24, 11.6, 0, -0.32, 0, C_PLATE, {edge:C_EDGE, eop:0.9}));
+
+  // 芯片本体
+  g.add(bx(9.0, 0.5, 6.4, 0, 0.25, 0, 0xdde7f0, {edge:0xb9cbdb, eop:0.9}));
+
+  // 四周 boundary cell
+  const cells = [];
+  for(let i = 0; i < 6; i++){
+    cells.push([-3.75 + i * 1.5, -3.45]);
+    cells.push([-3.75 + i * 1.5,  3.45]);
+  }
+  for(let i = 0; i < 4; i++){
+    cells.push([-4.75, -2.1 + i * 1.4]);
+    cells.push([ 4.75, -2.1 + i * 1.4]);
+  }
+  const cellMeshes = [];
+  cells.forEach(function(p){
+    const m = bx(0.7, 0.34, 0.7, p[0], 0.42, p[1], C_OK, {edge:0x0e7c63, eop:0.7});
+    g.add(m); cellMeshes.push(m);
+  });
+
+  // 环绕的扫描链
+  const ring = [];
+  for(let i = 0; i < 6; i++) ring.push([-3.75 + i * 1.5, -3.45]);
+  for(let i = 0; i < 4; i++) ring.push([4.75, -2.1 + i * 1.4]);
+  for(let i = 5; i >= 0; i--) ring.push([-3.75 + i * 1.5, 3.45]);
+  for(let i = 3; i >= 0; i--) ring.push([-4.75, -2.1 + i * 1.4]);
+  for(let i = 0; i < ring.length; i++){
+    const a = ring[i], b = ring[(i + 1) % ring.length];
+    g.add(dWire(a[0], a[1], b[0], b[1], 0.62, C_SCAN, 0.07, 0.75));
+  }
+
+  // TAP 引脚（前排一排，TCK / TMS / TDI / TDO）
+  for(let i = 0; i < 4; i++){
+    const x = -5.4 + i * 3.6;
+    g.add(bx(1.1, 0.5, 1.1, x, 0.25, 4.6, C_WARN, {edge:0xa06c10, eop:0.85}));
+    g.add(dWire(x, 4.05, x, 3.4, 0.4, C_WARN, 0.1, 0.75));
+  }
+
+  return {
+    group: g,
+    controls: [{
+      type:'toggle', label:'高亮 boundary cell', value:true,
+      on:function(v){ cellMeshes.forEach(function(m){ m.visible = v; }); }
+    }],
+    legend: '<div style="color:#18a07a">■ boundary scan cell</div>' +
+            '<div style="color:#2f7fd0">▬ 环绕链（TCK 驱动）</div>' +
+            '<div style="color:#d9901e">■ TAP 引脚 TCK/TMS/TDI/TDO</div>',
+    stat: function(){
+      return 'boundary cell <b>20</b> 个 · TAP 4 线 · 最长链 <b>20</b> bit · ' +
+             'EXTEST 测板级互连 · INTEST 测芯片内部';
+    },
+    cam: {p:[12.4, 13.0, 16.6], t:[0, 0.4, 0]}
+  };
+}
+
+/* ---------------- 场景 9：test mode 的代价 ---------------- */
+function buildCost(){
+  const g = new THREE.Group();
+  g.add(bx(15.0, 0.24, 8.0, 0, -0.32, 0, C_PLATE, {edge:C_EDGE, eop:0.9}));
+
+  const groups = [
+    {x: -4.4, name: '功能模式'},
+    {x: 0.2, name: 'scan shift'},
+    {x: 4.8, name: 'at-speed capture'}
+  ];
+
+  const bars = new THREE.Group();
+  g.add(bars);
+
+  // 三组柱：翻转率 / 峰值电流 / IR drop
+  const data = [
+    [1.0, 1.0, 1.0],
+    [2.6, 2.1, 1.9],
+    [1.7, 1.6, 1.5]
+  ];
+  const labels = ['翻转率', '峰值电流', 'IR drop'];
+
+  function apply(){
+    while(bars.children.length) bars.remove(bars.children[0]);
+    groups.forEach(function(grp, gi){
+      data[gi].forEach(function(v, vi){
+        const h = v * 1.9;
+        const col = gi === 0 ? C_OK : (gi === 1 ? C_HOT : C_WARN);
+        bars.add(bx(0.78, h, 0.86, grp.x - 1.05 + vi * 1.05, h / 2 - 0.1, 0, col,
+          {tr: true, op: 0.85, edge: 0xffffff, eop: 0.5}));
+      });
+    });
+    bars.add(edgeBox(13.4, 0.03, 2.6, 0, 1.9 * 1.05, 0, 0x7c93a8, 0.8));
+  }
+  apply();
+
+  return {
+    group: g,
+    controls: [{
+      type:'toggle', label:'标注基线（功能模式 = 1×）', value:true,
+      on:function(v){ bars.children.forEach(function(c, i){ if(i >= 9) c.visible = v; }); }
+    }],
+    legend: '<div style="color:#18a07a">■ 功能模式</div>' +
+            '<div style="color:#d9534f">■ scan shift（翻转率最高）</div>' +
+            '<div style="color:#d9901e">■ at-speed capture</div>',
+    stat: function(){
+      return 'shift 时翻转率 ≈ <b>2.6×</b> 功能 · 峰值电流 <b>2.1×</b> · IR drop <b>1.9×</b> · ' +
+             '对策：shift 降频 / 分区 shift / 加 decap';
+    },
+    cam: {p:[11.4, 9.6, 14.8], t:[0.2, 1.6, 0]}
+  };
+}
+
+/* ---------------- 场景 10：DFT DRC ---------------- */
+function buildDrc(){
+  const g = new THREE.Group();
+  g.add(bx(16.0, 0.24, 5.6, 0, -0.32, 0, C_PLATE, {edge:C_EDGE, eop:0.9}));
+
+  const N = 6;
+  const xs = [];
+  for(let i = 0; i < N; i++) xs.push(-6.0 + i * 2.2);
+
+  // 前 3 个 FF 用 clkA，后 3 个用 clkB
+  for(let i = 0; i < N; i++){
+    g.add(bx(1.2, 0.6, 1.2, xs[i], 0.3, 0, i < 3 ? 0x33475b : 0x2f7fd0,
+      {edge:i < 3 ? 0x22323f : 0x1c5a99, eop:0.75}));
+    if(i < N - 1){
+      g.add(dWire(xs[i] + 0.6, 0, xs[i + 1] - 0.6, 0, i === 2 ? 0.72 : 0.5,
+        i === 2 ? C_HOT : C_SCAN, i === 2 ? 0.2 : 0.1, 0.9));
+    }
+  }
+
+  // 跨域处的 lockup latch
+  const m = matDyn(C_OK, {tr:true, op:0.0});
+  const latch = new THREE.Mesh(boxGeo, m);
+  latch.scale.set(0.82, 0.62, 1.05);
+  latch.position.set((xs[2] + xs[3]) / 2, 0.36, 0);
+  g.add(latch);
+
+  const st = {fix: false};
+  function apply(){ m.opacity = st.fix ? 0.95 : 0.0; }
+  apply();
+
+  return {
+    group: g,
+    controls: [{
+      type:'toggle', label:'插入 lockup latch', value:false,
+      on:function(v){ st.fix = v; apply(); }
+    }],
+    legend: '<div style="color:#33475b">■ clkA 域 FF</div>' +
+            '<div style="color:#5b6f86">■ clkB 域 FF</div>' +
+            '<div style="color:#d9534f">▬ 跨域直连（hold 会挂）</div>' +
+            '<div style="color:#18a07a">■ lockup latch</div>',
+    stat: function(){
+      return st.fix
+        ? 'DRC <b style="color:#18a07a">PASS</b> · 跨域已加 lockup latch · 链可正常 shift'
+        : 'DRC <b style="color:#d9534f">FAIL</b> · 链跨越 clkA / clkB 且无 lockup latch · shift 会错位';
+    },
+    cam: {p:[9.6, 7.8, 13.2], t:[0, 0.3, 0]}
+  };
+}
+
+const SCENES = {
+  overview: {label:'芯片上的链',   title:'Scan Chain · 全芯片视角',      cap:'6 条 scan chain 把 9,600 个触发器串起来。灰色是普通逻辑——它本身不可观测，只能通过链上的触发器被看到。', build:buildOverview},
+  fault:    {label:'故障模型',     title:'Fault · stuck-at',            cap:'把 n2 短接到地，它就永远输出 0。给一条「应该输出 1」的 pattern，输出端读到的却是 0——这条 stuck-at 故障被检出了。', build:buildFault},
+  chain:    {label:'mux-D 结构',   title:'Scan Cell · 一个 mux 的代价', cap:'每个触发器前加一个 2:1 mux：SE=0 走功能路径，SE=1 走扫描路径。关掉 SE 看功能路径是怎么被接回来的。', build:buildChain},
+  shift:    {label:'Shift 移位',   title:'Shift · 一位一位推进去',      cap:'点「走一个 shift 周期」，看激励位怎么从 scan-in 逐级右移。推满整条链需要 N 拍，N 就是链长——这是测试时间的主要来源。', build:buildShift},
+  atpg:     {label:'覆盖率曲线',   title:'ATPG · 长尾的代价',           cap:'覆盖率是一条长尾曲线：前几批 pattern 就拿到大部分覆盖，最后几个百分点要花掉一半以上的 pattern 数。', build:buildAtpg},
+  compress: {label:'测试压缩',     title:'Compression · 16 链压到 4 根', cap:'片上 XOR 网络把 16 条内部链压成 4 根输出，测试数据量降 96%。代价是不能直接定位是哪条链出错，只能靠后续诊断。', build:buildCompress},
+  mbist:    {label:'MBIST',        title:'Memory BIST · 自己测自己',    cap:'存储器阵列串不进 scan chain，只能靠片上 BIST 生成地址、写数据、读回比对。点「跑一遍 March C-」看扫描过程。', build:buildMbist},
+  jtag:     {label:'Boundary Scan', title:'JTAG · 板级互连测试',        cap:'每个 IO 旁边一个 boundary cell，串成一圈。芯片焊到板上之后，靠 TCK/TMS/TDI/TDO 四根线就能测引脚之间的互连。', build:buildJtag},
+  cost:     {label:'测试的代价',   title:'Test Mode · 代价清单',        cap:'功能模式的三个指标当作 1×：shift 时翻转率 2.6×、峰值电流 2.1×、IR drop 1.9×。「功能达标、测试烧片」就是这么来的。', build:buildCost},
+  drc:      {label:'DFT DRC',      title:'DRC · 跨时钟域',              cap:'一条链跨了 clkA / clkB，中间没有 lockup latch——shift 时前级刚翻转、后级同一个沿就采到，链会错位。插上 latch 就修好了。', build:buildDrc}
+};
+
+
+
+const built = {};
+let activeKey = null;
+
+function getScene(key){
+  if(!built[key]){
+    built[key] = SCENES[key].build();
+    built[key].group.visible = false;
+    scn.add(built[key].group);
+  }
+  return built[key];
+}
+
+let camAnim = null;
+function flyTo(p, t){
+  camAnim = {
+    fp: camera.position.clone(), ft: controls.target.clone(),
+    tp: new THREE.Vector3(p[0], p[1], p[2]),
+    tt: new THREE.Vector3(t[0], t[1], t[2]),
+    s: performance.now(), d: 720
+  };
+}
+
+/* 根据内容包围盒自动取景：迭代投影 8 个角点，保证不同屏幕比例下都不裁切 */
+const _fitCam = new THREE.PerspectiveCamera();
+function frameFor(sc, cfg){
+  const box = new THREE.Box3().setFromObject(sc.group);
+  const c = box.getCenter(new THREE.Vector3());
+  const dir = new THREE.Vector3(
+    cfg.p[0] - cfg.t[0], cfg.p[1] - cfg.t[1], cfg.p[2] - cfg.t[2]
+  ).normalize();
+
+  const pts = [];
+  for(let i = 0; i < 8; i++){
+    pts.push(new THREE.Vector3(
+      (i & 1) ? box.max.x : box.min.x,
+      (i & 2) ? box.max.y : box.min.y,
+      (i & 4) ? box.max.z : box.min.z
+    ));
+  }
+
+  _fitCam.fov = camera.fov;
+  _fitCam.aspect = camera.aspect;
+  _fitCam.near = 0.1;
+  _fitCam.far = 800;
+  _fitCam.updateProjectionMatrix();
+
+  let d = Math.max(6, box.getSize(new THREE.Vector3()).length());
+  const v = new THREE.Vector3();
+  for(let it = 0; it < 12; it++){
+    _fitCam.position.copy(c).addScaledVector(dir, d);
+    _fitCam.lookAt(c);
+    _fitCam.updateMatrixWorld();
+    let m = 0;
+    for(let i = 0; i < 8; i++){
+      v.copy(pts[i]).project(_fitCam);
+      m = Math.max(m, Math.abs(v.x), Math.abs(v.y));
+    }
+    if(m < 1e-6) break;
+    d *= m * 1.06;
+  }
+  return {
+    p: [c.x + dir.x * d, c.y + dir.y * d, c.z + dir.z * d],
+    t: [c.x, c.y, c.z]
+  };
+}
+
+function renderControls(sc){
+  ctrlsEl.innerHTML = '';
+  (sc.controls || []).forEach(function(c){
+    if(c.type === 'range'){
+      const w = document.createElement('label');
+      w.className = 'ctl';
+      w.innerHTML = '<span>' + c.label + '</span><input type="range" min="' + c.min +
+        '" max="' + c.max + '" step="' + (c.step || 0.01) + '" value="' + c.value + '"><b></b>';
+      const inp = w.querySelector('input');
+      const out = w.querySelector('b');
+      out.textContent = c.fmt ? c.fmt(parseFloat(inp.value)) : inp.value;
+      inp.addEventListener('input', function(){
+        const v = parseFloat(inp.value);
+        out.textContent = c.fmt ? c.fmt(v) : v;
+        c.on(v);
+      });
+      ctrlsEl.appendChild(w);
+    } else if(c.type === 'toggle'){
+      const b = document.createElement('button');
+      b.className = 'chip' + (c.value ? ' on' : '');
+      b.textContent = c.label;
+      b.addEventListener('click', function(){
+        c.value = !c.value;
+        b.classList.toggle('on', c.value);
+        c.on(c.value);
+      });
+      ctrlsEl.appendChild(b);
+    } else if(c.type === 'button'){
+      const b = document.createElement('button');
+      b.className = 'chip act';
+      b.textContent = c.label;
+      b.addEventListener('click', function(){
+        b.disabled = true;
+        setTimeout(function(){ b.disabled = false; }, c.cool || 1200);
+        c.on();
+      });
+      ctrlsEl.appendChild(b);
+    }
+  });
+  legendEl.innerHTML = sc.legend || '';
+}
+
+function setScene(key){
+  if(!SCENES[key]) return;
+  const sc = getScene(key);
+  if(activeKey && built[activeKey]) built[activeKey].group.visible = false;
+  sc.group.visible = true;
+  activeKey = key;
+
+  scNameEl.textContent = SCENES[key].title;
+  scCapEl.textContent = SCENES[key].cap;
+  renderControls(sc);
+  const fr = frameFor(sc, sc.cam);
+  flyTo(fr.p, fr.t);
+
+  Array.prototype.forEach.call(pickEl.children, function(b){
+    b.classList.toggle('on', b.dataset.k === key);
+  });
+  scStatEl.innerHTML = sc.stat ? sc.stat() : '';
+}
+
+Object.keys(SCENES).forEach(function(k){
+  const b = document.createElement('button');
+  b.textContent = SCENES[k].label;
+  b.dataset.k = k;
+  b.addEventListener('click', function(){ setScene(k); });
+  pickEl.appendChild(b);
+});
+
+/* ---------------- 滚动联动 ---------------- */
+const io = new IntersectionObserver(function(entries){
+  entries.forEach(function(en){
+    if(en.isIntersecting){
+      const k = en.target.dataset.scene;
+      if(k && SCENES[k] && k !== activeKey) setScene(k);
+    }
+  });
+}, {rootMargin: '-38% 0px -38% 0px', threshold: 0});
+
+document.querySelectorAll('section[data-scene]').forEach(function(s){
+  if(SCENES[s.dataset.scene]) io.observe(s);
+});
+
+/* ---------------- 渲染循环 ---------------- */
+function resize(){
+  const w = stageEl.clientWidth, h = stageEl.clientHeight;
+  if(w === 0 || h === 0) return;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+
+let prev = performance.now();
+let statClock = 0;
+
+function animate(now){
+  const dt = Math.min(now - prev, 60);
+  prev = now;
+
+  if(camAnim){
+    let k = (now - camAnim.s) / camAnim.d;
+    if(k > 1) k = 1;
+    const e = 1 - Math.pow(1 - k, 3);
+    camera.position.lerpVectors(camAnim.fp, camAnim.tp, e);
+    controls.target.lerpVectors(camAnim.ft, camAnim.tt, e);
+    if(k >= 1) camAnim = null;
+  }
+
+  const sc = activeKey ? built[activeKey] : null;
+  if(sc && sc.tick) sc.tick(now, dt);
+
+  controls.update();
+  renderer.render(scn, camera);
+
+  statClock += dt;
+  if(statClock > 220){
+    statClock = 0;
+    if(sc && sc.stat) scStatEl.innerHTML = sc.stat();
+  }
+  requestAnimationFrame(animate);
+}
+
+resize();
+setScene('overview');
+if(loading) loading.remove();
+requestAnimationFrame(function(t){ prev = t; animate(t); });
+</script>
+
+<script>
+/* 自测题：独立脚本，即使 3D 引擎加载失败也能用 */
+(function(){
+  var Q = [
+    {
+      q: 'scan chain 里那个 2:1 mux 的作用是？',
+      o: ['提高电路速度', '在功能路径和扫描路径之间切换', '降低功耗', '隔离时钟域'],
+      a: 1,
+      e: 'SE=0 时 mux 选功能输入 D，电路正常工作；SE=1 时选扫描输入 SI，所有 FF 串成移位寄存器。代价是 D 路径上多一级 mux 延迟和一点面积。'
+    },
+    {
+      q: '覆盖率 99% 的「分母」指的是什么？',
+      o: ['芯片里所有晶体管数', '所有触发器数', 'fault list 里的故障总数', '测试 pattern 的总数'],
+      a: 2,
+      e: '覆盖率 = 被检出的故障数 / fault list 总数。分母是模型化的故障清单（stuck-at、transition 等），不是晶体管数。所以「标成 untestable 把分母做小」也是一种作弊方式，看报告要连着 untestable 一起看。'
+    },
+    {
+      q: 'at-speed 测试里 launch-off-capture（LOC）比 launch-off-shift 更常用的原因是？',
+      o: ['pattern 更少', 'launch 沿走真实功能路径，更接近实际工作状态', '不需要 PLL', '不需要 scan chain'],
+      a: 1,
+      e: 'LOS 的 launch 用的是最后一个 shift 时钟，走的是 scan 路径，延迟特性和真实功能路径不一致；LOC 先打一个功能时钟 launch，再打一个 capture，测的是真实路径。代价是对 capture 时钟时序收敛要求更高。'
+    },
+    {
+      q: '一条链跨越两个时钟域，最直接的修法是？',
+      o: ['把链拆成两条', '在跨域处插 lockup latch', '降低 shift 频率', '加 decap'],
+      a: 1,
+      e: '跨域直连会出现 hold 竞争：前级 FF 刚翻转，后级在同一个边沿就采到了。插一个反相时钟控制的 lockup latch，把数据锁半个周期就能挡住。拆链也可以，但成本比加一个 latch 高得多。'
+    },
+    {
+      q: '关于测试压缩，下面哪个说法是对的？',
+      o: ['压缩能提高覆盖率', '压缩减少的是测试数据量和 pin 数，代价是降低了故障定位能力', '压缩后就不需要 X-masking 了', '压缩比越高越好，没有副作用'],
+      a: 1,
+      e: '压缩改变的是「数据怎么搬进来搬出去」，不是「能测到什么」。输出侧 XOR/MISR 把多链混在一起，就无法直接判断是哪条链、哪个 FF 出错；而且压缩前必须做 X-masking，否则一个 X 污染整棵 XOR 树。'
+    },
+    {
+      q: '为什么 SRAM 阵列一般不做 scan，而用 MBIST？',
+      o: ['SRAM 不能用触发器实现', '阵列是规则结构、bit cell 数量太大，串链的面积和布线代价不可接受', 'MBIST 覆盖率更高', 'scan 无法测存储器'],
+      a: 1,
+      e: '一个 4K×64 的 SRAM 有 26 万个 bit cell，把它们都换成 scan FF 面积会翻几倍，布线也做不出来。所以用片上 BIST 引擎按 March 算法自动扫地址、比结果，还能顺带记录坏地址做 repair。'
+    }
+  ];
+
+
+
+
+
+  var root = document.getElementById('quiz');
+  var scoreEl = document.getElementById('score');
+  var done = 0, right = 0;
+
+  Q.forEach(function(item, qi){
+    var box = document.createElement('div');
+    box.className = 'q';
+    var qt = document.createElement('div');
+    qt.className = 'qt';
+    qt.textContent = (qi + 1) + '. ' + item.q;
+    box.appendChild(qt);
+
+    var opts = document.createElement('div');
+    opts.className = 'opts';
+    var locked = false;
+
+    item.o.forEach(function(txt, oi){
+      var b = document.createElement('button');
+      b.textContent = String.fromCharCode(65 + oi) + '. ' + txt;
+      b.addEventListener('click', function(){
+        if(locked) return;
+        locked = true; done++;
+        if(oi === item.a){ b.classList.add('right'); right++; }
+        else {
+          b.classList.add('wrong');
+          var correct = opts.children[item.a];
+          if(correct) correct.classList.add('right');
+        }
+        exp.classList.add('show');
+        scoreEl.textContent = '已完成 ' + done + '/' + Q.length + ' · 正确 ' + right;
+      });
+      opts.appendChild(b);
+    });
+
+    var exp = document.createElement('div');
+    exp.className = 'exp';
+    exp.textContent = item.e;
+
+    box.appendChild(opts);
+    box.appendChild(exp);
+    root.appendChild(box);
+  });
+})();
+</script>
+</body>
+</html>
