@@ -1860,7 +1860,7 @@ TEACHING3D_PLACEMENT = """
   .sub-h{display:none}
   main.sub{max-width:none;margin:0;padding:0}
   html,body{overflow:hidden;overscroll-behavior:none}
-  .t3d-stage{height:calc(100vh - 56px);overflow:hidden;background:#070a10}
+  .t3d-stage{height:calc(100vh - 56px);overflow:hidden;background:#fbfcfd}
   .t3d-stage iframe{display:block;width:100%;height:100%;border:0}
 </style>
 <div class="t3d-stage">
