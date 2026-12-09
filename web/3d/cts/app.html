@@ -1,0 +1,1307 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IC 后端设计 · CTS 3D 互动学习</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23fbfcfd'/><rect x='7' y='7' width='7' height='7' fill='%2318a07a'/><rect x='18' y='7' width='7' height='7' fill='%232f7fd0'/><rect x='7' y='18' width='7' height='7' fill='%232f7fd0'/><rect x='18' y='18' width='7' height='7' fill='%23d9901e'/></svg>">
+<style>
+/* 浅色主题：与站点课程页 (web/assets/app.css) 完全同源 —— bg/panel/line/ink 直接对齐，
+   强调色取站点的 brand/mint/amber/red/violet（白底下需加深，亮青在白底不可读） */
+:root{
+  --bg:#fbfcfd; --bg2:#f4f8fc; --panel:#ffffff; --panel2:#f7fafd;
+  --line:#e3e9f0; --line2:#cfd9e4;
+  --tx:#1a2430; --mut:#5d7186; --dim:#8b9cb0;
+  --cy:#18a07a; --am:#d9901e; --bl:#2f7fd0; --rd:#d9534f; --vi:#7a5cd6;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--tx);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased;line-height:1.75;font-size:15px}
+::selection{background:rgba(24,160,122,.18)}
+.wrap{display:grid;grid-template-columns:minmax(420px,46%) 1fr;align-items:start}
+
+/* ---------- 左侧 3D 舞台 ---------- */
+.stage{position:sticky;top:0;height:100vh;overflow:hidden;
+  background:radial-gradient(125% 100% at 28% 0%,#ffffff 0%,#f2f7fc 52%,#e7eff8 100%);
+  border-right:1px solid var(--line)}
+#cv{display:block;width:100%;height:100%;outline:none}
+.stage::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(70% 55% at 50% 45%,transparent 45%,rgba(140,168,196,.13) 100%)}
+.hud{position:absolute;pointer-events:none;z-index:3}
+.hud.top{top:22px;left:24px;max-width:74%}
+.lab{font:600 10px/1 var(--mono);letter-spacing:.26em;color:var(--cy);opacity:.95}
+.hud h1{margin:10px 0 6px;font-size:22px;line-height:1.25;letter-spacing:.01em}
+.hud .cap{margin:0;font-size:12.5px;line-height:1.65;color:var(--mut);max-width:400px}
+.hudStat{margin-top:9px;font:500 11px/1.5 var(--mono);color:var(--am);letter-spacing:.02em}
+.hudStat b{color:var(--cy);font-weight:600}
+.scenePick{position:absolute;top:22px;right:18px;display:flex;flex-direction:column;gap:5px;
+  z-index:4;pointer-events:auto}
+.scenePick button{all:unset;cursor:pointer;font:500 11.5px/1 var(--mono);color:#4a5f76;
+  text-align:right;padding:6px 11px;border-radius:6px;border:1px solid var(--line);
+  background:rgba(255,255,255,.78);backdrop-filter:blur(6px);transition:.18s;white-space:nowrap}
+.scenePick button:hover{color:var(--tx);background:rgba(47,127,208,.08)}
+.scenePick button.on{color:#0b6b52;background:rgba(24,160,122,.13);border-color:rgba(24,160,122,.45);font-weight:600}
+.ctrls{position:absolute;left:24px;bottom:20px;z-index:4;display:flex;flex-wrap:wrap;
+  gap:8px;align-items:center;pointer-events:auto;max-width:calc(100% - 48px)}
+.chip{all:unset;cursor:pointer;font:500 11.5px/1 var(--mono);color:var(--mut);
+  padding:7px 11px;border-radius:99px;border:1px solid var(--line2);background:rgba(255,255,255,.88);
+  transition:.18s;backdrop-filter:blur(6px)}
+.chip:hover{color:var(--tx);border-color:#9fb4c8}
+.chip.on{color:#0b6b52;background:rgba(24,160,122,.14);border-color:rgba(24,160,122,.5);font-weight:600}
+.chip.act{color:var(--am);border-color:rgba(217,144,30,.45)}
+.chip.act:hover{background:rgba(217,144,30,.1)}
+.chip:disabled{opacity:.45;cursor:wait}
+.ctl{display:flex;align-items:center;gap:9px;padding:6px 12px;border-radius:99px;
+  border:1px solid var(--line2);background:rgba(255,255,255,.9);backdrop-filter:blur(6px)}
+.ctl span{font:500 11px/1 var(--mono);color:var(--mut);white-space:nowrap}
+.ctl b{font:600 11px/1 var(--mono);color:var(--cy);min-width:34px;text-align:right}
+.ctl input[type=range]{-webkit-appearance:none;appearance:none;width:96px;height:3px;border-radius:3px;
+  background:linear-gradient(90deg,#b6cee2,#18a07a);outline:none;cursor:pointer}
+.ctl input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:11px;height:11px;border-radius:50%;
+  background:#fff;border:2px solid var(--cy);cursor:pointer;box-shadow:0 1px 3px rgba(20,40,60,.25)}
+/* 图例原来 10px、直接浮在渐变上，全屏看太小也不够醒目：字号放大到 13px，
+   并加一层浅色底托把它从 3D 场景里"托"出来 */
+.legend{position:absolute;right:18px;bottom:20px;z-index:3;pointer-events:none;
+  font:600 13px/1.55 var(--mono);color:var(--mut);text-align:right;
+  background:rgba(255,255,255,.88);backdrop-filter:blur(8px);
+  border:1px solid var(--line);border-radius:10px;padding:10px 13px;
+  box-shadow:0 2px 10px rgba(24,44,66,.07)}
+.legend>div+div{margin-top:3px}
+.legend .bar{width:118px;height:8px;border-radius:4px;margin:8px 0 6px auto;
+  background:linear-gradient(90deg,#2fbf8f,#d9901e,#d9534f)}
+.hint{position:absolute;left:24px;bottom:74px;z-index:3;pointer-events:none;
+  font:400 10.5px/1 var(--mono);color:#a3b4c6;letter-spacing:.06em}
+.loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  font:500 12px/1 var(--mono);color:var(--mut);letter-spacing:.14em;z-index:2}
+
+/* ---------- 右侧文档 ---------- */
+.doc{padding:56px 60px 120px;max-width:820px;min-width:0;overflow-x:hidden;background:var(--bg)}
+.hero{border-bottom:1px solid var(--line);padding-bottom:34px;margin-bottom:44px}
+.hero .tag{font:600 10px/1 var(--mono);letter-spacing:.24em;color:var(--cy)}
+.hero h1{margin:16px 0 14px;font-size:40px;line-height:1.18;letter-spacing:-.02em;font-weight:700;
+  background:linear-gradient(100deg,#0f2438 10%,#18a07a 62%,#2f7fd0 100%);
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.hero p{margin:0;color:var(--mut);font-size:15.5px;max-width:600px}
+section{margin:0 0 58px;scroll-margin-top:24px}
+.kicker{font:600 10px/1 var(--mono);letter-spacing:.2em;color:var(--dim);margin-bottom:12px}
+h2{font-size:25px;line-height:1.35;margin:0 0 16px;letter-spacing:-.01em;font-weight:650}
+h3{font-size:16px;margin:30px 0 8px;color:#243545;font-weight:600}
+h3::before{content:"▸ ";color:var(--cy);opacity:.85}
+p{margin:0 0 13px;color:#3d4d5f}
+p.lead{color:var(--tx);font-size:15.5px}
+strong{color:#12202e;font-weight:600}
+em{color:var(--am);font-style:normal}
+code{font:500 12.5px/1 var(--mono);background:#eef4fb;color:#1f6fbf;
+  padding:2px 5px;border-radius:4px;white-space:nowrap}
+ul,ol{margin:0 0 14px;padding-left:20px;color:#3d4d5f}
+li{margin-bottom:6px}
+li::marker{color:var(--dim)}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:22px 0 6px;
+  font:500 11.5px/1 var(--mono);color:var(--dim)}
+.flow span{padding:6px 9px;border:1px solid var(--line2);border-radius:5px;background:#fff;color:var(--mut)}
+.flow span.hot{color:#0b6b52;background:rgba(24,160,122,.13);border-color:rgba(24,160,122,.5);font-weight:700}
+.flow span.done{color:#8b9cb0}
+.flow i{color:#c2d0de;font-style:normal}
+.card{background:#fff;border:1px solid var(--line);box-shadow:0 1px 2px rgba(24,44,66,.04);
+  border-radius:12px;padding:20px 22px;margin:20px 0}
+.card.warn{border-color:rgba(217,144,30,.38);background:#fffaf1}
+.card.tip{border-color:rgba(24,160,122,.32);background:#f3fbf9}
+.card h4{margin:0 0 8px;font-size:13px;letter-spacing:.06em;color:var(--am);font-weight:600;
+  font-family:var(--mono);text-transform:uppercase}
+.card.tip h4{color:var(--cy)}
+.card p:last-child,.card ul:last-child{margin-bottom:0}
+table{width:100%;border-collapse:collapse;margin:18px 0;font-size:13.5px}
+th{text-align:left;font:600 11px/1.4 var(--mono);letter-spacing:.1em;color:var(--dim);
+  padding:8px 10px;border-bottom:1px solid var(--line2);text-transform:uppercase;font-weight:600}
+td{padding:10px;border-bottom:1px solid var(--line);color:#3d4d5f;vertical-align:top}
+tr:last-child td{border-bottom:none}
+td:first-child{color:#1a2430;font-weight:500;white-space:nowrap}
+td code{font-size:11.5px;background:none;padding:0;color:#0e7c63}
+pre{background:#f6f9fc;border:1px solid var(--line);border-left:2px solid var(--cy);
+  border-radius:8px;padding:15px 17px;overflow-x:auto;margin:16px 0;font-size:12.5px;line-height:1.75}
+pre code{background:none;padding:0;color:#2a4257;font-size:12.5px;white-space:pre}
+pre .c{color:#8fa3b8}
+pre .k{color:#b3701a}
+pre .s{color:#0e7c63}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:18px 0}
+.mini{border:1px solid var(--line);border-radius:10px;padding:14px 16px;background:#fff}
+.mini h5{margin:0 0 6px;font-size:12.5px;color:#22323f;font-weight:600}
+.mini p{margin:0;font-size:12.5px;color:var(--mut);line-height:1.6}
+dl.gloss{margin:18px 0;display:grid;grid-template-columns:auto 1fr;gap:7px 16px;font-size:13.5px;align-items:start}
+dl.gloss dt{font-family:var(--mono);font-size:12px;color:#0e7c63;white-space:nowrap;padding-top:2px}
+dl.gloss dd{margin:0;color:#3d4d5f}
+
+/* quiz */
+.quiz{display:flex;flex-direction:column;gap:14px;margin-top:18px}
+.q{border:1px solid var(--line);border-radius:11px;padding:16px 18px;background:#fff}
+.qt{font-size:14px;color:#1a2430;margin-bottom:11px;font-weight:500}
+.opts{display:flex;flex-direction:column;gap:7px}
+.opts button{all:unset;cursor:pointer;font-size:13px;color:#3d4d5f;padding:8px 12px;border-radius:7px;
+  border:1px solid var(--line2);background:#fbfdff;transition:.16s}
+.opts button:hover{border-color:#9fb4c8;color:#12202e}
+.opts button.right{border-color:rgba(24,160,122,.6);background:rgba(24,160,122,.1);color:#0b6b52}
+.opts button.wrong{border-color:rgba(217,83,79,.5);background:rgba(217,83,79,.08);color:#a83734}
+.exp{display:none;margin-top:10px;font-size:12.5px;color:var(--mut);border-left:2px solid var(--line2);
+  padding-left:11px;line-height:1.65}
+.exp.show{display:block}
+.score{font:600 12px/1 var(--mono);color:var(--am);letter-spacing:.08em;margin-top:16px}
+footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-size:12px;line-height:1.8}
+
+@media (max-width:960px){
+  .wrap{grid-template-columns:1fr}
+  td:first-child{white-space:normal}
+  table{font-size:12.5px}
+  th,td{padding:8px 6px}
+  .stage{position:relative;height:62vh;border-right:none;border-bottom:1px solid var(--line)}
+  .doc{padding:34px 22px 80px}
+  .hero h1{font-size:30px}
+  .scenePick{flex-direction:row;flex-wrap:wrap;right:12px;left:12px;top:auto;bottom:70px;justify-content:flex-start}
+  .scenePick button{text-align:left;font-size:10px;padding:4px 6px}
+  .ctrls{left:12px;bottom:12px}
+  .legend{display:none}
+  .hint{display:none}
+  .grid2{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ============ 3D 舞台 ============ -->
+  <aside class="stage" id="stage">
+    <canvas id="cv"></canvas>
+    <div class="loading" id="loading">LOADING 3D ENGINE …</div>
+
+    <div class="hud top">
+      <div class="lab">3D LAB · CTS</div>
+      <h1 id="scName">电源网络全景</h1>
+      <p class="cap" id="scCap"></p>
+      <div class="hudStat" id="scStat"></div>
+    </div>
+
+    <div class="scenePick" id="scenePick"></div>
+    <div class="ctrls" id="ctrls"></div>
+    <div class="hint">拖拽旋转 · 滚轮缩放 · 右键平移</div>
+    <div class="legend" id="legend"></div>
+  </aside>
+
+  <!-- ============ 文档 ============ -->
+  <main class="doc">
+
+    <header class="hero">
+      <div class="tag">DIGITAL PHYSICAL DESIGN · CTS</div>
+      <h1>CTS：<br>让时钟同时敲响每个触发器</h1>
+      <p>placement 决定了单元站在哪，<strong>CTS（Clock Tree Synthesis，时钟树综合）</strong>决定的是——那一声「时钟」怎么同时送到几十万个触发器的 clock pin 上。送不齐，setup 和 hold 就一起崩；送得太费，功耗直接翻倍。本页用 8 个 3D 场景拆开它。</p>
+    </header>
+
+    <section id="s-what" data-scene="overview">
+      <div class="kicker">01 / 定义与定位</div>
+      <h2>CTS 在解决什么</h2>
+      <p class="lead">时钟是数字电路的心跳。理想情况下，全芯片所有触发器应该在<strong>同一瞬间</strong>看到时钟上升沿。但物理上做不到：时钟源只有一个，触发器分布在几毫米见方的平面上，信号要经过长线、缓冲器、分叉，每条路径的延迟都不同。</p>
+      <p>CTS 的任务就是<strong>造一棵树，让每个叶子节点到达时间尽量一致</strong>，同时把延迟、功耗、面积控制在可接受范围。</p>
+      <table>
+        <tr><th>指标</th><th>含义</th><th>典型目标</th></tr>
+        <tr><td>Skew</td><td>任意两个叶子节点到达时间的最大差</td><td>通常 &lt; 时钟周期的 5%</td></tr>
+        <tr><td>Latency</td><td>从时钟源到叶子节点的总延迟</td><td>可控即可，过大要分析 OCV</td></tr>
+        <tr><td>Clock power</td><td>时钟网络消耗的动态功耗</td><td>常占总动态功耗 20%~40%</td></tr>
+      </table>
+      <div class="card warn">
+        <h4>为什么 CTS 这么关键</h4>
+        <p>时钟网络的翻转率是数据路径的 10 倍以上（每个周期都翻转），所以它既是<strong>功耗大户</strong>，也是<strong>时序基准</strong>。skew 每多 10 ps，所有跨时钟域路径的 setup 余量就少 10 ps；而 latency 过大会放大 OCV 的影响。这一步做不好，后面 signoff 只能靠降频。</p>
+      </div>
+      <h3>它在流程里的位置</h3>
+      <div class="flow">
+        <span class="done">placement</span><i>→</i>
+        <span class="hot">CTS<br>建树·平衡·优化</span><i>→</i>
+        <span>post-CTS 优化<br>hold fix</span><i>→</i>
+        <span>routing</span><i>→</i>
+        <span>signoff STA</span>
+      </div>
+      <p>CTS 之后必须立刻做 hold 修复——因为树一建好，hold 违例就全部暴露出来了。这也是为什么 hold 是「CTS 之后」的问题，而不是 placement 阶段能解决的。</p>
+    </section>
+
+    <section id="s-tree" data-scene="overview">
+      <div class="kicker">02 / 树结构</div>
+      <h2>时钟树长什么样</h2>
+      <p class="lead">最朴素的做法是从时钟源直接拉线到每个触发器——这叫 <em>clock mesh / 单级驱动</em>，延迟大、扇出爆炸，不现实。实际用的是<strong>多级缓冲树</strong>：源 → 一级缓冲 → 二级缓冲 → …… → 叶子。</p>
+      <table>
+        <tr><th>结构</th><th>特点</th><th>适用</th></tr>
+        <tr><td>Balanced tree</td><td>工具自动生成，按负载与距离分叉</td><td>绝大多数设计</td></tr>
+        <tr><td>H-tree</td><td>递归二分，天然等长，skew 理论最优</td><td>规则阵列、大型 CPU 的顶层</td></tr>
+        <tr><td>Mesh / Spine</td><td>网格或主干直连，抗 OCV 好</td><td>高性能核，代价是功耗大</td></tr>
+        <tr><td>Fishbone</td><td>主干 + 鱼骨分支</td><td>存储器密集区</td></tr>
+      </table>
+      <p>图中每一层用一个缓冲器，逐级展开到叶子。注意观察：<strong>叶子到时钟源的距离要尽量相等</strong>——这是 skew 小的物理前提。</p>
+      <div class="card tip">
+        <h4>缓冲 vs 反相器</h4>
+        <p>时钟树里常用<strong>成对反相器</strong>代替缓冲器：同样驱动能力下面积更小、功耗更低。代价是必须成对出现（保持极性），工具会自动配平。</p>
+      </div>
+    </section>
+
+    <section id="s-skew" data-scene="skew">
+      <div class="kicker">03 / Skew</div>
+      <h2>Skew：两个触发器看到的时钟差多少</h2>
+      <p class="lead">skew = 两个叶子节点到达时间的差。它是 CTS 最核心的指标，因为<strong>它直接吃掉时序余量</strong>。</p>
+      <pre><code><span class="c"># setup 检查里 skew 的作用</span>
+required = T_clk - T_setup - T_uncertainty + T_skew
+arrival  = T_launch_clk + T_logic + T_wire
+slack    = required - arrival
+<span class="c"># T_skew = capture 时钟到达 - launch 时钟到达</span>
+</code></pre>
+      <p>拖动滑块改变两条路径的长度差，看 skew 如何变化，以及它把 setup 余量吃掉多少。</p>
+      <h3>skew 的来源</h3>
+      <ul>
+        <li><strong>路径长度差</strong>：物理距离不同，线延迟不同</li>
+        <li><strong>负载差</strong>：一个缓冲器带 5 个 FF 和带 20 个，延迟完全不同</li>
+        <li><strong>PVT 变化</strong>：工艺、电压、温度在不同位置的差异</li>
+        <li><strong>OCV</strong>：on-chip variation，同一芯片内部也有偏差</li>
+        <li><strong>串扰</strong>：相邻信号线耦合，让延迟随数据翻转而变</li>
+      </ul>
+      <div class="card warn">
+        <h4>global skew 与 local skew</h4>
+        <p><strong>Global skew</strong> 是全芯片最大差，决定整体时序余量；<strong>local skew</strong> 是相邻触发器之间的差，决定 hold 和短路径。工具报告里两个都要看——只优化 global 可能让 local 变差。</p>
+      </div>
+    </section>
+
+    <section id="s-latency" data-scene="latency">
+      <div class="kicker">04 / Latency</div>
+      <h2>Insertion Delay：时钟走完全程要多久</h2>
+      <p class="lead">latency（插入延迟）是从时钟源到叶子节点的总延迟，由每一级缓冲器延迟和线延迟累加而成。</p>
+      <p>它本身不直接决定成败——<strong>关键是各条路径的 latency 要彼此接近</strong>。但如果整体 latency 太大，会有两个问题：</p>
+      <ul>
+        <li><strong>OCV 放大</strong>：路径越长，工艺偏差累积越多，derate 后余量被吃得更狠</li>
+        <li><strong>功耗上升</strong>：每一级缓冲都在翻转，级数越多时钟功耗越高</li>
+      </ul>
+      <p>拖动「缓冲级数」看累积延迟如何增长——注意每加一级，延迟不是线性增加，而是「级延迟 + 线延迟」两部分的组合。</p>
+      <div class="card tip">
+        <h4>为什么 latency 大不一定是坏事</h4>
+        <p>如果全芯片所有叶子节点的 latency 都是 2 ns 且互相一致，时序依然可以收敛（因为 launch 和 capture 时钟一起延迟，差值为零）。真正致命的是<strong>不一致</strong>，不是<strong>大</strong>。当然 latency 太大会放大 OCV，所以工程上还是尽量压。</p>
+      </div>
+    </section>
+
+    <section id="s-buffer" data-scene="buffer">
+      <div class="kicker">05 / 缓冲与级数</div>
+      <h2>Buffer sizing：太少驱动不足，太多累积延迟</h2>
+      <p class="lead">一级缓冲器的输出能力有限，要驱动长线或大扇出就必须加级。但每加一级，延迟与功耗都增加。</p>
+      <table>
+        <tr><th>级数</th><th>结果</th></tr>
+        <tr><td>太少</td><td>transition 变慢（slew 超标），下游单元延迟剧增，甚至功能失效</td></tr>
+        <tr><td>合适</td><td>每级负载适中，总延迟最小</td></tr>
+        <tr><td>太多</td><td>延迟线性累积，功耗上升，面积变大</td></tr>
+      </table>
+      <p>拖动滑块改变级数，看总延迟怎么先降后升——存在一个最优点。</p>
+      <div class="card tip">
+        <h4>经验法则</h4>
+        <p>单级缓冲器的合理扇出（fanout）通常是 <strong>4~8</strong>。超过这个数就该考虑分叉；小于这个数说明级数过多，可以合并。工具做 CTS 时会自动按这个量级做 buffer sizing，但给的约束（max transition / max fanout）是你定的。</p>
+      </div>
+    </section>
+
+    <section id="s-uskew" data-scene="uskew">
+      <div class="kicker">06 / Useful Skew</div>
+      <h2>Useful Skew：故意让时钟不齐</h2>
+      <p class="lead">既然 skew 会吃余量，那能不能<strong>反过来利用它</strong>？可以。如果某条路径 setup 很紧张，就让它的 capture 时钟晚到一点，等于给它多争取时间——这就是 useful skew（有用偏斜）。</p>
+      <pre><code><span class="c"># 让 capture FF 时钟晚到 δ，setup 余量增加 δ</span>
+slack_setup_new = slack_setup + δ
+<span class="c"># 但代价是：hold 余量减少 δ</span>
+slack_hold_new  = slack_hold - δ
+</code></pre>
+      <p>拖动滑块调节时钟偏斜量，观察 setup slack 与 hold slack 如何此消彼长——<strong>useful skew 的本质是「在 setup 和 hold 之间搬余量」</strong>，不能凭空创造。</p>
+      <div class="card warn">
+        <h4>别乱用</h4>
+        <p>useful skew 会让时钟树不再平衡，影响面很大：改一个 leaf 的延迟，可能把相邻路径的 hold 打崩。所以工程上只在<strong>关键路径局部</strong>使用，并且必须重新跑全芯片 STA 确认没有引入新的违例。</p>
+      </div>
+    </section>
+
+    <section id="s-gating" data-scene="gating">
+      <div class="kicker">07 / Clock Gating</div>
+      <h2>Clock Gating：不用的时候就把时钟关掉</h2>
+      <p class="lead">时钟网络是动态功耗大户，因为它每个周期都在翻转。而很多模块在某些时刻并不需要时钟——<strong>关掉它，功耗直接省下来</strong>。</p>
+      <p>实现方式是在时钟路径上插入 <strong>ICG（Integrated Clock Gating）单元</strong>：一个由使能信号控制的与门/锁存结构，使能为 0 时整棵子树的时钟停止翻转。</p>
+      <table>
+        <tr><th>优势</th><th>代价</th></tr>
+        <tr><td>省动态功耗（常达 20%~50%）</td><td>ICG 本身引入延迟，需要纳入 CTS</td></tr>
+        <tr><td>减少无谓翻转，降低 EM/IR 压力</td><td>gating 使能信号要满足时序（不能有毛刺）</td></tr>
+        <tr><td>便于功耗分析定位</td><td>gating 后各子树负载变化，影响 skew</td></tr>
+      </table>
+      <p>点击「切换使能」看子树时钟线在关闭后如何停止翻转、功耗数字如何下降。</p>
+      <div class="card tip">
+        <h4>ICG 是 CTS 的一部分</h4>
+        <p>不要把 ICG 当成普通逻辑单元——它在时钟路径上，CTS 必须把它当作树的一个节点来做平衡。工具通常会自动识别并把它纳入 clock tree。</p>
+      </div>
+    </section>
+
+    <section id="s-topo" data-scene="topo">
+      <div class="kicker">08 / 拓扑选择</div>
+      <h2>H-tree vs Mesh：两种极端</h2>
+      <p class="lead">不同的树形拓扑，在 skew、功耗、抗 OCV 之间做不同取舍。</p>
+      <table>
+        <tr><th></th><th>H-tree</th><th>Clock Mesh</th></tr>
+        <tr><td>结构</td><td>递归二分，几何上完全对称</td><td>横竖网格短接，多点驱动</td></tr>
+        <tr><td>Skew</td><td>理论最优（等长）</td><td>非常好，且对局部偏差不敏感</td></tr>
+        <tr><td>功耗</td><td>低</td><td>高（网格电容大、短路功耗）</td></tr>
+        <tr><td>面积</td><td>小</td><td>大（要占布线资源）</td></tr>
+        <tr><td>用途</td><td>常规设计</td><td>高性能 CPU 核、对 skew 极敏感的部分</td></tr>
+      </table>
+      <p>点击切换看两种结构的形态差异——注意 mesh 的「多点驱动」意味着任何一个点的延迟都被网格强制拉平。</p>
+    </section>
+
+    <section id="s-ndr" data-scene="ndr">
+      <div class="kicker">09 / NDR 与屏蔽</div>
+      <h2>NDR：给时钟线更好的待遇</h2>
+      <p class="lead">时钟线对延迟、串扰、EM 都比普通信号敏感，所以通常给它套一套<strong>非默认规则（NDR, Non-Default Rule）</strong>：更宽、更疏、加屏蔽。</p>
+      <table>
+        <tr><th>手段</th><th>效果</th><th>代价</th></tr>
+        <tr><td>双倍宽度（2W）</td><td>电阻减半，延迟降低，EM 余量增加</td><td>占用双倍布线资源</td></tr>
+        <tr><td>双倍间距（2S）</td><td>降低与相邻线的耦合电容</td><td>占用更多轨道</td></tr>
+        <tr><td>Shielding</td><td>两侧接地线，隔绝串扰</td><td>资源消耗最大</td></tr>
+      </table>
+      <p>点击切换三种配置，看线宽、间距、屏蔽线如何变化，以及等效 RC 与串扰风险的对比。</p>
+      <div class="card warn">
+        <h4>别全局滥用</h4>
+        <p>给整棵时钟树都上 shielding，可能直接吃掉 10% 以上的布线资源，让全局布线布不通。常规做法是：<strong>主干与长线用 NDR，末端短分支用默认规则</strong>。</p>
+      </div>
+    </section>
+
+    <section id="s-flow" data-scene="overview">
+      <div class="kicker">10 / 流程与检查</div>
+      <h2>CTS 流程与六道检查</h2>
+      <div class="flow">
+        <span class="done">placement 完成</span><i>→</i>
+        <span class="hot">建树 build clock tree</span><i>→</i>
+        <span>平衡 skew</span><i>→</i>
+        <span>优化 latency/power</span><i>→</i>
+        <span>hold fix</span><i>→</i>
+        <span>route clock</span>
+      </div>
+      <pre><code><span class="c"># Innovus 概念骨架</span>
+create_clock_tree_spec
+<span class="k">ccopt_design</span>                 <span class="c"># 建树 + 平衡 + 优化</span>
+report_clock_tree -summary
+report_skew_groups
+<span class="c"># 之后：hold 修复与时钟布线</span>
+optDesign -postCTS -hold
+routeDesign
+</code></pre>
+      <table>
+        <tr><th>#</th><th>检查项</th><th>不过会怎样</th></tr>
+        <tr><td>1</td><td>skew 是否达标（global + local）</td><td>时序余量被吃，setup/hold 双边告急</td></tr>
+        <tr><td>2</td><td>latency 是否过大</td><td>OCV 放大，signoff 更容易崩</td></tr>
+        <tr><td>3</td><td>clock net transition 是否达标</td><td>下游单元延迟剧增，甚至功能错误</td></tr>
+        <tr><td>4</td><td>ICG 是否正确纳入树</td><td>gating 子树 skew 失控</td></tr>
+        <tr><td>5</td><td>clock net 是否用 NDR + shield</td><td>串扰导致 jitter，SI 失败</td></tr>
+        <tr><td>6</td><td>hold 违例是否清零</td><td>硅片上直接功能失效</td></tr>
+      </table>
+      <div class="card warn">
+        <h4>三个血泪教训</h4>
+        <ul>
+          <li><em>clock 定义漏了生成时钟</em>：分频/门控出来的时钟没约束，树建错，全部时序作废</li>
+          <li><em>只盯 global skew</em>：local skew 超标导致 hold 大面积违例</li>
+          <li><em>CTS 后直接布线</em>：没做 hold fix，route 之后寄生一加上全部爆掉</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="s-gloss" data-scene="overview">
+      <div class="kicker">11 / 术语</div>
+      <h2>名词速查</h2>
+      <dl class="gloss">
+        <dt>CTS</dt><dd>Clock Tree Synthesis，时钟树综合，构建从时钟源到所有 FF 的缓冲网络</dd>
+        <dt>Skew</dt><dd>任意两个叶子节点到达时间的最大差，直接吃时序余量</dd>
+        <dt>Latency</dt><dd>Insertion delay，时钟源到叶子的总延迟</dd>
+        <dt>Useful skew</dt><dd>故意制造偏斜，在 setup 与 hold 之间搬运余量</dd>
+        <dt>ICG</dt><dd>Integrated Clock Gating，集成时钟门控单元，按使能关断子树时钟</dd>
+        <dt>H-tree</dt><dd>递归二分的对称树，等长、skew 理论最优</dd>
+        <dt>Clock mesh</dt><dd>横竖网格短接多点驱动，抗 OCV 好但功耗高</dd>
+        <dt>NDR</dt><dd>Non-Default Rule，给时钟线用的加宽/加间距规则</dd>
+        <dt>Shielding</dt><dd>时钟线两侧加接地线，隔绝串扰</dd>
+        <dt>OCV</dt><dd>On-Chip Variation，芯片内部工艺/电压/温度偏差</dd>
+        <dt>Jitter</dt><dd>时钟周期抖动，来自 PLL 噪声与串扰</dd>
+        <dt>Hold fix</dt><dd>CTS 后插入延迟单元修复 hold 违例</dd>
+      </dl>
+    </section>
+
+    <section id="s-quiz" data-scene="null">
+      <div class="kicker">12 / 自测</div>
+      <h2>检验一下</h2>
+      <div class="quiz" id="quiz"></div>
+      <div class="score" id="score">已完成 0/6</div>
+    </section>
+
+    <footer>
+      内容基于通用数字后端流程整理：层次结构、IR/EM 判据对应主流工艺 signoff 惯例；工具侧概念对应 Innovus / ICC2 / RedHawk / Voltus，具体命令与默认值随版本变化。<br>
+      3D 场景为教学抽象模型，比例与真实版图无关。
+    </footer>
+
+  </main>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const stageEl  = document.getElementById('stage');
+const canvas   = document.getElementById('cv');
+const loading  = document.getElementById('loading');
+const scNameEl = document.getElementById('scName');
+const scCapEl  = document.getElementById('scCap');
+const scStatEl = document.getElementById('scStat');
+const ctrlsEl  = document.getElementById('ctrls');
+const pickEl   = document.getElementById('scenePick');
+const legendEl = document.getElementById('legend');
+
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+const scn = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 300);
+camera.position.set(16, 13, 20);
+
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.dampingFactor = 0.085;
+controls.minDistance = 5;
+controls.maxDistance = 70;
+controls.maxPolarAngle = Math.PI * 0.495;
+controls.target.set(0, 0.5, 0);
+
+/* 灯光/网格按浅色底重调：半球光的地面色由近黑改浅（否则物体底/侧面发黑），
+   环境光抬亮，网格由深蓝改浅灰蓝（深网格在 #fbfcfd 上会显脏） */
+scn.add(new THREE.HemisphereLight(0xffffff, 0xdfe8f2, 1.5));
+const dl1 = new THREE.DirectionalLight(0xffffff, 1.35); dl1.position.set(14, 20, 11); scn.add(dl1);
+const dl2 = new THREE.DirectionalLight(0xbcd8f5, 0.5); dl2.position.set(-16, 9, -13); scn.add(dl2);
+
+const grid = new THREE.GridHelper(60, 60, 0xb9cbdb, 0xdae4ee);
+grid.position.y = -0.45;
+grid.material.transparent = true; grid.material.opacity = 0.85;
+scn.add(grid);
+
+/* ---------------- 基础工具 ---------------- */
+const boxGeo   = new THREE.BoxGeometry(1, 1, 1);
+const boxEdges = new THREE.EdgesGeometry(boxGeo);
+const dummy    = new THREE.Object3D();
+
+const matCache = new Map();
+function mat(color, o){
+  o = o || {};
+  const key = color + '|' + (o.r||'') + '|' + (o.m||'') + '|' + (o.tr?1:0) + '|' + (o.op||'');
+  if(!matCache.has(key)){
+    matCache.set(key, new THREE.MeshStandardMaterial({
+      color: color,
+      roughness: o.r !== undefined ? o.r : 0.62,
+      metalness: o.m !== undefined ? o.m : 0.26,
+      transparent: !!o.tr,
+      opacity: o.op !== undefined ? o.op : 1
+    }));
+  }
+  return matCache.get(key);
+}
+const lineCache = new Map();
+function matLine(c, op){
+  op = op === undefined ? 0.55 : op;
+  const k = c + '|' + op;
+  if(!lineCache.has(k)) lineCache.set(k, new THREE.LineBasicMaterial({color:c, transparent:true, opacity:op}));
+  return lineCache.get(k);
+}
+function bx(w, h, d, x, y, z, color, o){
+  o = o || {};
+  x = x || 0; y = y || 0; z = z || 0;
+  const m = new THREE.Mesh(boxGeo, mat(color || 0x2c4a63, o));
+  m.scale.set(w, h, d);
+  m.position.set(x, y, z);
+  if(o.edge) m.add(new THREE.LineSegments(boxEdges, matLine(o.edge, o.eop)));
+  return m;
+}
+function edgeBox(w, h, d, x, y, z, color, op){
+  const e = new THREE.LineSegments(boxEdges, matLine(color, op === undefined ? 0.7 : op));
+  e.scale.set(w, h, d); e.position.set(x, y, z);
+  return e;
+}
+function polyline(pts, color, op){
+  const g = new THREE.BufferGeometry().setFromPoints(pts.map(p => new THREE.Vector3(p[0], p[1], p[2])));
+  return new THREE.Line(g, matLine(color, op === undefined ? 0.5 : op));
+}
+function rnd(a, b){ return a + Math.random() * (b - a); }
+
+/* 动态改色要用独立材质，不能走 mat() 缓存（缓存按颜色 key，改一个会串一片） */
+function matDyn(color, o){
+  o = o || {};
+  return new THREE.MeshStandardMaterial({
+    color: color,
+    roughness: o.r !== undefined ? o.r : 0.62,
+    metalness: o.m !== undefined ? o.m : 0.26,
+    transparent: !!o.tr,
+    opacity: o.op !== undefined ? o.op : 1
+  });
+}
+
+/* 电源网络配色（与站内 mint/brand 一致，另加一套 rai 层灰蓝） */
+const C_VDD = 0x18a07a, C_VSS = 0x7a8fa6, C_STRIPE = 0x2f7fd0,
+      C_HOT = 0xd9534f, C_WARN = 0xd9901e, C_VIA = 0xb3701a,
+      C_CORE = 0xf2f6fa, C_EDGE = 0xcfd9e4;
+
+/* ---------------- 场景 1：时钟树全景 ---------------- */
+function buildOverview(){
+  const g = new THREE.Group();
+  g.add(bx(20, 0.26, 20, 0, -0.35, 0, 0xf2f6fa, {edge:C_EDGE, eop:0.85}));
+
+  // FF 阵列（叶子落点）
+  for(let x = -8.4; x <= 8.4; x += 1.15){
+    for(let z = -8.4; z <= 8.4; z += 1.15){
+      g.add(bx(0.55, 0.2, 0.55, x, -0.18, z, 0xbdd4e6));
+    }
+  }
+
+  const levels = [
+    {n: 1, r: 0,    y: 0.0,  c: 0x2c4a63, s: 0.7},
+    {n: 4, r: 3.0,  y: 0.9,  c: 0x2f7fd0, s: 0.52},
+    {n: 8, r: 6.2,  y: 1.8,  c: 0x18a07a, s: 0.42},
+    {n: 16, r: 8.8, y: 2.7,  c: 0x0e7c63, s: 0.34}
+  ];
+  const pos = [];
+
+  levels.forEach(function(L, li){
+    const arr = [];
+    for(let i = 0; i < L.n; i++){
+      const a = (i / L.n) * Math.PI * 2 + (li * 0.2);
+      const x = Math.cos(a) * L.r, z = Math.sin(a) * L.r;
+      g.add(bx(L.s, L.s, L.s, x, L.y, z, L.c, {edge:0x446b8c, eop:0.4, r:0.4, m:0.4}));
+      arr.push([x, L.y, z]);
+    }
+    pos.push(arr);
+  });
+
+  // 逐级连线（父子按角度就近匹配，看起来像树）
+  for(let li = 1; li < pos.length; li++){
+    const par = pos[li - 1], cur = pos[li];
+    cur.forEach(function(c){
+      let best = par[0], bd = 1e9;
+      par.forEach(function(p){
+        const d = (p[0] - c[0]) * (p[0] - c[0]) + (p[2] - c[2]) * (p[2] - c[2]);
+        if(d < bd){ bd = d; best = p; }
+      });
+      g.add(polyline([best, c], 0x18a07a, 0.55));
+    });
+  }
+  // 叶子垂直落到 FF 平面
+  pos[pos.length - 1].forEach(function(c){
+    g.add(polyline([[c[0], c[1], c[2]], [c[0], -0.2, c[2]]], 0x0e7c63, 0.28));
+  });
+
+  return {
+    group: g,
+    legend: '<div style="color:#2c4a63">■ clock root</div>' +
+            '<div style="color:#2f7fd0">■ 一级 buffer</div>' +
+            '<div style="color:#18a07a">■ 二级 buffer</div>' +
+            '<div style="color:#0e7c63">■ leaf（落 FF）</div>',
+    stat: function(){ return '4 级树 · <b>1 → 4 → 8 → 16</b> 个节点 · 叶子垂直落 FF'; },
+    cam: {p: [22, 20, 24], t: [0, 0.8, 0]}
+  };
+}
+
+/* ---------------- 场景 2：Skew ---------------- */
+function buildSkew(){
+  const g = new THREE.Group();
+  g.add(bx(18, 0.24, 12, 0, -0.3, 0, 0xf2f6fa, {edge:C_EDGE, eop:0.85}));
+
+  const rootY = 4.6;
+  // root
+  g.add(bx(1.0, 1.0, 1.0, 0, rootY, 0, 0x2c4a63, {edge:0x446b8c, eop:0.6, r:0.4, m:0.4}));
+
+  // 两个 FF
+  const fx = 5.0;
+  g.add(bx(1.4, 0.7, 1.4, -fx, 0.05, 0, 0x7d9cb9, {edge:0x3f7fa8, eop:0.6}));
+  g.add(bx(1.4, 0.7, 1.4,  fx, 0.05, 0, 0x7d9cb9, {edge:0x3f7fa8, eop:0.6}));
+
+  const pathG = new THREE.Group();
+  g.add(pathG);
+  let detour = 2.0;      // 右路额外绕行长度
+
+  function draw(){
+    while(pathG.children.length) pathG.remove(pathG.children[0]);
+    // 左路：直接下行
+    const left = [[0, rootY - 0.5, 0], [-fx * 0.55, rootY - 1.6, 0], [-fx, 1.0, 0]];
+    pathG.add(polyline(left, 0x18a07a, 0.85));
+    pathG.add(bx(0.5, 0.5, 0.5, -fx * 0.55, rootY - 1.6, 0, 0x18a07a, {edge:0x0d6b52, eop:0.5}));
+
+    // 右路：绕行（detour 越大，折得越远 → 到得更晚）
+    const mid = fx * 0.4 + detour;
+    const right = [[0, rootY - 0.5, 0], [mid, rootY - 1.2, 0], [mid, 1.6, 0], [fx, 1.0, 0]];
+    pathG.add(polyline(right, 0xd9534f, 0.85));
+    pathG.add(bx(0.5, 0.5, 0.5, mid, rootY - 1.2, 0, 0xd9534f, {edge:0x9e3532, eop:0.5}));
+    pathG.add(bx(0.5, 0.5, 0.5, mid, 1.6, 0, 0xd9534f, {edge:0x9e3532, eop:0.5}));
+  }
+  draw();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'range', label: '路径长度差', min: 0, max: 5, step: 0.1, value: detour,
+      fmt: function(v){ return (v * 22).toFixed(0) + ' μm'; },
+      on: function(v){ detour = v; draw(); }
+    }],
+    legend: '<div style="color:#18a07a">— 早到路径（launch）</div>' +
+            '<div style="color:#d9534f">— 晚到路径（capture）</div>',
+    stat: function(){
+      const skew = detour * 11;
+      const bad = skew > 40;
+      return 'skew ≈ <b>' + skew.toFixed(0) + ' ps</b>' +
+             (bad ? ' · <b style="color:#d9534f">吃掉过多 setup 余量</b>' : ' · 可接受');
+    },
+    cam: {p: [14, 12, 17], t: [0, 1.8, 0]}
+  };
+}
+
+/* ---------------- 场景 3：Latency 累积 ---------------- */
+function buildLatency(){
+  const g = new THREE.Group();
+  g.add(bx(20, 0.24, 8, 0, -0.3, 0, 0xf2f6fa, {edge:C_EDGE, eop:0.85}));
+
+  const chainG = new THREE.Group();
+  g.add(chainG);
+  let n = 4;
+
+  function draw(){
+    while(chainG.children.length) chainG.remove(chainG.children[0]);
+    const x0 = -8, step = 16 / (n + 1);
+    let accum = 0;
+    chainG.add(bx(0.9, 0.9, 0.9, x0, 0.2, 0, 0x2c4a63, {edge:0x446b8c, eop:0.6, r:0.4, m:0.4}));
+    let prev = [x0, 0.2, 0];
+    for(let i = 0; i < n; i++){
+      const x = x0 + step * (i + 1);
+      const buf = bx(0.55, 0.55, 0.55, x, 0.2, 0, 0x2f7fd0, {edge:0x1f5f9e, eop:0.5});
+      chainG.add(buf);
+      chainG.add(polyline([prev, [x, 0.2, 0]], 0x18a07a, 0.7));
+      // 累积延迟柱：每级长高一点，直观看到 latency 逐级累加
+      accum += 0.55;
+      chainG.add(bx(0.5, accum, 0.5, x, -0.15 + accum / 2, 1.8, 0xd9901e, {tr:1, op:0.75}));
+      prev = [x, 0.2, 0];
+    }
+    const endX = x0 + step * (n + 1);
+    chainG.add(bx(1.1, 0.7, 1.1, endX, 0.15, 0, 0x7d9cb9, {edge:0x3f7fa8, eop:0.6}));
+    chainG.add(polyline([prev, [endX, 0.2, 0]], 0x0e7c63, 0.85));
+  }
+  draw();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'range', label: '缓冲级数', min: 1, max: 7, step: 1, value: n,
+      fmt: function(v){ return v + ' 级'; },
+      on: function(v){ n = v; draw(); }
+    }],
+    legend: '<div style="color:#2c4a63">■ clock root</div>' +
+            '<div style="color:#2f7fd0">■ buffer</div>' +
+            '<div style="color:#d9901e">▮ 累积延迟</div>',
+    stat: function(){
+      const lat = 0.12 + n * 0.18;
+      return n + ' 级 · latency ≈ <b>' + (lat * 1000).toFixed(0) + ' ps</b>' +
+             (n > 5 ? ' · <b style="color:#d9534f">OCV 放大明显</b>' : '');
+    },
+    cam: {p: [16, 11, 18], t: [0, 0.2, 0]}
+  };
+}
+
+/* ---------------- 场景 4：缓冲级数与驱动 ---------------- */
+function buildBuffer(){
+  const g = new THREE.Group();
+  g.add(bx(20, 0.24, 9, 0, -0.3, 0, 0xf2f6fa, {edge:C_EDGE, eop:0.85}));
+
+  const chainG = new THREE.Group();
+  g.add(chainG);
+  let n = 2;
+
+  function draw(){
+    while(chainG.children.length) chainG.remove(chainG.children[0]);
+    const x0 = -8, span = 16, step = span / (n + 1);
+    let prev = [x0, 0.2, 0];
+    chainG.add(bx(0.8, 0.8, 0.8, x0, 0.2, 0, 0x2c4a63, {edge:0x446b8c, eop:0.6, r:0.4, m:0.4}));
+    for(let i = 0; i < n; i++){
+      const x = x0 + step * (i + 1);
+      chainG.add(bx(0.6, 0.6, 0.6, x, 0.2, 0, 0x2f7fd0, {edge:0x1f5f9e, eop:0.5}));
+      chainG.add(polyline([prev, [x, 0.2, 0]], 0x18a07a, 0.7));
+      // 每级延迟柱
+      chainG.add(bx(0.8, 0.35, 0.8, x, 0.6, 2.2, 0xd9901e, {tr:1, op:0.8}));
+      prev = [x, 0.2, 0];
+    }
+    const endX = x0 + span;
+    chainG.add(bx(1.2, 0.8, 1.2, endX, 0.2, 0, 0x7d9cb9, {edge:0x3f7fa8, eop:0.6}));
+    chainG.add(polyline([prev, [endX, 0.2, 0]], 0x0e7c63, 0.85));
+    // slew 指示：级数太少时末端波形变"胖"（用一个粗块表示 transition 差）
+    if(n <= 2){
+      chainG.add(bx(1.6, 0.5, 1.6, endX, 0.75, 0, 0xd9534f, {tr:1, op:0.5}));
+    }
+  }
+  draw();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'range', label: '缓冲级数', min: 1, max: 6, step: 1, value: n,
+      fmt: function(v){ return v + ' 级'; },
+      on: function(v){ n = v; draw(); }
+    }],
+    legend: '<div style="color:#2f7fd0">■ buffer</div>' +
+            '<div style="color:#d9901e">▮ 单级延迟</div>' +
+            '<div style="color:#d9534f">▮ slew 恶化</div>',
+    stat: function(){
+      // 级数少 → 驱动不足（slew 罚项大）；级数多 → 延迟线性累积
+      const slewPenalty = Math.pow(Math.max(0, 3.2 - n) / 3.2, 2) * 1.6;
+      const total = n * 0.16 + slewPenalty;
+      const best = 3;
+      return n + ' 级 · 总延迟 ≈ <b>' + total.toFixed(2) + ' ns</b>' +
+             (n < best ? ' · <b style="color:#d9534f">驱动不足</b>' :
+              (n > 4 ? ' · 级数过多，延迟累积' : ' · 接近最优'));
+    },
+    cam: {p: [16, 12, 19], t: [0, 0.3, 0]}
+  };
+}
+
+/* ---------------- 场景 5：Useful Skew ---------------- */
+function buildUskew(){
+  const g = new THREE.Group();
+  g.add(bx(18, 0.24, 12, 0, -0.3, 0, 0xf2f6fa, {edge:C_EDGE, eop:0.85}));
+
+  // launch FF 与 capture FF
+  g.add(bx(1.5, 0.8, 1.5, -5.6, 0.05, 0, 0x7d9cb9, {edge:0x3f7fa8, eop:0.6}));
+  g.add(bx(1.5, 0.8, 1.5,  5.6, 0.05, 0, 0x7d9cb9, {edge:0x3f7fa8, eop:0.6}));
+
+  // 组合逻辑链
+  for(let x = -3.4; x <= 3.4; x += 1.7){
+    g.add(bx(0.9, 0.5, 0.9, x, 0.2, 0, 0x9fbdd6, {edge:0x7f9db6, eop:0.5}));
+  }
+  g.add(polyline([[-4.9, 0.3, 0], [-3.9, 0.3, 0]], 0x2f7fd0, 0.8));
+  g.add(polyline([[3.9, 0.3, 0], [4.9, 0.3, 0]], 0x2f7fd0, 0.8));
+
+  // 两条时钟路径：capture 的可调延迟（z 方向绕行）
+  const clkG = new THREE.Group();
+  g.add(clkG);
+  let delta = 0;
+
+  function draw(){
+    while(clkG.children.length) clkG.remove(clkG.children[0]);
+    // launch 时钟（直上）
+    clkG.add(polyline([[-5.6, -0.3, 0], [-5.6, 2.6, 0]], 0x18a07a, 0.85));
+    // capture 时钟：delta>0 时绕更长（晚到），delta<0 时更短（早到）
+    const zOff = -delta * 4.5;
+    const yTop = 2.6 - delta * 1.6;
+    clkG.add(polyline([[5.6, -0.3, 0], [5.6, yTop, 0], [5.6 + zOff * 0.4, yTop, zOff], [5.6, yTop + 0.5, zOff], [5.6, 3.2, 0]], 0xd9534f, 0.85));
+    clkG.add(bx(0.4, 0.4, 0.4, 5.6, yTop, 0, 0xd9534f, {edge:0x9e3532, eop:0.5}));
+  }
+  draw();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'range', label: 'skew δ', min: -0.3, max: 0.3, step: 0.02, value: delta,
+      fmt: function(v){ return (v * 200).toFixed(0) + ' ps'; },
+      on: function(v){ delta = v; draw(); }
+    }],
+    legend: '<div style="color:#18a07a">— launch 时钟</div>' +
+            '<div style="color:#d9534f">— capture 时钟（可调）</div>',
+    stat: function(){
+      const setup = 80 + delta * 200;
+      const hold = 45 - delta * 200;
+      const flag = (setup < 0 || hold < 0) ? ' · <b style="color:#d9534f">有违例</b>' : '';
+      return 'setup <b>' + setup.toFixed(0) + ' ps</b> · hold <b>' + hold.toFixed(0) + ' ps</b>' + flag;
+    },
+    cam: {p: [15, 12, 17], t: [0, 0.6, 0]}
+  };
+}
+
+/* ---------------- 场景 6：Clock Gating ---------------- */
+function buildGating(){
+  const g = new THREE.Group();
+  g.add(bx(20, 0.24, 12, 0, -0.3, 0, 0xf2f6fa, {edge:C_EDGE, eop:0.85}));
+
+  g.add(bx(1.0, 1.0, 1.0, -7.5, 3.0, 0, 0x2c4a63, {edge:0x446b8c, eop:0.6, r:0.4, m:0.4}));
+  g.add(polyline([[-7.5, 2.5, 0], [-5.2, 3.0, 0]], 0x18a07a, 0.8));
+
+  // ICG 单元
+  const icg = bx(1.2, 0.9, 1.2, -4.2, 3.0, 0, 0xd9901e, {edge:0x9a6a12, eop:0.8});
+  g.add(icg);
+  // 使能信号
+  g.add(polyline([[-4.2, -0.2, 2.6], [-4.2, 2.5, 2.6], [-4.2, 2.55, 0.6]], 0x7a5cd6, 0.7));
+
+  const subG = new THREE.Group();
+  g.add(subG);
+  const ffs = [];
+  let on = true;
+
+  // 子树：4 条分支，每条 5 个 FF
+  const branches = [-3.0, -1.0, 1.0, 3.0];
+  branches.forEach(function(bz, bi){
+    const pts = [];
+    pts.push([-4.2, 2.5, 0]);
+    pts.push([-2.4, 2.9, bz]);
+    pts.push([7.2, 2.9, bz]);
+    subG.add(polyline(pts, 0x18a07a, 0.7));
+    subG.add(bx(0.5, 0.5, 0.5, -2.4, 2.9, bz, 0x2f7fd0, {edge:0x1f5f9e, eop:0.5}));
+    for(let i = 0; i < 5; i++){
+      const x = -0.6 + i * 1.9;
+      subG.add(polyline([[x, 2.9, bz], [x, 0.6, bz]], 0x0e7c63, 0.35));
+      const m = matDyn(0x7d9cb9);
+      const ff = new THREE.Mesh(boxGeo, m);
+      ff.scale.set(1.1, 0.7, 1.1);
+      ff.position.set(x, 0.15, bz);
+      subG.add(ff);
+      ffs.push({mesh: ff, mat: m});
+    }
+  });
+
+  function apply(){
+    ffs.forEach(function(f){
+      f.mat.color.set(on ? 0x7d9cb9 : 0xb9c7d4);
+      f.mat.opacity = on ? 1 : 0.55;
+      f.mat.transparent = !on;
+    });
+    icg.material.color.set(on ? 0xd9901e : 0x9aa8b6);
+  }
+  apply();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'toggle', label: '使能（关掉子树时钟）', value: true,
+      on: function(v){ on = v; apply(); }
+    }],
+    legend: '<div style="color:#2c4a63">■ clock root</div>' +
+            '<div style="color:#d9901e">■ ICG 门控单元</div>' +
+            '<div style="color:#7d9cb9">■ 子树 FF</div>',
+    stat: function(){
+      return on ? '时钟开启 · 子树 <b>20</b> 个 FF 全部翻转 · clock power 100%'
+                : '时钟关闭 · 子树 <b>0</b> 翻转 · clock power <b>≈ 5%</b>（ICG 自身）';
+    },
+    cam: {p: [17, 15, 20], t: [0, 1.4, 0]}
+  };
+}
+
+/* ---------------- 场景 7：H-tree vs Mesh ---------------- */
+function buildTopo(){
+  const g = new THREE.Group();
+  g.add(bx(20, 0.24, 12, 0, -0.3, 0, 0xf2f6fa, {edge:C_EDGE, eop:0.85}));
+
+  const treeG = new THREE.Group();
+  g.add(treeG);
+  let mesh = false;
+
+  function draw(){
+    while(treeG.children.length) treeG.remove(treeG.children[0]);
+    const cx = 0, half = 7.5;
+
+    if(!mesh){
+      // H-tree：递归二分，天然等长
+      const gc = new THREE.Group();
+      treeG.add(gc);
+      function hTree(cx0, cz0, len, depth){
+        if(depth <= 0) return;
+        const hx = len / 2;
+        gc.add(polyline([[cx0 - hx, 0.3, cz0], [cx0 + hx, 0.3, cz0]], 0x18a07a, 0.8));
+        gc.add(polyline([[cx0 - hx, 0.3, cz0 - hx * 0.6], [cx0 - hx, 0.3, cz0 + hx * 0.6]], 0x18a07a, 0.8));
+        gc.add(polyline([[cx0 + hx, 0.3, cz0 - hx * 0.6], [cx0 + hx, 0.3, cz0 + hx * 0.6]], 0x18a07a, 0.8));
+        [-1, 1].forEach(function(s){
+          gc.add(bx(0.4, 0.4, 0.4, cx0 + s * hx, 0.45, cz0, 0x2f7fd0, {edge:0x1f5f9e, eop:0.5}));
+          hTree(cx0 + s * hx, cz0 - hx * 0.6, len / 2, depth - 1);
+          hTree(cx0 + s * hx, cz0 + hx * 0.6, len / 2, depth - 1);
+        });
+      }
+      hTree(cx, 0, half * 2, 2);
+      // 叶子 FF
+      for(let x = -7; x <= 7; x += 1.6){
+        for(let z = -4.4; z <= 4.4; z += 1.6){
+          gc.add(bx(0.4, 0.2, 0.4, x, 0.06, z, 0xbdd4e6));
+        }
+      }
+    } else {
+      // Mesh：横竖网格短接
+      for(let x = -7; x <= 7; x += 2.2){
+        treeG.add(bx(0.34, 0.3, 9.4, x, 0.3, 0, 0x2f7fd0, {tr:1, op:0.75}));
+      }
+      for(let z = -4.4; z <= 4.4; z += 2.2){
+        treeG.add(bx(14.6, 0.3, 0.34, 0, 0.3, z, 0x2f7fd0, {tr:1, op:0.75}));
+      }
+      // 多点驱动
+      for(let x = -7; x <= 7; x += 2.2){
+        for(let z = -4.4; z <= 4.4; z += 2.2){
+          treeG.add(bx(0.42, 0.5, 0.42, x, 0.55, z, 0xd9901e, {edge:0x9a6a12, eop:0.5}));
+        }
+      }
+    }
+  }
+  draw();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'toggle', label: '切换为 Clock Mesh', value: false,
+      on: function(v){ mesh = v; draw(); }
+    }],
+    legend: '<div style="color:#18a07a">— H-tree 分支</div>' +
+            '<div style="color:#2f7fd0">— mesh 网格</div>' +
+            '<div style="color:#d9901e">■ 驱动点</div>',
+    stat: function(){
+      return mesh ? 'Clock Mesh · skew <b>最优</b> · 功耗 <b style="color:#d9534f">高</b> · 面积大'
+                  : 'H-tree · 等长 · skew <b>小</b> · 功耗 <b>低</b> · 面积小';
+    },
+    cam: {p: [19, 16, 21], t: [0, 0.4, 0]}
+  };
+}
+
+/* ---------------- 场景 8：NDR 与屏蔽 ---------------- */
+function buildNDR(){
+  const g = new THREE.Group();
+  g.add(bx(20, 0.24, 12, 0, -0.3, 0, 0xf2f6fa, {edge:C_EDGE, eop:0.85}));
+
+  const wireG = new THREE.Group();
+  g.add(wireG);
+  let mode = 0;   // 0 默认 / 1 2W2S / 2 shield
+
+  function draw(){
+    while(wireG.children.length) wireG.remove(wireG.children[0]);
+    const w = mode === 0 ? 0.5 : 1.0;              // 线宽
+    const sp = mode === 0 ? 1.2 : 2.4;             // 与邻线间距
+    const zs = [-3.4, 0, 3.4];
+    zs.forEach(function(z, i){
+      const isClk = (i === 1);
+      wireG.add(bx(15, 0.34, w, 0, 0.3, z, isClk ? 0x18a07a : 0x9fbdd6,
+        {tr:1, op:isClk ? 0.95 : 0.7}));
+    });
+    // shield：时钟线两侧的接地线
+    if(mode === 2){
+      wireG.add(bx(15, 0.28, 0.3, 0, 0.28, -0.95, 0x7a8fa6, {tr:1, op:0.85}));
+      wireG.add(bx(15, 0.28, 0.3, 0, 0.28,  0.95, 0x7a8fa6, {tr:1, op:0.85}));
+    }
+    // 间距标注块
+    wireG.add(bx(0.4, 0.2, Math.max(0.5, sp - 0.6), 7.6, 0.12, 1.7, 0xd9901e, {tr:1, op:0.6}));
+  }
+  draw();
+
+  const MODES = ['默认规则', '2W2S 加宽加密', '加 shielding'];
+  return {
+    group: g,
+    controls: [{
+      type: 'button', label: '切换规则', cool: 260,
+      on: function(){ mode = (mode + 1) % 3; draw(); }
+    }],
+    legend: '<div style="color:#18a07a">■ clock net</div>' +
+            '<div style="color:#9fbdd6">■ 相邻 signal net</div>' +
+            '<div style="color:#7a8fa6">■ shield（接地）</div>',
+    stat: function(){
+      if(mode === 0) return MODES[0] + ' · R 基准 · 耦合电容 <b>基准</b> · 资源 1×';
+      if(mode === 1) return MODES[1] + ' · R <b>0.5×</b> · 耦合 <b>↓40%</b> · 资源 2×';
+      return MODES[2] + ' · R 0.5× · 耦合 <b>↓90%</b> · 资源 <b style="color:#d9534f">3×</b>';
+    },
+    cam: {p: [13, 11, 16], t: [0, 0.3, 0]}
+  };
+}
+
+/* ---------------- 场景注册 ---------------- */
+const SCENES = {
+  overview: {label:'时钟树',     title:'Clock Tree · root → buffer → leaf', cap:'从时钟源逐级分叉到叶子节点，叶子再垂直落到下方几十万个触发器的 clock pin 上。叶子到源的距离越接近，skew 就越小。', build:buildOverview},
+  skew:     {label:'Skew',      title:'Skew · 两个 FF 差多少',            cap:'两条路径长度不同，到达时间就不同。skew 直接吃掉 setup 余量：晚到的那一侧更难满足建立时间。拖滑块看它变大。', build:buildSkew},
+  latency:  {label:'Latency',   title:'Insertion Delay · 累积延迟',        cap:'从时钟源到叶子的总延迟，由每级 buffer 与每段线累加而成。级数越多延迟越高，OCV 的放大效应也越明显。', build:buildLatency},
+  buffer:   {label:'缓冲级数',  title:'Buffer Sizing · 先降后升',          cap:'级数太少驱动不足，slew 恶化让下游延迟暴涨；级数太多则延迟线性累积。中间存在一个最优点。', build:buildBuffer},
+  uskew:    {label:'Useful Skew', title:'Useful Skew · 搬余量',           cap:'故意让 capture 时钟晚到，setup 余量增加，但 hold 余量等量减少。本质是在 setup 与 hold 之间搬运，不能凭空创造。', build:buildUskew},
+  gating:   {label:'Clock Gating', title:'Clock Gating · 关掉不用的时钟',  cap:'ICG 单元按使能关断整棵子树的时钟。点「使能」开关看子树 FF 停止翻转——clock power 立刻掉到接近零。', build:buildGating},
+  topo:     {label:'拓扑对比',  title:'H-tree vs Mesh',                   cap:'H-tree 递归二分、几何等长，功耗低；mesh 横竖网格短接、多点驱动，skew 更好但功耗与面积极高。点按钮切换。', build:buildTopo},
+  ndr:      {label:'NDR 与屏蔽', title:'NDR · 给时钟线更好的待遇',        cap:'时钟线常用双倍宽度、双倍间距，甚至两侧加接地屏蔽。点按钮切换三种规则，看等效电阻、耦合与资源占用的取舍。', build:buildNDR}
+};
+
+
+
+const built = {};
+let activeKey = null;
+
+function getScene(key){
+  if(!built[key]){
+    built[key] = SCENES[key].build();
+    built[key].group.visible = false;
+    scn.add(built[key].group);
+  }
+  return built[key];
+}
+
+let camAnim = null;
+function flyTo(p, t){
+  camAnim = {
+    fp: camera.position.clone(), ft: controls.target.clone(),
+    tp: new THREE.Vector3(p[0], p[1], p[2]),
+    tt: new THREE.Vector3(t[0], t[1], t[2]),
+    s: performance.now(), d: 720
+  };
+}
+
+/* 根据内容包围盒自动取景：迭代投影 8 个角点，保证不同屏幕比例下都不裁切 */
+const _fitCam = new THREE.PerspectiveCamera();
+function frameFor(sc, cfg){
+  const box = new THREE.Box3().setFromObject(sc.group);
+  const c = box.getCenter(new THREE.Vector3());
+  const dir = new THREE.Vector3(
+    cfg.p[0] - cfg.t[0], cfg.p[1] - cfg.t[1], cfg.p[2] - cfg.t[2]
+  ).normalize();
+
+  const pts = [];
+  for(let i = 0; i < 8; i++){
+    pts.push(new THREE.Vector3(
+      (i & 1) ? box.max.x : box.min.x,
+      (i & 2) ? box.max.y : box.min.y,
+      (i & 4) ? box.max.z : box.min.z
+    ));
+  }
+
+  _fitCam.fov = camera.fov;
+  _fitCam.aspect = camera.aspect;
+  _fitCam.near = 0.1;
+  _fitCam.far = 800;
+  _fitCam.updateProjectionMatrix();
+
+  let d = Math.max(6, box.getSize(new THREE.Vector3()).length());
+  const v = new THREE.Vector3();
+  for(let it = 0; it < 12; it++){
+    _fitCam.position.copy(c).addScaledVector(dir, d);
+    _fitCam.lookAt(c);
+    _fitCam.updateMatrixWorld();
+    let m = 0;
+    for(let i = 0; i < 8; i++){
+      v.copy(pts[i]).project(_fitCam);
+      m = Math.max(m, Math.abs(v.x), Math.abs(v.y));
+    }
+    if(m < 1e-6) break;
+    d *= m * 1.06;
+  }
+  return {
+    p: [c.x + dir.x * d, c.y + dir.y * d, c.z + dir.z * d],
+    t: [c.x, c.y, c.z]
+  };
+}
+
+function renderControls(sc){
+  ctrlsEl.innerHTML = '';
+  (sc.controls || []).forEach(function(c){
+    if(c.type === 'range'){
+      const w = document.createElement('label');
+      w.className = 'ctl';
+      w.innerHTML = '<span>' + c.label + '</span><input type="range" min="' + c.min +
+        '" max="' + c.max + '" step="' + (c.step || 0.01) + '" value="' + c.value + '"><b></b>';
+      const inp = w.querySelector('input');
+      const out = w.querySelector('b');
+      out.textContent = c.fmt ? c.fmt(parseFloat(inp.value)) : inp.value;
+      inp.addEventListener('input', function(){
+        const v = parseFloat(inp.value);
+        out.textContent = c.fmt ? c.fmt(v) : v;
+        c.on(v);
+      });
+      ctrlsEl.appendChild(w);
+    } else if(c.type === 'toggle'){
+      const b = document.createElement('button');
+      b.className = 'chip' + (c.value ? ' on' : '');
+      b.textContent = c.label;
+      b.addEventListener('click', function(){
+        c.value = !c.value;
+        b.classList.toggle('on', c.value);
+        c.on(c.value);
+      });
+      ctrlsEl.appendChild(b);
+    } else if(c.type === 'button'){
+      const b = document.createElement('button');
+      b.className = 'chip act';
+      b.textContent = c.label;
+      b.addEventListener('click', function(){
+        b.disabled = true;
+        setTimeout(function(){ b.disabled = false; }, c.cool || 1200);
+        c.on();
+      });
+      ctrlsEl.appendChild(b);
+    }
+  });
+  legendEl.innerHTML = sc.legend || '';
+}
+
+function setScene(key){
+  if(!SCENES[key]) return;
+  const sc = getScene(key);
+  if(activeKey && built[activeKey]) built[activeKey].group.visible = false;
+  sc.group.visible = true;
+  activeKey = key;
+
+  scNameEl.textContent = SCENES[key].title;
+  scCapEl.textContent = SCENES[key].cap;
+  renderControls(sc);
+  const fr = frameFor(sc, sc.cam);
+  flyTo(fr.p, fr.t);
+
+  Array.prototype.forEach.call(pickEl.children, function(b){
+    b.classList.toggle('on', b.dataset.k === key);
+  });
+  scStatEl.innerHTML = sc.stat ? sc.stat() : '';
+}
+
+Object.keys(SCENES).forEach(function(k){
+  const b = document.createElement('button');
+  b.textContent = SCENES[k].label;
+  b.dataset.k = k;
+  b.addEventListener('click', function(){ setScene(k); });
+  pickEl.appendChild(b);
+});
+
+/* ---------------- 滚动联动 ---------------- */
+const io = new IntersectionObserver(function(entries){
+  entries.forEach(function(en){
+    if(en.isIntersecting){
+      const k = en.target.dataset.scene;
+      if(k && SCENES[k] && k !== activeKey) setScene(k);
+    }
+  });
+}, {rootMargin: '-38% 0px -38% 0px', threshold: 0});
+
+document.querySelectorAll('section[data-scene]').forEach(function(s){
+  if(SCENES[s.dataset.scene]) io.observe(s);
+});
+
+/* ---------------- 渲染循环 ---------------- */
+function resize(){
+  const w = stageEl.clientWidth, h = stageEl.clientHeight;
+  if(w === 0 || h === 0) return;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+
+let prev = performance.now();
+let statClock = 0;
+
+function animate(now){
+  const dt = Math.min(now - prev, 60);
+  prev = now;
+
+  if(camAnim){
+    let k = (now - camAnim.s) / camAnim.d;
+    if(k > 1) k = 1;
+    const e = 1 - Math.pow(1 - k, 3);
+    camera.position.lerpVectors(camAnim.fp, camAnim.tp, e);
+    controls.target.lerpVectors(camAnim.ft, camAnim.tt, e);
+    if(k >= 1) camAnim = null;
+  }
+
+  const sc = activeKey ? built[activeKey] : null;
+  if(sc && sc.tick) sc.tick(now, dt);
+
+  controls.update();
+  renderer.render(scn, camera);
+
+  statClock += dt;
+  if(statClock > 220){
+    statClock = 0;
+    if(sc && sc.stat) scStatEl.innerHTML = sc.stat();
+  }
+  requestAnimationFrame(animate);
+}
+
+resize();
+setScene('overview');
+if(loading) loading.remove();
+requestAnimationFrame(function(t){ prev = t; animate(t); });
+</script>
+
+<script>
+/* 自测题：独立脚本，即使 3D 引擎加载失败也能用 */
+(function(){
+  var Q = [
+    {
+      q: 'CTS 最核心的两个指标是什么？',
+      o: ['面积与功耗', 'skew 与 latency', 'DRC 与 LVS', '利用率与拥塞'],
+      a: 1,
+      e: 'skew（任意两叶子到达时间差）决定时序余量，latency（源到叶子总延迟）影响 OCV 放大程度。两者之外才轮到功耗与面积。'
+    },
+    {
+      q: '为什么 CTS 之后要立刻做 hold 修复？',
+      o: ['工具流程要求', '树一建好，真实的时钟到达时间才确定，hold 违例此时才暴露', '为了降低功耗', '为了减小面积'],
+      a: 1,
+      e: 'placement 阶段时钟还是理想化的。CTS 之后每条路径的真实延迟确定了，launch 与 capture 的差值才成立，hold 违例也就此显现。'
+    },
+    {
+      q: 'useful skew 的本质是什么？',
+      o: ['凭空创造时序余量', '在 setup 与 hold 之间搬运余量', '减小 clock latency', '减少时钟缓冲器数量'],
+      a: 1,
+      e: '让 capture 时钟晚到 δ，setup 增加 δ 但 hold 减少 δ。总量守恒，只是重新分配，所以必须全局复查不会被搬出新的违例。'
+    },
+    {
+      q: '缓冲级数太少会带来什么问题？',
+      o: ['功耗过高', '驱动能力不足导致 transition（slew）恶化，下游延迟暴涨', '面积浪费', 'skew 变小'],
+      a: 1,
+      e: '驱动不足时输出波形变缓，下游单元的输入 slew 变差，延迟会非线性增加，严重时功能都会出错。级数过多则是延迟与功耗累积。'
+    },
+    {
+      q: 'clock mesh 相比 H-tree 的主要优势与代价是？',
+      o: ['功耗更低、skew 更差', 'skew 更好但功耗与面积显著增加', '面积更小、延迟更大', '两者本质相同'],
+      a: 1,
+      e: 'mesh 把所有驱动点短接成网格，任何局部偏差都被强制拉平，所以 skew 极好、抗 OCV 强；代价是网格电容大、短路功耗高、占用大量布线资源。'
+    },
+    {
+      q: '给时钟网络套 NDR（加宽、加间距）最直接的收益是？',
+      o: ['减小芯片面积', '降低电阻与耦合电容，改善延迟和串扰', '减少缓冲器数量', '自动修复 hold'],
+      a: 1,
+      e: '宽度加倍使电阻近似减半，间距加倍显著降低与邻线的耦合电容，两者一起改善延迟与 SI。代价是占用更多布线轨道，不能全局滥用。'
+    }
+  ];
+
+
+
+
+
+  var root = document.getElementById('quiz');
+  var scoreEl = document.getElementById('score');
+  var done = 0, right = 0;
+
+  Q.forEach(function(item, qi){
+    var box = document.createElement('div');
+    box.className = 'q';
+    var qt = document.createElement('div');
+    qt.className = 'qt';
+    qt.textContent = (qi + 1) + '. ' + item.q;
+    box.appendChild(qt);
+
+    var opts = document.createElement('div');
+    opts.className = 'opts';
+    var locked = false;
+
+    item.o.forEach(function(txt, oi){
+      var b = document.createElement('button');
+      b.textContent = String.fromCharCode(65 + oi) + '. ' + txt;
+      b.addEventListener('click', function(){
+        if(locked) return;
+        locked = true; done++;
+        if(oi === item.a){ b.classList.add('right'); right++; }
+        else {
+          b.classList.add('wrong');
+          var correct = opts.children[item.a];
+          if(correct) correct.classList.add('right');
+        }
+        exp.classList.add('show');
+        scoreEl.textContent = '已完成 ' + done + '/' + Q.length + ' · 正确 ' + right;
+      });
+      opts.appendChild(b);
+    });
+
+    var exp = document.createElement('div');
+    exp.className = 'exp';
+    exp.textContent = item.e;
+
+    box.appendChild(opts);
+    box.appendChild(exp);
+    root.appendChild(box);
+  });
+})();
+</script>
+</body>
+</html>

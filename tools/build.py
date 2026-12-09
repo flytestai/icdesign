@@ -1409,7 +1409,8 @@ def build_home(lessons, nterm, plan):
 # 这些页面也计学习时长（与 server/app.py 的 EXTRA_STUDY_PAGES 对应）。
 STUDY_SUBPAGES = ("playground", "glossary", "abbr",
                   "cheatsheet", "interview", "search", "progress", "leaderboard",
-                  "3d/placement", "3d/powerplan", "3d/floorplan")
+                  "3d/placement", "3d/powerplan", "3d/floorplan",
+                  "3d/cts", "3d/routing")
 
 
 def subpage(slug, title, lead, body, active="", back=None):
@@ -1864,6 +1865,16 @@ TEACHING3D_LIST = """
     <span>布局阶段 · 3D 互动教学：标准单元怎么落进 Core，密度、拥塞、合法化一屏看懂。</span>
     <em>进入学习 →</em>
   </a>
+  <a class="qcard t3d-card" href="/3d/cts/">
+    <b>CTS</b>
+    <span>时钟树综合 · 3D 互动教学：skew / latency / useful skew / clock gating 一屏看懂。</span>
+    <em>进入学习 →</em>
+  </a>
+  <a class="qcard t3d-card" href="/3d/routing/">
+    <b>Routing</b>
+    <span>布线 · 3D 互动教学：三阶段、track 容量、拥塞、via、串扰与天线一屏看懂。</span>
+    <em>进入学习 →</em>
+  </a>
 </div>
 """
 
@@ -1928,6 +1939,12 @@ def build_teaching3d():
             active="/3d/", back=("/3d/", "← 3D教学"))
     subpage("3d/placement", "Placement", "布局阶段 3D 互动教学：标准单元怎么落进 Core。",
             teaching3d_shell("/3d/placement/app.html", "Placement 3D 互动教学"),
+            active="/3d/", back=("/3d/", "← 3D教学"))
+    subpage("3d/cts", "CTS", "时钟树综合 3D 互动教学：skew、latency、useful skew 与 clock gating。",
+            teaching3d_shell("/3d/cts/app.html", "CTS 3D 互动教学"),
+            active="/3d/", back=("/3d/", "← 3D教学"))
+    subpage("3d/routing", "Routing", "布线 3D 互动教学：三阶段、track 容量、拥塞、via 与串扰。",
+            teaching3d_shell("/3d/routing/app.html", "Routing 3D 互动教学"),
             active="/3d/", back=("/3d/", "← 3D教学"))
 
 

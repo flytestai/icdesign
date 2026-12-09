@@ -1,0 +1,1260 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IC 后端设计 · Routing 3D 互动学习</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23fbfcfd'/><rect x='7' y='7' width='7' height='7' fill='%2318a07a'/><rect x='18' y='7' width='7' height='7' fill='%232f7fd0'/><rect x='7' y='18' width='7' height='7' fill='%232f7fd0'/><rect x='18' y='18' width='7' height='7' fill='%23d9901e'/></svg>">
+<style>
+/* 浅色主题：与站点课程页 (web/assets/app.css) 完全同源 —— bg/panel/line/ink 直接对齐，
+   强调色取站点的 brand/mint/amber/red/violet（白底下需加深，亮青在白底不可读） */
+:root{
+  --bg:#fbfcfd; --bg2:#f4f8fc; --panel:#ffffff; --panel2:#f7fafd;
+  --line:#e3e9f0; --line2:#cfd9e4;
+  --tx:#1a2430; --mut:#5d7186; --dim:#8b9cb0;
+  --cy:#18a07a; --am:#d9901e; --bl:#2f7fd0; --rd:#d9534f; --vi:#7a5cd6;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--tx);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased;line-height:1.75;font-size:15px}
+::selection{background:rgba(24,160,122,.18)}
+.wrap{display:grid;grid-template-columns:minmax(420px,46%) 1fr;align-items:start}
+
+/* ---------- 左侧 3D 舞台 ---------- */
+.stage{position:sticky;top:0;height:100vh;overflow:hidden;
+  background:radial-gradient(125% 100% at 28% 0%,#ffffff 0%,#f2f7fc 52%,#e7eff8 100%);
+  border-right:1px solid var(--line)}
+#cv{display:block;width:100%;height:100%;outline:none}
+.stage::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(70% 55% at 50% 45%,transparent 45%,rgba(140,168,196,.13) 100%)}
+.hud{position:absolute;pointer-events:none;z-index:3}
+.hud.top{top:22px;left:24px;max-width:74%}
+.lab{font:600 10px/1 var(--mono);letter-spacing:.26em;color:var(--cy);opacity:.95}
+.hud h1{margin:10px 0 6px;font-size:22px;line-height:1.25;letter-spacing:.01em}
+.hud .cap{margin:0;font-size:12.5px;line-height:1.65;color:var(--mut);max-width:400px}
+.hudStat{margin-top:9px;font:500 11px/1.5 var(--mono);color:var(--am);letter-spacing:.02em}
+.hudStat b{color:var(--cy);font-weight:600}
+.scenePick{position:absolute;top:22px;right:18px;display:flex;flex-direction:column;gap:5px;
+  z-index:4;pointer-events:auto}
+.scenePick button{all:unset;cursor:pointer;font:500 11.5px/1 var(--mono);color:#4a5f76;
+  text-align:right;padding:6px 11px;border-radius:6px;border:1px solid var(--line);
+  background:rgba(255,255,255,.78);backdrop-filter:blur(6px);transition:.18s;white-space:nowrap}
+.scenePick button:hover{color:var(--tx);background:rgba(47,127,208,.08)}
+.scenePick button.on{color:#0b6b52;background:rgba(24,160,122,.13);border-color:rgba(24,160,122,.45);font-weight:600}
+.ctrls{position:absolute;left:24px;bottom:20px;z-index:4;display:flex;flex-wrap:wrap;
+  gap:8px;align-items:center;pointer-events:auto;max-width:calc(100% - 48px)}
+.chip{all:unset;cursor:pointer;font:500 11.5px/1 var(--mono);color:var(--mut);
+  padding:7px 11px;border-radius:99px;border:1px solid var(--line2);background:rgba(255,255,255,.88);
+  transition:.18s;backdrop-filter:blur(6px)}
+.chip:hover{color:var(--tx);border-color:#9fb4c8}
+.chip.on{color:#0b6b52;background:rgba(24,160,122,.14);border-color:rgba(24,160,122,.5);font-weight:600}
+.chip.act{color:var(--am);border-color:rgba(217,144,30,.45)}
+.chip.act:hover{background:rgba(217,144,30,.1)}
+.chip:disabled{opacity:.45;cursor:wait}
+.ctl{display:flex;align-items:center;gap:9px;padding:6px 12px;border-radius:99px;
+  border:1px solid var(--line2);background:rgba(255,255,255,.9);backdrop-filter:blur(6px)}
+.ctl span{font:500 11px/1 var(--mono);color:var(--mut);white-space:nowrap}
+.ctl b{font:600 11px/1 var(--mono);color:var(--cy);min-width:34px;text-align:right}
+.ctl input[type=range]{-webkit-appearance:none;appearance:none;width:96px;height:3px;border-radius:3px;
+  background:linear-gradient(90deg,#b6cee2,#18a07a);outline:none;cursor:pointer}
+.ctl input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:11px;height:11px;border-radius:50%;
+  background:#fff;border:2px solid var(--cy);cursor:pointer;box-shadow:0 1px 3px rgba(20,40,60,.25)}
+/* 图例原来 10px、直接浮在渐变上，全屏看太小也不够醒目：字号放大到 13px，
+   并加一层浅色底托把它从 3D 场景里"托"出来 */
+.legend{position:absolute;right:18px;bottom:20px;z-index:3;pointer-events:none;
+  font:600 13px/1.55 var(--mono);color:var(--mut);text-align:right;
+  background:rgba(255,255,255,.88);backdrop-filter:blur(8px);
+  border:1px solid var(--line);border-radius:10px;padding:10px 13px;
+  box-shadow:0 2px 10px rgba(24,44,66,.07)}
+.legend>div+div{margin-top:3px}
+.legend .bar{width:118px;height:8px;border-radius:4px;margin:8px 0 6px auto;
+  background:linear-gradient(90deg,#2fbf8f,#d9901e,#d9534f)}
+.hint{position:absolute;left:24px;bottom:74px;z-index:3;pointer-events:none;
+  font:400 10.5px/1 var(--mono);color:#a3b4c6;letter-spacing:.06em}
+.loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  font:500 12px/1 var(--mono);color:var(--mut);letter-spacing:.14em;z-index:2}
+
+/* ---------- 右侧文档 ---------- */
+.doc{padding:56px 60px 120px;max-width:820px;min-width:0;overflow-x:hidden;background:var(--bg)}
+.hero{border-bottom:1px solid var(--line);padding-bottom:34px;margin-bottom:44px}
+.hero .tag{font:600 10px/1 var(--mono);letter-spacing:.24em;color:var(--cy)}
+.hero h1{margin:16px 0 14px;font-size:40px;line-height:1.18;letter-spacing:-.02em;font-weight:700;
+  background:linear-gradient(100deg,#0f2438 10%,#18a07a 62%,#2f7fd0 100%);
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.hero p{margin:0;color:var(--mut);font-size:15.5px;max-width:600px}
+section{margin:0 0 58px;scroll-margin-top:24px}
+.kicker{font:600 10px/1 var(--mono);letter-spacing:.2em;color:var(--dim);margin-bottom:12px}
+h2{font-size:25px;line-height:1.35;margin:0 0 16px;letter-spacing:-.01em;font-weight:650}
+h3{font-size:16px;margin:30px 0 8px;color:#243545;font-weight:600}
+h3::before{content:"▸ ";color:var(--cy);opacity:.85}
+p{margin:0 0 13px;color:#3d4d5f}
+p.lead{color:var(--tx);font-size:15.5px}
+strong{color:#12202e;font-weight:600}
+em{color:var(--am);font-style:normal}
+code{font:500 12.5px/1 var(--mono);background:#eef4fb;color:#1f6fbf;
+  padding:2px 5px;border-radius:4px;white-space:nowrap}
+ul,ol{margin:0 0 14px;padding-left:20px;color:#3d4d5f}
+li{margin-bottom:6px}
+li::marker{color:var(--dim)}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:22px 0 6px;
+  font:500 11.5px/1 var(--mono);color:var(--dim)}
+.flow span{padding:6px 9px;border:1px solid var(--line2);border-radius:5px;background:#fff;color:var(--mut)}
+.flow span.hot{color:#0b6b52;background:rgba(24,160,122,.13);border-color:rgba(24,160,122,.5);font-weight:700}
+.flow span.done{color:#8b9cb0}
+.flow i{color:#c2d0de;font-style:normal}
+.card{background:#fff;border:1px solid var(--line);box-shadow:0 1px 2px rgba(24,44,66,.04);
+  border-radius:12px;padding:20px 22px;margin:20px 0}
+.card.warn{border-color:rgba(217,144,30,.38);background:#fffaf1}
+.card.tip{border-color:rgba(24,160,122,.32);background:#f3fbf9}
+.card h4{margin:0 0 8px;font-size:13px;letter-spacing:.06em;color:var(--am);font-weight:600;
+  font-family:var(--mono);text-transform:uppercase}
+.card.tip h4{color:var(--cy)}
+.card p:last-child,.card ul:last-child{margin-bottom:0}
+table{width:100%;border-collapse:collapse;margin:18px 0;font-size:13.5px}
+th{text-align:left;font:600 11px/1.4 var(--mono);letter-spacing:.1em;color:var(--dim);
+  padding:8px 10px;border-bottom:1px solid var(--line2);text-transform:uppercase;font-weight:600}
+td{padding:10px;border-bottom:1px solid var(--line);color:#3d4d5f;vertical-align:top}
+tr:last-child td{border-bottom:none}
+td:first-child{color:#1a2430;font-weight:500;white-space:nowrap}
+td code{font-size:11.5px;background:none;padding:0;color:#0e7c63}
+pre{background:#f6f9fc;border:1px solid var(--line);border-left:2px solid var(--cy);
+  border-radius:8px;padding:15px 17px;overflow-x:auto;margin:16px 0;font-size:12.5px;line-height:1.75}
+pre code{background:none;padding:0;color:#2a4257;font-size:12.5px;white-space:pre}
+pre .c{color:#8fa3b8}
+pre .k{color:#b3701a}
+pre .s{color:#0e7c63}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:18px 0}
+.mini{border:1px solid var(--line);border-radius:10px;padding:14px 16px;background:#fff}
+.mini h5{margin:0 0 6px;font-size:12.5px;color:#22323f;font-weight:600}
+.mini p{margin:0;font-size:12.5px;color:var(--mut);line-height:1.6}
+dl.gloss{margin:18px 0;display:grid;grid-template-columns:auto 1fr;gap:7px 16px;font-size:13.5px;align-items:start}
+dl.gloss dt{font-family:var(--mono);font-size:12px;color:#0e7c63;white-space:nowrap;padding-top:2px}
+dl.gloss dd{margin:0;color:#3d4d5f}
+
+/* quiz */
+.quiz{display:flex;flex-direction:column;gap:14px;margin-top:18px}
+.q{border:1px solid var(--line);border-radius:11px;padding:16px 18px;background:#fff}
+.qt{font-size:14px;color:#1a2430;margin-bottom:11px;font-weight:500}
+.opts{display:flex;flex-direction:column;gap:7px}
+.opts button{all:unset;cursor:pointer;font-size:13px;color:#3d4d5f;padding:8px 12px;border-radius:7px;
+  border:1px solid var(--line2);background:#fbfdff;transition:.16s}
+.opts button:hover{border-color:#9fb4c8;color:#12202e}
+.opts button.right{border-color:rgba(24,160,122,.6);background:rgba(24,160,122,.1);color:#0b6b52}
+.opts button.wrong{border-color:rgba(217,83,79,.5);background:rgba(217,83,79,.08);color:#a83734}
+.exp{display:none;margin-top:10px;font-size:12.5px;color:var(--mut);border-left:2px solid var(--line2);
+  padding-left:11px;line-height:1.65}
+.exp.show{display:block}
+.score{font:600 12px/1 var(--mono);color:var(--am);letter-spacing:.08em;margin-top:16px}
+footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-size:12px;line-height:1.8}
+
+@media (max-width:960px){
+  .wrap{grid-template-columns:1fr}
+  td:first-child{white-space:normal}
+  table{font-size:12.5px}
+  th,td{padding:8px 6px}
+  .stage{position:relative;height:62vh;border-right:none;border-bottom:1px solid var(--line)}
+  .doc{padding:34px 22px 80px}
+  .hero h1{font-size:30px}
+  .scenePick{flex-direction:row;flex-wrap:wrap;right:12px;left:12px;top:auto;bottom:70px;justify-content:flex-start}
+  .scenePick button{text-align:left;font-size:10px;padding:4px 6px}
+  .ctrls{left:12px;bottom:12px}
+  .legend{display:none}
+  .hint{display:none}
+  .grid2{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ============ 3D 舞台 ============ -->
+  <aside class="stage" id="stage">
+    <canvas id="cv"></canvas>
+    <div class="loading" id="loading">LOADING 3D ENGINE …</div>
+
+    <div class="hud top">
+      <div class="lab">3D LAB · ROUTING</div>
+      <h1 id="scName">电源网络全景</h1>
+      <p class="cap" id="scCap"></p>
+      <div class="hudStat" id="scStat"></div>
+    </div>
+
+    <div class="scenePick" id="scenePick"></div>
+    <div class="ctrls" id="ctrls"></div>
+    <div class="hint">拖拽旋转 · 滚轮缩放 · 右键平移</div>
+    <div class="legend" id="legend"></div>
+  </aside>
+
+  <!-- ============ 文档 ============ -->
+  <main class="doc">
+
+    <header class="hero">
+      <div class="tag">DIGITAL PHYSICAL DESIGN · ROUTING</div>
+      <h1>Routing：<br>把逻辑连成真正的金属</h1>
+      <p>到这一步，所有单元都站好了、时钟也送到了，但它们在电气上还是<strong>互不相连</strong>。Routing 要做的是给每一条 net 找到一条真实可走的金属路径——不短接、不违反 DRC、时序还能收敛。本页用 8 个 3D 场景拆开它。</p>
+    </header>
+
+    <section id="s-what" data-scene="overview">
+      <div class="kicker">01 / 定义与定位</div>
+      <h2>Routing 在解决什么</h2>
+      <p class="lead">布线是把「逻辑连接关系」翻译成「几何金属形状」的过程。它同时被四件事卡住：<strong>空间够不够、DRC 过不过、时序差不差、信号干不干扰</strong>。</p>
+      <table>
+        <tr><th>目标</th><th>含义</th><th>失败后果</th></tr>
+        <tr><td>可布通</td><td>所有 net 都找到路径，overflow = 0</td><td>布不通就只能改 floorplan 或加层</td></tr>
+        <tr><td>DRC clean</td><td>间距、宽度、包围、密度全部合规</td><td>tapeout 被打回</td></tr>
+        <tr><td>时序收敛</td><td>布线寄生不破坏已收敛的 slack</td><td>回到 CTS/placement 重做</td></tr>
+        <tr><td>SI 可控</td><td>串扰引起的延迟变化在预算内</td><td>功能间歇性出错，极难复现</td></tr>
+      </table>
+      <div class="card warn">
+        <h4>为什么布线阶段最怕「来不及」</h4>
+        <p>布线的资源是<strong>物理上限</strong>：某一层的 track 就那么多，被电源吃了一批、被 macro 挡了一批，剩下的才给信号。如果 floorplan 阶段没算清楚，到了布线阶段才发现某个区域根本不够，这时改任何一个上游决策都要重跑整条流程。所以布线的很多问题，根源其实在前面。</p>
+      </div>
+      <h3>它在流程里的位置</h3>
+      <div class="flow">
+        <span class="done">CTS + hold fix</span><i>→</i>
+        <span class="hot">global route</span><i>→</i>
+        <span>track assign</span><i>→</i>
+        <span>detail route</span><i>→</i>
+        <span>post-route 优化</span><i>→</i>
+        <span>signoff</span>
+      </div>
+    </section>
+
+    <section id="s-stages" data-scene="stages">
+      <div class="kicker">02 / 三个阶段</div>
+      <h2>Global → Track Assign → Detail</h2>
+      <p class="lead">布线不是一个算法一次做完的，它分三级逐步细化。每一级的抽象层次不同，解决的问题也不同。</p>
+      <table>
+        <tr><th>阶段</th><th>做什么</th><th>输出</th></tr>
+        <tr><td>Global route</td><td>把 core 切成 gcell 网格，按容量给每条 net 分配一个「经过哪些格子」的粗略路径</td><td>每条 net 的 gcell 序列（guide）</td></tr>
+        <tr><td>Track assign</td><td>把 gcell 路径映射到具体的金属轨道</td><td>每条 net 占用哪些 track</td></tr>
+        <tr><td>Detail route</td><td>在轨道上真正走线，处理拐弯、via、DRC、屏蔽</td><td>最终的几何版图</td></tr>
+      </table>
+      <p>点击切换看两个层次的差别：global 只关心「从哪片区域到哪片区域」，detail 才开始关心「具体走第几根线、在哪打 via」。</p>
+      <div class="card tip">
+        <h4>为什么先做 global</h4>
+        <p>因为全局问题必须在全局层面解决。如果一开始就陷入细节，某一小片区域可能被过早占满，导致远处一条关键 net 无路可走。<strong>global route 的价值就是先保证「大致都能到」</strong>，细节留给后面。</p>
+      </div>
+    </section>
+
+    <section id="s-track" data-scene="track">
+      <div class="kicker">03 / Track 与容量</div>
+      <h2>Track：布线的物理车道</h2>
+      <p class="lead">每一层金属上，能走线的位置是一条条等距的 <strong>routing track</strong>。track 的间距（pitch）= 最小线宽 + 最小间距，由工艺决定。</p>
+      <pre><code><span class="c"># 一层的布线容量</span>
+capacity = 区域宽度 / track_pitch
+<span class="c"># 实际可用 = capacity - 电源占用 - blockage</span>
+available = capacity - pg_tracks - blocked_tracks
+</code></pre>
+      <p>拖动「track 间距」滑块，看同一宽度里能塞下多少条线——这就是为什么先进工艺要拼命减小 pitch，也是为什么电源 stripe 那么「贵」。</p>
+      <div class="card warn">
+        <h4>电源是最大的资源消耗方</h4>
+        <p>一条 1.5 μm 宽的电源 stripe 加上两侧间距，通常吃掉 3~4 条 track。core 里十几条 stripe 加起来，可能就占了整层 20%~30% 的容量。<strong>这就是 power plan 必须和布线资源一起评估的原因</strong>。</p>
+      </div>
+    </section>
+
+    <section id="s-layers" data-scene="layers">
+      <div class="kicker">04 / 金属层</div>
+      <h2>层方向与层分配</h2>
+      <p class="lead">先进工艺的金属层方向是交替的：M1 横、M2 竖、M3 横……这样同一层内不会打架，跨层可以自由换向。</p>
+      <table>
+        <tr><th>层</th><th>典型用途</th><th>特点</th></tr>
+        <tr><td>M1</td><td>标准单元内部、电源轨</td><td>最细，几乎被单元和 rail 占满</td></tr>
+        <tr><td>M2~M4</td><td>短距离互连、pin 出线</td><td>密度高，主要走局部连接</td></tr>
+        <tr><td>M5~M7</td><td>中长距离、跨模块</td><td>较宽，电阻较低</td></tr>
+        <tr><td>M8 以上</td><td>全局电源、长线、时钟主干</td><td>厚金属，电阻最小，via 成本高</td></tr>
+      </table>
+      <p>点击切换单层/多层视图，看同一组 net 在不同层上如何换向——每次换层都要打 via，而 via 是有电阻和面积代价的。</p>
+    </section>
+
+    <section id="s-cong" data-scene="cong">
+      <div class="kicker">05 / 拥塞</div>
+      <h2>Overflow：布不通的量化指标</h2>
+      <p class="lead">每个 gcell 有容量（能过多少条线）和需求（实际要过多少条）。<strong>overflow = max(0, demand − capacity)</strong>，全局求和就是总的溢出量。</p>
+      <table>
+        <tr><th>overflow</th><th>含义</th><th>处理</th></tr>
+        <tr><td>= 0</td><td>能布通</td><td>继续往下走</td></tr>
+        <tr><td>少量局部</td><td>detail route 可能靠绕行解决</td><td>先跑一次 detail 看</td></tr>
+        <tr><td>大面积</td><td>结构性资源不足</td><td>必须回 placement / floorplan</td></tr>
+      </table>
+      <p>柱高与颜色代表该 gcell 的溢出量，红色是热点。注意热点常出现在 <strong>macro 出口</strong>和 <strong>pin 密集区</strong>——不是随机分布的。</p>
+      <div class="card tip">
+        <h4>降低拥塞的四个方向</h4>
+        <ul>
+          <li><strong>降利用率</strong>：core 变大，每 gcell 需求下降</li>
+          <li><strong>加通道</strong>：macro 之间留更宽的路</li>
+          <li><strong>调 placement 密度</strong>：把单元从热点区挪开</li>
+          <li><strong>减少电源占用</strong>：stripe 太密也是拥塞来源</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="s-via" data-scene="via">
+      <div class="kicker">06 / Via</div>
+      <h2>Via：换层的代价</h2>
+      <p class="lead">信号要从 M1 走到 M6，必须逐层打 via。每个 via 都有电阻和面积，密集 via 还会引发 DRC 问题。</p>
+      <ul>
+        <li><strong>电阻</strong>：单个 via 几欧姆，串联多层不可忽视</li>
+        <li><strong>面积</strong>：via 周围有 enclosure 要求，占地方</li>
+        <li><strong>DRC</strong>：via 与线、via 与 via 都有间距规则</li>
+        <li><strong>可靠性</strong>：大电流路径要 multiple via，兼顾 EM</li>
+      </ul>
+      <p>拖动「换层次数」看一条 net 换层越多，串联电阻与 via 数量如何累积。</p>
+    </section>
+
+    <section id="s-xtalk" data-scene="xtalk">
+      <div class="kicker">07 / 串扰</div>
+      <h2>Crosstalk：邻居在说话</h2>
+      <p class="lead">两条平行长线之间存在耦合电容。当一条线翻转时，会通过这个电容「拽」另一条线的电压——轻则延迟变化，重则逻辑错误。</p>
+      <table>
+        <tr><th>效应</th><th>表现</th></tr>
+        <tr><td>延迟变化</td><td>victim 线的延迟随 aggressor 是否同向翻转而变（±10%~30%）</td></tr>
+        <tr><td>噪声毛刺</td><td>victim 保持稳定时被拉出毛刺，可能被下游误判</td></tr>
+        <tr><td>抖动</td><td>时钟线上尤其敏感，直接变成 jitter</td></tr>
+      </table>
+      <p>拖动「线间距」滑块看耦合强度如何变化——这就是为什么关键 net 要加 spacing 或 shielding。</p>
+      <div class="card tip">
+        <h4>耦合与间距不是线性关系</h4>
+        <p>间距加倍，耦合电容大约降到 60%~70%；间距加到 3 倍，才降到 40% 左右。所以「稍微拉开一点」往往不够，要么大幅拉开，要么直接加 shield。</p>
+      </div>
+    </section>
+
+    <section id="s-ant" data-scene="ant">
+      <div class="kicker">08 / Antenna</div>
+      <h2>Antenna：制造过程中的隐形杀手</h2>
+      <p class="lead">等离子刻蚀时，长金属线会像天线一样收集电荷。如果这条线直接连到栅极，积累的电荷可能击穿栅氧——<strong>芯片做出来就是坏的，而且测试很难定位</strong>。</p>
+      <h3>判断与修复</h3>
+      <p>天线比（antenna ratio）= 金属面积 / 栅面积，超过工艺给的限值就要修。三种修复手段：</p>
+      <ul>
+        <li><strong>跳层（layer hopping）</strong>：先把线走到高层再下来，缩短「直接连到栅」的金属长度——最常用</li>
+        <li><strong>加 diode</strong>：在栅附近加天线二极管，把电荷泄放掉</li>
+        <li><strong>断线重接</strong>：把长线拆成两段，中间加一个 buffer</li>
+      </ul>
+      <p>点击切换修复前后，看金属到栅的连接如何被「抬高再落下」打断。</p>
+    </section>
+
+    <section id="s-check" data-scene="overview">
+      <div class="kicker">09 / 流程与检查</div>
+      <h2>布线流程与六道检查</h2>
+      <pre><code><span class="c"># Innovus 概念骨架</span>
+<span class="k">routeDesign</span>                 <span class="c"># global + track + detail</span>
+optDesign -postRoute
+<span class="k">verifyGeometry</span>              <span class="c"># DRC</span>
+verifyConnectivity
+extractRC
+timeDesign -postRoute
+</code></pre>
+      <table>
+        <tr><th>#</th><th>检查项</th><th>不过会怎样</th></tr>
+        <tr><td>1</td><td>overflow = 0</td><td>布不通，必须回上游</td></tr>
+        <tr><td>2</td><td>DRC clean</td><td>tapeout 被打回</td></tr>
+        <tr><td>3</td><td>LVS / connectivity</td><td>短路或开路</td></tr>
+        <tr><td>4</td><td>post-route 时序</td><td>寄生一加就崩</td></tr>
+        <tr><td>5</td><td>SI（串扰）分析</td><td>功能间歇出错</td></tr>
+        <tr><td>6</td><td>Antenna 检查</td><td>栅氧击穿，良率归零</td></tr>
+      </table>
+      <div class="card warn">
+        <h4>三个血泪教训</h4>
+        <ul>
+          <li><em>只看 global overflow</em>：detail route 才暴露的 DRC 一堆，返工重来</li>
+          <li><em>忘了跑 antenna</em>：流片后整批失效，且无法通过测试筛出</li>
+          <li><em>post-route 没重跑时序</em>：寄生参数一变，原本收敛的 slack 全崩</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="s-gloss" data-scene="overview">
+      <div class="kicker">10 / 术语</div>
+      <h2>名词速查</h2>
+      <dl class="gloss">
+        <dt>Global route</dt><dd>按 gcell 分配粗略路径，保证大致可达</dd>
+        <dt>Track</dt><dd>金属层上可走线的等距坐标线，决定该层容量</dd>
+        <dt>Pitch</dt><dd>线宽 + 间距，track 之间的周期</dd>
+        <dt>Overflow</dt><dd>max(0, demand − capacity)，布线能否收敛的量化指标</dd>
+        <dt>gcell</dt><dd>global route 的网格单元，容量与需求都按它统计</dd>
+        <dt>Via</dt><dd>层间连接结构，有电阻、面积与 DRC 约束</dd>
+        <dt>DRC</dt><dd>Design Rule Check，间距/宽度/密度等几何规则</dd>
+        <dt>Crosstalk</dt><dd>相邻线耦合引起的延迟变化与噪声</dd>
+        <dt>Shielding</dt><dd>在关键线两侧加接地线隔绝耦合</dd>
+        <dt>Antenna</dt><dd>长金属在制造中积累电荷击穿栅氧的效应</dd>
+        <dt>NDR</dt><dd>非默认规则，加宽/加间距，常用于时钟与关键 net</dd>
+        <dt>ECO</dt><dd>Engineering Change Order，后期局部修改布线</dd>
+      </dl>
+    </section>
+
+    <section id="s-quiz" data-scene="null">
+      <div class="kicker">11 / 自测</div>
+      <h2>检验一下</h2>
+      <div class="quiz" id="quiz"></div>
+      <div class="score" id="score">已完成 0/6</div>
+    </section>
+
+    <footer>
+      内容基于通用数字后端流程整理：层次结构、IR/EM 判据对应主流工艺 signoff 惯例；工具侧概念对应 Innovus / ICC2 / RedHawk / Voltus，具体命令与默认值随版本变化。<br>
+      3D 场景为教学抽象模型，比例与真实版图无关。
+    </footer>
+
+  </main>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const stageEl  = document.getElementById('stage');
+const canvas   = document.getElementById('cv');
+const loading  = document.getElementById('loading');
+const scNameEl = document.getElementById('scName');
+const scCapEl  = document.getElementById('scCap');
+const scStatEl = document.getElementById('scStat');
+const ctrlsEl  = document.getElementById('ctrls');
+const pickEl   = document.getElementById('scenePick');
+const legendEl = document.getElementById('legend');
+
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+const scn = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 300);
+camera.position.set(16, 13, 20);
+
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.dampingFactor = 0.085;
+controls.minDistance = 5;
+controls.maxDistance = 70;
+controls.maxPolarAngle = Math.PI * 0.495;
+controls.target.set(0, 0.5, 0);
+
+/* 灯光/网格按浅色底重调：半球光的地面色由近黑改浅（否则物体底/侧面发黑），
+   环境光抬亮，网格由深蓝改浅灰蓝（深网格在 #fbfcfd 上会显脏） */
+scn.add(new THREE.HemisphereLight(0xffffff, 0xdfe8f2, 1.5));
+const dl1 = new THREE.DirectionalLight(0xffffff, 1.35); dl1.position.set(14, 20, 11); scn.add(dl1);
+const dl2 = new THREE.DirectionalLight(0xbcd8f5, 0.5); dl2.position.set(-16, 9, -13); scn.add(dl2);
+
+const grid = new THREE.GridHelper(60, 60, 0xb9cbdb, 0xdae4ee);
+grid.position.y = -0.45;
+grid.material.transparent = true; grid.material.opacity = 0.85;
+scn.add(grid);
+
+/* ---------------- 基础工具 ---------------- */
+const boxGeo   = new THREE.BoxGeometry(1, 1, 1);
+const boxEdges = new THREE.EdgesGeometry(boxGeo);
+const dummy    = new THREE.Object3D();
+
+const matCache = new Map();
+function mat(color, o){
+  o = o || {};
+  const key = color + '|' + (o.r||'') + '|' + (o.m||'') + '|' + (o.tr?1:0) + '|' + (o.op||'');
+  if(!matCache.has(key)){
+    matCache.set(key, new THREE.MeshStandardMaterial({
+      color: color,
+      roughness: o.r !== undefined ? o.r : 0.62,
+      metalness: o.m !== undefined ? o.m : 0.26,
+      transparent: !!o.tr,
+      opacity: o.op !== undefined ? o.op : 1
+    }));
+  }
+  return matCache.get(key);
+}
+const lineCache = new Map();
+function matLine(c, op){
+  op = op === undefined ? 0.55 : op;
+  const k = c + '|' + op;
+  if(!lineCache.has(k)) lineCache.set(k, new THREE.LineBasicMaterial({color:c, transparent:true, opacity:op}));
+  return lineCache.get(k);
+}
+function bx(w, h, d, x, y, z, color, o){
+  o = o || {};
+  x = x || 0; y = y || 0; z = z || 0;
+  const m = new THREE.Mesh(boxGeo, mat(color || 0x2c4a63, o));
+  m.scale.set(w, h, d);
+  m.position.set(x, y, z);
+  if(o.edge) m.add(new THREE.LineSegments(boxEdges, matLine(o.edge, o.eop)));
+  return m;
+}
+function edgeBox(w, h, d, x, y, z, color, op){
+  const e = new THREE.LineSegments(boxEdges, matLine(color, op === undefined ? 0.7 : op));
+  e.scale.set(w, h, d); e.position.set(x, y, z);
+  return e;
+}
+function polyline(pts, color, op){
+  const g = new THREE.BufferGeometry().setFromPoints(pts.map(p => new THREE.Vector3(p[0], p[1], p[2])));
+  return new THREE.Line(g, matLine(color, op === undefined ? 0.5 : op));
+}
+function rnd(a, b){ return a + Math.random() * (b - a); }
+
+/* 动态改色要用独立材质，不能走 mat() 缓存（缓存按颜色 key，改一个会串一片） */
+function matDyn(color, o){
+  o = o || {};
+  return new THREE.MeshStandardMaterial({
+    color: color,
+    roughness: o.r !== undefined ? o.r : 0.62,
+    metalness: o.m !== undefined ? o.m : 0.26,
+    transparent: !!o.tr,
+    opacity: o.op !== undefined ? o.op : 1
+  });
+}
+
+/* 电源网络配色（与站内 mint/brand 一致，另加一套 rai 层灰蓝） */
+const C_VDD = 0x18a07a, C_VSS = 0x7a8fa6, C_STRIPE = 0x2f7fd0,
+      C_HOT = 0xd9534f, C_WARN = 0xd9901e, C_VIA = 0xb3701a,
+      C_CORE = 0xf2f6fa, C_EDGE = 0xcfd9e4;
+
+/* ---------------- 场景 1：布线全景 ---------------- */
+function buildOverview(){
+  const g = new THREE.Group();
+  g.add(bx(20, 0.24, 20, 0, -0.3, 0, 0xf2f6fa, {edge:C_EDGE, eop:0.85}));
+
+  // 单元散布
+  for(let x = -8; x <= 8; x += 1.6){
+    for(let z = -8; z <= 8; z += 1.6){
+      g.add(bx(0.7, 0.24, 0.7, x, -0.1, z, 0xbdd4e6));
+    }
+  }
+
+  // 若干条 net：正交折线（横→竖→横），换层处打 via
+  const nets = [
+    [[-7.5, 0.3, -6.0], [2.0, 0.3, -6.0], [2.0, 0.3, 4.5], [7.5, 0.3, 4.5]],
+    [[-7.5, 0.3, 2.0], [-1.5, 0.3, 2.0], [-1.5, 0.3, 7.0], [6.0, 0.3, 7.0]],
+    [[-6.0, 0.3, 7.5], [-6.0, 0.3, -2.0], [4.0, 0.3, -2.0], [4.0, 0.3, -7.5]],
+    [[0.5, 0.3, -7.5], [0.5, 0.3, 1.5], [7.5, 0.3, 1.5]]
+  ];
+  const cols = [0x2f7fd0, 0x18a07a, 0xd9901e, 0x7a5cd6];
+  nets.forEach(function(pts, i){
+    g.add(polyline(pts, cols[i % cols.length], 0.9));
+    // 拐点打 via
+    for(let k = 1; k < pts.length - 1; k++){
+      g.add(bx(0.3, 0.34, 0.3, pts[k][0], 0.34, pts[k][2], 0xd9901e, {tr:1, op:0.8}));
+    }
+  });
+
+  return {
+    group: g,
+    legend: '<div style="color:#2f7fd0">— net</div>' +
+            '<div style="color:#18a07a">— net</div>' +
+            '<div style="color:#d9901e">■ via（换层点）</div>',
+    stat: function(){ return '4 条 net · 正交走线 · 换层处打 <b>via</b>'; },
+    cam: {p: [22, 18, 24], t: [0, 0.2, 0]}
+  };
+}
+
+/* ---------------- 场景 2：布线三阶段 ---------------- */
+function buildStages(){
+  const g = new THREE.Group();
+  g.add(bx(20, 0.24, 16, 0, -0.3, 0, 0xf2f6fa, {edge:C_EDGE, eop:0.85}));
+
+  const drawG = new THREE.Group();
+  g.add(drawG);
+  let detail = false;
+
+  function draw(){
+    while(drawG.children.length) drawG.remove(drawG.children[0]);
+    if(!detail){
+      // global route：gcell 网格 + 粗导管
+      const n = 8, step = 16 / n;
+      for(let i = 0; i <= n; i++){
+        drawG.add(polyline([[-8 + i * step, 0.05, -8], [-8 + i * step, 0.05, 8]], 0xc9d6e2, 0.6));
+        drawG.add(polyline([[-8, 0.05, -8 + i * step], [8, 0.05, -8 + i * step]], 0xc9d6e2, 0.6));
+      }
+      const guides = [
+        [[-7, 0.3, -6], [-1, 0.3, -6], [-1, 0.3, 2], [7, 0.3, 2]],
+        [[-7, 0.35, 0], [3, 0.35, 0], [3, 0.35, 6], [7, 0.35, 6]],
+        [[-3, 0.4, -7], [-3, 0.4, 5], [5, 0.4, 5]]
+      ];
+      const cols = [0x2f7fd0, 0x18a07a, 0xd9901e];
+      guides.forEach(function(pts, i){
+        for(let k = 0; k < pts.length - 1; k++){
+          const a = pts[k], b = pts[k + 1];
+          const w = Math.abs(a[0] - b[0]) > 0.01 ? Math.abs(a[0] - b[0]) : 0.7;
+          const d = Math.abs(a[2] - b[2]) > 0.01 ? Math.abs(a[2] - b[2]) : 0.7;
+          drawG.add(bx(w, 0.16, d, (a[0] + b[0]) / 2, a[1], (a[2] + b[2]) / 2, cols[i], {tr:1, op:0.28}));
+        }
+      });
+    } else {
+      // detail route：细线 + 真实拐弯 + via
+      const nets = [
+        [[-7, 0.3, -6], [-1.2, 0.3, -6], [-1.2, 0.3, 2], [7, 0.3, 2]],
+        [[-7, 0.3, 0], [3.1, 0.3, 0], [3.1, 0.3, 6], [7, 0.3, 6]],
+        [[-3, 0.3, -7], [-3, 0.3, 5], [5, 0.3, 5]]
+      ];
+      const cols = [0x2f7fd0, 0x18a07a, 0xd9901e];
+      nets.forEach(function(pts, i){
+        drawG.add(polyline(pts, cols[i], 0.95));
+        for(let k = 1; k < pts.length - 1; k++){
+          drawG.add(bx(0.26, 0.3, 0.26, pts[k][0], 0.36, pts[k][2], 0xd9901e, {tr:1, op:0.85}));
+        }
+      });
+      // detail 阶段的 DRC 间距标记
+      drawG.add(edgeBox(4.2, 0.5, 4.2, -1.2, 0.3, 2, 0xd9534f, 0.5));
+    }
+  }
+  draw();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'toggle', label: '切到 Detail Route', value: false,
+      on: function(v){ detail = v; draw(); }
+    }],
+    legend: '<div style="color:#2f7fd0">▮ global guide（gcell 路径）</div>' +
+            '<div style="color:#2f7fd0">— detail 实际走线</div>' +
+            '<div style="color:#d9901e">■ via</div>',
+    stat: function(){
+      return detail ? 'Detail route · 具体轨道 + 拐角 + via + <b>DRC</b>'
+                    : 'Global route · 只决定「经过哪些 <b>gcell</b>」· overflow 在此评估';
+    },
+    cam: {p: [20, 17, 22], t: [0, 0.2, 0]}
+  };
+}
+
+/* ---------------- 场景 3：Track 与容量 ---------------- */
+function buildTrack(){
+  const g = new THREE.Group();
+  g.add(bx(20, 0.24, 12, 0, -0.3, 0, 0xf2f6fa, {edge:C_EDGE, eop:0.85}));
+
+  const trackG = new THREE.Group();
+  g.add(trackG);
+  let pitch = 1.6;
+
+  const draw = function(){
+    while(trackG.children.length) trackG.remove(trackG.children[0]);
+    const n = Math.max(2, Math.floor(18 / pitch));
+    const start = -(n - 1) * pitch / 2;
+    for(let i = 0; i < n; i++){
+      const x = start + i * pitch;
+      trackG.add(bx(0.12, 0.06, 11, x, 0.02, 0, 0xb9cbdb));
+      // 每 3 条放一条信号线示意
+      if(i % 3 === 0){
+        trackG.add(bx(0.34, 0.16, 11, x, 0.16, 0, 0x2f7fd0, {tr:1, op:0.8}));
+      }
+    }
+    // 电源占用：stripe 落在具体 track 上，宽度按 pitch 折算成「吃掉几条 track」
+    const eat = Math.max(1, Math.ceil(1.5 / pitch));
+    const wStr = eat * pitch;
+    [0.18, 0.5, 0.82].forEach(function(f){
+      const idx = Math.min(n - 1, Math.round((n - 1) * f));
+      // 让 stripe 左下角对齐到该 track
+      const sx = start + idx * pitch + (wStr - pitch) / 2;
+      trackG.add(bx(wStr * 0.92, 0.3, 11, sx, 0.26, 0, 0x18a07a, {tr:1, op:0.5}));
+    });
+  };
+  draw();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'range', label: 'track 间距', min: 0.8, max: 3.0, step: 0.1, value: pitch,
+      fmt: function(v){ return (v * 0.05).toFixed(2) + ' μm'; },
+      on: function(v){ pitch = v; draw(); }
+    }],
+    legend: '<div style="color:#b9cbdb">| routing track</div>' +
+            '<div style="color:#2f7fd0">▮ signal net</div>' +
+            '<div style="color:#18a07a">▮ 电源 stripe（吃 track）</div>',
+    stat: function(){
+      const cap = Math.max(2, Math.floor(18 / pitch));
+      const pg = 3 * Math.ceil(1.5 / pitch);
+      const avail = Math.max(0, cap - pg);
+      return '本层 track <b>' + cap + '</b> 条 · 电源占用 ≈ <b>' + pg +
+             '</b> · 可用 <b>' + avail + '</b>';
+    },
+    cam: {p: [16, 14, 18], t: [0, 0.2, 0]}
+  };
+}
+
+/* ---------------- 场景 4：多层与方向 ---------------- */
+function buildLayers(){
+  const g = new THREE.Group();
+  g.add(bx(20, 0.24, 16, 0, -0.4, 0, 0xf2f6fa, {edge:C_EDGE, eop:0.85}));
+
+  const layerG = new THREE.Group();
+  g.add(layerG);
+  let all = true;
+
+  const LAYERS = [
+    {y: 0.2, dir: 'x', c: 0x2f7fd0, name: 'M1 横'},
+    {y: 1.5, dir: 'z', c: 0x18a07a, name: 'M2 竖'},
+    {y: 2.8, dir: 'x', c: 0xd9901e, name: 'M3 横'}
+  ];
+
+  function draw(){
+    while(layerG.children.length) layerG.remove(layerG.children[0]);
+    LAYERS.forEach(function(L, i){
+      if(!all && i !== 0) return;
+      // 层示意板
+      layerG.add(bx(18, 0.1, 14, 0, L.y - 0.12, 0, 0xe8eff6, {tr:1, op:0.35}));
+      for(let k = -6; k <= 6; k += 2){
+        if(L.dir === 'x'){
+          layerG.add(bx(17, 0.14, 0.3, 0, L.y, k, L.c, {tr:1, op:0.85}));
+        } else {
+          layerG.add(bx(0.3, 0.14, 13, k * 1.2, L.y, 0, L.c, {tr:1, op:0.85}));
+        }
+      }
+    });
+    if(all){
+      // 层间 via 柱
+      for(let x = -6; x <= 6; x += 4){
+        for(let z = -5; z <= 5; z += 5){
+          layerG.add(bx(0.24, 2.8, 0.24, x, 1.5, z, 0xd9901e, {tr:1, op:0.35}));
+        }
+      }
+    }
+  }
+  draw();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'toggle', label: '只看 M1', value: false,
+      on: function(v){ all = !v; draw(); }
+    }],
+    legend: '<div style="color:#2f7fd0">▮ M1（横）</div>' +
+            '<div style="color:#18a07a">▮ M2（竖）</div>' +
+            '<div style="color:#d9901e">▮ M3（横）· via</div>',
+    stat: function(){
+      return all ? '三层交替方向 · 换层必须打 <b>via</b>'
+                 : '只显示 M1 · 走横向，竖向连接要上 M2';
+    },
+    cam: {p: [20, 16, 22], t: [0, 1.2, 0]}
+  };
+}
+
+/* ---------------- 场景 5：拥塞 ---------------- */
+function buildCong(){
+  const g = new THREE.Group();
+  const N = 9, step = 1.9, size = N * step;
+  g.add(bx(size + 1.2, 0.22, size + 1.2, 0, -0.12, 0, 0xf2f6fa, {edge:C_EDGE, eop:0.85}));
+
+  const bars = [];
+  const start = -(N - 1) * step / 2;
+  // 两个 macro：拥塞几乎总贴在它的出口
+  const MAC = 1.45;                      // macro 半边长：只吃掉脚下的 gcell 位，出口仍留格子
+  const macros = [{x: -3.8, z: -3.8}, {x: 3.8, z: 3.4}];
+  macros.forEach(function(m){
+    g.add(bx(MAC * 2, 1.7, MAC * 2, m.x, 0.85, m.z, 0x6b87a2, {edge:0x3d5670, eop:0.55, r:0.5, m:0.3}));
+  });
+
+  // 固定随机种子，保证每次打开图一样（教学图不能每次刷新都变）
+  let seed = 20240119;
+  function rnd01(){ seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
+
+  for(let i = 0; i < N; i++){
+    for(let j = 0; j < N; j++){
+      const x = start + i * step, z = start + j * step;
+      if(macros.some(function(m){ return Math.abs(x - m.x) < MAC && Math.abs(z - m.z) < MAC; })) continue;
+      const m = matDyn(0x18a07a);
+      const b = new THREE.Mesh(boxGeo, m);
+      b.scale.set(step * 0.72, 0.2, step * 0.72);
+      b.position.set(x, 0.1, z);
+      g.add(b);
+
+      // 需求：底噪 + macro 出口的高斯衰减 + 少量抖动
+      let dmin = Infinity;
+      macros.forEach(function(mm){
+        dmin = Math.min(dmin, Math.hypot(x - mm.x, z - mm.z));
+      });
+      const demand = 0.42 + 1.45 * Math.exp(-(dmin * dmin) / 9) + rnd01() * 0.1;
+      const cap = 1.0;
+      const over = Math.max(0, demand - cap);
+      const h = 0.22 + demand * 1.55;
+      b.scale.y = h;
+      b.position.y = h / 2;
+      const t = Math.min(1, over / 0.55);
+      const c = new THREE.Color();
+      if(over <= 0.02){ c.set(0x18a07a); b.material.opacity = 0.92; b.material.transparent = true; }
+      else { c.set(0xd9901e).lerp(new THREE.Color(0xd9534f), t); }
+      m.color.copy(c);
+      bars.push({over: over, demand: demand});
+    }
+  }
+
+  return {
+    group: g,
+    legend: '<div style="color:#18a07a">■ 容量够（绿）</div>' +
+            '<div style="color:#d9901e">■ 接近饱和</div>' +
+            '<div style="color:#d9534f">■ overflow（红）</div>' +
+            '<div style="color:#5b7a96">■ macro（占位）</div>',
+    stat: function(){
+      let tot = 0, hot = 0;
+      bars.forEach(function(b){ tot += b.over; if(b.over > 0.02) hot++; });
+      return '总 overflow <b>' + tot.toFixed(1) + '</b> · 热点 gcell <b>' + hot + '</b>' +
+             (tot > 2 ? ' · <b style="color:#d9534f">需回上游加通道</b>' : '');
+    },
+    cam: {p: [18, 17, 20], t: [0, 1, 0]}
+  };
+}
+
+/* ---------------- 场景 6：Via 与换层 ---------------- */
+function buildVia(){
+  const g = new THREE.Group();
+  g.add(bx(16, 0.22, 10, 0, -0.34, 0, 0xf2f6fa, {edge:C_EDGE, eop:0.85}));
+
+  const viaG = new THREE.Group();
+  g.add(viaG);
+  let hops = 2;
+
+  const STEP = 1.2;      // 层间距
+  const NLAYER = 5;      // M1–M5
+
+  function draw(){
+    while(viaG.children.length) viaG.remove(viaG.children[0]);
+
+    // 层：只画边框 + 淡淡的地板，避免半透明板叠起来把下层糊住
+    for(let i = 0; i < NLAYER; i++){
+      const y = i * STEP;
+      viaG.add(edgeBox(12.4, 0.04, 3.6, 0, y, 0, 0xa9bccd, i === 0 ? 0.95 : 0.45));
+      if(i < hops + 1){
+        viaG.add(bx(12.4, 0.04, 3.6, 0, y - 0.06, 0, 0xeaf1f7, {tr:1, op:0.28}));
+      }
+    }
+
+    // 阶梯式路径：每层走一段 → 打 via 上一层
+    const segLen = 12.4 / (hops + 1);
+    let x = -6.2;
+    for(let i = 0; i <= hops; i++){
+      const y = i * STEP;
+      viaG.add(bx(Math.max(0.6, segLen - 0.9), 0.34, 0.8, x + segLen / 2, y + 0.22, 0, 0x2f7fd0, {tr:1, op:0.95}));
+      x += segLen;
+      if(i < hops){
+        // via：柱 + 上下焊盘
+        viaG.add(bx(0.32, STEP - 0.06, 0.32, x, y + STEP / 2 + 0.02, 0, 0xd9901e, {tr:1, op:0.95}));
+        viaG.add(bx(0.78, 0.1, 0.78, x, y + 0.22, 0, 0xd9901e, {tr:1, op:0.85}));
+        viaG.add(bx(0.78, 0.1, 0.78, x, y + STEP + 0.18, 0, 0xd9901e, {tr:1, op:0.85}));
+      }
+    }
+  }
+  draw();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'range', label: '换层次数', min: 0, max: 4, step: 1, value: hops,
+      fmt: function(v){ return v + ' 次'; },
+      on: function(v){ hops = v; draw(); }
+    }],
+    legend: '<div style="color:#a9bccd">▭ 金属层 M1–M5</div>' +
+            '<div style="color:#2f7fd0">▮ 金属段</div>' +
+            '<div style="color:#d9901e">▮ via（柱 + 焊盘）</div>',
+    stat: function(){
+      const r = 1.2 + hops * 3.4;
+      const area = hops * 0.8;
+      return 'via <b>' + hops + '</b> 个 · 串联电阻 ≈ <b>' + r.toFixed(1) +
+             ' Ω</b> · 占面积 ' + area.toFixed(1) + ' 单位' +
+             (hops >= 3 ? ' · <b style="color:#d9534f">已到上限，考虑改布线层</b>' : '');
+    },
+    cam: {p: [12, 13, 16], t: [0, 1.9, 0]}
+  };
+}
+
+/* ---------------- 场景 7：串扰 ---------------- */
+function buildXtalk(){
+  const g = new THREE.Group();
+  g.add(bx(20, 0.22, 14, 0, -0.32, 0, 0xf2f6fa, {edge:C_EDGE, eop:0.85}));
+
+  const wireG = new THREE.Group();
+  g.add(wireG);
+  let sp = 1.2;   // 两条线的间距（模型单位）
+
+  function draw(){
+    while(wireG.children.length) wireG.remove(wireG.children[0]);
+
+    const zA = -sp / 2 - 0.35, zB = sp / 2 + 0.35;
+    // aggressor：正在翻转的线（红）
+    wireG.add(bx(15, 0.34, 0.7, 0, 0.24, zA, 0xd9534f, {tr:1, op:0.95}));
+    // victim：被干扰的线（蓝）
+    wireG.add(bx(15, 0.34, 0.7, 0, 0.24, zB, 0x2f7fd0, {tr:1, op:0.95}));
+
+    // 耦合强度 → 表示成两线之间横条的粗细与浓淡（不是长度）
+    const strength = 1 / (1 + sp * 1.6);
+    const th = 0.05 + 0.34 * strength;
+    const op = 0.25 + 0.65 * strength;
+    for(let x = -6.5; x <= 6.5; x += 1.0){
+      wireG.add(bx(th, 0.05, Math.max(0.1, sp), x, 0.24, 0, 0xd9901e, {tr:1, op:op}));
+    }
+  }
+  draw();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'range', label: '线间距', min: 0.5, max: 5.0, step: 0.1, value: sp,
+      fmt: function(v){ return (v * 0.1).toFixed(2) + ' μm'; },
+      on: function(v){ sp = v; draw(); }
+    }],
+    legend: '<div style="color:#d9534f">■ aggressor（正在翻转）</div>' +
+            '<div style="color:#2f7fd0">■ victim（被干扰）</div>' +
+            '<div style="color:#d9901e">▬ 耦合电容（越粗越强）</div>',
+    stat: function(){
+      const cc = 1 / (1 + sp * 1.6);
+      const pct = cc * 100;
+      return '耦合强度 <b>' + pct.toFixed(0) + '%</b> · 延迟影响 ≈ <b>±' +
+             (pct * 0.28).toFixed(0) + '%</b>' +
+             (pct > 55 ? ' · <b style="color:#d9534f">需加 spacing 或 shield</b>' : '');
+    },
+    cam: {p: [17, 12, 18], t: [0, 0.2, 0]}
+  };
+}
+
+/* ---------------- 场景 8：Antenna ---------------- */
+function buildAnt(){
+  const g = new THREE.Group();
+  g.add(bx(20, 0.22, 12, 0, -0.32, 0, 0xf2f6fa, {edge:C_EDGE, eop:0.85}));
+
+  const drawG = new THREE.Group();
+  g.add(drawG);
+  let fixed = false;
+
+  function draw(){
+    while(drawG.children.length) drawG.remove(drawG.children[0]);
+
+    // 栅氧 + 多晶硅栅（泄放点在这块）
+    drawG.add(bx(2.4, 0.12, 2.0, 6.4, 0.02, 0, 0x9fbdd6, {edge:0x6f8ea6, eop:0.6}));
+    drawG.add(bx(0.9, 0.5, 1.4, 6.4, 0.33, 0, 0x46688a, {edge:0x2f5170, eop:0.5, r:0.4}));
+    drawG.add(polyline([[6.4, 0.6, 0], [6.4, 2.2, 0]], 0x0e7c63, 0.65));
+
+    if(!fixed){
+      // 一条长金属直接连到栅：antenna ratio 超标
+      drawG.add(bx(12.6, 0.3, 0.7, 0.1, 0.24, 0, 0xd9534f, {tr:1, op:0.92}));
+      // 刻蚀时积累的电荷（浮在金属上方的小块）
+      for(let x = -5.4; x <= 5.4; x += 2.4){
+        drawG.add(bx(0.26, 0.26, 0.26, x, 0.62, 0, 0xd9901e, {tr:1, op:0.6}));
+      }
+    } else {
+      // 跳层修复：M1 短段 → via 抬到 M3 → 长距离走高层 → via 落下
+      drawG.add(bx(5.6, 0.26, 0.7, -3.6, 0.24, 0, 0x2f7fd0, {tr:1, op:0.92}));
+      drawG.add(bx(0.3, 1.3, 0.3, -0.6, 0.9, 0, 0xd9901e, {tr:1, op:0.9}));
+      drawG.add(bx(6.2, 0.26, 0.7, 2.9, 1.62, 0, 0x2f7fd0, {tr:1, op:0.92}));
+      drawG.add(bx(0.3, 1.3, 0.3, 6.2, 0.95, 0, 0xd9901e, {tr:1, op:0.9}));
+      drawG.add(polyline([[6.4, 0.7, 0], [6.4, 1.6, 0]], 0x2f7fd0, 0.9));
+    }
+  }
+  draw();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'toggle', label: '应用跳层修复', value: false,
+      on: function(v){ fixed = v; draw(); }
+    }],
+    legend: '<div style="color:#d9534f">■ 直接连到栅的长金属</div>' +
+            '<div style="color:#2f7fd0">■ 抬到高层的金属</div>' +
+            '<div style="color:#d9901e">▮ via / 积累电荷</div>',
+    stat: function(){
+      return fixed ? '跳层后 · 直连栅的金属长度 <b>↓ 80%</b> · antenna ratio 达标'
+                   : '未修复 · antenna ratio <b style="color:#d9534f">超标</b> · 栅氧有击穿风险';
+    },
+    cam: {p: [17, 13, 19], t: [0, 0.8, 0]}
+  };
+}
+
+
+const SCENES = {
+  overview: {label:'布线总览',   title:'Routing · 把连接变成金属',        cap:'每条 net 在多层金属间正交折线前进，转弯处换层要打 via。布线就是把网表里的「谁连谁」变成可以制造的几何图形。', build:buildOverview},
+  stages:   {label:'三阶段',     title:'Global → Track Assign → Detail', cap:'全局布线只决定经过哪些 gcell 并评估拥塞；轨道分配把路径落到具体轨道；详细布线才真正画线、打 via、跑 DRC。', build:buildStages},
+  track:    {label:'Track 与容量', title:'Track · 一层能走几根线',         cap:'一层可用 track 数 = 宽度 / pitch。电源 stripe 先吃掉 20~30%，剩下的才是信号可用资源——所以 pitch 一放宽，容量掉得很快。', build:buildTrack},
+  layers:   {label:'层方向',     title:'Metal Layer · 横竖交替',          cap:'M1 横向、M2 竖向、M3 横向……相邻层正交，任何一次换向都必须经 via 下到另一层。这是默认布线格的基础。', build:buildLayers},
+  cong:     {label:'拥塞',       title:'Overflow · 需求超了容量',         cap:'需求减容量就是 overflow。热点几乎总在 macro 出口和窄通道上。降拥塞四板斧：加宽通道、拆 macro pin、上高层、降利用率。', build:buildCong},
+  via:      {label:'Via 代价',   title:'Via · 每次换层都要付钱',          cap:'via 有电阻、占面积、还可能引入良率风险。串联电阻随换层次数线性增加，能少换层就少换层。', build:buildVia},
+  xtalk:    {label:'串扰',       title:'Crosstalk · 间距不是线性的',      cap:'耦合电容随间距拉大迅速衰减，但不是线性：拉到 2~3 倍间距时耦合已经掉到很小，继续拉收益递减。', build:buildXtalk},
+  ant:      {label:'天线效应',   title:'Antenna · 长金属会打穿栅氧',      cap:'直接连到栅的长金属在等离子刻蚀时积累电荷，可能击穿栅氧。跳层断开或用二极管泄放是标准修法。', build:buildAnt}
+};
+
+
+
+const built = {};
+let activeKey = null;
+
+function getScene(key){
+  if(!built[key]){
+    built[key] = SCENES[key].build();
+    built[key].group.visible = false;
+    scn.add(built[key].group);
+  }
+  return built[key];
+}
+
+let camAnim = null;
+function flyTo(p, t){
+  camAnim = {
+    fp: camera.position.clone(), ft: controls.target.clone(),
+    tp: new THREE.Vector3(p[0], p[1], p[2]),
+    tt: new THREE.Vector3(t[0], t[1], t[2]),
+    s: performance.now(), d: 720
+  };
+}
+
+/* 根据内容包围盒自动取景：迭代投影 8 个角点，保证不同屏幕比例下都不裁切 */
+const _fitCam = new THREE.PerspectiveCamera();
+function frameFor(sc, cfg){
+  const box = new THREE.Box3().setFromObject(sc.group);
+  const c = box.getCenter(new THREE.Vector3());
+  const dir = new THREE.Vector3(
+    cfg.p[0] - cfg.t[0], cfg.p[1] - cfg.t[1], cfg.p[2] - cfg.t[2]
+  ).normalize();
+
+  const pts = [];
+  for(let i = 0; i < 8; i++){
+    pts.push(new THREE.Vector3(
+      (i & 1) ? box.max.x : box.min.x,
+      (i & 2) ? box.max.y : box.min.y,
+      (i & 4) ? box.max.z : box.min.z
+    ));
+  }
+
+  _fitCam.fov = camera.fov;
+  _fitCam.aspect = camera.aspect;
+  _fitCam.near = 0.1;
+  _fitCam.far = 800;
+  _fitCam.updateProjectionMatrix();
+
+  let d = Math.max(6, box.getSize(new THREE.Vector3()).length());
+  const v = new THREE.Vector3();
+  for(let it = 0; it < 12; it++){
+    _fitCam.position.copy(c).addScaledVector(dir, d);
+    _fitCam.lookAt(c);
+    _fitCam.updateMatrixWorld();
+    let m = 0;
+    for(let i = 0; i < 8; i++){
+      v.copy(pts[i]).project(_fitCam);
+      m = Math.max(m, Math.abs(v.x), Math.abs(v.y));
+    }
+    if(m < 1e-6) break;
+    d *= m * 1.06;
+  }
+  return {
+    p: [c.x + dir.x * d, c.y + dir.y * d, c.z + dir.z * d],
+    t: [c.x, c.y, c.z]
+  };
+}
+
+function renderControls(sc){
+  ctrlsEl.innerHTML = '';
+  (sc.controls || []).forEach(function(c){
+    if(c.type === 'range'){
+      const w = document.createElement('label');
+      w.className = 'ctl';
+      w.innerHTML = '<span>' + c.label + '</span><input type="range" min="' + c.min +
+        '" max="' + c.max + '" step="' + (c.step || 0.01) + '" value="' + c.value + '"><b></b>';
+      const inp = w.querySelector('input');
+      const out = w.querySelector('b');
+      out.textContent = c.fmt ? c.fmt(parseFloat(inp.value)) : inp.value;
+      inp.addEventListener('input', function(){
+        const v = parseFloat(inp.value);
+        out.textContent = c.fmt ? c.fmt(v) : v;
+        c.on(v);
+      });
+      ctrlsEl.appendChild(w);
+    } else if(c.type === 'toggle'){
+      const b = document.createElement('button');
+      b.className = 'chip' + (c.value ? ' on' : '');
+      b.textContent = c.label;
+      b.addEventListener('click', function(){
+        c.value = !c.value;
+        b.classList.toggle('on', c.value);
+        c.on(c.value);
+      });
+      ctrlsEl.appendChild(b);
+    } else if(c.type === 'button'){
+      const b = document.createElement('button');
+      b.className = 'chip act';
+      b.textContent = c.label;
+      b.addEventListener('click', function(){
+        b.disabled = true;
+        setTimeout(function(){ b.disabled = false; }, c.cool || 1200);
+        c.on();
+      });
+      ctrlsEl.appendChild(b);
+    }
+  });
+  legendEl.innerHTML = sc.legend || '';
+}
+
+function setScene(key){
+  if(!SCENES[key]) return;
+  const sc = getScene(key);
+  if(activeKey && built[activeKey]) built[activeKey].group.visible = false;
+  sc.group.visible = true;
+  activeKey = key;
+
+  scNameEl.textContent = SCENES[key].title;
+  scCapEl.textContent = SCENES[key].cap;
+  renderControls(sc);
+  const fr = frameFor(sc, sc.cam);
+  flyTo(fr.p, fr.t);
+
+  Array.prototype.forEach.call(pickEl.children, function(b){
+    b.classList.toggle('on', b.dataset.k === key);
+  });
+  scStatEl.innerHTML = sc.stat ? sc.stat() : '';
+}
+
+Object.keys(SCENES).forEach(function(k){
+  const b = document.createElement('button');
+  b.textContent = SCENES[k].label;
+  b.dataset.k = k;
+  b.addEventListener('click', function(){ setScene(k); });
+  pickEl.appendChild(b);
+});
+
+/* ---------------- 滚动联动 ---------------- */
+const io = new IntersectionObserver(function(entries){
+  entries.forEach(function(en){
+    if(en.isIntersecting){
+      const k = en.target.dataset.scene;
+      if(k && SCENES[k] && k !== activeKey) setScene(k);
+    }
+  });
+}, {rootMargin: '-38% 0px -38% 0px', threshold: 0});
+
+document.querySelectorAll('section[data-scene]').forEach(function(s){
+  if(SCENES[s.dataset.scene]) io.observe(s);
+});
+
+/* ---------------- 渲染循环 ---------------- */
+function resize(){
+  const w = stageEl.clientWidth, h = stageEl.clientHeight;
+  if(w === 0 || h === 0) return;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+
+let prev = performance.now();
+let statClock = 0;
+
+function animate(now){
+  const dt = Math.min(now - prev, 60);
+  prev = now;
+
+  if(camAnim){
+    let k = (now - camAnim.s) / camAnim.d;
+    if(k > 1) k = 1;
+    const e = 1 - Math.pow(1 - k, 3);
+    camera.position.lerpVectors(camAnim.fp, camAnim.tp, e);
+    controls.target.lerpVectors(camAnim.ft, camAnim.tt, e);
+    if(k >= 1) camAnim = null;
+  }
+
+  const sc = activeKey ? built[activeKey] : null;
+  if(sc && sc.tick) sc.tick(now, dt);
+
+  controls.update();
+  renderer.render(scn, camera);
+
+  statClock += dt;
+  if(statClock > 220){
+    statClock = 0;
+    if(sc && sc.stat) scStatEl.innerHTML = sc.stat();
+  }
+  requestAnimationFrame(animate);
+}
+
+resize();
+setScene('overview');
+if(loading) loading.remove();
+requestAnimationFrame(function(t){ prev = t; animate(t); });
+</script>
+
+<script>
+/* 自测题：独立脚本，即使 3D 引擎加载失败也能用 */
+(function(){
+  var Q = [
+    {
+      q: '布线的三个阶段，正确的先后顺序是？',
+      o: ['Detail route → Global route → Track assign', 'Global route → Track assign → Detail route', 'Track assign → Global route → Detail route', 'Global route → Detail route → Track assign'],
+      a: 1,
+      e: '先全局规划（决定经过哪些 gcell、评估拥塞），再分配具体轨道，最后详细布线画线打 via 并跑 DRC。顺序反了就没有全局视角，热点只能事后补救。'
+    },
+    {
+      q: 'overflow 指的是什么？',
+      o: ['走线总长度', '某个区域内布线需求超出的轨道数量', 'via 的总个数', 'DRC 违例数'],
+      a: 1,
+      e: 'overflow = 需求 − 容量，按 gcell 或按区域统计。它为正是硬伤，必须靠加通道、拆 pin、上高层或降利用率消掉，工具本身修不掉。'
+    },
+    {
+      q: '一层金属的布线容量主要取决于？',
+      o: ['该层的金属厚度', '可用 track 数（宽度 / pitch）减去电源占用', '该层的长度', '单元数量'],
+      a: 1,
+      e: '容量 ≈ 可用 track 数。pitch 越小 track 越密；而电源 stripe 和 PG 网格先占掉 20~30%，信号只能用剩下的部分。'
+    },
+    {
+      q: '相邻金属层采用正交（横竖交替）走线的主要目的是？',
+      o: ['让版图好看', '减少同层并行走线的串扰，并保证任意两点都能用两层走通', '降低金属电阻', '减少 via 数量'],
+      a: 1,
+      e: '同层平行长距离走线耦合最强。正交分层让上下层交叉面积最小，同时横竖两个方向各有专门层，任意两点最多两次换层就能连上。'
+    },
+    {
+      q: '把两条平行线的间距从 1 倍拉到 2 倍，耦合电容大致？',
+      o: ['减半（线性关系）', '几乎不变', '显著下降，但继续拉大收益递减', '反而增大'],
+      a: 2,
+      e: '耦合电容与间距不是线性的（近似按对数/幂函数衰减）。1→2 倍时下降最快，2→3 倍已经很小，再拉就浪费布线资源了。'
+    },
+    {
+      q: '天线效应（antenna）的常见修复手段不包括？',
+      o: ['把长金属跳到高层再下来，缩短直连栅的金属长度', '加 antenna diode 泄放电荷', '在长金属中间断开再跳层', '加大金属线宽'],
+      a: 3,
+      e: '加宽线反而增加电荷收集面积，让 antenna ratio 更糟。标准修法是跳层（break and jump）、加二极管、或换用低层短段连接。'
+    }
+  ];
+
+
+
+
+
+  var root = document.getElementById('quiz');
+  var scoreEl = document.getElementById('score');
+  var done = 0, right = 0;
+
+  Q.forEach(function(item, qi){
+    var box = document.createElement('div');
+    box.className = 'q';
+    var qt = document.createElement('div');
+    qt.className = 'qt';
+    qt.textContent = (qi + 1) + '. ' + item.q;
+    box.appendChild(qt);
+
+    var opts = document.createElement('div');
+    opts.className = 'opts';
+    var locked = false;
+
+    item.o.forEach(function(txt, oi){
+      var b = document.createElement('button');
+      b.textContent = String.fromCharCode(65 + oi) + '. ' + txt;
+      b.addEventListener('click', function(){
+        if(locked) return;
+        locked = true; done++;
+        if(oi === item.a){ b.classList.add('right'); right++; }
+        else {
+          b.classList.add('wrong');
+          var correct = opts.children[item.a];
+          if(correct) correct.classList.add('right');
+        }
+        exp.classList.add('show');
+        scoreEl.textContent = '已完成 ' + done + '/' + Q.length + ' · 正确 ' + right;
+      });
+      opts.appendChild(b);
+    });
+
+    var exp = document.createElement('div');
+    exp.className = 'exp';
+    exp.textContent = item.e;
+
+    box.appendChild(opts);
+    box.appendChild(exp);
+    root.appendChild(box);
+  });
+})();
+</script>
+</body>
+</html>
