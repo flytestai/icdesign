@@ -286,6 +286,42 @@ available = capacity - pg_tracks - blocked_tracks
         <tr><td>M8 以上</td><td>全局电源、长线、时钟主干</td><td>厚金属，电阻最小，via 成本高</td></tr>
       </table>
       <p>点击切换单层/多层视图，看同一组 net 在不同层上如何换向——每次换层都要打 via，而 via 是有电阻和面积代价的。</p>
+
+      <h3>为什么是「交替」而不是「都用同一方向」</h3>
+      <p>同一层里的走线只能是平行或垂直：平行于该层方向的叫<strong>优选方向（preferred）</strong>，垂的叫<strong>非优选方向（non-preferred）</strong>。非优选方向的线宽和间距规则通常更苛刻（有的工艺要多一倍间距），所以布线工具会尽量避免。</p>
+      <p>层方向交替的好处是：<strong>任何一层里的横线都可以在相邻层里找到一条竖线接上</strong>，换向只需要一次 via。如果两层都横着，横向的网要走竖向就必须往上跳两层、打两次 via。</p>
+
+      <h3>你来定：一条关键路径，走哪层</h3>
+      <p>下面是四个真实取舍，每条都只有一个「对」的答案——但答案不是靠记的，是靠三个数算出来的：<strong>电阻、电容、可布线性</strong>。</p>
+
+      <table>
+        <thead><tr><th>局面</th><th>给定条件</th><th>该选</th></tr></thead>
+        <tbody>
+          <tr><td><strong>A · 关键路径跨 800 µm</strong></td><td>允许延 60 ps，M5 以上 R 约 0.08 Ω/µm，M2 约 0.35 Ω/µm</td><td>走 M7+，宁可打两次 via</td></tr>
+          <tr><td><strong>B · 局部短连接 &lt; 30 µm</strong></td><td>扇出小、时序宽松、该区域 M2 拥塞 40%</td><td>走 M3/M4，别为省几 ps 抢高层</td></tr>
+          <tr><td><strong>C · 时钟主干</strong></td><td>要走全程、skew 敏感、要求抗 EM</td><td>顶层厚金属 + NDR（双倍宽、双倍间距）</td></tr>
+          <tr><td><strong>D · 电源网格</strong></td><td>大电流、要低 IR</td><td>最厚两层，与信号层分开规划</td></tr>
+        </tbody>
+      </table>
+
+      <h3>算一遍 A 为什么必须上高层</h3>
+      <p>800 µm 的线，M2 上单段电阻约 <code>0.35 × 800 = 280 Ω</code>，配 0.2 pF 负载，RC 延迟量级就是几十 ps 到上百 ps——<strong>光这一根线就吃光预算</strong>。换到 M7，<code>0.08 × 800 = 64 Ω</code>，差 4 倍多。</p>
+      <p>但上层不是免费的：<strong>每次换层要打 via，via 电阻单颗约 1~3 Ω，而且 via 占面积、还可能撞 DRC</strong>。所以判据是：<strong>省下的线电阻 &gt; 多打的 via 电阻 + 换层绕行的额外长度</strong>，才值得上高层。</p>
+
+      <div class="card warn">
+        <h4>三个常见误判</h4>
+        <p>① <strong>「关键路径一律上顶层」</strong>：如果这条线只有 20 µm，上顶层的 via 成本比省下的线阻还大，反而更慢。<br>
+        ② <strong>「低层更短所以更快」</strong>：短是真的，但低层 R 大 4 倍，长度优势经常被电阻吃掉。<br>
+        ③ <strong>「不用管层分配，工具会优化」</strong>：工具的层分配是按拥塞和时序折中的，它不知道你的时钟要 NDR、也不知道哪块要留通道。这些必须人给约束。</p>
+      </div>
+
+      <h3>可操作的三步</h3>
+      <pre><code><span class="c"># 先看拥塞，再定层，别看时序报告直接改</span>
+1. <span class="k">reportCongestion</span> -hotSpot        <span class="c"># 哪一层、哪块区域已经满了</span>
+2. 按时序算：R×L 与 via 成本对比 → 定关键网的层范围
+   <span class="k">setNetRoutingLayerRange</span> [get_nets crit_*] M6 M8
+3. 给时钟与电源单独定规则，别让工具混在一起优化
+   <span class="k">setAttribute</span> -nets [get_nets clk*] -non_default_rule NDR_2W2S</code></pre>
     </section>
 
     <section id="s-cong" data-scene="cong">

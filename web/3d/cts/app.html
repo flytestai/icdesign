@@ -364,6 +364,58 @@ slack_hold_new  = slack_hold - δ
         <tr><td>用途</td><td>常规设计</td><td>高性能 CPU 核、对 skew 极敏感的部分</td></tr>
       </table>
       <p>点击切换看两种结构的形态差异——注意 mesh 的「多点驱动」意味着任何一个点的延迟都被网格强制拉平。</p>
+
+      <h3>你来定：三种局面，选哪个</h3>
+      <p>拓扑不是「哪个先进选哪个」，而是被三个约束逼出来的。下面三种局面是真实项目里最常见的，先在纸上选，再看判据。</p>
+
+      <table>
+        <thead><tr><th>局面</th><th>给定条件</th><th>你会选</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><strong>A · 常规 SoC</strong></td>
+            <td>目标 800 MHz、总面积 12 mm²、功耗预算紧、skew 要求 60 ps</td>
+            <td>H-tree（或 balanced tree）</td>
+          </tr>
+          <tr>
+            <td><strong>B · 高性能核</strong></td>
+            <td>目标 2.4 GHz、核面积仅 3 mm²、skew 要求 15 ps、功耗预算宽松</td>
+            <td>Clock Mesh</td>
+          </tr>
+          <tr>
+            <td><strong>C · 大芯片局部极敏感</strong></td>
+            <td>整体 600 MHz，但其中一个 DSP 块要 1.2 GHz 且 skew &lt; 20 ps</td>
+            <td>局部 mesh + 全局 H-tree（混合）</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>判据：三个数决定</h3>
+      <ol>
+        <li><strong>skew 需求 vs 常规树能做到的</strong>：常规 CTS 在 28nm 上能做到 skew ≈ 周期的 3~5%。1 GHz（1000 ps）对应 30~50 ps，随便做；2.4 GHz（417 ps）对应 12~20 ps，常规树很难稳定做到，就要 mesh 或 NDR + 更激进的 skew 目标。</li>
+        <li><strong>功耗余量</strong>：mesh 的网格本身就是一大片电容，动态功耗通常比树高 <strong>20~40%</strong>。功耗已经贴着预算的设计，选 mesh 等于给自己挖坑。</li>
+        <li><strong>面积占比</strong>：mesh 要占用宝贵的顶层布线资源。芯片大、布线资源紧的时候，mesh 可能挤掉信号布线，反而降低可布线性。</li>
+      </ol>
+
+      <div class="card tip">
+        <h4>混合是最常见的答案</h4>
+        <p>真实的高性能芯片很少「全片 mesh」或「全片树」：<strong>顶层用 H-tree 把时钟送到各个区域，只在最敏感的核内部再铺一层局部 mesh</strong>。这样 mesh 的高功耗只作用在很小的一块面积上，而全局仍然享受树的低功耗。案例 C 就是这种结构。</p>
+      </div>
+
+      <div class="card warn">
+        <h4>两个常见误判</h4>
+        <p>① <strong>「skew 越小越好」是错的</strong>：把 skew 压到 5 ps 会让树变得又长又粗，latency 和功耗都暴涨，而收益只是让本来就过的路径多几 ps 余量。skew 目标是「够用」，不是「最小」。<br>
+        ② <strong>以为 mesh 能解决 OCV</strong>：mesh 确实拉平了「点与点」的差异，但整片网格对工艺偏差的响应是<strong>同向的</strong>——网格整体变慢时，所有点一起变慢。所以 mesh 治的是 skew，不治 latency。</p>
+      </div>
+
+      <h3>一个可操作的决策顺序</h3>
+      <pre><code><span class="c"># 先算需求，再选拓扑，别反过来</span>
+1. 目标频率 → 周期 T
+2. 允许 skew  ≈ T × 3~5%（常规树能做到的上限）
+3. 若需求 ≥ 这个值 → <span class="k">H-tree / balanced tree</span> 就够
+4. 若需求 &lt;  这个值 → 看功耗余量与面积：
+     · 余量足、面积小 → <span class="k">局部 mesh</span>
+     · 余量紧 或 面积大 → <span class="k">NDR + useful skew + 多级 buffer</span> 先试，别急着上 mesh
+5. 无论选哪个，都要回 STA 用真实 latency/skew 复算一遍</code></pre>
     </section>
 
     <section id="s-ndr" data-scene="ndr">
