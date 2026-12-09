@@ -1147,6 +1147,7 @@ HOME = HEAD + """
     <a class="qcard qcard-lb" href="/leaderboard/"><b>🏆 学习排行榜</b><span>按累计学习时长排名 · 看看自己排第几</span></a>
     <a class="qcard" href="/playground/"><b>代码练习场</b><span>Linux 命令 + Tcl 代码 · 按课程顺序练 · 浏览器里直接跑</span></a>
     <a class="qcard" href="/interview/"><b>面试实战题库</b><span>十四轮真实 PR 面试加立芯专场 218 道真题 · 口语化参考答案 · 按追问逻辑组织</span></a>
+    <a class="qcard" href="/flow-lab/"><b>完整 Flow 实战</b><span>一颗小芯片 netlist → GDS 全程推演 · 真实命令与报告 · 三个坑让你按报告定位</span></a>
     <a class="qcard" href="/glossary/"><b>术语表</b><span>{nterm} 条中英对照 · 按阶段筛选</span></a>
     <a class="qcard" href="/abbr/"><b>缩写解码</b><span>PR 里的三字母缩写 · 按场景分七组一页查</span></a>
     <a class="qcard" href="/cheatsheet/"><b>命令速查</b><span>Tcl / Linux 常用命令一页查</span></a>
@@ -1409,7 +1410,7 @@ def build_home(lessons, nterm, plan):
 # 这些页面也计学习时长（与 server/app.py 的 EXTRA_STUDY_PAGES 对应）。
 STUDY_SUBPAGES = ("playground", "glossary", "abbr",
                   "cheatsheet", "interview", "search", "progress", "leaderboard",
-                  "animation",
+                  "animation", "flow-lab",
                   "3d/placement", "3d/dft", "3d/powerplan", "3d/floorplan",
                   "3d/cts", "3d/routing", "3d/sta", "3d/power",
                   "3d/signoff", "3d/synthesis")
@@ -1547,6 +1548,7 @@ def build_subpages(lessons, nterm):
     build_interview()
     build_animation()
     build_teaching3d()
+    build_flow_lab()
 
 
 # 面试题库的阶段归属：与 content/_interview.md 的 27 个 :::interview 块按文件
@@ -1801,6 +1803,12 @@ def build_cheatsheet():
     build_static("cheatsheet", "_cheatsheet.md", "命令速查", "常用命令一页查，按工具分组。")
 
 
+def build_flow_lab():
+    """完整 flow 实战：一颗小芯片 netlist → GDS 的全程推演，含三个埋坑。"""
+    build_static("flow-lab", "_flow-lab.md", "完整 Flow 实战",
+                 "从网表到 GDS 走一遍完整流程：每步真实命令与报告，中途三个坑按报告定位修掉。")
+
+
 # ---------------------------------------------------------------- B 站 toy 动画嵌入
 # B 站 toy 页外壳（www.bilibili.com/toy/...）自带防嵌套脚本：
 #   if(window.self!==window.top){window.top.location.replace(...)}
@@ -1948,6 +1956,9 @@ TEACHING3D_LIST = """<style>
   .t3d-card b{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
   .t3d-card b i{font-style:normal;font-size:11px;font-weight:600;color:var(--dim);white-space:nowrap}
   .t3d-card b i.has-wrong{color:#a83734}
+  /* 实战卡：与九门课区分开，用描边而不是实心，暗示「不是一门课，是一次演练」 */
+  .t3d-card-lab{border:1px dashed #b9cbdb;background:#fbfdff}
+  .t3d-card-lab b{color:#17558c}
   .t3d-card em{font-style:normal;font-size:12.5px;font-weight:600;color:var(--brand);margin-top:4px}
   /* 手机上九格横排会压到每格 56px、字全挤成一列，改成两列并把箭头去掉 */
   @media (max-width:560px){
@@ -1969,6 +1980,11 @@ __FLOW2__
 </div>
 <div class="t3d-grid">
 __CARDS__
+  <a class="qcard t3d-card t3d-card-lab" href="/flow-lab/">
+    <b>完整 Flow 实战<i>netlist → GDS</i></b>
+    <span>一颗 42 万实例的小芯片走完整流程：每步真实命令与报告，中途埋三个坑，按报告定位修掉</span>
+    <em>进入实战 →</em>
+  </a>
 </div>
 <script>
 /* 每张卡片报一下「还有几道错题没清」。未登录时接口 401，这里静默跳过，

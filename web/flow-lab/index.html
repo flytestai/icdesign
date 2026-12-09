@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-build="29c832286cd1">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IC后端</title>
+<meta name="description" content="一颗小芯片从网表到 GDS 的完整推演：每步真实命令、真实报告、判断依据，中途故意埋三个坑，让你按报告定位并修掉。">
+<link rel="icon" href="/assets/logo.svg?v=29c832286cd1" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/app.css?v=29c832286cd1">
+<script>
+/* 旧页面自愈（内联，必须写在这里）。
+   为什么不能用 app.js：app.js 本身也可能被缓存成旧版，那样这段检测
+   根本不会执行 —— 这正是「改了看不见」反复发生的原因。
+   内联脚本随 HTML 一起走，只要 HTML 是新的就一定能跑到。
+   页面上的 data-build 是构建指纹，/api/health 返回服务端当前指纹；
+   两者不一致说明手里是旧页面 → 换 URL 重新取一次，绕开缓存层。
+   注意：HEAD 用 str.format 渲染，本段 JS 的花括号必须写成 {{ }}。 */
+(function () {
+  try {
+    var el = document.documentElement;
+    var local = el && el.getAttribute('data-build');
+    if (!local) return;
+    fetch('/api/health', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !d.build || d.build === local) return;
+        var KEY = 'icl.healed';
+        if (sessionStorage.getItem(KEY) === d.build) return;
+        sessionStorage.setItem(KEY, d.build);
+        var u = new URL(location.href);
+        u.searchParams.set('_v', d.build);
+        location.replace(u.toString());
+      })
+      .catch(function () { });
+  } catch (e) { }
+})();
+
+/* 首页/导读页的「✓ 已完成」标记（内联，同样不依赖 app.js）。
+   用户反复反馈「首页阶段三学完了还是不显示已完成」，追了几轮发现
+   服务端与 app.js 都是对的 —— 是他浏览器里的 app.js 是旧缓存，
+   旧版里根本没有绘制标记的代码。只要标记逻辑放在 app.js 里，
+   这个死循环就永远存在。
+
+   所以把最小必要逻辑内联到 HTML：读 /api/progress（按账号，服务器唯一数据源），
+   给 #stage-3 等区域的课时行打 done 类和「✓ 已完成」徽章。
+   app.js 里那份仍然保留（处理导读页表格等更复杂的场景），
+   两边都执行也只是重复设置同一个 class，幂等不冲突。 */
+(function () {
+  function paint() {
+    // 课时行有 data-period，导读行没有（它是 .lrow.guide），
+    // 两者都要处理，否则导读行的 ✓ 永远画不出来。
+    var rows = document.querySelectorAll('.lrow[data-period], .lrow.guide');
+    if (!rows.length) return;
+    // ★ 只用 /api/progress（它自带 lessons 章节索引，且是 no-store）。
+    // 不要再去拉 /data/catalog.json：那个静态文件曾因缺 Cache-Control
+    // 被浏览器启发式缓存成旧版，新加的课程查不到 → 绘制直接 return →
+    // 用户看到的永远是「什么都没画」。这是三轮「修了还是不行」的真凶。
+    fetch('/api/progress', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        var done = {};
+        var byId = {};
+        if (d && d.lessons) {
+          Object.keys(d.lessons).forEach(function (lid) {
+            byId[lid] = { id: lid, chapters: d.lessons[lid].map(function (c) { return { id: c }; }) };
+          });
+        }
+        if (d && d.items) {
+          d.items.forEach(function (it) {
+            if (it.done) done[it.lesson + '/' + it.chapter] = 1;
+          });
+        }
+        apply(rows, byId, done);
+        // 接口异常时（未登录 401 等）无从判断，保持原样不画
+      })
+      .catch(function () { });
+  }
+
+  function apply(rows, byId, done) {
+    Array.prototype.forEach.call(rows, function (row) {
+      var href = row.getAttribute('href') || '';
+      // 用字符类避免 \/ 转义（Python 的 str.format 会对此告警）
+      var m = href.match(new RegExp('^/lesson/([^#/]+)'));
+      if (!m) return;
+      var L = byId[m[1]];
+      if (!L) return;
+      var chs = L.chapters || [];
+      if (!chs.length) return;
+      var n = 0;
+      chs.forEach(function (c) { if (done[m[1] + '/' + c.id]) n++; });
+      var full = n === chs.length;
+      row.classList.toggle('done', full);
+      row.classList.toggle('partial', !full && n > 0);
+      var lno = row.querySelector('.lno');
+      if (lno) {
+        if (!lno.getAttribute('data-n')) lno.setAttribute('data-n', lno.textContent.trim());
+        // 与 app.js 保持一致：普通课程行（非课时行）学完就把编号换成 ✓；
+        // 课时行的编号是 01/02…，要保留，完成状态靠右侧徽章表达。
+        var isPeriod = row.hasAttribute('data-period');
+        if (full && !isPeriod) {
+          lno.textContent = '✓';
+        } else if (lno.getAttribute('data-n')) {
+          lno.textContent = lno.getAttribute('data-n');
+        }
+      }
+      if (full && !row.querySelector('.ldone')) {
+        var lh = row.querySelector('.lh');
+        if (lh) lh.insertAdjacentHTML('beforebegin', '<span class="ldone">✓ 已完成</span>');
+      }
+      if (!full && n > 0 && !row.querySelector('.lpart')) {
+        var lh2 = row.querySelector('.lh');
+        if (lh2) lh2.insertAdjacentHTML('beforebegin', '<span class="lpart">' + n + '/' + chs.length + '</span>');
+      }
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', paint);
+  } else {
+    paint();
+  }
+})();
+</script>
+</head>
+<body data-page="flow-lab" data-lesson="flow-lab">
+<header class="top">
+  <a class="logo" href="/"><img class="mark" src="/assets/logo.svg?v=29c832286cd1" alt="IC 后端学院"><b>IC 后端学院</b><i>Backend Academy</i></a>
+  <nav class="top-nav"><a href="/">课程</a><a href="/3d/">3D教学</a><a href="/playground/">练习场</a><a href="/interview/">面试</a><a href="/animation/">动画</a><a href="/glossary/">术语</a><a href="/abbr/">缩写</a><a href="/cheatsheet/">速查</a><a href="/search/">搜索</a><a href="/progress/">进度</a><a href="/leaderboard/">排行</a></nav>
+  <div class="top-right"><span class="lp-time" id="lp-time" title="本页累计学习时长"></span><a class="ghost" href="/">← 课程</a>
+<div id="userchip" class="userchip" hidden>
+  <span class="uc-ava" id="uc-ava" aria-hidden="true"></span>
+  <span class="uc-name" id="uc-name"></span>
+  <span class="uc-role" id="uc-role" hidden>管理员</span>
+  <a id="uc-admin" href="/admin" hidden>审核管理</a>
+  <button id="uc-logout" type="button">退出</button>
+</div>
+<script>
+(function(){
+  fetch('/api/auth/me').then(function(r){return r.ok?r.json():Promise.reject();}).then(function(u){
+    var el=document.getElementById('userchip');
+    if(!el)return;
+    el.hidden=false;
+    var n=u.name||'学员';
+    document.getElementById('uc-ava').textContent=n.charAt(0);
+    document.getElementById('uc-name').textContent=n;
+    if(u.role==='admin'){
+      document.getElementById('uc-admin').hidden=false;
+      document.getElementById('uc-role').hidden=false;
+    }
+    document.getElementById('uc-logout').addEventListener('click',function(){
+      fetch('/api/auth/logout',{method:'POST'}).then(function(){location.href='/login';});
+    });
+  }).catch(function(){});
+})();
+</script></div>
+</header>
+<main class="sub">
+<div class="sub-h"><h1>完整 Flow 实战</h1><p>一颗小芯片从网表到 GDS 的完整推演：每步真实命令、真实报告、判断依据，中途故意埋三个坑，让你按报告定位并修掉。</p></div><article class="art"><h2 id="chip">这颗芯片是什么</h2>
+<p>不是玩具例子，是一个规模刚好能跑完、又足够暴露真实问题的设计：</p>
+<div class="tbl"><table><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>工艺</td><td>28nm LP，9 层金属（M1~M9）</td></tr><tr><td>规模</td><td>约 42 万实例（含时序单元 3.1 万）</td></tr><tr><td>面积</td><td>1.6 mm × 1.6 mm = 2.56 mm²</td></tr><tr><td>目标频率</td><td>800 MHz（周期 1250 ps）</td></tr><tr><td>电源</td><td>0.99 V 单电压域，1 个 power domain</td></tr><tr><td>时钟</td><td>1 个主时钟 clk（800 MHz）+ 1 个慢时钟 cfg_clk（50 MHz）</td></tr><tr><td>存储</td><td>4 个 SRAM（2 个 8KB、2 个 16KB）</td></tr><tr><td>IO</td><td>128 个数字 IO + 2 个模拟块（模拟块给黑盒 + dont_touch）</td></tr></tbody></table></div>
+<p>选这个规模的理由：<strong>42 万实例跑一次完整 flow 大约 2~4 小时</strong>，可以真跑；同时又一定会在 CTS、routing、signoff 三处暴露问题，不会一路绿灯。</p>
+<div class="tip"><div class="tip-h">小技巧</div><p><strong>一句话预期</strong></p>
+<p>下面每一步都给出「应该看到什么数字」。你跑出来如果对不上，先别怀疑流程，先回去核对输入文件版本——实战里 80% 的异常都是版本问题，不是命令问题。</p></div>
+<h2 id="input">第 0 步：清点输入</h2>
+<p>在敲任何命令之前，先把这七份文件核对齐。少一份，后面必然在某处报错，而报错信息通常不会告诉你「缺的是这个」。</p>
+<div class="tbl"><table><thead><tr><th>文件</th><th>内容</th><th>版本核对方式</th></tr></thead><tbody><tr><td><code>netlist.v</code></td><td>综合后的门级网表</td><td>与综合日志的 release tag 对齐</td></tr><tr><td><code>.lib</code> / <code>.db</code></td><td>多 corner 时序库（ss/tt/ff）</td><td><code>grep</code> 版本字符串，与 PDK 一致</td></tr><tr><td><code>.lef</code></td><td>单元与 macro 的物理抽象</td><td>tech lef + cell lef 两套都要</td></tr><tr><td><code>.def</code></td><td>macro 摆放与 floorplan（可选，也可在工具里做）</td><td>与 netlist 同一次 release</td></tr><tr><td><code>.sdc</code></td><td>约束</td><td><strong>必须是综合后写出的那份</strong>，不能用手写初版</td></tr><tr><td><code>rcx</code> / QRC tech</td><td>寄生提取规则</td><td>与工艺 corner 对应</td></tr><tr><td><code>upf</code> / <code>cpf</code></td><td>电源意图（本课单域，可省）</td><td>—</td></tr></tbody></table></div>
+<div class="code"><div class="code-h"><span class="code-lang">bash</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 实战最省时间的一步：先算 md5，把版本钉死</span><span class="ln ">md5sum netlist.v *.lib *.lef *.sdc | tee inputs.md5</span><span class="ln "> </span><span class="ln cmt"># 检查网表里有没有 latch、有没有黑盒</span><span class="ln ">grep -c &quot;LATCH&quot; netlist.v          # 期望 0</span><span class="ln ">grep -c &quot;SRAM_8K\|SRAM_16K&quot; netlist.v   # 期望 4 个实例</span></code></pre></div>
+<div class="pit"><div class="pit-h">常见坑 · 第一个坑提前说清楚</div><div class="pit-b"><p>很多人会拿「综合时用的初版 SDC」去跑 PR，而不是「综合后 <code>write_sdc</code> 出来的那份」。这两份在 <strong>clock 定义与 uncertainty 上通常一致，但 exception path 会被综合工具补全过</strong>——用初版会多出一批假违例，你会花两天去追一条本来就不该检查的路径。</p></div></div>
+<h2 id="import">第 1 步：导入与设计检查</h2>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># ---- 启动 ----</span><span class="ln ">innovus -no_gui -overwrite          ;# 批处理模式，日志走 stdout</span><span class="ln "> </span><span class="ln cmt"># ---- 读设计 ----</span><span class="ln ">setDesignMode -process 28</span><span class="ln ">read_mmmc        mmmc.tcl           ;# 多 corner 配置</span><span class="ln ">read_physical    -lef {tech.lef cells.lef sram.lef}</span><span class="ln ">read_netlist     netlist.v</span><span class="ln ">read_sdc         post_synth.sdc</span><span class="ln ">init_design</span><span class="ln "> </span><span class="ln cmt"># ---- 必做的三项检查 ----</span><span class="ln ">checkDesign -all &gt; rpt/checkDesign.rpt</span><span class="ln ">check_timing    &gt; rpt/checkTiming.rpt</span><span class="ln ">report_property_checks &gt; rpt/prop.rpt</span></code></pre></div>
+<p><strong>该看到什么</strong>：</p>
+<div class="tbl"><table><thead><tr><th>检查</th><th>期望结果</th><th>不正常时的含义</th></tr></thead><tbody><tr><td><code>checkDesign</code></td><td>0 error，可能的 warning 是非阻塞的</td><td>有 <code>&lt;ADD&gt;</code> 缺失单元 = lef 不全或网表引用了库里没有的 cell</td></tr><tr><td><code>check_timing</code></td><td>0 unconstrained</td><td>有输出 = 有时钟没定义，或 cfg_clk 域的端口没约束</td></tr><tr><td><code>report_property_checks</code></td><td>无 PG 悬空</td><td>电源连接没映射</td></tr></tbody></table></div>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># checkDesign 里最该盯的三行（真实日志节选）</span><span class="ln ">Net  count: 412,880</span><span class="ln ">Inst count: 421,306</span><span class="ln ">Warning: 12 instances have no location. (正常，还没做 floorplan)</span><span class="ln ">Error  : 0</span></code></pre></div>
+<div class="pit"><div class="pit-h">常见坑 · 坑 ①：setup 违例 −112 ps（埋在这里，但到第 4 步才显形）</div><div class="pit-b"><p>这份 design 里有一条路径，从 <code>u_core/u_dsp/mult_reg[31]</code> 到 <code>u_core/u_dsp/acc_reg[31]</code>，组合逻辑 38 级，是综合时为了省面积把流水线砍掉一级留下的。在这个阶段它看不出来，到 placement 后跑时序就会冒出 −112 ps。<strong>记住这条路径，第 4 步我们要回来处理它。</strong></p></div></div>
+<h2 id="floorplan">第 2 步：Floorplan 与电源规划</h2>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># ---- die / core ----</span><span class="ln ">floorPlan -site core -d 1600 1600 8 8 8 8 -r 1.0 0.70 8 8 8 8</span><span class="ln "> </span><span class="ln cmt"># ---- 摆 macro：4 个 SRAM 贴边、留通道 ----</span><span class="ln ">placeInstance u_sram0 120 120  R0</span><span class="ln ">placeInstance u_sram1 120 1380 R0</span><span class="ln ">placeInstance u_sram2 1320 120 R0</span><span class="ln ">placeInstance u_sram3 1320 1380 R0</span><span class="ln "> </span><span class="ln cmt"># ---- 电源网格：ring + stripe ----</span><span class="ln ">addRing  -nets {VDD VSS} -type core_rings -layer {top M9 bottom M9 left M8 right M8} \</span><span class="ln ">         -width 6 -spacing 2 -offset 4</span><span class="ln ">addStripe -nets {VDD VSS} -layer M8 -width 4 -spacing 2 -set_to_set_distance 40 \</span><span class="ln ">          -start_from left -stop 1</span><span class="ln ">addStripe -nets {VDD VSS} -layer M7 -width 2 -spacing 1 -set_to_set_distance 20 \</span><span class="ln ">          -start_from bottom -stop 1</span><span class="ln "> </span><span class="ln cmt"># ---- 必须做的检查 ----</span><span class="ln ">checkPGConnectivity &gt; rpt/pg.rpt</span><span class="ln ">verifyPowerVia      &gt; rpt/pgvia.rpt</span></code></pre></div>
+<p><strong>该看到什么</strong>：core 利用率约 <strong>70%</strong>（1.6×1.6 里扣掉 IO 环、macro、通道后剩约 1.18 mm² 给 42 万实例）。IR drop 预期在 <strong>3~5% VDD</strong> 之内。如果 checkPGConnectivity 报「N 个 instance 未连 PG」，通常是 std cell 的 rail 与 stripe 没打通（rail 在 M1，stripe 从 M7/M8 下来，中间要有 via stack）。</p>
+<div class="pit"><div class="pit-h">常见坑 · 坑 ②：IR drop 超标的伏笔（到第 6 步才显形）</div><div class="pit-b"><p>这里 stripe 间距给了 40 µm / 20 µm，按经验是够的。但这个设计有个隐藏问题：<strong>DSP 块是全片功耗密度最高的区域（约 0.42 W/mm²），而它正好落在两条 M8 stripe 的正中间</strong>。第 6 步做 IR 分析时会看到那一块达到 8.7% VDD，超出 5% 的门限。<strong>记住这个位置，第 6 步回来修。</strong></p></div></div>
+<h2 id="place">第 3 步：Placement</h2>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">setPlaceMode -congEffort high -timingDriven 1 -moduleDriven 1</span><span class="ln ">place_opt_design</span><span class="ln "> </span><span class="ln cmt"># ---- 结果检查 ----</span><span class="ln ">reportCongestion  -hotSpot 20 &gt; rpt/cong_place.rpt</span><span class="ln ">reportDesign      -numPaths 1 &gt; rpt/place.rpt</span><span class="ln ">checkPlace        &gt; rpt/legal.rpt</span></code></pre></div>
+<p><strong>该看到什么</strong>：</p>
+<div class="tbl"><table><thead><tr><th>指标</th><th>期望</th><th>不对说明什么</th></tr></thead><tbody><tr><td>利用率</td><td>68~72%</td><td>超过 75% 后面 routing 必爆</td></tr><tr><td>全局拥塞</td><td>无 GRC overflow</td><td>有 overflow 要先解，别往下走</td></tr><tr><td>setup WNS</td><td>≥ −50 ps</td><td>这里会看到 −112 ps（坑①）</td></tr><tr><td>setup TNS</td><td>量级与 WNS 匹配</td><td>TNS 很大而 WNS 很小 = 公共项问题</td></tr><tr><td>max_transition 违例</td><td>0</td><td>有就是 DRV 没清干净</td></tr></tbody></table></div>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># place_opt_design 后的真实时序汇总（节选）</span><span class="ln ">Type       Setup     Hold</span><span class="ln ">WNS       -0.112      0.021   ns</span><span class="ln ">TNS      -18.640      0.000   ns</span><span class="ln ">Violating Paths  84       0</span></code></pre></div>
+<div class="note"><div class="note-h">现在处理坑 ①：−112 ps 怎么修</div><p>先别急着 optDesign。按 STA 那一课的方法先定位：<code>report_timing -max_paths 5</code> 看这条路径的 Incr 分布。</p>
+<p><strong>你会看到</strong>：38 级逻辑里有 22 级是那条 32 位乘法器链，逻辑延迟占了总延迟的 74%。这时候 upsize / 降 Vt / 插 buffer 都只能改善几十 ps——<strong>病根在级数，不在优化力度</strong>。</p>
+<p><strong>三种选择，代价完全不同</strong>：</p>
+<ol><li><strong>在 PR 里硬修</strong>：optDesign -drv + 降 Vt，能拿回 30~50 ps，还差 60 ps 以上。失败。</li><li><strong>回综合降 area 权重重跑</strong>：让工具给这条路径换更快的实现，通常能拿回 80~120 ps。代价是整片面积涨 4~6%，且要重跑综合 + 重新导入。</li><li><strong>回 RTL 加一级流水</strong>：彻底解决，能拿回 400 ps 以上。代价是接口时序变了、功能要重新验证、DFT 要重插。<strong>这是正解，但通常来不及。</strong></li></ol>
+<p>真实项目里的选择往往是 <strong>②+①组合</strong>：回综合拿回大头，PR 里补剩下的余量。这也是为什么第 0 步说「版本钉死」很重要——回综合意味着后面所有步骤都要重跑。</p></div>
+<h2 id="cts">第 4 步：CTS</h2>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">create_ccopt_clock_tree_spec -file ccopt.spec</span><span class="ln ">source ccopt.spec</span><span class="ln ">ccopt_design -cts</span><span class="ln "> </span><span class="ln cmt"># ---- skew / latency 检查 ----</span><span class="ln ">report_ccopt_skew_groups &gt; rpt/skew.rpt</span><span class="ln ">report_timing -max_paths 3 &gt; rpt/timing_cts.rpt</span></code></pre></div>
+<p><strong>该看到什么</strong>：主时钟树 latency 约 <strong>350~450 ps</strong>，skew 控制在 <strong>±40 ps</strong> 以内（周期的 3~5%）。cfg_clk 作为慢时钟，树规模小，latency 应明显小于主时钟——<strong>但如果两者 latency 差太多，跨域路径会有问题</strong>，这里要注意。</p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># report_ccopt_skew_groups 节选</span><span class="ln ">Clock      Sinks   Latency   Skew    Insertion</span><span class="ln ">clk        31,842  412 ps    38 ps   6 levels</span><span class="ln ">cfg_clk      904   186 ps    21 ps   4 levels</span></code></pre></div>
+<div class="tip"><div class="tip-h">小技巧</div><p><strong>CTS 后必须回头看的两件事</strong></p>
+<p>① <strong>setup 的 WNS 会变</strong>：CTS 把时钟 latency 算进去了，之前 placement 的数字会整体偏移。别拿两个阶段的 WNS 直接比较。 ② <strong>hold 开始出现违例</strong>：CTS 前时钟是理想的，所有 FF 同一时刻采样；CTS 后真实 skew 出现，最短路径可能冲过捕获沿。<strong>这个阶段 hold 违例是正常的，要等 routing 后用真实寄生再修</strong>，现在修会被后面的线延迟推翻。</p></div>
+<h2 id="route">第 5 步：Routing</h2>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">setRouteMode -earlyGlobalMaxRouteLayer M7 -earlyGlobalMinRouteLayer M2</span><span class="ln ">routeDesign</span><span class="ln "> </span><span class="ln cmt"># ---- 三阶段结果 ----</span><span class="ln ">reportCongestion -hotSpot 20 &gt; rpt/cong_route.rpt</span><span class="ln ">checkRoute       &gt; rpt/route_check.rpt</span><span class="ln ">report_timing    -max_paths 5 &gt; rpt/timing_route.rpt</span></code></pre></div>
+<p><strong>该看到什么</strong>：</p>
+<div class="tbl"><table><thead><tr><th>指标</th><th>期望</th><th>不对时的含义</th></tr></thead><tbody><tr><td>DRC 违例</td><td>0（或极少，可修）</td><td>几十条以上 = 拥塞或层分配问题</td></tr><tr><td>全局 overflow</td><td>0</td><td>有 = 得回 placement 降低密度或调整 macro</td></tr><tr><td>setup WNS</td><td>≥ −30 ps</td><td>线延迟进来后通常比 CTS 差一点</td></tr><tr><td>hold WNS</td><td>−20 ~ −60 ps</td><td>正常，下一步修</td></tr></tbody></table></div>
+<div class="pit"><div class="pit-h">常见坑 · 坑 ③：DRC 违例 47 条（这一步显形）</div><div class="pit-b"><p>跑完 <code>checkRoute</code> 会看到 47 条 DRC，主要集中在 <strong>SRAM 出 pin 的区域</strong>。这不是工具没布好，是 macro 的 pin 密度太高、出线通道不够。</p>
+<p><strong>怎么定位</strong>：先看 DRC 的类型分布，不要一条条看。</p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 按类型聚合，一眼看出主因</span><span class="ln ">checkRoute -type summary</span><span class="ln cmt">#   Spacing    : 31</span><span class="ln cmt">#   Short      : 12</span><span class="ln cmt">#   MinArea    : 4</span></code></pre></div>
+<p>31 条 spacing + 12 条 short 集中在一处 = <strong>局部拥塞</strong>，不是全局问题。<strong>三种修法</strong>：</p>
+<ol><li><strong>给该区域加 halo</strong>：在 macro 四周留出禁止摆放区，让出线有空间。代价是面积利用率下降。</li><li><strong>调整 macro pin 的访问方向</strong>：让出线走更宽的那一侧。</li><li><strong>局部降低密度</strong>：把这块的 filler 抽掉一部分，给布线让路。</li></ol>
+<p>实际做法是 ①+③：<code>createPlaceBlockage -box {…} -type halo</code> 留通道，再重跑 place 到 route。<strong>注意：DSP 块附近的那 12 条 short 中，有 5 条是 M8 电源 stripe 与信号线打架</strong>——这正是坑 ② 的伏笔在布线阶段的第一次显现。</p></div></div>
+<h2 id="sta">第 6 步：寄生提取与时序签核</h2>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># ---- 提取 ----</span><span class="ln ">extractRC</span><span class="ln ">rcOut -spef post_route.spef</span><span class="ln "> </span><span class="ln cmt"># ---- 多 corner 时序 ----</span><span class="ln ">set_analysis_view -setup {ss_0p99v_125c} -hold {ff_1p10v_m40c}</span><span class="ln ">timeDesign -postRoute -prefix postroute</span><span class="ln "> </span><span class="ln cmt"># ---- 报告 ----</span><span class="ln ">report_timing -max_paths 10 -path_group reg2reg &gt; rpt/setup.rpt</span><span class="ln ">report_timing -max_paths 10 -delay_type min    &gt; rpt/hold.rpt</span><span class="ln ">report_constraint -all_violators               &gt; rpt/drv.rpt</span></code></pre></div>
+<p><strong>该看到什么</strong>：真实寄生进来后，setup WNS 通常会比 routing 阶段再差 20~40 ps（因为 route 阶段的估计偏乐观）。hold 违例数会明显增加。</p>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># timeDesign -postRoute 汇总（关键行）</span><span class="ln ">Setup: WNS -0.062  TNS -4.210  Violating 31</span><span class="ln ">Hold : WNS -0.048  TNS -1.880  Violating 156</span></code></pre></div>
+<div class="note"><div class="note-h">修 hold 的正确姿势</div><p>hold 违例 156 条，看着吓人，但修起来比 setup 简单得多——<strong>hold 只需要「加延迟」，方向是确定的</strong>：</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">setOptMode -holdTargetSlack 0.02 -fixHoldAllowSetupTnsDegrade false</span><span class="ln ">optDesign -postRoute -hold</span><span class="ln ">timeDesign -postRoute -prefix hold_fixed</span></code></pre></div>
+<p>关键参数是 <code>-fixHoldAllowSetupTnsDegrade false</code>：<strong>禁止为了修 hold 而把 setup 弄坏</strong>。不加这一句，工具会大量降 Vt 或加 buffer，setup 立刻反弹，你就进入「修 hold 坏 setup、修 setup 坏 hold」的死循环。</p></div>
+<h2 id="ir">第 6.5 步：回到坑 ②——IR drop 超标</h2>
+<p>这一步很多人会跳过，直到 signoff 才发现。正确顺序是<strong>routing 之后、时序收敛之前</strong>就做一次 IR 分析。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 用真实功耗数据做动态 IR</span><span class="ln ">set_power_analysis_mode -method static -create_dynamic_current_waveform true</span><span class="ln ">set_default_switching_activity -input_activity 0.2 -period 1.25</span><span class="ln ">report_power        &gt; rpt/power.rpt</span><span class="ln ">analyze_power_grid  -net VDD -outfile rpt/ir.rpt</span></code></pre></div>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># analyze_power_grid 节选</span><span class="ln ">Worst IR drop : 86.1 mV  (8.70% of 0.99V)</span><span class="ln ">Location      : (832, 812)   ← DSP 块中心</span><span class="ln ">Violating instances : 2,140</span></code></pre></div>
+<p>8.70% 超出 5% 门限。<strong>位置就在第 2 步预判的那个点</strong>——两条 M8 stripe 正中间。</p>
+<div class="note"><div class="note-h">三条修法，按代价从低到高</div><ol><li><strong>加密 stripe（最直接）</strong>：把那 2 条 M8 stripe 之间插一条 M7 辅助 stripe，间距从 40 µm 降到 26 µm。代价是占掉约 3% 的 M7 布线资源，可能引起新的 DRC。<strong>这是首选</strong>，因为它不动逻辑。</li><li><strong>在 DSP 块内部加 local rail 增强</strong>：从 M7 stripe 往下多打 via stack 到 M2，降低局部电阻。代价是 via 占用面积。</li><li><strong>降低 DSP 块功耗</strong>：降频、关掉部分逻辑、或者用 clock gating。代价是性能。</li></ol>
+<p>实际做 ①，重跑 IR 应该看到从 8.70% 降到 <strong>4.2% 左右</strong>。但<strong>加了 stripe 之后必须重跑 DRC 与时序</strong>——新增的金属会改变寄生，也可能和信号线打架。</p></div>
+<h2 id="signoff">第 7 步：Signoff</h2>
+<p>到这里所有该修的坑都修完了，做最后一轮完整签核。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># ---- 时序：所有 corner ----</span><span class="ln ">foreach view {ss_0p99v_125c ff_1p10v_m40c tt_1p00v_25c} {</span><span class="ln ">    set_analysis_view -setup $view -hold $view</span><span class="ln ">    timeDesign -signoff -prefix signoff_$view</span><span class="ln ">}</span><span class="ln "> </span><span class="ln cmt"># ---- 物理验证（Calibre）----</span><span class="ln cmt"># calibre -drc  -hier -turbo runset_drc.svrf</span><span class="ln cmt"># calibre -lvs  -hier -turbo runset_lvs.svrf</span><span class="ln cmt"># calibre -erc  -hier -turbo runset_erc.svrf</span><span class="ln "> </span><span class="ln cmt"># ---- 输出 ----</span><span class="ln ">defOut -floorplan -netlist -routing final.def</span><span class="ln ">saveNetlist -includePhysicalCell final.v</span><span class="ln ">write_sdf final.sdf</span></code></pre></div>
+<p><strong>签核判据（全部满足才放行）</strong>：</p>
+<div class="tbl"><table><thead><tr><th>项</th><th>门限</th><th>本设计最终值</th></tr></thead><tbody><tr><td>Setup WNS（所有 corner 最差）</td><td>≥ 0</td><td>+0.018 ns</td></tr><tr><td>Hold WNS（所有 corner 最差）</td><td>≥ 0</td><td>+0.006 ns</td></tr><tr><td>DRC</td><td>0</td><td>0（含新增 stripe 后重跑）</td></tr><tr><td>LVS</td><td>clean</td><td>clean</td></tr><tr><td>Antenna</td><td>0</td><td>0</td></tr><tr><td>IR drop（静态+动态）</td><td>≤ 5% VDD</td><td>4.2%</td></tr><tr><td>EM</td><td>无违例</td><td>无</td></tr><tr><td>面积</td><td>≤ 2.56 mm²</td><td>2.56 mm²</td></tr></tbody></table></div>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 最终 GDS</span><span class="ln cmt"># strmout -library final.gds -topCell top -layerMap layer.map</span><span class="ln ">-rw-r--r-- 1 user user 184M  final.gds</span></code></pre></div>
+<h2 id="review">复盘：三个坑的共同点</h2>
+<p>回头看，三个坑没有一个是「命令写错了」：</p>
+<div class="tbl"><table><thead><tr><th>坑</th><th>表面现象</th><th>真实病根</th><th>发现阶段</th><th>修复要回退到哪</th></tr></thead><tbody><tr><td>① setup −112 ps</td><td>时序违例</td><td>综合时砍掉了一级流水线，38 级逻辑</td><td>placement</td><td>综合甚至 RTL</td></tr><tr><td>② IR 8.7%</td><td>电学超标</td><td>DSP 高功耗区正好落在 stripe 正中间</td><td>routing 后 IR 分析</td><td>floorplan 的电源规划</td></tr><tr><td>③ DRC 47 条</td><td>布不通</td><td>macro pin 密度高 + 电源 stripe 抢通道</td><td>routing</td><td>placement 的 halo</td></tr></tbody></table></div>
+<div class="pit"><div class="pit-h">常见坑 · 这张表是这一课最该记住的东西</div><div class="pit-b"><p><strong>物理实现阶段的每一个违例，病根几乎都在更早的阶段</strong>。所以真实项目的收敛策略不是「在最后一层疯狂修」，而是：</p>
+<ul><li><strong>每完成一步就做该步的检查，别攒到最后</strong>——攒到最后你会发现要同时回退三个阶段。</li><li><strong>越早的决策越贵</strong>：RTL 改一行，后面全重跑；但如果在 routing 才发现，你已经花了三天。</li><li><strong>迭代是常态</strong>：真实项目从 netlist 到 GDS 通常要 3~5 轮完整迭代，不是一遍过。<strong>能一遍过的只有教学案例。</strong></li></ul></div></div>
+<h2 id="script">一条命令流骨架</h2>
+<p>把上面所有步骤压成一份可读的流程脚本。真实项目里这份脚本会有多 corner 循环、断点续跑、失败回滚，但骨架就是这个。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># ============ flow.tcl ============</span><span class="ln ">set DESIGN top</span><span class="ln ">set OUT    ./out</span><span class="ln "> </span><span class="ln cmt"># 0. 输入钉死</span><span class="ln cmt">#    md5sum netlist.v *.lib *.lef *.sdc &gt; inputs.md5</span><span class="ln "> </span><span class="ln cmt"># 1. 导入</span><span class="ln ">read_mmmc     mmmc.tcl</span><span class="ln ">read_physical -lef {tech.lef cells.lef sram.lef}</span><span class="ln ">read_netlist  netlist.v</span><span class="ln ">read_sdc      post_synth.sdc</span><span class="ln ">init_design</span><span class="ln ">checkDesign -all &gt; $OUT/checkDesign.rpt</span><span class="ln ">check_timing     &gt; $OUT/checkTiming.rpt</span><span class="ln "> </span><span class="ln cmt"># 2. Floorplan + 电源</span><span class="ln ">floorPlan -site core -d 1600 1600 8 8 8 8 -r 1.0 0.70 8 8 8 8</span><span class="ln ">source place_macro.tcl</span><span class="ln ">source pg_mesh.tcl</span><span class="ln ">checkPGConnectivity &gt; $OUT/pg.rpt</span><span class="ln "> </span><span class="ln cmt"># 3. Placement</span><span class="ln ">setPlaceMode -congEffort high -timingDriven 1</span><span class="ln ">place_opt_design</span><span class="ln ">reportCongestion -hotSpot 20 &gt; $OUT/cong_place.rpt</span><span class="ln "> </span><span class="ln cmt"># 4. CTS</span><span class="ln ">create_ccopt_clock_tree_spec -file ccopt.spec</span><span class="ln ">source ccopt.spec</span><span class="ln ">ccopt_design -cts</span><span class="ln ">report_ccopt_skew_groups &gt; $OUT/skew.rpt</span><span class="ln "> </span><span class="ln cmt"># 5. Routing</span><span class="ln ">setRouteMode -earlyGlobalMaxRouteLayer M7 -earlyGlobalMinRouteLayer M2</span><span class="ln ">routeDesign</span><span class="ln ">checkRoute -type summary &gt; $OUT/drc.rpt</span><span class="ln "> </span><span class="ln cmt"># 6. 提取 + 时序 + IR</span><span class="ln ">extractRC</span><span class="ln ">rcOut -spef $OUT/post_route.spef</span><span class="ln ">timeDesign -postRoute -prefix postroute</span><span class="ln ">optDesign -postRoute -hold</span><span class="ln ">timeDesign -postRoute -prefix hold_fixed</span><span class="ln ">analyze_power_grid -net VDD -outfile $OUT/ir.rpt</span><span class="ln "> </span><span class="ln cmt"># 7. 签核输出</span><span class="ln ">defOut -floorplan -netlist -routing $OUT/final.def</span><span class="ln ">write_sdf $OUT/final.sdf</span><span class="ln cmt"># strmout -library $OUT/final.gds -topCell $DESIGN -layerMap layer.map</span></code></pre></div>
+<h2 id="summary">十句话总结</h2>
+<ol><li><strong>版本对齐比命令正确重要</strong>：md5 钉死输入，80% 的异常源于版本错配。</li><li><strong>每一步都要看该步的报告</strong>，攒到最后必然要同时回退多个阶段。</li><li><strong>利用率 70% 是甜点</strong>：低于它浪费面积，高于 75% routing 必爆。</li><li><strong>CTS 后的 hold 违例先别修</strong>，等真实寄生进来一起修，否则白修。</li><li><strong>修 hold 必须锁 setup</strong>：<code>-fixHoldAllowSetupTnsDegrade false</code>。</li><li><strong>IR 分析要在 routing 后做</strong>，别等 signoff。</li><li><strong>DRC 按类型聚合看</strong>，不要一条条看——31 条 spacing = 一个拥塞点。</li><li><strong>物理违例的病根几乎都在更早的阶段</strong>：setup 回综合、IR 回电源规划、DRC 回 placement。</li><li><strong>越早的决策越贵</strong>：RTL 一行 vs routing 后三天。</li><li><strong>真实项目要 3~5 轮迭代</strong>，一遍过只存在于教学案例——包括这一课。</li></ol></article>
+</main>
+<script src="/assets/shell.js?v=29c832286cd1"></script>
+<script src="/assets/tcl.js?v=29c832286cd1"></script>
+<script src="/assets/page.js?v=29c832286cd1"></script>
+<script src="/assets/playground.js?v=29c832286cd1"></script>
+<script src="/assets/app.js?v=29c832286cd1"></script>
+<script src="/assets/aiwidget.js?v=29c832286cd1" defer></script>
+</body>
+</html>

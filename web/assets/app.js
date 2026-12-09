@@ -385,8 +385,10 @@
   var PAGE_STUDY = {
     lesson: 1, playground: 1, glossary: 1, abbr: 1,
     cheatsheet: 1, interview: 1, search: 1, progress: 1, leaderboard: 1,
-    /* 流程动画：整页就是一节课，当然要记。 */
-    animation: 1,
+/* 流程动画：整页就是一节课，当然要记。 */
+  animation: 1,
+  /* 完整 flow 实战：长篇技术推演，读它就是在学 */
+  'flow-lab': 1,
     /* 3D 互动教学：整节课就是一个全屏课件，读了多久就该记多久 */
     '3d/placement': 1, '3d/dft': 1, '3d/powerplan': 1, '3d/floorplan': 1,
 '3d/cts': 1, '3d/routing': 1, '3d/sta': 1, '3d/power': 1, '3d/signoff': 1,
