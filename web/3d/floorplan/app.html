@@ -75,6 +75,19 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--tx);
   font:400 10.5px/1 var(--mono);color:#a3b4c6;letter-spacing:.06em}
 .loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
   font:500 12px/1 var(--mono);color:var(--mut);letter-spacing:.14em;z-index:2}
+/* 悬停标签：跟着鼠标报出"这是什么、为什么在这儿" */
+.tip{position:absolute;left:0;top:0;z-index:5;pointer-events:none;opacity:0;
+  transform:translate(-50%,-148%);transition:opacity .12s;
+  font:500 11.5px/1.5 var(--mono);color:#16324a;letter-spacing:.01em;
+  background:rgba(255,255,255,.97);border:1px solid #c2d4e4;border-radius:8px;
+  padding:6px 10px;max-width:236px;white-space:normal;
+  box-shadow:0 5px 16px rgba(24,44,66,.15)}
+.tip.on{opacity:1}
+.tip::after{content:"";position:absolute;left:50%;bottom:-4px;width:7px;height:7px;
+  margin-left:-3.5px;background:rgba(255,255,255,.97);
+  border-right:1px solid #c2d4e4;border-bottom:1px solid #c2d4e4;transform:rotate(45deg)}
+/* 可拖物体悬停时给抓取手势 */
+#stage.grabbable #cv{cursor:grab}
 
 /* ---------- 右侧文档 ---------- */
 .doc{padding:56px 60px 120px;max-width:820px;min-width:0;overflow-x:hidden;background:var(--bg)}
@@ -202,8 +215,9 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
 
     <div class="scenePick" id="scenePick"></div>
     <div class="ctrls" id="ctrls"></div>
-    <div class="hint">拖拽旋转 · 滚轮缩放 · 右键平移</div>
+    <div class="hint">拖拽旋转 · 滚轮缩放 · 右键平移 · 悬停看说明 · 按住部件可拖</div>
     <div class="legend" id="legend"></div>
+    <div class="tip" id="tip"></div>
   </aside>
 
   <!-- ============ 文档 ============ -->
@@ -212,7 +226,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
     <header class="hero">
       <div class="tag">DIGITAL PHYSICAL DESIGN · FLOORPLAN</div>
       <h1>Floorplan：<br>决定这颗芯片长什么样</h1>
-      <p>placement 定单元位置、CTS 定节奏、routing 定通路——但它们全都在 <strong>floorplan 画好的框里</strong>干活。core 有多大、macro 摆哪儿、IO 朝哪边，这一步定下来的东西，后面 80% 的时序和拥塞问题都已经决定了。本页用 11 个 3D 场景拆开它。</p>
+      <p>placement 定单元位置、CTS 定节奏、routing 定通路——但它们全都在 <strong>floorplan 画好的框里</strong>干活。core 有多大、macro 摆哪儿、IO 朝哪边，这一步定下来的东西，后面 80% 的时序和拥塞问题都已经决定了。本页用 11 个 3D 场景拆开它——<strong>这一课的场景都能动手</strong>：把 macro 拖走看飞线变长、把 core 的边往里推看利用率涨、点一下 macro 让它翻面。悬停任意部件都会告诉你它是什么、为什么在这儿。</p>
     </header>
 
     <section id="s-what" data-scene="overview">
@@ -247,6 +261,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
       <div class="kicker">02 / 结构层级</div>
       <h2>Die · Core · IO · Macro：四个圈</h2>
       <p class="lead">一颗芯片从外到内是四层嵌套结构，记住这个层级，后面所有概念都能对上位置。</p>
+      <p><strong>别只读表——把鼠标移到左边任何一块上</strong>，它会自报身份和它为什么在那儿（die 为什么是 20 mm、电源 pad 为什么每 6 个插一对）。再点「剥掉一层」按钮，按标准单元 → macro → IO ring → core 的顺序一层层剥开，最后只剩一块光秃秃的 die。<em>四层嵌套是剥出来的，不是背出来的。</em></p>
       <table>
         <tr><th>名称</th><th>含义</th><th>说明</th></tr>
         <tr><td>Die</td><td>整块硅片的边界</td><td>切片道（scribe line）之内的全部区域，决定芯片面积与成本</td></tr>
@@ -295,7 +310,7 @@ die_h      = core_h + 2 * (io_ring_w + core_to_io_gap)
         <tr><td>70%~80%</td><td>需要精细的 placement 与布线优化</td><td>面积敏感产品</td></tr>
         <tr><td>&gt; 85%</td><td>拥塞严重，通常布不通</td><td>只在极小规模或特殊结构下成立</td></tr>
       </table>
-      <p>拖动「利用率」滑块，看 core 边界如何收缩：利用率越高，core 越小、单元越挤，<em>留给定单元挪动的空间也就越少</em>。</p>
+      <p><strong>用手推一下 core 的边界</strong>：光标移到任意一面绿色的墙上按住往内拖，利用率会跟着涨，墙的颜色也变——推到 88% 以上变红，再推就推不动了（已经贴着单元区）。这比拉滑块直观：你不是在调一个数字，而是在决定「还剩多少空间给布线」。</p>
       <div class="card tip">
         <h4>局部密度比整体利用率更关键</h4>
         <p>整体 65% 也可能布不通——只要某个区域局部密度到了 95%。所以 floorplan 阶段一定要看 <strong>density map</strong>，把高密度区和 macro 出口错开。这也是为什么 macro 不能随便塞在 core 中间。</p>
@@ -384,7 +399,7 @@ pad  推导：die_side_pad  = n_pad_单边 × pad_pitch  + 2 × IO 边距
         <li><strong>别放中间</strong>：core 正中的 macro 会把标准单元区切成两半，布线必须绕行</li>
         <li><strong>留通道</strong>：macro 之间和 macro 与 core 边界之间必须留出布线通道</li>
       </ol>
-      <p>点「修正 pin 朝向」看差别：pin 朝外时，每条 net 都要先绕出 macro 再折回 core，线长翻三倍，还把通道一起占满。</p>
+      <p><strong>直接点 macro 本体翻转朝向</strong>，不用找按钮：点一下翻一次，橙色 pin 会从右边转到左边，屏幕顶上那条「pin 朝边界 / 朝 core 内部」的判语跟着变。翻到 pin 朝外时，注意那条橙色指引线有多长——<em>它就是这条 net 必须多绕的那段路</em>。</p>
     </section>
 
     <section id="s-flyline" data-scene="flyline">
@@ -430,8 +445,9 @@ create_net_shape -flyline
         <p>同一组 macro，不同摆法的飞线总长可能差一倍。所以摆 macro 不是"摆到看起来整齐"，而是<strong>让飞线总长最小、长飞线（跨 die 的那种）消失</strong>。很多团队会把这个数当 KPI 记进 floorplan 评审表：飞线总长比上一版降了多少、最长的那条从多少降到多少。</p>
       </div>
 
-      <h3>用场景验证</h3>
-      <p>左下角滑块切换三种摆法：<strong>按逻辑分组</strong>（推荐）、<strong>按尺寸排成一行</strong>（视觉上最整齐）、<strong>随意打散</strong>（最差）。同一批 8 条 net，看两个数字怎么变：</p>
+      <h3>用场景验证：亲手拖一遍</h3>
+      <p>这一节不要再只看不做了。<strong>把光标移到任意一块 macro 上（会显示它连往哪几块），按住左键直接拖走</strong>——上面那些飞线会跟着你手指实时变长、变红，屏幕顶上的「飞线总长」同时滚动更新。拖过之后右侧会告诉你「比最优 +15.3」这种话，你就知道这一摆差了多少。</p>
+      <p>先自己乱拖几下，再按「↺ 复位到最优」回到推荐摆法，对比一下手感。左下角还有三种预设，可以看成三条"标准答案"：<strong>按逻辑分组</strong>（推荐）、<strong>按尺寸排成一行</strong>（视觉上最整齐）、<strong>随意打散</strong>（最差）。同一批 8 条 net，看两个数字怎么变：</p>
       <table>
         <tr><th>摆法</th><th>飞线总长</th><th>最长那条</th><th>结论</th></tr>
         <tr><td>按逻辑分组</td><td>最短</td><td>约 9.7</td><td>组内相邻，线都短而直</td></tr>
@@ -484,6 +500,7 @@ create_net_shape -flyline
       <div class="kicker">11 / 朝向</div>
       <h2>Orientation：八种摆法，只有几种能用</h2>
       <p class="lead">macro 可以绕 Z 轴旋转（R0 / R90 / R180 / R270）和镜像（MX / MY）。选错朝向的后果很直接：<strong>pin 朝着 core 外面，所有连线都要绕半圈</strong>。</p>
+      <p><strong>点一下左边的 macro，它自己翻一个面。</strong>连点四次会把 R0 → MX → MY → R180 走一遍，你会发现只有后两种让橙色 pin 指向 core 中心——这正是「pin 朝内」这条原则背后唯一要做的事。</p>
       <table>
         <tr><th>朝向</th><th>含义</th><th>什么时候用</th></tr>
         <tr><td>R0</td><td>原始方向</td><td>默认，pin 在右侧时放 core 左半区</td></tr>
@@ -711,6 +728,177 @@ function polyline(pts, color, op){
 }
 function rnd(a, b){ return a + Math.random() * (b - a); }
 
+/* ---------------- 交互一：通用悬停拾取 ----------------
+   场景里任何物体只要设了 userData.label，鼠标悬停就会在光标上方报出
+   它是什么、关键量是多少、为什么在那儿。零控件场景靠它才"能碰"。
+   物体加 userData.drag = true 则额外变成可拖（见 dragLayer）。
+   拾取要递归：macro 由本体 + 边线 + pin 组成，命中任何一个都要回落到
+   带 label 的那个祖先，否则鼠标在边线上就什么也不显示。 */
+const tipEl = document.getElementById('tip');
+const ray = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+const pointer = {x: 0, y: 0, inside: false};
+
+function labelOf(obj){
+  let o = obj;
+  while(o){
+    if(o.userData && o.userData.label) return o.userData.label;
+    o = o.parent;
+  }
+  return '';
+}
+function rootOf(obj, flag){
+  let o = obj, hit = null;
+  while(o){
+    if(o.userData && o.userData[flag]) hit = o;
+    o = o.parent;
+  }
+  return hit;
+}
+/* 从命中列表里找第一个"带 flag 的祖先"。
+   不能只看 hits[0]：macro 上方可能有指引线、边线、pin 叠着，
+   最前面那个未必是可拖/可点的本体，只看第一个会出现"点不动"的假故障。 */
+function pickRoot(hits, flag){
+  for(let i = 0; i < hits.length; i++){
+    const r = rootOf(hits[i].object, flag);
+    if(r) return r;
+  }
+  return null;
+}
+function pickAt(cx, cy){
+  const rect = canvas.getBoundingClientRect();
+  if(rect.width === 0 || rect.height === 0) return [];
+  ndc.x = ((cx - rect.left) / rect.width) * 2 - 1;
+  ndc.y = -((cy - rect.top) / rect.height) * 2 + 1;
+  ray.setFromCamera(ndc, camera);
+  const sc = activeKey ? built[activeKey] : null;
+  if(!sc) return [];
+  return ray.intersectObject(sc.group, true);
+}
+
+canvas.addEventListener('pointermove', function(e){
+  pointer.x = e.clientX; pointer.y = e.clientY; pointer.inside = true;
+});
+canvas.addEventListener('pointerleave', function(){
+  pointer.inside = false; tipEl.classList.remove('on');
+  stageEl.classList.remove('grabbable');
+});
+
+/* 每帧由 animate 调用：拖动中不刷新悬停，免得跟拖拽抢提示 */
+function updateHover(){
+  if(!pointer.inside || drag.on){ return; }
+  const hits = pickAt(pointer.x, pointer.y);
+  let txt = '';
+  for(let i = 0; i < hits.length; i++){
+    txt = labelOf(hits[i].object);
+    if(txt) break;
+  }
+  /* 可拖光标同样要遍历：命中列表最前面往往是压在物体上的细线 */
+  stageEl.classList.toggle('grabbable', hits.length > 0 && !!pickRoot(hits, 'drag'));
+  if(!txt){ tipEl.classList.remove('on'); return; }
+  const r = canvas.getBoundingClientRect();
+  tipEl.textContent = txt;
+  tipEl.style.left = (pointer.x - r.left) + 'px';
+  tipEl.style.top  = (pointer.y - r.top) + 'px';
+  tipEl.classList.add('on');
+}
+
+/* ---------------- 交互二：地面拖拽层 ----------------
+   把鼠标射线投到 y = planeY 的水平面得到新坐标；拖动期间必须关掉
+   OrbitControls，否则同一个 pointerdown 会同时触发相机旋转。
+   触摸设备走同一套 pointer 事件，但要 preventDefault 防页面滚动 —— 
+   只在命中可拖物体时才拦，不能无差别拦。 */
+const drag = {on: false, obj: null, planeY: 0.3, grab: null};
+const _plane = new THREE.Plane();
+const _hitPt = new THREE.Vector3();
+const _ray2 = new THREE.Raycaster();
+
+/* 给物体挂悬停说明（可选带拖拽回调），链式返回便于直接塞进 add() */
+function tag(obj, label, opt){
+  obj.userData.label = label;
+  if(opt){
+    if(opt.drag) obj.userData.drag = true;
+    if(opt.onDrag) obj.userData.onDrag = opt.onDrag;
+    if(opt.onDragEnd) obj.userData.onDragEnd = opt.onDragEnd;
+    if(opt.onDragStart) obj.userData.onDragStart = opt.onDragStart;
+    if(opt.click) obj.userData.click = true;
+    if(opt.onClick) obj.userData.onClick = opt.onClick;
+  }
+  return obj;
+}
+
+function beginDrag(e){
+  const hits = pickAt(e.clientX, e.clientY);
+  if(!hits.length) return false;
+  const root = pickRoot(hits, 'drag');
+  if(!root) return false;
+  const p = root.position;
+  drag.on = true;
+  drag.obj = root;
+  drag.planeY = p.y;
+  drag.grab = {x: p.x, z: p.z, hit: hits[0].point.clone()};
+  controls.enabled = false;
+  tipEl.classList.remove('on');
+  canvas.style.cursor = 'grabbing';
+  if(typeof root.userData.onDragStart === 'function') root.userData.onDragStart(root);
+  return true;
+}
+
+function moveDrag(e){
+  if(!drag.on) return;
+  const rect = canvas.getBoundingClientRect();
+  ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+  _ray2.setFromCamera(ndc, camera);
+  _plane.set(new THREE.Vector3(0, 1, 0), -drag.planeY);
+  if(!_ray2.ray.intersectPlane(_plane, _hitPt)) return;
+  const nx = drag.grab.x + (_hitPt.x - drag.grab.hit.x);
+  const nz = drag.grab.z + (_hitPt.z - drag.grab.hit.z);
+  drag.obj.position.x = nx;
+  drag.obj.position.z = nz;
+  if(typeof drag.obj.userData.onDrag === 'function') drag.obj.userData.onDrag(drag.obj);
+}
+
+function endDrag(){
+  if(!drag.on) return;
+  const o = drag.obj;
+  drag.on = false; drag.obj = null; drag.grab = null;
+  controls.enabled = true;
+  canvas.style.cursor = '';
+  if(o && typeof o.userData.onDragEnd === 'function') o.userData.onDragEnd(o);
+}
+
+/* 必须用 capture 阶段抢在 OrbitControls 之前命中：OrbitControls 的 pointerdown
+   在它构造时就挂到 canvas 上，比这里的监听先注册；同元素同阶段按注册顺序执行，
+   所以只能在祖先的捕获阶段拦，拦到就直接 stopPropagation，让相机完全不响应。 */
+stageEl.addEventListener('pointerdown', function(e){
+  if(e.target !== canvas || e.button !== 0) return;
+  if(beginDrag(e)){ e.preventDefault(); e.stopPropagation(); }
+}, true);
+window.addEventListener('pointermove', function(e){ if(drag.on) moveDrag(e); }, true);
+window.addEventListener('pointerup', function(){ if(drag.on) endDrag(); }, true);
+window.addEventListener('pointercancel', function(){ if(drag.on) endDrag(); }, true);
+window.addEventListener('blur', function(){ if(drag.on) endDrag(); });
+
+/* ---------------- 交互三：点击（只认"没怎么动"的那一下） ----------------
+   OrbitControls 也会吃掉左键拖动，所以不能直接拿 click 事件判断——
+   要自己记下 pointerdown 的位置，up 时位移小于 6px 才算点击，
+   否则学员转个相机就会误触发 macro 翻转。 */
+const _down = {x: 0, y: 0, valid: false};
+stageEl.addEventListener('pointerdown', function(e){
+  if(e.target !== canvas || e.button !== 0) return;
+  _down.x = e.clientX; _down.y = e.clientY; _down.valid = !drag.on;
+}, true);
+stageEl.addEventListener('pointerup', function(e){
+  if(e.target !== canvas || e.button !== 0 || !_down.valid) return;
+  _down.valid = false;
+  if(Math.hypot(e.clientX - _down.x, e.clientY - _down.y) > 6) return;
+  const hits = pickAt(e.clientX, e.clientY);
+  if(!hits.length) return;
+  const o = pickRoot(hits, 'click');
+  if(o && typeof o.userData.onClick === 'function') o.userData.onClick(o);
+}, true);
+
 /* 动态改色要用独立材质，不能走 mat() 缓存（缓存按颜色 key，改一个会串一片） */
 function matDyn(color, o){
   o = o || {};
@@ -728,14 +916,27 @@ const C_VDD = 0x18a07a, C_VSS = 0x7a8fa6, C_STRIPE = 0x2f7fd0,
       C_HOT = 0xd9534f, C_WARN = 0xd9901e, C_VIA = 0xb3701a,
       C_CORE = 0xf2f6fa, C_EDGE = 0xcfd9e4;
 
-/* ---------------- 场景 1：Die / Core / IO 层级 ---------------- */
+/* ---------------- 场景 1：Die / Core / IO 层级 ----------------
+   这一节被 s-what / s-hier / s-check / s-gloss 四节共用，原本是纯静态图，
+   四节 1000+ 字却只能看。改成：悬停报身份，点击逐层"剥开"——
+   点 die 只留最外层、点 core 只剩可用区、再点 macro 高亮它和 IO 的关系。
+   剥离比讲解快：手剥一遍四层嵌套，比读一段话记得住。 */
 function buildOverview(){
   const g = new THREE.Group();
   const D = 20, C = 16.6;
 
+  const dieG = new THREE.Group();
+  const coreG = new THREE.Group();
+  const ioG = new THREE.Group();
+  const macG = new THREE.Group();
+  const cellG = new THREE.Group();
+  g.add(dieG); g.add(ioG); g.add(coreG); g.add(macG); g.add(cellG);
+
   // die 底板（浅灰），core 区域压一块更亮的白板并描薄荷边，一眼分出"硅片边界"与"可用区"
-  g.add(bx(D, 0.3, D, 0, -0.16, 0, 0xe4eaf0, {edge:0xc4d0dc, eop:0.9}));
-  g.add(bx(C, 0.34, C, 0, -0.14, 0, 0xffffff, {edge:0x18a07a, eop:0.75}));
+  dieG.add(tag(bx(D, 0.3, D, 0, -0.16, 0, 0xe4eaf0, {edge:0xc4d0dc, eop:0.9}),
+    'die · 20×20 mm 的硅片边界。边长直接决定成本，改它等于重跑整条流程'));
+  coreG.add(tag(bx(C, 0.34, C, 0, -0.14, 0, 0xffffff, {edge:0x18a07a, eop:0.75}),
+    'core · 16.6×16.6 mm 可用区。扣掉四边 IO 边距后剩下的地方，单元和 macro 都在这里面'));
 
   // IO pad：沿 die 边缘一圈，每 6 个插一对电源 pad
   let idx = 0;
@@ -743,46 +944,81 @@ function buildOverview(){
   for(let p = -D / 2 + 1.1; p <= D / 2 - 1.1; p += step){
     const isPwr = (idx % 6 === 0);
     const c = isPwr ? 0x18a07a : 0xb9c9d8;
-    g.add(bx(0.8, 0.34, 0.9, p, 0.02, -D / 2 - 0.55, c));
-    g.add(bx(0.8, 0.34, 0.9, p, 0.02,  D / 2 + 0.55, c));
-    g.add(bx(0.9, 0.34, 0.8, -D / 2 - 0.55, 0.02, p, c));
-    g.add(bx(0.9, 0.34, 0.8,  D / 2 + 0.55, 0.02, p, c));
+    const tipTxt = isPwr
+      ? '电源 pad · 每 6 个信号 pad 插一对。数量不够会 IR drop，太多则封装打不下'
+      : '信号 pad · 间距受封装打线能力约束，改位置等于改封装';
+    ioG.add(tag(bx(0.8, 0.34, 0.9, p, 0.02, -D / 2 - 0.55, c), tipTxt));
+    ioG.add(tag(bx(0.8, 0.34, 0.9, p, 0.02,  D / 2 + 0.55, c), tipTxt));
+    ioG.add(tag(bx(0.9, 0.34, 0.8, -D / 2 - 0.55, 0.02, p, c), tipTxt));
+    ioG.add(tag(bx(0.9, 0.34, 0.8,  D / 2 + 0.55, 0.02, p, c), tipTxt));
     idx++;
   }
   // 四角 corner cell
   [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(function(s){
-    g.add(bx(1.0, 0.36, 1.0, s[0] * (D / 2 + 0.55), 0.03, s[1] * (D / 2 + 0.55),
-      0x7a5cd6, {edge:0x4f3a96, eop:0.7}));
+    ioG.add(tag(bx(1.0, 0.36, 1.0, s[0] * (D / 2 + 0.55), 0.03, s[1] * (D / 2 + 0.55),
+      0x7a5cd6, {edge:0x4f3a96, eop:0.7}),
+      'corner cell · 四角专用。ring 在这里拐弯，不能排普通 pad'));
   });
 
   // macro：四角各一块（蓝），代表 SRAM / IP
+  const MACRO_INFO = [
+    'macro · SRAM 4.4×3.2。四角摆放留出中间连续单元区，代价是离 core 中心远',
+    'macro · SRAM 3.8×3.4。块越大越难摆——它会把一条通道整个堵死',
+    'macro · 模拟 IP 4.0×2.8。模拟块怕数字噪声，通常要靠边远离高速逻辑',
+    'macro · SRAM 4.2×3.0。两块 macro 之间必须留 channel，否则 pin 出不来'
+  ];
   [[-5.6, -5.4, 4.4, 3.2], [5.6, -5.2, 3.8, 3.4], [-5.4, 5.6, 4.0, 2.8], [5.4, 5.4, 4.2, 3.0]]
-    .forEach(function(m){
-      g.add(bx(m[2], 0.9, m[3], m[0], 0.32, m[1], 0x1b3247,
-        {edge:0x4f9ec4, eop:0.5, r:0.5, m:0.3}));
+    .forEach(function(m, i){
+      macG.add(tag(bx(m[2], 0.9, m[3], m[0], 0.32, m[1], 0x1b3247,
+        {edge:0x4f9ec4, eop:0.5, r:0.5, m:0.3}), MACRO_INFO[i]));
     });
 
   // 标准单元区：用小方块阵列示意密度（只在中间区域）
   for(let x = -3.6; x <= 3.6; x += 0.62){
     for(let z = -7.4; z <= 7.4; z += 0.62){
       if(Math.abs(x) < 1.6 && Math.abs(z) < 1.6) continue;
-      g.add(bx(0.44, 0.2, 0.44, x, 0.06, z, 0x9fbdd6));
+      cellG.add(tag(bx(0.44, 0.2, 0.44, x, 0.06, z, 0x9fbdd6),
+        '标准单元区 · 逻辑门实际落在这里。它们只能用 core 里没被 macro 占掉的空地'));
     }
   }
 
+  /* 逐层剥离：0 全看 → 1 去掉单元 → 2 再去 macro → 3 再去 IO → 4 只剩 die。
+     每按一次少一层，学员自己剥到最里面，嵌套关系不用讲就出来了。 */
+  let depth = 0;                       // 已剥掉几层
+  const LAYERS = [cellG, macG, ioG, coreG];
+  const LAYER_NAME = ['标准单元', 'macro', 'IO ring', 'core'];
+  function applyDepth(){
+    LAYERS.forEach(function(grp, i){ grp.visible = depth <= i; });
+  }
+  applyDepth();
+
   return {
     group: g,
+    controls: [{
+      type: 'button', label: '剥掉一层（标准单元 → macro → IO → core）', cool: 220,
+      on: function(){
+        depth = (depth + 1) % 5;
+        applyDepth();
+      }
+    }],
     legend: '<div style="color:#18a07a">■ 电源 pad / core 边界</div>' +
             '<div style="color:#b9c9d8">■ 信号 pad</div>' +
             '<div style="color:#7a5cd6">■ corner cell</div>' +
             '<div style="color:#1b3247">■ macro（SRAM / IP）</div>' +
             '<div style="color:#9fbdd6">▮ 标准单元区</div>',
-    stat: function(){ return 'die <b>20×20</b> · core <b>16.6×16.6</b> · 四角 macro'; },
+    stat: function(){
+      return 'die <b>20×20</b> · core <b>16.6×16.6</b> · 四角 macro' +
+             (depth > 0 ? ' · 已剥掉：<b>' + LAYER_NAME.slice(0, depth).join(' / ') + '</b>' +
+               (depth >= 5 ? ' · <b style="color:#18a07a">从外到内四层</b>' : '') : '');
+    },
     cam: {p: [26, 22, 28], t: [0, 0.3, 0]}
   };
 }
 
-/* ---------------- 场景 2：利用率 ---------------- */
+/* ---------------- 场景 2：利用率 ----------------
+   原来只有一根「利用率」滑块：拉数字 → core 自己缩。因果是反的，
+   学员只感到"数字在变"。改成拖 core 的四条边：手往内推一点，利用率涨一点，
+   推到 88% 墙面变红——"再推就没地方布线了"这件事是用手感觉到的。 */
 function buildUtil(){
   const g = new THREE.Group();
   const N = 10, cellStep = 0.82, span = (N - 1) * cellStep;   // 单元区总宽固定
@@ -793,40 +1029,78 @@ function buildUtil(){
   const start = -span / 2;
   for(let i = 0; i < N; i++){
     for(let j = 0; j < N; j++){
-      cellG.add(bx(0.64, 0.3, 0.64, start + i * cellStep, 0.15, start + j * cellStep,
-        0xbdd4e6, {edge:0x9fb8cc, eop:0.4}));
+      cellG.add(tag(bx(0.64, 0.3, 0.64, start + i * cellStep, 0.15, start + j * cellStep,
+        0xbdd4e6, {edge:0x9fb8cc, eop:0.4}),
+        '标准单元 · 总面积固定（设计本身就这么大），core 只能围着它们收放'));
     }
   }
 
-  // core 框：边长 = 单元区 / sqrt(util)。util 越高框越小，最后紧贴单元
+  // core 框：四条边各自可拖。util = (单元区面积) / (core 面积)
   const coreG = new THREE.Group();
   g.add(coreG);
   let util = 0.7;
+  const cellSide = span + 0.9;          // 单元区外接边长，固定
 
+  /* 利用率 ↔ 边长：side = cellSide / sqrt(util)，解出 util = (cellSide/side)²。
+     上下限卡在 0.5~0.96，超出就夹住——低于 50% 纯浪费，高于 96% 布不通。 */
+  const UTIL_MIN = 0.50, UTIL_MAX = 0.96;
+  function sideOf(u){ return cellSide / Math.sqrt(u); }
+  function utilOf(side){ return Math.min(UTIL_MAX, Math.max(UTIL_MIN, Math.pow(cellSide / side, 2))); }
+
+  let edges = [];
   function drawCore(){
     while(coreG.children.length) coreG.remove(coreG.children[0]);
-    const side = (span + 0.9) / Math.sqrt(util);
-    coreG.add(bx(side, 0.22, side, 0, -0.02, 0, 0xffffff, {edge:0x18a07a, eop:0.85}));
-    // 边框抬高一点画一圈"墙"，避免被单元盖住
-    const t = 0.1, h = 0.36;
-    coreG.add(bx(side, h, t, 0, h / 2, -side / 2, 0x18a07a, {tr:1, op:0.55}));
-    coreG.add(bx(side, h, t, 0, h / 2,  side / 2, 0x18a07a, {tr:1, op:0.55}));
-    coreG.add(bx(t, h, side, -side / 2, h / 2, 0, 0x18a07a, {tr:1, op:0.55}));
-    coreG.add(bx(t, h, side,  side / 2, h / 2, 0, 0x18a07a, {tr:1, op:0.55}));
+    const u = util;
+    const side = sideOf(u);
+    const col = u > 0.85 ? 0xd9534f : (u < 0.55 ? 0xd9901e : 0x18a07a);
+
+    coreG.add(bx(side, 0.22, side, 0, -0.02, 0, 0xffffff, {edge:col, eop:0.85}));
+
+    // 四条边墙：每条自己是一个可拖 group，拖它 = 沿法线收放
+    const t = 0.1, h = 0.5;
+    const mk = function(w, d, x, z, dir){
+      const eg = new THREE.Group();
+      eg.add(bx(w, h, d, 0, h / 2, 0, col, {tr:1, op:0.62}));
+      eg.position.set(x, 0, z);
+      tag(eg, 'core ' + (dir === 'x-' ? '西' : dir === 'x+' ? '东' : dir === 'z-' ? '北' : '南') +
+        ' 边界 · 按住往内推，利用率升高（当前 ' + (u * 100).toFixed(0) + '%）', {
+        drag: true,
+        onDrag: function(o){
+          // 拖动量沿该边的法线方向取，算出新的半边长
+          let half;
+          if(dir === 'x-')      half = -o.position.x;
+          else if(dir === 'x+') half =  o.position.x;
+          else if(dir === 'z-') half = -o.position.z;
+          else                  half =  o.position.z;
+          half = Math.max(cellSide / 2 * 0.99, half);   // 不能推得比单元区还小
+          const newSide = half * 2;
+          util = utilOf(newSide);
+          drawCore();
+        }
+      });
+      return eg;
+    };
+    const s2 = side / 2;
+    edges = [
+      coreG.add(mk(side, t, 0, -s2, 'z-')),
+      coreG.add(mk(side, t, 0,  s2, 'z+')),
+      coreG.add(mk(t, side, -s2, 0, 'x-')),
+      coreG.add(mk(t, side,  s2, 0, 'x+'))
+    ];
   }
   drawCore();
 
   return {
     group: g,
     controls: [{
-      type: 'range', label: '利用率', min: 0.5, max: 0.95, step: 0.01, value: util,
+      type: 'range', label: '利用率', min: UTIL_MIN, max: UTIL_MAX, step: 0.01, value: util,
       fmt: function(v){ return (v * 100).toFixed(0) + '%'; },
       on: function(v){ util = v; drawCore(); }
     }],
-    legend: '<div style="color:#18a07a">■ core 边界</div>' +
+    legend: '<div style="color:#18a07a">■ core 边界（可拖）</div>' +
             '<div style="color:#bdd4e6">■ 标准单元（总面积固定）</div>',
     stat: function(){
-      const side = (span + 0.9) / Math.sqrt(util);
+      const side = sideOf(util);
       const warn = util > 0.85 ? ' · <b style="color:#d9534f">过高，布线会崩</b>'
                 : (util < 0.55 ? ' · 偏浪费面积' : ' · 合理区间');
       return 'core 边长 <b>' + (side * 60).toFixed(0) + ' μm</b>（示意） · ' +
@@ -964,7 +1238,15 @@ function buildOrient(){
   g.add(macG);
 
   const mw = 5.2, mh = 3.8;
-  const body = bx(mw, 0.9, mh, 0, 0.32, 0, 0x1b3247, {edge:0x4f9ec4, eop:0.5, r:0.5, m:0.3});
+  /* 本体必须是 DoubleSide：朝向切换用 scale = -1 做镜像，负缩放会让三角面的
+     绕序翻转，Raycaster 默认按 FrontSide 判背面直接跳过 —— 表现为"翻到 MY 之后
+     就再也点不动了"。共享 mat() 缓存里别的物体不需要双面，所以这里单独建材质。 */
+  const bodyMat = matDyn(0x1b3247, {r: 0.5, m: 0.3});
+  bodyMat.side = THREE.DoubleSide;
+  const body = new THREE.Mesh(boxGeo, bodyMat);
+  body.scale.set(mw, 0.9, mh);
+  body.position.set(0, 0.32, 0);
+  body.add(new THREE.LineSegments(boxEdges, matLine(0x4f9ec4, 0.5)));
   macG.add(body);
   // 内部纹理（让镜像/旋转看得出来）
   for(let x = -mw / 2 + 0.6; x <= mw / 2 - 0.5; x += 0.9){
@@ -982,6 +1264,8 @@ function buildOrient(){
 
   const modes = ['R0', 'MX', 'MY', 'R180'];
   let mi = 0;
+  // 四种朝向里只有后两种让 pin 朝内（macro 中心在 x=0，pin 在 +x 侧）
+  const MIRROR = {R0: [1, 1], MX: [1, -1], MY: [-1, 1], R180: [-1, -1]};
 
   function apply(){
     macG.rotation.set(0, 0, 0);
@@ -993,19 +1277,30 @@ function buildOrient(){
 
     // 指引线：从 macro 中心指向 pin 方向，看它是否朝 core 中心
     while(leadG.children.length) leadG.remove(leadG.children[0]);
-    let dir = [1, 0];
-    if(m === 'MX') dir = [1, 0];
-    else if(m === 'MY') dir = [-1, 0];
-    else if(m === 'R180') dir = [-1, 0];
-    leadG.add(polyline([[0, 0.9, 0], [dir[0] * 6.2, 0.9, dir[1] * 6.2]], 0xd9901e, 0.85));
+    const sx = MIRROR[m][0];
+    leadG.add(polyline([[0, 0.9, 0], [sx * 6.2, 0.9, 0]], 0xd9901e, 0.85));
   }
   apply();
+
+  /* 点 macro 本体直接翻转朝向（R0 → MY → R180 → MX → R0，视觉上是连续翻转）。
+     这是这一节从"按按钮"变成"掰一下翻过来"的关键一步。 */
+  tag(body, 'macro 本体 · 点一下翻转朝向（当前 ' + modes[mi] + '）', {
+    click: true,
+    onClick: function(){
+      mi = (mi + 1) % modes.length;
+      apply();
+      body.userData.label = 'macro 本体 · 点一下翻转朝向（当前 ' + modes[mi] + '）';
+    }
+  });
 
   return {
     group: g,
     controls: [{
       type: 'button', label: '切换朝向', cool: 300,
-      on: function(){ mi = (mi + 1) % modes.length; apply(); }
+      on: function(){
+        mi = (mi + 1) % modes.length; apply();
+        body.userData.label = 'macro 本体 · 点一下翻转朝向（当前 ' + modes[mi] + '）';
+      }
     }],
     legend: '<div style="color:#1b3247">■ macro</div>' +
             '<div style="color:#d9901e">■ signal pin</div>' +
@@ -1338,41 +1633,40 @@ function buildFlyline(){
 
   let mode = 0;
   let drawFly = {totalLen: 0, crossings: 0, maxLen: 0, n: NETS.length};   // 必须在 draw() 之前声明
-  const mg = new THREE.Group();   // macro
+  const mg = new THREE.Group();   // macro（每块独立 group，可拖）
   const lg = new THREE.Group();   // 飞线
   g.add(mg); g.add(lg);
 
-  function pos(i){
-    const L = LAYOUTS[mode][i];
-    return [L[0], L[1]];
-  }
+  /* 每块 macro 一个独立 group：拖拽层改的是 group.position，
+     飞线从 group.position 读数，拖到哪就地重算，不用重建场景。
+     初始位置写进 pos[]，模式切换时整体覆写。 */
+  const pos = LAYOUTS[0].map(function(p){ return [p[0], p[1]]; });
+  const nodes = [];
+  MACROS.forEach(function(m, i){
+    const ng = new THREE.Group();
+    const body = bx(m.w, 0.75, m.d, 0, 0, 0, m.group === 0 ? 0x1b3247 : 0x2f5170,
+      {edge:0x6f8fb0, eop:0.55, r:0.55, m:0.25});
+    ng.add(body);
+    // 名称标签用一块浅色小牌顶在 macro 上方，拖的时候不会认错是哪块
+    ng.add(bx(m.w * 0.42, 0.06, 0.34, 0, 0.44, 0, 0xd8e4ef, {tr:1, op:0.9}));
+    ng.position.set(pos[i][0], 0.30, pos[i][1]);
+    mg.add(ng);
+    nodes.push(ng);
+  });
 
-  function draw(){
-    while(mg.children.length) mg.remove(mg.children[0]);
+  /* 拖动时把该 macro 的位置写回 pos[]，并重画飞线。
+     飞线是独立 group，每次重画都清空重建——7 条线而已，比增量更新省事。 */
+  function redrawFly(){
     while(lg.children.length) lg.remove(lg.children[0]);
-
-    // 先画 macro
-    MACROS.forEach(function(m, i){
-      const p = pos(i);
-      const col = m.group === 0 ? 0x1b3247 : 0x2f5170;
-      mg.add(bx(m.w, 0.75, m.d, p[0], 0.30, p[1], col,
-                {edge:0x6f8fb0, eop:0.55, r:0.55, m:0.25}));
-    });
-
-    // 再画飞线（抬到 macro 上方，颜色随长度变化：越红越长）
-    let totalLen = 0;
-    let crossings = 0;
-    let maxLen = 0;
+    let totalLen = 0, crossings = 0, maxLen = 0;
     const segs = [];
     NETS.forEach(function(net){
-      const a = pos(net[0]), b = pos(net[1]);
+      const a = pos[net[0]], b = pos[net[1]];
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
       totalLen += len;
       if(len > maxLen) maxLen = len;
-      segs.push({a:a, b:b, len:len});
+      segs.push({a: a, b: b, len: len});
     });
-
-    // 交叉数：两两线段求交（教学用粗略判定）
     for(let i = 0; i < segs.length; i++){
       for(let j = i + 1; j < segs.length; j++){
         const p1 = segs[i].a, p2 = segs[i].b, p3 = segs[j].a, p4 = segs[j].b;
@@ -1384,37 +1678,73 @@ function buildFlyline(){
            ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) crossings++;
       }
     }
-
-    // 线段用细长 box 画：1px 的 Line 在白底上几乎看不见
     segs.forEach(function(s){
       const dx = s.b[0] - s.a[0], dz = s.b[1] - s.a[1];
       const len = Math.hypot(dx, dz);
       const ang = Math.atan2(dz, dx);
-      const w = 0.075;
-      const m = bx(len, 0.055, w, (s.a[0] + s.b[0]) / 2, 0.86, (s.a[1] + s.b[1]) / 2,
+      const m = bx(len, 0.055, 0.075, (s.a[0] + s.b[0]) / 2, 0.86, (s.a[1] + s.b[1]) / 2,
         len > 9 ? 0xd9534f : (len > 6 ? 0xd9901e : 0x18a07a));
       m.rotation.y = -ang;
       lg.add(m);
     });
-
     drawFly = {totalLen: totalLen, crossings: crossings, maxLen: maxLen, n: NETS.length};
   }
-  draw();
+
+  /* 模式切换：把三套预设位置写回 pos[] 与各 group，再重画一次 */
+  function applyLayout(m){
+    mode = m;
+    LAYOUTS[m].forEach(function(p, i){
+      pos[i][0] = p[0]; pos[i][1] = p[1];
+      nodes[i].position.set(p[0], 0.30, p[1]);
+    });
+    redrawFly();
+  }
+  applyLayout(0);
+
+  /* 每块 macro 都注册成可拖：悬停报它是谁、连了谁，
+     拖的时候实时看到那条线的长度与颜色变化。 */
+  nodes.forEach(function(ng, i){
+    const m = MACROS[i];
+    const links = [];
+    NETS.forEach(function(net){
+      if(net[0] === i) links.push(MACROS[net[1]].id);
+      else if(net[1] === i) links.push(MACROS[net[0]].id);
+    });
+    tag(ng, 'macro ' + m.id + (m.group === 0 ? ' · 组 A（4 块互连）' : ' · 组 B') +
+      ' · 连往 ' + links.join('/') + ' —— 按住拖动试试', {
+      drag: true,
+      onDrag: function(o){
+        pos[i][0] = o.position.x;
+        pos[i][1] = o.position.z;
+        redrawFly();
+      }
+    });
+  });
 
   return {
     group: g,
-    controls: [{
-      type: 'range', label: '摆法', min: 0, max: 2, step: 1, value: 0,
-      fmt: function(v){ return LAYOUT_NAME[Math.round(v)]; },
-      on: function(v){ mode = Math.round(v); draw(); }
-    }],
+    controls: [
+      { type: 'range', label: '预设摆法', min: 0, max: 2, step: 1, value: 0,
+        fmt: function(v){ return LAYOUT_NAME[Math.round(v)]; },
+        on: function(v){ applyLayout(Math.round(v)); } },
+      { type: 'button', label: '↺ 复位到最优', cool: 260,
+        on: function(){ applyLayout(0); } }
+    ],
     legend: '<div style="color:#18a07a">— 短飞线（&lt;6）</div>' +
             '<div style="color:#d9901e">— 中（6~9）</div>' +
             '<div style="color:#d9534f">— 长飞线（&gt;9，说明位置错了）</div>',
     stat: function(){
-      return '摆法：<b>' + LAYOUT_NAME[mode] + '</b> · 飞线总长 <b>' +
-             drawFly.totalLen.toFixed(1) + '</b> · 最长 <b>' + drawFly.maxLen.toFixed(1) +
-             '</b> · 交叉 ' + drawFly.crossings + ' 处';
+      // 与"最优预设"比：拖过之后这里会立刻告诉你离最优差多少，是这一节的反馈核心。
+      // 注意允许出现负值——三套预设只是三个样本，手拖完全可能摆得比它们更短，
+      // 这时应该鼓励而不是提示"错误"。
+      const best = 30.2;
+      const d = drawFly.totalLen - best;
+      let gap;
+      if(Math.abs(d) < 0.15) gap = ' <b style="color:#18a07a">· 已和最优预设持平</b>';
+      else if(d > 0) gap = ' <b style="color:#d9534f">· 比最优 +' + d.toFixed(1) + '</b>';
+      else gap = ' <b style="color:#18a07a">· 比三套预设都短 ' + d.toFixed(1) + '，可以记下这个摆法</b>';
+      return '飞线总长 <b>' + drawFly.totalLen.toFixed(1) + '</b> · 最长 <b>' +
+             drawFly.maxLen.toFixed(1) + '</b> · 交叉 ' + drawFly.crossings + ' 处' + gap;
     },
     cam: {p: [15, 20, 21], t: [0, 0.3, 0]}
   };
@@ -1448,8 +1778,13 @@ function buildPlace(){
   function draw(){
     while(dyn.children.length) dyn.remove(dyn.children[0]);
 
-    // macro 本体
-    dyn.add(bx(MW, 1.6, MD, MX, 0.8, 0, 0x9fbdd6, {edge:0x6f8ea6, eop:0.7}));
+    // macro 本体：点它等于切换 pin 朝向
+    const body = tag(bx(MW, 1.6, MD, MX, 0.8, 0, 0x9fbdd6, {edge:0x6f8ea6, eop:0.7}),
+      'macro · 点一下翻 pin 朝向（当前' + (fixed ? '朝内，net 直连' : '朝外，net 要绕行') + '）', {
+      click: true,
+      onClick: function(){ fixed = !fixed; draw(); }
+    });
+    dyn.add(body);
 
     // 标准单元区（macro 右侧）
     const rows = [-2.2, -1.1, 0, 1.1, 2.2];
@@ -1464,7 +1799,8 @@ function buildPlace(){
     const pins = [-1.7, 1.7];
 
     pins.forEach(function(pz, i){
-      dyn.add(bx(0.38, 0.2, 0.38, px, 1.72, pz, 0xd9901e, {edge:0x9a6a12, eop:0.5}));
+      dyn.add(tag(bx(0.38, 0.2, 0.38, px, 1.72, pz, 0xd9901e, {edge:0x9a6a12, eop:0.5}),
+        'macro pin · 信号从这里出来。朝向决定它是直接进 core 还是先绕到外面'));
       const tx = cols[i % cols.length], tz = rows[i % rows.length];
 
       if(fixed){
@@ -1502,15 +1838,15 @@ function buildPlace(){
 }
 
 const SCENES = {
-  overview: {label:'层级全景',   title:'Die · Core · IO · Macro',      cap:'一颗芯片从外到内四层嵌套：die 是硅片边界，IO ring 沿边缘排一圈 pad，core 是真正放单元和 macro 的区域，四角的大块是 macro。', build:buildOverview},
+  overview: {label:'层级全景',   title:'Die · Core · IO · Macro',      cap:'悬停任意一块看它是什么，点「剥掉一层」从外到内一层层剥开：标准单元 → macro → IO ring → core。剥完就剩一块光板。', build:buildOverview},
   size:     {label:'尺寸计算',   title:'Die · Core · 面积放大',        cap:'单元总面积固定 1.0 mm²，利用率从 70% 提到 85%，core 只小了一点；但 die 还要加上每边 60 μm 的 IO 边距，面积放大得比直觉更快，周长也跟着涨。再把 pad 数拉大，die 会翻成受 pad 限制——核心区别看 stat 里的标签。', build:buildSize},
-  util:     {label:'利用率',     title:'Utilization · 一个数字定生死', cap:'标准单元总面积固定，core 边界随利用率收缩。拉到 85% 以上，单元几乎挤满 core，留给定单元挪动的空间就没了——布线从这里开始崩。', build:buildUtil},
+  util:     {label:'利用率',     title:'Utilization · 一个数字定生死', cap:'拖 core 的四条绿边往里推：推多少，利用率涨多少，墙的颜色跟着从绿变橙变红。推到 88% 以上就推不动了——单元已经贴边，没地方留给布线。', build:buildUtil},
   io:       {label:'IO ring',    title:'IO Ring · 对外的接口',          cap:'pad 沿 die 边缘排一圈，每 6 个信号 pad 插一对电源 pad，四角是专用 corner cell。间距受封装打线能力约束，改 pad 位置等于改封装。', build:buildIO},
-  place:    {label:'Macro 摆放', title:'Pin 朝向 · 一条线的代价',       cap:'macro 的 pin 朝外，每条 net 都得先绕出 macro 再折回 core，线长翻三倍还占了通道。点按钮把 pin 转向 core 内部，net 立刻变直。', build:buildPlace},
-  flyline:  {label:'飞线分析',   title:'Flyline · 连接关系决定摆法',    cap:'把每条 net 连成直线就是飞线图：密集处是强相关 macro，必须相邻。切三种摆法看飞线总长与最长那条——「按尺寸排成一行」看着最整齐，飞线却比按逻辑分组长 36%，最长那条直接变红。', build:buildFlyline},
+  place:    {label:'Macro 摆放', title:'Pin 朝向 · 一条线的代价',       cap:'点一下 macro 本体，pin 就在朝外/朝内之间翻转：朝外时每条 net 都要先绕出 macro 再折回 core，线长翻三倍还占满通道。看顶上那两行数字直接对比。', build:buildPlace},
+  flyline:  {label:'飞线分析',   title:'Flyline · 连接关系决定摆法',    cap:'六块 macro 都能拖。按住在意的那块直接拖走，飞线实时变长变红，顶上「飞线总长」跟着滚，还会告诉你比最优多多少。拖完按「↺ 复位到最优」回到推荐摆法。', build:buildFlyline},
   macro:    {label:'Macro 通道', title:'Macro · Channel',              cap:'macro 分成两组贴左右边界，中间留给标准单元。拖动「通道宽度」看可用单元区如何被挤压——通道太窄，穿越这条缝的 net 立刻溢出。', build:buildMacro},
   halo:     {label:'Halo',       title:'Halo · 安全距离',               cap:'halo 是 macro 周围禁止放单元的保护区。它保证 pin 有地方出线、电源能接上；但设太宽会直接吃掉可用面积。', build:buildHalo},
-  orient:   {label:'朝向',       title:'Orientation · pin 指向',        cap:'同一个 macro 有 R0 / MX / MY / R180 等摆法。判断标准只有一条：pin 要朝着 core 中心。点「切换朝向」看橙色 pin 转到哪边。', build:buildOrient},
+  orient:   {label:'朝向',       title:'Orientation · pin 指向',        cap:'点 macro 本体直接翻面，连点四次走完 R0 → MX → MY → R180。只有后两种让橙色 pin 指向 core 中心——「pin 朝内」这条原则，做完这一步就懂了。', build:buildOrient},
   aspect:   {label:'长宽比',     title:'Aspect Ratio · 形状代价',        cap:'面积固定时正方形周长最小，对角线最短。拉长到 1:2、1:3，长边方向的连线和最长路径都会跟着变长。', build:buildAspect},
   block:    {label:'分块',       title:'Partition · 层次化划分',         cap:'大芯片要切成 block 分别实现。切法不同，跨块 net 的数量完全不同：2×2 每块接近方形、边界 4 条；左右两块边界少但形状狭长。', build:buildBlock}
 };
@@ -1634,6 +1970,8 @@ function setScene(key){
   if(activeKey && built[activeKey]) built[activeKey].group.visible = false;
   sc.group.visible = true;
   activeKey = key;
+  tipEl.classList.remove('on');
+  if(drag.on) endDrag();
 
   scNameEl.textContent = SCENES[key].title;
   scCapEl.textContent = SCENES[key].cap;
@@ -1681,6 +2019,7 @@ window.addEventListener('resize', resize);
 
 let prev = performance.now();
 let statClock = 0;
+let hoverClock = 0;
 
 function animate(now){
   const dt = Math.min(now - prev, 60);
@@ -1697,6 +2036,11 @@ function animate(now){
 
   const sc = activeKey ? built[activeKey] : null;
   if(sc && sc.tick) sc.tick(now, dt);
+
+  /* 悬停拾取每 90ms 做一次就够（raycast 对上百个 box 有成本），
+     拖动中由 moveDrag 自己处理，不走这里 */
+  hoverClock += dt;
+  if(hoverClock > 90){ hoverClock = 0; updateHover(); }
 
   controls.update();
   renderer.render(scn, camera);
@@ -1774,6 +2118,13 @@ requestAnimationFrame(function(t){ prev = t; animate(t); });
       a: 1,
       s: 's-flyline',
       e: '飞线把每条 net 连成直线，密集处就是通信最频繁的地方。它直接来自网表拓扑，比任何经验法则都可靠——「成组」这条原则的判据就是飞线密度。'
+    },
+    {
+      q: '你在场景里把一块 macro 从逻辑组里拖到对角，飞线总长涨了 50%，但交叉数反而从 3 降到 1。该怎么判断这个摆法？',
+      o: ['交叉更少，说明摆得更好', '飞线总长和最长那条才是判据，交叉数在这类两两互连的组里区分不出好坏', '两个指标各占一半权重', '看哪块 macro 面积大就听它的'],
+      a: 1,
+      s: 's-flyline',
+      e: '组内 macro 两两互连时，六条线无论怎么摆都必然有交叉，交叉数少往往只是线彼此平行造成的假象。真正该看的是总长和最长那条——长线要绕更远、占更多布线资源、时序更难收敛。'
     }
   ];
 
