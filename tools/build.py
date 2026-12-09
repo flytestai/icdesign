@@ -1809,11 +1809,12 @@ ANIMATION_BODY = """
 <style>
   /* /animation/ 专属：去标题导语与页边距，动画铺满首屏
      （56px 顶栏 + 100vh-56px 舞台 = 视口正好，外层零滚动条）。
+     必须解掉 .sub 的 1000px 限宽居中，否则宽屏左右会有留白。
      内页是跨域文档，它自己的滚动条外层样式管不到——把 iframe 加宽 17px、
      舞台 overflow:hidden 裁掉右缘，内页滚动条（约 17px）正好被裁出视野，
      鼠标滚轮/触摸滚动不受影响，观感与站内原生页一致。 */
   .sub-h{display:none}
-  main.sub{padding:0}
+  main.sub{max-width:none;margin:0;padding:0}
   /* 外层页面本页禁止滚动：滚轮只作用于动画内部，杜绝滚动链把整个网页带走 */
   html,body{overflow:hidden;overscroll-behavior:none}
   .anim-stage{height:calc(100vh - 56px);overflow:hidden}
@@ -1854,10 +1855,10 @@ TEACHING3D_LIST = """
 
 TEACHING3D_PLACEMENT = """
 <style>
-  /* 3D 课程页：与 /animation/ 同款铺满——去标题导语、锁外层滚动，
-     内容自带深色主题，整屏就是教学界面 */
+  /* 3D 课程页：与 /animation/ 同款铺满——去标题导语、解除 .sub 容器
+     1000px 限宽居中（否则左右留白）、锁外层滚动，整屏就是教学界面 */
   .sub-h{display:none}
-  main.sub{padding:0}
+  main.sub{max-width:none;margin:0;padding:0}
   html,body{overflow:hidden;overscroll-behavior:none}
   .t3d-stage{height:calc(100vh - 56px);overflow:hidden;background:#070a10}
   .t3d-stage iframe{display:block;width:100%;height:100%;border:0}
