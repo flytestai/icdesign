@@ -1860,7 +1860,7 @@ TEACHING3D_COURSES = [
     ("floorplan", "Floorplan", "布图规划",
      "die / core / IO / macro 怎么定，利用率与通道一屏看懂。", "DEF · 框定 die/core"),
     ("powerplan", "Power Plan", "电源规划",
-     "ring / stripe / rail 三级供电网，IR drop 与 EM 一屏看懂。", "DEF + PG 网格"),
+     "电流预算 → ring / stripe / rail 三级供电网，IR drop 与 EM 一屏看懂。", "DEF + PG 网格"),
     ("placement", "Placement", "布局阶段",
      "标准单元怎么落进 Core，密度、拥塞、合法化一屏看懂。", "placed DEF"),
     ("dft", "DFT", "可测性设计",

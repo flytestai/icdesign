@@ -212,7 +212,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
     <header class="hero">
       <div class="tag">DIGITAL PHYSICAL DESIGN · POWER PLAN</div>
       <h1>Power Plan：<br>先给整颗芯片通电</h1>
-      <p>floorplan 定舞台、placement 定位置、CTS 定节奏，而 <strong>power plan</strong> 决定的是——<strong>电从哪儿进来、怎么铺开、够不够每个单元用</strong>。它是整个后端里唯一「做错了后面无法补救」的环节：电源线布不下去，时序和布线再优化也救不回来。本页用 9 个 3D 场景拆开它。</p>
+      <p>floorplan 定舞台、placement 定位置、CTS 定节奏，而 <strong>power plan</strong> 决定的是——<strong>电从哪儿进来、怎么铺开、够不够每个单元用</strong>。它是整个后端里唯一「做错了后面无法补救」的环节：电源线布不下去，时序和布线再优化也救不回来。本页用 10 个 3D 场景拆开它。</p>
     </header>
 
     <section id="s-what" data-scene="overview">
@@ -263,8 +263,64 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
       <p>先进工艺的金属层方向是交替的（M1 横、M2 竖、M3 横……），电源 stripe 通常<strong>横竖都做</strong>，形成 mesh；而信号布线必须避开这些层上被电源吃掉的轨道。所以一个基本原则是：<strong>越高层的金属越优先给电源</strong>，因为高层宽、电阻小，而且高层信号本来就少。</p>
     </section>
 
+    <section id="s-current" data-scene="current">
+      <div class="kicker">03 / 电流预算</div>
+      <h2>电流预算：所有参数的起点</h2>
+      <p class="lead">前面两节讲的是「电怎么走」，但每一层的宽度、间距、条数凭什么定下来？凭一个数：<strong>总电流</strong>。这一节把「功耗 → 电流 → 物理参数」这条链走一遍，走完之后你看到的每一个数字都有出处。</p>
+
+      <h3>起因：三种电流不是一回事</h3>
+      <table>
+        <tr><th>类型</th><th>怎么来的</th><th>决定什么</th></tr>
+        <tr><td>平均电流 I_avg</td><td>P_total ÷ VDD。芯片跑起来长期在流的电流</td><td><strong>EM</strong>（原子迁移是长期累积效应，看平均）</td></tr>
+        <tr><td>峰值电流 I_peak</td><td>I_avg × k，k 取 2~3（同时翻转率高时更大）</td><td><strong>IR drop</strong>（压降由瞬时电流在最差阻抗上撑出来）</td></tr>
+        <tr><td>每 bump 电流 I_bump</td><td>封装厂给的规格：C4 约 0.2~0.5 A，μbump 约 0.1 A</td><td><strong>bump 数量</strong>（供电入口的总闸）</td></tr>
+      </table>
+      <p>这三个数一旦定下来，后面每一个参数都是它们的函数。反过来说：如果你不知道 I_avg 是多少，那 <code>-width 3.0</code> 这个数字就只是抄来的，你没有能力判断它对不对。</p>
+
+      <h3>算一遍：42 万实例、2 W 的小芯片</h3>
+      <p>取一颗 28nm LP、1.6×1.6 mm²、0.99 V 的芯片，总功耗 2.0 W（动态 1.4 W + 漏电 0.6 W）：</p>
+      <pre>I_avg  = 2.0 W ÷ 0.99 V              ≈ 2.02 A
+I_peak = 2.02 A × 2.5（k）           ≈ 5.05 A      ← IR 分析按这个数
+bump   = 5.05 A ÷ 0.35 A（C4 单颗）  ≈ 15 个
+        加 30% 余量 → 取 20 个</pre>
+      <p>把这 20 个 bump 均分到四条边，每条边 5 个。接下来每个参数都能从这里往下推：</p>
+      <pre>ring 宽度（每条边承 1/4 电流，双向各一半）
+  = 2.02 A ÷ 4 ÷ 2 ÷ (2 mA/μm)  ≈ 126 μm 总宽
+  → 实际做法：50 μm × 3 条并联，或 130 μm × 1 条
+
+stripe 总宽度（同一层上所有 stripe 加起来）
+  = 2.02 A ÷ (2 mA/μm)  ≈ 1010 μm
+  → 一条 1.5 μm、间距 30 μm，在 1600 μm 宽的 core 里约 53 条
+  → 53 × 1.5 = 79.5 μm —— 差一个数量级，说明还缺方向</pre>
+      <div class="card tip">
+        <h4>第三条算式的真正含义</h4>
+        <p>79.5 μm 远小于 1010 μm，不是因为算错了，而是因为<strong>垂直方向还有一层 stripe 在分担电流</strong>。上下两层网格（M8 横 + M7 竖）各承担一半，而且 ring 也在分走一部分，所以单层只需一半左右。这也解释了一件事：<strong>mesh 比单向 stripe 强，不只是因为有冗余路径，还因为电流被分摊到两层</strong>。</p>
+      </div>
+
+      <h3>反向用法：拿到一个参数，反推它能不能扛住</h3>
+      <p>评审别人的 power plan 时，最快的检查不是重跑 IR，而是用 EM limit 反推。假设仓库里那层金属的 limit 是 2 mA/μm（宽度方向）：</p>
+      <ul>
+        <li>看到 <code>addStripe -width 1.5 -set_to_set_distance 30</code>：一条扛 1.5 × 2 = 3 mA，1600 μm 内约 53 条，单层合计 159 mA</li>
+        <li>而芯片需要 2.02 A。差了 12 倍</li>
+        <li>结论：<strong>要么 pitch 太稀、要么宽度太窄、要么还有另一层在分担</strong>。三种可能必须逐一确认，不能默认「工具跑通了就是对的」</li>
+      </ul>
+      <p>这个检查三十秒能做完，而重跑一次 IR 要几个小时。它是 power plan 评审里性价比最高的动作。</p>
+
+      <div class="card warn">
+        <h4>三个常见误判</h4>
+        <ul>
+          <li><strong>拿平均电流去算 IR</strong>：IR 是瞬时效应，必须用 I_peak。用平均电流算出来的压降会小一半以上，看着达标，signoff 阶段集中爆雷。</li>
+          <li><strong>拿峰值电流去算 EM</strong>：EM 是长期累积，用峰值会算得过分保守，白白加宽金属、浪费布线资源。两个约束用两个电流，不能混。</li>
+          <li><strong>忘记 k 的取值依据</strong>：k=2.5 是常规 SoC 的经验值。如果设计里有大量同频同步逻辑（比如一个 256 位乘加阵列整体翻转），k 可能到 3.5 以上——这类模块必须单独看峰值，不能只用全片平均。</li>
+        </ul>
+      </div>
+
+      <h3>拖动滑块看这条链怎么断</h3>
+      <p>左下角三个滑块：总功耗、峰值系数 k、单 bump 电流。注意当 bump 数被固定时，把功耗调大会看到「每 bump 电流」变红——这就是封装成了瓶颈，此时加宽 stripe 没有任何用，必须加 bump 或降功耗。</p>
+    </section>
+
     <section id="s-ring" data-scene="ring">
-      <div class="kicker">03 / Power Ring</div>
+      <div class="kicker">04 / Power Ring</div>
       <h2>Power Ring：把电流摊到边界上</h2>
       <p class="lead">ring 是沿 core 边界绕一圈的闭合金属环，VDD 和 VSS 各一圈（或各两条），通常交替叠放。它的作用不是给某个单元供电，而是把从 bump 下来的电流<strong>均匀分布到整个 core 边界</strong>。</p>
       <h3>关键参数</h3>
@@ -288,7 +344,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
     </section>
 
     <section id="s-stripe" data-scene="stripe">
-      <div class="kicker">04 / Stripe &amp; Mesh</div>
+      <div class="kicker">05 / Stripe &amp; Mesh</div>
       <h2>Stripe：core 内部的干道</h2>
       <p class="lead">stripe 是贯穿整个 core 的电源条带。横向 stripe 走一层金属、纵向 stripe 走另一层，交叉处打 via 连成 <strong>mesh（网格）</strong>。mesh 的好处是：任何一点到电源的路由都有多条冗余路径，单条断开不至于断电。</p>
       <h3>核心参数：pitch 与宽度</h3>
@@ -309,7 +365,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
     </section>
 
     <section id="s-rail" data-scene="rail">
-      <div class="kicker">05 / Rail &amp; Followpin</div>
+      <div class="kicker">06 / Rail &amp; Followpin</div>
       <h2>Rail：真正接触单元的那一层</h2>
       <p class="lead">前面所有层都是"运输"，rail 才是<strong>最后一公里</strong>。标准单元库的每个单元上下各有一条电源/地引脚，高度正好等于行高（site height）。相邻两行镜像后，VDD 轨与 VDD 轨相邻合并——所以整个 core 的 rail 是 <strong>VDD / VSS / VDD / VSS 交替</strong>。</p>
       <p>rail 由 <code>sroute</code>（special route）自动生成，跟着 row 走，也叫 followpin。它的宽度通常等于单元 pin 的宽度，受 M1 最小宽度约束。</p>
@@ -328,7 +384,7 @@ verifyConnectivity -type all
     </section>
 
     <section id="s-via" data-scene="via">
-      <div class="kicker">06 / Via</div>
+      <div class="kicker">07 / Via</div>
       <h2>Via：整条路径上最容易被低估的电阻</h2>
       <p class="lead">一个 via 的电阻大约几欧姆，单看不大；但电流从 M8 走到 M1 要穿 7~8 层，如果每层只有一个 via，串联起来就是几十欧姆——比同长度的一段金属线大得多。所以电源路径上<strong>从来不用单 via，一律用 via array 并联</strong>。</p>
       <p>拖动「via 数量」滑块，看单个连接点的等效电阻怎么随并联数量下降。注意下降不是线性的：4 个 via 已经是单 via 的 1/4，再往上收益递减，但用于 EM 余量仍然值得。</p>
@@ -343,10 +399,20 @@ verifyConnectivity -type all
         <h4>为什么 via 还关系到 EM</h4>
         <p>via 的电流承载能力按<strong>单个 via 的截面积</strong>算。一根需要 10 mA 的 stripe 只打了一个 via，这个 via 的电流密度就超标，长期会形成空洞（void）。加 via 既能降 IR，又能救 EM，是性价比最高的修复手段。</p>
       </div>
+
+      <h3>via array 怎么排</h3>
+      <p>加 via 不是「随便多打几个」，位置和间距都有讲究，否则打了等于白打：</p>
+      <ul>
+        <li><strong>沿 stripe 宽度方向排满</strong>：电流在 stripe 上是沿宽度均匀分布的，via 必须覆盖整个宽度才能全部接到。只在中间打一列，两边那部分电流还是要横着走一段金属——那段的电阻又回来了。</li>
+        <li><strong>间距取 DRC 最小值</strong>：via 之间靠得越近，覆盖同样宽度的 via 数越多，等效电阻越低。DRC 允许的最小间距就是最优间距，没有理由放宽。</li>
+        <li><strong>拐角与交叉处额外加密</strong>：ring 的四个角、stripe 与 stripe 的交叉点是电流汇聚处，电流密度是直段的好几倍。这些位置通常要打满，不留余量。</li>
+        <li><strong>相邻层 via 不要重叠成一个点</strong>：V4 和 V5 如果同心叠放，中间那层金属只承担一个点的电流，容易成为新的瓶颈。错开半格反而更好。</li>
+      </ul>
+      <p>一个实用判据：<strong>via array 的等效宽度不应小于它所连接的 stripe 宽度</strong>。如果 stripe 是 3 μm 宽，而 via array 只覆盖了中间 1 μm，那这条连接的实际瓶颈就是那 1 μm，stripe 画再宽也没用。</p>
     </section>
 
     <section id="s-ir" data-scene="irdrop">
-      <div class="kicker">07 / IR Drop</div>
+      <div class="kicker">08 / IR Drop</div>
       <h2>IR Drop：电压是怎么被吃掉的</h2>
       <p class="lead">V = I × R。电流流过任何一段有电阻的金属，都会产生压降。芯片里的压降分两种，成因和后果都不同。</p>
       <table>
@@ -374,7 +440,7 @@ verifyConnectivity -type all
     </section>
 
     <section id="s-em" data-scene="em">
-      <div class="kicker">08 / EM</div>
+      <div class="kicker">09 / EM</div>
       <h2>EM：电流密度写下的定时炸弹</h2>
       <p class="lead">金属线上的电流密度超过限值后，电子风会把金属原子一点点推走：被推走的地方形成空洞（void）→ 断线；堆积的地方形成小丘（hillock）→ 短路。这个过程是<strong>累积、不可逆</strong>的，芯片跑几年才出问题，测试根本测不出来。</p>
       <h3>三种电流</h3>
@@ -387,14 +453,15 @@ verifyConnectivity -type all
       <p>电源网络上的 EM 风险和信号线完全不同：电源线<strong>常年单向大电流</strong>，是最容易出 EM 的地方。所以 power plan 里所有宽度和 via 数的选择，都要同时满足 IR 和 EM 两个约束。</p>
       <div class="card tip">
         <h4>一个实用换算</h4>
-        <p>若某层金属的 EM limit 是 <code>1 mA/μm</code>（宽度方向），一条 2 μm 宽的 stripe 最多承载 2 mA 的平均电流。要送 10 mA 就得 10 μm 宽，或者拆成 5 条。这个换算是评审 power plan 时最快的量级判断。</p>
+        <p>若某层金属的 EM limit 是 <code>2 mA/μm</code>（宽度方向），一条 1.5 μm 宽的 stripe 最多承载 3 mA 的平均电流。要送 <strong>2 A</strong>（前面算过的那颗小芯片）就得总宽 1000 μm，也就是 1600 μm 宽的 core 里铺 53 条——这就是 pitch 30 μm 的来历。<strong>宽度和条数不是拍出来的，是从总电流和 EM limit 反推的</strong>。</p>
       </div>
       <h3>EM 与 IR 的取舍</h3>
       <p>两者的修复方向一致（加宽、加 via），所以通常一起满足。冲突出现在<strong>资源</strong>上：加宽 stripe 省下的 IR 余量，可能刚好让布线拥塞爆掉。这就是为什么 power plan 要在 placement 之前做，并且必须和布线资源一起评估。</p>
+      <p>另外注意两者用的电流不同：<strong>EM 看平均电流、IR 看峰值电流</strong>。所以一个设计可能 EM 有余量而 IR 超标（峰值系数大），也可能反过来（峰值平稳但平均功耗高）。评审时分开算，别用一个数糊弄两个约束。</p>
     </section>
 
     <section id="s-domain" data-scene="domain">
-      <div class="kicker">09 / 多电源域</div>
+      <div class="kicker">10 / 多电源域</div>
       <h2>Power Domain 与 UPF：不是所有地方一直通电</h2>
       <p class="lead">低功耗设计里，芯片被切成多个电源域：有的常开（always-on），有的可以整个关掉（switchable）。这在物理上意味着<strong>电源网络必须跟着切开</strong>——不同域的 VDD 不能连在一起，否则关不掉。</p>
       <h3>三种关键单元</h3>
@@ -417,7 +484,7 @@ verifyConnectivity -type all
     </section>
 
     <section id="s-decap" data-scene="decap">
-      <div class="kicker">10 / Decap</div>
+      <div class="kicker">11 / Decap</div>
       <h2>Decap：给动态电流准备的本地水池</h2>
       <p class="lead">单元瞬间开关时抽取的电流，来不及从远处的电源送过来（走线有电感）。解决办法是在单元旁边放<strong>去耦电容（decap cell）</strong>：它平时充电，瞬间放电补上缺口，把 di/dt 压下去。</p>
       <h3>怎么放</h3>
@@ -434,7 +501,7 @@ verifyConnectivity -type all
     </section>
 
     <section id="s-flow" data-scene="stripe">
-      <div class="kicker">11 / 流程</div>
+      <div class="kicker">12 / 流程</div>
       <h2>标准 power plan 流程</h2>
       <div class="flow">
         <span class="hot">① 定义 PG net</span><i>→</i>
@@ -448,12 +515,12 @@ verifyConnectivity -type all
 <span class="k">globalNetConnect</span> VDD -type pgpin -pin VDD -all
 <span class="k">globalNetConnect</span> VSS -type pgpin -pin VSS -all
 
-<span class="c"># 1) 电源环</span>
+<span class="c"># 1) 电源环 —— 宽度由总电流÷4 边÷EM limit 反推（见第 3 节）</span>
 <span class="k">addRing</span> -nets {VDD VSS} -type core_rings \
   -layer {top M8 bottom M8 left M9 right M9} \
-  -width 3.0 -spacing 1.2 -offset 2.0
+  -width 45 -spacing 1.2 -offset 2.0
 
-<span class="c"># 2) 条带</span>
+<span class="c"># 2) 条带 —— 宽度×条数要能扛住 I_avg，pitch 30 / 宽 1.5 → 单层约 160 mA</span>
 <span class="k">addStripe</span> -nets {VDD VSS} -layer M8 -direction vertical \
   -width 1.5 -spacing 0.6 -set_to_set_distance 30
 
@@ -472,7 +539,7 @@ checkPGConnectivity
     </section>
 
     <section id="s-check" data-scene="overview">
-      <div class="kicker">12 / 检查清单</div>
+      <div class="kicker">13 / 检查清单</div>
       <h2>出图前必须过的六道检查</h2>
       <table>
         <tr><th>#</th><th>检查项</th><th>不过会怎样</th></tr>
@@ -496,7 +563,7 @@ checkPGConnectivity
     </section>
 
     <section id="s-gloss" data-scene="overview">
-      <div class="kicker">13 / 术语</div>
+      <div class="kicker">14 / 术语</div>
       <h2>名词速查</h2>
       <dl class="gloss">
         <dt>IR drop</dt><dd>电流在供电金属电阻上产生的压降，直接降低单元实际工作电压</dd>
@@ -515,7 +582,7 @@ checkPGConnectivity
     </section>
 
     <section id="s-quiz" data-scene="null">
-      <div class="kicker">14 / 自测</div>
+      <div class="kicker">15 / 自测</div>
       <h2>检验一下</h2>
       <div class="quiz" id="quiz"></div>
       <div class="score" id="score">已完成 0/6</div>
@@ -701,6 +768,109 @@ function buildOverview(){
             '<div style="color:#b3701a">▮ via array</div>',
     stat: function(){ return '层级：bump → ring → stripe → <b>rail</b>'; },
     cam: {p: [24, 20, 26], t: [0, 1.4, 0]}
+  };
+}
+
+/* ---------------- 场景：电流预算（功耗 → 电流 → bump） ---------------- */
+/* 三个滑块驱动一条链：P → I_avg → I_peak → bump 数 → 每 bump 负载。
+   bump 数由用户定（模拟封装已定死的情况），每 bump 负载超限时变红，
+   这是本场景最想让人看到的一件事：瓶颈可能在封装，不在 stripe。 */
+function buildCurrent(){
+  const g = new THREE.Group();
+  const H = 8;
+
+  g.add(bx(18, 0.3, 18, 0, -0.15, 0, C_CORE, {edge:C_EDGE, eop:0.9}));
+
+  // die 上的功耗热区（几块不同功耗密度的区域）
+  const blocks = [
+    {x:-4.6, z:-4.2, w:5.4, d:5.0, p:0.42, c:0xe8b0ac, label:'DSP'},
+    {x: 3.4, z:-3.6, w:6.2, d:4.6, p:0.18, c:0xead8b4, label:'CPU'},
+    {x:-3.8, z: 3.8, w:5.0, d:4.4, p:0.10, c:0xc9d8e8, label:'SRAM'},
+    {x: 4.2, z: 3.6, w:5.8, d:4.8, p:0.08, c:0xc9d8e8, label:'IO'}
+  ];
+  blocks.forEach(function(b){
+    g.add(bx(b.w, 0.22, b.d, b.x, 0.11, b.z, b.c, {edge:0xb9cbdb, eop:0.5}));
+  });
+
+  // bump 阵列：沿 die 四边均布，数量随滑块变化
+  const bumpG = new THREE.Group();
+  g.add(bumpG);
+  let bumpN = 20;
+  const PER_SIDE = function(n){ return Math.max(1, Math.round(n / 4)); };
+
+  function drawBumps(){
+    while(bumpG.children.length) bumpG.remove(bumpG.children[0]);
+    const k = PER_SIDE(bumpN);
+    const span = 15.0;
+    const step = k > 1 ? span / (k - 1) : 0;
+    const y = 1.5;
+    for(let side = 0; side < 4; side++){
+      for(let i = 0; i < k; i++){
+        const t = k > 1 ? -span / 2 + i * step : 0;
+        let x = 0, z = 0;
+        if(side === 0){ x = t; z = -H; }
+        else if(side === 1){ x = t; z = H; }
+        else if(side === 2){ x = -H; z = t; }
+        else { x = H; z = t; }
+        // 球体代表 bump 焊球
+        const m = new THREE.Mesh(new THREE.SphereGeometry(0.34, 14, 12),
+          matDyn(0xc98a1e, {r:0.32, m:0.55}));
+        m.position.set(x, y, z);
+        bumpG.add(m);
+        // 竖直的供电柱，从 bump 接到 die
+        bumpG.add(bx(0.16, y - 0.35, 0.16, x, (y - 0.35) / 2 + 0.15, z, C_VIA));
+      }
+    }
+  }
+  drawBumps();
+
+  // 让 bump 颜色随负载变化：超标变红（用独立材质逐个改，不能用 mat 缓存）
+  let P = 2.0, K = 2.5, IB = 0.35;
+  function currentStats(){
+    const iAvg = P / 0.99;
+    const iPeak = iAvg * K;
+    const perBump = iPeak / Math.max(bumpN, 1);
+    return {iAvg: iAvg, iPeak: iPeak, perBump: perBump, over: perBump > IB};
+  }
+  function paintBumps(){
+    const st = currentStats();
+    const col = st.over ? 0xd9534f : 0xc98a1e;
+    bumpG.children.forEach(function(ch){
+      if(ch.type === 'Mesh' && ch.geometry.type === 'SphereGeometry'){
+        ch.material = matDyn(col, {r:0.32, m:0.55});
+      }
+    });
+  }
+  paintBumps();
+
+  return {
+    group: g,
+    controls: [
+      {type:'range', label:'总功耗', min:0.5, max:6.0, step:0.1, value:P,
+       fmt:function(v){ return v.toFixed(1) + ' W'; },
+       on:function(v){ P = v; paintBumps(); }},
+      {type:'range', label:'峰值系数 k', min:1.5, max:4.0, step:0.1, value:K,
+       fmt:function(v){ return v.toFixed(1) + '×'; },
+       on:function(v){ K = v; paintBumps(); }},
+      {type:'range', label:'单 bump 电流', min:0.1, max:0.6, step:0.05, value:IB,
+       fmt:function(v){ return v.toFixed(2) + ' A'; },
+       on:function(v){ IB = v; paintBumps(); }},
+      {type:'range', label:'bump 数量', min:8, max:64, step:4, value:bumpN,
+       fmt:function(v){ return v + ' 个'; },
+       on:function(v){ bumpN = v; drawBumps(); paintBumps(); }}
+    ],
+    legend: '<div style="color:#c98a1e">● bump（负载正常）</div>' +
+            '<div style="color:#d9534f">● bump（负载超标）</div>' +
+            '<div style="color:#8fa6bd">▭ die 功耗热区</div>',
+    stat: function(){
+      const st = currentStats();
+      const flag = st.over
+        ? ' · 每 bump <b style="color:#d9534f">' + st.perBump.toFixed(2) + ' A 超标</b>'
+        : ' · 每 bump ' + st.perBump.toFixed(2) + ' A（限 ' + IB.toFixed(2) + '）';
+      return 'I_avg <b>' + st.iAvg.toFixed(2) + ' A</b>' +
+             ' · I_peak <b>' + st.iPeak.toFixed(2) + ' A</b>' + flag;
+    },
+    cam: {p: [20, 16, 22], t: [0, 0.8, 0]}
   };
 }
 
@@ -1015,8 +1185,8 @@ function buildEM(){
     lines.push({mesh: b, mat: m, w: w, z: z});
   });
 
-  let cur = 2.0;   // mA（默认让宽线安全、窄线超限，梯度才看得出来）
-  const LIMIT = 1.0;   // mA/μm
+  let cur = 3.0;   // mA（默认让宽线安全、窄线超限，梯度才看得出来）
+  const LIMIT = 2.0;   // mA/μm（与第 9 节讲义算例一致）
 
   function paint(){
     lines.forEach(function(L){
@@ -1035,7 +1205,7 @@ function buildEM(){
   return {
     group: g,
     controls: [{
-      type: 'range', label: '总电流', min: 2, max: 12, step: 0.5, value: 2.0,
+      type: 'range', label: '总电流', min: 2, max: 12, step: 0.5, value: 3.0,
       fmt: function(v){ return v.toFixed(1) + ' mA'; },
       on: function(v){ cur = v; paint(); }
     }],
@@ -1218,6 +1388,7 @@ function buildDecap(){
 
 const SCENES = {
   overview: {label:'供电层级',   title:'Bump → Ring → Stripe → Rail', cap:'一颗芯片的供电是一条五级阶梯：电流从顶部 bump 进来，经 ring 摊到边界，由 stripe 送进 core，最后由 M1 的 rail 直接喂给每个标准单元。层间靠 via 阵列连接。', build:buildOverview},
+  current:  {label:'电流预算',   title:'电流预算 · 参数的起点',        cap:'总功耗除以 VDD 得平均电流，乘峰值系数得峰值电流，再除以单 bump 能力得 bump 数。四个滑块联动——bump 变红就说明瓶颈在封装，加宽 stripe 也救不回来。', build:buildCurrent},
   ring:     {label:'电源环',     title:'Power Ring · 边界配电',        cap:'沿 core 边界绕一圈的闭合金属环，VDD 与 VSS 交错叠放。拖动「环宽」看等效电阻下降，同时它占掉的边界面积也在增加。', build:buildRing},
   stripe:   {label:'条带网格',   title:'Stripe · Mesh · Pitch',        cap:'横向与纵向条带交叉成网格，任何一点到电源都有多条冗余路径。pitch 是最关键的一个数：越小压降越好，但吃掉的布线轨道越多。', build:buildStripe},
   rail:     {label:'单元电源轨', title:'Followpin · 最后一公里',        cap:'与标准单元行重合的 M1 电源轨。相邻行镜像后 VDD 对 VDD 合并，整个 core 的轨交替排列。rail 漏掉一行，那一行单元就整排没电。', build:buildRail},
@@ -1334,6 +1505,11 @@ function renderControls(sc){
     }
   });
   legendEl.innerHTML = sc.legend || '';
+  /* 控件可能换行成两排（如电流预算场景的四个滑块），图例跟着抬到它上方，
+     否则会叠在一起。offsetHeight 要等一帧才有值，所以放 rAF 里。 */
+  requestAnimationFrame(function(){
+    legendEl.style.bottom = ((ctrlsEl.offsetHeight || 0) + 28) + 'px';
+  });
 }
 
 function setScene(key){
@@ -1468,6 +1644,13 @@ requestAnimationFrame(function(t){ prev = t; animate(t); });
       a: 1,
       s: 's-domain',
       e: 'VDD 网络必须在域边界物理切开。若 rail 或 stripe 跨过边界把两个域连在一起，power switch 就形同虚设——关断域照样有电，漏电指标全部失效。'
+    },
+    {
+      q: '一颗芯片总功耗 2 W、VDD 0.99 V。算 IR 用的电流应该取哪个？',
+      o: ['2 W ÷ 0.99 V ≈ 2.02 A，直接用平均电流', '2.02 A 再乘 2~3 的峰值系数，约 5 A', '总功耗除以时钟频率', '取 EM limit 乘 stripe 宽度'],
+      a: 1,
+      s: 's-current',
+      e: 'IR 是瞬态效应：压降由瞬时电流在最差阻抗上撑出来，所以要用 I_peak = I_avg × k（k 取 2~3）。用平均电流算会小一半以上，看着达标，signoff 才爆雷。EM 才用平均电流。'
     }
   ];
 
