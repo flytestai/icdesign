@@ -193,7 +193,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
     <header class="hero">
       <div class="tag">DIGITAL PHYSICAL DESIGN · STA</div>
       <h1>STA：<br>给每条路径算一笔时间账</h1>
-      <p>静态时序分析不跑激励、不看功能，它把所有寄存器到寄存器的路径<strong>逐条算延迟</strong>，再和时钟周期比大小——到得太晚叫 setup 违例，到得太早叫 hold 违例。本页用 9 个 3D 场景把它拆开。</p>
+      <p>静态时序分析不跑激励、不看功能，它把所有寄存器到寄存器的路径<strong>逐条算延迟</strong>，再和时钟周期比大小——到得太晚叫 setup 违例，到得太早叫 hold 违例。本页用 10 个 3D 场景把它拆开。</p>
     </header>
 
     <section id="s-what" data-scene="overview">
@@ -366,8 +366,38 @@ slack_hold = Tarrival_min − Trequired_hold
       <p>点击按钮看 upsize 后各级延迟怎么被压下来，slack 从负转正。</p>
     </section>
 
+    <section id="s-cdc" data-scene="cdc">
+      <div class="kicker">10 / CDC 与例外路径</div>
+      <h2>两个时钟域之间，setup/hold 管不到</h2>
+      <p class="lead">只要信号跨了时钟域，STA 就不再能「证明」它安全——因为两个时钟的相位关系是未知的。<strong>约束里写 false_path 不是让它变快，而是承认「这里没法用 setup/hold 证明，改由结构保证」</strong>。</p>
+
+      <h3>为什么跨域必须单独处理</h3>
+      <ul>
+        <li><strong>同域</strong>：发射沿到捕获沿的相位差固定，setup/hold 能算出确定的 slack。</li>
+        <li><strong>跨域</strong>：相位关系任意，最坏情况是数据变化正好落在捕获沿的建立/保持窗口里 —— 采到的值既不是 0 也不是 1，这就是<strong>亚稳态</strong>。</li>
+        <li>工程做法不是「把它算准」，而是<strong>用结构把概率压下去</strong>：跨域第一级后面串一到两级寄存器（两级同步器），让亚稳态有时间衰减到稳态。</li>
+      </ul>
+
+      <h3>三类例外约束，别混用</h3>
+      <table>
+        <thead><tr><th>约束</th><th>含义</th><th>用错会怎样</th></tr></thead>
+        <tbody>
+          <tr><td><code>set_false_path</code></td><td>这条路径在任何情况下都不需要时序检查（如跨域、静态配置寄存器）</td><td>把真实功能路径设成 false path = 把问题藏起来，signoff 时没人敢签</td></tr>
+          <tr><td><code>set_multicycle_path</code></td><td>这条路径允许 N 个周期走完（如慢速使能、分频逻辑）</td><td>N 设大了而逻辑其实每拍都在用 → 漏检；setup/hold 要成对设（hold 通常设 N−1）</td></tr>
+          <tr><td><code>set_case_analysis</code></td><td>把某个引脚钉成常数（如测试模式下某 mux 固定）</td><td>钉错了等于把一整片逻辑从分析里删掉</td></tr>
+        </tbody>
+      </table>
+
+      <div class="card warn">
+        <h4>例外约束是「免责声明」，不是修复</h4>
+        <p>写一条 false_path，工具就不再检查它 —— 但电路一点没变快。<strong>每一条例外都必须能回答「为什么它不需要检查」</strong>：是跨域（有同步器兜着）？是准静态（配置寄存器，上电后不变）？还是被别的机制覆盖了？答不上来的，多半是漏掉了真问题。</p>
+      </div>
+
+      <p>还有一条更隐蔽的：跨域信号如果<strong>是多 bit 总线</strong>（比如一个计数器），逐 bit 同步是不够的——各 bit 到达时间不同，采到的可能是从没出现过的组合值。这种要用格雷码或握手，不是加两级同步器能解决的。</p>
+    </section>
+
     <section id="s-check" data-scene="overview">
-      <div class="kicker">10 / 流程与检查</div>
+      <div class="kicker">11 / 流程与检查</div>
       <h2>STA 流程与六道检查</h2>
       <pre><code><span class="c"># Innovus / Tempus 概念骨架</span>
 <span class="k">read_mmmc</span>                    <span class="c"># 多 corner 配置</span>
@@ -396,7 +426,7 @@ slack_hold = Tarrival_min − Trequired_hold
     </section>
 
     <section id="s-gloss" data-scene="overview">
-      <div class="kicker">11 / 术语</div>
+      <div class="kicker">12 / 术语</div>
       <h2>名词速查</h2>
       <dl class="gloss">
         <dt>Setup</dt><dd>数据必须在捕获沿之前稳定一段时间</dd>
@@ -415,7 +445,7 @@ slack_hold = Tarrival_min − Trequired_hold
     </section>
 
     <section id="s-quiz" data-scene="null">
-      <div class="kicker">12 / 自测</div>
+      <div class="kicker">13 / 自测</div>
       <h2>检验一下</h2>
       <div class="quiz" id="quiz"></div>
       <div class="score" id="score">已完成 0/6</div>
@@ -1028,6 +1058,87 @@ function buildPath(){
     cam: {p: [3, 8.5, 14], t: [0, 1.0, 0]}
   };
 }
+/* ---------------- 场景 10：CDC 两级同步 ---------------- */
+function buildCdc(){
+  const g = new THREE.Group();
+  g.add(bx(16.6, 0.24, 7.4, -0.5, -0.32, 0.9, C_CORE, {edge:C_EDGE, eop:0.85}));
+
+  // clkA 域发射
+  g.add(bx(1.8, 0.72, 1.8, -7.2, 0.36, 0, 0x2f7fd0, {edge:0x1c5a99, eop:0.8}));
+  // clkB 域：两级同步器 + 消费者
+  const s1 = bx(1.5, 0.62, 1.5, -1.7, 0.31, 0, 0x7d9cb9, {edge:0x5a7690, eop:0.85});
+  const s2 = bx(1.5, 0.62, 1.5, 1.3, 0.31, 0, 0x7d9cb9, {edge:0x5a7690, eop:0.85});
+  g.add(s1); g.add(s2);
+  g.add(bx(1.9, 0.72, 1.9, 5.2, 0.36, 0, 0x33475b, {edge:0x22323f, eop:0.8}));
+
+  // 域分隔线
+  g.add(bx(0.10, 0.30, 9.0, -4.6, 0.15, 0, 0xa8bccd, {tr:true, op:0.55}));
+
+  // 直连（无同步器）
+  const direct = new THREE.Group();
+  direct.add(bx(10.4, 0.16, 0.16, -1.1, 0.62, 0, C_HOT, {tr:true, op:0.75}));
+  g.add(direct);
+
+  // 经两级同步器
+  const syncPath = new THREE.Group();
+  syncPath.add(bx(4.9, 0.16, 0.16, -4.35, 0.62, 0, 0x18a07a, {tr:true, op:0.9}));
+  syncPath.add(bx(2.2, 0.16, 0.16, -0.25, 0.62, 0, 0x18a07a, {tr:true, op:0.9}));
+  syncPath.add(bx(3.0, 0.16, 0.16, 3.2, 0.62, 0, 0x18a07a, {tr:true, op:0.9}));
+  g.add(syncPath);
+
+  // 亚稳态标记
+  const mGlitch = matDyn(C_HOT, {tr:true, op:0.0});
+  const glitch = new THREE.Mesh(boxGeo, mGlitch);
+  glitch.scale.set(1.0, 1.1, 1.0);
+  g.add(glitch);
+
+  const st = {sync: false, r: 1.0};
+
+  function apply(){
+    direct.visible = !st.sync;
+    syncPath.visible = st.sync;
+    s1.visible = st.sync;
+    s2.visible = st.sync;
+    s1.material = mat(st.sync ? 0x18a07a : 0x7d9cb9, {edge:st.sync ? 0x0e7c63 : 0x5a7690, eop:0.85});
+    s2.material = mat(st.sync ? 0x18a07a : 0x7d9cb9, {edge:st.sync ? 0x0e7c63 : 0x5a7690, eop:0.85});
+    // 无同步时在消费者入口闪，有同步时只剩同步器一级的极小概率
+    glitch.position.set(st.sync ? -1.7 : 4.15, st.sync ? 0.31 : 0.40, 0);
+    glitch.scale.set(st.sync ? 0.55 : 1.35, st.sync ? 0.55 : 1.45, st.sync ? 0.55 : 1.35);
+    mGlitch.opacity = st.sync ? 0.0 : 0.62;
+  }
+  apply();
+
+  function win(){ return 1.5 * st.r; }
+
+  return {
+    group: g,
+    controls: [
+      {type:'toggle', label:'加两级同步器', value:false,
+       on:function(v){ st.sync = v; apply(); }},
+      {type:'range', label:'捕获时钟频率', min:0.2, max:2.0, step:0.05, value:1.0,
+       fmt:function(v){ return '×' + v.toFixed(2); },
+       on:function(v){ st.r = v; apply(); }}
+    ],
+    legend: '<div style="color:#d9534f">▬ 跨域直连（不检查）</div>' +
+            '<div style="color:#18a07a">▬ 经两级同步器</div>' +
+            '<div style="color:#7d9cb9">■ clkB 域寄存器</div>',
+    stat: function(){
+      const w = win().toFixed(2);
+      if(!st.sync){
+        const mtbf = (3 / (st.r * st.r)).toFixed(1);
+        return '跨域直连 · 捕获时钟 <b>×' + st.r.toFixed(2) + '</b> · 亚稳态窗口 <b>' + w +
+               '%</b> · MTBF ≈ <b style="color:#d9534f">' + mtbf + ' h</b>（不可接受）';
+      }
+      const mtbf = (1.2e9 / (st.r * st.r));
+      const txt = mtbf >= 1e6 ? (mtbf / 1e9).toFixed(1) + '×10⁹' : Math.round(mtbf).toLocaleString();
+      return '两级同步 · 捕获时钟 <b>×' + st.r.toFixed(2) + '</b> · 亚稳态窗口 <b>' + w +
+             '%</b> → 致命概率 ↓<b>10⁻⁶</b> · MTBF ≈ <b style="color:#18a07a">' + txt +
+             ' h</b>（安全）';
+    },
+    cam: {p:[9.8, 9.0, 14.2], t:[-0.5, 0.45, 0.4]}
+  };
+}
+
 const SCENES = {
   overview: {label:'路径全景',   title:'Data Path · 一条路径的一生',       cap:'数据从发起寄存器出发，走完组合逻辑，必须在下一个时钟沿之前稳稳落在捕获寄存器里。本页所有概念都长在这条路径上。', build:buildOverview},
   path:     {label:'延迟账本',   title:'Delay Budget · 一条时间轴',        cap:'把周期 1000 ps 摊成一条时间轴：Tcq 100 + 四级门 620 = 到达 720，再扣掉 setup 与 uncertainty，剩下才是真正的余量。', build:buildPath},
@@ -1037,7 +1148,8 @@ const SCENES = {
   unc:      {label:'不确定度',   title:'Uncertainty · 用余量换良率',       cap:'jitter、skew、OCV 全部折算成一块加在要求时间上的悲观量。加得越多越安全，但频率白白被吃掉。', build:buildUnc},
   ocv:      {label:'OCV derate', title:'Derate · 人为制造最坏组合',        cap:'算 setup 时数据路径乘大、时钟路径乘小；算 hold 反过来。同一组系数不能两边共用。', build:buildOcv},
   corner:   {label:'Corner',    title:'SS / TT / FF · 两个相反方向',       cap:'setup 在慢角最悲观，hold 在快角最悲观。两个检查看的是相反的 corner，这是天生的。', build:buildCorner},
-  fix:      {label:'修复',      title:'Upsize · 把延迟压回去',            cap:'修 setup 就是对路径做加速：upsize、插 buffer、降 Vt、缩短线长。代价是面积、功耗，以及可能被修坏的 hold。', build:buildFix}
+  fix:      {label:'修复',      title:'Upsize · 把延迟压回去',            cap:'修 setup 就是对路径做加速：upsize、插 buffer、降 Vt、缩短线长。代价是面积、功耗，以及可能被修坏的 hold。', build:buildFix},
+  cdc:      {label:'CDC 跨域',   title:'CDC · 两个时钟域之间的边界',        cap:'拖高捕获时钟频率，亚稳态窗口变大、MTBF 掉到几小时；加两级同步器后概率直接降六个数量级。跨域不是「算准」，是「用结构兜住」。', build:buildCdc}
 };
 
 

@@ -193,7 +193,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
     <header class="hero">
       <div class="tag">DIGITAL PHYSICAL DESIGN · POWER</div>
       <h1>Power：<br>电从哪来，热往哪去</h1>
-      <p>一个芯片跑多快，最后由两个数决定：<strong>时序够不够、功耗撑不撑得住</strong>。功耗不只是电费，它直接变成热、变成 IR drop、变成电池续航。本页用 8 个 3D 场景拆开它。</p>
+      <p>一个芯片跑多快，最后由两个数决定：<strong>时序够不够、功耗撑不撑得住</strong>。功耗不只是电费，它直接变成热、变成 IR drop、变成电池续航。本页用 10 个 3D 场景拆开它。</p>
     </header>
 
     <section id="s-what" data-scene="overview">
@@ -314,8 +314,39 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
       <p>点击开关看子树里的触发器停止翻转——翻转率归零，那部分 switching 与 internal 功耗同时消失，只剩漏电。</p>
     </section>
 
+    <section id="s-pgate" data-scene="pgate">
+      <div class="kicker">08 / Power Gating</div>
+      <h2>clock gating 省不了漏电，断电才能</h2>
+      <p class="lead">clock gating 只是让触发器不翻转，供电一直在，<strong>漏电一分不少</strong>。真正的待机省电必须把整个域的电源切断——这就是 power gating，代价是状态会丢、唤醒要时间、边界要加单元。</p>
+
+      <h3>四个必须配套的部件</h3>
+      <table>
+        <thead><tr><th>部件</th><th>作用</th><th>不加会怎样</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Switch cell</strong>（header / footer）</td><td>串在 VDD 或 VSS 上，像一个大开关，控制整域的供电</td><td>没有它就断不了电</td></tr>
+          <tr><td><strong>Isolation cell</strong></td><td>断电域的输出在 sleep 时被钳到固定电平（0 或 1）</td><td>输出浮空 → 下游采到 X → 整条链被污染</td></tr>
+          <tr><td><strong>Retention FF</strong></td><td>主电源断开时靠常开电源保住关键状态（寄存器值）</td><td>唤醒后所有寄存器归零，得重新初始化</td></tr>
+          <tr><td><strong>Level shifter</strong></td><td>跨电压域的信号做电平转换</td><td>低电压驱动高电压 → 采不到 / 直通电流</td></tr>
+        </tbody>
+      </table>
+
+      <h3>三条工程约束</h3>
+      <ul>
+        <li><strong>rush current（涌流）</strong>：整域一起上电，瞬间电流可能到正常的几倍，把电源拉塌。<strong>做法是分块错峰唤醒</strong>（daisy-chain switch）。</li>
+        <li><strong>唤醒延迟</strong>：从 sleep 到可用要几个周期（开关开启 + 时钟稳定 + retention 恢复），这个数写进 spec 就不能变。</li>
+        <li><strong>开关本身要占面积</strong>：switch cell 通常按域的峰值电流选尺寸，常常是整域面积的好几个百分点，而且必须均匀分布（否则局部压降）。</li>
+      </ul>
+
+      <div class="card warn">
+        <h4>最容易踩的坑：忘了给某条输出加 isolation</h4>
+        <p>一个域有几十条输出，漏掉一条，sleep 时那条线就浮空。仿真里浮空可能碰巧是高阻 + 弱保持，看起来"没问题"；到了硅上就是随机翻转。<strong>所以 UPF 流程里 isolation 是「默认必须加、逐个例外审批」</strong>，不是「需要才加」。</p>
+      </div>
+
+      <p>和 clock gating 的关系：两者不冲突，通常叠加使用——<strong>clock gating 管"这一拍别翻"，power gating 管"这段时间别供电"</strong>。真实芯片里 sleep 状态往往先关时钟、再断电、最后只留 AON（always-on）域维持 RTC 和唤醒逻辑。</p>
+    </section>
+
     <section id="s-peak" data-scene="peak">
-      <div class="kicker">08 / 峰值与平均</div>
+      <div class="kicker">09 / 峰值与平均</div>
       <h2>平均功耗决定散热，峰值决定供电</h2>
       <p class="lead">两个数要分开看：<strong>平均功耗</strong>决定封装散热和电池续航，<strong>峰值功耗</strong>决定电源网络能不能扛住瞬时电流。</p>
       <table>
@@ -331,7 +362,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
     </section>
 
     <section id="s-dvfs" data-scene="dvfs">
-      <div class="kicker">09 / DVFS</div>
+      <div class="kicker">10 / DVFS</div>
       <h2>降频的同时必须降电压</h2>
       <p class="lead">只降频收益是线性的，<strong>频率和电压一起降才是立方级收益</strong>：P ∝ V²·f，而 V 和 f 近似成正比，所以 P ∝ f³ 量级。</p>
       <table>
@@ -345,7 +376,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
     </section>
 
     <section id="s-flow" data-scene="overview">
-      <div class="kicker">10 / 流程与检查</div>
+      <div class="kicker">11 / 流程与检查</div>
       <h2>功耗分析流程与六道检查</h2>
       <pre><code><span class="c"># Voltus / RedHawk 概念骨架</span>
 <span class="k">read_activity</span> activity.saif      <span class="c"># 翻转率来源</span>
@@ -375,7 +406,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
     </section>
 
     <section id="s-gloss" data-scene="overview">
-      <div class="kicker">11 / 术语</div>
+      <div class="kicker">12 / 术语</div>
       <h2>名词速查</h2>
       <dl class="gloss">
         <dt>Switching power</dt><dd>给负载电容充放电的功耗，αCV²f</dd>
@@ -394,7 +425,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
     </section>
 
     <section id="s-quiz" data-scene="null">
-      <div class="kicker">12 / 自测</div>
+      <div class="kicker">13 / 自测</div>
       <h2>检验一下</h2>
       <div class="quiz" id="quiz"></div>
       <div class="score" id="score">已完成 0/6</div>
@@ -973,7 +1004,103 @@ function buildPeak(){
   };
 }
 
-/* ---------------- 场景 9：DVFS 档位 ---------------- */
+/* ---------------- 场景 8：Power Gating ---------------- */
+function buildPgate(){
+  const g = new THREE.Group();
+  g.add(bx(19.0, 0.24, 9.6, 0.2, -0.32, 0, C_CORE, {edge:C_EDGE, eop:0.85}));
+
+  // 常开电源轨
+  g.add(bx(16.4, 0.26, 0.78, 0, 4.15, 0, C_VDD, {edge:0x0b604c, eop:0.7}));
+
+  // switch cell（header）
+  const sw = bx(1.5, 0.85, 1.5, -6.6, 3.55, 0, C_WARN, {edge:0xa06c10, eop:0.8});
+  g.add(sw);
+  g.add(bx(0.34, 0.55, 0.34, -6.6, 4.36, 0, C_VDD, {tr:true, op:0.9}));
+
+  // 被门控的域
+  const domFloor = bx(10.2, 0.18, 6.6, -1.9, 0.09, 0, 0xdbe7f2,
+    {edge:0xb9cbdb, eop:0.9});
+  g.add(domFloor);
+  const rail = bx(9.4, 0.12, 0.34, -1.9, 1.34, 0, C_VDD, {tr:true, op:0.55});
+  g.add(rail);
+  g.add(bx(0.3, 2.4, 0.3, -6.6, 2.9, 0, C_VDD, {tr:true, op:0.75}));
+
+  const cells = [];
+  for(let r = 0; r < 3; r++){
+    for(let c = 0; c < 5; c++){
+      const m = bx(1.1, 0.5, 1.0, -6.0 + c * 1.9, 0.4, -1.9 + r * 1.7,
+        0x2f7fd0, {edge:0x1c5a99, eop:0.75});
+      g.add(m); cells.push(m);
+    }
+  }
+
+  // 常开域 AON
+  g.add(bx(3.4, 0.9, 3.2, 7.0, 0.45, -2.2, 0x4aa88c, {edge:0x0e7c63, eop:0.8}));
+
+  // isolation cell（域边界）
+  const iso = bx(0.85, 0.66, 1.5, 3.3, 0.33, 0.6, 0x8fa6bb, {edge:0x6f8ea6, eop:0.9});
+  g.add(iso);
+  g.add(bx(3.4, 0.16, 0.16, 5.5, 0.52, 0.6, C_VDD, {tr:true, op:0.75}));
+
+  // retention FF
+  const ret = bx(0.95, 0.6, 0.95, -3.4, 0.45, 2.4, 0x7a5cd6, {edge:0x57419b, eop:0.85});
+  g.add(ret);
+
+  // 浮空标记（输出 X）
+  const mX = matDyn(C_HOT, {tr:true, op:0.0});
+  const xMark = new THREE.Mesh(boxGeo, mX);
+  xMark.scale.set(1.1, 0.9, 1.1);
+  xMark.position.set(3.3, 0.45, 0.6);
+  g.add(xMark);
+
+  const st = {sleep: false, iso: true, ret: true};
+
+  function apply(){
+    const off = st.sleep;
+    cells.forEach(function(c){
+      c.material = mat(off ? 0xc6d2de : 0x2f7fd0, {edge: off ? 0xa8b6c4 : 0x1c5a99, eop:0.75});
+    });
+    sw.material = mat(off ? 0xb9c7d4 : C_WARN, {edge: off ? 0x93a3b2 : 0xa06c10, eop:0.8});
+    rail.visible = !off;
+    mX.opacity = (off && !st.iso) ? 0.75 : 0.0;
+    // isolation 在 sleep 时变成正在钳位（琥珀）
+    iso.material = mat((off && st.iso) ? C_WARN : 0x8fa6bb,
+      {edge: (off && st.iso) ? 0xa06c10 : 0x6f8ea6, eop:0.9});
+    ret.visible = st.ret;
+  }
+  apply();
+
+  return {
+    group: g,
+    controls: [
+      {type:'toggle', label:'sleep（断开开关）', value:false,
+       on:function(v){ st.sleep = v; apply(); }},
+      {type:'toggle', label:'isolation cell', value:true,
+       on:function(v){ st.iso = v; apply(); }},
+      {type:'toggle', label:'retention FF', value:true,
+       on:function(v){ st.ret = v; apply(); }}
+    ],
+    legend: '<div style="color:#d9901e">■ switch cell（header）</div>' +
+            '<div style="color:#18a07a">■ isolation / AON 域</div>' +
+            '<div style="color:#7a5cd6">■ retention FF</div>' +
+            '<div style="color:#2f7fd0">■ 被门控的域内单元</div>',
+    stat: function(){
+      if(!st.sleep){
+        return 'active · 域内 <b>15</b> 个单元供电 · 漏电 <b>600 mW</b> · ' +
+               'switch 全通 · 唤醒 0 周期';
+      }
+      const iso = st.iso
+        ? 'isolation 钳位输出 <b>0</b>'
+        : '<b style="color:#d9534f">输出浮空（X 会传到下游）</b>';
+      const retTxt = st.ret ? 'retention 保住 <b>8 bit</b>' : '<b style="color:#d9534f">状态全丢</b>';
+      return 'sleep · switch 断开 · 漏电 <b>12 mW</b>（↓<b>98%</b>）· ' + iso + ' · ' +
+             retTxt + ' · 唤醒 <b>3</b> 周期';
+    },
+    cam: {p:[11.6, 10.4, 15.2], t:[0.4, 0.9, 0]}
+  };
+}
+
+/* ---------------- 场景 10：DVFS 档位 ---------------- */
 function buildDvfs(){
   const g = new THREE.Group();
   g.add(bx(16, 0.24, 9, 0, -0.32, 0, C_CORE, {edge:C_EDGE, eop:0.85}));
@@ -1029,6 +1156,7 @@ const SCENES = {
   leak:     {label:'漏电与 Vt', title:'Leakage · 不翻转也在流',            cap:'高阈值单元漏电只有 LVT 的几十分之一，代价是延迟。而温度每升 25℃，漏电差不多翻一倍——这就是热失控的来源。', build:buildLeak},
   density:  {label:'功耗密度',   title:'Power Density · 局部过热',         cap:'总功耗不高也可能烧穿：一块核心区挤满高翻转单元，密度轻松过 1 W/mm²。热点和 IR drop 热点几乎总是重合。', build:buildDensity},
   gating:   {label:'Clock Gating', title:'ICG · 关掉不用的时钟',           cap:'时钟网络吃掉 20~40% 动态功耗且 100% 翻转，关掉子树立刻见效。点开关看 FF 停止翻转、功耗柱掉下来。', build:buildGating},
+  pgate:    {label:'Power Gating', title:'Switch · Isolation · Retention',   cap:'sleep 时把整个域的电源切断，漏电从 600 mW 掉到 12 mW。但输出会浮空、状态会丢——所以必须配 isolation 与 retention。', build:buildPgate},
   peak:     {label:'峰值与平均', title:'Peak vs Average · 两个数',         cap:'散热按平均功耗算，供电网络按峰值算。burst 一来电流翻倍，去耦电容不够就直接掉压复位。', build:buildPeak},
   dvfs:     {label:'DVFS',     title:'DVFS · 降频必须同时降压',            cap:'只降频收益线性，频率和电压一起降是立方级。四档看下来，Standby 只剩 Turbo 的 10%。', build:buildDvfs}
 };
