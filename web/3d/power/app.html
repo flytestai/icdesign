@@ -274,6 +274,24 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <h4>用错 activity 的后果</h4>
         <p>拿一个「全随机翻转」的测试向量去跑功耗，结果会比真实场景高 2~3 倍，导致过度设计；反过来只跑待机场景，又会漏掉峰值功耗。<strong>signoff 必须用真实工作负载的波形</strong>（VCD / FSDB / SAIF）。</p>
       </div>
+
+      <h3>α 从哪来：三种估法，误差差一个数量级</h3>
+      <table>
+        <thead><tr><th>方法</th><th>怎么做</th><th>精度</th><th>代价与时机</th></tr></thead>
+        <tbody>
+          <tr><td>默认估算</td><td>按单元类型给经验值（data 0.1–0.2、clock 2.0）</td><td>±50% 以上</td><td>零成本，只适合早期比较方案</td></tr>
+          <tr><td>VCD</td><td>跑仿真，记录每个信号的逐时刻翻转</td><td>最准，±5%</td><td>文件 GB 级、仿真慢；signoff 必用</td></tr>
+          <tr><td>SAIF</td><td>仿真时只统计翻转次数与占空比，不存波形</td><td>较准，±10%</td><td>文件小、出得快；日常迭代够用</td></tr>
+          <tr><td>Vectorless</td><td>不跑仿真，用传播概率从输入推</td><td>粗，±30%</td><td>没向量时唯一选择，floorplan 阶段常用</td></tr>
+        </tbody>
+      </table>
+      <p>实践顺序：<strong>floorplan 用 vectorless 定供电规模 → 迭代期用 SAIF 看趋势 → signoff 用 VCD 出正式数字</strong>。三种方法算出来的数不同是正常的，不能混着比——同一份报告里必须标清楚用的是哪种。</p>
+
+      <div class="card warn">
+        <h4>α 最常见的两个错</h4>
+        <p>① <strong>拿全随机翻转的向量去算</strong>：真实电路里大部分信号不是每拍都翻，全随机会把动态功耗高估 2–3 倍，于是电源多铺、decap 多加，面积白花；<br>
+        ② <strong>忘了时钟的 α=2</strong>：时钟每周期翻转两次，clock tree 电容又大，常独占动态功耗的 30–40%。按数据线估时钟，等于漏掉最大的一块。</p>
+      </div>
     </section>
 
     <section id="s-short" data-scene="short">
@@ -683,18 +701,49 @@ function buildAlpha(){
     {a: 0.15, x:  1.6, c: 0xd9901e, n: 'data'},
     {a: 0.02, x:  4.7, c: 0x9fb2c6, n: 'const'}
   ];
+  const bars = [];
   items.forEach(function(it){
-    const mw = it.a * 300;      // α=2 → 600 mW，纯相对量
-    g.add(pBar(mw, it.x, 0, it.c, 0, 1.9, 1.6, {edge:0x8fb0c9, eop:0.3}));
+    const m = pBar(it.a * 300, it.x, 0, it.c, 0, 1.9, 1.6, {edge:0x8fb0c9, eop:0.3});
+    g.add(m);
+    bars.push({mesh: m, base: it.a, unit: it.a * 300});
   });
+
+  /* 三种 α 来源：同一份网表，估出来的动态功耗能差 3 倍 */
+  const MODE = [
+    {name: '默认估算', k: 1.00, tip: '按单元类型拍经验值 · 误差 ±50% 以上'},
+    {name: 'VCD 实测', k: 0.62, tip: '真实仿真向量 · 最准 ±5%，signoff 用'},
+    {name: '全随机翻转', k: 1.90, tip: '每拍都翻的悲观假设 · 高估 2–3 倍，别拿来定供电'}
+  ];
+  const st = {m: 0};
+
+  function apply(){
+    const k = MODE[st.m].k;
+    bars.forEach(function(b){
+      const h = Math.max(0.06, b.unit * k * MW);
+      b.mesh.scale.y = h;
+      b.mesh.position.y = h / 2;
+    });
+  }
+  apply();
 
   return {
     group: g,
+    controls: [{
+      type: 'range', label: 'α 的来源', min: 0, max: 2, step: 1, value: 0,
+      fmt: function(v){ return MODE[Math.round(v)].name; },
+      on: function(v){ st.m = Math.round(v); apply(); }
+    }],
     legend: '<div style="color:#18a07a">■ clock（α=2.0）</div>' +
             '<div style="color:#2f7fd0">■ bus（α=0.3）</div>' +
             '<div style="color:#d9901e">■ data（α=0.15）</div>' +
             '<div style="color:#9fb2c6">■ 常数/复位（α≈0）</div>',
-    stat: function(){ return '同样电容下功耗 <b>∝ α</b> · clock 每周期翻转两次（α=2）· data 约 0.15 · 常数网络不翻转但仍付漏电'; },
+    stat: function(){
+      const m = MODE[st.m];
+      const rel = Math.round(m.k * 100);
+      /* 只给「同一份网表换一种估法」的相对量：真实占比还要看各类网络的电容，
+         时钟通常占动态功耗 30–40%——这里不硬算百分比，免得和讲义打架。 */
+      return 'α 来源 <b>' + m.name + '</b> · 相对动态功耗 <b>' + rel + '%</b> · ' + m.tip;
+    },
     cam: {p: [12, 10, 18], t: [0, 2.4, 0]}
   };
 }

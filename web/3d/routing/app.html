@@ -321,6 +321,18 @@ available = capacity - pg_tracks - blocked_tracks
         <li><strong>可靠性</strong>：大电流路径要 multiple via，兼顾 EM</li>
       </ul>
       <p>拖动「换层次数」看一条 net 换层越多，串联电阻与 via 数量如何累积。</p>
+
+      <h3>via 不是「打个孔」那么简单</h3>
+      <table>
+        <thead><tr><th>形态</th><th>含义</th><th>什么时候必须用</th></tr></thead>
+        <tbody>
+          <tr><td>单 cut</td><td>一个孔</td><td>普通信号线，电流小、空间紧</td></tr>
+          <tr><td>多 cut（1×2 / 2×2）</td><td>同一位置并排几个孔</td><td>电源地、大电流、EM 吃紧的线</td></tr>
+          <tr><td>via array</td><td>整片阵列，几十上百个</td><td>stripe 与 rail 交界、bump 下方</td></tr>
+        </tbody>
+      </table>
+      <p>并联孔的意义不只是<strong>降电阻</strong>：电流被分摊后每个孔的电流密度下降，<strong>EM 寿命直接改善</strong>；单个孔有制造缺陷时其余孔还能导通，<strong>良率显著提高</strong>。所以关键网络上一律 double via，哪怕多占面积。</p>
+      <p>代价是 DRC：孔与孔有最小间距、孔到线端有 enclosure 要求，密集打孔最容易在 signoff 阶段冒出一片违例——这就是「routing 阶段省一点面积、signoff 返工一遍」的典型来源。</p>
     </section>
 
     <section id="s-xtalk" data-scene="xtalk">
@@ -821,6 +833,7 @@ function buildVia(){
   const viaG = new THREE.Group();
   g.add(viaG);
   let hops = 2;
+  const st = {dbl: false};
 
   const STEP = 1.2;      // 层间距
   const NLAYER = 5;      // M1–M5
@@ -845,10 +858,14 @@ function buildVia(){
       viaG.add(bx(Math.max(0.6, segLen - 0.9), 0.34, 0.8, x + segLen / 2, y + 0.22, 0, 0x2f7fd0, {tr:1, op:0.95}));
       x += segLen;
       if(i < hops){
-        // via：柱 + 上下焊盘
-        viaG.add(bx(0.32, STEP - 0.06, 0.32, x, y + STEP / 2 + 0.02, 0, 0xd9901e, {tr:1, op:0.95}));
-        viaG.add(bx(0.78, 0.1, 0.78, x, y + 0.22, 0, 0xd9901e, {tr:1, op:0.85}));
-        viaG.add(bx(0.78, 0.1, 0.78, x, y + STEP + 0.18, 0, 0xd9901e, {tr:1, op:0.85}));
+        // via：单 cut 或并排双 cut（z 方向错开，避免互相遮挡）
+        const cuts = st.dbl ? 2 : 1;
+        for(let k = 0; k < cuts; k++){
+          const zz = cuts === 1 ? 0 : (k === 0 ? -0.26 : 0.26);
+          viaG.add(bx(0.30, STEP - 0.06, 0.30, x, y + STEP / 2 + 0.02, zz, 0xd9901e, {tr:1, op:0.95}));
+          viaG.add(bx(0.72, 0.10, 0.48, x, y + 0.22, zz, 0xd9901e, {tr:1, op:0.85}));
+          viaG.add(bx(0.72, 0.10, 0.48, x, y + STEP + 0.18, zz, 0xd9901e, {tr:1, op:0.85}));
+        }
       }
     }
   }
@@ -860,16 +877,23 @@ function buildVia(){
       type: 'range', label: '换层次数', min: 0, max: 4, step: 1, value: hops,
       fmt: function(v){ return v + ' 次'; },
       on: function(v){ hops = v; draw(); }
+    }, {
+      type: 'toggle', label: 'double via（并排双孔）', value: false,
+      on: function(v){ st.dbl = v; draw(); }
     }],
     legend: '<div style="color:#a9bccd">▭ 金属层 M1–M5</div>' +
             '<div style="color:#2f7fd0">▮ 金属段</div>' +
             '<div style="color:#d9901e">▮ via（柱 + 焊盘）</div>',
     stat: function(){
-      const r = 1.2 + hops * 3.4;
-      const area = hops * 0.8;
-      return 'via <b>' + hops + '</b> 个 · 串联电阻 ≈ <b>' + r.toFixed(1) +
-             ' Ω</b> · 占面积 ' + area.toFixed(1) + ' 单位' +
-             (hops >= 3 ? ' · <b style="color:#d9534f">已到上限，考虑改布线层</b>' : '');
+      const cuts = st.dbl ? 2 : 1;
+      const n = hops * cuts;
+      const r = (1.2 + hops * 3.4) / cuts;
+      const area = hops * (st.dbl ? 1.35 : 0.8);
+      return 'via <b>' + n + '</b> 个（' + hops + ' 次换层 × ' + cuts + ' cut）· 串联电阻 ≈ <b>' +
+             r.toFixed(1) + ' Ω</b> · 每孔电流 <b>' + Math.round(100 / cuts) + '%</b> · 占面积 ' +
+             area.toFixed(1) + ' 单位' +
+             (hops >= 3 && !st.dbl ? ' · <b style="color:#d9534f">换层太多，考虑改布线层</b>' : '') +
+             (st.dbl ? ' · <b style="color:#18a07a">EM 与良率都改善</b>' : '');
     },
     cam: {p: [12, 13, 16], t: [0, 1.9, 0]}
   };

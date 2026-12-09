@@ -212,7 +212,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
     <header class="hero">
       <div class="tag">DIGITAL PHYSICAL DESIGN · STA</div>
       <h1>STA：<br>给每条路径算一笔时间账</h1>
-      <p>静态时序分析不跑激励、不看功能，它把所有寄存器到寄存器的路径<strong>逐条算延迟</strong>，再和时钟周期比大小——到得太晚叫 setup 违例，到得太早叫 hold 违例。本页用 10 个 3D 场景把它拆开。</p>
+      <p>静态时序分析不跑激励、不看功能，它把所有寄存器到寄存器的路径<strong>逐条算延迟</strong>，再和时钟周期比大小——到得太晚叫 setup 违例，到得太早叫 hold 违例。本页用 12 个 3D 场景把它拆开。</p>
     </header>
 
     <section id="s-what" data-scene="overview">
@@ -415,8 +415,105 @@ slack_hold = Tarrival_min − Trequired_hold
       <p>还有一条更隐蔽的：跨域信号如果<strong>是多 bit 总线</strong>（比如一个计数器），逐 bit 同步是不够的——各 bit 到达时间不同，采到的可能是从没出现过的组合值。这种要用格雷码或握手，不是加两级同步器能解决的。</p>
     </section>
 
+    <section id="s-async" data-scene="asyncck">
+      <div class="kicker">11 / 异步控制与 ICG 检查</div>
+      <h2>复位释放和 ICG 使能，也要过时序检查</h2>
+      <p class="lead">前面讲的 setup / hold 都是「数据相对时钟」。芯片里还有两类信号会破坏时序，却常常被漏掉：<strong>异步复位的释放沿</strong>，和 <strong>clock gating cell 的使能</strong>。</p>
+
+      <h3>recovery 与 removal：只管释放，不管拉低</h3>
+      <ul>
+        <li><strong>assert（复位拉低生效）不受检查</strong>：异步复位的意义就是不等时钟，立即生效。</li>
+        <li><strong>de-assert（释放）必须检查</strong>：释放点若正好落在时钟沿附近，一部分触发器先退出复位、另一部分晚一拍，状态机可能直接跑飞。</li>
+        <li><code>recovery</code> 对应 setup：释放不能太靠近<strong>下一个</strong>时钟沿，要提前站稳。</li>
+        <li><code>removal</code> 对应 hold：释放之后要稳到<strong>当前</strong>沿过去，不能马上又变。</li>
+      </ul>
+
+      <table>
+        <thead><tr><th>检查</th><th>管什么</th><th>一句话</th><th>违例后果</th></tr></thead>
+        <tbody>
+          <tr><td>setup</td><td>数据 D</td><td>开会不能迟到</td><td>采到旧值</td></tr>
+          <tr><td>hold</td><td>数据 D</td><td>散会不能抢跑</td><td>采到新值</td></tr>
+          <tr><td>recovery</td><td>复位/置位的<strong>释放</strong></td><td>撤销复位也要准时</td><td>各 FF 退出复位不同拍，状态机乱</td></tr>
+          <tr><td>removal</td><td>复位/置位的<strong>释放</strong></td><td>撤销后不能立刻再动</td><td>复位毛刺，进入未知态</td></tr>
+        </tbody>
+      </table>
+
+      <div class="card warn">
+        <h4>工程解法：异步复位、同步释放</h4>
+        <p>标准做法不是去「调时序」，而是在复位释放路径上串两级同步器（reset synchronizer）：拉低仍然异步立即生效，<strong>释放被同步到时钟沿之后</strong>，recovery/removal 自然满足。这也是为什么 IP 的复位端口几乎都叫 <code>rst_n</code>——低有效，且要求外部同步释放。</p>
+      </div>
+
+      <h3>clock gating check：ICG 的使能也要满足 setup</h3>
+      <p>ICG（integrated clock gating cell）本质是一个受使能控制的时钟门：使能为 0 时把时钟掐掉省功耗。问题在于——<strong>使能若正好在时钟沿附近翻转，输出的时钟会被截出一个窄脉冲</strong>，下游触发器可能只采到半个周期。</p>
+      <ul>
+        <li>工具会对 ICG 自动做 <code>clock_gating_check</code>，但默认值往往偏松，要按 library 里 ICG cell 的时序弧重设。</li>
+        <li>典型写法：<code>set_clock_gating_check -setup 0.05 -hold 0.02</code>，数值看 cell 的 enable setup/hold 要求。</li>
+        <li>使能来自组合逻辑时更容易出问题——到达时间随输入变化，必须保证最坏情况也满足。</li>
+      </ul>
+      <p>这条和 CTS 那一课直接相关：ICG 在 CTS 之前就插好了，但<strong>使能的时序要等时钟树确定下来才有意义</strong>。所以 CTS 后必须单独跑一次 gating check，不能只看普通 setup/hold。</p>
+    </section>
+
+    <section id="s-report" data-scene="report">
+      <div class="kicker">12 / 读报告</div>
+      <h2>一条 timing report，先看哪一行</h2>
+      <p class="lead">工具跑完会输出几百页报告。真正要看的不是「有没有违例」，而是<strong>延迟花在哪一段</strong>——修法完全由这一段决定：逻辑太深要重综合，线太绕要挪位置，扇出太大要插 buffer。</p>
+
+      <h3>path group：先分组，再看 WNS</h3>
+      <table>
+        <thead><tr><th>group</th><th>起点 → 终点</th><th>什么时候最紧</th></tr></thead>
+        <tbody>
+          <tr><td><code>reg2reg</code></td><td>寄存器 → 寄存器</td><td>绝大多数逻辑路径，主战场</td></tr>
+          <tr><td><code>in2reg</code></td><td>输入端口 → 寄存器</td><td>受 IO 时序与外部器件约束</td></tr>
+          <tr><td><code>reg2out</code></td><td>寄存器 → 输出端口</td><td>受输出延迟与负载约束</td></tr>
+          <tr><td><code>in2out</code></td><td>输入 → 输出（纯组合）</td><td>直通路径，最常被忽略</td></tr>
+          <tr><td><code>clk_gating</code></td><td>使能 → ICG</td><td>时钟类，单独一组</td></tr>
+        </tbody>
+      </table>
+      <p><strong>只看全局 WNS 会被骗</strong>：全局 WNS 可能是 −8 ps（看着还行），但 reg2out 那组藏着 −300 ps，只是被别的组「平均」掉了。按组看，才知道是哪类接口出了问题。</p>
+
+      <h3>一行一行地读</h3>
+      <pre><code><span class="c">Startpoint: u_core/u_reg[3]   (rising edge-triggered flip-flop)</span>
+<span class="c">Endpoint:   u_core/u_alu/reg_out[7]</span>
+<span class="c">Path Group: reg2reg        Path Type: max</span>
+<span class="c">Corner: ss_0p99v_125c</span>
+
+<span class="k">Point</span>                        <span class="k">Incr</span>    <span class="k">Path</span>
+clock network delay          0.00    0.00
+u_reg[3]/CK → Q              0.10    0.10   <span class="c"># Tcq，工艺决定，动不了</span>
+u_alu/U123/Z                 0.21    0.31   <span class="c"># 逻辑级，越深越贵</span>
+net (u_alu → u_alu2)         0.34    0.65   <span class="c"># 线延迟，绕远就贵</span>
+...
+data arrival time                    0.94
+data required time                   0.89
+<span class="k">slack (VIOLATED)</span>                    <span class="k">-0.05</span></code></pre>
+
+      <h3>三步定位</h3>
+      <ol>
+        <li><strong>看 slack 的量级</strong>：−5 ps 和 −500 ps 是两个问题，前者微调就够，后者是架构级的。</li>
+        <li><strong>找 Incr 最大的那一行</strong>：它占的比例就是病根。占比超过 30% 的那段，就是主攻方向。</li>
+        <li><strong>按「段」判断性质</strong>：Tcq 动不了；逻辑级要重综合或降 Vt；线延迟要挪单元、加 buffer 或换层。</li>
+      </ol>
+
+      <table>
+        <thead><tr><th>最大 Incr 出现在</th><th>说明</th><th>该动哪里</th></tr></thead>
+        <tbody>
+          <tr><td>组合逻辑单元</td><td>逻辑级数太深</td><td>重综合、降 Vt、retiming；必要时改架构</td></tr>
+          <tr><td>net 延迟</td><td>绕线远 / 扇出大</td><td>挪位置、插 buffer、限制扇出</td></tr>
+          <tr><td>clock network</td><td>时钟树插损大</td><td>回 CTS 修：级数、buffer sizing、NDR</td></tr>
+          <tr><td>输入/输出端</td><td>IO 约束或负载</td><td>改 SDC 的 input/output delay，或加驱动</td></tr>
+        </tbody>
+      </table>
+
+      <div class="card warn">
+        <h4>三个常见误判</h4>
+        <p>① 把 <code>unconstrained</code> 当成 clean——没约束的路径根本没参与分析，不是「过了」；<br>
+        ② 只看 WNS 不看 TNS——一条 −8 ps 和 3800 条 −8 ps，修法天差地别；<br>
+        ③ 把报告里 clock network 的延迟当成数据延迟——那是 skew 的另一种说法，该回 CTS 修。</p>
+      </div>
+    </section>
+
     <section id="s-check" data-scene="overview">
-      <div class="kicker">11 / 流程与检查</div>
+      <div class="kicker">13 / 流程与检查</div>
       <h2>STA 流程与六道检查</h2>
       <pre><code><span class="c"># Innovus / Tempus 概念骨架</span>
 <span class="k">read_mmmc</span>                    <span class="c"># 多 corner 配置</span>
@@ -445,7 +542,7 @@ slack_hold = Tarrival_min − Trequired_hold
     </section>
 
     <section id="s-gloss" data-scene="overview">
-      <div class="kicker">12 / 术语</div>
+      <div class="kicker">14 / 术语</div>
       <h2>名词速查</h2>
       <dl class="gloss">
         <dt>Setup</dt><dd>数据必须在捕获沿之前稳定一段时间</dd>
@@ -464,7 +561,7 @@ slack_hold = Tarrival_min − Trequired_hold
     </section>
 
     <section id="s-quiz" data-scene="null">
-      <div class="kicker">13 / 自测</div>
+      <div class="kicker">15 / 自测</div>
       <h2>检验一下</h2>
       <div class="quiz" id="quiz"></div>
       <div class="score" id="score">已完成 0/6</div>
@@ -1158,6 +1255,183 @@ function buildCdc(){
   };
 }
 
+/* ---------------- 场景 11：异步复位与 ICG 检查 ---------------- */
+function buildAsync(){
+  const g = new THREE.Group();
+  const K = 0.010;                       // 1 ps → 0.010 单位（周期 1000 ps = 10 单位）
+  const X = function(t){ return (t - 500) * K; };
+  g.add(bx(21, 0.24, 9, 0, -0.32, 0, C_CORE, {edge:C_EDGE, eop:0.85}));
+
+  // CLK 方波：低电平 1.75、高电平 2.15，两个沿在 x=-5 / 5
+  g.add(bx(5, 0.16, 0.5, -7.5, 1.75, 0, 0x2c4a63, {op:0.9}));
+  g.add(bx(10, 0.16, 0.5, 0, 2.15, 0, 0x2c4a63, {op:0.9}));
+  g.add(bx(5, 0.16, 0.5, 7.5, 1.75, 0, 0x2c4a63, {op:0.9}));
+  g.add(bx(0.10, 0.42, 0.5, -5, 1.95, 0, 0x18a07a, {op:0.95}));
+  g.add(bx(0.10, 0.42, 0.5, 5, 1.95, 0, 0x18a07a, {op:0.95}));
+
+  // recovery / removal 窗口
+  const recWin = bx(0.5, 2.4, 1.2, 4.75, 1.15, 0, C_WARN, {tr:true, op:0.30});
+  const remWin = bx(0.8, 2.4, 1.2, 5.40, 1.15, 0, 0x7a5cd6, {tr:true, op:0.28});
+  g.add(recWin); g.add(remWin);
+
+  // RST 轨道：低有效
+  const rstLowM = matDyn(C_HOT, {tr:true, op:0.55});
+  const rstLow = new THREE.Mesh(boxGeo, rstLowM);
+  rstLow.position.set(0, 0.85, 0);
+  g.add(rstLow);
+  const rstHighM = matDyn(0x18a07a, {tr:true, op:0.55});
+  const rstHigh = new THREE.Mesh(boxGeo, rstHighM);
+  rstHigh.position.set(0, 0.85, 0);
+  g.add(rstHigh);
+
+  // 释放点标记
+  const mark = bx(0.14, 1.9, 0.14, 0, 0.95, 0, C_HOT, {op:0.95});
+  g.add(mark);
+
+  // 同步释放的两级触发器
+  const syncG = new THREE.Group();
+  syncG.add(bx(1.1, 0.9, 1.1, -1.6, 0.45, 2.2, 0x7d9cb9, {edge:0x5a7690, eop:0.85}));
+  syncG.add(bx(1.1, 0.9, 1.1, 0.4, 0.45, 2.2, 0x7d9cb9, {edge:0x5a7690, eop:0.85}));
+  syncG.add(bx(4.2, 0.10, 0.10, -1.85, 0.95, 2.2, 0x18a07a, {op:0.9}));
+  syncG.add(bx(1.0, 0.10, 0.10, -0.6, 0.95, 2.2, 0x18a07a, {op:0.9}));
+  syncG.visible = false;
+  g.add(syncG);
+
+  const st = {t: 700, sync: false};
+
+  function verdict(t){
+    if(t >= 950 && t < 1000) return 'recovery';
+    if(t >= 1000 && t < 1080) return 'removal';
+    return 'ok';
+  }
+
+  function apply(){
+    const eff = st.sync ? 1060 : st.t;
+    const x = X(eff);
+    // 低电平段：-10 → x
+    const wl = Math.max(0.02, x + 10.5);
+    rstLow.scale.set(wl, 0.16, 0.5);
+    rstLow.position.set(-10.5 + wl / 2, 0.85, 0);
+    // 高电平段：x → 10.5
+    const wh = Math.max(0.02, 10.5 - x);
+    rstHigh.scale.set(wh, 0.16, 0.5);
+    rstHigh.position.set(x + wh / 2, 0.85, 0);
+    mark.position.set(x, 0.95, 0);
+    syncG.visible = st.sync;
+
+    const v = st.sync ? 'ok' : verdict(st.t);
+    const bad = (v !== 'ok');
+    mark.material = matDyn(bad ? C_HOT : (st.sync ? 0x18a07a : 0x2c4a63), {op:0.95});
+    recWin.material.opacity = (v === 'recovery') ? 0.55 : 0.22;
+    remWin.material.opacity = (v === 'removal') ? 0.55 : 0.20;
+  }
+  apply();
+
+  return {
+    group: g,
+    controls: [
+      {type:'range', label:'复位释放时刻', min:400, max:1100, step:10, value:700,
+       fmt:function(v){ return v + ' ps'; },
+       on:function(v){ st.t = v; apply(); }},
+      {type:'toggle', label:'异步复位 · 同步释放', value:false,
+       on:function(v){ st.sync = v; apply(); }}
+    ],
+    legend: '<div style="color:#2c4a63">▬ CLK　沿 0 / 1000 ps</div>' +
+            '<div style="color:#d9534f">▬ 复位有效</div>' +
+            '<div style="color:#18a07a">▬ 已释放</div>' +
+            '<div style="color:#d9901e">▮ recovery 50 ps</div>' +
+            '<div style="color:#7a5cd6">▮ removal 80 ps</div>',
+    stat: function(){
+      if(st.sync){
+        return '同步释放 · 复位在 <b>1000 ps 沿之后</b>撤销 · recovery / removal 均满足';
+      }
+      const v = verdict(st.t);
+      if(v === 'recovery'){
+        return '复位在 <b>' + st.t + ' ps</b> 释放 · 落在 <b style="color:#d9534f">recovery 窗口</b>' +
+               '（沿前 50 ps）→ 触发器退出复位不同拍，状态机可能跑飞';
+      }
+      if(v === 'removal'){
+        return '复位在 <b>' + st.t + ' ps</b> 释放 · 落在 <b style="color:#7a5cd6">removal 窗口</b>' +
+               '（沿后 80 ps）→ 复位线上出毛刺，可能进未知态';
+      }
+      return '复位在 <b>' + st.t + ' ps</b> 释放 · 距最近时钟沿 ' +
+             Math.min(Math.abs(st.t - 1000), Math.abs(st.t - 0)) +
+             ' ps · recovery 要 ≥50、removal 要 ≥80 → 安全';
+    },
+    cam: {p:[0, 2.8, 10.5], t:[0, 1.2, 0]}
+  };
+}
+
+/* ---------------- 场景 12：读报告，找最大增量 ---------------- */
+function buildReport(){
+  const g = new THREE.Group();
+  g.add(bx(21, 0.24, 9, 0, -0.32, 0, C_CORE, {edge:C_EDGE, eop:0.85}));
+
+  /* 数据自洽：total 是该组五段之和，slack 由 req - total 算出来，
+     不在别处再写一遍（早先把 slack 写死，结果 total 670 / req 900 却报 -46，自己打自己）。 */
+  const G = {
+    reg2reg: {d:[100, 220, 280, 96, 250],  req: 900},   // 946 → -46
+    in2reg:  {d:[0,   250, 300, 160, 300], req: 950},   // 1010 → -60
+    reg2out: {d:[100, 230, 270, 300, 0],   req: 880}    // 900 → -20
+  };
+  const NAMES = ['reg2reg', 'in2reg', 'reg2out'];
+  const SEGN = ['Tcq', '逻辑 1', '逻辑 2', '线延迟', '逻辑 3'];
+
+  const bars = [];
+  for(let i = 0; i < 5; i++){
+    const m = matDyn(0x2f7fd0, {tr:true, op:0.92});
+    const mesh = new THREE.Mesh(boxGeo, m);
+    mesh.position.set(-8 + i * 4, 0, 0);
+    g.add(mesh);
+    bars.push({mesh: mesh, mat: m});
+  }
+
+  const st = {g: 0};
+
+  function apply(){
+    const key = NAMES[st.g];
+    const d = G[key].d;
+    const mx = Math.max.apply(null, d) || 1;
+    const total = d.reduce(function(a, b){ return a + b; }, 0);
+    d.forEach(function(v, i){
+      const h = Math.max(0.10, v / mx * 3.3);
+      bars[i].mesh.visible = v > 0;
+      bars[i].mesh.scale.set(2.4, h, 2.4);
+      bars[i].mesh.position.y = h / 2;
+      const hot = (v === mx && v > 0);
+      bars[i].mat.color.setHex(hot ? C_HOT : 0x2f7fd0);
+    });
+    return {key: key, d: d, mx: mx, total: total};
+  }
+
+  function stat(){
+    const r = apply();
+    const gi = r.d.indexOf(r.mx);
+    const pct = Math.round(r.mx / r.total * 100);
+    const slack = G[r.key].req - r.total;
+    return 'path group <b>' + r.key + '</b> · 总延迟 <b>' + r.total + ' ps</b> / 要求 ' +
+           G[r.key].req + ' ps · slack <b style="color:#d9534f">' + slack +
+           ' ps</b> · 最大增量在 <b style="color:#d9534f">' + SEGN[gi] + '（' + r.mx +
+           ' ps，占 ' + pct + '%）</b>';
+  }
+
+  apply();
+
+  return {
+    group: g,
+    controls: [
+      {type:'range', label:'path group', min:0, max:2, step:1, value:0,
+       fmt:function(v){ return NAMES[Math.round(v)]; },
+       on:function(v){ st.g = Math.round(v); apply(); }}
+    ],
+    legend: '<div style="color:#2f7fd0">▮ 该段增量</div>' +
+            '<div style="color:#d9534f">▮ 最大增量段</div>' +
+            '<div style="color:#8b9cb0">段序 Tcq / 逻辑1 / 逻辑2 / 线距 / 逻辑3</div>',
+    stat: stat,
+    cam: {p:[1, 4.6, 17], t:[0, 2.2, 0]}
+  };
+}
+
 const SCENES = {
   overview: {label:'路径全景',   title:'Data Path · 一条路径的一生',       cap:'数据从发起寄存器出发，走完组合逻辑，必须在下一个时钟沿之前稳稳落在捕获寄存器里。本页所有概念都长在这条路径上。', build:buildOverview},
   path:     {label:'延迟账本',   title:'Delay Budget · 一条时间轴',        cap:'把周期 1000 ps 摊成一条时间轴：Tcq 100 + 四级门 620 = 到达 720，再扣掉 setup 与 uncertainty，剩下才是真正的余量。', build:buildPath},
@@ -1168,7 +1442,9 @@ const SCENES = {
   ocv:      {label:'OCV derate', title:'Derate · 人为制造最坏组合',        cap:'算 setup 时数据路径乘大、时钟路径乘小；算 hold 反过来。同一组系数不能两边共用。', build:buildOcv},
   corner:   {label:'Corner',    title:'SS / TT / FF · 两个相反方向',       cap:'setup 在慢角最悲观，hold 在快角最悲观。两个检查看的是相反的 corner，这是天生的。', build:buildCorner},
   fix:      {label:'修复',      title:'Upsize · 把延迟压回去',            cap:'修 setup 就是对路径做加速：upsize、插 buffer、降 Vt、缩短线长。代价是面积、功耗，以及可能被修坏的 hold。', build:buildFix},
-  cdc:      {label:'CDC 跨域',   title:'CDC · 两个时钟域之间的边界',        cap:'拖高捕获时钟频率，亚稳态窗口变大、MTBF 掉到几小时；加两级同步器后概率直接降六个数量级。跨域不是「算准」，是「用结构兜住」。', build:buildCdc}
+  cdc:      {label:'CDC 跨域',   title:'CDC · 两个时钟域之间的边界',        cap:'拖高捕获时钟频率，亚稳态窗口变大、MTBF 掉到几小时；加两级同步器后概率直接降六个数量级。跨域不是「算准」，是「用结构兜住」。', build:buildCdc},
+  asyncck:  {label:'异步检查',   title:'Recovery / Removal · 撤销复位也要准时', cap:'拖滑块移动复位释放点：落在沿前 50 ps 是 recovery 违例、沿后 80 ps 是 removal 违例。开「同步释放」看两级同步器怎么把问题从根上消掉。', build:buildAsync},
+  report:   {label:'读报告',     title:'Report · 先找最大的那一行',            cap:'五个数字摆在一起，好坏一眼可见：先看组、再看最大增量段占多少。占比超 30% 的那段就是主攻方向——逻辑深就综合，线远就挪位置。', build:buildReport}
 };
 
 
@@ -1413,6 +1689,20 @@ requestAnimationFrame(function(t){ prev = t; animate(t); });
       a: 0,
       s: 's-fix',
       e: 'upsize 让数据跑得更快——对 setup 是好事，对 hold 恰恰是坏事（最小延迟变小）。同时驱动变大带来面积、功耗和输入电容上升，还可能引入新的 transition 违例。'
+    },
+    {
+      q: '异步复位的「释放」为什么必须做同步处理？',
+      o: ['因为释放时电流太大', '因为各触发器若在不同时钟拍退出复位，状态机会进入非法状态', '因为释放后复位线会浮空', '因为工具不支持异步释放'],
+      a: 1,
+      s: 's-async',
+      e: '复位拉低（assert）是异步的，立即生效，不需要检查；但释放（de-assert）若正好落在时钟沿附近，一部分触发器先退出复位、另一部分晚一拍，状态机就可能跳到没定义的状态。recovery/removal 检查的就是这个释放窗，工程解法是「异步复位、同步释放」——串两级同步器把释放对齐到时钟沿之后。'
+    },
+    {
+      q: 'report_timing 里 slack 是 −300 ps，你第一步该看什么？',
+      o: ['直接全局 upsize 所有单元', '看 Incr 最大的那一行，判断是逻辑深还是线绕远', '把时钟周期加长', '先加 uncertainty 留余量'],
+      a: 1,
+      s: 's-report',
+      e: '修法由「延迟花在哪」决定：最大 Incr 出现在组合逻辑单元 → 逻辑级数太深，要重综合或降 Vt；出现在 net → 绕线远或扇出大，要挪位置、插 buffer；出现在 clock network → 回 CTS 修。不看这一段就动手，等于闭眼改。另外 −300 ps 是架构级问题，靠 upsize 局部修通常修不动。'
     }
   ];
 
