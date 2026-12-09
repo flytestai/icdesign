@@ -1,0 +1,1202 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IC 后端设计 · 功耗分析 3D 互动学习</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23fbfcfd'/><rect x='7' y='7' width='7' height='7' fill='%2318a07a'/><rect x='18' y='7' width='7' height='7' fill='%232f7fd0'/><rect x='7' y='18' width='7' height='7' fill='%232f7fd0'/><rect x='18' y='18' width='7' height='7' fill='%23d9901e'/></svg>">
+<style>
+/* 浅色主题：与站点课程页 (web/assets/app.css) 完全同源 —— bg/panel/line/ink 直接对齐，
+   强调色取站点的 brand/mint/amber/red/violet（白底下需加深，亮青在白底不可读） */
+:root{
+  --bg:#fbfcfd; --bg2:#f4f8fc; --panel:#ffffff; --panel2:#f7fafd;
+  --line:#e3e9f0; --line2:#cfd9e4;
+  --tx:#1a2430; --mut:#5d7186; --dim:#8b9cb0;
+  --cy:#18a07a; --am:#d9901e; --bl:#2f7fd0; --rd:#d9534f; --vi:#7a5cd6;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--tx);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased;line-height:1.75;font-size:15px}
+::selection{background:rgba(24,160,122,.18)}
+.wrap{display:grid;grid-template-columns:minmax(420px,46%) 1fr;align-items:start}
+
+/* ---------- 左侧 3D 舞台 ---------- */
+.stage{position:sticky;top:0;height:100vh;overflow:hidden;
+  background:radial-gradient(125% 100% at 28% 0%,#ffffff 0%,#f2f7fc 52%,#e7eff8 100%);
+  border-right:1px solid var(--line)}
+#cv{display:block;width:100%;height:100%;outline:none}
+.stage::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(70% 55% at 50% 45%,transparent 45%,rgba(140,168,196,.13) 100%)}
+.hud{position:absolute;pointer-events:none;z-index:3}
+.hud.top{top:22px;left:24px;max-width:74%}
+.lab{font:600 10px/1 var(--mono);letter-spacing:.26em;color:var(--cy);opacity:.95}
+.hud h1{margin:10px 0 6px;font-size:22px;line-height:1.25;letter-spacing:.01em}
+.hud .cap{margin:0;font-size:12.5px;line-height:1.65;color:var(--mut);max-width:400px}
+.hudStat{margin-top:9px;font:500 11px/1.5 var(--mono);color:var(--am);letter-spacing:.02em}
+.hudStat b{color:var(--cy);font-weight:600}
+.scenePick{position:absolute;top:22px;right:18px;display:flex;flex-direction:column;gap:5px;
+  z-index:4;pointer-events:auto}
+.scenePick button{all:unset;cursor:pointer;font:500 11.5px/1 var(--mono);color:#4a5f76;
+  text-align:right;padding:6px 11px;border-radius:6px;border:1px solid var(--line);
+  background:rgba(255,255,255,.78);backdrop-filter:blur(6px);transition:.18s;white-space:nowrap}
+.scenePick button:hover{color:var(--tx);background:rgba(47,127,208,.08)}
+.scenePick button.on{color:#0b6b52;background:rgba(24,160,122,.13);border-color:rgba(24,160,122,.45);font-weight:600}
+.ctrls{position:absolute;left:24px;bottom:20px;z-index:4;display:flex;flex-wrap:wrap;
+  gap:8px;align-items:center;pointer-events:auto;max-width:calc(100% - 48px)}
+.chip{all:unset;cursor:pointer;font:500 11.5px/1 var(--mono);color:var(--mut);
+  padding:7px 11px;border-radius:99px;border:1px solid var(--line2);background:rgba(255,255,255,.88);
+  transition:.18s;backdrop-filter:blur(6px)}
+.chip:hover{color:var(--tx);border-color:#9fb4c8}
+.chip.on{color:#0b6b52;background:rgba(24,160,122,.14);border-color:rgba(24,160,122,.5);font-weight:600}
+.chip.act{color:var(--am);border-color:rgba(217,144,30,.45)}
+.chip.act:hover{background:rgba(217,144,30,.1)}
+.chip:disabled{opacity:.45;cursor:wait}
+.ctl{display:flex;align-items:center;gap:9px;padding:6px 12px;border-radius:99px;
+  border:1px solid var(--line2);background:rgba(255,255,255,.9);backdrop-filter:blur(6px)}
+.ctl span{font:500 11px/1 var(--mono);color:var(--mut);white-space:nowrap}
+.ctl b{font:600 11px/1 var(--mono);color:var(--cy);min-width:34px;text-align:right}
+.ctl input[type=range]{-webkit-appearance:none;appearance:none;width:96px;height:3px;border-radius:3px;
+  background:linear-gradient(90deg,#b6cee2,#18a07a);outline:none;cursor:pointer}
+.ctl input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:11px;height:11px;border-radius:50%;
+  background:#fff;border:2px solid var(--cy);cursor:pointer;box-shadow:0 1px 3px rgba(20,40,60,.25)}
+/* 图例原来 10px、直接浮在渐变上，全屏看太小也不够醒目：字号放大到 13px，
+   并加一层浅色底托把它从 3D 场景里"托"出来 */
+.legend{position:absolute;right:18px;bottom:20px;z-index:3;pointer-events:none;
+  font:600 13px/1.55 var(--mono);color:var(--mut);text-align:right;
+  background:rgba(255,255,255,.88);backdrop-filter:blur(8px);
+  border:1px solid var(--line);border-radius:10px;padding:10px 13px;
+  box-shadow:0 2px 10px rgba(24,44,66,.07)}
+.legend>div+div{margin-top:3px}
+.legend .bar{width:118px;height:8px;border-radius:4px;margin:8px 0 6px auto;
+  background:linear-gradient(90deg,#2fbf8f,#d9901e,#d9534f)}
+.hint{position:absolute;left:24px;bottom:74px;z-index:3;pointer-events:none;
+  font:400 10.5px/1 var(--mono);color:#a3b4c6;letter-spacing:.06em}
+.loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  font:500 12px/1 var(--mono);color:var(--mut);letter-spacing:.14em;z-index:2}
+
+/* ---------- 右侧文档 ---------- */
+.doc{padding:56px 60px 120px;max-width:820px;min-width:0;overflow-x:hidden;background:var(--bg)}
+.hero{border-bottom:1px solid var(--line);padding-bottom:34px;margin-bottom:44px}
+.hero .tag{font:600 10px/1 var(--mono);letter-spacing:.24em;color:var(--cy)}
+.hero h1{margin:16px 0 14px;font-size:40px;line-height:1.18;letter-spacing:-.02em;font-weight:700;
+  background:linear-gradient(100deg,#0f2438 10%,#18a07a 62%,#2f7fd0 100%);
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.hero p{margin:0;color:var(--mut);font-size:15.5px;max-width:600px}
+section{margin:0 0 58px;scroll-margin-top:24px}
+.kicker{font:600 10px/1 var(--mono);letter-spacing:.2em;color:var(--dim);margin-bottom:12px}
+h2{font-size:25px;line-height:1.35;margin:0 0 16px;letter-spacing:-.01em;font-weight:650}
+h3{font-size:16px;margin:30px 0 8px;color:#243545;font-weight:600}
+h3::before{content:"▸ ";color:var(--cy);opacity:.85}
+p{margin:0 0 13px;color:#3d4d5f}
+p.lead{color:var(--tx);font-size:15.5px}
+strong{color:#12202e;font-weight:600}
+em{color:var(--am);font-style:normal}
+code{font:500 12.5px/1 var(--mono);background:#eef4fb;color:#1f6fbf;
+  padding:2px 5px;border-radius:4px;white-space:nowrap}
+ul,ol{margin:0 0 14px;padding-left:20px;color:#3d4d5f}
+li{margin-bottom:6px}
+li::marker{color:var(--dim)}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:22px 0 6px;
+  font:500 11.5px/1 var(--mono);color:var(--dim)}
+.flow span{padding:6px 9px;border:1px solid var(--line2);border-radius:5px;background:#fff;color:var(--mut)}
+.flow span.hot{color:#0b6b52;background:rgba(24,160,122,.13);border-color:rgba(24,160,122,.5);font-weight:700}
+.flow span.done{color:#8b9cb0}
+.flow i{color:#c2d0de;font-style:normal}
+.card{background:#fff;border:1px solid var(--line);box-shadow:0 1px 2px rgba(24,44,66,.04);
+  border-radius:12px;padding:20px 22px;margin:20px 0}
+.card.warn{border-color:rgba(217,144,30,.38);background:#fffaf1}
+.card.tip{border-color:rgba(24,160,122,.32);background:#f3fbf9}
+.card h4{margin:0 0 8px;font-size:13px;letter-spacing:.06em;color:var(--am);font-weight:600;
+  font-family:var(--mono);text-transform:uppercase}
+.card.tip h4{color:var(--cy)}
+.card p:last-child,.card ul:last-child{margin-bottom:0}
+table{width:100%;border-collapse:collapse;margin:18px 0;font-size:13.5px}
+th{text-align:left;font:600 11px/1.4 var(--mono);letter-spacing:.1em;color:var(--dim);
+  padding:8px 10px;border-bottom:1px solid var(--line2);text-transform:uppercase;font-weight:600}
+td{padding:10px;border-bottom:1px solid var(--line);color:#3d4d5f;vertical-align:top}
+tr:last-child td{border-bottom:none}
+td:first-child{color:#1a2430;font-weight:500;white-space:nowrap}
+td code{font-size:11.5px;background:none;padding:0;color:#0e7c63}
+pre{background:#f6f9fc;border:1px solid var(--line);border-left:2px solid var(--cy);
+  border-radius:8px;padding:15px 17px;overflow-x:auto;margin:16px 0;font-size:12.5px;line-height:1.75}
+pre code{background:none;padding:0;color:#2a4257;font-size:12.5px;white-space:pre}
+pre .c{color:#8fa3b8}
+pre .k{color:#b3701a}
+pre .s{color:#0e7c63}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:18px 0}
+.mini{border:1px solid var(--line);border-radius:10px;padding:14px 16px;background:#fff}
+.mini h5{margin:0 0 6px;font-size:12.5px;color:#22323f;font-weight:600}
+.mini p{margin:0;font-size:12.5px;color:var(--mut);line-height:1.6}
+dl.gloss{margin:18px 0;display:grid;grid-template-columns:auto 1fr;gap:7px 16px;font-size:13.5px;align-items:start}
+dl.gloss dt{font-family:var(--mono);font-size:12px;color:#0e7c63;white-space:nowrap;padding-top:2px}
+dl.gloss dd{margin:0;color:#3d4d5f}
+
+/* quiz */
+.quiz{display:flex;flex-direction:column;gap:14px;margin-top:18px}
+.q{border:1px solid var(--line);border-radius:11px;padding:16px 18px;background:#fff}
+.qt{font-size:14px;color:#1a2430;margin-bottom:11px;font-weight:500}
+.opts{display:flex;flex-direction:column;gap:7px}
+.opts button{all:unset;cursor:pointer;font-size:13px;color:#3d4d5f;padding:8px 12px;border-radius:7px;
+  border:1px solid var(--line2);background:#fbfdff;transition:.16s}
+.opts button:hover{border-color:#9fb4c8;color:#12202e}
+.opts button.right{border-color:rgba(24,160,122,.6);background:rgba(24,160,122,.1);color:#0b6b52}
+.opts button.wrong{border-color:rgba(217,83,79,.5);background:rgba(217,83,79,.08);color:#a83734}
+.exp{display:none;margin-top:10px;font-size:12.5px;color:var(--mut);border-left:2px solid var(--line2);
+  padding-left:11px;line-height:1.65}
+.exp.show{display:block}
+.score{font:600 12px/1 var(--mono);color:var(--am);letter-spacing:.08em;margin-top:16px}
+footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-size:12px;line-height:1.8}
+
+@media (max-width:960px){
+  .wrap{grid-template-columns:1fr}
+  td:first-child{white-space:normal}
+  table{font-size:12.5px}
+  th,td{padding:8px 6px}
+  .stage{position:relative;height:62vh;border-right:none;border-bottom:1px solid var(--line)}
+  .doc{padding:34px 22px 80px}
+  .hero h1{font-size:30px}
+  .scenePick{flex-direction:row;flex-wrap:wrap;right:12px;left:12px;top:auto;bottom:70px;justify-content:flex-start}
+  .scenePick button{text-align:left;font-size:10px;padding:4px 6px}
+  .ctrls{left:12px;bottom:12px}
+  .legend{display:none}
+  .hint{display:none}
+  .grid2{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ============ 3D 舞台 ============ -->
+  <aside class="stage" id="stage">
+    <canvas id="cv"></canvas>
+    <div class="loading" id="loading">LOADING 3D ENGINE …</div>
+
+    <div class="hud top">
+      <div class="lab">3D LAB · POWER</div>
+      <h1 id="scName">电源网络全景</h1>
+      <p class="cap" id="scCap"></p>
+      <div class="hudStat" id="scStat"></div>
+    </div>
+
+    <div class="scenePick" id="scenePick"></div>
+    <div class="ctrls" id="ctrls"></div>
+    <div class="hint">拖拽旋转 · 滚轮缩放 · 右键平移</div>
+    <div class="legend" id="legend"></div>
+  </aside>
+
+  <!-- ============ 文档 ============ -->
+  <main class="doc">
+
+    <header class="hero">
+      <div class="tag">DIGITAL PHYSICAL DESIGN · POWER</div>
+      <h1>Power：<br>电从哪来，热往哪去</h1>
+      <p>一个芯片跑多快，最后由两个数决定：<strong>时序够不够、功耗撑不撑得住</strong>。功耗不只是电费，它直接变成热、变成 IR drop、变成电池续航。本页用 8 个 3D 场景拆开它。</p>
+    </header>
+
+    <section id="s-what" data-scene="overview">
+      <div class="kicker">01 / 定义与定位</div>
+      <h2>功耗由哪几块组成</h2>
+      <p class="lead">总功耗 = 动态功耗 + 静态功耗。动态功耗是「翻转用电」，静态功耗是「待机漏电」。先进工艺下漏电占比越来越高，从 45nm 的 20% 一路涨到 5nm 的 40% 以上。</p>
+      <table>
+        <tr><th>组成</th><th>来源</th><th>典型占比</th></tr>
+        <tr><td>Switching（翻转）</td><td>给负载电容充放电，α·C·V²·f</td><td>40~55%</td></tr>
+        <tr><td>Internal（内部/短路）</td><td>翻转瞬间 PMOS/NMOS 同时导通，以及单元内部节点充放电</td><td>15~25%</td></tr>
+        <tr><td>Leakage（漏电）</td><td>亚阈值漏电、栅氧隧穿，与 Vt、温度强相关</td><td>25~40%</td></tr>
+      </table>
+      <div class="card warn">
+        <h4>为什么功耗比面积更硬</h4>
+        <p>面积不够还能挤一挤，功耗超了没有退路：散热能力由封装和风道定死，<strong>超过就是降频、就是烧</strong>。而且功耗会自我放大——温度升高 → 漏电增加 → 功耗更高 → 温度更高，这个正反馈在先进工艺上能直接热失控。</p>
+      </div>
+      <h3>它在流程里的位置</h3>
+      <div class="flow">
+        <span class="done">synthesis</span><i>→</i>
+        <span>placement</span><i>→</i>
+        <span>CTS</span><i>→</i>
+        <span>routing</span><i>→</i>
+        <span class="hot">power signoff</span><i>→</i>
+        <span>IR / EM</span>
+      </div>
+      <p>功耗分析越往后越准：RTL 阶段靠经验公式，signoff 阶段要带真实寄生与真实翻转率。</p>
+    </section>
+
+    <section id="s-formula" data-scene="formula">
+      <div class="kicker">02 / 动态功耗</div>
+      <h2>P = α · C · V² · f</h2>
+      <p class="lead">这一条公式几乎解释了所有低功耗手段。四个量里，<strong>电压是平方项</strong>，所以降电压最有效，也最难（会影响时序）。</p>
+      <table>
+        <tr><th>参数</th><th>含义</th><th>怎么降</th></tr>
+        <tr><td>α</td><td>翻转率，一个周期内 0→1 的概率</td><td>clock gating、数据编码、减少冗余翻转</td></tr>
+        <tr><td>C</td><td>被驱动的总电容（门 + 线）</td><td>减小线长、降 fanout、用更小的单元</td></tr>
+        <tr><td>V</td><td>供电电压，<strong>平方关系</strong></td><td>DVFS、多电压域、近阈值设计</td></tr>
+        <tr><td>f</td><td>时钟频率，线性关系</td><td>降频（最粗暴，性能也一起降）</td></tr>
+      </table>
+      <p>拖两个滑块看：频率是线性影响，电压是平方影响。电压从 0.9V 降到 0.8V，动态功耗直接掉 21%——这就是为什么低功耗设计里「能不能再降 50mV」是最常吵的架。</p>
+      <div class="card tip">
+        <h4>降电压的真实代价</h4>
+        <p>门延迟随电压下降而上升，而且是非线性的：接近阈值电压时延迟会急剧恶化。所以降电压必须同时降频，否则时序直接崩。<strong>DVFS 的本质就是「用频率换电压、用电压换功耗」</strong>。</p>
+      </div>
+    </section>
+
+    <section id="s-alpha" data-scene="alpha">
+      <div class="kicker">03 / 翻转率</div>
+      <h2>α 是估算里最不准的一项</h2>
+      <p class="lead">电容和电压都能算准，<strong>翻转率只能靠统计</strong>。同一块逻辑，跑视频解码和跑待机，翻转率能差两个数量级。</p>
+      <table>
+        <tr><th>对象</th><th>典型 α</th><th>说明</th></tr>
+        <tr><td>时钟网络</td><td>2.0（每周期翻转两次）</td><td>永远在翻，是功耗大户</td></tr>
+        <tr><td>数据路径</td><td>0.1~0.3</td><td>取决于数据相关性，随机数据约 0.5</td></tr>
+        <tr><td>复位 / 常数</td><td>≈ 0</td><td>不翻转，但漏电照付</td></tr>
+        <tr><td>总线</td><td>0.2~0.5</td><td>编码方式影响很大（格雷码可降低）</td></tr>
+      </table>
+      <div class="card warn">
+        <h4>用错 activity 的后果</h4>
+        <p>拿一个「全随机翻转」的测试向量去跑功耗，结果会比真实场景高 2~3 倍，导致过度设计；反过来只跑待机场景，又会漏掉峰值功耗。<strong>signoff 必须用真实工作负载的波形</strong>（VCD / FSDB / SAIF）。</p>
+      </div>
+    </section>
+
+    <section id="s-short" data-scene="overview">
+      <div class="kicker">04 / 内部与短路</div>
+      <h2>翻转的那一瞬间，电源对地是通的</h2>
+      <p class="lead">CMOS 翻转时，输入在阈值附近会有一小段时间 PMOS 和 NMOS 同时导通，形成从 VDD 到 VSS 的直通电流——这就是<strong>短路功耗</strong>。它和单元内部的充放电一起，被库里的 <code>internal_power</code> 表统一描述。</p>
+      <table>
+        <tr><th>项</th><th>来自哪里</th><th>怎么算</th></tr>
+        <tr><td>Switching power</td><td>输出负载电容充放电</td><td>0.5 · α · C_load · V² · f</td></tr>
+        <tr><td>Internal power</td><td>单元内部节点 + 短路电流</td><td>查 lib 的 internal_power 表（按 transition × load 索引）</td></tr>
+        <tr><td>Leakage power</td><td>不翻转时也在流的电</td><td>查 lib 的 leakage_power 表（按输入状态索引）</td></tr>
+      </table>
+      <p>注意 <code>internal_power</code> 已经包含了短路那一份，不要再单独加一次。工具报的 cell power = internal + leakage，net power 才是 switching。</p>
+    </section>
+
+    <section id="s-leak" data-scene="leak">
+      <div class="kicker">05 / 漏电</div>
+      <h2>不翻转，也一直在漏</h2>
+      <p class="lead">漏电主要有两条路：<strong>亚阈值漏电</strong>（关不断的那一点点电流）和<strong>栅氧隧穿</strong>（栅极直接漏到沟道）。前者随 Vt 指数变化，后者随氧化层厚度指数变化。</p>
+      <table>
+        <tr><th>手段</th><th>效果</th><th>代价</th></tr>
+        <tr><td>高 Vt 单元（HVT）</td><td>漏电降 5~10 倍</td><td>延迟增加 15~30%</td></tr>
+        <tr><td>Multi-Vt 混用</td><td>只在关键路径用 LVT</td><td>需要多套库、多一道优化</td></tr>
+        <tr><td>Power gating</td><td>整块断电，漏电归零</td><td>要加 switch、隔离、保持寄存器</td></tr>
+        <tr><td>降温度</td><td>漏电随温度指数上升，散热做好就是省电</td><td>封装与散热成本</td></tr>
+      </table>
+      <div class="card warn">
+        <h4>温度—漏电正反馈</h4>
+        <p>漏电随温度指数上升，温度又由功耗决定。局部热点一旦形成，就可能进入「越热越漏、越漏越热」的正反馈。<strong>所以功耗分析必须做温度相关的迭代</strong>，不能只算 25℃ 的常温值。</p>
+      </div>
+    </section>
+
+    <section id="s-density" data-scene="density">
+      <div class="kicker">06 / 功耗密度</div>
+      <h2>总功耗不高，局部也能烧穿</h2>
+      <p class="lead">signoff 关心两个数：<strong>总功耗</strong>（决定电源与散热）和<strong>功耗密度 W/mm²</strong>（决定局部会不会过热）。一个 2W 的芯片，如果 0.1mm² 的区域内耗了 0.3W，那块地方就是热点。</p>
+      <table>
+        <tr><th>区域</th><th>典型密度</th><th>风险</th></tr>
+        <tr><td>普通逻辑区</td><td>0.05~0.15 W/mm²</td><td>安全</td></tr>
+        <tr><td>高利用率数据通路</td><td>0.3~0.5 W/mm²</td><td>需要检查 IR drop</td></tr>
+        <tr><td>CPU/GPU 核</td><td>0.8~1.5 W/mm²</td><td>必须做热分析</td></tr>
+        <tr><td>局部热点</td><td>&gt; 2 W/mm²</td><td>降频、加散热、改布局</td></tr>
+      </table>
+      <p>密度热点和 IR drop 热点几乎总是重合的：电流大 → 压降大 → 单元更慢 → 时序更差。所以 power / IR / timing 三个 signoff 必须一起看。</p>
+    </section>
+
+    <section id="s-gating" data-scene="gating">
+      <div class="kicker">07 / Clock Gating</div>
+      <h2>最划算的一招：不用的时钟就关掉</h2>
+      <p class="lead">时钟网络通常吃掉 20~40% 的动态功耗，而且它是<strong>唯一 100% 翻转</strong>的网络。ICG（integrated clock gating）单元按使能信号关断整棵子树，收益立刻兑现。</p>
+      <table>
+        <tr><th>层次</th><th>做法</th><th>典型收益</th></tr>
+        <tr><td>RTL 级</td><td>写代码时加 enable，综合自动插入 ICG</td><td>20~40% 动态功耗</td></tr>
+        <tr><td>模块级</td><td>整模块时钟关断（clock gating cell 放在根上）</td><td>待机时接近 0</td></tr>
+        <tr><td>Power gating</td><td>直接断电，连漏电一起省</td><td>待机漏电 ↓ 90%+</td></tr>
+      </table>
+      <p>点击开关看子树里的触发器停止翻转——翻转率归零，那部分 switching 与 internal 功耗同时消失，只剩漏电。</p>
+    </section>
+
+    <section id="s-peak" data-scene="peak">
+      <div class="kicker">08 / 峰值与平均</div>
+      <h2>平均功耗决定散热，峰值决定供电</h2>
+      <p class="lead">两个数要分开看：<strong>平均功耗</strong>决定封装散热和电池续航，<strong>峰值功耗</strong>决定电源网络能不能扛住瞬时电流。</p>
+      <table>
+        <tr><th>指标</th><th>时间尺度</th><th>决定什么</th></tr>
+        <tr><td>Average power</td><td>ms ~ s</td><td>散热方案、电池、电源适配器</td></tr>
+        <tr><td>Peak power</td><td>ns ~ μs</td><td>去耦电容、IR drop、供电网络宽度</td></tr>
+        <tr><td>di/dt</td><td>瞬时斜率</td><td>L·di/dt 引起的电压塌陷</td></tr>
+      </table>
+      <div class="card tip">
+        <h4>为什么要有去耦电容</h4>
+        <p>电源从稳压器到芯片有电感，电流突变时来不及响应，只能靠片上/封装上的电容先顶上。这就是 decap 的作用：<strong>把峰值电流的「第一口」由本地电容供给</strong>。峰值功耗算小了，decap 就不够，芯片一跑重负载就掉压复位。</p>
+      </div>
+    </section>
+
+    <section id="s-dvfs" data-scene="dvfs">
+      <div class="kicker">09 / DVFS</div>
+      <h2>降频的同时必须降电压</h2>
+      <p class="lead">只降频收益是线性的，<strong>频率和电压一起降才是立方级收益</strong>：P ∝ V²·f，而 V 和 f 近似成正比，所以 P ∝ f³ 量级。</p>
+      <table>
+        <tr><th>档位</th><th>电压</th><th>频率</th><th>相对功耗</th></tr>
+        <tr><td>Turbo</td><td>1.05 V</td><td>2.4 GHz</td><td>1.00（基准）</td></tr>
+        <tr><td>Nominal</td><td>0.90 V</td><td>1.8 GHz</td><td>0.53</td></tr>
+        <tr><td>Low</td><td>0.75 V</td><td>1.2 GHz</td><td>0.27</td></tr>
+        <tr><td>Standby</td><td>0.60 V</td><td>0.6 GHz</td><td>0.10</td></tr>
+      </table>
+      <p>代价是：多电压域要做电平转换（level shifter）、隔离（isolation）、时序要按每个档位分别 signoff，验证工作量成倍上升。</p>
+    </section>
+
+    <section id="s-flow" data-scene="overview">
+      <div class="kicker">10 / 流程与检查</div>
+      <h2>功耗分析流程与六道检查</h2>
+      <pre><code><span class="c"># Voltus / RedHawk 概念骨架</span>
+<span class="k">read_activity</span> activity.saif      <span class="c"># 翻转率来源</span>
+<span class="k">set_power_analysis_mode</span> -method static
+<span class="k">report_power</span> -hiararchy all
+<span class="k">report_power</span> -peak
+<span class="k">analyze_ir_drop</span> -net VDD
+<span class="k">analyze_em</span> -net VDD
+</code></pre>
+      <table>
+        <tr><th>#</th><th>检查项</th><th>不过会怎样</th></tr>
+        <tr><td>1</td><td>activity 覆盖完整</td><td>漏掉的模块功耗报 0，总功耗偏小</td></tr>
+        <tr><td>2</td><td>总功耗 vs 预算</td><td>超预算要砍功能或降频</td></tr>
+        <tr><td>3</td><td>功耗密度热点</td><td>局部过热，长期可靠性下降</td></tr>
+        <tr><td>4</td><td>峰值功耗与 decap 匹配</td><td>重负载时掉压复位</td></tr>
+        <tr><td>5</td><td>漏电占比</td><td>待机时间不达标，电池撑不住</td></tr>
+        <tr><td>6</td><td>与 IR / EM 联合检查</td><td>功耗过了但压降/电迁移炸了</td></tr>
+      </table>
+      <div class="card warn">
+        <h4>三个血泪教训</h4>
+        <ul>
+          <li><em>activity 用全随机向量</em>：功耗报高 2~3 倍，过度设计，白花钱</li>
+          <li><em>只看平均不看峰值</em>：decap 不够，芯片一跑重负载就复位</li>
+          <li><em>常温算漏电</em>：实际结温 100℃ 时漏电翻 3~5 倍，待机功耗全部超标</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="s-gloss" data-scene="overview">
+      <div class="kicker">11 / 术语</div>
+      <h2>名词速查</h2>
+      <dl class="gloss">
+        <dt>Switching power</dt><dd>给负载电容充放电的功耗，αCV²f</dd>
+        <dt>Internal power</dt><dd>单元内部节点充放电 + 短路电流，查 lib</dd>
+        <dt>Leakage</dt><dd>不翻转时也在流的电，与 Vt、温度强相关</dd>
+        <dt>α（activity）</dt><dd>翻转率，估算中最不确定的一项</dd>
+        <dt>ICG</dt><dd>集成时钟门控单元，按使能关断子树时钟</dd>
+        <dt>Power gating</dt><dd>整块断电，需 switch / isolation / retention</dd>
+        <dt>DVFS</dt><dd>动态电压频率调节，按负载切档</dd>
+        <dt>Multi-Vt</dt><dd>同一设计混用不同阈值电压的单元</dd>
+        <dt>Decap</dt><dd>去耦电容，供峰值电流的第一口电</dd>
+        <dt>di/dt</dt><dd>电流变化率，与封装电感一起造成电压塌陷</dd>
+        <dt>W/mm²</dt><dd>功耗密度，判局部热点的核心指标</dd>
+        <dt>SAIF / VCD</dt><dd>记录翻转活动的文件格式，功耗分析的输入</dd>
+      </dl>
+    </section>
+
+    <section id="s-quiz" data-scene="null">
+      <div class="kicker">12 / 自测</div>
+      <h2>检验一下</h2>
+      <div class="quiz" id="quiz"></div>
+      <div class="score" id="score">已完成 0/6</div>
+    </section>
+
+    <footer>
+      内容基于通用数字后端流程整理：功耗组成与量级对应主流工艺 signoff 惯例；工具侧概念对应 Voltus / RedHawk / PrimePower，具体命令与默认值随版本变化。<br>
+      3D 场景为教学抽象模型，比例与真实版图无关。
+    </footer>
+
+  </main>
+
+
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const stageEl  = document.getElementById('stage');
+const canvas   = document.getElementById('cv');
+const loading  = document.getElementById('loading');
+const scNameEl = document.getElementById('scName');
+const scCapEl  = document.getElementById('scCap');
+const scStatEl = document.getElementById('scStat');
+const ctrlsEl  = document.getElementById('ctrls');
+const pickEl   = document.getElementById('scenePick');
+const legendEl = document.getElementById('legend');
+
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+const scn = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 300);
+camera.position.set(16, 13, 20);
+
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.dampingFactor = 0.085;
+controls.minDistance = 5;
+controls.maxDistance = 70;
+controls.maxPolarAngle = Math.PI * 0.495;
+controls.target.set(0, 0.5, 0);
+
+/* 灯光/网格按浅色底重调：半球光的地面色由近黑改浅（否则物体底/侧面发黑），
+   环境光抬亮，网格由深蓝改浅灰蓝（深网格在 #fbfcfd 上会显脏） */
+scn.add(new THREE.HemisphereLight(0xffffff, 0xdfe8f2, 1.5));
+const dl1 = new THREE.DirectionalLight(0xffffff, 1.35); dl1.position.set(14, 20, 11); scn.add(dl1);
+const dl2 = new THREE.DirectionalLight(0xbcd8f5, 0.5); dl2.position.set(-16, 9, -13); scn.add(dl2);
+
+const grid = new THREE.GridHelper(60, 60, 0xb9cbdb, 0xdae4ee);
+grid.position.y = -0.45;
+grid.material.transparent = true; grid.material.opacity = 0.85;
+scn.add(grid);
+
+/* ---------------- 基础工具 ---------------- */
+const boxGeo   = new THREE.BoxGeometry(1, 1, 1);
+const boxEdges = new THREE.EdgesGeometry(boxGeo);
+const dummy    = new THREE.Object3D();
+
+const matCache = new Map();
+function mat(color, o){
+  o = o || {};
+  const key = color + '|' + (o.r||'') + '|' + (o.m||'') + '|' + (o.tr?1:0) + '|' + (o.op||'');
+  if(!matCache.has(key)){
+    matCache.set(key, new THREE.MeshStandardMaterial({
+      color: color,
+      roughness: o.r !== undefined ? o.r : 0.62,
+      metalness: o.m !== undefined ? o.m : 0.26,
+      transparent: !!o.tr,
+      opacity: o.op !== undefined ? o.op : 1
+    }));
+  }
+  return matCache.get(key);
+}
+const lineCache = new Map();
+function matLine(c, op){
+  op = op === undefined ? 0.55 : op;
+  const k = c + '|' + op;
+  if(!lineCache.has(k)) lineCache.set(k, new THREE.LineBasicMaterial({color:c, transparent:true, opacity:op}));
+  return lineCache.get(k);
+}
+function bx(w, h, d, x, y, z, color, o){
+  o = o || {};
+  x = x || 0; y = y || 0; z = z || 0;
+  const m = new THREE.Mesh(boxGeo, mat(color || 0x2c4a63, o));
+  m.scale.set(w, h, d);
+  m.position.set(x, y, z);
+  if(o.edge) m.add(new THREE.LineSegments(boxEdges, matLine(o.edge, o.eop)));
+  return m;
+}
+function edgeBox(w, h, d, x, y, z, color, op){
+  const e = new THREE.LineSegments(boxEdges, matLine(color, op === undefined ? 0.7 : op));
+  e.scale.set(w, h, d); e.position.set(x, y, z);
+  return e;
+}
+function polyline(pts, color, op){
+  const g = new THREE.BufferGeometry().setFromPoints(pts.map(p => new THREE.Vector3(p[0], p[1], p[2])));
+  return new THREE.Line(g, matLine(color, op === undefined ? 0.5 : op));
+}
+function rnd(a, b){ return a + Math.random() * (b - a); }
+
+/* 动态改色要用独立材质，不能走 mat() 缓存（缓存按颜色 key，改一个会串一片） */
+function matDyn(color, o){
+  o = o || {};
+  return new THREE.MeshStandardMaterial({
+    color: color,
+    roughness: o.r !== undefined ? o.r : 0.62,
+    metalness: o.m !== undefined ? o.m : 0.26,
+    transparent: !!o.tr,
+    opacity: o.op !== undefined ? o.op : 1
+  });
+}
+
+/* 电源网络配色（与站内 mint/brand 一致，另加一套 rai 层灰蓝） */
+const C_VDD = 0x18a07a, C_VSS = 0x7a8fa6, C_STRIPE = 0x2f7fd0,
+      C_HOT = 0xd9534f, C_WARN = 0xd9901e, C_VIA = 0xb3701a,
+      C_CORE = 0xf2f6fa, C_EDGE = 0xcfd9e4;
+
+/* ---------------- Power 通用：功耗 → 柱高 ---------------- */
+/* 1 mW 折 0.004 场景单位：2000 mW 总功耗 = 8 单位高 */
+const MW = 0.004;
+const P_SW = 900, P_INT = 500, P_LEAK = 600;          // 名义功耗拆分（mW）
+const P_DYN = P_SW + P_INT, P_ALL = P_DYN + P_LEAK;   // 1400 / 2000
+
+function pBar(mw, x, z, color, base, w, d, o){
+  const h = Math.max(0.06, mw * MW);
+  return bx(w || 1.2, h, d || 1.2, x, (base || 0) + h / 2, z, color, o || {});
+}
+
+/* 预算线：一条横贯场景的细板，表示功耗上限 */
+function pLine(mw, z, color, w){
+  return edgeBox(w || 12, 0.02, 3.4, 0, mw * MW, z, color, 0.95);
+}
+
+/* ---------------- 场景 1：功耗构成 ---------------- */
+function buildOverview(){
+  const g = new THREE.Group();
+  g.add(bx(16, 0.24, 10, 0, -0.32, 0, C_CORE, {edge:C_EDGE, eop:0.85}));
+
+  // 三根分项柱
+  const items = [
+    {mw: P_SW,   x: -4.6, c: 0x2f7fd0},
+    {mw: P_INT,  x: -1.6, c: 0xd9901e},
+    {mw: P_LEAK, x:  1.4, c: 0xd9534f}
+  ];
+  items.forEach(function(it){
+    g.add(pBar(it.mw, it.x, 0, it.c, 0, 2.0, 1.6, {edge:0x8fb0c9, eop:0.35}));
+  });
+
+  // 右侧叠起来的合计柱
+  let base = 0;
+  items.forEach(function(it){
+    g.add(pBar(it.mw, 4.6, 0, it.c, base, 2.0, 1.6, {edge:0x8fb0c9, eop:0.35}));
+    base += it.mw * MW;
+  });
+  g.add(pLine(P_ALL, 0, 0x7a5cd6, 13));
+
+  return {
+    group: g,
+    legend: '<div style="color:#2f7fd0">■ Switching（翻转）900 mW</div>' +
+            '<div style="color:#d9901e">■ Internal（内部/短路）500 mW</div>' +
+            '<div style="color:#d9534f">■ Leakage（漏电）600 mW</div>' +
+            '<div style="color:#7a5cd6">— 总功耗线 2000 mW</div>',
+    stat: function(){ return '总功耗 <b>2000 mW</b> · 动态 <b>1400</b>（70%）· 漏电 <b>600</b>（30%）· 最右为叠起来的合计柱'; },
+    cam: {p: [13, 12, 19], t: [0, 3.0, 0]}
+  };
+}
+
+/* ---------------- 场景 2：P = αCV²f ---------------- */
+function buildFormula(){
+  const g = new THREE.Group();
+  g.add(bx(15, 0.24, 9, 0, -0.32, 0, C_CORE, {edge:C_EDGE, eop:0.85}));
+
+  const dyn = new THREE.Group();
+  g.add(dyn);
+  let volt = 0.9, freq = 1.8;
+
+  function draw(){
+    while(dyn.children.length) dyn.remove(dyn.children[0]);
+    const kv = volt / 0.9, kf = freq / 1.8;
+    const pDynamic = P_DYN * kv * kv * kf;
+    const pLeak = P_LEAK * kv;
+
+    dyn.add(pBar(pDynamic, -2.6, 0, 0x2f7fd0, 0, 2.0, 1.8, {edge:0x1f5f9e, eop:0.4}));
+    dyn.add(pBar(pLeak, 2.6, 0, 0xd9534f, 0, 2.0, 1.8, {edge:0xa03b36, eop:0.4}));
+    dyn.add(pLine(pDynamic + pLeak, 0, 0x7a5cd6, 12));
+  }
+  draw();
+
+  return {
+    group: g,
+    controls: [
+      {
+        type: 'range', label: '电压 V', min: 0.6, max: 1.2, step: 0.05, value: volt,
+        fmt: function(v){ return v.toFixed(2) + ' V'; },
+        on: function(v){ volt = v; draw(); }
+      },
+      {
+        type: 'range', label: '频率 f', min: 0.4, max: 2.4, step: 0.1, value: freq,
+        fmt: function(v){ return v.toFixed(1) + ' GHz'; },
+        on: function(v){ freq = v; draw(); }
+      }
+    ],
+    legend: '<div style="color:#2f7fd0">■ 动态功耗 ∝ V²·f</div>' +
+            '<div style="color:#d9534f">■ 漏电 ∝ V（近似线性）</div>' +
+            '<div style="color:#7a5cd6">— 合计</div>',
+    stat: function(){
+      const kv = volt / 0.9, kf = freq / 1.8;
+      const pd = Math.round(P_DYN * kv * kv * kf), pl = Math.round(P_LEAK * kv);
+      return '动态 <b>' + pd + ' mW</b> · 漏电 <b>' + pl + ' mW</b> · 合计 <b>' +
+             (pd + pl) + ' mW</b> · 相对名义 <b>' +
+             Math.round((pd + pl) / P_ALL * 100) + '%</b>';
+    },
+    cam: {p: [11, 11, 17], t: [0, 3.0, 0]}
+  };
+}
+
+/* ---------------- 场景 3：翻转率 α ---------------- */
+function buildAlpha(){
+  const g = new THREE.Group();
+  g.add(bx(15, 0.24, 9, 0, -0.32, 0, C_CORE, {edge:C_EDGE, eop:0.85}));
+
+  // 同样电容下，功耗 ∝ α；以 α=2.0 为满标（600 mW）
+  const items = [
+    {a: 2.00, x: -4.6, c: 0x18a07a, n: 'clock'},
+    {a: 0.30, x: -1.5, c: 0x2f7fd0, n: 'bus'},
+    {a: 0.15, x:  1.6, c: 0xd9901e, n: 'data'},
+    {a: 0.02, x:  4.7, c: 0x9fb2c6, n: 'const'}
+  ];
+  items.forEach(function(it){
+    const mw = it.a * 300;      // α=2 → 600 mW，纯相对量
+    g.add(pBar(mw, it.x, 0, it.c, 0, 1.9, 1.6, {edge:0x8fb0c9, eop:0.3}));
+  });
+
+  return {
+    group: g,
+    legend: '<div style="color:#18a07a">■ clock（α=2.0）</div>' +
+            '<div style="color:#2f7fd0">■ bus（α=0.3）</div>' +
+            '<div style="color:#d9901e">■ data（α=0.15）</div>' +
+            '<div style="color:#9fb2c6">■ 常数/复位（α≈0）</div>',
+    stat: function(){ return '同样电容下功耗 <b>∝ α</b> · clock 每周期翻转两次（α=2）· data 约 0.15 · 常数网络不翻转但仍付漏电'; },
+    cam: {p: [12, 10, 18], t: [0, 2.4, 0]}
+  };
+}
+
+/* ---------------- 场景 4：漏电与 Vt ---------------- */
+function buildLeak(){
+  const g = new THREE.Group();
+  g.add(bx(14, 0.24, 9, 0, -0.32, 0, C_CORE, {edge:C_EDGE, eop:0.85}));
+
+  const dyn = new THREE.Group();
+  g.add(dyn);
+  let temp = 25;
+
+  // 25℃ 相对漏电：LVT 1.0 / SVT 0.28 / HVT 0.06
+  const KINDS = [
+    {k: 1.00, x: -3.6, c: 0xd9534f, n: 'LVT'},
+    {k: 0.28, x:  0,   c: 0xd9901e, n: 'SVT'},
+    {k: 0.06, x:  3.6, c: 0x18a07a, n: 'HVT'}
+  ];
+
+  function draw(){
+    while(dyn.children.length) dyn.remove(dyn.children[0]);
+    // 温度系数：每升 25℃ 漏电约翻一倍（指数）
+    const tf = Math.pow(2, (temp - 25) / 25);
+    KINDS.forEach(function(K){
+      const mw = Math.round(600 * K.k * tf);
+      dyn.add(pBar(mw, K.x, 0, K.c, 0, 2.0, 1.8, {edge:0x8fb0c9, eop:0.3}));
+    });
+    dyn.add(pLine(600, 0, 0x7a5cd6, 11));
+  }
+  draw();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'range', label: '结温', min: 25, max: 125, step: 5, value: temp,
+      fmt: function(v){ return v + ' ℃'; },
+      on: function(v){ temp = v; draw(); }
+    }],
+    legend: '<div style="color:#d9534f">■ LVT（低阈值，快但漏）</div>' +
+            '<div style="color:#d9901e">■ SVT</div>' +
+            '<div style="color:#18a07a">■ HVT（高阈值，慢但省）</div>' +
+            '<div style="color:#7a5cd6">— 600 mW 参考线</div>',
+    stat: function(){
+      const tf = Math.pow(2, (temp - 25) / 25);
+      return '结温 <b>' + temp + ' ℃</b> · 温度系数 <b>×' + tf.toFixed(2) +
+             '</b> · LVT 漏电 <b style="color:#d9534f">' + Math.round(600 * tf) +
+             ' mW</b> · 同样温度下 HVT 只有 <b>' + Math.round(600 * 0.06 * tf) + ' mW</b>';
+    },
+    cam: {p: [12, 10, 17], t: [0, 2.6, 0]}
+  };
+}
+
+/* ---------------- 场景 5：功耗密度 ---------------- */
+function buildDensity(){
+  const g = new THREE.Group();
+  const N = 9, step = 1.7, size = N * step;
+  g.add(bx(size + 1, 0.22, size + 1, 0, -0.12, 0, C_CORE, {edge:C_EDGE, eop:0.85}));
+
+  // 一块高密度核（热源）
+  const HOT = {x: 0, z: 0};
+  g.add(edgeBox(5.4, 0.03, 5.4, HOT.x, 0.02, HOT.z, 0x7a5cd6, 0.9));
+
+  let seed = 77123;
+  function rnd01(){ seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
+
+  const bars = [];
+  const start = -(N - 1) * step / 2;
+  for(let i = 0; i < N; i++){
+    for(let j = 0; j < N; j++){
+      const x = start + i * step, z = start + j * step;
+      const d = Math.hypot(x - HOT.x, z - HOT.z);
+      // 密度：核心区高，外围低
+      const dens = 0.12 + 1.15 * Math.exp(-(d * d) / 11) + rnd01() * 0.1;
+      const m = matDyn(0x18a07a);
+      const b = new THREE.Mesh(boxGeo, m);
+      const h = 0.2 + dens * 2.6;
+      b.scale.set(step * 0.7, h, step * 0.7);
+      b.position.set(x, h / 2, z);
+      g.add(b);
+      const t = Math.min(1, Math.max(0, (dens - 0.4) / 0.9));
+      m.color.set(0x18a07a).lerp(new THREE.Color(0xd9534f), t);
+      bars.push({dens: dens});
+    }
+  }
+
+  return {
+    group: g,
+    legend: '<div style="color:#18a07a">■ 低密度（&lt;0.3 W/mm²）</div>' +
+            '<div style="color:#d9901e">■ 中密度</div>' +
+            '<div style="color:#d9534f">■ 热点（&gt;1 W/mm²）</div>' +
+            '<div style="color:#7a5cd6">▭ 高利用率核心区</div>',
+    stat: function(){
+      let hot = 0, mx = 0;
+      bars.forEach(function(b){ if(b.dens > 0.9) hot++; mx = Math.max(mx, b.dens); });
+      return '热点区域 <b>' + hot + '</b> 个 gcell · 峰值密度 ≈ <b>' + mx.toFixed(2) +
+             ' W/mm²</b> · 总功耗不高但局部过热';
+    },
+    cam: {p: [16, 15, 19], t: [0, 1.4, 0]}
+  };
+}
+
+/* ---------------- 场景 6：Clock Gating ---------------- */
+function buildGating(){
+  const g = new THREE.Group();
+  g.add(bx(20, 0.24, 12, 0, -0.32, 0, C_CORE, {edge:C_EDGE, eop:0.85}));
+
+  let on = true;
+  const dyn = new THREE.Group();
+  g.add(dyn);
+
+  // 电源柱：门控前后
+  const barG = new THREE.Group();
+  g.add(barG);
+
+  function drawTree(){
+    // 时钟源
+    dyn.add(bx(1.0, 1.0, 1.0, -8.6, 3.4, 0, 0x2c4a63, {edge:0x446b8c, eop:0.6}));
+    // ICG
+    const icg = bx(1.0, 1.0, 1.0, -6.4, 3.4, 0, 0xd9901e, {edge:0x9a6a12, eop:0.5});
+    dyn.add(icg);
+    dyn.add(polyline([[-8.1, 3.4, 0], [-6.9, 3.4, 0]], 0x18a07a, 0.9));
+
+    // 4 条分支 × 5 个 FF
+    [-3.2, -1.2, 0.8, 2.8].forEach(function(bz){
+      dyn.add(polyline([[-5.9, 3.4, 0], [-5.0, 2.9, bz * 0.5], [3.0, 2.9, bz * 0.5]], 0x18a07a, 0.55));
+      for(let i = 0; i < 5; i++){
+        const x = -4.0 + i * 1.7;
+        dyn.add(polyline([[x, 2.9, bz * 0.5], [x, 0.9, bz * 0.5]], 0x0e7c63, 0.3));
+        const m = matDyn(on ? 0x7d9cb9 : 0xc6d2de);
+        const ff = new THREE.Mesh(boxGeo, m);
+        ff.scale.set(1.0, 0.6, 1.0);
+        ff.position.set(x, 0.3, bz * 0.5);
+        dyn.add(ff);
+      }
+    });
+  }
+
+  function drawBars(){
+    while(barG.children.length) barG.remove(barG.children[0]);
+    const before = 1400, after = 860;
+    barG.add(pBar(before, 6.4, -2.4, 0x9fb2c6, 0, 2.2, 1.6, {edge:0x6f8ea6, eop:0.4}));
+    barG.add(pBar(after,  6.4,  2.4, 0x18a07a, 0, 2.2, 1.6, {edge:0x0e7c63, eop:0.4}));
+    barG.add(pLine(before, 0, 0xc3d3e2, 20));
+  }
+
+  function redraw(){
+    while(dyn.children.length) dyn.remove(dyn.children[0]);
+    drawTree();
+    drawBars();
+  }
+  redraw();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'toggle', label: '使能（关掉子树时钟）', value: true,
+      on: function(v){ on = v; redraw(); }
+    }],
+    legend: '<div style="color:#d9901e">■ ICG 门控单元</div>' +
+            '<div style="color:#7d9cb9">■ 子树 FF（翻转中）</div>' +
+            '<div style="color:#c6d2de">■ FF（时钟已关断）</div>' +
+            '<div style="color:#18a07a">■ 门控后动态功耗</div>',
+    stat: function(){
+      return on ? '时钟开启 · 20 个 FF 全翻转 · 动态功耗 <b>1400 mW</b>'
+                : '时钟关断 · 子树停止翻转 · 动态功耗 <b style="color:#18a07a">860 mW</b>（↓39%）· 漏电仍在';
+    },
+    cam: {p: [16, 13, 21], t: [0, 1.8, 0]}
+  };
+}
+
+/* ---------------- 场景 7：峰值 vs 平均 ---------------- */
+function buildPeak(){
+  const g = new THREE.Group();
+  g.add(bx(18, 0.24, 9, 0, -0.32, 0, C_CORE, {edge:C_EDGE, eop:0.85}));
+
+  // 20 个时间片的瞬时功耗
+  const V = [1150, 1180, 1210, 1190, 1230, 1250, 1220, 2480, 2560, 2410,
+             2380, 1300, 1240, 1210, 1260, 1230, 1190, 1220, 1180, 1160];
+  const avg = Math.round(V.reduce(function(a, b){ return a + b; }, 0) / V.length);
+
+  const bars = [];
+  const start = -(V.length - 1) * 0.82 / 2;
+  V.forEach(function(mw, i){
+    const c = mw > 1800 ? 0xd9534f : 0x2f7fd0;
+    const b = pBar(mw, start + i * 0.82, 0, c, 0, 0.58, 1.8, {tr:1, op:0.9});
+    g.add(b);
+    bars.push(b);
+  });
+  // 平均线
+  g.add(pLine(avg, 0, 0x7a5cd6, 17));
+  // 峰值线
+  g.add(pLine(2560, 0, 0xd9534f, 17));
+
+  return {
+    group: g,
+    legend: '<div style="color:#2f7fd0">■ 正常工作电流</div>' +
+            '<div style="color:#d9534f">■ 峰值窗口（burst）</div>' +
+            '<div style="color:#7a5cd6">— 平均功耗线</div>',
+    stat: function(){
+      return '平均 <b>' + avg + ' mW</b> · 峰值 <b style="color:#d9534f">2560 mW</b> · 峰值/平均 <b>' +
+             (2560 / avg).toFixed(1) + '×</b> · 散热按平均值、去耦电容按峰值算';
+    },
+    cam: {p: [13, 11, 19], t: [0, 4.4, 0]}
+  };
+}
+
+/* ---------------- 场景 8：DVFS 档位 ---------------- */
+function buildDvfs(){
+  const g = new THREE.Group();
+  g.add(bx(16, 0.24, 9, 0, -0.32, 0, C_CORE, {edge:C_EDGE, eop:0.85}));
+
+  const dyn = new THREE.Group();
+  g.add(dyn);
+  let pick = 0;
+
+  const MODES = [
+    {v: 1.05, f: 2.4, p: 2000, c: 0xd9534f, n: 'Turbo'},
+    {v: 0.90, f: 1.8, p: 1060, c: 0xd9901e, n: 'Nominal'},
+    {v: 0.75, f: 1.2, p: 540,  c: 0x2f7fd0, n: 'Low'},
+    {v: 0.60, f: 0.6, p: 200,  c: 0x18a07a, n: 'Standby'}
+  ];
+
+  function draw(){
+    while(dyn.children.length) dyn.remove(dyn.children[0]);
+    MODES.forEach(function(M, i){
+      const hi = i === pick;
+      dyn.add(pBar(M.p, -4.5 + i * 3.0, 0, M.c, 0, 2.4, 2.0,
+                   {edge:0x8fb0c9, eop:0.3, tr:!hi, op:hi ? 1 : 0.35}));
+    });
+    dyn.add(pLine(2000, 0, 0x7a5cd6, 13));
+  }
+  draw();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'range', label: '档位', min: 0, max: 3, step: 1, value: pick,
+      fmt: function(v){ return MODES[v].n + '  ' + MODES[v].v.toFixed(2) + 'V / ' + MODES[v].f + 'GHz'; },
+      on: function(v){ pick = v; draw(); }
+    }],
+    legend: '<div style="color:#d9534f">■ Turbo</div>' +
+            '<div style="color:#d9901e">■ Nominal</div>' +
+            '<div style="color:#2f7fd0">■ Low</div>' +
+            '<div style="color:#18a07a">■ Standby</div>',
+    stat: function(){
+      const M = MODES[pick];
+      return '<b>' + M.n + '</b> · ' + M.v.toFixed(2) + ' V / ' + M.f + ' GHz · 功耗 <b>' +
+             M.p + ' mW</b> · 相对 Turbo <b>' + Math.round(M.p / 2000 * 100) + '%</b>' +
+             ' · P ∝ V²·f，降档是立方级收益';
+    },
+    cam: {p: [13, 11, 18], t: [0, 3.4, 0]}
+  };
+}
+
+const SCENES = {
+  overview: {label:'功耗构成',   title:'Power · 三块电费',                 cap:'总功耗拆成三块：翻转、内部/短路、漏电。先进工艺里漏电占比越来越高，待机功耗已经和运行功耗一样重要。', build:buildOverview},
+  formula:  {label:'P=αCV²f',  title:'Dynamic · 电压是平方项',            cap:'动态功耗与电压是平方关系、与频率是线性关系。所以降 100mV 比降一半频率还管用——代价是时序会崩。', build:buildFormula},
+  alpha:    {label:'翻转率 α',  title:'Activity · 最不准的一项',           cap:'电容和电压都能算准，翻转率只能靠真实波形统计。时钟网络 α=2 永远在翻，常数网络不翻但仍付漏电。', build:buildAlpha},
+  leak:     {label:'漏电与 Vt', title:'Leakage · 不翻转也在流',            cap:'高阈值单元漏电只有 LVT 的几十分之一，代价是延迟。而温度每升 25℃，漏电差不多翻一倍——这就是热失控的来源。', build:buildLeak},
+  density:  {label:'功耗密度',   title:'Power Density · 局部过热',         cap:'总功耗不高也可能烧穿：一块核心区挤满高翻转单元，密度轻松过 1 W/mm²。热点和 IR drop 热点几乎总是重合。', build:buildDensity},
+  gating:   {label:'Clock Gating', title:'ICG · 关掉不用的时钟',           cap:'时钟网络吃掉 20~40% 动态功耗且 100% 翻转，关掉子树立刻见效。点开关看 FF 停止翻转、功耗柱掉下来。', build:buildGating},
+  peak:     {label:'峰值与平均', title:'Peak vs Average · 两个数',         cap:'散热按平均功耗算，供电网络按峰值算。burst 一来电流翻倍，去耦电容不够就直接掉压复位。', build:buildPeak},
+  dvfs:     {label:'DVFS',     title:'DVFS · 降频必须同时降压',            cap:'只降频收益线性，频率和电压一起降是立方级。四档看下来，Standby 只剩 Turbo 的 10%。', build:buildDvfs}
+};
+
+
+
+const built = {};
+let activeKey = null;
+
+function getScene(key){
+  if(!built[key]){
+    built[key] = SCENES[key].build();
+    built[key].group.visible = false;
+    scn.add(built[key].group);
+  }
+  return built[key];
+}
+
+let camAnim = null;
+function flyTo(p, t){
+  camAnim = {
+    fp: camera.position.clone(), ft: controls.target.clone(),
+    tp: new THREE.Vector3(p[0], p[1], p[2]),
+    tt: new THREE.Vector3(t[0], t[1], t[2]),
+    s: performance.now(), d: 720
+  };
+}
+
+/* 根据内容包围盒自动取景：迭代投影 8 个角点，保证不同屏幕比例下都不裁切 */
+const _fitCam = new THREE.PerspectiveCamera();
+function frameFor(sc, cfg){
+  const box = new THREE.Box3().setFromObject(sc.group);
+  const c = box.getCenter(new THREE.Vector3());
+  const dir = new THREE.Vector3(
+    cfg.p[0] - cfg.t[0], cfg.p[1] - cfg.t[1], cfg.p[2] - cfg.t[2]
+  ).normalize();
+
+  const pts = [];
+  for(let i = 0; i < 8; i++){
+    pts.push(new THREE.Vector3(
+      (i & 1) ? box.max.x : box.min.x,
+      (i & 2) ? box.max.y : box.min.y,
+      (i & 4) ? box.max.z : box.min.z
+    ));
+  }
+
+  _fitCam.fov = camera.fov;
+  _fitCam.aspect = camera.aspect;
+  _fitCam.near = 0.1;
+  _fitCam.far = 800;
+  _fitCam.updateProjectionMatrix();
+
+  let d = Math.max(6, box.getSize(new THREE.Vector3()).length());
+  const v = new THREE.Vector3();
+  for(let it = 0; it < 12; it++){
+    _fitCam.position.copy(c).addScaledVector(dir, d);
+    _fitCam.lookAt(c);
+    _fitCam.updateMatrixWorld();
+    let m = 0;
+    for(let i = 0; i < 8; i++){
+      v.copy(pts[i]).project(_fitCam);
+      m = Math.max(m, Math.abs(v.x), Math.abs(v.y));
+    }
+    if(m < 1e-6) break;
+    d *= m * 1.06;
+  }
+  return {
+    p: [c.x + dir.x * d, c.y + dir.y * d, c.z + dir.z * d],
+    t: [c.x, c.y, c.z]
+  };
+}
+
+function renderControls(sc){
+  ctrlsEl.innerHTML = '';
+  (sc.controls || []).forEach(function(c){
+    if(c.type === 'range'){
+      const w = document.createElement('label');
+      w.className = 'ctl';
+      w.innerHTML = '<span>' + c.label + '</span><input type="range" min="' + c.min +
+        '" max="' + c.max + '" step="' + (c.step || 0.01) + '" value="' + c.value + '"><b></b>';
+      const inp = w.querySelector('input');
+      const out = w.querySelector('b');
+      out.textContent = c.fmt ? c.fmt(parseFloat(inp.value)) : inp.value;
+      inp.addEventListener('input', function(){
+        const v = parseFloat(inp.value);
+        out.textContent = c.fmt ? c.fmt(v) : v;
+        c.on(v);
+      });
+      ctrlsEl.appendChild(w);
+    } else if(c.type === 'toggle'){
+      const b = document.createElement('button');
+      b.className = 'chip' + (c.value ? ' on' : '');
+      b.textContent = c.label;
+      b.addEventListener('click', function(){
+        c.value = !c.value;
+        b.classList.toggle('on', c.value);
+        c.on(c.value);
+      });
+      ctrlsEl.appendChild(b);
+    } else if(c.type === 'button'){
+      const b = document.createElement('button');
+      b.className = 'chip act';
+      b.textContent = c.label;
+      b.addEventListener('click', function(){
+        b.disabled = true;
+        setTimeout(function(){ b.disabled = false; }, c.cool || 1200);
+        c.on();
+      });
+      ctrlsEl.appendChild(b);
+    }
+  });
+  legendEl.innerHTML = sc.legend || '';
+}
+
+function setScene(key){
+  if(!SCENES[key]) return;
+  const sc = getScene(key);
+  if(activeKey && built[activeKey]) built[activeKey].group.visible = false;
+  sc.group.visible = true;
+  activeKey = key;
+
+  scNameEl.textContent = SCENES[key].title;
+  scCapEl.textContent = SCENES[key].cap;
+  renderControls(sc);
+  const fr = frameFor(sc, sc.cam);
+  flyTo(fr.p, fr.t);
+
+  Array.prototype.forEach.call(pickEl.children, function(b){
+    b.classList.toggle('on', b.dataset.k === key);
+  });
+  scStatEl.innerHTML = sc.stat ? sc.stat() : '';
+}
+
+Object.keys(SCENES).forEach(function(k){
+  const b = document.createElement('button');
+  b.textContent = SCENES[k].label;
+  b.dataset.k = k;
+  b.addEventListener('click', function(){ setScene(k); });
+  pickEl.appendChild(b);
+});
+
+/* ---------------- 滚动联动 ---------------- */
+const io = new IntersectionObserver(function(entries){
+  entries.forEach(function(en){
+    if(en.isIntersecting){
+      const k = en.target.dataset.scene;
+      if(k && SCENES[k] && k !== activeKey) setScene(k);
+    }
+  });
+}, {rootMargin: '-38% 0px -38% 0px', threshold: 0});
+
+document.querySelectorAll('section[data-scene]').forEach(function(s){
+  if(SCENES[s.dataset.scene]) io.observe(s);
+});
+
+/* ---------------- 渲染循环 ---------------- */
+function resize(){
+  const w = stageEl.clientWidth, h = stageEl.clientHeight;
+  if(w === 0 || h === 0) return;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+
+let prev = performance.now();
+let statClock = 0;
+
+function animate(now){
+  const dt = Math.min(now - prev, 60);
+  prev = now;
+
+  if(camAnim){
+    let k = (now - camAnim.s) / camAnim.d;
+    if(k > 1) k = 1;
+    const e = 1 - Math.pow(1 - k, 3);
+    camera.position.lerpVectors(camAnim.fp, camAnim.tp, e);
+    controls.target.lerpVectors(camAnim.ft, camAnim.tt, e);
+    if(k >= 1) camAnim = null;
+  }
+
+  const sc = activeKey ? built[activeKey] : null;
+  if(sc && sc.tick) sc.tick(now, dt);
+
+  controls.update();
+  renderer.render(scn, camera);
+
+  statClock += dt;
+  if(statClock > 220){
+    statClock = 0;
+    if(sc && sc.stat) scStatEl.innerHTML = sc.stat();
+  }
+  requestAnimationFrame(animate);
+}
+
+resize();
+setScene('overview');
+if(loading) loading.remove();
+requestAnimationFrame(function(t){ prev = t; animate(t); });
+</script>
+
+<script>
+/* 自测题：独立脚本，即使 3D 引擎加载失败也能用 */
+(function(){
+  var Q = [
+    {
+      q: '动态功耗公式 P = α·C·V²·f 中，哪个参数是平方关系？',
+      o: ['翻转率 α', '负载电容 C', '电压 V', '频率 f'],
+      a: 2,
+      e: '电压是唯一的平方项，所以降电压最有效。而且实际电路中频率与电压近似成正比，两者一起降，功耗会按立方级下降——这就是 DVFS 的收益来源。'
+    },
+    {
+      q: 'clock gating 主要省掉的是哪一部分功耗？',
+      o: ['漏电', '被关断子树的动态功耗（翻转 + 内部）', '电源网络的 IR drop', '短路功耗以外的全部'],
+      a: 1,
+      e: '门控只是停止时钟翻转，被关断的触发器不再充放电，switching 与 internal 功耗同时消失。但供电还在，漏电一分不少——要省漏电必须做 power gating 断电。'
+    },
+    {
+      q: '结温从 25℃ 升到 100℃，漏电大致会怎样？',
+      o: ['基本不变', '下降', '上升几倍（近似每升 25℃ 翻一倍）', '先升后降'],
+      a: 2,
+      e: '亚阈值漏电对温度是指数敏感的，经验上每升 25℃ 翻一倍。这就是为什么功耗分析必须用真实结温，用常温值算会严重低估待机功耗。'
+    },
+    {
+      q: '峰值功耗主要决定下面哪一项设计？',
+      o: ['封装散热能力', '去耦电容与供电网络宽度', '电池容量', '时钟频率上限'],
+      a: 1,
+      e: '平均功耗决定散热与电池，峰值功耗决定瞬时供电能力：去耦电容要够大、电源网络要够宽，否则 di/dt 一来就掉压复位。两个数必须分开算。'
+    },
+    {
+      q: '在关键路径上用 LVT、其余全用 HVT，这种 multi-Vt 策略的核心取舍是？',
+      o: ['面积换速度', '漏电换速度：只让少数关键路径付出漏电代价', '电压换频率', '功耗换面积'],
+      a: 1,
+      e: 'LVT 阈值低、跑得快但漏电大；HVT 相反。把 LVT 只用在真正需要的路径上，就能用最小的漏电代价换到频率——这是先进工艺最常用的低功耗手段之一。'
+    },
+    {
+      q: '功耗分析时用了「全随机翻转」的测试向量，最可能的后果是？',
+      o: ['功耗被低估，芯片过热', '功耗被高估 2~3 倍，导致过度设计', '没有影响', '只影响漏电计算'],
+      a: 1,
+      e: '随机向量的翻转率远高于真实工作负载（真实数据有很强的相关性）。报出来的功耗偏高，会逼着设计做不必要的降频或加面积。signoff 必须用真实场景波形。'
+    }
+  ];
+
+
+
+
+
+  var root = document.getElementById('quiz');
+  var scoreEl = document.getElementById('score');
+  var done = 0, right = 0;
+
+  Q.forEach(function(item, qi){
+    var box = document.createElement('div');
+    box.className = 'q';
+    var qt = document.createElement('div');
+    qt.className = 'qt';
+    qt.textContent = (qi + 1) + '. ' + item.q;
+    box.appendChild(qt);
+
+    var opts = document.createElement('div');
+    opts.className = 'opts';
+    var locked = false;
+
+    item.o.forEach(function(txt, oi){
+      var b = document.createElement('button');
+      b.textContent = String.fromCharCode(65 + oi) + '. ' + txt;
+      b.addEventListener('click', function(){
+        if(locked) return;
+        locked = true; done++;
+        if(oi === item.a){ b.classList.add('right'); right++; }
+        else {
+          b.classList.add('wrong');
+          var correct = opts.children[item.a];
+          if(correct) correct.classList.add('right');
+        }
+        exp.classList.add('show');
+        scoreEl.textContent = '已完成 ' + done + '/' + Q.length + ' · 正确 ' + right;
+      });
+      opts.appendChild(b);
+    });
+
+    var exp = document.createElement('div');
+    exp.className = 'exp';
+    exp.textContent = item.e;
+
+    box.appendChild(opts);
+    box.appendChild(exp);
+    root.appendChild(box);
+  });
+})();
+</script>
+</body>
+</html>
