@@ -1944,6 +1944,7 @@ TEACHING3D_LIST = """<style>
   .t3d-card{gap:6px}
   .t3d-card b{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
   .t3d-card b i{font-style:normal;font-size:11px;font-weight:600;color:var(--dim);white-space:nowrap}
+  .t3d-card b i.has-wrong{color:#a83734}
   .t3d-card em{font-style:normal;font-size:12.5px;font-weight:600;color:var(--brand);margin-top:4px}
   /* 手机上九格横排会压到每格 56px、字全挤成一列，改成两列并把箭头去掉 */
   @media (max-width:560px){
@@ -1966,6 +1967,30 @@ __FLOW2__
 <div class="t3d-grid">
 __CARDS__
 </div>
+<script>
+/* 每张卡片报一下「还有几道错题没清」。未登录时接口 401，这里静默跳过，
+   不影响列表页本身。数字来自 /api/quiz-wrong，不在这里另存一份。 */
+(function () {
+  if (!window.fetch) return;
+  fetch('/api/quiz-wrong', { credentials: 'same-origin' })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (d) {
+      if (!d || !d.items || !d.items.length) return;
+      var by = {};
+      d.items.forEach(function (it) { by[it.course] = (by[it.course] || 0) + 1; });
+      Array.prototype.forEach.call(document.querySelectorAll('.t3d-card'), function (a) {
+        var m = (a.getAttribute('href') || '').match(/\/3d\/([a-z]+)\//);
+        var c = m && m[1];
+        if (!c || !by[c]) return;
+        var meta = a.querySelector('b i');
+        if (!meta) return;
+        meta.textContent += ' · ' + by[c] + ' 错题待清';
+        meta.className = 'has-wrong';
+      });
+    })
+    .catch(function () {});
+})();
+</script>
 """
 
 

@@ -206,6 +206,18 @@ def init_db():
             exam_passed INTEGER NOT NULL DEFAULT 0,
             best_exam INTEGER NOT NULL DEFAULT 0,
             updated_at INTEGER NOT NULL)""")
+        # 3D 课逐题错题记录：right_at=0 表示「还没做对」，做对后写时间戳即为移出。
+        # quiz_stats 只存聚合数，答错哪一题、错在哪个知识点无处可查，这张表补这个洞。
+        c.execute("""CREATE TABLE IF NOT EXISTS quiz_wrong(
+            user_id INTEGER NOT NULL,
+            course TEXT NOT NULL,
+            qid TEXT NOT NULL,
+            stem TEXT NOT NULL DEFAULT '',
+            section TEXT NOT NULL DEFAULT '',
+            tries INTEGER NOT NULL DEFAULT 0,
+            wrong_at INTEGER NOT NULL DEFAULT 0,
+            right_at INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY(user_id, course, qid)) WITHOUT ROWID""")
         c.execute("""CREATE TABLE IF NOT EXISTS progress_u(
             user_id INTEGER NOT NULL, lesson TEXT NOT NULL, chapter TEXT NOT NULL,
             done INTEGER NOT NULL DEFAULT 1, ts INTEGER NOT NULL,
@@ -961,6 +973,85 @@ def quiz_stats_get(request: Request):
         return {"answered": 0, "correct": 0, "exam_passed": 0, "best_exam": 0}
     return {"answered": r["answered"], "correct": r["correct"],
             "exam_passed": r["exam_passed"], "best_exam": r["best_exam"]}
+
+
+# 3D 课件目录（与 tools/build.py 的 TEACHING3D_COURSES 对应）。
+# 这里再写一份是为了校验入参：不接受任意 course 值被写进库。
+QUIZ_COURSES = ("floorplan", "powerplan", "placement", "dft", "cts",
+                "routing", "sta", "power", "signoff")
+QUIZ_QID_RE = re.compile(r"^q\d{1,3}$")
+
+
+class QuizWrongIn(BaseModel):
+    course: str = Field(..., max_length=32)
+    qid: str = Field(..., max_length=8)          # 题号形如 q3，按题序稳定
+    ok: bool                                      # 这次作答是否正确
+    stem: str = Field("", max_length=200)         # 题干摘要，错题本里不用再回页面找
+    section: str = Field("", max_length=64)       # 回看锚点（s-xxx）
+
+
+@app.post("/api/quiz-wrong")
+def quiz_wrong_answer(r: QuizWrongIn, request: Request):
+    """记一次 3D 课自测作答。
+
+    答错：写入/更新这条记录，right_at 归零，表示「仍未掌握」。
+    答对：只把它从错题里移出（写 right_at），不删除记录——保留做过几次、
+          错在什么时候，后面要做「错题重练」和统计都靠这两个时间戳。
+    """
+    u = current_user(request)
+    if not u:
+        raise HTTPException(401, "not logged in")
+    course = (r.course or "").strip()
+    qid = (r.qid or "").strip()
+    if course not in QUIZ_COURSES:
+        raise HTTPException(400, "unknown course")
+    if not QUIZ_QID_RE.match(qid):
+        raise HTTPException(400, "bad qid")
+    user_id = u["id"]
+    now = int(time.time())
+    removed = False
+    with closing(db()) as c, c:
+        if r.ok:
+            cur = c.execute(
+                "UPDATE quiz_wrong SET right_at=?, tries=tries+1 "
+                "WHERE user_id=? AND course=? AND qid=? AND right_at=0",
+                (now, user_id, course, qid))
+            removed = cur.rowcount > 0
+        else:
+            c.execute(
+                "INSERT INTO quiz_wrong(user_id,course,qid,stem,section,tries,wrong_at,right_at) "
+                "VALUES(?,?,?,?,?,1,?,0) ON CONFLICT(user_id,course,qid) DO UPDATE SET "
+                "stem=excluded.stem, section=excluded.section, wrong_at=excluded.wrong_at, "
+                "right_at=0, tries=quiz_wrong.tries+1",
+                (user_id, course, qid, (r.stem or "")[:200], (r.section or "")[:64], now))
+        total = c.execute(
+            "SELECT COUNT(*) FROM quiz_wrong WHERE user_id=? AND right_at=0",
+            (user_id,)).fetchone()[0]
+    return {"ok": True, "removed": removed, "total": total}
+
+
+@app.get("/api/quiz-wrong")
+def quiz_wrong_list(request: Request, course: str = ""):
+    """取仍没掌握的错题。course 为空则返回全部（供汇总页用）。"""
+    u = current_user(request)
+    if not u:
+        raise HTTPException(401, "not logged in")
+    course = (course or "").strip()
+    sql = ("SELECT course,qid,stem,section,tries,wrong_at FROM quiz_wrong "
+           "WHERE user_id=? AND right_at=0")
+    args = [u["id"]]
+    if course:
+        if course not in QUIZ_COURSES:
+            raise HTTPException(400, "unknown course")
+        sql += " AND course=?"
+        args.append(course)
+    sql += " ORDER BY wrong_at DESC"
+    with closing(db()) as c:
+        rows = c.execute(sql, args).fetchall()
+    items = [{"course": r["course"], "qid": r["qid"], "stem": r["stem"],
+              "section": r["section"], "tries": r["tries"], "wrong_at": r["wrong_at"]}
+             for r in rows]
+    return {"items": items, "total": len(items)}
 
 
 PRACTICE_TIME_KEY = "_playground"
