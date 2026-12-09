@@ -1844,60 +1844,157 @@ def build_animation():
 # /3d/ 是课程列表（每个课程一个标题）；每个 3D 课程是「站内外壳 + 全屏 iframe」，
 # 内容文件直接放 web/3d/<课程>/app.html（构建不生成、随 web 一起部署）。
 # 首个课程：Placement（源：demo/deliverables/ic-placement-3d/index.html，单文件自包含）。
-TEACHING3D_LIST = """
-<style>
+# 九门课：key、卡片标题、卡片副标题、一句话、流程条上的交付物
+TEACHING3D_COURSES = [
+    ("floorplan", "Floorplan", "布图规划",
+     "die / core / IO / macro 怎么定，利用率与通道一屏看懂。", "DEF · 框定 die/core"),
+    ("powerplan", "Power Plan", "电源规划",
+     "ring / stripe / rail 三级供电网，IR drop 与 EM 一屏看懂。", "DEF + PG 网格"),
+    ("placement", "Placement", "布局阶段",
+     "标准单元怎么落进 Core，密度、拥塞、合法化一屏看懂。", "placed DEF"),
+    ("dft", "DFT", "可测性设计",
+     "scan chain / shift-capture / ATPG 覆盖率 / MBIST 一屏看懂。", "scan 网表 + 测试协议"),
+    ("cts", "CTS", "时钟树综合",
+     "skew / latency / useful skew / clock gating 一屏看懂。", "clock tree + skew 报告"),
+    ("routing", "Routing", "布线",
+     "三阶段、track 容量、拥塞、via、串扰与天线一屏看懂。", "routed DEF + SPEF"),
+    ("sta", "STA", "静态时序分析",
+     "setup / hold / slack / OCV / corner 一屏看懂。", "timing report"),
+    ("power", "Power 分析", "功耗分析",
+     "动态/漏电、功耗密度、峰值与 DVFS 一屏看懂。", "power report"),
+    ("signoff", "Signoff", "签核与流片",
+     "DRC / LVS / antenna / fill / ECO / GDS 一屏看懂。", "clean GDS → tapeout"),
+]
+
+
+def _3d_stats(key):
+    """场景数与讲义节数从 app.html 里数出来，顺手校验导语写得对不对。
+
+    这两个数以前是手写进导语和卡片的：加一节一章就漏改一处，曾出现
+    「导语写 8 个场景、实际 10 个」这种自相矛盾。现在源码是唯一可信源，
+    数出来对不上导语就直接构建失败，逼着改。
+    """
+    path = os.path.join(WEB, "3d", key, "app.html")
+    if not os.path.exists(path):
+        raise SystemExit("[3D] 找不到课件源文件: %s" % path)
+    with open(path, encoding="utf-8") as f:
+        src = f.read()
+
+    m = re.search(r"const SCENES\s*=\s*\{", src)
+    if not m:
+        raise SystemExit("[3D] %s 里没有 const SCENES" % key)
+    start = m.end() - 1
+    depth, end = 0, None
+    for j in range(start, len(src)):
+        if src[j] == "{":
+            depth += 1
+        elif src[j] == "}":
+            depth -= 1
+            if depth == 0:
+                end = j
+                break
+    if end is None:
+        raise SystemExit("[3D] %s 的 SCENES 大括号没闭合" % key)
+
+    scenes = re.findall(r"\n\s{2}([A-Za-z_$][\w$]*)\s*:\s*\{", src[start:end])
+    lessons = len(re.findall(r'<section[^>]*id="s-', src))
+    if not scenes:
+        raise SystemExit("[3D] %s 一个场景都没数到，是不是 SCENES 写法变了？" % key)
+    if not lessons:
+        raise SystemExit("[3D] %s 一个讲义节都没数到，是不是 section 写法变了？" % key)
+
+    hero = re.search(r"本页用\s*(\d+)\s*个\s*3D\s*场景", src)
+    if not hero:
+        raise SystemExit("[3D] %s 导语里缺「本页用 N 个 3D 场景」" % key)
+    if int(hero.group(1)) != len(scenes):
+        raise SystemExit(
+            "[3D] %s 导语写「%s 个 3D 场景」，实际 %d 个 —— 两边必须一致"
+            % (key, hero.group(1), len(scenes)))
+    return len(scenes), lessons
+
+
+TEACHING3D_LIST = """<style>
+  .t3d-lead{font-size:13px;color:var(--muted);margin:0 0 14px}
+  .t3d-lead b{color:var(--ink)}
+  .t3d-flow{border:1px solid var(--line);border-radius:14px;background:#fbfdff;
+    padding:15px 17px 13px;margin:0 0 20px}
+  .t3d-flow-h{font-size:11.5px;font-weight:700;color:var(--muted);letter-spacing:.04em;
+    margin-bottom:11px;text-transform:none}
+  .t3d-flow-line{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));
+    gap:0 18px;list-style:none;margin:0;padding:0}
+  .t3d-flow-line + .t3d-flow-line{margin-top:12px}
+  .t3d-flow-line--cont{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .t3d-flow-line li{position:relative;background:#fff;border:1px solid var(--line);
+    border-radius:10px;padding:8px 10px 9px;min-width:0}
+  .t3d-flow-line li::after{content:"→";position:absolute;right:-14px;top:calc(50% - 9px);
+    color:var(--dim);font-size:12px;line-height:1}
+  .t3d-flow-line li:last-child::after{content:none}
+  .t3d-flow-line--cont li:first-child::before{content:"↳";position:absolute;left:-15px;
+    top:calc(50% - 9px);color:var(--dim);font-size:12px;line-height:1}
+  .t3d-flow-line li i{font-style:normal;display:block;font-size:9.5px;font-weight:700;
+    color:var(--dim);letter-spacing:.1em;margin-bottom:2px}
+  .t3d-flow-line li b{display:block;font-size:12.5px;color:var(--ink);line-height:1.3;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .t3d-flow-line li span{display:block;font-size:10.5px;color:var(--muted);
+    line-height:1.45;margin-top:3px}
+  .t3d-flow-line li.t3d-flow-alt{border-style:dashed;background:#fffdf6}
+  .t3d-flow-note{margin:9px 0 0;font-size:12px;color:var(--muted);line-height:1.7}
+  .t3d-flow-note b{color:#3d4d5f}
   .t3d-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
   .t3d-card{gap:6px}
+  .t3d-card b{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+  .t3d-card b i{font-style:normal;font-size:11px;font-weight:600;color:var(--dim);white-space:nowrap}
   .t3d-card em{font-style:normal;font-size:12.5px;font-weight:600;color:var(--brand);margin-top:4px}
+  /* 手机上九格横排会压到每格 56px、字全挤成一列，改成两列并把箭头去掉 */
+  @media (max-width:560px){
+    .t3d-flow-line,.t3d-flow-line--cont{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+    .t3d-flow-line li::after,.t3d-flow-line--cont li:first-child::before{content:none}
+    .t3d-flow-line li b{white-space:normal}
+  }
 </style>
+<p class="t3d-lead">九门课连成一条完整的后端流水线，共 <b>__TOTAL__</b>。建议按顺序学：每一门讲的东西，都是下一门的前置。</p>
+<div class="t3d-flow">
+  <div class="t3d-flow-h">这条流水线上，上一门的产出就是下一门的输入</div>
+  <ol class="t3d-flow-line">
+__FLOW1__
+  </ol>
+  <ol class="t3d-flow-line t3d-flow-line--cont">
+__FLOW2__
+  </ol>
+  <p class="t3d-flow-note"><b>DFT 为什么夹在中间？</b>它不是流水线上独立的一站——scan chain 在 place 之前就插进网表，之后 CTS 要给 test clock 单独走树、Routing 要给 scan 链让出通道、STA 要同时覆盖 shift 与 capture 两种模式。放在 Placement 之后讲，是为了说明「测试需求会改动后面每一步」。</p>
+</div>
 <div class="t3d-grid">
-  <a class="qcard t3d-card" href="/3d/floorplan/">
-    <b>Floorplan</b>
-    <span>布图规划 · 3D 互动教学：die / core / IO / macro 怎么定，利用率与通道一屏看懂。</span>
-    <em>进入学习 →</em>
-  </a>
-  <a class="qcard t3d-card" href="/3d/powerplan/">
-    <b>Power Plan</b>
-    <span>电源规划 · 3D 互动教学：ring / stripe / rail 三级供电网，IR drop 与 EM 一屏看懂。</span>
-    <em>进入学习 →</em>
-  </a>
-  <a class="qcard t3d-card" href="/3d/placement/">
-    <b>Placement</b>
-    <span>布局阶段 · 3D 互动教学：标准单元怎么落进 Core，密度、拥塞、合法化一屏看懂。</span>
-    <em>进入学习 →</em>
-  </a>
-  <a class="qcard t3d-card" href="/3d/dft/">
-    <b>DFT</b>
-    <span>可测性设计 · 3D 互动教学：scan chain / shift-capture / ATPG 覆盖率 / MBIST 一屏看懂。</span>
-    <em>进入学习 →</em>
-  </a>
-  <a class="qcard t3d-card" href="/3d/cts/">
-    <b>CTS</b>
-    <span>时钟树综合 · 3D 互动教学：skew / latency / useful skew / clock gating 一屏看懂。</span>
-    <em>进入学习 →</em>
-  </a>
-  <a class="qcard t3d-card" href="/3d/routing/">
-    <b>Routing</b>
-    <span>布线 · 3D 互动教学：三阶段、track 容量、拥塞、via、串扰与天线一屏看懂。</span>
-    <em>进入学习 →</em>
-  </a>
-  <a class="qcard t3d-card" href="/3d/sta/">
-    <b>STA</b>
-    <span>静态时序分析 · 3D 互动教学：setup / hold / slack / OCV / corner 一屏看懂。</span>
-    <em>进入学习 →</em>
-  </a>
-  <a class="qcard t3d-card" href="/3d/power/">
-    <b>Power 分析</b>
-    <span>功耗分析 · 3D 互动教学：动态/漏电、功耗密度、峰值与 DVFS 一屏看懂。</span>
-    <em>进入学习 →</em>
-  </a>
-  <a class="qcard t3d-card" href="/3d/signoff/">
-    <b>Signoff</b>
-    <span>签核与流片 · 3D 互动教学：DRC / LVS / antenna / fill / ECO / GDS 一屏看懂。</span>
-    <em>进入学习 →</em>
-  </a>
+__CARDS__
 </div>
 """
+
+
+def teaching3d_list():
+    """生成 /3d/ 列表页：场景数与讲义节数全部现场统计，不手写。"""
+    cards, flow, total_s, total_l = [], [], 0, 0
+    for key, name, sub, desc, deliver in TEACHING3D_COURSES:
+        ns, nl = _3d_stats(key)
+        total_s += ns
+        total_l += nl
+        cards.append(
+            '  <a class="qcard t3d-card" href="/3d/%s/">\n'
+            '    <b>%s<i>%d 场景 · %d 节</i></b>\n'
+            '    <span>%s · 3D 互动教学：%s</span>\n'
+            '    <em>进入学习 →</em>\n'
+            '  </a>' % (key, name, ns, nl, sub, desc))
+        flow.append(
+            '    <li%s><i>%02d</i><b>%s</b><span>%s</span></li>'
+            % (' class="t3d-flow-alt"' if key == "dft" else "",
+               len(flow) + 1, name, deliver))
+    # 九站一行放不下（1280 屏只有约 800px），拆成 5 + 4 两行，避免被横向滚动裁掉最后一站
+    cut = 5
+    print("    3D 课程: %d 门 · %d 场景 · %d 节讲义" % (len(cards), total_s, total_l))
+    return (TEACHING3D_LIST
+            .replace("__TOTAL__", "%d 个 3D 场景 · %d 节讲义" % (total_s, total_l))
+            .replace("__FLOW1__", "\n".join(flow[:cut]))
+            .replace("__FLOW2__", "\n".join(flow[cut:]))
+            .replace("__CARDS__", "\n".join(cards)))
+
 
 TEACHING3D_SHELL = """
 <style>
@@ -1951,7 +2048,7 @@ def teaching3d_shell(src, title):
 
 def build_teaching3d():
     subpage("3d", "3D教学", "每个课程用 3D 方式讲一个后端环节，点进去就能上手看。",
-            TEACHING3D_LIST)
+            teaching3d_list())
     subpage("3d/floorplan", "Floorplan", "布图规划 3D 互动教学：die / core / IO / macro 怎么定。",
             teaching3d_shell("/3d/floorplan/app.html", "Floorplan 3D 互动教学"),
             active="/3d/", back=("/3d/", "← 3D教学"))
