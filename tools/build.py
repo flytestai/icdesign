@@ -1408,7 +1408,8 @@ def build_home(lessons, nterm, plan):
 # ---------------------------------------------------------------- 子页面
 # 这些页面也计学习时长（与 server/app.py 的 EXTRA_STUDY_PAGES 对应）。
 STUDY_SUBPAGES = ("playground", "glossary", "abbr",
-                  "cheatsheet", "interview", "search", "progress", "leaderboard")
+                  "cheatsheet", "interview", "search", "progress", "leaderboard",
+                  "3d/placement")
 
 
 def subpage(slug, title, lead, body, active=""):
@@ -1864,9 +1865,37 @@ TEACHING3D_PLACEMENT = """
   .t3d-stage iframe{display:block;width:100%;height:100%;border:0}
 </style>
 <div class="t3d-stage">
-  <iframe src="/3d/placement/app.html" title="Placement 3D 互动教学" loading="lazy"
+  <iframe id="t3d-frame" src="/3d/placement/app.html" title="Placement 3D 互动教学" loading="lazy"
     allowfullscreen allow="fullscreen; gyroscope; accelerometer"></iframe>
 </div>
+<script>
+/* 学习计时靠「真实操作」判活，10 分钟无操作就判挂机并把这段时长退回。
+   3D 课件是独立的同一源文档，在里面的滚轮/拖拽/R 键都不会冒泡到本站页面，
+   若不转发，学生连续看 10 分钟 3D 会被当成挂机、时长白记。 */
+(function () {
+  var f = document.getElementById('t3d-frame');
+  if (!f) return;
+  var last = 0;
+  function relay() {
+    var now = Date.now();
+    if (now - last < 1500) return;      // 3D 里 pointermove 极密，1.5 秒记一次够了
+    last = now;
+    window.dispatchEvent(new Event('icl:activity'));
+  }
+  function bind() {
+    var d = null;
+    try { d = f.contentDocument; } catch (e) { return; }   // 跨域则放弃，不影响计时
+    if (!d) return;
+    ['scroll', 'keydown', 'pointerdown', 'pointermove', 'touchstart', 'wheel']
+      .forEach(function (t) {
+        d.addEventListener(t, relay, { passive: true, capture: true });
+      });
+    relay();   // 刚进来先记一次，别让上一页的计时窗口空等到超时
+  }
+  f.addEventListener('load', bind);
+  if (f.contentDocument && f.contentDocument.readyState !== 'loading') bind();
+})();
+</script>
 """
 
 

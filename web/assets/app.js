@@ -384,7 +384,9 @@
      ============================================================ */
   var PAGE_STUDY = {
     lesson: 1, playground: 1, glossary: 1, abbr: 1,
-    cheatsheet: 1, interview: 1, search: 1, progress: 1, leaderboard: 1
+    cheatsheet: 1, interview: 1, search: 1, progress: 1, leaderboard: 1,
+    /* 3D 互动教学：整节课就是一个全屏课件，读了多久就该记多久 */
+    '3d/placement': 1
   };
   var studyKey = isLesson && sections.length ? lessonId :
     (PAGE_STUDY[document.body.getAttribute('data-page')] ? '_' + document.body.getAttribute('data-page') : '');
@@ -544,6 +546,9 @@
         lastMove = now;
         markActive();
       }, { passive: true, capture: true });
+      /* 内嵌课件（3D 教学）里的操作不会冒泡到这里，由外壳页转发成自定义事件。
+         自定义事件 isTrusted 恒为 false，故单独开通道，不混进上面的真实事件过滤。 */
+      window.addEventListener('icl:activity', function () { markActive(); });
 
       /* ---------- 上报 ---------- */
       function batchId() {

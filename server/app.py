@@ -971,6 +971,8 @@ EXTRA_STUDY_PAGES = (
     PRACTICE_TIME_KEY,
     "_quiz", "_exam", "_glossary", "_abbr",
     "_cheatsheet", "_interview", "_search", "_progress", "_leaderboard",
+    # 3D 互动教学（每个 3D 课件一页，键 = 页面 slug）
+    "_3d/placement",
 )
 
 
