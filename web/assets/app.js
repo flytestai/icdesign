@@ -387,7 +387,7 @@
     cheatsheet: 1, interview: 1, search: 1, progress: 1, leaderboard: 1,
     /* 3D 互动教学：整节课就是一个全屏课件，读了多久就该记多久 */
     '3d/placement': 1, '3d/powerplan': 1, '3d/floorplan': 1,
-    '3d/cts': 1, '3d/routing': 1
+    '3d/cts': 1, '3d/routing': 1, '3d/sta': 1
   };
   var studyKey = isLesson && sections.length ? lessonId :
     (PAGE_STUDY[document.body.getAttribute('data-page')] ? '_' + document.body.getAttribute('data-page') : '');

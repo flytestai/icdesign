@@ -1,0 +1,1331 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IC 后端设计 · STA 3D 互动学习</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23fbfcfd'/><rect x='7' y='7' width='7' height='7' fill='%2318a07a'/><rect x='18' y='7' width='7' height='7' fill='%232f7fd0'/><rect x='7' y='18' width='7' height='7' fill='%232f7fd0'/><rect x='18' y='18' width='7' height='7' fill='%23d9901e'/></svg>">
+<style>
+/* 浅色主题：与站点课程页 (web/assets/app.css) 完全同源 —— bg/panel/line/ink 直接对齐，
+   强调色取站点的 brand/mint/amber/red/violet（白底下需加深，亮青在白底不可读） */
+:root{
+  --bg:#fbfcfd; --bg2:#f4f8fc; --panel:#ffffff; --panel2:#f7fafd;
+  --line:#e3e9f0; --line2:#cfd9e4;
+  --tx:#1a2430; --mut:#5d7186; --dim:#8b9cb0;
+  --cy:#18a07a; --am:#d9901e; --bl:#2f7fd0; --rd:#d9534f; --vi:#7a5cd6;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--tx);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased;line-height:1.75;font-size:15px}
+::selection{background:rgba(24,160,122,.18)}
+.wrap{display:grid;grid-template-columns:minmax(420px,46%) 1fr;align-items:start}
+
+/* ---------- 左侧 3D 舞台 ---------- */
+.stage{position:sticky;top:0;height:100vh;overflow:hidden;
+  background:radial-gradient(125% 100% at 28% 0%,#ffffff 0%,#f2f7fc 52%,#e7eff8 100%);
+  border-right:1px solid var(--line)}
+#cv{display:block;width:100%;height:100%;outline:none}
+.stage::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(70% 55% at 50% 45%,transparent 45%,rgba(140,168,196,.13) 100%)}
+.hud{position:absolute;pointer-events:none;z-index:3}
+.hud.top{top:22px;left:24px;max-width:74%}
+.lab{font:600 10px/1 var(--mono);letter-spacing:.26em;color:var(--cy);opacity:.95}
+.hud h1{margin:10px 0 6px;font-size:22px;line-height:1.25;letter-spacing:.01em}
+.hud .cap{margin:0;font-size:12.5px;line-height:1.65;color:var(--mut);max-width:400px}
+.hudStat{margin-top:9px;font:500 11px/1.5 var(--mono);color:var(--am);letter-spacing:.02em}
+.hudStat b{color:var(--cy);font-weight:600}
+.scenePick{position:absolute;top:22px;right:18px;display:flex;flex-direction:column;gap:5px;
+  z-index:4;pointer-events:auto}
+.scenePick button{all:unset;cursor:pointer;font:500 11.5px/1 var(--mono);color:#4a5f76;
+  text-align:right;padding:6px 11px;border-radius:6px;border:1px solid var(--line);
+  background:rgba(255,255,255,.78);backdrop-filter:blur(6px);transition:.18s;white-space:nowrap}
+.scenePick button:hover{color:var(--tx);background:rgba(47,127,208,.08)}
+.scenePick button.on{color:#0b6b52;background:rgba(24,160,122,.13);border-color:rgba(24,160,122,.45);font-weight:600}
+.ctrls{position:absolute;left:24px;bottom:20px;z-index:4;display:flex;flex-wrap:wrap;
+  gap:8px;align-items:center;pointer-events:auto;max-width:calc(100% - 48px)}
+.chip{all:unset;cursor:pointer;font:500 11.5px/1 var(--mono);color:var(--mut);
+  padding:7px 11px;border-radius:99px;border:1px solid var(--line2);background:rgba(255,255,255,.88);
+  transition:.18s;backdrop-filter:blur(6px)}
+.chip:hover{color:var(--tx);border-color:#9fb4c8}
+.chip.on{color:#0b6b52;background:rgba(24,160,122,.14);border-color:rgba(24,160,122,.5);font-weight:600}
+.chip.act{color:var(--am);border-color:rgba(217,144,30,.45)}
+.chip.act:hover{background:rgba(217,144,30,.1)}
+.chip:disabled{opacity:.45;cursor:wait}
+.ctl{display:flex;align-items:center;gap:9px;padding:6px 12px;border-radius:99px;
+  border:1px solid var(--line2);background:rgba(255,255,255,.9);backdrop-filter:blur(6px)}
+.ctl span{font:500 11px/1 var(--mono);color:var(--mut);white-space:nowrap}
+.ctl b{font:600 11px/1 var(--mono);color:var(--cy);min-width:34px;text-align:right}
+.ctl input[type=range]{-webkit-appearance:none;appearance:none;width:96px;height:3px;border-radius:3px;
+  background:linear-gradient(90deg,#b6cee2,#18a07a);outline:none;cursor:pointer}
+.ctl input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:11px;height:11px;border-radius:50%;
+  background:#fff;border:2px solid var(--cy);cursor:pointer;box-shadow:0 1px 3px rgba(20,40,60,.25)}
+/* 图例原来 10px、直接浮在渐变上，全屏看太小也不够醒目：字号放大到 13px，
+   并加一层浅色底托把它从 3D 场景里"托"出来 */
+.legend{position:absolute;right:18px;bottom:20px;z-index:3;pointer-events:none;
+  font:600 13px/1.55 var(--mono);color:var(--mut);text-align:right;
+  background:rgba(255,255,255,.88);backdrop-filter:blur(8px);
+  border:1px solid var(--line);border-radius:10px;padding:10px 13px;
+  box-shadow:0 2px 10px rgba(24,44,66,.07)}
+.legend>div+div{margin-top:3px}
+.legend .bar{width:118px;height:8px;border-radius:4px;margin:8px 0 6px auto;
+  background:linear-gradient(90deg,#2fbf8f,#d9901e,#d9534f)}
+.hint{position:absolute;left:24px;bottom:74px;z-index:3;pointer-events:none;
+  font:400 10.5px/1 var(--mono);color:#a3b4c6;letter-spacing:.06em}
+.loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  font:500 12px/1 var(--mono);color:var(--mut);letter-spacing:.14em;z-index:2}
+
+/* ---------- 右侧文档 ---------- */
+.doc{padding:56px 60px 120px;max-width:820px;min-width:0;overflow-x:hidden;background:var(--bg)}
+.hero{border-bottom:1px solid var(--line);padding-bottom:34px;margin-bottom:44px}
+.hero .tag{font:600 10px/1 var(--mono);letter-spacing:.24em;color:var(--cy)}
+.hero h1{margin:16px 0 14px;font-size:40px;line-height:1.18;letter-spacing:-.02em;font-weight:700;
+  background:linear-gradient(100deg,#0f2438 10%,#18a07a 62%,#2f7fd0 100%);
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.hero p{margin:0;color:var(--mut);font-size:15.5px;max-width:600px}
+section{margin:0 0 58px;scroll-margin-top:24px}
+.kicker{font:600 10px/1 var(--mono);letter-spacing:.2em;color:var(--dim);margin-bottom:12px}
+h2{font-size:25px;line-height:1.35;margin:0 0 16px;letter-spacing:-.01em;font-weight:650}
+h3{font-size:16px;margin:30px 0 8px;color:#243545;font-weight:600}
+h3::before{content:"▸ ";color:var(--cy);opacity:.85}
+p{margin:0 0 13px;color:#3d4d5f}
+p.lead{color:var(--tx);font-size:15.5px}
+strong{color:#12202e;font-weight:600}
+em{color:var(--am);font-style:normal}
+code{font:500 12.5px/1 var(--mono);background:#eef4fb;color:#1f6fbf;
+  padding:2px 5px;border-radius:4px;white-space:nowrap}
+ul,ol{margin:0 0 14px;padding-left:20px;color:#3d4d5f}
+li{margin-bottom:6px}
+li::marker{color:var(--dim)}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:22px 0 6px;
+  font:500 11.5px/1 var(--mono);color:var(--dim)}
+.flow span{padding:6px 9px;border:1px solid var(--line2);border-radius:5px;background:#fff;color:var(--mut)}
+.flow span.hot{color:#0b6b52;background:rgba(24,160,122,.13);border-color:rgba(24,160,122,.5);font-weight:700}
+.flow span.done{color:#8b9cb0}
+.flow i{color:#c2d0de;font-style:normal}
+.card{background:#fff;border:1px solid var(--line);box-shadow:0 1px 2px rgba(24,44,66,.04);
+  border-radius:12px;padding:20px 22px;margin:20px 0}
+.card.warn{border-color:rgba(217,144,30,.38);background:#fffaf1}
+.card.tip{border-color:rgba(24,160,122,.32);background:#f3fbf9}
+.card h4{margin:0 0 8px;font-size:13px;letter-spacing:.06em;color:var(--am);font-weight:600;
+  font-family:var(--mono);text-transform:uppercase}
+.card.tip h4{color:var(--cy)}
+.card p:last-child,.card ul:last-child{margin-bottom:0}
+table{width:100%;border-collapse:collapse;margin:18px 0;font-size:13.5px}
+th{text-align:left;font:600 11px/1.4 var(--mono);letter-spacing:.1em;color:var(--dim);
+  padding:8px 10px;border-bottom:1px solid var(--line2);text-transform:uppercase;font-weight:600}
+td{padding:10px;border-bottom:1px solid var(--line);color:#3d4d5f;vertical-align:top}
+tr:last-child td{border-bottom:none}
+td:first-child{color:#1a2430;font-weight:500;white-space:nowrap}
+td code{font-size:11.5px;background:none;padding:0;color:#0e7c63}
+pre{background:#f6f9fc;border:1px solid var(--line);border-left:2px solid var(--cy);
+  border-radius:8px;padding:15px 17px;overflow-x:auto;margin:16px 0;font-size:12.5px;line-height:1.75}
+pre code{background:none;padding:0;color:#2a4257;font-size:12.5px;white-space:pre}
+pre .c{color:#8fa3b8}
+pre .k{color:#b3701a}
+pre .s{color:#0e7c63}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:18px 0}
+.mini{border:1px solid var(--line);border-radius:10px;padding:14px 16px;background:#fff}
+.mini h5{margin:0 0 6px;font-size:12.5px;color:#22323f;font-weight:600}
+.mini p{margin:0;font-size:12.5px;color:var(--mut);line-height:1.6}
+dl.gloss{margin:18px 0;display:grid;grid-template-columns:auto 1fr;gap:7px 16px;font-size:13.5px;align-items:start}
+dl.gloss dt{font-family:var(--mono);font-size:12px;color:#0e7c63;white-space:nowrap;padding-top:2px}
+dl.gloss dd{margin:0;color:#3d4d5f}
+
+/* quiz */
+.quiz{display:flex;flex-direction:column;gap:14px;margin-top:18px}
+.q{border:1px solid var(--line);border-radius:11px;padding:16px 18px;background:#fff}
+.qt{font-size:14px;color:#1a2430;margin-bottom:11px;font-weight:500}
+.opts{display:flex;flex-direction:column;gap:7px}
+.opts button{all:unset;cursor:pointer;font-size:13px;color:#3d4d5f;padding:8px 12px;border-radius:7px;
+  border:1px solid var(--line2);background:#fbfdff;transition:.16s}
+.opts button:hover{border-color:#9fb4c8;color:#12202e}
+.opts button.right{border-color:rgba(24,160,122,.6);background:rgba(24,160,122,.1);color:#0b6b52}
+.opts button.wrong{border-color:rgba(217,83,79,.5);background:rgba(217,83,79,.08);color:#a83734}
+.exp{display:none;margin-top:10px;font-size:12.5px;color:var(--mut);border-left:2px solid var(--line2);
+  padding-left:11px;line-height:1.65}
+.exp.show{display:block}
+.score{font:600 12px/1 var(--mono);color:var(--am);letter-spacing:.08em;margin-top:16px}
+footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-size:12px;line-height:1.8}
+
+@media (max-width:960px){
+  .wrap{grid-template-columns:1fr}
+  td:first-child{white-space:normal}
+  table{font-size:12.5px}
+  th,td{padding:8px 6px}
+  .stage{position:relative;height:62vh;border-right:none;border-bottom:1px solid var(--line)}
+  .doc{padding:34px 22px 80px}
+  .hero h1{font-size:30px}
+  .scenePick{flex-direction:row;flex-wrap:wrap;right:12px;left:12px;top:auto;bottom:70px;justify-content:flex-start}
+  .scenePick button{text-align:left;font-size:10px;padding:4px 6px}
+  .ctrls{left:12px;bottom:12px}
+  .legend{display:none}
+  .hint{display:none}
+  .grid2{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ============ 3D 舞台 ============ -->
+  <aside class="stage" id="stage">
+    <canvas id="cv"></canvas>
+    <div class="loading" id="loading">LOADING 3D ENGINE …</div>
+
+    <div class="hud top">
+      <div class="lab">3D LAB · STA</div>
+      <h1 id="scName">电源网络全景</h1>
+      <p class="cap" id="scCap"></p>
+      <div class="hudStat" id="scStat"></div>
+    </div>
+
+    <div class="scenePick" id="scenePick"></div>
+    <div class="ctrls" id="ctrls"></div>
+    <div class="hint">拖拽旋转 · 滚轮缩放 · 右键平移</div>
+    <div class="legend" id="legend"></div>
+  </aside>
+
+  <!-- ============ 文档 ============ -->
+  <main class="doc">
+
+    <header class="hero">
+      <div class="tag">DIGITAL PHYSICAL DESIGN · STA</div>
+      <h1>STA：<br>给每条路径算一笔时间账</h1>
+      <p>静态时序分析不跑激励、不看功能，它把所有寄存器到寄存器的路径<strong>逐条算延迟</strong>，再和时钟周期比大小——到得太晚叫 setup 违例，到得太早叫 hold 违例。本页用 9 个 3D 场景把它拆开。</p>
+    </header>
+
+    <section id="s-what" data-scene="overview">
+      <div class="kicker">01 / 定义与定位</div>
+      <h2>STA 在解决什么</h2>
+      <p class="lead">芯片里几十万条时序路径，不可能靠仿真一条条跑到。STA 用<strong>静态计算</strong>代替动态仿真：不算逻辑值，只算延迟，把每条路径的最坏情况摆出来。</p>
+      <table>
+        <tr><th>检查</th><th>问题</th><th>违反后果</th></tr>
+        <tr><td>Setup</td><td>数据到得太晚，捕获沿来之前没稳定</td><td>偶尔采到旧值 → 降频也许能救</td></tr>
+        <tr><td>Hold</td><td>数据变得太早，同一沿把新值覆盖了</td><td>功能直接错，<strong>降频也救不了</strong></td></tr>
+        <tr><td>Transition / Cap</td><td>波形太缓、负载太大</td><td>延迟模型失准，时序报告不可信</td></tr>
+        <tr><td>Min pulse width</td><td>时钟高/低电平太窄</td><td>触发器不翻转，功能错</td></tr>
+      </table>
+      <div class="card warn">
+        <h4>为什么不能用仿真代替 STA</h4>
+        <p>仿真的覆盖率永远不可能是 100%：一条路径要出错，需要它恰好在某个时钟沿、某个数据组合下被激活。STA 不需要激活，它<strong>把所有路径都当成最坏情况算一遍</strong>——这也是它必须悲观的原因。</p>
+      </div>
+      <h3>它在流程里的位置</h3>
+      <div class="flow">
+        <span class="done">synthesis</span><i>→</i>
+        <span>placement</span><i>→</i>
+        <span>CTS</span><i>→</i>
+        <span>routing</span><i>→</i>
+        <span class="hot">signoff STA</span><i>→</i>
+        <span>tapeout</span>
+      </div>
+      <p>每个阶段结束都要跑一次 STA：越往后寄生越真实、延迟越准，违例也越难修。</p>
+    </section>
+
+    <section id="s-path" data-scene="path">
+      <div class="kicker">02 / 路径解剖</div>
+      <h2>一条时序路径由什么组成</h2>
+      <p class="lead">任何一条路径都是「<strong>发起寄存器 → 组合逻辑 → 捕获寄存器</strong>」。时钟从同一个源出发，分两路分别到达这两个寄存器的 clock pin——这两条时钟路径的差异，就是 skew。</p>
+      <table>
+        <tr><th>符号</th><th>名称</th><th>含义</th></tr>
+        <tr><td>Tclk</td><td>时钟周期</td><td>约束的起点，1GHz 就是 1000 ps</td></tr>
+        <tr><td>Tcq</td><td>时钟到输出</td><td>发起寄存器在时钟沿后多久把数据吐出来</td></tr>
+        <tr><td>Tcomb</td><td>组合延迟</td><td>中间所有门 + 线的延迟之和，占大头</td></tr>
+        <tr><td>Tsetup / Thold</td><td>建立/保持窗口</td><td>捕获寄存器要求数据在时钟沿前后稳定的时间</td></tr>
+        <tr><td>Tskew</td><td>时钟偏斜</td><td>capture 时钟相对 launch 时钟的到达差</td></tr>
+        <tr><td>Tunc</td><td>时钟不确定度</td><td>jitter + margin，人为加的悲观量</td></tr>
+      </table>
+      <div class="card tip">
+        <h4>两条路径，两个方向</h4>
+        <p>数据路径（data path）从 launch 的 Q 出发，走组合逻辑到 capture 的 D。时钟路径（clock path）从时钟源分别到两个 FF 的 CK。<strong>setup 关心数据路径最长、capture 时钟最早；hold 关心数据路径最短、capture 时钟最晚</strong>——两个检查的悲观方向正好相反。</p>
+      </div>
+    </section>
+
+    <section id="s-setup" data-scene="setup">
+      <div class="kicker">03 / setup 检查</div>
+      <h2>数据必须在时钟沿之前站稳</h2>
+      <p class="lead">setup 问的是：<strong>这一个时钟周期，数据来得及走完吗？</strong>把数据到达时刻和「最晚允许到达时刻」放在同一根时间轴上比大小。</p>
+      <pre><code><span class="c"># 数据到达</span>
+Tarrival  = Tcq + Tcomb_max + Tskew_capture_late
+<span class="c"># 要求到达（capture 沿往前推 setup 窗口）</span>
+Trequired = Tclk + Tskew - Tsetup - Tunc
+<span class="c"># 余量</span>
+slack_setup = Trequired − Tarrival
+</code></pre>
+      <table>
+        <tr><th>slack</th><th>含义</th><th>处理</th></tr>
+        <tr><td>&gt; 0</td><td>还有余量，越大越安全</td><td>不用管，但别为它浪费面积</td></tr>
+        <tr><td>= 0</td><td>刚好卡线，signoff 不允许</td><td>留 3~5% 余量再收敛</td></tr>
+        <tr><td>&lt; 0</td><td>来不及，功能可能错</td><td>必须修，见第 9 节</td></tr>
+      </table>
+      <p>拖右侧滑块改变组合延迟 Tcomb，看两根柱子（数据到达 / 要求到达）谁高——柱高的差就是 slack。</p>
+    </section>
+
+    <section id="s-hold" data-scene="hold">
+      <div class="kicker">04 / hold 检查</div>
+      <h2>数据也不能来得太早</h2>
+      <p class="lead">hold 是<strong>同一个时钟沿</strong>上的检查：capture 寄存器在沿上采样时，新数据不能已经把旧数据冲掉。所以它关心数据路径的<strong>最短</strong>延迟。</p>
+      <pre><code>Tarrival_min  = Tcq + Tcomb_min
+Trequired_hold = Thold + Tunc (+ Tskew)
+slack_hold = Tarrival_min − Trequired_hold
+</code></pre>
+      <div class="card warn">
+        <h4>为什么 hold 违例比 setup 更致命</h4>
+        <p>setup 违例是「慢」，降频能缓解；hold 违例是「快」，<strong>降频只会让情况更糟</strong>（周期越长，快路径冲得越早）。hold 违例在硅片上表现为功能直接错乱，且与频率无关，只能靠加延迟修——通常是插 buffer 或换更慢的单元。</p>
+      </div>
+      <table>
+        <tr><th>对比</th><th>setup</th><th>hold</th></tr>
+        <tr><td>关心的路径</td><td>最长（late）</td><td>最短（early）</td></tr>
+        <tr><td>时钟沿</td><td>相邻两个沿</td><td>同一个沿</td></tr>
+        <tr><td>修法</td><td>加速数据路径</td><td>减速数据路径</td></tr>
+        <tr><td>降频</td><td>有效</td><td>无效甚至更糟</td></tr>
+      </table>
+    </section>
+
+    <section id="s-slack" data-scene="slack">
+      <div class="kicker">05 / 指标</div>
+      <h2>slack、WNS、TNS、违例数</h2>
+      <p class="lead">单条路径看 slack，整个设计看三个汇总指标。它们回答不同的问题，报项目时必须一起报。</p>
+      <table>
+        <tr><th>指标</th><th>定义</th><th>回答什么</th></tr>
+        <tr><td>WNS</td><td>Worst Negative Slack，最差那条路径的 slack</td><td>最坏情况有多坏</td></tr>
+        <tr><td>TNS</td><td>Total Negative Slack，所有负 slack 之和</td><td>整体欠了多少时间</td></tr>
+        <tr><td>NVP</td><td>Number of Violating Paths，违例路径条数</td><td>要修多少处</td></tr>
+      </table>
+      <div class="card tip">
+        <h4>三个数一起看才有意义</h4>
+        <p>WNS = −10 ps 但 TNS = −50000 ps，说明<strong>一大片路径都差一点点</strong>，通常是公共的时钟树或约束问题；WNS = −200 ps 而 TNS = −300 ps，说明<strong>只有一两条烂路径</strong>，局部 ECO 就能修。只看 WNS 会误判工作量。</p>
+      </div>
+    </section>
+
+    <section id="s-uncertainty" data-scene="unc">
+      <div class="kicker">06 / 不确定度</div>
+      <h2>给时钟留出的安全边际</h2>
+      <p class="lead">真实芯片的时钟不会像理想模型那样精确。PLL 有抖动、时钟树有偏斜、工艺有偏差，这些都折算成一个统一的 <strong>clock uncertainty</strong> 加在约束里。</p>
+      <table>
+        <tr><th>来源</th><th>典型量级</th><th>说明</th></tr>
+        <tr><td>PLL jitter</td><td>30~80 ps</td><td>周期抖动，随 PLL 品质变化</td></tr>
+        <tr><td>Clock skew</td><td>20~60 ps</td><td>CTS 后由实际树结构决定</td></tr>
+        <tr><td>OCV / margin</td><td>20~50 ps</td><td>片上偏差与人为余量</td></tr>
+        <tr><td>CRPR 抵扣</td><td>−10~−30 ps</td><td>公共时钟路径的悲观量可以扣回</td></tr>
+      </table>
+      <pre><code><span class="k">set_clock_uncertainty</span> -setup 0.08 [get_clocks clk]
+<span class="k">set_clock_uncertainty</span> -hold  0.05 [get_clocks clk]
+</code></pre>
+      <p>uncertainty 加得越大越安全，但会白白吃掉频率。它的作用是<strong>用余量换良率</strong>——加多少取决于这个产品能不能接受返工。</p>
+    </section>
+
+    <section id="s-ocv" data-scene="ocv">
+      <div class="kicker">07 / OCV</div>
+      <h2>同一片硅上，快的更快、慢的更慢</h2>
+      <p class="lead">片上偏差（OCV）让相邻两个门的延迟不可能完全一致。STA 用 <strong>derate</strong> 把这个不确定性放大：算 setup 时数据路径乘 1.05、时钟路径乘 0.95，人为制造最坏组合。</p>
+      <table>
+        <tr><th>方法</th><th>做法</th><th>代价</th></tr>
+        <tr><td>单一 derate</td><td>全设计统一乘一个系数</td><td>简单但过度悲观，白丢频率</td></tr>
+        <tr><td>AOCV</td><td>按逻辑级数与路径长度分档给系数</td><td>要额外库，精度提升明显</td></tr>
+        <tr><td>POCV / SOCV</td><td>用统计分布（σ）叠加，算概率</td><td>最准，需要统计库支持</td></tr>
+        <tr><td>CRPR</td><td>公共时钟路径上的偏差互相抵消，扣回悲观量</td><td>必须做，否则时钟树越长越亏</td></tr>
+      </table>
+      <div class="card warn">
+        <h4>方向别搞反</h4>
+        <p>setup 要「数据慢 + 时钟快」，hold 要「数据快 + 时钟慢」。<strong>同一组 derate 不能同时用于两个检查</strong>，late/early 必须分开设，否则 hold 会被严重高估或漏检。</p>
+      </div>
+    </section>
+
+    <section id="s-corner" data-scene="corner">
+      <div class="kicker">08 / Corner</div>
+      <h2>SS / TT / FF 与 signoff 组合</h2>
+      <p class="lead">工艺、电压、温度（PVT）共同决定门的快慢。signoff 不看单一 corner，而是在<strong>最坏组合</strong>上分别验证 setup 与 hold。</p>
+      <table>
+        <tr><th>Corner</th><th>含义</th><th>setup 用它</th><th>hold 用它</th></tr>
+        <tr><td>SS / 低温 / 低压</td><td>慢</td><td>✅ 最悲观</td><td>—</td></tr>
+        <tr><td>FF / 高温 / 高压</td><td>快</td><td>—</td><td>✅ 最悲观</td></tr>
+        <tr><td>TT</td><td>典型</td><td>参考</td><td>参考</td></tr>
+      </table>
+      <p>现代流程还要加上 RC corner（Cmax / Cmin / Rcmax…）与温度反转（低温反而更慢的先进工艺），组合数会膨胀到几十个。工程上用 <strong>MMMC</strong>（multi-mode multi-corner）一次跑完，只报最差的那几个。</p>
+      <div class="card tip">
+        <h4>为什么 hold 要看快角</h4>
+        <p>hold 违例是「数据冲得太快」。工艺快、电压高、温度合适时门延迟最小，数据冲得最猛——所以 hold 必须在 FF 角检查。反过来 setup 要在 SS 角检查。<strong>两个检查用相反方向的 corner，是天生的</strong>。</p>
+      </div>
+    </section>
+
+    <section id="s-fix" data-scene="fix">
+      <div class="kicker">09 / 修复</div>
+      <h2>setup 和 hold 的修法正好相反</h2>
+      <p class="lead">修时序的本质是调整路径延迟。setup 要让它更快，hold 要让它更慢——所以<strong>修 setup 的手段常常制造 hold 违例，反之亦然</strong>。每修一次都要重跑两边。</p>
+      <table>
+        <tr><th>手段</th><th>修 setup</th><th>修 hold</th><th>副作用</th></tr>
+        <tr><td>Upsize 单元</td><td>✅ 驱动更强、延迟更小</td><td>❌ 会更糟</td><td>面积、功耗、输入电容上升</td></tr>
+        <tr><td>插 buffer</td><td>✅ 拆长线、改善 slew</td><td>✅ 加延迟</td><td>面积与功耗，可能引入新违例</td></tr>
+        <tr><td>换低 Vt</td><td>✅ 阈值低、更快</td><td>❌</td><td>漏电显著上升</td></tr>
+        <tr><td>移位置 / 缩短线长</td><td>✅ 减线延迟</td><td>❌</td><td>可能加剧拥塞</td></tr>
+        <tr><td>Useful skew</td><td>✅ capture 晚到</td><td>❌ 反噬</td><td>全局影响，需复查</td></tr>
+        <tr><td>改逻辑 / 加流水级</td><td>✅ 根本解决</td><td>—</td><td>要改 RTL，周期长</td></tr>
+      </table>
+      <p>点击按钮看 upsize 后各级延迟怎么被压下来，slack 从负转正。</p>
+    </section>
+
+    <section id="s-check" data-scene="overview">
+      <div class="kicker">10 / 流程与检查</div>
+      <h2>STA 流程与六道检查</h2>
+      <pre><code><span class="c"># Innovus / Tempus 概念骨架</span>
+<span class="k">read_mmmc</span>                    <span class="c"># 多 corner 配置</span>
+<span class="k">set_clock_uncertainty</span> -setup 0.08 [get_clocks clk]
+<span class="k">set_timing_derate</span> -late 1.05 -cell_delay
+<span class="k">report_timing</span> -max 20 -nworst 5
+<span class="k">timeDesign</span> -postRoute -numPaths 100
+</code></pre>
+      <table>
+        <tr><th>#</th><th>检查项</th><th>不过会怎样</th></tr>
+        <tr><td>1</td><td>约束完整（check_timing）</td><td>漏约束的路径根本没被检查</td></tr>
+        <tr><td>2</td><td>时钟定义与 latency</td><td>skew 全算错，报告不可信</td></tr>
+        <tr><td>3</td><td>setup（SS 角）</td><td>降频能救，但性能不达标</td></tr>
+        <tr><td>4</td><td>hold（FF 角）</td><td>硅片上直接功能错，无法挽回</td></tr>
+        <tr><td>5</td><td>transition / cap</td><td>延迟模型失真，后续全不可信</td></tr>
+        <tr><td>6</td><td>异步路径 / 多时钟域</td><td>假违例掩盖真违例</td></tr>
+      </table>
+      <div class="card warn">
+        <h4>三个血泪教训</h4>
+        <ul>
+          <li><em>漏了 set_false_path / set_clock_groups</em>：异步跨域路径刷出几千条假违例，真违例淹在里面</li>
+          <li><em>hold 只看 TT 角</em>：FF 角一跑全崩，此时已接近 tapeout</li>
+          <li><em>修完 setup 没复查 hold</em>：upsize 把快路径推得更快，hold 反而被修坏</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="s-gloss" data-scene="overview">
+      <div class="kicker">11 / 术语</div>
+      <h2>名词速查</h2>
+      <dl class="gloss">
+        <dt>Setup</dt><dd>数据必须在捕获沿之前稳定一段时间</dd>
+        <dt>Hold</dt><dd>数据在捕获沿之后还必须保持一段时间</dd>
+        <dt>Slack</dt><dd>要求时间 − 实际到达时间，负值为违例</dd>
+        <dt>WNS / TNS</dt><dd>最差 slack / 所有负 slack 之和</dd>
+        <dt>Skew</dt><dd>两个寄存器时钟到达时间之差</dd>
+        <dt>Jitter</dt><dd>时钟周期本身的抖动，属于不确定度</dd>
+        <dt>Uncertainty</dt><dd>人为加在约束上的时序余量</dd>
+        <dt>OCV</dt><dd>片上偏差，同一芯片内不同位置的延迟差异</dd>
+        <dt>Derate</dt><dd>给延迟乘的悲观系数，late/early 分开设</dd>
+        <dt>CRPR</dt><dd>公共时钟路径悲观量抵扣</dd>
+        <dt>Corner</dt><dd>PVT 的一组极端组合，signoff 逐个验证</dd>
+        <dt>MMMC</dt><dd>多模式多 corner 同时分析</dd>
+      </dl>
+    </section>
+
+    <section id="s-quiz" data-scene="null">
+      <div class="kicker">12 / 自测</div>
+      <h2>检验一下</h2>
+      <div class="quiz" id="quiz"></div>
+      <div class="score" id="score">已完成 0/6</div>
+    </section>
+
+    <footer>
+      内容基于通用数字后端流程整理：公式与判据对应主流工艺 signoff 惯例；工具侧概念对应 Innovus / Tempus / PrimeTime，具体命令与默认值随版本变化。<br>
+      3D 场景为教学抽象模型，比例与真实版图无关。
+    </footer>
+
+  </main>
+
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const stageEl  = document.getElementById('stage');
+const canvas   = document.getElementById('cv');
+const loading  = document.getElementById('loading');
+const scNameEl = document.getElementById('scName');
+const scCapEl  = document.getElementById('scCap');
+const scStatEl = document.getElementById('scStat');
+const ctrlsEl  = document.getElementById('ctrls');
+const pickEl   = document.getElementById('scenePick');
+const legendEl = document.getElementById('legend');
+
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+const scn = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 300);
+camera.position.set(16, 13, 20);
+
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.dampingFactor = 0.085;
+controls.minDistance = 5;
+controls.maxDistance = 70;
+controls.maxPolarAngle = Math.PI * 0.495;
+controls.target.set(0, 0.5, 0);
+
+/* 灯光/网格按浅色底重调：半球光的地面色由近黑改浅（否则物体底/侧面发黑），
+   环境光抬亮，网格由深蓝改浅灰蓝（深网格在 #fbfcfd 上会显脏） */
+scn.add(new THREE.HemisphereLight(0xffffff, 0xdfe8f2, 1.5));
+const dl1 = new THREE.DirectionalLight(0xffffff, 1.35); dl1.position.set(14, 20, 11); scn.add(dl1);
+const dl2 = new THREE.DirectionalLight(0xbcd8f5, 0.5); dl2.position.set(-16, 9, -13); scn.add(dl2);
+
+const grid = new THREE.GridHelper(60, 60, 0xb9cbdb, 0xdae4ee);
+grid.position.y = -0.45;
+grid.material.transparent = true; grid.material.opacity = 0.85;
+scn.add(grid);
+
+/* ---------------- 基础工具 ---------------- */
+const boxGeo   = new THREE.BoxGeometry(1, 1, 1);
+const boxEdges = new THREE.EdgesGeometry(boxGeo);
+const dummy    = new THREE.Object3D();
+
+const matCache = new Map();
+function mat(color, o){
+  o = o || {};
+  const key = color + '|' + (o.r||'') + '|' + (o.m||'') + '|' + (o.tr?1:0) + '|' + (o.op||'');
+  if(!matCache.has(key)){
+    matCache.set(key, new THREE.MeshStandardMaterial({
+      color: color,
+      roughness: o.r !== undefined ? o.r : 0.62,
+      metalness: o.m !== undefined ? o.m : 0.26,
+      transparent: !!o.tr,
+      opacity: o.op !== undefined ? o.op : 1
+    }));
+  }
+  return matCache.get(key);
+}
+const lineCache = new Map();
+function matLine(c, op){
+  op = op === undefined ? 0.55 : op;
+  const k = c + '|' + op;
+  if(!lineCache.has(k)) lineCache.set(k, new THREE.LineBasicMaterial({color:c, transparent:true, opacity:op}));
+  return lineCache.get(k);
+}
+function bx(w, h, d, x, y, z, color, o){
+  o = o || {};
+  x = x || 0; y = y || 0; z = z || 0;
+  const m = new THREE.Mesh(boxGeo, mat(color || 0x2c4a63, o));
+  m.scale.set(w, h, d);
+  m.position.set(x, y, z);
+  if(o.edge) m.add(new THREE.LineSegments(boxEdges, matLine(o.edge, o.eop)));
+  return m;
+}
+function edgeBox(w, h, d, x, y, z, color, op){
+  const e = new THREE.LineSegments(boxEdges, matLine(color, op === undefined ? 0.7 : op));
+  e.scale.set(w, h, d); e.position.set(x, y, z);
+  return e;
+}
+function polyline(pts, color, op){
+  const g = new THREE.BufferGeometry().setFromPoints(pts.map(p => new THREE.Vector3(p[0], p[1], p[2])));
+  return new THREE.Line(g, matLine(color, op === undefined ? 0.5 : op));
+}
+function rnd(a, b){ return a + Math.random() * (b - a); }
+
+/* 动态改色要用独立材质，不能走 mat() 缓存（缓存按颜色 key，改一个会串一片） */
+function matDyn(color, o){
+  o = o || {};
+  return new THREE.MeshStandardMaterial({
+    color: color,
+    roughness: o.r !== undefined ? o.r : 0.62,
+    metalness: o.m !== undefined ? o.m : 0.26,
+    transparent: !!o.tr,
+    opacity: o.op !== undefined ? o.op : 1
+  });
+}
+
+/* 电源网络配色（与站内 mint/brand 一致，另加一套 rai 层灰蓝） */
+const C_VDD = 0x18a07a, C_VSS = 0x7a8fa6, C_STRIPE = 0x2f7fd0,
+      C_HOT = 0xd9534f, C_WARN = 0xd9901e, C_VIA = 0xb3701a,
+      C_CORE = 0xf2f6fa, C_EDGE = 0xcfd9e4;
+
+/* ---------------- STA 通用：时间 → 高度 ---------------- */
+/* 1 ps 折成 0.0065 场景单位：1000 ps（1GHz 周期）≈ 6.5 单位高，正好等于一根柱子 */
+const PS = 0.0065;
+const T_CLK = 1000, T_CQ = 100, T_SETUP = 50, T_HOLD = 80, T_UNC = 50, T_SKEW = 40;
+
+function tH(v){ return Math.max(0.06, v * PS); }
+
+/* 一根「延迟柱」：从 base 往上长 */
+function tBar(v, x, z, color, base, w, d, o){
+  const h = tH(v);
+  return bx(w || 1.1, h, d || 1.1, x, (base || 0) + h / 2, z, color, o || {});
+}
+
+/* 两根柱顶之间的差值块：横跨两柱的半透明薄板，看 slack 差多少 */
+function gapSlab(a, b, x0, x1, color){
+  const lo = Math.min(a, b) * PS, hi = Math.max(a, b) * PS;
+  const h = Math.max(0.04, hi - lo);
+  return bx(Math.abs(x1 - x0), h, 1.2, (x0 + x1) / 2, lo + h / 2, 0, color, {tr:1, op:0.32});
+}
+
+/* 一条「截止线」：横贯场景的薄板，用来表示要求到达时刻 */
+function deadLine(v, z, color, w){
+  const h = tH(v);
+  return edgeBox(w || 12, 0.02, 3.2, 0, h, z, color, 0.95);
+}
+
+/* ---------------- 场景 1：路径全景 ---------------- */
+function buildOverview(){
+  const g = new THREE.Group();
+  g.add(bx(21, 0.24, 12, 0, -0.32, 0, C_CORE, {edge:C_EDGE, eop:0.85}));
+
+  // 发起 / 捕获寄存器
+  g.add(bx(1.8, 1.4, 1.8, -8.4, 0.45, 0, 0x7d9cb9, {edge:0x446b8c, eop:0.55}));
+  g.add(bx(1.8, 1.4, 1.8,  8.4, 0.45, 0, 0x7d9cb9, {edge:0x446b8c, eop:0.55}));
+  // 寄存器顶上的时钟引脚（小绿块）
+  g.add(bx(0.5, 0.3, 0.5, -8.4, 1.3, 0, 0x18a07a));
+  g.add(bx(0.5, 0.3, 0.5,  8.4, 1.3, 0, 0x18a07a));
+
+  // 组合逻辑 4 级
+  const gates = [[-4.9, 0.4, -1.3], [-1.5, 0.75, 1.5], [1.9, 0.4, -1.1], [5.3, 0.75, 1.3]];
+  const pts = [[-7.4, 0.55, 0]];
+  gates.forEach(function(p){ pts.push([p[0], p[1], p[2]]); });
+  pts.push([7.4, 0.55, 0]);
+  g.add(polyline(pts, 0x2f7fd0, 0.95));
+  gates.forEach(function(p){
+    g.add(bx(1.5, 0.8, 1.5, p[0], p[1], p[2], 0xbdd4e6, {edge:0x8fb0c9, eop:0.65}));
+  });
+
+  // 时钟源 + 两条 clock path（capture 那一侧故意绕远 → skew）
+  g.add(bx(1.3, 1.3, 1.3, 0, 5.4, 0, 0x2c4a63, {edge:0x446b8c, eop:0.6}));
+  g.add(polyline([[0, 4.7, 0], [0, 3.6, 0]], 0x18a07a, 0.95));
+  g.add(polyline([[-8.4, 3.6, 0], [6.2, 3.6, 0]], 0x18a07a, 0.8));
+  g.add(polyline([[-8.4, 3.6, 0], [-8.4, 1.5, 0]], 0x18a07a, 0.95));
+  // capture 一路多绕一个弯
+  g.add(polyline([[6.2, 3.6, 0], [6.2, 2.6, 0], [8.4, 2.6, 0]], 0x18a07a, 0.8));
+  g.add(polyline([[8.4, 2.6, 0], [8.4, 1.5, 0]], 0x18a07a, 0.95));
+  g.add(bx(0.5, 0.4, 0.5, 6.2, 3.1, 0, 0xd9901e, {tr:1, op:0.85}));
+
+  return {
+    group: g,
+    legend: '<div style="color:#7d9cb9">■ launch / capture FF</div>' +
+            '<div style="color:#bdd4e6">■ 组合逻辑</div>' +
+            '<div style="color:#2f7fd0">— data path（数据）</div>' +
+            '<div style="color:#18a07a">— clock path（时钟）</div>',
+    stat: function(){ return '4 级逻辑 · data path ≈ <b>620 ps</b> · clock skew <b>40 ps</b>'; },
+    cam: {p: [13, 12, 20], t: [0, 2.0, 0]}
+  };
+}
+
+/* ---------------- 场景 2：setup ---------------- */
+function buildSetup(){
+  const g = new THREE.Group();
+  g.add(bx(15, 0.24, 9, 0, -0.32, 0, C_CORE, {edge:C_EDGE, eop:0.85}));
+
+  const dyn = new THREE.Group();
+  g.add(dyn);
+  let tcomb = 620;
+
+  const T_REQ = T_CLK - T_SETUP - T_UNC + T_SKEW;   // 940
+
+  function draw(){
+    while(dyn.children.length) dyn.remove(dyn.children[0]);
+    const arr = T_CQ + tcomb;
+    const slack = T_REQ - arr;
+
+    // 数据到达柱
+    dyn.add(tBar(arr, -3.4, 0, 0x2f7fd0, 0, 1.5, 1.5, {edge:0x1f5f9e, eop:0.5}));
+    // 要求到达柱
+    dyn.add(tBar(T_REQ, 3.4, 0, 0x9fb2c6, 0, 1.5, 1.5, {edge:0x6f8ea6, eop:0.5}));
+    // 截止线（也是 capture 沿往前推 setup 的位置）
+    dyn.add(deadLine(T_REQ, 0, 0xd9901e, 13));
+
+    // 余量：两柱顶之间的差
+    dyn.add(gapSlab(arr, T_REQ, -3.4, 3.4, slack >= 0 ? 0x18a07a : 0xd9534f));
+  }
+  draw();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'range', label: '组合延迟 Tcomb', min: 300, max: 1100, step: 10, value: tcomb,
+      fmt: function(v){ return v + ' ps'; },
+      on: function(v){ tcomb = v; draw(); }
+    }],
+    legend: '<div style="color:#2f7fd0">■ 数据到达 Tarrival</div>' +
+            '<div style="color:#9fb2c6">■ 要求到达 Trequired</div>' +
+            '<div style="color:#d9901e">— 截止线</div>' +
+            '<div style="color:#18a07a">■ slack 余量</div>',
+    stat: function(){
+      const arr = T_CQ + tcomb, slack = T_REQ - arr;
+      return 'Tarrival <b>' + arr + ' ps</b> · Trequired <b>' + T_REQ +
+             ' ps</b> · slack <b style="color:' + (slack >= 0 ? '#18a07a' : '#d9534f') + '">' +
+             (slack >= 0 ? '+' : '') + slack + ' ps</b>' +
+             (slack < 0 ? ' · <b style="color:#d9534f">setup 违例</b>' : '');
+    },
+    cam: {p: [11, 12, 17], t: [0, 3.6, 0]}
+  };
+}
+
+/* ---------------- 场景 3：hold ---------------- */
+function buildHold(){
+  const g = new THREE.Group();
+  g.add(bx(15, 0.24, 9, 0, -0.32, 0, C_CORE, {edge:C_EDGE, eop:0.85}));
+
+  const dyn = new THREE.Group();
+  g.add(dyn);
+  let tcomb = 120;
+
+  const T_REQ = T_HOLD + T_UNC;   // 130
+
+  function draw(){
+    while(dyn.children.length) dyn.remove(dyn.children[0]);
+    const arr = T_CQ + tcomb;
+    const slack = arr - T_REQ;
+
+    dyn.add(tBar(arr, -3.4, 0, 0x2f7fd0, 0, 1.5, 1.5, {edge:0x1f5f9e, eop:0.5}));
+    dyn.add(tBar(T_REQ, 3.4, 0, 0x9fb2c6, 0, 1.5, 1.5, {edge:0x6f8ea6, eop:0.5}));
+    dyn.add(deadLine(T_REQ, 0, 0xd9901e, 13));
+
+    dyn.add(gapSlab(arr, T_REQ, -3.4, 3.4, slack >= 0 ? 0x18a07a : 0xd9534f));
+    // 同沿标记：两柱脚下一条橙色短线，强调「同一个时钟沿」
+    dyn.add(bx(9, 0.08, 0.16, 0, 0.06, 1.6, 0xd9901e, {tr:1, op:0.7}));
+  }
+  draw();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'range', label: '最短组合延迟 Tcomb_min', min: 0, max: 300, step: 5, value: tcomb,
+      fmt: function(v){ return v + ' ps'; },
+      on: function(v){ tcomb = v; draw(); }
+    }],
+    legend: '<div style="color:#2f7fd0">■ 最早到达 Tarrival_min</div>' +
+            '<div style="color:#9fb2c6">■ hold 要求 Thold+Tunc</div>' +
+            '<div style="color:#d9901e">— 同一时钟沿</div>',
+    stat: function(){
+      const arr = T_CQ + tcomb, slack = arr - T_REQ;
+      return 'Tarrival_min <b>' + arr + ' ps</b> · 要求 <b>' + T_REQ +
+             ' ps</b> · slack <b style="color:' + (slack >= 0 ? '#18a07a' : '#d9534f') + '">' +
+             (slack >= 0 ? '+' : '') + slack + ' ps</b>' +
+             (slack < 0 ? ' · <b style="color:#d9534f">hold 违例（降频救不了）</b>' : '');
+    },
+    cam: {p: [11, 10, 17], t: [0, 1.8, 0]}
+  };
+}
+
+/* ---------------- 场景 4：slack 分布 ---------------- */
+function buildSlack(){
+  const g = new THREE.Group();
+  g.add(bx(16, 0.24, 8, 0, -0.32, 0, C_CORE, {edge:C_EDGE, eop:0.85}));
+
+  const ZERO = 2.2;   // slack = 0 的基准面高度
+  g.add(edgeBox(15, 0.02, 4.4, 0, ZERO, 0, 0x9fb2c6, 0.9));
+
+  const vals = [230, 190, 155, 120, 95, 60, 25, -15, -35, -70, -130, -215];
+  const bars = [];
+  const start = -(vals.length - 1) * 1.2 / 2;
+
+  vals.forEach(function(v, i){
+    const x = start + i * 1.2;
+    const h = Math.max(0.08, Math.abs(v) * PS);
+    const up = v >= 0;
+    const m = matDyn(up ? 0x18a07a : 0xd9534f);
+    const b = new THREE.Mesh(boxGeo, m);
+    b.scale.set(0.78, h, 1.6);
+    b.position.set(x, up ? ZERO + h / 2 : ZERO - h / 2, 0);
+    g.add(b);
+    bars.push({mesh: b, mat: m, v: v});
+  });
+
+  let onlyBad = false;
+  function apply(){
+    bars.forEach(function(b){
+      const dim = onlyBad && b.v >= 0;
+      b.mat.color.set(dim ? 0xd5dfe8 : (b.v >= 0 ? 0x18a07a : 0xd9534f));
+      b.mat.transparent = dim;
+      b.mat.opacity = dim ? 0.35 : 1;
+    });
+  }
+  apply();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'toggle', label: '只标出违例路径', value: false,
+      on: function(v){ onlyBad = v; apply(); }
+    }],
+    legend: '<div style="color:#18a07a">■ slack &gt; 0</div>' +
+            '<div style="color:#d9534f">■ slack &lt; 0（违例）</div>' +
+            '<div style="color:#9fb2c6">▭ slack = 0 基准面</div>',
+    stat: function(){
+      let wns = 0, tns = 0, nvp = 0;
+      vals.forEach(function(v){ if(v < 0){ wns = Math.min(wns, v); tns += v; nvp++; } });
+      return 'WNS <b style="color:#d9534f">' + wns + ' ps</b> · TNS <b>' + tns +
+             ' ps</b> · 违例路径 <b>' + nvp + '</b> / ' + vals.length;
+    },
+    cam: {p: [10, 9, 16], t: [0, 2.2, 0]}
+  };
+}
+
+/* ---------------- 场景 5：clock uncertainty ---------------- */
+function buildUnc(){
+  const g = new THREE.Group();
+  g.add(bx(15, 0.24, 9, 0, -0.32, 0, C_CORE, {edge:C_EDGE, eop:0.85}));
+
+  const dyn = new THREE.Group();
+  g.add(dyn);
+  let unc = 50;
+
+  const ARR = T_CQ + 620;                        // 720，固定
+  const REQ = T_CLK - T_SETUP + T_SKEW;          // 990，不含 uncertainty
+
+  function draw(){
+    while(dyn.children.length) dyn.remove(dyn.children[0]);
+    const eff = REQ - unc;                       // 有效要求
+    const slack = eff - ARR;
+
+    // 数据到达
+    dyn.add(tBar(ARR, -3.4, 0, 0x2f7fd0, 0, 1.5, 1.5, {edge:0x1f5f9e, eop:0.5}));
+    // 名义要求（灰）+ 不确定度（橙，叠在上面）
+    dyn.add(tBar(eff, 3.4, 0, 0x9fb2c6, 0, 1.5, 1.5, {edge:0x6f8ea6, eop:0.5}));
+    const hu = tH(unc);
+    dyn.add(bx(1.5, hu, 1.5, 3.4, tH(eff) + hu / 2, 0, 0xd9901e, {tr:1, op:0.55}));
+    // 名义截止线
+    dyn.add(deadLine(REQ, 0, 0xc3d3e2, 13));
+    // 实际生效的截止线
+    dyn.add(edgeBox(13, 0.02, 3.0, 0, tH(eff), 0, 0xd9901e, 0.95));
+
+    dyn.add(gapSlab(ARR, eff, -3.4, 3.4, slack >= 0 ? 0x18a07a : 0xd9534f));
+  }
+  draw();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'range', label: 'clock uncertainty', min: 0, max: 220, step: 5, value: unc,
+      fmt: function(v){ return v + ' ps'; },
+      on: function(v){ unc = v; draw(); }
+    }],
+    legend: '<div style="color:#2f7fd0">■ 数据到达</div>' +
+            '<div style="color:#9fb2c6">■ 名义要求（无 margin）</div>' +
+            '<div style="color:#d9901e">▮ 加上的 uncertainty</div>',
+    stat: function(){
+      const eff = REQ - unc, slack = eff - ARR;
+      return 'uncertainty <b>' + unc + ' ps</b> · 有效要求 <b>' + eff +
+             ' ps</b> · slack <b style="color:' + (slack >= 0 ? '#18a07a' : '#d9534f') + '">' +
+             (slack >= 0 ? '+' : '') + slack + ' ps</b>';
+    },
+    cam: {p: [11, 12, 17], t: [0, 3.8, 0]}
+  };
+}
+
+/* ---------------- 场景 6：OCV / derate ---------------- */
+function buildOcv(){
+  const g = new THREE.Group();
+  g.add(bx(16, 0.24, 12, 0, -0.32, 0, C_CORE, {edge:C_EDGE, eop:0.85}));
+
+  const dyn = new THREE.Group();
+  g.add(dyn);
+  let derate = 5;   // 百分点
+
+  const CELLS = [90, 160, 210, 160];   // 4 级门的名义延迟
+  const ROWS = [
+    {z: -3.6, k: 1 + derate / 100, c: 0xd9534f, name: 'late（数据 +derate）'},
+    {z: 0,    k: 1,                c: 0x7d9cb9, name: 'nominal'},
+    {z: 3.6,  k: 1 - derate / 100, c: 0x18a07a, name: 'early（时钟 −derate）'}
+  ];
+
+  function draw(){
+    while(dyn.children.length) dyn.remove(dyn.children[0]);
+    ROWS.forEach(function(R, ri){
+      const k = ri === 0 ? 1 + derate / 100 : (ri === 2 ? 1 - derate / 100 : 1);
+      let x = -6.2, total = 0;
+      CELLS.forEach(function(c){
+        const v = Math.round(c * k);
+        total += v;
+        dyn.add(tBar(v, x, R.z, R.c, 0, 1.5, 1.4, {tr:1, op:0.85}));
+        x += 1.9;
+      });
+      // 该行的总延迟柱
+      dyn.add(tBar(total, 4.6, R.z, R.c, 0, 1.7, 1.4, {tr:1, op:0.95}));
+      // 行基线
+      dyn.add(polyline([[-7.4, 0.02, R.z], [5.6, 0.02, R.z]], 0xb9cbdb, 0.6));
+    });
+  }
+  draw();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'range', label: 'derate', min: 0, max: 12, step: 1, value: derate,
+      fmt: function(v){ return '±' + v + '%'; },
+      on: function(v){ derate = v; draw(); }
+    }],
+    legend: '<div style="color:#d9534f">■ late（数据乘大）</div>' +
+            '<div style="color:#7d9cb9">■ nominal</div>' +
+            '<div style="color:#18a07a">■ early（时钟乘小）</div>',
+    stat: function(){
+      const sum = CELLS.reduce(function(a, b){ return a + b; }, 0);
+      const late = Math.round(sum * (1 + derate / 100));
+      const early = Math.round(sum * (1 - derate / 100));
+      const win = late + T_CQ - (early + T_CQ);
+      return 'nominal <b>' + sum + ' ps</b> · late <b style="color:#d9534f">' + late +
+             '</b> · early <b style="color:#18a07a">' + early + '</b> · 悲观放大 <b>+' +
+             win + ' ps</b>';
+    },
+    cam: {p: [15, 13, 18], t: [0, 2.6, 0]}
+  };
+}
+
+/* ---------------- 场景 7：corner ---------------- */
+function buildCorner(){
+  const g = new THREE.Group();
+  g.add(bx(16, 0.24, 10, 0, -0.32, 0, C_CORE, {edge:C_EDGE, eop:0.85}));
+
+  const dyn = new THREE.Group();
+  g.add(dyn);
+  let setupMode = true;
+
+  const BASE = 680;                 // 名义数据路径（Tcq + Tcomb）
+  const CORNERS = [
+    {x: -4.4, k: 1.45, c: 0xd9534f, label: 'SS'},
+    {x: 0,    k: 1.00, c: 0x7d9cb9, label: 'TT'},
+    {x: 4.4,  k: 0.62, c: 0x18a07a, label: 'FF'}
+  ];
+
+  function draw(){
+    while(dyn.children.length) dyn.remove(dyn.children[0]);
+    CORNERS.forEach(function(C){
+      const v = Math.round(BASE * C.k);
+      const hi = setupMode ? C.k > 1 : C.k < 1;
+      dyn.add(tBar(v, C.x, 0, C.c, 0, 2.0, 1.6, {tr:!hi, op:hi ? 1 : 0.4}));
+      dyn.add(bx(2.0, 0.1, 1.6, C.x, 0.1, 0, C.c, {tr:1, op:0.6}));
+    });
+    // setup 看慢角（要求 940），hold 看快角（要求 130）
+    const req = setupMode ? (T_CLK - T_SETUP - T_UNC + T_SKEW) : (T_HOLD + T_UNC);
+    dyn.add(deadLine(req, 0, setupMode ? 0xd9901e : 0x7a5cd6, 13));
+  }
+  draw();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'toggle', label: '切到 hold（看快角）', value: false,
+      on: function(v){ setupMode = !v; draw(); }
+    }],
+    legend: '<div style="color:#d9534f">■ SS（慢）</div>' +
+            '<div style="color:#7d9cb9">■ TT</div>' +
+            '<div style="color:#18a07a">■ FF（快）</div>' +
+            '<div style="color:#d9901e">— 要求线</div>',
+    stat: function(){
+      const req = setupMode ? (T_CLK - T_SETUP - T_UNC + T_SKEW) : (T_HOLD + T_UNC);
+      if(setupMode){
+        const v = Math.round(BASE * 1.45);
+        return 'setup 看 <b>SS</b> · SS 到达 <b>' + v + ' ps</b> · 要求 <b>' + req +
+               ' ps</b> · slack <b style="color:' + (req - v >= 0 ? '#18a07a' : '#d9534f') + '">' +
+               (req - v >= 0 ? '+' : '') + (req - v) + '</b>';
+      }
+      const v = Math.round((T_CQ + 110) * 0.62);
+      return 'hold 看 <b>FF</b> · FF 最早到达 <b>' + v + ' ps</b> · 要求 <b>' + req +
+             ' ps</b> · slack <b style="color:' + (v - req >= 0 ? '#18a07a' : '#d9534f') + '">' +
+             (v - req >= 0 ? '+' : '') + (v - req) + '</b>';
+    },
+    cam: {p: [12, 11, 17], t: [0, 3.4, 0]}
+  };
+}
+
+/* ---------------- 场景 8：修复 ---------------- */
+function buildFix(){
+  const g = new THREE.Group();
+  g.add(bx(16, 0.24, 10, 0, -0.32, 0, C_CORE, {edge:C_EDGE, eop:0.85}));
+
+  const dyn = new THREE.Group();
+  g.add(dyn);
+  let fixed = false;
+
+  const STAGE = [210, 290, 250, 190];    // 4 级延迟，合计 940
+  const ARR_FIX = Math.round(940 * 0.72);
+
+  function draw(){
+    while(dyn.children.length) dyn.remove(dyn.children[0]);
+    let x = -5.6, total = 0;
+    STAGE.forEach(function(s, i){
+      const v = fixed ? Math.round(s * 0.72) : s;
+      total += v;
+      dyn.add(tBar(v, x, 0, fixed ? 0x18a07a : 0x2f7fd0, 0, 1.5, 1.4, {tr:1, op:0.9}));
+      dyn.add(bx(0.4, 0.16, 0.4, x + 1.05, 0.08, 0, 0xd9901e, {tr:1, op:0.7}));
+      x += 1.9;
+    });
+    // 总延迟 + 要求线
+    dyn.add(tBar(total + T_CQ, 4.9, 0, fixed ? 0x18a07a : 0x2f7fd0, 0, 1.8, 1.6, {tr:1, op:0.95}));
+    dyn.add(deadLine(T_CLK - T_SETUP - T_UNC + T_SKEW, 0, 0xd9901e, 13));
+  }
+  draw();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'toggle', label: '应用 upsize（4 级全换大驱动）', value: false,
+      on: function(v){ fixed = v; draw(); }
+    }],
+    legend: '<div style="color:#2f7fd0">■ 各级延迟</div>' +
+            '<div style="color:#18a07a">■ upsize 之后</div>' +
+            '<div style="color:#d9901e">— 要求线</div>',
+    stat: function(){
+      const req = T_CLK - T_SETUP - T_UNC + T_SKEW;
+      const total = fixed ? ARR_FIX + T_CQ : 940 + T_CQ;
+      const slack = req - total;
+      return (fixed ? 'upsize 后' : '修复前') + ' 总到达 <b>' + total +
+             ' ps</b> · slack <b style="color:' + (slack >= 0 ? '#18a07a' : '#d9534f') + '">' +
+             (slack >= 0 ? '+' : '') + slack + ' ps</b>' +
+             (fixed ? ' · <b>转正，但面积 +18%、功耗 +12%</b>' : ' · <b style="color:#d9534f">违例</b>');
+    },
+    cam: {p: [12, 12, 17], t: [0, 3.6, 0]}
+  };
+}
+
+/* ---------------- 场景 9：延迟账本（一条时间轴） ---------------- */
+function buildPath(){
+  const g = new THREE.Group();
+  g.add(bx(16, 0.24, 9, 0, -0.32, 0, C_CORE, {edge:C_EDGE, eop:0.85}));
+
+  const K = 0.0112;                 // 1 ps 折 0.0112 单位：1000 ps ≈ 11.2 单位宽
+  const X0 = -1000 * K / 2;         // 时间轴起点
+  const GATE = 155;                 // 每级门延迟（4 级共 620）
+  const TCOMB = GATE * 4;
+
+  function seg(v, xFrom, z, color, h, op){
+    const w = v * K;
+    return bx(w, h || 1.0, 1.6, xFrom + w / 2, 0.55, z, color, {tr:1, op:op === undefined ? 0.9 : op});
+  }
+
+  // Tcq
+  let x = X0;
+  g.add(seg(T_CQ, x, 0, 0xd9901e, 1.0, 0.85)); x += T_CQ * K;
+  // 4 级组合逻辑
+  for(let i = 0; i < 4; i++){
+    g.add(seg(GATE, x, 0, 0x2f7fd0, 1.0, 0.85)); x += GATE * K;
+  }
+  const arrival = T_CQ + TCOMB;
+  // 余量段（到要求线为止）
+  const req = T_CLK - T_SETUP - T_UNC + T_SKEW;
+  g.add(seg(req - arrival, x, 0, 0x18a07a, 1.0, 0.4));
+
+  // 时间轴
+  g.add(polyline([[X0, 0.03, 1.3], [X0 + T_CLK * K, 0.03, 1.3]], 0x9fb2c6, 0.8));
+  // 要求到达线
+  g.add(edgeBox(0.06, 1.6, 3.0, X0 + req * K, 0.8, 0, 0xd9901e, 0.95));
+  // 捕获时钟沿（1000 ps）
+  g.add(edgeBox(0.06, 2.0, 3.2, X0 + T_CLK * K, 1.0, 0, 0x7a5cd6, 0.95));
+  g.add(bx(0.5, 0.5, 0.5, X0 + T_CLK * K, 2.2, 0, 0x7a5cd6));
+
+  return {
+    group: g,
+    legend: '<div style="color:#d9901e">■ Tcq（100 ps）</div>' +
+            '<div style="color:#2f7fd0">■ 组合逻辑 Tcomb（4 级 620 ps）</div>' +
+            '<div style="color:#18a07a">■ 余量</div>' +
+            '<div style="color:#7a5cd6">| capture 时钟沿</div>',
+    stat: function(){
+      return '到达 <b>' + arrival + ' ps</b>（Tcq ' + T_CQ + ' + Tcomb ' + TCOMB +
+             '）· 周期 <b>' + T_CLK + ' ps</b> · 余量 <b>' + (req - arrival) +
+             ' ps</b>（再扣 Tsetup ' + T_SETUP + ' / Tunc ' + T_UNC + '）';
+    },
+    cam: {p: [3, 8.5, 14], t: [0, 1.0, 0]}
+  };
+}
+const SCENES = {
+  overview: {label:'路径全景',   title:'Data Path · 一条路径的一生',       cap:'数据从发起寄存器出发，走完组合逻辑，必须在下一个时钟沿之前稳稳落在捕获寄存器里。本页所有概念都长在这条路径上。', build:buildOverview},
+  path:     {label:'延迟账本',   title:'Delay Budget · 一条时间轴',        cap:'把周期 1000 ps 摊成一条时间轴：Tcq 100 + 四级门 620 = 到达 720，再扣掉 setup 与 uncertainty，剩下才是真正的余量。', build:buildPath},
+  setup:    {label:'Setup',     title:'Setup · 来得及吗',                 cap:'数据到达 vs 要求到达，谁高谁赢。拖滑块加大组合延迟，看两根柱子追平、然后反超——反超就是 setup 违例。', build:buildSetup},
+  hold:     {label:'Hold',      title:'Hold · 来得太早也不行',            cap:'同一个时钟沿上的检查：最快的那条数据路径不能把旧值冲掉。降频会让它更糟，所以 hold 只能靠加延迟修。', build:buildHold},
+  slack:    {label:'slack 分布', title:'WNS / TNS / 违例数',              cap:'一条路径看 slack，一个设计看三个汇总数。一片都差一点点和只有一条烂路径，修法完全不同。', build:buildSlack},
+  unc:      {label:'不确定度',   title:'Uncertainty · 用余量换良率',       cap:'jitter、skew、OCV 全部折算成一块加在要求时间上的悲观量。加得越多越安全，但频率白白被吃掉。', build:buildUnc},
+  ocv:      {label:'OCV derate', title:'Derate · 人为制造最坏组合',        cap:'算 setup 时数据路径乘大、时钟路径乘小；算 hold 反过来。同一组系数不能两边共用。', build:buildOcv},
+  corner:   {label:'Corner',    title:'SS / TT / FF · 两个相反方向',       cap:'setup 在慢角最悲观，hold 在快角最悲观。两个检查看的是相反的 corner，这是天生的。', build:buildCorner},
+  fix:      {label:'修复',      title:'Upsize · 把延迟压回去',            cap:'修 setup 就是对路径做加速：upsize、插 buffer、降 Vt、缩短线长。代价是面积、功耗，以及可能被修坏的 hold。', build:buildFix}
+};
+
+
+
+const built = {};
+let activeKey = null;
+
+function getScene(key){
+  if(!built[key]){
+    built[key] = SCENES[key].build();
+    built[key].group.visible = false;
+    scn.add(built[key].group);
+  }
+  return built[key];
+}
+
+let camAnim = null;
+function flyTo(p, t){
+  camAnim = {
+    fp: camera.position.clone(), ft: controls.target.clone(),
+    tp: new THREE.Vector3(p[0], p[1], p[2]),
+    tt: new THREE.Vector3(t[0], t[1], t[2]),
+    s: performance.now(), d: 720
+  };
+}
+
+/* 根据内容包围盒自动取景：迭代投影 8 个角点，保证不同屏幕比例下都不裁切 */
+const _fitCam = new THREE.PerspectiveCamera();
+function frameFor(sc, cfg){
+  const box = new THREE.Box3().setFromObject(sc.group);
+  const c = box.getCenter(new THREE.Vector3());
+  const dir = new THREE.Vector3(
+    cfg.p[0] - cfg.t[0], cfg.p[1] - cfg.t[1], cfg.p[2] - cfg.t[2]
+  ).normalize();
+
+  const pts = [];
+  for(let i = 0; i < 8; i++){
+    pts.push(new THREE.Vector3(
+      (i & 1) ? box.max.x : box.min.x,
+      (i & 2) ? box.max.y : box.min.y,
+      (i & 4) ? box.max.z : box.min.z
+    ));
+  }
+
+  _fitCam.fov = camera.fov;
+  _fitCam.aspect = camera.aspect;
+  _fitCam.near = 0.1;
+  _fitCam.far = 800;
+  _fitCam.updateProjectionMatrix();
+
+  let d = Math.max(6, box.getSize(new THREE.Vector3()).length());
+  const v = new THREE.Vector3();
+  for(let it = 0; it < 12; it++){
+    _fitCam.position.copy(c).addScaledVector(dir, d);
+    _fitCam.lookAt(c);
+    _fitCam.updateMatrixWorld();
+    let m = 0;
+    for(let i = 0; i < 8; i++){
+      v.copy(pts[i]).project(_fitCam);
+      m = Math.max(m, Math.abs(v.x), Math.abs(v.y));
+    }
+    if(m < 1e-6) break;
+    d *= m * 1.06;
+  }
+  return {
+    p: [c.x + dir.x * d, c.y + dir.y * d, c.z + dir.z * d],
+    t: [c.x, c.y, c.z]
+  };
+}
+
+function renderControls(sc){
+  ctrlsEl.innerHTML = '';
+  (sc.controls || []).forEach(function(c){
+    if(c.type === 'range'){
+      const w = document.createElement('label');
+      w.className = 'ctl';
+      w.innerHTML = '<span>' + c.label + '</span><input type="range" min="' + c.min +
+        '" max="' + c.max + '" step="' + (c.step || 0.01) + '" value="' + c.value + '"><b></b>';
+      const inp = w.querySelector('input');
+      const out = w.querySelector('b');
+      out.textContent = c.fmt ? c.fmt(parseFloat(inp.value)) : inp.value;
+      inp.addEventListener('input', function(){
+        const v = parseFloat(inp.value);
+        out.textContent = c.fmt ? c.fmt(v) : v;
+        c.on(v);
+      });
+      ctrlsEl.appendChild(w);
+    } else if(c.type === 'toggle'){
+      const b = document.createElement('button');
+      b.className = 'chip' + (c.value ? ' on' : '');
+      b.textContent = c.label;
+      b.addEventListener('click', function(){
+        c.value = !c.value;
+        b.classList.toggle('on', c.value);
+        c.on(c.value);
+      });
+      ctrlsEl.appendChild(b);
+    } else if(c.type === 'button'){
+      const b = document.createElement('button');
+      b.className = 'chip act';
+      b.textContent = c.label;
+      b.addEventListener('click', function(){
+        b.disabled = true;
+        setTimeout(function(){ b.disabled = false; }, c.cool || 1200);
+        c.on();
+      });
+      ctrlsEl.appendChild(b);
+    }
+  });
+  legendEl.innerHTML = sc.legend || '';
+}
+
+function setScene(key){
+  if(!SCENES[key]) return;
+  const sc = getScene(key);
+  if(activeKey && built[activeKey]) built[activeKey].group.visible = false;
+  sc.group.visible = true;
+  activeKey = key;
+
+  scNameEl.textContent = SCENES[key].title;
+  scCapEl.textContent = SCENES[key].cap;
+  renderControls(sc);
+  const fr = frameFor(sc, sc.cam);
+  flyTo(fr.p, fr.t);
+
+  Array.prototype.forEach.call(pickEl.children, function(b){
+    b.classList.toggle('on', b.dataset.k === key);
+  });
+  scStatEl.innerHTML = sc.stat ? sc.stat() : '';
+}
+
+Object.keys(SCENES).forEach(function(k){
+  const b = document.createElement('button');
+  b.textContent = SCENES[k].label;
+  b.dataset.k = k;
+  b.addEventListener('click', function(){ setScene(k); });
+  pickEl.appendChild(b);
+});
+
+/* ---------------- 滚动联动 ---------------- */
+const io = new IntersectionObserver(function(entries){
+  entries.forEach(function(en){
+    if(en.isIntersecting){
+      const k = en.target.dataset.scene;
+      if(k && SCENES[k] && k !== activeKey) setScene(k);
+    }
+  });
+}, {rootMargin: '-38% 0px -38% 0px', threshold: 0});
+
+document.querySelectorAll('section[data-scene]').forEach(function(s){
+  if(SCENES[s.dataset.scene]) io.observe(s);
+});
+
+/* ---------------- 渲染循环 ---------------- */
+function resize(){
+  const w = stageEl.clientWidth, h = stageEl.clientHeight;
+  if(w === 0 || h === 0) return;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+
+let prev = performance.now();
+let statClock = 0;
+
+function animate(now){
+  const dt = Math.min(now - prev, 60);
+  prev = now;
+
+  if(camAnim){
+    let k = (now - camAnim.s) / camAnim.d;
+    if(k > 1) k = 1;
+    const e = 1 - Math.pow(1 - k, 3);
+    camera.position.lerpVectors(camAnim.fp, camAnim.tp, e);
+    controls.target.lerpVectors(camAnim.ft, camAnim.tt, e);
+    if(k >= 1) camAnim = null;
+  }
+
+  const sc = activeKey ? built[activeKey] : null;
+  if(sc && sc.tick) sc.tick(now, dt);
+
+  controls.update();
+  renderer.render(scn, camera);
+
+  statClock += dt;
+  if(statClock > 220){
+    statClock = 0;
+    if(sc && sc.stat) scStatEl.innerHTML = sc.stat();
+  }
+  requestAnimationFrame(animate);
+}
+
+resize();
+setScene('overview');
+if(loading) loading.remove();
+requestAnimationFrame(function(t){ prev = t; animate(t); });
+</script>
+
+<script>
+/* 自测题：独立脚本，即使 3D 引擎加载失败也能用 */
+(function(){
+  var Q = [
+    {
+      q: 'setup 检查关心的是数据路径的哪一种极端？',
+      o: ['最短（early）', '最长（late）', '平均值', '所有路径的总和'],
+      a: 1,
+      e: 'setup 问的是「来不来得及」，所以要用最长的那条：组合延迟最大、线最绕、温度最慢的角。反过来 hold 关心最短路径，两个检查的悲观方向正好相反。'
+    },
+    {
+      q: '为什么 hold 违例不能靠降频解决？',
+      o: ['因为降频会同时放大 skew', '因为 hold 检查与周期无关，降频只让数据冲得更早更明显', '因为降频会增加功耗', '其实可以，只是效果差'],
+      a: 1,
+      e: 'hold 是同一个时钟沿上的检查，公式里没有 Tclk。周期拉长后，快路径相对捕获沿冲得更早，违例反而更多。hold 只能靠插 buffer 之类增加数据路径的最小延迟来修。'
+    },
+    {
+      q: 'WNS = −8 ps、TNS = −42000 ps、违例路径 3800 条，最可能的原因是？',
+      o: ['只有一条路径特别烂', '一大片路径都差一点点，通常是公共时钟或约束问题', '工具报错', '寄生提取失败'],
+      a: 1,
+      e: 'WNS 很小但 TNS 和违例数很大，说明是「面」上的问题：公共的时钟树、过紧的 uncertainty 或约束错误。这种要靠调公共项解决，不要一条条 ECO。'
+    },
+    {
+      q: '把 clock uncertainty 从 50 ps 加到 120 ps，最直接的后果是？',
+      o: ['时序更容易收敛', '可用时间被吃掉 70 ps，slack 全线下降', '不影响 setup，只影响 hold', '面积变小'],
+      a: 1,
+      e: 'uncertainty 直接从要求时间里扣。加 70 ps 就是全设计每条路径都少 70 ps 余量。它的意义是拿频率换良率，不是免费的。'
+    },
+    {
+      q: 'setup 与 hold 分别应该在哪个 corner 上最悲观？',
+      o: ['都在 SS', 'setup 看 SS，hold 看 FF', 'setup 看 FF，hold 看 SS', '都在 FF'],
+      a: 1,
+      e: 'SS（慢）让数据更晚到，setup 最悲观；FF（快）让数据冲得最早，hold 最悲观。所以 signoff 必须两个方向都跑，只跑一个角一定漏。'
+    },
+    {
+      q: '为了修 setup 把路径上的单元全部 upsize，最可能带来的副作用是？',
+      o: ['hold 变差、面积与功耗上升', 'hold 也一起变好', 'skew 自动归零', '没有副作用'],
+      a: 0,
+      e: 'upsize 让数据跑得更快——对 setup 是好事，对 hold 恰恰是坏事（最小延迟变小）。同时驱动变大带来面积、功耗和输入电容上升，还可能引入新的 transition 违例。'
+    }
+  ];
+
+
+
+
+
+  var root = document.getElementById('quiz');
+  var scoreEl = document.getElementById('score');
+  var done = 0, right = 0;
+
+  Q.forEach(function(item, qi){
+    var box = document.createElement('div');
+    box.className = 'q';
+    var qt = document.createElement('div');
+    qt.className = 'qt';
+    qt.textContent = (qi + 1) + '. ' + item.q;
+    box.appendChild(qt);
+
+    var opts = document.createElement('div');
+    opts.className = 'opts';
+    var locked = false;
+
+    item.o.forEach(function(txt, oi){
+      var b = document.createElement('button');
+      b.textContent = String.fromCharCode(65 + oi) + '. ' + txt;
+      b.addEventListener('click', function(){
+        if(locked) return;
+        locked = true; done++;
+        if(oi === item.a){ b.classList.add('right'); right++; }
+        else {
+          b.classList.add('wrong');
+          var correct = opts.children[item.a];
+          if(correct) correct.classList.add('right');
+        }
+        exp.classList.add('show');
+        scoreEl.textContent = '已完成 ' + done + '/' + Q.length + ' · 正确 ' + right;
+      });
+      opts.appendChild(b);
+    });
+
+    var exp = document.createElement('div');
+    exp.className = 'exp';
+    exp.textContent = item.e;
+
+    box.appendChild(opts);
+    box.appendChild(exp);
+    root.appendChild(box);
+  });
+})();
+</script>
+</body>
+</html>

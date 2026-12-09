@@ -1410,7 +1410,7 @@ def build_home(lessons, nterm, plan):
 STUDY_SUBPAGES = ("playground", "glossary", "abbr",
                   "cheatsheet", "interview", "search", "progress", "leaderboard",
                   "3d/placement", "3d/powerplan", "3d/floorplan",
-                  "3d/cts", "3d/routing")
+                  "3d/cts", "3d/routing", "3d/sta")
 
 
 def subpage(slug, title, lead, body, active="", back=None):
@@ -1875,6 +1875,11 @@ TEACHING3D_LIST = """
     <span>布线 · 3D 互动教学：三阶段、track 容量、拥塞、via、串扰与天线一屏看懂。</span>
     <em>进入学习 →</em>
   </a>
+  <a class="qcard t3d-card" href="/3d/sta/">
+    <b>STA</b>
+    <span>静态时序分析 · 3D 互动教学：setup / hold / slack / OCV / corner 一屏看懂。</span>
+    <em>进入学习 →</em>
+  </a>
 </div>
 """
 
@@ -1945,6 +1950,9 @@ def build_teaching3d():
             active="/3d/", back=("/3d/", "← 3D教学"))
     subpage("3d/routing", "Routing", "布线 3D 互动教学：三阶段、track 容量、拥塞、via 与串扰。",
             teaching3d_shell("/3d/routing/app.html", "Routing 3D 互动教学"),
+            active="/3d/", back=("/3d/", "← 3D教学"))
+    subpage("3d/sta", "STA", "静态时序分析 3D 互动教学：setup、hold、slack、OCV 与 corner。",
+            teaching3d_shell("/3d/sta/app.html", "STA 3D 互动教学"),
             active="/3d/", back=("/3d/", "← 3D教学"))
 
 
