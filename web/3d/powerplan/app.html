@@ -1,0 +1,1425 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IC 后端设计 · Power Plan 3D 互动学习</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23fbfcfd'/><rect x='7' y='7' width='7' height='7' fill='%2318a07a'/><rect x='18' y='7' width='7' height='7' fill='%232f7fd0'/><rect x='7' y='18' width='7' height='7' fill='%232f7fd0'/><rect x='18' y='18' width='7' height='7' fill='%23d9901e'/></svg>">
+<style>
+/* 浅色主题：与站点课程页 (web/assets/app.css) 完全同源 —— bg/panel/line/ink 直接对齐，
+   强调色取站点的 brand/mint/amber/red/violet（白底下需加深，亮青在白底不可读） */
+:root{
+  --bg:#fbfcfd; --bg2:#f4f8fc; --panel:#ffffff; --panel2:#f7fafd;
+  --line:#e3e9f0; --line2:#cfd9e4;
+  --tx:#1a2430; --mut:#5d7186; --dim:#8b9cb0;
+  --cy:#18a07a; --am:#d9901e; --bl:#2f7fd0; --rd:#d9534f; --vi:#7a5cd6;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--tx);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased;line-height:1.75;font-size:15px}
+::selection{background:rgba(24,160,122,.18)}
+.wrap{display:grid;grid-template-columns:minmax(420px,46%) 1fr;align-items:start}
+
+/* ---------- 左侧 3D 舞台 ---------- */
+.stage{position:sticky;top:0;height:100vh;overflow:hidden;
+  background:radial-gradient(125% 100% at 28% 0%,#ffffff 0%,#f2f7fc 52%,#e7eff8 100%);
+  border-right:1px solid var(--line)}
+#cv{display:block;width:100%;height:100%;outline:none}
+.stage::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(70% 55% at 50% 45%,transparent 45%,rgba(140,168,196,.13) 100%)}
+.hud{position:absolute;pointer-events:none;z-index:3}
+.hud.top{top:22px;left:24px;max-width:74%}
+.lab{font:600 10px/1 var(--mono);letter-spacing:.26em;color:var(--cy);opacity:.95}
+.hud h1{margin:10px 0 6px;font-size:22px;line-height:1.25;letter-spacing:.01em}
+.hud .cap{margin:0;font-size:12.5px;line-height:1.65;color:var(--mut);max-width:400px}
+.hudStat{margin-top:9px;font:500 11px/1.5 var(--mono);color:var(--am);letter-spacing:.02em}
+.hudStat b{color:var(--cy);font-weight:600}
+.scenePick{position:absolute;top:22px;right:18px;display:flex;flex-direction:column;gap:5px;
+  z-index:4;pointer-events:auto}
+.scenePick button{all:unset;cursor:pointer;font:500 11px/1 var(--mono);color:var(--mut);
+  text-align:right;padding:5px 8px;border-radius:5px;border:1px solid transparent;transition:.18s;white-space:nowrap}
+.scenePick button:hover{color:var(--tx);background:rgba(47,127,208,.08)}
+.scenePick button.on{color:#0b6b52;background:rgba(24,160,122,.13);border-color:rgba(24,160,122,.45);font-weight:600}
+.ctrls{position:absolute;left:24px;bottom:20px;z-index:4;display:flex;flex-wrap:wrap;
+  gap:8px;align-items:center;pointer-events:auto;max-width:calc(100% - 48px)}
+.chip{all:unset;cursor:pointer;font:500 11.5px/1 var(--mono);color:var(--mut);
+  padding:7px 11px;border-radius:99px;border:1px solid var(--line2);background:rgba(255,255,255,.88);
+  transition:.18s;backdrop-filter:blur(6px)}
+.chip:hover{color:var(--tx);border-color:#9fb4c8}
+.chip.on{color:#0b6b52;background:rgba(24,160,122,.14);border-color:rgba(24,160,122,.5);font-weight:600}
+.chip.act{color:var(--am);border-color:rgba(217,144,30,.45)}
+.chip.act:hover{background:rgba(217,144,30,.1)}
+.chip:disabled{opacity:.45;cursor:wait}
+.ctl{display:flex;align-items:center;gap:9px;padding:6px 12px;border-radius:99px;
+  border:1px solid var(--line2);background:rgba(255,255,255,.9);backdrop-filter:blur(6px)}
+.ctl span{font:500 11px/1 var(--mono);color:var(--mut);white-space:nowrap}
+.ctl b{font:600 11px/1 var(--mono);color:var(--cy);min-width:34px;text-align:right}
+.ctl input[type=range]{-webkit-appearance:none;appearance:none;width:96px;height:3px;border-radius:3px;
+  background:linear-gradient(90deg,#b6cee2,#18a07a);outline:none;cursor:pointer}
+.ctl input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:11px;height:11px;border-radius:50%;
+  background:#fff;border:2px solid var(--cy);cursor:pointer;box-shadow:0 1px 3px rgba(20,40,60,.25)}
+/* 图例原来 10px、直接浮在渐变上，全屏看太小也不够醒目：字号放大到 13px，
+   并加一层浅色底托把它从 3D 场景里"托"出来 */
+.legend{position:absolute;right:18px;bottom:20px;z-index:3;pointer-events:none;
+  font:600 13px/1.55 var(--mono);color:var(--mut);text-align:right;
+  background:rgba(255,255,255,.88);backdrop-filter:blur(8px);
+  border:1px solid var(--line);border-radius:10px;padding:10px 13px;
+  box-shadow:0 2px 10px rgba(24,44,66,.07)}
+.legend>div+div{margin-top:3px}
+.legend .bar{width:118px;height:8px;border-radius:4px;margin:8px 0 6px auto;
+  background:linear-gradient(90deg,#2fbf8f,#d9901e,#d9534f)}
+.hint{position:absolute;left:24px;bottom:74px;z-index:3;pointer-events:none;
+  font:400 10.5px/1 var(--mono);color:#a3b4c6;letter-spacing:.06em}
+.loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  font:500 12px/1 var(--mono);color:var(--mut);letter-spacing:.14em;z-index:2}
+
+/* ---------- 右侧文档 ---------- */
+.doc{padding:56px 60px 120px;max-width:820px;min-width:0;overflow-x:hidden;background:var(--bg)}
+.hero{border-bottom:1px solid var(--line);padding-bottom:34px;margin-bottom:44px}
+.hero .tag{font:600 10px/1 var(--mono);letter-spacing:.24em;color:var(--cy)}
+.hero h1{margin:16px 0 14px;font-size:40px;line-height:1.18;letter-spacing:-.02em;font-weight:700;
+  background:linear-gradient(100deg,#0f2438 10%,#18a07a 62%,#2f7fd0 100%);
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.hero p{margin:0;color:var(--mut);font-size:15.5px;max-width:600px}
+section{margin:0 0 58px;scroll-margin-top:24px}
+.kicker{font:600 10px/1 var(--mono);letter-spacing:.2em;color:var(--dim);margin-bottom:12px}
+h2{font-size:25px;line-height:1.35;margin:0 0 16px;letter-spacing:-.01em;font-weight:650}
+h3{font-size:16px;margin:30px 0 8px;color:#243545;font-weight:600}
+h3::before{content:"▸ ";color:var(--cy);opacity:.85}
+p{margin:0 0 13px;color:#3d4d5f}
+p.lead{color:var(--tx);font-size:15.5px}
+strong{color:#12202e;font-weight:600}
+em{color:var(--am);font-style:normal}
+code{font:500 12.5px/1 var(--mono);background:#eef4fb;color:#1f6fbf;
+  padding:2px 5px;border-radius:4px;white-space:nowrap}
+ul,ol{margin:0 0 14px;padding-left:20px;color:#3d4d5f}
+li{margin-bottom:6px}
+li::marker{color:var(--dim)}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:22px 0 6px;
+  font:500 11.5px/1 var(--mono);color:var(--dim)}
+.flow span{padding:6px 9px;border:1px solid var(--line2);border-radius:5px;background:#fff;color:var(--mut)}
+.flow span.hot{color:#0b6b52;background:rgba(24,160,122,.13);border-color:rgba(24,160,122,.5);font-weight:700}
+.flow span.done{color:#8b9cb0}
+.flow i{color:#c2d0de;font-style:normal}
+.card{background:#fff;border:1px solid var(--line);box-shadow:0 1px 2px rgba(24,44,66,.04);
+  border-radius:12px;padding:20px 22px;margin:20px 0}
+.card.warn{border-color:rgba(217,144,30,.38);background:#fffaf1}
+.card.tip{border-color:rgba(24,160,122,.32);background:#f3fbf9}
+.card h4{margin:0 0 8px;font-size:13px;letter-spacing:.06em;color:var(--am);font-weight:600;
+  font-family:var(--mono);text-transform:uppercase}
+.card.tip h4{color:var(--cy)}
+.card p:last-child,.card ul:last-child{margin-bottom:0}
+table{width:100%;border-collapse:collapse;margin:18px 0;font-size:13.5px}
+th{text-align:left;font:600 11px/1.4 var(--mono);letter-spacing:.1em;color:var(--dim);
+  padding:8px 10px;border-bottom:1px solid var(--line2);text-transform:uppercase;font-weight:600}
+td{padding:10px;border-bottom:1px solid var(--line);color:#3d4d5f;vertical-align:top}
+tr:last-child td{border-bottom:none}
+td:first-child{color:#1a2430;font-weight:500;white-space:nowrap}
+td code{font-size:11.5px;background:none;padding:0;color:#0e7c63}
+pre{background:#f6f9fc;border:1px solid var(--line);border-left:2px solid var(--cy);
+  border-radius:8px;padding:15px 17px;overflow-x:auto;margin:16px 0;font-size:12.5px;line-height:1.75}
+pre code{background:none;padding:0;color:#2a4257;font-size:12.5px;white-space:pre}
+pre .c{color:#8fa3b8}
+pre .k{color:#b3701a}
+pre .s{color:#0e7c63}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:18px 0}
+.mini{border:1px solid var(--line);border-radius:10px;padding:14px 16px;background:#fff}
+.mini h5{margin:0 0 6px;font-size:12.5px;color:#22323f;font-weight:600}
+.mini p{margin:0;font-size:12.5px;color:var(--mut);line-height:1.6}
+dl.gloss{margin:18px 0;display:grid;grid-template-columns:auto 1fr;gap:7px 16px;font-size:13.5px;align-items:start}
+dl.gloss dt{font-family:var(--mono);font-size:12px;color:#0e7c63;white-space:nowrap;padding-top:2px}
+dl.gloss dd{margin:0;color:#3d4d5f}
+
+/* quiz */
+.quiz{display:flex;flex-direction:column;gap:14px;margin-top:18px}
+.q{border:1px solid var(--line);border-radius:11px;padding:16px 18px;background:#fff}
+.qt{font-size:14px;color:#1a2430;margin-bottom:11px;font-weight:500}
+.opts{display:flex;flex-direction:column;gap:7px}
+.opts button{all:unset;cursor:pointer;font-size:13px;color:#3d4d5f;padding:8px 12px;border-radius:7px;
+  border:1px solid var(--line2);background:#fbfdff;transition:.16s}
+.opts button:hover{border-color:#9fb4c8;color:#12202e}
+.opts button.right{border-color:rgba(24,160,122,.6);background:rgba(24,160,122,.1);color:#0b6b52}
+.opts button.wrong{border-color:rgba(217,83,79,.5);background:rgba(217,83,79,.08);color:#a83734}
+.exp{display:none;margin-top:10px;font-size:12.5px;color:var(--mut);border-left:2px solid var(--line2);
+  padding-left:11px;line-height:1.65}
+.exp.show{display:block}
+.score{font:600 12px/1 var(--mono);color:var(--am);letter-spacing:.08em;margin-top:16px}
+footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-size:12px;line-height:1.8}
+
+@media (max-width:960px){
+  .wrap{grid-template-columns:1fr}
+  td:first-child{white-space:normal}
+  table{font-size:12.5px}
+  th,td{padding:8px 6px}
+  .stage{position:relative;height:62vh;border-right:none;border-bottom:1px solid var(--line)}
+  .doc{padding:34px 22px 80px}
+  .hero h1{font-size:30px}
+  .scenePick{flex-direction:row;flex-wrap:wrap;right:12px;left:12px;top:auto;bottom:70px;justify-content:flex-start}
+  .scenePick button{text-align:left;font-size:10px;padding:4px 6px}
+  .ctrls{left:12px;bottom:12px}
+  .legend{display:none}
+  .hint{display:none}
+  .grid2{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ============ 3D 舞台 ============ -->
+  <aside class="stage" id="stage">
+    <canvas id="cv"></canvas>
+    <div class="loading" id="loading">LOADING 3D ENGINE …</div>
+
+    <div class="hud top">
+      <div class="lab">3D LAB · POWER PLAN</div>
+      <h1 id="scName">电源网络全景</h1>
+      <p class="cap" id="scCap"></p>
+      <div class="hudStat" id="scStat"></div>
+    </div>
+
+    <div class="scenePick" id="scenePick"></div>
+    <div class="ctrls" id="ctrls"></div>
+    <div class="hint">拖拽旋转 · 滚轮缩放 · 右键平移</div>
+    <div class="legend" id="legend"></div>
+  </aside>
+
+  <!-- ============ 文档 ============ -->
+  <main class="doc">
+
+    <header class="hero">
+      <div class="tag">DIGITAL PHYSICAL DESIGN · POWER PLAN</div>
+      <h1>Power Plan：<br>先给整颗芯片通电</h1>
+      <p>floorplan 定舞台、placement 定位置、CTS 定节奏，而 <strong>power plan</strong> 决定的是——<strong>电从哪儿进来、怎么铺开、够不够每个单元用</strong>。它是整个后端里唯一「做错了后面无法补救」的环节：电源线布不下去，时序和布线再优化也救不回来。本页用 8 个 3D 场景拆开它。</p>
+    </header>
+
+    <section id="s-what" data-scene="overview">
+      <div class="kicker">01 / 定义与定位</div>
+      <h2>Power plan 在解决什么</h2>
+      <p class="lead">每一颗标准单元在开关瞬间都要从电源网络里取电流。电流从封装 bump 流进来，穿过一圈圈越来越细的金属，最后到达单元上方那条 0.1 μm 宽的轨道。这条路径上任何一段阻抗太大，单元拿到的电压就会低于标称值——这就是 <strong>IR drop</strong>。</p>
+      <p>所以 power plan 的任务只有一句话：<strong>在有限的金属资源里，搭一张阻抗足够低、电流密度足够安全的供电网</strong>。它同时被三件事约束：</p>
+      <table>
+        <tr><th>指标</th><th>含义</th><th>典型目标</th></tr>
+        <tr><td>IR drop</td><td>供电路径上的电压损失，直接让 cell delay 变慢</td><td>静态 &lt; 5% VDD，动态 &lt; 10%</td></tr>
+        <tr><td>EM</td><td>电流密度过大导致金属原子迁移，长期断线</td><td>各层 J &lt; foundry 给的 limit</td></tr>
+        <tr><td>资源占用</td><td>电源线吃掉的布线轨道（routing track）</td><td>通常 15%~30%，越少越好</td></tr>
+      </table>
+      <div class="card warn">
+        <h4>为什么说它不可返工</h4>
+        <p>placement 歪了可以重跑，CTS 树不好可以重做，但 power plan 定下的是<strong>物理骨架</strong>：金属层分配、ring 位置、stripe pitch 一旦确定，几十万条 signal net 的布线资源就跟着定死了。等到 signoff 发现 IR 超标，你只能加宽 stripe——而那时布线已经没空间了。所以这一步的检查必须做在最前面。</p>
+      </div>
+      <h3>它和前后步骤的关系</h3>
+      <div class="flow">
+        <span class="done">floorplan<br>def / IO / macro</span><i>→</i>
+        <span class="hot">power plan<br>ring / stripe / rail</span><i>→</i>
+        <span>placement</span><i>→</i>
+        <span>CTS</span><i>→</i>
+        <span>route</span><i>→</i>
+        <span>IR / EM signoff</span>
+      </div>
+      <p>注意顺序：power plan 在 placement <em>之前</em>。因为 stripe 会占掉整列/整行的布线轨道，placement 必须知道哪些地方不能放单元（blockage），CTS 也必须知道哪些轨道已被电源占了。</p>
+    </section>
+
+    <section id="s-hier" data-scene="overview">
+      <div class="kicker">02 / 层级结构</div>
+      <h2>从 bump 到 rail：五级供电阶梯</h2>
+      <p class="lead">电源网络是分层的，每一级都比上一级更细、更密。理解这张层级图，后面所有知识点都能挂上去。</p>
+      <table>
+        <tr><th>层级</th><th>典型层</th><th>作用</th></tr>
+        <tr><td>Bump / Pad</td><td>顶层厚金属（AP/RDL）</td><td>电流入口，从封装进来。数量决定总供电能力</td></tr>
+        <tr><td>Ring</td><td>M7/M8 或 M8/M9</td><td>core 外围一圈，把入口电流「摊」到整个边界</td></tr>
+        <tr><td>Stripe / Mesh</td><td>M5~M8</td><td>纵横贯穿 core 的干道，把电流送到每个区域</td></tr>
+        <tr><td>Rail (followpin)</td><td>M1（部分工艺 M2）</td><td>与标准单元行重合，单元直接落在上面取电</td></tr>
+        <tr><td>Via stack</td><td>V1~V8</td><td>层与层之间的连接，是整条路径上最容易被忽略的瓶颈</td></tr>
+      </table>
+      <p>层级之间的宽度差是数量级的：顶层厚金属可能 3~5 μm 宽，到 M1 只剩 0.03~0.1 μm。宽度的收缩靠 <strong>via array</strong> 过渡——一个 via 不够就摆一排在旁边并联。</p>
+      <div class="tip card">
+        <h4>记忆口诀</h4>
+        <p>「<strong>入口要粗、干道要通、末端要密</strong>」。粗指顶层宽度与 bump 数量，通指 stripe 不能断头，密指 rail 必须每行都有。三句对应三个常见错误：bump 不够导致整体压降、stripe 断头导致局部死区、rail 漏行导致整行单元没电。</p>
+      </div>
+      <h3>金属层方向与分配</h3>
+      <p>先进工艺的金属层方向是交替的（M1 横、M2 竖、M3 横……），电源 stripe 通常<strong>横竖都做</strong>，形成 mesh；而信号布线必须避开这些层上被电源吃掉的轨道。所以一个基本原则是：<strong>越高层的金属越优先给电源</strong>，因为高层宽、电阻小，而且高层信号本来就少。</p>
+    </section>
+
+    <section id="s-ring" data-scene="ring">
+      <div class="kicker">03 / Power Ring</div>
+      <h2>Power Ring：把电流摊到边界上</h2>
+      <p class="lead">ring 是沿 core 边界绕一圈的闭合金属环，VDD 和 VSS 各一圈（或各两条），通常交替叠放。它的作用不是给某个单元供电，而是把从 bump 下来的电流<strong>均匀分布到整个 core 边界</strong>。</p>
+      <h3>关键参数</h3>
+      <ul>
+        <li><strong>宽度（width）</strong>：单条 ring 的金属宽度。越宽电阻越小，但占的面积和边界资源越多。</li>
+        <li><strong>间距（spacing）</strong>：VDD 与 VSS 之间、以及 ring 与 core 边界之间的距离，受 DRC 最小间距约束。</li>
+        <li><strong>层对（layer pair）</strong>：一条 ring 通常横竖各用一层（如横向 M8、纵向 M9），在四角通过 via 连接成闭合回路。</li>
+        <li><strong>条数（number of rings）</strong>：电流大时需要两条 VDD + 两条 VSS 交替，等效加宽。</li>
+      </ul>
+      <p>拖动左下角的「环宽」滑块，看 ring 变粗时等效电阻如何下降、以及它占掉的边界面积。</p>
+      <div class="card">
+        <h4>工程经验</h4>
+        <p>ring 一般在 floorplan 阶段就和 core 边界一起定，位置通常在 <code>core 边界外侧 2~5 μm</code>。如果 IO ring 也在外面，要注意两层 ring 之间的间距——这里有大量 DRC 间距违规，是最常见的初次 tapeout 返工点。</p>
+      </div>
+      <h3>常见错误</h3>
+      <ul>
+        <li><em>ring 断口</em>：四角没接上，电流绕不过去，等效于把一条环变成两段死路。</li>
+        <li><em>ring 与 stripe 没连</em>：ring 有电、stripe 没电，中间少了一处 via。</li>
+        <li><em>多层 ring 之间 via 不足</em>：单 via 成为瓶颈，局部发热。</li>
+      </ul>
+    </section>
+
+    <section id="s-stripe" data-scene="stripe">
+      <div class="kicker">04 / Stripe &amp; Mesh</div>
+      <h2>Stripe：core 内部的干道</h2>
+      <p class="lead">stripe 是贯穿整个 core 的电源条带。横向 stripe 走一层金属、纵向 stripe 走另一层，交叉处打 via 连成 <strong>mesh（网格）</strong>。mesh 的好处是：任何一点到电源的路由都有多条冗余路径，单条断开不至于断电。</p>
+      <h3>核心参数：pitch 与宽度</h3>
+      <p>pitch 是相邻两条 stripe 的间距，它是整个 power plan 里<strong>最重要的一个数</strong>：</p>
+      <table>
+        <tr><th>pitch 变小</th><th>pitch 变大</th></tr>
+        <tr><td>IR drop 改善，供电更均匀</td><td>省布线资源，信号更容易布通</td></tr>
+        <tr><td>吃掉更多布线轨道，拥塞上升</td><td>局部压降变大，末端单元吃亏</td></tr>
+        <tr><td>金属面积、成本上升</td><td>可能需要更多的 decap 来补</td></tr>
+      </table>
+      <p>拖动「stripe 间距」滑块，看网格密度变化时，那条用来表征压降的曲线怎么走。</p>
+      <div class="card tip">
+        <h4>怎么定 pitch</h4>
+        <p>工程上先用经验值起步（例如先进工艺先进节点 20~40 μm，成熟工艺可以放到 50~80 μm），跑一次 IR 分析，看最差点的压降和热点分布：<strong>超标就缩 pitch，或者只在对角/热点区域加局部 stripe</strong>。全局加密是最贵的做法，局部补条才是常规操作。</p>
+      </div>
+      <h3>宽度与渐变</h3>
+      <p>靠近电源入口的 stripe 可以更宽（电流大），远端可以更窄。有些团队会做 <strong>width tapering</strong>：沿电流方向逐段收窄，既省资源又保证压降。但这会让 scripting 复杂度上升，量产项目里更常见的是「统一宽度 + 局部加宽」。</p>
+    </section>
+
+    <section id="s-rail" data-scene="rail">
+      <div class="kicker">05 / Rail &amp; Followpin</div>
+      <h2>Rail：真正接触单元的那一层</h2>
+      <p class="lead">前面所有层都是"运输"，rail 才是<strong>最后一公里</strong>。标准单元库的每个单元上下各有一条电源/地引脚，高度正好等于行高（site height）。相邻两行镜像后，VDD 轨与 VDD 轨相邻合并——所以整个 core 的 rail 是 <strong>VDD / VSS / VDD / VSS 交替</strong>。</p>
+      <p>rail 由 <code>sroute</code>（special route）自动生成，跟着 row 走，也叫 followpin。它的宽度通常等于单元 pin 的宽度，受 M1 最小宽度约束。</p>
+      <h3>rail 与 stripe 的连接</h3>
+      <p>rail 在 M1，stripe 在 M5 以上，中间要经过 M2~M4 的过渡。工具会用 <strong>via stack + 中间层金属</strong>把 rail 接到 stripe 上，这些连接点是整条供电路径的<strong>瓶颈所在</strong>：一个 rail 上只有几个点能接上去，所有电流都得从那几个点挤进去。</p>
+      <div class="card warn">
+        <h4>最常见的漏电事故</h4>
+        <p>某一段 rail 没被 sroute 覆盖到（常见于 macro 边缘、core 边界、被 blockage 打断的行），那段行上的单元就完全没电。功能仿真看不出来（理想电网），直到硅片上出现固定 0/1 失效。所以 power plan 完成后必须跑 <strong>connectivity check</strong>：每一个电源 pin 都必须能连到对应电源网络。</p>
+      </div>
+      <h3>检查方法</h3>
+      <pre><code><span class="c"># Innovus 里典型的电源完整性检查顺序</span>
+verifyPowerVia            <span class="c"># via 是否都打上了</span>
+checkPGConnectivity       <span class="c"># 每个 PG pin 是否连通</span>
+verifyConnectivity -type all
+<span class="c"># 再看一眼 rail 覆盖：有没有整行漏掉</span></code></pre>
+    </section>
+
+    <section id="s-via" data-scene="via">
+      <div class="kicker">06 / Via</div>
+      <h2>Via：整条路径上最容易被低估的电阻</h2>
+      <p class="lead">一个 via 的电阻大约几欧姆，单看不大；但电流从 M8 走到 M1 要穿 7~8 层，如果每层只有一个 via，串联起来就是几十欧姆——比同长度的一段金属线大得多。所以电源路径上<strong>从来不用单 via，一律用 via array 并联</strong>。</p>
+      <p>拖动「via 数量」滑块，看单个连接点的等效电阻怎么随并联数量下降。注意下降不是线性的：4 个 via 已经是单 via 的 1/4，再往上收益递减，但用于 EM 余量仍然值得。</p>
+      <table>
+        <tr><th>via 数</th><th>相对电阻</th><th>典型用途</th></tr>
+        <tr><td>1</td><td>1.0×</td><td>只在小电流信号路径</td></tr>
+        <tr><td>2</td><td>0.5×</td><td>最低配置，仍偏弱</td></tr>
+        <tr><td>4</td><td>0.25×</td><td>常规电源连接</td></tr>
+        <tr><td>9 及以上</td><td>&lt;0.12×</td><td>大电流节点、ring 拐角</td></tr>
+      </table>
+      <div class="card tip">
+        <h4>为什么 via 还关系到 EM</h4>
+        <p>via 的电流承载能力按<strong>单个 via 的截面积</strong>算。一根需要 10 mA 的 stripe 只打了一个 via，这个 via 的电流密度就超标，长期会形成空洞（void）。加 via 既能降 IR，又能救 EM，是性价比最高的修复手段。</p>
+      </div>
+    </section>
+
+    <section id="s-ir" data-scene="irdrop">
+      <div class="kicker">07 / IR Drop</div>
+      <h2>IR Drop：电压是怎么被吃掉的</h2>
+      <p class="lead">V = I × R。电流流过任何一段有电阻的金属，都会产生压降。芯片里的压降分两种，成因和后果都不同。</p>
+      <table>
+        <tr><th></th><th>静态 IR（static）</th><th>动态 IR（dynamic）</th></tr>
+        <tr><td>成因</td><td>所有单元的平均电流</td><td>瞬时开关电流 di/dt，加上封装电感 L·di/dt</td></tr>
+        <tr><td>典型阈值</td><td>&lt; 5% VDD</td><td>&lt; 10% VDD（含封装噪声）</td></tr>
+        <tr><td>分析工具</td><td>RedHawk / Voltus / PrimePower</td><td>同上，需要 VCD/FSDB 波形</td></tr>
+        <tr><td>后果</td><td>全局变慢，setup 恶化</td><td>局部瞬间失效，hold 也可能被打坏</td></tr>
+      </table>
+      <p>左下角可以切换「静态 / 动态」两种视图，看热点分布的区别：静态热点集中在电流大的区域（高频模块、macro 出口），动态热点集中在<strong>同时翻转的单元簇</strong>附近。</p>
+      <h3>压降怎么变成时序问题</h3>
+      <p>单元延迟对电压非常敏感：电压降低 5%，延迟大约增加 5%~8%（先进工艺更敏感）。更麻烦的是，压降是<strong>局部</strong>的——同一个 clock 域里，A 点电压正常、B 点掉了 8%，两者的延迟差就成了额外的 skew，setup 和 hold 同时恶化。</p>
+      <div class="card warn">
+        <h4>不要只看平均值</h4>
+        <p>报告里的「平均压降 1.2%」几乎没用，要看的是 <strong>worst-case 点和它的位置</strong>。一颗芯片只要有一个单元压降超标，就可能整片失效。signoff 看的是 max IR drop 和它的分布直方图。</p>
+      </div>
+      <h3>修复手段的优先级</h3>
+      <ol>
+        <li><strong>加 via</strong>：最便宜，先补瓶颈处的 via array</li>
+        <li><strong>局部加 stripe</strong>：在热点区域插几条，不动全局 pitch</li>
+        <li><strong>加宽现有 stripe</strong>：有效但吃资源</li>
+        <li><strong>加 decap</strong>：只对动态 IR 有用，静态无效</li>
+        <li><strong>调整单元位置</strong>：把大电流单元挪近电源，属于 placement 侧配合</li>
+      </ol>
+    </section>
+
+    <section id="s-em" data-scene="em">
+      <div class="kicker">08 / EM</div>
+      <h2>EM：电流密度写下的定时炸弹</h2>
+      <p class="lead">金属线上的电流密度超过限值后，电子风会把金属原子一点点推走：被推走的地方形成空洞（void）→ 断线；堆积的地方形成小丘（hillock）→ 短路。这个过程是<strong>累积、不可逆</strong>的，芯片跑几年才出问题，测试根本测不出来。</p>
+      <h3>三种电流</h3>
+      <table>
+        <tr><th>类型</th><th>含义</th><th>典型约束</th></tr>
+        <tr><td>J_rms</td><td>有效值电流，引起焦耳热</td><td>与线宽相关，最常查</td></tr>
+        <tr><td>J_avg</td><td>平均电流，主导原子迁移</td><td>电源线主要看这个</td></tr>
+        <tr><td>J_peak</td><td>峰值电流，瞬时冲击</td><td>与 via 和窄线相关</td></tr>
+      </table>
+      <p>电源网络上的 EM 风险和信号线完全不同：电源线<strong>常年单向大电流</strong>，是最容易出 EM 的地方。所以 power plan 里所有宽度和 via 数的选择，都要同时满足 IR 和 EM 两个约束。</p>
+      <div class="card tip">
+        <h4>一个实用换算</h4>
+        <p>若某层金属的 EM limit 是 <code>1 mA/μm</code>（宽度方向），一条 2 μm 宽的 stripe 最多承载 2 mA 的平均电流。要送 10 mA 就得 10 μm 宽，或者拆成 5 条。这个换算是评审 power plan 时最快的量级判断。</p>
+      </div>
+      <h3>EM 与 IR 的取舍</h3>
+      <p>两者的修复方向一致（加宽、加 via），所以通常一起满足。冲突出现在<strong>资源</strong>上：加宽 stripe 省下的 IR 余量，可能刚好让布线拥塞爆掉。这就是为什么 power plan 要在 placement 之前做，并且必须和布线资源一起评估。</p>
+    </section>
+
+    <section id="s-domain" data-scene="domain">
+      <div class="kicker">09 / 多电源域</div>
+      <h2>Power Domain 与 UPF：不是所有地方一直通电</h2>
+      <p class="lead">低功耗设计里，芯片被切成多个电源域：有的常开（always-on），有的可以整个关掉（switchable）。这在物理上意味着<strong>电源网络必须跟着切开</strong>——不同域的 VDD 不能连在一起，否则关不掉。</p>
+      <h3>三种关键单元</h3>
+      <table>
+        <tr><th>单元</th><th>作用</th><th>物理位置</th></tr>
+        <tr><td>Power switch</td><td>控制域的通断（header 在上、footer 在下）</td><td>域边界成排摆放</td></tr>
+        <tr><td>Isolation cell</td><td>关断时把输出钳在确定电平，防止信号飘</td><td>跨域信号出口</td></tr>
+        <tr><td>Level shifter</td><td>不同电压域之间的电平转换</td><td>跨域信号路径</td></tr>
+        <tr><td>Retention flip-flop</td><td>关断时用常开电源保存状态</td><td>域内关键寄存器</td></tr>
+      </table>
+      <p>点击左下角的「关断 PD_B」开关，看这个域的单元如何失去供电、以及边界上的 isolation 单元起到什么作用。</p>
+      <div class="card warn">
+        <h4>最容易出错的三个地方</h4>
+        <ul>
+          <li><em>域边界 rail 没切断</em>：两个域的 VDD 通过 rail 短在一起，开关失效</li>
+          <li><em>power switch 排布不够</em>：开关本身有导通电阻，数量不足会让域内压降超标</li>
+          <li><em>always-on 网络漏了</em>：retention 寄存器和 isolation 单元必须有独立常开供电</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="s-decap" data-scene="rail">
+      <div class="kicker">10 / Decap</div>
+      <h2>Decap：给动态电流准备的本地水池</h2>
+      <p class="lead">单元瞬间开关时抽取的电流，来不及从远处的电源送过来（走线有电感）。解决办法是在单元旁边放<strong>去耦电容（decap cell）</strong>：它平时充电，瞬间放电补上缺口，把 di/dt 压下去。</p>
+      <h3>怎么放</h3>
+      <ul>
+        <li><strong>位置</strong>：白空间、macro 周围、高频模块附近、时钟树根部</li>
+        <li><strong>数量</strong>：先按面积比例给（如 5%~15%），再按动态 IR 结果补</li>
+        <li><strong>层</strong>：decap 也是标准单元，占用 row 资源</li>
+      </ul>
+      <div class="card warn">
+        <h4>decap 的代价</h4>
+        <p>decap 本质是 MOS 电容，有<strong>漏电流</strong>。放太多会让静态功耗上升、甚至影响良率（栅氧击穿）。所以它是「够用就好」的器件：先满足动态 IR，再谈余量。</p>
+      </div>
+    </section>
+
+    <section id="s-flow" data-scene="stripe">
+      <div class="kicker">11 / 流程</div>
+      <h2>标准 power plan 流程</h2>
+      <div class="flow">
+        <span class="hot">① 定义 PG net</span><i>→</i>
+        <span>② Ring</span><i>→</i>
+        <span>③ Stripe / Mesh</span><i>→</i>
+        <span>④ Followpin</span><i>→</i>
+        <span>⑤ Via / 连接</span><i>→</i>
+        <span>⑥ 检查</span>
+      </div>
+      <pre><code><span class="c"># Innovus 典型脚本骨架（概念示意，参数随工艺变化）</span>
+<span class="k">globalNetConnect</span> VDD -type pgpin -pin VDD -all
+<span class="k">globalNetConnect</span> VSS -type pgpin -pin VSS -all
+
+<span class="c"># 1) 电源环</span>
+<span class="k">addRing</span> -nets {VDD VSS} -type core_rings \
+  -layer {top M8 bottom M8 left M9 right M9} \
+  -width 3.0 -spacing 1.2 -offset 2.0
+
+<span class="c"># 2) 条带</span>
+<span class="k">addStripe</span> -nets {VDD VSS} -layer M8 -direction vertical \
+  -width 1.5 -spacing 0.6 -set_to_set_distance 30
+
+<span class="c"># 3) 标准单元电源轨</span>
+<span class="k">sroute</span> -connect {corePin floatingStripe} \
+  -layerChangeRange {M1 M6}
+
+<span class="c"># 4) 检查</span>
+verifyPowerVia
+checkPGConnectivity
+</code></pre>
+      <div class="card tip">
+        <h4>流程上的一个顺序陷阱</h4>
+        <p>很多人先放 macro 再画 stripe，结果 stripe 从 macro 身上穿过去。正确做法是<strong>先定 macro 位置 → 画 stripe 时用 <code>-stop</code> 参数避开 macro → 再对 macro 的电源 pin 做 sroute</strong>。macro 的电源 pin 通常在边缘，需要专门的 stripe 对接。</p>
+      </div>
+    </section>
+
+    <section id="s-check" data-scene="overview">
+      <div class="kicker">12 / 检查清单</div>
+      <h2>出图前必须过的六道检查</h2>
+      <table>
+        <tr><th>#</th><th>检查项</th><th>不过会怎样</th></tr>
+        <tr><td>1</td><td>所有 PG pin 连通（<code>checkPGConnectivity</code>）</td><td>局部单元没电，硅片上固定失效</td></tr>
+        <tr><td>2</td><td>via 全部打上（<code>verifyPowerVia</code>）</td><td>层间断路或大电阻</td></tr>
+        <tr><td>3</td><td>静态 IR &lt; 5% VDD</td><td>全局变慢，setup 收不回来</td></tr>
+        <tr><td>4</td><td>动态 IR &lt; 10% VDD</td><td>瞬态失效，难复现</td></tr>
+        <tr><td>5</td><td>各层 EM 在 limit 内</td><td>几年后断线，可靠性事故</td></tr>
+        <tr><td>6</td><td>DRC 无间距/宽度违规</td><td>tapeout 被打回</td></tr>
+      </table>
+      <div class="card warn">
+        <h4>三个血泪教训</h4>
+        <ul>
+          <li><em>只跑局部区域</em>：IR 分析要覆盖全芯片，只跑一个模块会漏掉边界效应</li>
+          <li><em>忽略 macro 内部压降</em>：SRAM 的电源需求常在内部，边界 pin 连通不代表内部够电</li>
+          <li><em>忘了 IO 与 ESD 的电源</em>：IO 电源域（VDDIO）和 core 电源（VDD）是两套网络，不能混</li>
+        </ul>
+      </div>
+      <h3>和 signoff 的衔接</h3>
+      <p>power plan 阶段的 IR 分析是<strong>预估</strong>：此时还没有真实布线寄生、没有最终功耗。真正的 signoff IR 要等 route 之后带 SPEF 跑。所以这一步的目标不是「跑到 3%」，而是「留足余量、把明显热点消灭掉」——通常要求预估结果比 signoff 目标再严 2~3 个百分点。</p>
+    </section>
+
+    <section id="s-gloss" data-scene="overview">
+      <div class="kicker">13 / 术语</div>
+      <h2>名词速查</h2>
+      <dl class="gloss">
+        <dt>IR drop</dt><dd>电流在供电金属电阻上产生的压降，直接降低单元实际工作电压</dd>
+        <dt>EM</dt><dd>电迁移，电流密度过大导致金属原子迁移、最终断线或短路</dd>
+        <dt>Ring</dt><dd>沿 core 边界绕一圈的闭合电源环，负责把入口电流摊到整个边界</dd>
+        <dt>Stripe</dt><dd>贯穿 core 的电源条带，横竖交叉构成 mesh</dd>
+        <dt>Rail / Followpin</dt><dd>与标准单元行重合的 M1 电源轨，单元直接在上面取电</dd>
+        <dt>Via array</dt><dd>多个 via 并联使用，降低连接电阻并满足 EM</dd>
+        <dt>Pitch</dt><dd>相邻 stripe 的间距，决定网格密度与资源占用</dd>
+        <dt>Decap</dt><dd>去耦电容单元，抑制动态 IR，代价是漏电</dd>
+        <dt>UPF</dt><dd>统一功耗格式，描述电源域、开关、隔离等低功耗意图</dd>
+        <dt>Power switch</dt><dd>控制电源域通断的开关单元，header 在 VDD 侧、footer 在 VSS 侧</dd>
+        <dt>Isolation cell</dt><dd>跨域信号在关断时钳位到确定电平的单元</dd>
+        <dt>sroute</dt><dd>special route，工具自动连接标准单元电源轨到 stripe 的命令</dd>
+      </dl>
+    </section>
+
+    <section id="s-quiz" data-scene="null">
+      <div class="kicker">14 / 自测</div>
+      <h2>检验一下</h2>
+      <div class="quiz" id="quiz"></div>
+      <div class="score" id="score">已完成 0/6</div>
+    </section>
+
+    <footer>
+      内容基于通用数字后端流程整理：层次结构、IR/EM 判据对应主流工艺 signoff 惯例；工具侧概念对应 Innovus / ICC2 / RedHawk / Voltus，具体命令与默认值随版本变化。<br>
+      3D 场景为教学抽象模型，比例与真实版图无关。
+    </footer>
+
+  </main>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const stageEl  = document.getElementById('stage');
+const canvas   = document.getElementById('cv');
+const loading  = document.getElementById('loading');
+const scNameEl = document.getElementById('scName');
+const scCapEl  = document.getElementById('scCap');
+const scStatEl = document.getElementById('scStat');
+const ctrlsEl  = document.getElementById('ctrls');
+const pickEl   = document.getElementById('scenePick');
+const legendEl = document.getElementById('legend');
+
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+const scn = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 300);
+camera.position.set(16, 13, 20);
+
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.dampingFactor = 0.085;
+controls.minDistance = 5;
+controls.maxDistance = 70;
+controls.maxPolarAngle = Math.PI * 0.495;
+controls.target.set(0, 0.5, 0);
+
+/* 灯光/网格按浅色底重调：半球光的地面色由近黑改浅（否则物体底/侧面发黑），
+   环境光抬亮，网格由深蓝改浅灰蓝（深网格在 #fbfcfd 上会显脏） */
+scn.add(new THREE.HemisphereLight(0xffffff, 0xdfe8f2, 1.5));
+const dl1 = new THREE.DirectionalLight(0xffffff, 1.35); dl1.position.set(14, 20, 11); scn.add(dl1);
+const dl2 = new THREE.DirectionalLight(0xbcd8f5, 0.5); dl2.position.set(-16, 9, -13); scn.add(dl2);
+
+const grid = new THREE.GridHelper(60, 60, 0xb9cbdb, 0xdae4ee);
+grid.position.y = -0.45;
+grid.material.transparent = true; grid.material.opacity = 0.85;
+scn.add(grid);
+
+/* ---------------- 基础工具 ---------------- */
+const boxGeo   = new THREE.BoxGeometry(1, 1, 1);
+const boxEdges = new THREE.EdgesGeometry(boxGeo);
+const dummy    = new THREE.Object3D();
+
+const matCache = new Map();
+function mat(color, o){
+  o = o || {};
+  const key = color + '|' + (o.r||'') + '|' + (o.m||'') + '|' + (o.tr?1:0) + '|' + (o.op||'');
+  if(!matCache.has(key)){
+    matCache.set(key, new THREE.MeshStandardMaterial({
+      color: color,
+      roughness: o.r !== undefined ? o.r : 0.62,
+      metalness: o.m !== undefined ? o.m : 0.26,
+      transparent: !!o.tr,
+      opacity: o.op !== undefined ? o.op : 1
+    }));
+  }
+  return matCache.get(key);
+}
+const lineCache = new Map();
+function matLine(c, op){
+  op = op === undefined ? 0.55 : op;
+  const k = c + '|' + op;
+  if(!lineCache.has(k)) lineCache.set(k, new THREE.LineBasicMaterial({color:c, transparent:true, opacity:op}));
+  return lineCache.get(k);
+}
+function bx(w, h, d, x, y, z, color, o){
+  o = o || {};
+  x = x || 0; y = y || 0; z = z || 0;
+  const m = new THREE.Mesh(boxGeo, mat(color || 0x2c4a63, o));
+  m.scale.set(w, h, d);
+  m.position.set(x, y, z);
+  if(o.edge) m.add(new THREE.LineSegments(boxEdges, matLine(o.edge, o.eop)));
+  return m;
+}
+function edgeBox(w, h, d, x, y, z, color, op){
+  const e = new THREE.LineSegments(boxEdges, matLine(color, op === undefined ? 0.7 : op));
+  e.scale.set(w, h, d); e.position.set(x, y, z);
+  return e;
+}
+function polyline(pts, color, op){
+  const g = new THREE.BufferGeometry().setFromPoints(pts.map(p => new THREE.Vector3(p[0], p[1], p[2])));
+  return new THREE.Line(g, matLine(color, op === undefined ? 0.5 : op));
+}
+function rnd(a, b){ return a + Math.random() * (b - a); }
+
+/* 动态改色要用独立材质，不能走 mat() 缓存（缓存按颜色 key，改一个会串一片） */
+function matDyn(color, o){
+  o = o || {};
+  return new THREE.MeshStandardMaterial({
+    color: color,
+    roughness: o.r !== undefined ? o.r : 0.62,
+    metalness: o.m !== undefined ? o.m : 0.26,
+    transparent: !!o.tr,
+    opacity: o.op !== undefined ? o.op : 1
+  });
+}
+
+/* 电源网络配色（与站内 mint/brand 一致，另加一套 rai 层灰蓝） */
+const C_VDD = 0x18a07a, C_VSS = 0x7a8fa6, C_STRIPE = 0x2f7fd0,
+      C_HOT = 0xd9534f, C_WARN = 0xd9901e, C_VIA = 0xb3701a,
+      C_CORE = 0xf2f6fa, C_EDGE = 0xcfd9e4;
+
+/* ---------------- 场景 1：供电层级（爆炸视图） ---------------- */
+function buildOverview(){
+  const g = new THREE.Group();
+  const W = 20, H = W / 2;
+
+  // core 底板
+  g.add(bx(W, 0.3, W, 0, -0.15, 0, C_CORE, {edge:C_EDGE, eop:0.9}));
+
+  // M1 rail：沿 x 的长条，z 方向逐行排布，VDD/VSS 交替
+  let k = 0;
+  for(let z = -H + 1.4; z <= H - 1.4; z += 1.05){
+    const vdd = (k % 2 === 0);
+    g.add(bx(W - 2.0, 0.1, 0.18, 0, 0.16, z, vdd ? C_VDD : C_VSS));
+    k++;
+  }
+
+  // stripe / ring 抬到 y=3.2 做成"爆炸"分层，方便看清层级
+  const yTop = 3.2;
+  // 纵向 stripe（M8）
+  [-5, 0, 5].forEach(function(x){
+    g.add(bx(0.62, 0.34, W - 1.2, x, yTop, 0, C_STRIPE, {tr:1, op:0.88}));
+  });
+  // 横向 stripe（M9）
+  [-5, 0, 5].forEach(function(z){
+    g.add(bx(W - 1.2, 0.34, 0.62, 0, yTop + 0.42, z, C_STRIPE, {tr:1, op:0.88}));
+  });
+
+  // ring：边界一圈（VDD 外、VSS 内）
+  const L1 = H + 0.9, rw = 0.72;
+  [[L1, C_VDD], [L1 - 1.3, C_VSS]].forEach(function(p){
+    const L = p[0], c = p[1];
+    g.add(bx(2 * L + rw, 0.3, rw, 0, yTop, -L, c, {tr:1, op:0.9}));
+    g.add(bx(2 * L + rw, 0.3, rw, 0, yTop,  L, c, {tr:1, op:0.9}));
+    g.add(bx(rw, 0.3, 2 * L, -L, yTop, 0, c, {tr:1, op:0.9}));
+    g.add(bx(rw, 0.3, 2 * L,  L, yTop, 0, c, {tr:1, op:0.9}));
+  });
+
+  // via 柱：把 stripe 与下面的 rail 连起来（示意）
+  [-5, 0, 5].forEach(function(x){
+    [-5, 0, 5].forEach(function(z){
+      g.add(bx(0.28, yTop - 0.2, 0.28, x, (yTop - 0.2) / 2 + 0.1, z, C_VIA, {tr:1, op:0.42}));
+    });
+  });
+
+  // bump：顶部电流入口
+  for(let i = -1; i <= 1; i++){
+    for(let j = -1; j <= 1; j++){
+      g.add(bx(1.5, 0.5, 1.5, i * 6, yTop + 2.1, j * 6, 0x2f7fd0,
+        {edge:0x1f5f9e, eop:0.8, r:0.35, m:0.55}));
+    }
+  }
+
+  return {
+    group: g,
+    legend: '<div style="color:#18a07a">■ VDD 网络</div>' +
+            '<div style="color:#7a8fa6">■ VSS 网络</div>' +
+            '<div style="color:#2f7fd0">■ 高层 stripe / bump</div>' +
+            '<div style="color:#b3701a">▮ via array</div>',
+    stat: function(){ return '层级：bump → ring → stripe → <b>rail</b>'; },
+    cam: {p: [24, 20, 26], t: [0, 1.4, 0]}
+  };
+}
+
+/* ---------------- 场景 2：Power Ring ---------------- */
+function buildRing(){
+  const g = new THREE.Group();
+  const H = 9;
+  g.add(bx(18, 0.3, 18, 0, -0.15, 0, C_CORE, {edge:C_EDGE, eop:0.9}));
+
+  // core 内的设备区（示意，衬托 ring 的位置）
+  for(let x = -7; x <= 7; x += 2){
+    for(let z = -7; z <= 7; z += 2){
+      g.add(bx(1.5, 0.18, 1.5, x, 0.12, z, 0xe4ecf4));
+    }
+  }
+
+  const ringG = new THREE.Group();
+  g.add(ringG);
+  // 环宽按真实 μm 给（1~10），3D 里按 0.18 缩放显示：教学模型不能按 1:1，否则环比 core 还粗
+  let W = 3.0;
+  const SC = 0.18;
+
+  function drawRing(){
+    while(ringG.children.length) ringG.remove(ringG.children[0]);
+    const w = W * SC;
+    const pairs = [
+      {L: H + 1.1, c: C_VDD, y: 0.5},
+      {L: H + 1.1 - (w + 0.35), c: C_VSS, y: 0.5}
+    ];
+    pairs.forEach(function(p){
+      const L = p.L;
+      ringG.add(bx(2 * L + w, 0.36, w, 0, p.y, -L, p.c, {edge:0x0d6b52, eop:0.35}));
+      ringG.add(bx(2 * L + w, 0.36, w, 0, p.y,  L, p.c, {edge:0x0d6b52, eop:0.35}));
+      ringG.add(bx(w, 0.36, 2 * L, -L, p.y, 0, p.c, {edge:0x0d6b52, eop:0.35}));
+      ringG.add(bx(w, 0.36, 2 * L,  L, p.y, 0, p.c, {edge:0x0d6b52, eop:0.35}));
+    });
+  }
+  drawRing();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'range', label: '环宽', min: 1, max: 10, step: 0.5, value: W,
+      fmt: function(v){ return v.toFixed(1) + ' μm'; },
+      on: function(v){ W = v; drawRing(); }
+    }],
+    legend: '<div style="color:#18a07a">■ VDD ring（外）</div>' +
+            '<div style="color:#7a8fa6">■ VSS ring（内）</div>',
+    stat: function(){
+      // 真实量级：core 2000×2000 μm，双圈环 + 间距 + offset 一起算 die 占比
+      const core = 2000;
+      const outer = core + 2 * (2 * W + W + 3);
+      const ratio = (outer * outer - core * core) / (outer * outer) * 100;
+      return '等效 R ≈ <b>' + (3.0 / W).toFixed(2) + '×</b> · die 占比 ≈ ' +
+             ratio.toFixed(2) + '%';
+    },
+    cam: {p: [22, 17, 24], t: [0, 0.4, 0]}
+  };
+}
+
+/* ---------------- 场景 3：Stripe / Mesh ---------------- */
+function buildStripe(){
+  const g = new THREE.Group();
+  const H = 9;
+  g.add(bx(18, 0.3, 18, 0, -0.15, 0, C_CORE, {edge:C_EDGE, eop:0.9}));
+
+  const meshG = new THREE.Group();
+  g.add(meshG);
+  let pitch = 6;                    // 3D 间距（默认 6 → 3×3 网格，密到能看出"网"）
+  const width = 0.7;
+
+  function drawMesh(){
+    while(meshG.children.length) meshG.remove(meshG.children[0]);
+    const n = Math.max(2, Math.floor(18 / pitch));
+    const start = -(n - 1) * pitch / 2;
+    for(let i = 0; i < n; i++){
+      const p = start + i * pitch;
+      meshG.add(bx(width, 0.4, 17.4, p, 0.6, 0, C_STRIPE, {tr:1, op:0.9}));          // 纵向
+      meshG.add(bx(17.4, 0.4, width, 0, 1.05, p, 0x4e93d8, {tr:1, op:0.9}));        // 横向
+    }
+    // 交叉点补 via
+    for(let i = 0; i < n; i++){
+      for(let j = 0; j < n; j++){
+        if((i + j) % 2) continue;
+        meshG.add(bx(0.3, 0.5, 0.3, start + i * pitch, 0.82, start + j * pitch, C_VIA, {tr:1, op:0.5}));
+      }
+    }
+  }
+  drawMesh();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'range', label: 'stripe 间距', min: 4, max: 16, step: 1, value: pitch,
+      fmt: function(v){ return (v * 4).toFixed(0) + ' μm'; },
+      on: function(v){ pitch = v; drawMesh(); }
+    }],
+    legend: '<div style="color:#2f7fd0">▮ 纵向 stripe（M8）</div>' +
+            '<div style="color:#4e93d8">▮ 横向 stripe（M9）</div>' +
+            '<div style="color:#b3701a">▮ 交叉 via</div>',
+    stat: function(){
+      const n = Math.max(2, Math.floor(18 / pitch));
+      const ir = 1.0 + (pitch / 16) * 4.4;
+      const res = 12 + n * n * 1.9;
+      return '条数 <b>' + (n * 2) + '</b> 条 · 预估 IR <b>' + ir.toFixed(1) + '%</b> · 布线资源 ' + res.toFixed(0) + '%';
+    },
+    cam: {p: [20, 18, 22], t: [0, 0.6, 0]}
+  };
+}
+
+/* ---------------- 场景 4：Followpin Rail ---------------- */
+function buildRail(){
+  const g = new THREE.Group();
+  const rows = 8, rowH = 1.5, W = 18;
+  const z0 = -(rows - 1) * rowH / 2;
+
+  g.add(bx(W + 1.2, 0.25, rows * rowH + 1.0, 0, -0.13, 0, C_CORE, {edge:C_EDGE, eop:0.85}));
+
+  // 每行：cells + 上下 rail（相邻行共享，故整体交替）
+  const cellG = new THREE.Group();
+  g.add(cellG);
+  for(let r = 0; r < rows; r++){
+    const z = z0 + r * rowH;
+    for(let x = -8; x <= 8; x += 0.95){
+      cellG.add(bx(0.78, 0.42, 0.92, x, 0.3, z, 0xdce8f2, {edge:0xc2d4e2, eop:0.5, r:0.7}));
+    }
+    // rail：行上下各一条，颜色随行号交替
+    const vdd = (r % 2 === 0);
+    g.add(bx(W, 0.14, 0.2, 0, 0.56, z - rowH / 2, vdd ? C_VDD : C_VSS));
+    g.add(bx(W, 0.14, 0.2, 0, 0.56, z + rowH / 2, vdd ? C_VSS : C_VDD));
+  }
+
+  // 顶部 stripe（M8）两条 + 垂直 via 柱接到 rail
+  [ -5, 5 ].forEach(function(x){
+    g.add(bx(0.8, 0.36, rows * rowH + 0.6, x, 3.1, 0, C_STRIPE, {tr:1, op:0.9}));
+  });
+  for(let x = -5; x <= 5; x += 2.5){
+    g.add(bx(0.36, 2.4, 0.36, x, 1.85, 0, C_VIA, {tr:1, op:0.3}));
+  }
+
+  // 扫描高亮框
+  const scan = edgeBox(17.4, 0.9, 1.1, 0, 0.55, 0, C_HOT, 0.9);
+  g.add(scan);
+
+  return {
+    group: g,
+    tick: function(now){
+      const t = (now / 1300) % rows;
+      scan.position.z = z0 + Math.floor(t) * rowH;
+    },
+    legend: '<div style="color:#18a07a">■ VDD rail</div>' +
+            '<div style="color:#7a8fa6">■ VSS rail</div>' +
+            '<div style="color:#2f7fd0">▮ stripe → via → rail</div>',
+    stat: function(){ return '相邻行镜像 → rail <b>VDD/VSS 交替</b> · 每行都必有'; },
+    cam: {p: [22, 16, 22], t: [0, 0.6, 0]}
+  };
+}
+
+/* ---------------- 场景 5：Via Array ---------------- */
+function buildVia(){
+  const g = new THREE.Group();
+  const layers = [0, 0.95, 1.9, 2.85, 3.8];
+  const sz = 2.9;
+
+  // 五层金属板
+  layers.forEach(function(y, i){
+    g.add(bx(sz, 0.14, sz, 0, y, 0, i % 2 ? 0x4e93d8 : C_STRIPE, {tr:1, op:0.3}));
+  });
+
+  const viaG = new THREE.Group();
+  g.add(viaG);
+  let n = 1;   // 每边 via 数：1 / 2 / 3
+
+  function drawVia(){
+    while(viaG.children.length) viaG.remove(viaG.children[0]);
+    const span = 1.5;
+    const step = n > 1 ? span / (n - 1) : 0;
+    for(let i = 0; i < n; i++){
+      for(let j = 0; j < n; j++){
+        const x = n > 1 ? -span / 2 + i * step : 0;
+        const z = n > 1 ? -span / 2 + j * step : 0;
+        for(let k = 0; k < layers.length - 1; k++){
+          const y = (layers[k] + layers[k + 1]) / 2;
+          const vv = bx(0.3, layers[k + 1] - layers[k], 0.3, x, y, z, 0xc98a1e,
+            {r:0.35, m:0.5});
+          vv.material = matDyn(0xc98a1e, {r:0.35, m:0.5});
+          vv.material.emissive = new THREE.Color(0x3a2405);
+          viaG.add(vv);
+        }
+      }
+    }
+  }
+  drawVia();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'range', label: 'via 数量', min: 1, max: 3, step: 1, value: 1,
+      fmt: function(v){ return (v * v) + ' 个/层'; },
+      on: function(v){ n = v; drawVia(); }
+    }],
+    legend: '<div style="color:#2f7fd0">▮ 金属层 M1…M8</div>' +
+            '<div style="color:#b3701a">▮ via 柱</div>',
+    stat: function(){
+      const cnt = n * n;
+      const r = 1 / cnt;
+      const em = 100 / cnt;
+      return '并联 <b>' + cnt + '</b> 个 · 相对 R = <b>' + r.toFixed(2) +
+             '×</b> · EM 余量 ' + em.toFixed(0) + '%';
+    },
+    cam: {p: [7.5, 6.5, 8.5], t: [0, 1.9, 0]}
+  };
+}
+
+/* ---------------- 场景 6：IR Drop 热力图 ---------------- */
+function buildIR(){
+  const g = new THREE.Group();
+  const N = 9, step = 1.9, size = N * step;
+  g.add(bx(size, 0.25, size, 0, -0.12, 0, C_CORE, {edge:C_EDGE, eop:0.85}));
+
+  const bars = [];
+  const cols = [];
+  const start = -(N - 1) * step / 2;
+
+  for(let i = 0; i < N; i++){
+    for(let j = 0; j < N; j++){
+      const x = start + i * step, z = start + j * step;
+      const m = matDyn(0x18a07a);
+      const b = new THREE.Mesh(boxGeo, m);
+      b.scale.set(step * 0.72, 1, step * 0.72);
+      b.position.set(x, 0, z);
+      g.add(b);
+      bars.push({mesh: b, mat: m, i: i, j: j, x: x, z: z});
+    }
+  }
+
+  let dynamic = false;
+
+  function value(i, j){
+    // 归一化坐标
+    const u = (i / (N - 1)) * 2 - 1, v = (j / (N - 1)) * 2 - 1;
+    const rad = Math.sqrt(u * u + v * v);
+    let val;
+    if(!dynamic){
+      // 静态：越靠近中心（电源入口）越低，边角最高；两处局部热点代表大电流模块
+      val = 1.0 + rad * 2.4;
+      val += 2.0 * Math.exp(-((u - 0.55) * (u - 0.55) + (v + 0.45) * (v + 0.45)) / 0.08);
+      val += 1.4 * Math.exp(-((u + 0.6) * (u + 0.6) + (v - 0.5) * (v - 0.5)) / 0.1);
+    } else {
+      // 动态：成簇翻转的单元，热点更尖、更靠近中心区
+      val = 1.2 + rad * 1.8;
+      val += 3.2 * Math.exp(-((u - 0.3) * (u - 0.3) + (v - 0.3) * (v - 0.3)) / 0.05);
+      val += 2.6 * Math.exp(-((u + 0.5) * (u + 0.5) + (v + 0.4) * (v + 0.4)) / 0.06);
+      val += 1.8 * Math.exp(-((u - 0.0) * (u - 0.0) + (v + 0.72) * (v + 0.72)) / 0.04);
+    }
+    return val;
+  }
+
+  function paint(){
+    bars.forEach(function(bb){
+      const val = value(bb.i, bb.j);
+      const h = 0.12 + val * 0.55;
+      bb.mesh.scale.y = h;
+      bb.mesh.position.y = h / 2;
+      // 颜色按 5% VDD 这条 signoff 红线映射：绿(<3%) → 黄(3~4.5%) → 红(>4.5%)
+      const t = Math.min(1, val / 5);
+      const c = new THREE.Color();
+      if(t < 0.6) c.set(0x18a07a).lerp(new THREE.Color(0xd9901e), t / 0.6);
+      else c.set(0xd9901e).lerp(new THREE.Color(0xd9534f), (t - 0.6) / 0.4);
+      bb.mat.color.copy(c);
+      bb.val = val;
+    });
+  }
+  paint();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'toggle', label: '动态压降视图', value: false,
+      on: function(v){ dynamic = v; paint(); }
+    }],
+    legend: '<div style="color:#d9534f">■ 超标 &gt; 5%</div>' +
+            '<div style="color:#d9901e">■ 接近限值</div>' +
+            '<div style="color:#18a07a">■ 健康</div>' +
+            '<div class="bar"></div><div>低 → 高</div>',
+    stat: function(){
+      let worst = 0;
+      bars.forEach(function(b){ if(b.val > worst) worst = b.val; });
+      const over = bars.filter(function(b){ return b.val > 5; }).length;
+      return (dynamic ? '动态' : '静态') + ' worst <b>' + worst.toFixed(1) +
+             '%</b> VDD · 超标 gcell <b>' + over + '</b>';
+    },
+    cam: {p: [17, 16, 19], t: [0, 1, 0]}
+  };
+}
+
+/* ---------------- 场景 7：EM 电流密度 ---------------- */
+function buildEM(){
+  const g = new THREE.Group();
+  g.add(bx(18, 0.2, 15.6, 0, -0.12, 0, C_CORE, {edge:C_EDGE, eop:0.85}));
+  const lines = [];
+  const widths = [3.6, 2.8, 1.9, 1.2, 0.6];
+
+  widths.forEach(function(w, i){
+    const z = -5.5 + i * 2.6;
+    const m = matDyn(0x18a07a);
+    const b = new THREE.Mesh(boxGeo, m);
+    b.scale.set(17, 0.34, w);
+    b.position.set(0, 0.2, z);
+    g.add(b);
+    // 底座衬一下，避免细线悬空
+    lines.push({mesh: b, mat: m, w: w, z: z});
+  });
+
+  let cur = 2.0;   // mA（默认让宽线安全、窄线超限，梯度才看得出来）
+  const LIMIT = 1.0;   // mA/μm
+
+  function paint(){
+    lines.forEach(function(L){
+      const J = cur / L.w;
+      const t = Math.min(1, J / (LIMIT * 1.6));
+      const c = new THREE.Color();
+      if(t < 0.62) c.set(0x18a07a).lerp(new THREE.Color(0xd9901e), t / 0.62);
+      else c.set(0xd9901e).lerp(new THREE.Color(0xd9534f), (t - 0.62) / 0.38);
+      L.mat.color.copy(c);
+      L.J = J;
+      L.over = J > LIMIT;
+    });
+  }
+  paint();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'range', label: '总电流', min: 2, max: 12, step: 0.5, value: 2.0,
+      fmt: function(v){ return v.toFixed(1) + ' mA'; },
+      on: function(v){ cur = v; paint(); }
+    }],
+    tick: function(now){
+      // 超标线上做呼吸高亮，提示"这里会断"
+      const k = 0.6 + 0.4 * Math.sin(now / 320);
+      lines.forEach(function(L){
+        L.mat.emissive = L.mat.emissive || new THREE.Color(0);
+        if(L.over) L.mat.emissive.setRGB(0.35 * k, 0.05 * k, 0.05 * k);
+        else L.mat.emissive.setRGB(0, 0, 0);
+      });
+    },
+    legend: '<div style="color:#d9534f">■ J 超限（会断线）</div>' +
+            '<div style="color:#d9901e">■ 接近限值</div>' +
+            '<div style="color:#18a07a">■ 安全</div>',
+    stat: function(){
+      let worst = 0, n = 0;
+      lines.forEach(function(L){ if(L.J > worst) worst = L.J; if(L.over) n++; });
+      return '最窄线 J = <b>' + worst.toFixed(2) + '</b> mA/μm · limit ' + LIMIT.toFixed(1) +
+             ' · 超限 <b>' + n + '</b> 条';
+    },
+    cam: {p: [18, 12, 16], t: [0, 0.3, 0]}
+  };
+}
+
+/* ---------------- 场景 8：多电源域 ---------------- */
+function buildDomain(){
+  const g = new THREE.Group();
+  const halfW = 8.2, D = 15.5;
+
+  // 常开域 PD_A（左）
+  const A = new THREE.Group();
+  A.add(bx(halfW, 0.3, D, -halfW / 2 - 0.2, -0.15, 0, C_CORE, {edge:C_EDGE, eop:0.9}));
+  // 可关断域 PD_B（右）
+  const B = new THREE.Group();
+  B.add(bx(halfW, 0.3, D, halfW / 2 + 0.2, -0.15, 0, C_CORE, {edge:C_EDGE, eop:0.9}));
+
+  const cellsA = [], cellsB = [];
+  function fillCells(target, cx, arr){
+    for(let x = -3.4; x <= 3.4; x += 1.15){
+      for(let z = -6.6; z <= 6.6; z += 1.15){
+        const m = matDyn(0xbdd4e6);
+        const b = new THREE.Mesh(boxGeo, m);
+        b.scale.set(0.85, 0.42, 0.9);
+        b.position.set(cx + x, 0.3, z);
+        target.add(b);
+        arr.push({mesh: b, mat: m});
+      }
+    }
+  }
+  fillCells(A, -halfW / 2 - 0.2, cellsA);
+  fillCells(B, halfW / 2 + 0.2, cellsB);
+  g.add(A); g.add(B);
+
+  // 域边界：power switch 一排 + isolation 单元
+  const swG = new THREE.Group();
+  g.add(swG);
+  for(let z = -6.6; z <= 6.6; z += 1.3){
+    swG.add(bx(0.55, 0.62, 0.7, 0, 0.42, z, C_WARN, {edge:0x9a6a12, eop:0.7}));
+  }
+  // isolation：跨域信号出口
+  [-4.4, 0, 4.4].forEach(function(z){
+    g.add(bx(0.7, 0.5, 0.55, 0, 0.62, z, 0x7a5cd6, {edge:0x4f3a96, eop:0.6}));
+  });
+
+  // 两个域的电源轨（B 的轨在关断后要"断电"）
+  const railB = [];
+  for(let z = -6.8; z <= 6.8; z += 2.4){
+    const m = matDyn(C_VDD);
+    const r = new THREE.Mesh(boxGeo, m);
+    r.scale.set(6.6, 0.1, 0.13);
+    r.position.set(halfW / 2 + 0.2, 0.56, z);
+    g.add(r);
+    railB.push({mesh: r, mat: m});
+  }
+
+  let off = false;
+
+  function apply(){
+    cellsB.forEach(function(c){
+      c.mat.color.set(off ? 0xd3dae1 : 0xbdd4e6);
+      c.mat.opacity = off ? 0.5 : 1;
+      c.mat.transparent = off;
+    });
+    railB.forEach(function(r){
+      r.mat.color.set(off ? 0x9aa8b6 : C_VDD);
+      r.mat.opacity = off ? 0.35 : 1;
+      r.mat.transparent = off;
+    });
+    swG.children.forEach(function(s){
+      // 开关断开时变成空心/灰色
+      s.material.color.set(off ? 0x8fa0b2 : C_WARN);
+    });
+  }
+  apply();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'toggle', label: '关断 PD_B', value: false,
+      on: function(v){ off = v; apply(); }
+    }],
+    legend: '<div style="color:#d9901e">■ power switch</div>' +
+            '<div style="color:#7a5cd6">■ isolation cell</div>' +
+            '<div style="color:#18a07a">■ 域内 VDD</div>',
+    stat: function(){
+      return off ? 'PD_B <b>已关断</b> · 边界 isolation 钳位输出'
+                : 'PD_A / PD_B <b>均通电</b> · 点击「关断 PD_B」试一下';
+    },
+    cam: {p: [20, 16, 20], t: [0, 0.3, 0]}
+  };
+}
+
+/* ---------------- 场景注册 ---------------- */
+const SCENES = {
+  overview: {label:'供电层级',   title:'Bump → Ring → Stripe → Rail', cap:'一颗芯片的供电是一条五级阶梯：电流从顶部 bump 进来，经 ring 摊到边界，由 stripe 送进 core，最后由 M1 的 rail 直接喂给每个标准单元。层间靠 via 阵列连接。', build:buildOverview},
+  ring:     {label:'电源环',     title:'Power Ring · 边界配电',        cap:'沿 core 边界绕一圈的闭合金属环，VDD 与 VSS 交错叠放。拖动「环宽」看等效电阻下降，同时它占掉的边界面积也在增加。', build:buildRing},
+  stripe:   {label:'条带网格',   title:'Stripe · Mesh · Pitch',        cap:'横向与纵向条带交叉成网格，任何一点到电源都有多条冗余路径。pitch 是最关键的一个数：越小压降越好，但吃掉的布线轨道越多。', build:buildStripe},
+  rail:     {label:'单元电源轨', title:'Followpin · 最后一公里',        cap:'与标准单元行重合的 M1 电源轨。相邻行镜像后 VDD 对 VDD 合并，整个 core 的轨交替排列。rail 漏掉一行，那一行单元就整排没电。', build:buildRail},
+  via:      {label:'过孔阵列',   title:'Via Array · 层间瓶颈',          cap:'电流从 M8 走到 M1 要穿七八层，每层单个 via 串起来就是几十欧姆。拖动「via 数量」看并联后等效电阻如何下降——同时 EM 余量也在变好。', build:buildVia},
+  irdrop:   {label:'IR 压降',   title:'IR Drop · 热点分布',            cap:'柱高代表压降大小，红色是超标热点。切到「动态」看同时翻转的单元簇如何形成瞬时热点——静态看不出来的问题。', build:buildIR},
+  em:       {label:'电迁移',     title:'EM · 电流密度',                cap:'电流密度越高颜色越红。电源线常年单向大电流，是 EM 风险最高的一类线；加宽与加 via 是唯一有效的修复方向。', build:buildEM},
+  domain:   {label:'多电源域',   title:'Power Domain · 可关断区域',     cap:'芯片被切成多个电源域，关断域的 VDD 必须与常开域物理切开。点击「关断 PD_B」看单元如何失电、边界 isolation 单元如何钳位。', build:buildDomain}
+};
+
+const built = {};
+let activeKey = null;
+
+function getScene(key){
+  if(!built[key]){
+    built[key] = SCENES[key].build();
+    built[key].group.visible = false;
+    scn.add(built[key].group);
+  }
+  return built[key];
+}
+
+let camAnim = null;
+function flyTo(p, t){
+  camAnim = {
+    fp: camera.position.clone(), ft: controls.target.clone(),
+    tp: new THREE.Vector3(p[0], p[1], p[2]),
+    tt: new THREE.Vector3(t[0], t[1], t[2]),
+    s: performance.now(), d: 720
+  };
+}
+
+/* 根据内容包围盒自动取景：迭代投影 8 个角点，保证不同屏幕比例下都不裁切 */
+const _fitCam = new THREE.PerspectiveCamera();
+function frameFor(sc, cfg){
+  const box = new THREE.Box3().setFromObject(sc.group);
+  const c = box.getCenter(new THREE.Vector3());
+  const dir = new THREE.Vector3(
+    cfg.p[0] - cfg.t[0], cfg.p[1] - cfg.t[1], cfg.p[2] - cfg.t[2]
+  ).normalize();
+
+  const pts = [];
+  for(let i = 0; i < 8; i++){
+    pts.push(new THREE.Vector3(
+      (i & 1) ? box.max.x : box.min.x,
+      (i & 2) ? box.max.y : box.min.y,
+      (i & 4) ? box.max.z : box.min.z
+    ));
+  }
+
+  _fitCam.fov = camera.fov;
+  _fitCam.aspect = camera.aspect;
+  _fitCam.near = 0.1;
+  _fitCam.far = 800;
+  _fitCam.updateProjectionMatrix();
+
+  let d = Math.max(6, box.getSize(new THREE.Vector3()).length());
+  const v = new THREE.Vector3();
+  for(let it = 0; it < 12; it++){
+    _fitCam.position.copy(c).addScaledVector(dir, d);
+    _fitCam.lookAt(c);
+    _fitCam.updateMatrixWorld();
+    let m = 0;
+    for(let i = 0; i < 8; i++){
+      v.copy(pts[i]).project(_fitCam);
+      m = Math.max(m, Math.abs(v.x), Math.abs(v.y));
+    }
+    if(m < 1e-6) break;
+    d *= m * 1.06;
+  }
+  return {
+    p: [c.x + dir.x * d, c.y + dir.y * d, c.z + dir.z * d],
+    t: [c.x, c.y, c.z]
+  };
+}
+
+function renderControls(sc){
+  ctrlsEl.innerHTML = '';
+  (sc.controls || []).forEach(function(c){
+    if(c.type === 'range'){
+      const w = document.createElement('label');
+      w.className = 'ctl';
+      w.innerHTML = '<span>' + c.label + '</span><input type="range" min="' + c.min +
+        '" max="' + c.max + '" step="' + (c.step || 0.01) + '" value="' + c.value + '"><b></b>';
+      const inp = w.querySelector('input');
+      const out = w.querySelector('b');
+      out.textContent = c.fmt ? c.fmt(parseFloat(inp.value)) : inp.value;
+      inp.addEventListener('input', function(){
+        const v = parseFloat(inp.value);
+        out.textContent = c.fmt ? c.fmt(v) : v;
+        c.on(v);
+      });
+      ctrlsEl.appendChild(w);
+    } else if(c.type === 'toggle'){
+      const b = document.createElement('button');
+      b.className = 'chip' + (c.value ? ' on' : '');
+      b.textContent = c.label;
+      b.addEventListener('click', function(){
+        c.value = !c.value;
+        b.classList.toggle('on', c.value);
+        c.on(c.value);
+      });
+      ctrlsEl.appendChild(b);
+    } else if(c.type === 'button'){
+      const b = document.createElement('button');
+      b.className = 'chip act';
+      b.textContent = c.label;
+      b.addEventListener('click', function(){
+        b.disabled = true;
+        setTimeout(function(){ b.disabled = false; }, c.cool || 1200);
+        c.on();
+      });
+      ctrlsEl.appendChild(b);
+    }
+  });
+  legendEl.innerHTML = sc.legend || '';
+}
+
+function setScene(key){
+  if(!SCENES[key]) return;
+  const sc = getScene(key);
+  if(activeKey && built[activeKey]) built[activeKey].group.visible = false;
+  sc.group.visible = true;
+  activeKey = key;
+
+  scNameEl.textContent = SCENES[key].title;
+  scCapEl.textContent = SCENES[key].cap;
+  renderControls(sc);
+  const fr = frameFor(sc, sc.cam);
+  flyTo(fr.p, fr.t);
+
+  Array.prototype.forEach.call(pickEl.children, function(b){
+    b.classList.toggle('on', b.dataset.k === key);
+  });
+  scStatEl.innerHTML = sc.stat ? sc.stat() : '';
+}
+
+Object.keys(SCENES).forEach(function(k){
+  const b = document.createElement('button');
+  b.textContent = SCENES[k].label;
+  b.dataset.k = k;
+  b.addEventListener('click', function(){ setScene(k); });
+  pickEl.appendChild(b);
+});
+
+/* ---------------- 滚动联动 ---------------- */
+const io = new IntersectionObserver(function(entries){
+  entries.forEach(function(en){
+    if(en.isIntersecting){
+      const k = en.target.dataset.scene;
+      if(k && SCENES[k] && k !== activeKey) setScene(k);
+    }
+  });
+}, {rootMargin: '-38% 0px -38% 0px', threshold: 0});
+
+document.querySelectorAll('section[data-scene]').forEach(function(s){
+  if(SCENES[s.dataset.scene]) io.observe(s);
+});
+
+/* ---------------- 渲染循环 ---------------- */
+function resize(){
+  const w = stageEl.clientWidth, h = stageEl.clientHeight;
+  if(w === 0 || h === 0) return;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+
+let prev = performance.now();
+let statClock = 0;
+
+function animate(now){
+  const dt = Math.min(now - prev, 60);
+  prev = now;
+
+  if(camAnim){
+    let k = (now - camAnim.s) / camAnim.d;
+    if(k > 1) k = 1;
+    const e = 1 - Math.pow(1 - k, 3);
+    camera.position.lerpVectors(camAnim.fp, camAnim.tp, e);
+    controls.target.lerpVectors(camAnim.ft, camAnim.tt, e);
+    if(k >= 1) camAnim = null;
+  }
+
+  const sc = activeKey ? built[activeKey] : null;
+  if(sc && sc.tick) sc.tick(now, dt);
+
+  controls.update();
+  renderer.render(scn, camera);
+
+  statClock += dt;
+  if(statClock > 220){
+    statClock = 0;
+    if(sc && sc.stat) scStatEl.innerHTML = sc.stat();
+  }
+  requestAnimationFrame(animate);
+}
+
+resize();
+setScene('overview');
+if(loading) loading.remove();
+requestAnimationFrame(function(t){ prev = t; animate(t); });
+</script>
+
+<script>
+/* 自测题：独立脚本，即使 3D 引擎加载失败也能用 */
+(function(){
+  var Q = [
+    {
+      q: 'power plan 为什么必须在 placement 之前完成？',
+      o: ['工具流程规定的顺序，没别的原因', 'stripe 会占掉整列/整行的布线轨道，placement 必须知道哪里不能放单元', '因为 placement 需要电源线供电才能计算延迟', '为了先跑 IR 分析省时间'],
+      a: 1,
+      e: '电源条带是贯穿 core 的物理结构，它占用的 routing track 对信号布线是不可用的。placement 阶段要把这些区域当 blockage 处理，CTS 也要避开，所以骨架必须先定。'
+    },
+    {
+      q: '静态 IR drop 的典型 signoff 目标是多少？',
+      o: ['< 1% VDD', '< 5% VDD', '< 20% VDD', '没有统一标准'],
+      a: 1,
+      e: '业界惯例是静态 < 5% VDD、动态 < 10% VDD（动态还含封装 L·di/dt 噪声）。具体数值随工艺和产品等级调整，但量级就是这个范围。'
+    },
+    {
+      q: '为什么电源路径上从不使用单个 via？',
+      o: ['单 via 不符合 DRC', '单 via 电阻大且电流密度易超 EM 限值', '工具不支持打单 via', '单个 via 无法连接相邻层'],
+      a: 1,
+      e: '一个 via 几欧姆，串七八层就是几十欧姆；同时 EM 限值按单个 via 截面积算，大电流下必然超标。所以一律用 via array 并联。'
+    },
+    {
+      q: '相邻两行的电源轨为什么是 VDD / VSS 交替？',
+      o: ['工艺厂规定的颜色区分', '相邻行镜像后 VDD 与 VDD 相邻并合并，自然形成交替', '为了节省 via 数量', '方便布线工具识别'],
+      a: 1,
+      e: '标准单元上下各有一条轨，相邻行做 MX 镜像后上一行的 VDD 与下一行的 VDD 靠在一起合并成一条，于是整个 core 呈现 VDD/VSS 交替。'
+    },
+    {
+      q: '动态 IR 超标，加 decap 有用；静态 IR 超标，加 decap 有用吗？',
+      o: ['同样有用', '基本没用，静态是平均电流引起的直流压降，要靠加宽/加 via', '只在低频时钟下有用', '取决于 decap 类型'],
+      a: 1,
+      e: 'decap 补的是瞬时电流缺口（di/dt），对稳态直流压降没有贡献。静态 IR 超标只能从降低供电路径电阻入手：加 via、加宽 stripe、加密网格。'
+    },
+    {
+      q: '多电源域设计里，最典型的一类致命错误是？',
+      o: ['switch 单元数量过多', '域边界 rail 没切断，两个域的 VDD 被短接导致关不断', 'isolation 单元放在域内', '用了太多 level shifter'],
+      a: 1,
+      e: 'VDD 网络必须在域边界物理切开。若 rail 或 stripe 跨过边界把两个域连在一起，power switch 就形同虚设——关断域照样有电，漏电指标全部失效。'
+    }
+  ];
+
+  var root = document.getElementById('quiz');
+  var scoreEl = document.getElementById('score');
+  var done = 0, right = 0;
+
+  Q.forEach(function(item, qi){
+    var box = document.createElement('div');
+    box.className = 'q';
+    var qt = document.createElement('div');
+    qt.className = 'qt';
+    qt.textContent = (qi + 1) + '. ' + item.q;
+    box.appendChild(qt);
+
+    var opts = document.createElement('div');
+    opts.className = 'opts';
+    var locked = false;
+
+    item.o.forEach(function(txt, oi){
+      var b = document.createElement('button');
+      b.textContent = String.fromCharCode(65 + oi) + '. ' + txt;
+      b.addEventListener('click', function(){
+        if(locked) return;
+        locked = true; done++;
+        if(oi === item.a){ b.classList.add('right'); right++; }
+        else {
+          b.classList.add('wrong');
+          var correct = opts.children[item.a];
+          if(correct) correct.classList.add('right');
+        }
+        exp.classList.add('show');
+        scoreEl.textContent = '已完成 ' + done + '/' + Q.length + ' · 正确 ' + right;
+      });
+      opts.appendChild(b);
+    });
+
+    var exp = document.createElement('div');
+    exp.className = 'exp';
+    exp.textContent = item.e;
+
+    box.appendChild(opts);
+    box.appendChild(exp);
+    root.appendChild(box);
+  });
+})();
+</script>
+</body>
+</html>
