@@ -1409,7 +1409,7 @@ def build_home(lessons, nterm, plan):
 # 这些页面也计学习时长（与 server/app.py 的 EXTRA_STUDY_PAGES 对应）。
 STUDY_SUBPAGES = ("playground", "glossary", "abbr",
                   "cheatsheet", "interview", "search", "progress", "leaderboard",
-                  "3d/placement", "3d/powerplan")
+                  "3d/placement", "3d/powerplan", "3d/floorplan")
 
 
 def subpage(slug, title, lead, body, active="", back=None):
@@ -1849,6 +1849,11 @@ TEACHING3D_LIST = """
   .t3d-card em{font-style:normal;font-size:12.5px;font-weight:600;color:var(--brand);margin-top:4px}
 </style>
 <div class="t3d-grid">
+  <a class="qcard t3d-card" href="/3d/floorplan/">
+    <b>Floorplan</b>
+    <span>布图规划 · 3D 互动教学：die / core / IO / macro 怎么定，利用率与通道一屏看懂。</span>
+    <em>进入学习 →</em>
+  </a>
   <a class="qcard t3d-card" href="/3d/powerplan/">
     <b>Power Plan</b>
     <span>电源规划 · 3D 互动教学：ring / stripe / rail 三级供电网，IR drop 与 EM 一屏看懂。</span>
@@ -1915,6 +1920,9 @@ def teaching3d_shell(src, title):
 def build_teaching3d():
     subpage("3d", "3D教学", "每个课程用 3D 方式讲一个后端环节，点进去就能上手看。",
             TEACHING3D_LIST)
+    subpage("3d/floorplan", "Floorplan", "布图规划 3D 互动教学：die / core / IO / macro 怎么定。",
+            teaching3d_shell("/3d/floorplan/app.html", "Floorplan 3D 互动教学"),
+            active="/3d/", back=("/3d/", "← 3D教学"))
     subpage("3d/powerplan", "Power Plan", "电源规划 3D 互动教学：从 bump 到 rail 的完整供电网。",
             teaching3d_shell("/3d/powerplan/app.html", "Power Plan 3D 互动教学"),
             active="/3d/", back=("/3d/", "← 3D教学"))

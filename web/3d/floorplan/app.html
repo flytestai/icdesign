@@ -1,0 +1,1368 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IC 后端设计 · Floorplan 3D 互动学习</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23fbfcfd'/><rect x='7' y='7' width='7' height='7' fill='%2318a07a'/><rect x='18' y='7' width='7' height='7' fill='%232f7fd0'/><rect x='7' y='18' width='7' height='7' fill='%232f7fd0'/><rect x='18' y='18' width='7' height='7' fill='%23d9901e'/></svg>">
+<style>
+/* 浅色主题：与站点课程页 (web/assets/app.css) 完全同源 —— bg/panel/line/ink 直接对齐，
+   强调色取站点的 brand/mint/amber/red/violet（白底下需加深，亮青在白底不可读） */
+:root{
+  --bg:#fbfcfd; --bg2:#f4f8fc; --panel:#ffffff; --panel2:#f7fafd;
+  --line:#e3e9f0; --line2:#cfd9e4;
+  --tx:#1a2430; --mut:#5d7186; --dim:#8b9cb0;
+  --cy:#18a07a; --am:#d9901e; --bl:#2f7fd0; --rd:#d9534f; --vi:#7a5cd6;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--tx);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased;line-height:1.75;font-size:15px}
+::selection{background:rgba(24,160,122,.18)}
+.wrap{display:grid;grid-template-columns:minmax(420px,46%) 1fr;align-items:start}
+
+/* ---------- 左侧 3D 舞台 ---------- */
+.stage{position:sticky;top:0;height:100vh;overflow:hidden;
+  background:radial-gradient(125% 100% at 28% 0%,#ffffff 0%,#f2f7fc 52%,#e7eff8 100%);
+  border-right:1px solid var(--line)}
+#cv{display:block;width:100%;height:100%;outline:none}
+.stage::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(70% 55% at 50% 45%,transparent 45%,rgba(140,168,196,.13) 100%)}
+.hud{position:absolute;pointer-events:none;z-index:3}
+.hud.top{top:22px;left:24px;max-width:74%}
+.lab{font:600 10px/1 var(--mono);letter-spacing:.26em;color:var(--cy);opacity:.95}
+.hud h1{margin:10px 0 6px;font-size:22px;line-height:1.25;letter-spacing:.01em}
+.hud .cap{margin:0;font-size:12.5px;line-height:1.65;color:var(--mut);max-width:400px}
+.hudStat{margin-top:9px;font:500 11px/1.5 var(--mono);color:var(--am);letter-spacing:.02em}
+.hudStat b{color:var(--cy);font-weight:600}
+.scenePick{position:absolute;top:22px;right:18px;display:flex;flex-direction:column;gap:5px;
+  z-index:4;pointer-events:auto}
+.scenePick button{all:unset;cursor:pointer;font:500 11px/1 var(--mono);color:var(--mut);
+  text-align:right;padding:5px 8px;border-radius:5px;border:1px solid transparent;transition:.18s;white-space:nowrap}
+.scenePick button:hover{color:var(--tx);background:rgba(47,127,208,.08)}
+.scenePick button.on{color:#0b6b52;background:rgba(24,160,122,.13);border-color:rgba(24,160,122,.45);font-weight:600}
+.ctrls{position:absolute;left:24px;bottom:20px;z-index:4;display:flex;flex-wrap:wrap;
+  gap:8px;align-items:center;pointer-events:auto;max-width:calc(100% - 48px)}
+.chip{all:unset;cursor:pointer;font:500 11.5px/1 var(--mono);color:var(--mut);
+  padding:7px 11px;border-radius:99px;border:1px solid var(--line2);background:rgba(255,255,255,.88);
+  transition:.18s;backdrop-filter:blur(6px)}
+.chip:hover{color:var(--tx);border-color:#9fb4c8}
+.chip.on{color:#0b6b52;background:rgba(24,160,122,.14);border-color:rgba(24,160,122,.5);font-weight:600}
+.chip.act{color:var(--am);border-color:rgba(217,144,30,.45)}
+.chip.act:hover{background:rgba(217,144,30,.1)}
+.chip:disabled{opacity:.45;cursor:wait}
+.ctl{display:flex;align-items:center;gap:9px;padding:6px 12px;border-radius:99px;
+  border:1px solid var(--line2);background:rgba(255,255,255,.9);backdrop-filter:blur(6px)}
+.ctl span{font:500 11px/1 var(--mono);color:var(--mut);white-space:nowrap}
+.ctl b{font:600 11px/1 var(--mono);color:var(--cy);min-width:34px;text-align:right}
+.ctl input[type=range]{-webkit-appearance:none;appearance:none;width:96px;height:3px;border-radius:3px;
+  background:linear-gradient(90deg,#b6cee2,#18a07a);outline:none;cursor:pointer}
+.ctl input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:11px;height:11px;border-radius:50%;
+  background:#fff;border:2px solid var(--cy);cursor:pointer;box-shadow:0 1px 3px rgba(20,40,60,.25)}
+/* 图例原来 10px、直接浮在渐变上，全屏看太小也不够醒目：字号放大到 13px，
+   并加一层浅色底托把它从 3D 场景里"托"出来 */
+.legend{position:absolute;right:18px;bottom:20px;z-index:3;pointer-events:none;
+  font:600 13px/1.55 var(--mono);color:var(--mut);text-align:right;
+  background:rgba(255,255,255,.88);backdrop-filter:blur(8px);
+  border:1px solid var(--line);border-radius:10px;padding:10px 13px;
+  box-shadow:0 2px 10px rgba(24,44,66,.07)}
+.legend>div+div{margin-top:3px}
+.legend .bar{width:118px;height:8px;border-radius:4px;margin:8px 0 6px auto;
+  background:linear-gradient(90deg,#2fbf8f,#d9901e,#d9534f)}
+.hint{position:absolute;left:24px;bottom:74px;z-index:3;pointer-events:none;
+  font:400 10.5px/1 var(--mono);color:#a3b4c6;letter-spacing:.06em}
+.loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  font:500 12px/1 var(--mono);color:var(--mut);letter-spacing:.14em;z-index:2}
+
+/* ---------- 右侧文档 ---------- */
+.doc{padding:56px 60px 120px;max-width:820px;min-width:0;overflow-x:hidden;background:var(--bg)}
+.hero{border-bottom:1px solid var(--line);padding-bottom:34px;margin-bottom:44px}
+.hero .tag{font:600 10px/1 var(--mono);letter-spacing:.24em;color:var(--cy)}
+.hero h1{margin:16px 0 14px;font-size:40px;line-height:1.18;letter-spacing:-.02em;font-weight:700;
+  background:linear-gradient(100deg,#0f2438 10%,#18a07a 62%,#2f7fd0 100%);
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.hero p{margin:0;color:var(--mut);font-size:15.5px;max-width:600px}
+section{margin:0 0 58px;scroll-margin-top:24px}
+.kicker{font:600 10px/1 var(--mono);letter-spacing:.2em;color:var(--dim);margin-bottom:12px}
+h2{font-size:25px;line-height:1.35;margin:0 0 16px;letter-spacing:-.01em;font-weight:650}
+h3{font-size:16px;margin:30px 0 8px;color:#243545;font-weight:600}
+h3::before{content:"▸ ";color:var(--cy);opacity:.85}
+p{margin:0 0 13px;color:#3d4d5f}
+p.lead{color:var(--tx);font-size:15.5px}
+strong{color:#12202e;font-weight:600}
+em{color:var(--am);font-style:normal}
+code{font:500 12.5px/1 var(--mono);background:#eef4fb;color:#1f6fbf;
+  padding:2px 5px;border-radius:4px;white-space:nowrap}
+ul,ol{margin:0 0 14px;padding-left:20px;color:#3d4d5f}
+li{margin-bottom:6px}
+li::marker{color:var(--dim)}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:22px 0 6px;
+  font:500 11.5px/1 var(--mono);color:var(--dim)}
+.flow span{padding:6px 9px;border:1px solid var(--line2);border-radius:5px;background:#fff;color:var(--mut)}
+.flow span.hot{color:#0b6b52;background:rgba(24,160,122,.13);border-color:rgba(24,160,122,.5);font-weight:700}
+.flow span.done{color:#8b9cb0}
+.flow i{color:#c2d0de;font-style:normal}
+.card{background:#fff;border:1px solid var(--line);box-shadow:0 1px 2px rgba(24,44,66,.04);
+  border-radius:12px;padding:20px 22px;margin:20px 0}
+.card.warn{border-color:rgba(217,144,30,.38);background:#fffaf1}
+.card.tip{border-color:rgba(24,160,122,.32);background:#f3fbf9}
+.card h4{margin:0 0 8px;font-size:13px;letter-spacing:.06em;color:var(--am);font-weight:600;
+  font-family:var(--mono);text-transform:uppercase}
+.card.tip h4{color:var(--cy)}
+.card p:last-child,.card ul:last-child{margin-bottom:0}
+table{width:100%;border-collapse:collapse;margin:18px 0;font-size:13.5px}
+th{text-align:left;font:600 11px/1.4 var(--mono);letter-spacing:.1em;color:var(--dim);
+  padding:8px 10px;border-bottom:1px solid var(--line2);text-transform:uppercase;font-weight:600}
+td{padding:10px;border-bottom:1px solid var(--line);color:#3d4d5f;vertical-align:top}
+tr:last-child td{border-bottom:none}
+td:first-child{color:#1a2430;font-weight:500;white-space:nowrap}
+td code{font-size:11.5px;background:none;padding:0;color:#0e7c63}
+pre{background:#f6f9fc;border:1px solid var(--line);border-left:2px solid var(--cy);
+  border-radius:8px;padding:15px 17px;overflow-x:auto;margin:16px 0;font-size:12.5px;line-height:1.75}
+pre code{background:none;padding:0;color:#2a4257;font-size:12.5px;white-space:pre}
+pre .c{color:#8fa3b8}
+pre .k{color:#b3701a}
+pre .s{color:#0e7c63}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:18px 0}
+.mini{border:1px solid var(--line);border-radius:10px;padding:14px 16px;background:#fff}
+.mini h5{margin:0 0 6px;font-size:12.5px;color:#22323f;font-weight:600}
+.mini p{margin:0;font-size:12.5px;color:var(--mut);line-height:1.6}
+dl.gloss{margin:18px 0;display:grid;grid-template-columns:auto 1fr;gap:7px 16px;font-size:13.5px;align-items:start}
+dl.gloss dt{font-family:var(--mono);font-size:12px;color:#0e7c63;white-space:nowrap;padding-top:2px}
+dl.gloss dd{margin:0;color:#3d4d5f}
+
+/* quiz */
+.quiz{display:flex;flex-direction:column;gap:14px;margin-top:18px}
+.q{border:1px solid var(--line);border-radius:11px;padding:16px 18px;background:#fff}
+.qt{font-size:14px;color:#1a2430;margin-bottom:11px;font-weight:500}
+.opts{display:flex;flex-direction:column;gap:7px}
+.opts button{all:unset;cursor:pointer;font-size:13px;color:#3d4d5f;padding:8px 12px;border-radius:7px;
+  border:1px solid var(--line2);background:#fbfdff;transition:.16s}
+.opts button:hover{border-color:#9fb4c8;color:#12202e}
+.opts button.right{border-color:rgba(24,160,122,.6);background:rgba(24,160,122,.1);color:#0b6b52}
+.opts button.wrong{border-color:rgba(217,83,79,.5);background:rgba(217,83,79,.08);color:#a83734}
+.exp{display:none;margin-top:10px;font-size:12.5px;color:var(--mut);border-left:2px solid var(--line2);
+  padding-left:11px;line-height:1.65}
+.exp.show{display:block}
+.score{font:600 12px/1 var(--mono);color:var(--am);letter-spacing:.08em;margin-top:16px}
+footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-size:12px;line-height:1.8}
+
+@media (max-width:960px){
+  .wrap{grid-template-columns:1fr}
+  td:first-child{white-space:normal}
+  table{font-size:12.5px}
+  th,td{padding:8px 6px}
+  .stage{position:relative;height:62vh;border-right:none;border-bottom:1px solid var(--line)}
+  .doc{padding:34px 22px 80px}
+  .hero h1{font-size:30px}
+  .scenePick{flex-direction:row;flex-wrap:wrap;right:12px;left:12px;top:auto;bottom:70px;justify-content:flex-start}
+  .scenePick button{text-align:left;font-size:10px;padding:4px 6px}
+  .ctrls{left:12px;bottom:12px}
+  .legend{display:none}
+  .hint{display:none}
+  .grid2{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ============ 3D 舞台 ============ -->
+  <aside class="stage" id="stage">
+    <canvas id="cv"></canvas>
+    <div class="loading" id="loading">LOADING 3D ENGINE …</div>
+
+    <div class="hud top">
+      <div class="lab">3D LAB · FLOORPLAN</div>
+      <h1 id="scName">电源网络全景</h1>
+      <p class="cap" id="scCap"></p>
+      <div class="hudStat" id="scStat"></div>
+    </div>
+
+    <div class="scenePick" id="scenePick"></div>
+    <div class="ctrls" id="ctrls"></div>
+    <div class="hint">拖拽旋转 · 滚轮缩放 · 右键平移</div>
+    <div class="legend" id="legend"></div>
+  </aside>
+
+  <!-- ============ 文档 ============ -->
+  <main class="doc">
+
+    <header class="hero">
+      <div class="tag">DIGITAL PHYSICAL DESIGN · FLOORPLAN</div>
+      <h1>Floorplan：<br>决定这颗芯片长什么样</h1>
+      <p>placement 定单元位置、CTS 定节奏、routing 定通路——但它们全都在 <strong>floorplan 画好的框里</strong>干活。core 有多大、macro 摆哪儿、IO 朝哪边，这一步定下来的东西，后面 80% 的时序和拥塞问题都已经决定了。本页用 8 个 3D 场景拆开它。</p>
+    </header>
+
+    <section id="s-what" data-scene="overview">
+      <div class="kicker">01 / 定义与定位</div>
+      <h2>Floorplan 在决定什么</h2>
+      <p class="lead">Floorplan（布图规划）是把「逻辑」变成「一块有尺寸的硅片」的第一步。它回答四个问题：<strong>芯片多大、core 放哪儿、macro 摆哪里、IO 从哪边进出</strong>。</p>
+      <p>这一步之所以叫「规划」而不是「布局」，是因为它处理的是<em>量级为毫米</em>的决策：die 每大 1 mm²，成本就多一份；core 里留一条不该有的窄缝，可能就是全局布线拥塞的起点。而 placement 处理的是微米级、CTS 处理的是皮秒级——它们只能在 floorplan 给的舞台上腾挪。</p>
+      <table>
+        <tr><th>决策</th><th>影响什么</th><th>做错的代价</th></tr>
+        <tr><td>Die / Core 尺寸</td><td>成本、封装、可用布线资源</td><td>面积浪费直接烧钱；太小则布不通</td></tr>
+        <tr><td>Utilization</td><td>密度、拥塞、时序收敛难度</td><td>过高布不通，过低浪费面积</td></tr>
+        <tr><td>Macro 位置</td><td>数据流方向、通道、pin 可达性</td><td>通道不足 → 后期无法修复</td></tr>
+        <tr><td>IO 位置</td><td>封装打线、信号完整性、ESD</td><td>改 IO 等于改封装，几乎不可能</td></tr>
+      </table>
+      <div class="card warn">
+        <h4>为什么这一步最不能返工</h4>
+        <p>改 die size 要重跑整个流程（所有 cell 坐标失效）；改 macro 位置会让已经收敛的时序全部重来；改 IO 位置意味着改封装和 pad frame，通常是下一个版本的事。所以 floorplan 的核心动作不是「画」，而是<strong>反复评估</strong>：trial route 看拥塞、快速时序看路径、面积账算清楚，再定稿。</p>
+      </div>
+      <h3>它在流程里的位置</h3>
+      <div class="flow">
+        <span class="done">网表 / DEF / 库</span><i>→</i>
+        <span class="hot">floorplan<br>die·core·macro·IO</span><i>→</i>
+        <span>power plan</span><i>→</i>
+        <span>placement</span><i>→</i>
+        <span>CTS</span><i>→</i>
+        <span>route</span>
+      </div>
+      <p>注意 power plan 紧跟在 floorplan 后面：因为电源 ring 要贴 core 边界、stripe 要避开 macro、rail 要跟着 row 走——<strong>floorplan 一改，power plan 全部要重画</strong>。这两步通常是一起迭代的。</p>
+    </section>
+
+    <section id="s-hier" data-scene="overview">
+      <div class="kicker">02 / 结构层级</div>
+      <h2>Die · Core · IO · Macro：四个圈</h2>
+      <p class="lead">一颗芯片从外到内是四层嵌套结构，记住这个层级，后面所有概念都能对上位置。</p>
+      <table>
+        <tr><th>名称</th><th>含义</th><th>说明</th></tr>
+        <tr><td>Die</td><td>整块硅片的边界</td><td>切片道（scribe line）之内的全部区域，决定芯片面积与成本</td></tr>
+        <tr><td>IO ring</td><td>die 边缘一圈 pad / bump</td><td>信号进出、电源引入；打线封装用 pad，倒装用 bump</td></tr>
+        <tr><td>Core</td><td>真正放标准单元和 macro 的区域</td><td>四周要留边（core-to-IO 间距），这部分面积不产生逻辑</td></tr>
+        <tr><td>Macro / Block</td><td>core 内的大块硬核</td><td>SRAM、PLL、模拟 IP；位置一旦定下不可轻易移动</td></tr>
+        <tr><td>Row / Site</td><td>core 内的标准单元行</td><td>由 core 高度决定行数，行高由库决定</td></tr>
+      </table>
+      <div class="card tip">
+        <h4>一个常被忽略的量</h4>
+        <p><strong>core-to-IO 间距</strong>（core 边界到 IO ring 内侧的距离）不是随便留的：这里要过 IO 的电源/地环、ESD 器件、以及从 IO 到 core 的信号线。太窄会导致 IO 出线挤成一团，是初次流片最常见的 DRC / 拥塞来源。</p>
+      </div>
+      <h3>行数是怎么来的</h3>
+      <p>core 高度 ÷ 标准单元行高（site height，常见 0.9~2.4 μm 视工艺而变）≈ 行数。行数必须是整数，所以 core 高度通常会被<strong>吸附到行高的整数倍</strong>——不然最后一行会切掉半个单元，工具只能留空隙。</p>
+    </section>
+
+    <section id="s-size" data-scene="util">
+      <div class="kicker">03 / 尺寸计算</div>
+      <h2>Die 与 Core 尺寸怎么算</h2>
+      <p class="lead">尺寸不是拍脑袋定的，它由三个数推出来：<strong>标准单元总面积、目标利用率、长宽比</strong>。</p>
+      <pre><code><span class="c"># 核心公式</span>
+core_area  = std_cell_area / utilization
+core_w     = sqrt(core_area * aspect_ratio)
+core_h     = sqrt(core_area / aspect_ratio)
+die_w      = core_w + 2 * (io_ring_w + core_to_io_gap)
+die_h      = core_h + 2 * (io_ring_w + core_to_io_gap)
+</code></pre>
+      <p>举个量级：单元总面积 1.0 mm²、目标利用率 70%，则 core ≈ 1.43 mm²，取 1:1 就是 1.2 mm × 1.2 mm；再加上两边各 60 μm 的 IO 与边距，die 约 1.32 mm 见方。</p>
+      <div class="card warn">
+        <h4>别忘了 macro 也占面积</h4>
+        <p>上面公式里的 <code>std_cell_area</code> 只算标准单元。<strong>macro 占的面积要单独加进去</strong>，而且 macro 周围的 halo、通道都无法放单元，实际可用面积要比理论值再打折。经验做法是算完之后再留 5%~10% 余量，然后用 trial route 验证。</p>
+      </div>
+      <h3>长宽比（aspect ratio）</h3>
+      <p>面积相同的情况下，<strong>正方形周长最小</strong>。周长小意味着最长连线短、布线资源分布均匀，所以 1:1 是最理想的。但实际会被封装形式、pad frame、系统板级布局限制，常见在 1:1 到 1:2 之间。极端比例（如 1:3）会导致长边方向连线过长、时序难收敛。</p>
+    </section>
+
+    <section id="s-util" data-scene="util">
+      <div class="kicker">04 / 利用率</div>
+      <h2>Utilization：一个数字定生死</h2>
+      <p class="lead">利用率 = 标准单元总面积 ÷ core 面积。它是 floorplan 里最敏感的一个旋钮：<strong>调高省面积，但布线和时序会一起崩</strong>。</p>
+      <table>
+        <tr><th>利用率</th><th>结果</th><th>适用场景</th></tr>
+        <tr><td>&lt; 50%</td><td>布线宽松，但面积浪费、成本高</td><td>几乎不用；除非有特殊 IP 需求</td></tr>
+        <tr><td>60%~70%</td><td>较好平衡，布线有呼吸空间</td><td>常规设计起点</td></tr>
+        <tr><td>70%~80%</td><td>需要精细的 placement 与布线优化</td><td>面积敏感产品</td></tr>
+        <tr><td>&gt; 85%</td><td>拥塞严重，通常布不通</td><td>只在极小规模或特殊结构下成立</td></tr>
+      </table>
+      <p>拖动「利用率」滑块，看 core 边界如何收缩：利用率越高，core 越小、单元越挤，<em>留给定单元挪动的空间也就越少</em>。</p>
+      <div class="card tip">
+        <h4>局部密度比整体利用率更关键</h4>
+        <p>整体 65% 也可能布不通——只要某个区域局部密度到了 95%。所以 floorplan 阶段一定要看 <strong>density map</strong>，把高密度区和 macro 出口错开。这也是为什么 macro 不能随便塞在 core 中间。</p>
+      </div>
+      <h3>几个影响利用率的因素</h3>
+      <ul>
+        <li><strong>布线层数</strong>：层数少 → 每层要承担更多布线 → 利用率必须降低</li>
+        <li><strong>单元类型</strong>：大量小面积组合逻辑可以撑高利用率；多路选择器/缓冲器密集则要降</li>
+        <li><strong>时钟树</strong>：CTS 会插入大量 buffer，占用额外面积（经验值 +5%~15%）</li>
+        <li><strong>电源 stripe</strong>：吃掉的 routing track 相当于变相降低可用利用率</li>
+      </ul>
+    </section>
+
+    <section id="s-io" data-scene="io">
+      <div class="kicker">05 / IO 规划</div>
+      <h2>IO Ring：芯片对外的接口，也是最难改的部分</h2>
+      <p class="lead">IO pad 沿 die 边缘排一圈，位置由<strong>封装打线、板级走线、信号流向</strong>共同决定。它和 core 里的东西不一样：改一个 pad 位置，可能整套封装基板都要重做。</p>
+      <h3>关键约束</h3>
+      <ul>
+        <li><strong>pad 间距</strong>：受打线角度、ESD 规则、封装最小 pitch 约束，通常 40~80 μm</li>
+        <li><strong>电源/地比例</strong>：一般每 4~8 个信号 pad 配一对 VDD/VSS，保证回流路径短</li>
+        <li><strong>顺序</strong>：按信号流向排列，相关信号相邻，减少交叉</li>
+        <li><strong>corner cell</strong>：四角必须放专用 corner 单元，不能直接拐弯</li>
+        <li><strong>filler</strong>：pad 之间空隙要填 filler，否则 DRC 不过</li>
+      </ul>
+      <p>拖动「pad 数量」滑块，看 pad 变密时间距如何收缩、以及电源 pad 该按什么比例插入。</p>
+      <div class="card warn">
+        <h4>倒装（flip-chip）与打线（wire-bond）的区别</h4>
+        <p>打线封装的 pad 只能在 die 边缘，信号要先从 core 拉到边缘，路径长、电感大；倒装封装的 bump 可以铺在 die 内部任何位置，供电和信号都短得多，是现代高性能芯片的默认选择。但倒装需要 RDL 和 bump 阵列规划，floorplan 阶段就要把 bump 位置一起定下来。</p>
+      </div>
+    </section>
+
+    <section id="s-macro" data-scene="macro">
+      <div class="kicker">06 / Macro 摆放</div>
+      <h2>Macro：摆对了就成功一半</h2>
+      <p class="lead">SRAM、PLL、模拟 IP 这些 macro 面积大、位置固定、pin 位置固定，它们决定了核心区域的<strong>形状</strong>。标准单元只能被塞进 macro 之间剩下的空间里。</p>
+      <h3>六个摆放原则</h3>
+      <ol>
+        <li><strong>靠边靠角</strong>：贴着 core 边界摆，让中间留出连续矩形区域给标准单元</li>
+        <li><strong>成组</strong>：相关 macro 靠近（同一数据通路上的 SRAM、同一时钟域的 IP）</li>
+        <li><strong>对齐</strong>：同排 macro 高度/边界对齐，避免产生无法利用的细长缝隙</li>
+        <li><strong>pin 朝内</strong>：macro 的信号 pin 朝向 core 内部，否则连线要绕一圈</li>
+        <li><strong>别放中间</strong>：core 正中的 macro 会把标准单元区切成两半，布线必须绕行</li>
+        <li><strong>留通道</strong>：macro 之间和 macro 与 core 边界之间必须留出布线通道</li>
+      </ol>
+      <p>拖动「通道宽度」滑块，看 macro 之间的可用空间怎么变化——通道太窄时，穿越这条通道的连线会立刻形成拥塞。</p>
+    </section>
+
+    <section id="s-channel" data-scene="macro">
+      <div class="kicker">07 / Macro Channel</div>
+      <h2>通道：macro 之间那条命脉</h2>
+      <p class="lead">macro 之间的空隙不只是「空着」，它是穿越这条缝的所有 net 的唯一通路。通道宽度由三个量决定：<strong>穿越 net 数量、可用布线层数、以及电源 stripe 占用的轨道</strong>。</p>
+      <table>
+        <tr><th>通道过窄</th><th>通道过宽</th></tr>
+        <tr><td>穿越 net 挤不下，局部 overflow</td><td>浪费面积，可能挤压其它区域</td></tr>
+        <tr><td>布线绕行，线长增加，时序恶化</td><td>core 变大，成本上升</td></tr>
+        <tr><td>DRC 间距违规风险高</td><td>通常不是问题</td></tr>
+      </table>
+      <div class="card tip">
+        <h4>经验值</h4>
+        <p>先按 <code>穿越 net 数 × 每 net 所需轨道 / 层数</code> 估算，再留 30% 余量。实际项目里更常用的是：摆完 macro 先跑一次 trial route，看 channel 区域的 overflow 值，超了就挪 macro 或加宽通道——这是 floorplan 阶段最高效的验证手段。</p>
+      </div>
+      <h3>通道里的电源</h3>
+      <p>别忘了 power plan 的 stripe 会穿过这些通道。一条 1.5 μm 宽的 stripe 加上间距，可能吃掉 3~4 条布线轨道。所以通道宽度要<strong>同时算上电源占位</strong>，这是 floorplan 与 power plan 必须一起迭代的原因。</p>
+    </section>
+
+    <section id="s-halo" data-scene="halo">
+      <div class="kicker">08 / Halo</div>
+      <h2>Halo / Keepout：macro 的安全距离</h2>
+      <p class="lead">halo 是 macro 周围一圈<strong>禁止放标准单元</strong>的区域。它不是 DRC 要求，而是为了保证 macro 的 pin 有地方出线、以及它的电源能接上。</p>
+      <h3>为什么要留</h3>
+      <ul>
+        <li><strong>pin 出线</strong>：macro pin 密集的一侧，没有 halo 会导致线全部挤在 pin 口</li>
+        <li><strong>电源连接</strong>：macro 的电源 pin 需要在边界附近接 stripe</li>
+        <li><strong>避免贴合</strong>：单元紧贴 macro 会让局部密度爆表</li>
+      </ul>
+      <p>拖动「halo 宽度」滑块，看被 halo 挤掉的可放置区域如何变化：halo 太小布不通，太大直接浪费面积。</p>
+      <div class="card warn">
+        <h4>halo 不是通用的</h4>
+        <p>同一种 macro 在不同侧需要的 halo 完全不同：<strong>pin 密集侧</strong>要宽，<strong>无 pin 侧</strong>可以窄甚至为零。所以先进工具都支持 per-side halo（<code>setPlaceMode -placeHalo</code> 或 macro 属性里按边设置），一刀切设定会白白浪费面积。</p>
+      </div>
+    </section>
+
+    <section id="s-orient" data-scene="orient">
+      <div class="kicker">09 / 朝向</div>
+      <h2>Orientation：八种摆法，只有几种能用</h2>
+      <p class="lead">macro 可以绕 Z 轴旋转（R0 / R90 / R180 / R270）和镜像（MX / MY）。选错朝向的后果很直接：<strong>pin 朝着 core 外面，所有连线都要绕半圈</strong>。</p>
+      <table>
+        <tr><th>朝向</th><th>含义</th><th>什么时候用</th></tr>
+        <tr><td>R0</td><td>原始方向</td><td>默认，pin 在右侧时放 core 左半区</td></tr>
+        <tr><td>MX</td><td>上下镜像</td><td>电源 pin 位置需要对齐 rail 时</td></tr>
+        <tr><td>MY</td><td>左右镜像</td><td>放在 core 右半区，让 pin 朝左</td></tr>
+        <tr><td>R180</td><td>旋转 180°</td><td>上下两端都要用同一个 macro 时</td></tr>
+        <tr><td>R90 / R270</td><td>旋转 90°</td><td>少见：会让 pin 方向与布线层方向冲突，通常避免</td></tr>
+      </table>
+      <p>点左下角的按钮切换朝向，看 macro 的 pin（橙色小方块）指向哪里。<em>判断标准很简单：pin 应该朝着 core 中心方向。</em></p>
+      <div class="card tip">
+        <h4>一个实务细节</h4>
+        <p>大部分 SRAM 的电源 pin 在左右两侧、信号 pin 在上下两侧。摆放时除了看信号 pin，还要确认<strong>电源 pin 能对上 power stripe</strong>——否则后面 sroute 时 macro 电源接不上，只能回头挪位置。</p>
+      </div>
+    </section>
+
+    <section id="s-aspect" data-scene="aspect">
+      <div class="kicker">10 / 形状</div>
+      <h2>Aspect Ratio：正方形为什么最优</h2>
+      <p class="lead">面积固定时，正方形的周长最小。而芯片内部的平均连线长度、最长路径、边界布线的绕行量，都和周长正相关。</p>
+      <table>
+        <tr><th>长宽比</th><th>周长（面积=1）</th><th>影响</th></tr>
+        <tr><td>1:1</td><td>4.00</td><td>最优，布线资源分布均匀</td></tr>
+        <tr><td>1:1.5</td><td>4.08</td><td>可接受</td></tr>
+        <tr><td>1:2</td><td>4.24</td><td>长边方向连线变长，时序压力上升</td></tr>
+        <tr><td>1:3</td><td>4.62</td><td>明显恶化，通常只在特殊封装约束下使用</td></tr>
+      </table>
+      <p>拖动滑块改变长宽比，看周长与对角线如何变化，以及长边方向上那条「最长路径」被拉长了多少。</p>
+      <div class="card warn">
+        <h4>真正的约束往往来自外部</h4>
+        <p>理论上都想要正方形，但实际上：封装基板尺寸、pad frame 的标准化、甚至机箱里的板级布局，都会反过来限制 die 的形状。所以 floorplan 工程师经常是在「系统给的形状」里尽量优化，而不是自由选择。</p>
+      </div>
+    </section>
+
+    <section id="s-block" data-scene="block">
+      <div class="kicker">11 / 层次化</div>
+      <h2>Partition：大芯片怎么切块</h2>
+      <p class="lead">芯片规模一大，一次做完整的 flatten 流程跑不动（工具能力、迭代时间都不允许）。做法是把设计切成若干 <strong>block</strong>，每个 block 独立做 floorplan / placement / CTS / route，最后在顶层拼起来。</p>
+      <h3>切块的四个原则</h3>
+      <ol>
+        <li><strong>形状接近方形</strong>：周长小，block 内部连线短</li>
+        <li><strong>沿逻辑边界切</strong>：同一功能模块尽量不切开，减少跨 block net</li>
+        <li><strong>跨块 net 最少</strong>：跨块连线要走顶层金属，资源紧张且延迟大</li>
+        <li><strong>规模均衡</strong>：各 block 面积/单元数接近，避免某个 block 成为瓶颈</li>
+      </ol>
+      <p>点击左下角切换 block 划分方案，看不同的切法如何改变跨块连线的数量与长度。</p>
+      <div class="card tip">
+        <h4>pin 放在哪</h4>
+        <p>block 的 pin 位置决定了顶层连线的走向。<strong>原则是：从哪边来就放在哪边</strong>——上游 block 在左边，输入 pin 就放在 block 的左侧。把所有 pin 都堆在一边是新手常见错误，会让顶层布线全部绕行。</p>
+      </div>
+    </section>
+
+    <section id="s-check" data-scene="overview">
+      <div class="kicker">12 / 流程与检查</div>
+      <h2>标准 floorplan 流程与六道检查</h2>
+      <div class="flow">
+        <span class="hot">① 定 die / core</span><i>→</i>
+        <span>② IO ring</span><i>→</i>
+        <span>③ Macro</span><i>→</i>
+        <span>④ Halo / blockage</span><i>→</i>
+        <span>⑤ power plan</span><i>→</i>
+        <span>⑥ 评估迭代</span>
+      </div>
+      <pre><code><span class="c"># Innovus 典型流程骨架（参数随工艺与项目变化）</span>
+<span class="k">initializeFloorplan</span> -site core -die 1200 1200 \
+  -core 1080 1080 -coreToLeft 60 -coreToRight 60 \
+  -coreToTop 60 -coreToBottom 60
+
+<span class="c"># 摆 macro：位置 + 朝向 + halo</span>
+<span class="k">placeInstance</span> u_sram0 120 240 R0 -fixed
+<span class="k">setObjFPlanBox</span> u_sram0 {120 240 420 640}
+
+<span class="c"># 电源（详见 Power Plan 课件）</span>
+addRing / addStripe / sroute
+
+<span class="c"># 评估</span>
+<span class="k">trialRoute</span>            <span class="c"># 快速布线，看拥塞</span>
+checkFloorplan
+</code></pre>
+      <table>
+        <tr><th>#</th><th>检查项</th><th>不过会怎样</th></tr>
+        <tr><td>1</td><td>die / core 尺寸与利用率复核</td><td>面积浪费或后期布不通</td></tr>
+        <tr><td>2</td><td>core 高度是行高整数倍</td><td>末尾留半行空隙</td></tr>
+        <tr><td>3</td><td>macro 全部 fixed 且无重叠</td><td>placement 阶段被挪走，时序全变</td></tr>
+        <tr><td>4</td><td>macro 通道 + halo 合理</td><td>局部拥塞、pin 出不来</td></tr>
+        <tr><td>5</td><td>trialRoute overflow ≈ 0</td><td>全局布线布不通</td></tr>
+        <tr><td>6</td><td>IO pad 顺序 / 电源比例 / corner</td><td>改封装，DRC 违规</td></tr>
+      </table>
+      <div class="card warn">
+        <h4>三个血泪教训</h4>
+        <ul>
+          <li><em>macro 没 fixed</em>：placement 把 macro 挪了几十微米，CTS 之后时序全崩，回不到原方案</li>
+          <li><em>core 高度没对齐行高</em>：最后一行剩 0.3 个单元高，整条带用不了</li>
+          <li><em>只算 std cell 没算 macro</em>：面积估小 20%，做到 routing 才发现布不下</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="s-gloss" data-scene="overview">
+      <div class="kicker">13 / 术语</div>
+      <h2>名词速查</h2>
+      <dl class="gloss">
+        <dt>Die</dt><dd>整块硅片边界，决定芯片面积与成本</dd>
+        <dt>Core</dt><dd>放置标准单元与 macro 的可用区域，四周留 core-to-IO 间距</dd>
+        <dt>IO ring</dt><dd>die 边缘一圈 pad 或 bump，负责信号与电源进出</dd>
+        <dt>Utilization</dt><dd>标准单元总面积 ÷ core 面积，常规目标 60%~75%</dd>
+        <dt>Aspect ratio</dt><dd>core 或 die 的长宽比，1:1 周长最小、最理想</dd>
+        <dt>Macro</dt><dd>SRAM / PLL / 模拟 IP 等硬核，位置与 pin 固定</dd>
+        <dt>Halo</dt><dd>macro 周围禁止放单元的保护区，保证 pin 出线与电源连接</dd>
+        <dt>Channel</dt><dd>macro 之间或 macro 与边界之间的布线通道</dd>
+        <dt>Orientation</dt><dd>macro 的旋转/镜像朝向，决定 pin 指向</dd>
+        <dt>Blockage</dt><dd>显式禁止放置或布线的区域（placement / routing blockage）</dd>
+        <dt>Partition</dt><dd>把大设计切成多个 block 分别实现</dd>
+        <dt>trialRoute</dt><dd>快速试布线，floorplan 阶段评估拥塞的主要手段</dd>
+      </dl>
+    </section>
+
+    <section id="s-quiz" data-scene="null">
+      <div class="kicker">14 / 自测</div>
+      <h2>检验一下</h2>
+      <div class="quiz" id="quiz"></div>
+      <div class="score" id="score">已完成 0/6</div>
+    </section>
+
+    <footer>
+      内容基于通用数字后端流程整理：层次结构、IR/EM 判据对应主流工艺 signoff 惯例；工具侧概念对应 Innovus / ICC2 / RedHawk / Voltus，具体命令与默认值随版本变化。<br>
+      3D 场景为教学抽象模型，比例与真实版图无关。
+    </footer>
+
+  </main>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const stageEl  = document.getElementById('stage');
+const canvas   = document.getElementById('cv');
+const loading  = document.getElementById('loading');
+const scNameEl = document.getElementById('scName');
+const scCapEl  = document.getElementById('scCap');
+const scStatEl = document.getElementById('scStat');
+const ctrlsEl  = document.getElementById('ctrls');
+const pickEl   = document.getElementById('scenePick');
+const legendEl = document.getElementById('legend');
+
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+const scn = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 300);
+camera.position.set(16, 13, 20);
+
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.dampingFactor = 0.085;
+controls.minDistance = 5;
+controls.maxDistance = 70;
+controls.maxPolarAngle = Math.PI * 0.495;
+controls.target.set(0, 0.5, 0);
+
+/* 灯光/网格按浅色底重调：半球光的地面色由近黑改浅（否则物体底/侧面发黑），
+   环境光抬亮，网格由深蓝改浅灰蓝（深网格在 #fbfcfd 上会显脏） */
+scn.add(new THREE.HemisphereLight(0xffffff, 0xdfe8f2, 1.5));
+const dl1 = new THREE.DirectionalLight(0xffffff, 1.35); dl1.position.set(14, 20, 11); scn.add(dl1);
+const dl2 = new THREE.DirectionalLight(0xbcd8f5, 0.5); dl2.position.set(-16, 9, -13); scn.add(dl2);
+
+const grid = new THREE.GridHelper(60, 60, 0xb9cbdb, 0xdae4ee);
+grid.position.y = -0.45;
+grid.material.transparent = true; grid.material.opacity = 0.85;
+scn.add(grid);
+
+/* ---------------- 基础工具 ---------------- */
+const boxGeo   = new THREE.BoxGeometry(1, 1, 1);
+const boxEdges = new THREE.EdgesGeometry(boxGeo);
+const dummy    = new THREE.Object3D();
+
+const matCache = new Map();
+function mat(color, o){
+  o = o || {};
+  const key = color + '|' + (o.r||'') + '|' + (o.m||'') + '|' + (o.tr?1:0) + '|' + (o.op||'');
+  if(!matCache.has(key)){
+    matCache.set(key, new THREE.MeshStandardMaterial({
+      color: color,
+      roughness: o.r !== undefined ? o.r : 0.62,
+      metalness: o.m !== undefined ? o.m : 0.26,
+      transparent: !!o.tr,
+      opacity: o.op !== undefined ? o.op : 1
+    }));
+  }
+  return matCache.get(key);
+}
+const lineCache = new Map();
+function matLine(c, op){
+  op = op === undefined ? 0.55 : op;
+  const k = c + '|' + op;
+  if(!lineCache.has(k)) lineCache.set(k, new THREE.LineBasicMaterial({color:c, transparent:true, opacity:op}));
+  return lineCache.get(k);
+}
+function bx(w, h, d, x, y, z, color, o){
+  o = o || {};
+  x = x || 0; y = y || 0; z = z || 0;
+  const m = new THREE.Mesh(boxGeo, mat(color || 0x2c4a63, o));
+  m.scale.set(w, h, d);
+  m.position.set(x, y, z);
+  if(o.edge) m.add(new THREE.LineSegments(boxEdges, matLine(o.edge, o.eop)));
+  return m;
+}
+function edgeBox(w, h, d, x, y, z, color, op){
+  const e = new THREE.LineSegments(boxEdges, matLine(color, op === undefined ? 0.7 : op));
+  e.scale.set(w, h, d); e.position.set(x, y, z);
+  return e;
+}
+function polyline(pts, color, op){
+  const g = new THREE.BufferGeometry().setFromPoints(pts.map(p => new THREE.Vector3(p[0], p[1], p[2])));
+  return new THREE.Line(g, matLine(color, op === undefined ? 0.5 : op));
+}
+function rnd(a, b){ return a + Math.random() * (b - a); }
+
+/* 动态改色要用独立材质，不能走 mat() 缓存（缓存按颜色 key，改一个会串一片） */
+function matDyn(color, o){
+  o = o || {};
+  return new THREE.MeshStandardMaterial({
+    color: color,
+    roughness: o.r !== undefined ? o.r : 0.62,
+    metalness: o.m !== undefined ? o.m : 0.26,
+    transparent: !!o.tr,
+    opacity: o.op !== undefined ? o.op : 1
+  });
+}
+
+/* 电源网络配色（与站内 mint/brand 一致，另加一套 rai 层灰蓝） */
+const C_VDD = 0x18a07a, C_VSS = 0x7a8fa6, C_STRIPE = 0x2f7fd0,
+      C_HOT = 0xd9534f, C_WARN = 0xd9901e, C_VIA = 0xb3701a,
+      C_CORE = 0xf2f6fa, C_EDGE = 0xcfd9e4;
+
+/* ---------------- 场景 1：Die / Core / IO 层级 ---------------- */
+function buildOverview(){
+  const g = new THREE.Group();
+  const D = 20, C = 16.6;
+
+  // die 底板（浅灰），core 区域压一块更亮的白板并描薄荷边，一眼分出"硅片边界"与"可用区"
+  g.add(bx(D, 0.3, D, 0, -0.16, 0, 0xe4eaf0, {edge:0xc4d0dc, eop:0.9}));
+  g.add(bx(C, 0.34, C, 0, -0.14, 0, 0xffffff, {edge:0x18a07a, eop:0.75}));
+
+  // IO pad：沿 die 边缘一圈，每 6 个插一对电源 pad
+  let idx = 0;
+  const step = 1.15;
+  for(let p = -D / 2 + 1.1; p <= D / 2 - 1.1; p += step){
+    const isPwr = (idx % 6 === 0);
+    const c = isPwr ? 0x18a07a : 0xb9c9d8;
+    g.add(bx(0.8, 0.34, 0.9, p, 0.02, -D / 2 - 0.55, c));
+    g.add(bx(0.8, 0.34, 0.9, p, 0.02,  D / 2 + 0.55, c));
+    g.add(bx(0.9, 0.34, 0.8, -D / 2 - 0.55, 0.02, p, c));
+    g.add(bx(0.9, 0.34, 0.8,  D / 2 + 0.55, 0.02, p, c));
+    idx++;
+  }
+  // 四角 corner cell
+  [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(function(s){
+    g.add(bx(1.0, 0.36, 1.0, s[0] * (D / 2 + 0.55), 0.03, s[1] * (D / 2 + 0.55),
+      0x7a5cd6, {edge:0x4f3a96, eop:0.7}));
+  });
+
+  // macro：四角各一块（蓝），代表 SRAM / IP
+  [[-5.6, -5.4, 4.4, 3.2], [5.6, -5.2, 3.8, 3.4], [-5.4, 5.6, 4.0, 2.8], [5.4, 5.4, 4.2, 3.0]]
+    .forEach(function(m){
+      g.add(bx(m[2], 0.9, m[3], m[0], 0.32, m[1], 0x1b3247,
+        {edge:0x4f9ec4, eop:0.5, r:0.5, m:0.3}));
+    });
+
+  // 标准单元区：用小方块阵列示意密度（只在中间区域）
+  for(let x = -3.6; x <= 3.6; x += 0.62){
+    for(let z = -7.4; z <= 7.4; z += 0.62){
+      if(Math.abs(x) < 1.6 && Math.abs(z) < 1.6) continue;
+      g.add(bx(0.44, 0.2, 0.44, x, 0.06, z, 0x9fbdd6));
+    }
+  }
+
+  return {
+    group: g,
+    legend: '<div style="color:#18a07a">■ 电源 pad / core 边界</div>' +
+            '<div style="color:#b9c9d8">■ 信号 pad</div>' +
+            '<div style="color:#7a5cd6">■ corner cell</div>' +
+            '<div style="color:#1b3247">■ macro（SRAM / IP）</div>' +
+            '<div style="color:#9fbdd6">▮ 标准单元区</div>',
+    stat: function(){ return 'die <b>20×20</b> · core <b>16.6×16.6</b> · 四角 macro'; },
+    cam: {p: [26, 22, 28], t: [0, 0.3, 0]}
+  };
+}
+
+/* ---------------- 场景 2：利用率 ---------------- */
+function buildUtil(){
+  const g = new THREE.Group();
+  const N = 10, cellStep = 0.82, span = (N - 1) * cellStep;   // 单元区总宽固定
+
+  // 单元阵列：面积固定，代表"设计本身的大小"
+  const cellG = new THREE.Group();
+  g.add(cellG);
+  const start = -span / 2;
+  for(let i = 0; i < N; i++){
+    for(let j = 0; j < N; j++){
+      cellG.add(bx(0.64, 0.3, 0.64, start + i * cellStep, 0.15, start + j * cellStep,
+        0xbdd4e6, {edge:0x9fb8cc, eop:0.4}));
+    }
+  }
+
+  // core 框：边长 = 单元区 / sqrt(util)。util 越高框越小，最后紧贴单元
+  const coreG = new THREE.Group();
+  g.add(coreG);
+  let util = 0.7;
+
+  function drawCore(){
+    while(coreG.children.length) coreG.remove(coreG.children[0]);
+    const side = (span + 0.9) / Math.sqrt(util);
+    coreG.add(bx(side, 0.22, side, 0, -0.02, 0, 0xffffff, {edge:0x18a07a, eop:0.85}));
+    // 边框抬高一点画一圈"墙"，避免被单元盖住
+    const t = 0.1, h = 0.36;
+    coreG.add(bx(side, h, t, 0, h / 2, -side / 2, 0x18a07a, {tr:1, op:0.55}));
+    coreG.add(bx(side, h, t, 0, h / 2,  side / 2, 0x18a07a, {tr:1, op:0.55}));
+    coreG.add(bx(t, h, side, -side / 2, h / 2, 0, 0x18a07a, {tr:1, op:0.55}));
+    coreG.add(bx(t, h, side,  side / 2, h / 2, 0, 0x18a07a, {tr:1, op:0.55}));
+  }
+  drawCore();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'range', label: '利用率', min: 0.5, max: 0.95, step: 0.01, value: util,
+      fmt: function(v){ return (v * 100).toFixed(0) + '%'; },
+      on: function(v){ util = v; drawCore(); }
+    }],
+    legend: '<div style="color:#18a07a">■ core 边界</div>' +
+            '<div style="color:#bdd4e6">■ 标准单元（总面积固定）</div>',
+    stat: function(){
+      const side = (span + 0.9) / Math.sqrt(util);
+      const warn = util > 0.85 ? ' · <b style="color:#d9534f">过高，布线会崩</b>'
+                : (util < 0.55 ? ' · 偏浪费面积' : ' · 合理区间');
+      return 'core 边长 <b>' + (side * 60).toFixed(0) + ' μm</b>（示意） · ' +
+             (util * 100).toFixed(0) + '%' + warn;
+    },
+    cam: {p: [15, 15, 17], t: [0, 0.2, 0]}
+  };
+}
+
+/* ---------------- 场景 3：Macro 通道 ---------------- */
+function buildMacro(){
+  const g = new THREE.Group();
+  const CW = 18, CD = 16;
+  g.add(bx(CW, 0.26, CD, 0, -0.13, 0, 0xffffff, {edge:0x18a07a, eop:0.8}));
+
+  let ch = 1.2;                    // 通道宽度（3D 单位）
+  const macG = new THREE.Group();
+  g.add(macG);
+
+  // 左右各两组 macro（上下各一），中间留标准单元区
+  function drawMacro(){
+    while(macG.children.length) macG.remove(macG.children[0]);
+    const mw = 3.0, mh = 5.6;
+    const lx = -CW / 2 + mw / 2 + 0.2;
+    const rx =  CW / 2 - mw / 2 - 0.2;
+    [-1, 1].forEach(function(s){
+      const z = s * (mh / 2 + 0.9);
+      macG.add(bx(mw, 0.85, mh, lx, 0.3, z, 0x1b3247, {edge:0x4f9ec4, eop:0.5, r:0.5, m:0.3}));
+      macG.add(bx(mw, 0.85, mh, rx, 0.3, z, 0x1b3247, {edge:0x4f9ec4, eop:0.5, r:0.5, m:0.3}));
+    });
+    // 中间单元区：宽度 = 两侧 macro 内边之间的距离 - 2*通道
+    const inner = (rx - mw / 2) - (lx + mw / 2) - 2 * ch;
+    if(inner > 0.6){
+      const cols = Math.max(1, Math.floor(inner / 0.8));
+      const stepX = inner / cols;
+      for(let i = 0; i < cols; i++){
+        for(let z = -CD / 2 + 1.0; z <= CD / 2 - 1.0; z += 0.8){
+          macG.add(bx(Math.min(0.66, stepX * 0.8), 0.26, 0.62,
+            lx + mw / 2 + ch + stepX * (i + 0.5), 0.13, z, 0xbdd4e6));
+        }
+      }
+    }
+  }
+  drawMacro();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'range', label: '通道宽度', min: 0.3, max: 2.6, step: 0.1, value: ch,
+      fmt: function(v){ return (v * 12).toFixed(1) + ' μm'; },
+      on: function(v){ ch = v; drawMacro(); }
+    }],
+    legend: '<div style="color:#1b3247">■ macro</div>' +
+            '<div style="color:#bdd4e6">▮ 标准单元区</div>' +
+            '<div style="color:#d9901e">▮ 通道</div>',
+    stat: function(){
+      const inner = (CW / 2 - 3.0 / 2 - 0.2 - 3.0 / 2) * 2 - 2 * ch;
+      const pct = Math.max(0, inner / CW * 100);
+      const warn = ch < 0.6 ? ' · <b style="color:#d9534f">通道过窄，穿越 net 会溢出</b>' : '';
+      return '通道 <b>' + (ch * 12).toFixed(1) + ' μm</b> · 单元区宽 <b>' +
+             pct.toFixed(0) + '%</b> 的 core' + warn;
+    },
+    cam: {p: [17, 15, 20], t: [0, 0.3, 0]}
+  };
+}
+
+/* ---------------- 场景 4：Halo / Keepout ---------------- */
+function buildHalo(){
+  const g = new THREE.Group();
+  const CW = 16, CD = 14;
+  g.add(bx(CW, 0.26, CD, 0, -0.13, 0, 0xffffff, {edge:0x18a07a, eop:0.8}));
+
+  // 一个 macro 偏左，pin 朝右
+  const mw = 4.2, mh = 5.4, mx = -2.2, mz = 0;
+  g.add(bx(mw, 0.85, mh, mx, 0.3, mz, 0x1b3247, {edge:0x4f9ec4, eop:0.5, r:0.5, m:0.3}));
+  for(let z = -1.8; z <= 1.8; z += 0.9){
+    g.add(bx(0.3, 0.3, 0.4, mx + mw / 2 + 0.1, 0.62, z, 0xd9901e));
+  }
+
+  const haloG = new THREE.Group();
+  g.add(haloG);
+  const cellG = new THREE.Group();
+  g.add(cellG);
+
+  let halo = 1.0;
+
+  function draw(){
+    while(haloG.children.length) haloG.remove(haloG.children[0]);
+    while(cellG.children.length) cellG.remove(cellG.children[0]);
+
+    // halo 区域：macro 外扩 halo 的半透明框
+    const hw = mw + halo * 2, hd = mh + halo * 2;
+    haloG.add(bx(hw, 0.28, hd, mx, 0.06, mz, 0xd9901e, {tr:1, op:0.16}));
+    haloG.add(edgeBox(hw, 0.3, hd, mx, 0.08, mz, 0xd9901e, 0.85));
+
+    // 单元：凡落在 halo 内的一律不放（真实规则就是这样）
+    for(let x = -CW / 2 + 0.7; x <= CW / 2 - 0.7; x += 0.78){
+      for(let z = -CD / 2 + 0.7; z <= CD / 2 - 0.7; z += 0.78){
+        const inMac = Math.abs(x - mx) < mw / 2 + 0.15 && Math.abs(z - mz) < mh / 2 + 0.15;
+        const inHalo = Math.abs(x - mx) < mw / 2 + halo && Math.abs(z - mz) < mh / 2 + halo;
+        if(inMac || inHalo) continue;
+        cellG.add(bx(0.56, 0.24, 0.56, x, 0.12, z, 0xbdd4e6));
+      }
+    }
+  }
+  draw();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'range', label: 'halo 宽度', min: 0, max: 2.6, step: 0.1, value: halo,
+      fmt: function(v){ return (v * 10).toFixed(0) + ' μm'; },
+      on: function(v){ halo = v; draw(); }
+    }],
+    legend: '<div style="color:#1b3247">■ macro</div>' +
+            '<div style="color:#d9901e">▢ halo / keepout</div>' +
+            '<div style="color:#bdd4e6">■ 可放置单元</div>',
+    stat: function(){
+      const lost = (mw + halo * 2) * (mh + halo * 2) - mw * mh;
+      const total = CW * CD;
+      return 'halo <b>' + (halo * 10).toFixed(0) + ' μm</b> · 挤掉可用面积 <b>' +
+             (lost / total * 100).toFixed(1) + '%</b>' +
+             (halo < 0.4 ? ' · <b style="color:#d9534f">太小，pin 出不来</b>' : '');
+    },
+    cam: {p: [16, 14, 18], t: [0, 0.3, 0]}
+  };
+}
+
+/* ---------------- 场景 5：朝向与 pin 方向 ---------------- */
+function buildOrient(){
+  const g = new THREE.Group();
+  g.add(bx(16, 0.26, 14, 0, -0.13, 0, 0xffffff, {edge:0x18a07a, eop:0.8}));
+
+  const macG = new THREE.Group();
+  g.add(macG);
+
+  const mw = 5.2, mh = 3.8;
+  const body = bx(mw, 0.9, mh, 0, 0.32, 0, 0x1b3247, {edge:0x4f9ec4, eop:0.5, r:0.5, m:0.3});
+  macG.add(body);
+  // 内部纹理（让镜像/旋转看得出来）
+  for(let x = -mw / 2 + 0.6; x <= mw / 2 - 0.5; x += 0.9){
+    macG.add(bx(0.22, 0.12, mh - 0.8, x, 0.8, 0, 0x4f9ec4, {tr:1, op:0.55}));
+  }
+  // pin：只在右侧一组，便于判断朝向
+  const pinG = new THREE.Group();
+  macG.add(pinG);
+  for(let z = -mh / 2 + 0.7; z <= mh / 2 - 0.6; z += 0.75){
+    pinG.add(bx(0.32, 0.3, 0.36, mw / 2 + 0.1, 0.72, z, 0xd9901e, {edge:0x9a6a12, eop:0.8}));
+  }
+  // 一条从 pin 到 core 中心的指引线（朝向正确时很短）
+  const leadG = new THREE.Group();
+  g.add(leadG);
+
+  const modes = ['R0', 'MX', 'MY', 'R180'];
+  let mi = 0;
+
+  function apply(){
+    macG.rotation.set(0, 0, 0);
+    macG.scale.set(1, 1, 1);
+    const m = modes[mi];
+    if(m === 'MX') macG.scale.z = -1;
+    else if(m === 'MY') macG.scale.x = -1;
+    else if(m === 'R180') macG.rotation.y = Math.PI;
+
+    // 指引线：从 macro 中心指向 pin 方向，看它是否朝 core 中心
+    while(leadG.children.length) leadG.remove(leadG.children[0]);
+    let dir = [1, 0];
+    if(m === 'MX') dir = [1, 0];
+    else if(m === 'MY') dir = [-1, 0];
+    else if(m === 'R180') dir = [-1, 0];
+    leadG.add(polyline([[0, 0.9, 0], [dir[0] * 6.2, 0.9, dir[1] * 6.2]], 0xd9901e, 0.85));
+  }
+  apply();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'button', label: '切换朝向', cool: 300,
+      on: function(){ mi = (mi + 1) % modes.length; apply(); }
+    }],
+    legend: '<div style="color:#1b3247">■ macro</div>' +
+            '<div style="color:#d9901e">■ signal pin</div>' +
+            '<div style="color:#d9901e">— pin 指向</div>',
+    stat: function(){
+      const m = modes[mi];
+      const ok = (m === 'MY' || m === 'R180');
+      return '朝向 <b>' + m + '</b> · pin ' + (ok ? '<b>朝 core 内部</b>' : '<b style="color:#d9534f">朝边界，连线要绕行</b>');
+    },
+    cam: {p: [15, 13, 16], t: [0, 0.4, 0]}
+  };
+}
+
+/* ---------------- 场景 6：IO ring ---------------- */
+function buildIO(){
+  const g = new THREE.Group();
+  const D = 18;
+  g.add(bx(D, 0.3, D, 0, -0.16, 0, 0xe4eaf0, {edge:0xc4d0dc, eop:0.9}));
+  g.add(bx(D - 4, 0.34, D - 4, 0, -0.14, 0, 0xffffff, {edge:0x18a07a, eop:0.7}));
+
+  const padG = new THREE.Group();
+  g.add(padG);
+  let n = 12;
+
+  function draw(){
+    while(padG.children.length) padG.remove(padG.children[0]);
+    const span = D - 2.2;
+    const stepP = span / (n - 1);
+    const off = D / 2 + 0.55;
+    for(let i = 0; i < n; i++){
+      const p = -span / 2 + i * stepP;
+      const isPwr = (i % 6 === 0);
+      const c = isPwr ? 0x18a07a : 0xb9c9d8;
+      padG.add(bx(0.62, 0.34, 0.85, p, 0.02, -off, c));
+      padG.add(bx(0.62, 0.34, 0.85, p, 0.02,  off, c));
+      padG.add(bx(0.85, 0.34, 0.62, -off, 0.02, p, c));
+      padG.add(bx(0.85, 0.34, 0.62,  off, 0.02, p, c));
+    }
+    [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(function(s){
+      padG.add(bx(0.95, 0.36, 0.95, s[0] * off, 0.03, s[1] * off, 0x7a5cd6,
+        {edge:0x4f3a96, eop:0.7}));
+    });
+  }
+  draw();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'range', label: '每边 pad 数', min: 6, max: 22, step: 1, value: n,
+      fmt: function(v){ return v + ' 个'; },
+      on: function(v){ n = v; draw(); }
+    }],
+    legend: '<div style="color:#18a07a">■ 电源 pad</div>' +
+            '<div style="color:#b9c9d8">■ 信号 pad</div>' +
+            '<div style="color:#7a5cd6">■ corner cell</div>',
+    stat: function(){
+      const pitch = (D - 2.2) / (n - 1) * 50;
+      const total = n * 4 + 4;
+      const pwr = Math.ceil(n / 6) * 4;
+      return 'pad 总数 <b>' + total + '</b>（电源 ' + pwr + '） · 间距 ≈ <b>' +
+             pitch.toFixed(0) + ' μm</b>' +
+             (pitch < 45 ? ' · <b style="color:#d9534f">小于封装最小 pitch</b>' : '');
+    },
+    cam: {p: [22, 19, 24], t: [0, 0.3, 0]}
+  };
+}
+
+/* ---------------- 场景 7：长宽比 ---------------- */
+function buildAspect(){
+  const g = new THREE.Group();
+  const S = 150;                     // 面积固定（3D 单位²）
+  const rectG = new THREE.Group();
+  g.add(rectG);
+
+  let ar = 1;
+  function draw(){
+    while(rectG.children.length) rectG.remove(rectG.children[0]);
+    const w = Math.sqrt(S * ar), h = Math.sqrt(S / ar);
+    rectG.add(bx(w, 0.28, h, 0, 0, 0, 0xffffff, {edge:0x18a07a, eop:0.85}));
+    // 对角线：代表"最长内部路径"
+    const hw = w / 2, hh = h / 2;
+    rectG.add(polyline([[-hw, 0.2, -hh], [hw, 0.2, hh]], 0xd9534f, 0.8));
+    rectG.add(polyline([[hw, 0.2, -hh], [-hw, 0.2, hh]], 0xd9534f, 0.45));
+    // 一条沿长边的参考线
+    rectG.add(polyline([[-hw, 0.22, 0], [hw, 0.22, 0]], 0x2f7fd0, 0.5));
+  }
+  draw();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'range', label: '长宽比', min: 1, max: 3, step: 0.1, value: ar,
+      fmt: function(v){ return '1 : ' + v.toFixed(1); },
+      on: function(v){ ar = v; draw(); }
+    }],
+    legend: '<div style="color:#18a07a">■ core 边界</div>' +
+            '<div style="color:#d9534f">— 对角线（最长路径）</div>' +
+            '<div style="color:#2f7fd0">— 长边参考</div>',
+    stat: function(){
+      const w = Math.sqrt(S * ar), h = Math.sqrt(S / ar);
+      const per = 2 * (w + h), base = 4 * Math.sqrt(S);
+      return 'W×H = <b>' + (w * 12).toFixed(0) + '×' + (h * 12).toFixed(0) +
+             ' μm</b> · 周长 <b>+' + ((per / base - 1) * 100).toFixed(1) + '%</b>（相对正方形）';
+    },
+    cam: {p: [20, 18, 22], t: [0, 0.2, 0]}
+  };
+}
+
+/* ---------------- 场景 8：Partition 划分 ---------------- */
+function buildBlock(){
+  const g = new THREE.Group();
+  const D = 18;
+  g.add(bx(D, 0.28, D, 0, -0.14, 0, 0xeef3f8, {edge:0xc4d0dc, eop:0.9}));
+
+  const blkG = new THREE.Group();
+  g.add(blkG);
+  const LINK = new THREE.Group();
+  g.add(LINK);
+
+  let mode = 0;   // 0 = 2×2 四块，1 = 左右两块
+  const COLORS = [0x1b3247, 0x2f5170, 0x35608a, 0x2a4560];
+
+  function draw(){
+    while(blkG.children.length) blkG.remove(blkG.children[0]);
+    while(LINK.children.length) LINK.remove(LINK.children[0]);
+    const blocks = [];
+    if(mode === 0){
+      const s = D / 2 - 0.5, gap = 0.5;
+      [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(function(q, i){
+        blocks.push({
+          x: q[0] * (s / 2 + gap / 2), z: q[1] * (s / 2 + gap / 2),
+          w: s - gap, d: s - gap, c: COLORS[i]
+        });
+      });
+    } else {
+      const w = D / 2 - 0.9, gap = 0.5;
+      [-1, 1].forEach(function(s, i){
+        blocks.push({x: s * (w / 2 + gap / 2), z: 0, w: w, d: D - 1.6, c: COLORS[i]});
+      });
+    }
+    blocks.forEach(function(b){
+      blkG.add(bx(b.w, 0.5, b.d, b.x, 0.1, b.z, b.c, {edge:0x4f9ec4, eop:0.45, r:0.55, m:0.25}));
+      // block 内的单元纹理
+      for(let x = -b.w / 2 + 0.9; x < b.w / 2 - 0.6; x += 0.85){
+        for(let z = -b.d / 2 + 0.9; z < b.d / 2 - 0.6; z += 0.85){
+          blkG.add(bx(0.5, 0.16, 0.5, b.x + x, 0.4, b.z + z, 0x8fa8c2, {tr:1, op:0.55}));
+        }
+      }
+    });
+    // 跨块连线：屏幕上直观看到"切法不同，跨块 net 数量不同"
+    /* 只连"共享边界"的相邻 block：跨块连线走的是顶层金属，对角块之间不该直连 */
+    for(let i = 0; i < blocks.length; i++){
+      for(let j = i + 1; j < blocks.length; j++){
+        const a = blocks[i], b = blocks[j];
+        const dx = Math.abs(a.x - b.x), dz = Math.abs(a.z - b.z);
+        if(dx > 0.3 && dz > 0.3) continue;      // 对角，跳过
+        for(let k = 0; k < 3; k++){
+          const off = (k - 1) * 0.45;
+          LINK.add(polyline([
+            [a.x + (b.x - a.x) * 0.42 + (dz < 0.3 ? 0 : off), 0.72, a.z + (b.z - a.z) * 0.42 + (dx < 0.3 ? 0 : off)],
+            [b.x - (b.x - a.x) * 0.42 + (dz < 0.3 ? 0 : off), 0.72, b.z - (b.z - a.z) * 0.42 + (dx < 0.3 ? 0 : off)]
+          ], 0xd9901e, 0.6));
+        }
+      }
+    }
+  }
+  draw();
+
+  return {
+    group: g,
+    controls: [{
+      type: 'toggle', label: '切换划分方案（2×2 / 左右）', value: false,
+      on: function(v){ mode = v ? 1 : 0; draw(); }
+    }],
+    legend: '<div style="color:#1b3247">■ block（各自独立实现）</div>' +
+            '<div style="color:#d9901e">— 跨 block net</div>',
+    stat: function(){
+      return mode === 0
+        ? '2×2 四块 · 跨块边界 <b>4</b> 条 · 形状接近方形'
+        : '左右两块 · 跨块边界 <b>1</b> 条 · 每块偏狭长';
+    },
+    cam: {p: [19, 17, 21], t: [0, 0.3, 0]}
+  };
+}
+
+/* ---------------- 场景注册 ---------------- */
+const SCENES = {
+  overview: {label:'层级全景',   title:'Die · Core · IO · Macro',      cap:'一颗芯片从外到内四层嵌套：die 是硅片边界，IO ring 沿边缘排一圈 pad，core 是真正放单元和 macro 的区域，四角的大块是 macro。', build:buildOverview},
+  util:     {label:'利用率',     title:'Utilization · 一个数字定生死', cap:'标准单元总面积固定，core 边界随利用率收缩。拉到 85% 以上，单元几乎挤满 core，留给定单元挪动的空间就没了——布线从这里开始崩。', build:buildUtil},
+  io:       {label:'IO ring',    title:'IO Ring · 对外的接口',          cap:'pad 沿 die 边缘排一圈，每 6 个信号 pad 插一对电源 pad，四角是专用 corner cell。间距受封装打线能力约束，改 pad 位置等于改封装。', build:buildIO},
+  macro:    {label:'Macro 通道', title:'Macro · Channel',              cap:'macro 分成两组贴左右边界，中间留给标准单元。拖动「通道宽度」看可用单元区如何被挤压——通道太窄，穿越这条缝的 net 立刻溢出。', build:buildMacro},
+  halo:     {label:'Halo',       title:'Halo · 安全距离',               cap:'halo 是 macro 周围禁止放单元的保护区。它保证 pin 有地方出线、电源能接上；但设太宽会直接吃掉可用面积。', build:buildHalo},
+  orient:   {label:'朝向',       title:'Orientation · pin 指向',        cap:'同一个 macro 有 R0 / MX / MY / R180 等摆法。判断标准只有一条：pin 要朝着 core 中心。点「切换朝向」看橙色 pin 转到哪边。', build:buildOrient},
+  aspect:   {label:'长宽比',     title:'Aspect Ratio · 形状代价',        cap:'面积固定时正方形周长最小，对角线最短。拉长到 1:2、1:3，长边方向的连线和最长路径都会跟着变长。', build:buildAspect},
+  block:    {label:'分块',       title:'Partition · 层次化划分',         cap:'大芯片要切成 block 分别实现。切法不同，跨块 net 的数量完全不同：2×2 每块接近方形、边界 4 条；左右两块边界少但形状狭长。', build:buildBlock}
+};
+
+
+const built = {};
+let activeKey = null;
+
+function getScene(key){
+  if(!built[key]){
+    built[key] = SCENES[key].build();
+    built[key].group.visible = false;
+    scn.add(built[key].group);
+  }
+  return built[key];
+}
+
+let camAnim = null;
+function flyTo(p, t){
+  camAnim = {
+    fp: camera.position.clone(), ft: controls.target.clone(),
+    tp: new THREE.Vector3(p[0], p[1], p[2]),
+    tt: new THREE.Vector3(t[0], t[1], t[2]),
+    s: performance.now(), d: 720
+  };
+}
+
+/* 根据内容包围盒自动取景：迭代投影 8 个角点，保证不同屏幕比例下都不裁切 */
+const _fitCam = new THREE.PerspectiveCamera();
+function frameFor(sc, cfg){
+  const box = new THREE.Box3().setFromObject(sc.group);
+  const c = box.getCenter(new THREE.Vector3());
+  const dir = new THREE.Vector3(
+    cfg.p[0] - cfg.t[0], cfg.p[1] - cfg.t[1], cfg.p[2] - cfg.t[2]
+  ).normalize();
+
+  const pts = [];
+  for(let i = 0; i < 8; i++){
+    pts.push(new THREE.Vector3(
+      (i & 1) ? box.max.x : box.min.x,
+      (i & 2) ? box.max.y : box.min.y,
+      (i & 4) ? box.max.z : box.min.z
+    ));
+  }
+
+  _fitCam.fov = camera.fov;
+  _fitCam.aspect = camera.aspect;
+  _fitCam.near = 0.1;
+  _fitCam.far = 800;
+  _fitCam.updateProjectionMatrix();
+
+  let d = Math.max(6, box.getSize(new THREE.Vector3()).length());
+  const v = new THREE.Vector3();
+  for(let it = 0; it < 12; it++){
+    _fitCam.position.copy(c).addScaledVector(dir, d);
+    _fitCam.lookAt(c);
+    _fitCam.updateMatrixWorld();
+    let m = 0;
+    for(let i = 0; i < 8; i++){
+      v.copy(pts[i]).project(_fitCam);
+      m = Math.max(m, Math.abs(v.x), Math.abs(v.y));
+    }
+    if(m < 1e-6) break;
+    d *= m * 1.06;
+  }
+  return {
+    p: [c.x + dir.x * d, c.y + dir.y * d, c.z + dir.z * d],
+    t: [c.x, c.y, c.z]
+  };
+}
+
+function renderControls(sc){
+  ctrlsEl.innerHTML = '';
+  (sc.controls || []).forEach(function(c){
+    if(c.type === 'range'){
+      const w = document.createElement('label');
+      w.className = 'ctl';
+      w.innerHTML = '<span>' + c.label + '</span><input type="range" min="' + c.min +
+        '" max="' + c.max + '" step="' + (c.step || 0.01) + '" value="' + c.value + '"><b></b>';
+      const inp = w.querySelector('input');
+      const out = w.querySelector('b');
+      out.textContent = c.fmt ? c.fmt(parseFloat(inp.value)) : inp.value;
+      inp.addEventListener('input', function(){
+        const v = parseFloat(inp.value);
+        out.textContent = c.fmt ? c.fmt(v) : v;
+        c.on(v);
+      });
+      ctrlsEl.appendChild(w);
+    } else if(c.type === 'toggle'){
+      const b = document.createElement('button');
+      b.className = 'chip' + (c.value ? ' on' : '');
+      b.textContent = c.label;
+      b.addEventListener('click', function(){
+        c.value = !c.value;
+        b.classList.toggle('on', c.value);
+        c.on(c.value);
+      });
+      ctrlsEl.appendChild(b);
+    } else if(c.type === 'button'){
+      const b = document.createElement('button');
+      b.className = 'chip act';
+      b.textContent = c.label;
+      b.addEventListener('click', function(){
+        b.disabled = true;
+        setTimeout(function(){ b.disabled = false; }, c.cool || 1200);
+        c.on();
+      });
+      ctrlsEl.appendChild(b);
+    }
+  });
+  legendEl.innerHTML = sc.legend || '';
+}
+
+function setScene(key){
+  if(!SCENES[key]) return;
+  const sc = getScene(key);
+  if(activeKey && built[activeKey]) built[activeKey].group.visible = false;
+  sc.group.visible = true;
+  activeKey = key;
+
+  scNameEl.textContent = SCENES[key].title;
+  scCapEl.textContent = SCENES[key].cap;
+  renderControls(sc);
+  const fr = frameFor(sc, sc.cam);
+  flyTo(fr.p, fr.t);
+
+  Array.prototype.forEach.call(pickEl.children, function(b){
+    b.classList.toggle('on', b.dataset.k === key);
+  });
+  scStatEl.innerHTML = sc.stat ? sc.stat() : '';
+}
+
+Object.keys(SCENES).forEach(function(k){
+  const b = document.createElement('button');
+  b.textContent = SCENES[k].label;
+  b.dataset.k = k;
+  b.addEventListener('click', function(){ setScene(k); });
+  pickEl.appendChild(b);
+});
+
+/* ---------------- 滚动联动 ---------------- */
+const io = new IntersectionObserver(function(entries){
+  entries.forEach(function(en){
+    if(en.isIntersecting){
+      const k = en.target.dataset.scene;
+      if(k && SCENES[k] && k !== activeKey) setScene(k);
+    }
+  });
+}, {rootMargin: '-38% 0px -38% 0px', threshold: 0});
+
+document.querySelectorAll('section[data-scene]').forEach(function(s){
+  if(SCENES[s.dataset.scene]) io.observe(s);
+});
+
+/* ---------------- 渲染循环 ---------------- */
+function resize(){
+  const w = stageEl.clientWidth, h = stageEl.clientHeight;
+  if(w === 0 || h === 0) return;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+
+let prev = performance.now();
+let statClock = 0;
+
+function animate(now){
+  const dt = Math.min(now - prev, 60);
+  prev = now;
+
+  if(camAnim){
+    let k = (now - camAnim.s) / camAnim.d;
+    if(k > 1) k = 1;
+    const e = 1 - Math.pow(1 - k, 3);
+    camera.position.lerpVectors(camAnim.fp, camAnim.tp, e);
+    controls.target.lerpVectors(camAnim.ft, camAnim.tt, e);
+    if(k >= 1) camAnim = null;
+  }
+
+  const sc = activeKey ? built[activeKey] : null;
+  if(sc && sc.tick) sc.tick(now, dt);
+
+  controls.update();
+  renderer.render(scn, camera);
+
+  statClock += dt;
+  if(statClock > 220){
+    statClock = 0;
+    if(sc && sc.stat) scStatEl.innerHTML = sc.stat();
+  }
+  requestAnimationFrame(animate);
+}
+
+resize();
+setScene('overview');
+if(loading) loading.remove();
+requestAnimationFrame(function(t){ prev = t; animate(t); });
+</script>
+
+<script>
+/* 自测题：独立脚本，即使 3D 引擎加载失败也能用 */
+(function(){
+  var Q = [
+    {
+      q: '常规设计里 core utilization 通常控制在什么范围？',
+      o: ['30%~40%', '60%~75%', '85%~95%', '越低越好'],
+      a: 1,
+      e: '60%~75% 是比较平衡的区间：布线有呼吸空间，也不至于浪费面积。超过 85% 通常布不通，低于 50% 则面积成本明显偏高。'
+    },
+    {
+      q: 'core 的高度为什么通常要吸附到标准单元行高的整数倍？',
+      o: ['工具强制要求', '否则最后一行会剩半个单元高，那条带用不了', '为了对齐 IO pad', '影响时钟树长度'],
+      a: 1,
+      e: '行数必须是整数。core 高度不是行高整数倍时，末尾会留一条不足一行高的空隙，标准单元放不进去，只浪费面积。'
+    },
+    {
+      q: '下面哪种 macro 摆法是典型错误？',
+      o: ['贴 core 边界摆放', '放在 core 正中间把单元区切成两半', '同排高度对齐', 'pin 朝向 core 内部'],
+      a: 1,
+      e: 'macro 放正中会让标准单元区被切成互不相连的两块，穿越的 net 只能绕行，线长和拥塞同时恶化。正确做法是贴边靠角，留出连续矩形单元区。'
+    },
+    {
+      q: 'halo（keepout）的主要作用是什么？',
+      o: ['满足 DRC 最小间距', '给 macro 的 pin 出线和电源连接留空间', '降低功耗', '隔离时钟域'],
+      a: 1,
+      e: 'halo 不是 DRC 要求，而是工程需要：pin 密集侧没有缓冲区会导致出线全挤在 pin 口，电源也接不上 stripe。'
+    },
+    {
+      q: '面积固定时，为什么 1:1 的长宽比最优？',
+      o: ['看起来整齐', '正方形周长最小，最长路径与平均连线长度最短', '工具对正方形优化更好', '便于放 IO'],
+      a: 1,
+      e: '数学上面积固定时正方形周长最小（4√S）。周长决定了内部连线的平均长度和最长对角路径，所以越接近正方形越有利于时序和布线。'
+    },
+    {
+      q: 'macro 摆放后忘记设 fixed，最严重的后果是？',
+      o: ['文件变大', 'placement 阶段 macro 被挪动，后续时序全部失效', 'DRC 报错', '电源接不上'],
+      a: 1,
+      e: '未 fixed 的 macro 会被 placement 当成可移动对象重新优化位置。一旦挪动，之前基于其位置做的时序预算、通道规划、电源连接全部失效，且很难回到原方案。'
+    }
+  ];
+
+
+
+  var root = document.getElementById('quiz');
+  var scoreEl = document.getElementById('score');
+  var done = 0, right = 0;
+
+  Q.forEach(function(item, qi){
+    var box = document.createElement('div');
+    box.className = 'q';
+    var qt = document.createElement('div');
+    qt.className = 'qt';
+    qt.textContent = (qi + 1) + '. ' + item.q;
+    box.appendChild(qt);
+
+    var opts = document.createElement('div');
+    opts.className = 'opts';
+    var locked = false;
+
+    item.o.forEach(function(txt, oi){
+      var b = document.createElement('button');
+      b.textContent = String.fromCharCode(65 + oi) + '. ' + txt;
+      b.addEventListener('click', function(){
+        if(locked) return;
+        locked = true; done++;
+        if(oi === item.a){ b.classList.add('right'); right++; }
+        else {
+          b.classList.add('wrong');
+          var correct = opts.children[item.a];
+          if(correct) correct.classList.add('right');
+        }
+        exp.classList.add('show');
+        scoreEl.textContent = '已完成 ' + done + '/' + Q.length + ' · 正确 ' + right;
+      });
+      opts.appendChild(b);
+    });
+
+    var exp = document.createElement('div');
+    exp.className = 'exp';
+    exp.textContent = item.e;
+
+    box.appendChild(opts);
+    box.appendChild(exp);
+    root.appendChild(box);
+  });
+})();
+</script>
+</body>
+</html>
