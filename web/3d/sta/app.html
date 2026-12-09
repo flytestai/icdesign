@@ -147,6 +147,19 @@ dl.gloss dd{margin:0;color:#3d4d5f}
   padding-left:11px;line-height:1.65}
 .exp.show{display:block}
 .score{font:600 12px/1 var(--mono);color:var(--am);letter-spacing:.08em;margin-top:16px}
+.exp .back{display:inline-flex;align-items:center;gap:4px;margin-top:9px;font-size:12px;font-weight:600;
+  color:#17558c;text-decoration:none;border-bottom:1px dashed rgba(23,85,140,.4);cursor:pointer}
+.exp .back:hover{color:#0f3f6b;border-bottom-style:solid}
+section.flash{animation:flashSec 2.4s ease}
+@keyframes flashSec{0%,100%{background:transparent}10%,55%{background:rgba(47,127,208,.075)}}
+.qbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:16px 0 0}
+.qbar .redo{all:unset;cursor:pointer;font:600 11.5px/1 var(--mono);letter-spacing:.06em;color:#17558c;
+  border:1px solid rgba(23,85,140,.28);border-radius:6px;padding:7px 11px;background:#f4f9ff}
+.qbar .redo:hover{background:#e8f2fd;border-color:rgba(23,85,140,.45)}
+.diag{font-size:12.5px;color:#3d4d5f;line-height:1.75;flex:1 1 280px}
+.diag b{color:#0b6b52}
+.diag em{font-style:normal;color:#a83734;font-weight:600}
+.diag i{font-style:normal;color:#17558c}
 footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-size:12px;line-height:1.8}
 
 @media (max-width:960px){
@@ -1357,36 +1370,42 @@ requestAnimationFrame(function(t){ prev = t; animate(t); });
       q: 'setup 检查关心的是数据路径的哪一种极端？',
       o: ['最短（early）', '最长（late）', '平均值', '所有路径的总和'],
       a: 1,
+      s: 's-setup',
       e: 'setup 问的是「来不来得及」，所以要用最长的那条：组合延迟最大、线最绕、温度最慢的角。反过来 hold 关心最短路径，两个检查的悲观方向正好相反。'
     },
     {
       q: '为什么 hold 违例不能靠降频解决？',
       o: ['因为降频会同时放大 skew', '因为 hold 检查与周期无关，降频只让数据冲得更早更明显', '因为降频会增加功耗', '其实可以，只是效果差'],
       a: 1,
+      s: 's-hold',
       e: 'hold 是同一个时钟沿上的检查，公式里没有 Tclk。周期拉长后，快路径相对捕获沿冲得更早，违例反而更多。hold 只能靠插 buffer 之类增加数据路径的最小延迟来修。'
     },
     {
       q: 'WNS = −8 ps、TNS = −42000 ps、违例路径 3800 条，最可能的原因是？',
       o: ['只有一条路径特别烂', '一大片路径都差一点点，通常是公共时钟或约束问题', '工具报错', '寄生提取失败'],
       a: 1,
+      s: 's-slack',
       e: 'WNS 很小但 TNS 和违例数很大，说明是「面」上的问题：公共的时钟树、过紧的 uncertainty 或约束错误。这种要靠调公共项解决，不要一条条 ECO。'
     },
     {
       q: '把 clock uncertainty 从 50 ps 加到 120 ps，最直接的后果是？',
       o: ['时序更容易收敛', '可用时间被吃掉 70 ps，slack 全线下降', '不影响 setup，只影响 hold', '面积变小'],
       a: 1,
+      s: 's-uncertainty',
       e: 'uncertainty 直接从要求时间里扣。加 70 ps 就是全设计每条路径都少 70 ps 余量。它的意义是拿频率换良率，不是免费的。'
     },
     {
       q: 'setup 与 hold 分别应该在哪个 corner 上最悲观？',
       o: ['都在 SS', 'setup 看 SS，hold 看 FF', 'setup 看 FF，hold 看 SS', '都在 FF'],
       a: 1,
+      s: 's-corner',
       e: 'SS（慢）让数据更晚到，setup 最悲观；FF（快）让数据冲得最早，hold 最悲观。所以 signoff 必须两个方向都跑，只跑一个角一定漏。'
     },
     {
       q: '为了修 setup 把路径上的单元全部 upsize，最可能带来的副作用是？',
       o: ['hold 变差、面积与功耗上升', 'hold 也一起变好', 'skew 自动归零', '没有副作用'],
       a: 0,
+      s: 's-fix',
       e: 'upsize 让数据跑得更快——对 setup 是好事，对 hold 恰恰是坏事（最小延迟变小）。同时驱动变大带来面积、功耗和输入电容上升，还可能引入新的 transition 违例。'
     }
   ];
@@ -1396,47 +1415,133 @@ requestAnimationFrame(function(t){ prev = t; animate(t); });
 
 
   var root = document.getElementById('quiz');
+  root.classList.add('quiz');   // signoff 那页的容器漏了这个类，题目之间会没间距
   var scoreEl = document.getElementById('score');
-  var done = 0, right = 0;
+  var done = 0, right = 0, missed = [];
 
-  Q.forEach(function(item, qi){
-    var box = document.createElement('div');
-    box.className = 'q';
-    var qt = document.createElement('div');
-    qt.className = 'qt';
-    qt.textContent = (qi + 1) + '. ' + item.q;
-    box.appendChild(qt);
+  /* 每题在 Q 里标了 s（回看锚点）：答错就把「回看第几节」直接摆出来，
+     学员不用自己翻上去找。节号与标题从页面里读，不在这里重复写。 */
+  function secMeta(id){
+    var el = document.getElementById(id);
+    if(!el) return null;
+    var k = el.querySelector('.kicker');
+    var h = el.querySelector('h2');
+    var kt = k ? k.textContent.trim() : '';
+    var m = /^(\d+)\s*\/\s*(.+)$/.exec(kt);
+    return { el: el, label: m ? ('第 ' + parseInt(m[1], 10) + ' 节 · ' + m[2])
+                              : (h ? h.textContent.trim() : kt) };
+  }
 
-    var opts = document.createElement('div');
-    opts.className = 'opts';
-    var locked = false;
+  function jumpTo(id, link){
+    var s = document.getElementById(id);
+    if(!s) return;
+    if(link) link.blur();
+    s.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    s.classList.remove('flash');
+    void s.offsetWidth;
+    s.classList.add('flash');
+    setTimeout(function(){ s.classList.remove('flash'); }, 2500);
+  }
 
-    item.o.forEach(function(txt, oi){
-      var b = document.createElement('button');
-      b.textContent = String.fromCharCode(65 + oi) + '. ' + txt;
-      b.addEventListener('click', function(){
-        if(locked) return;
-        locked = true; done++;
-        if(oi === item.a){ b.classList.add('right'); right++; }
-        else {
-          b.classList.add('wrong');
-          var correct = opts.children[item.a];
-          if(correct) correct.classList.add('right');
-        }
-        exp.classList.add('show');
-        scoreEl.textContent = '已完成 ' + done + '/' + Q.length + ' · 正确 ' + right;
-      });
-      opts.appendChild(b);
+  var bar = document.createElement('div');
+  bar.className = 'qbar';
+  var redo = document.createElement('button');
+  redo.className = 'redo';
+  redo.textContent = '重做本页自测';
+  var diag = document.createElement('div');
+  diag.className = 'diag';
+  bar.appendChild(redo);
+  bar.appendChild(diag);
+
+  function finish(){
+    if(done < Q.length) return;
+    if(!missed.length){
+      diag.innerHTML = '<b>' + Q.length + ' 题全对</b> —— 这一课的概念可以过关了。';
+      return;
+    }
+    var seen = [], names = [];
+    missed.forEach(function(id){
+      if(!id || seen.indexOf(id) >= 0) return;
+      seen.push(id);
+      var m = secMeta(id);
+      if(m) names.push(m.label);
     });
+    var tail = right <= Q.length / 2
+      ? '。错的过半了，建议整节重看，别只背答案。'
+      : '。';
+    diag.innerHTML = '错了 <em>' + (Q.length - right) + ' 题</em>，' +
+      (names.length ? '回看<i>' + names.join('、') + '</i>' : '把上面走过的场景再看一遍') + tail;
+  }
 
-    var exp = document.createElement('div');
-    exp.className = 'exp';
-    exp.textContent = item.e;
+  function build(){
+    root.innerHTML = '';
+    done = 0; right = 0; missed = [];
+    diag.innerHTML = '';
+    scoreEl.textContent = '共 ' + Q.length + ' 题 · 点选项立即判分';
 
-    box.appendChild(opts);
-    box.appendChild(exp);
-    root.appendChild(box);
+    Q.forEach(function(item, qi){
+      var box = document.createElement('div');
+      box.className = 'q';
+      var qt = document.createElement('div');
+      qt.className = 'qt';
+      qt.textContent = (qi + 1) + '. ' + item.q;
+      box.appendChild(qt);
+
+      var opts = document.createElement('div');
+      opts.className = 'opts';
+      var locked = false;
+
+      var exp = document.createElement('div');
+      exp.className = 'exp';
+      exp.textContent = item.e;
+
+      item.o.forEach(function(txt, oi){
+        var b = document.createElement('button');
+        b.textContent = String.fromCharCode(65 + oi) + '. ' + txt;
+        b.addEventListener('click', function(){
+          if(locked) return;
+          locked = true; done++;
+          if(oi === item.a){
+            b.classList.add('right'); right++;
+          } else {
+            b.classList.add('wrong');
+            var correct = opts.children[item.a];
+            if(correct) correct.classList.add('right');
+            missed.push(item.s || '');
+            var meta = item.s ? secMeta(item.s) : null;
+            if(meta){
+              var back = document.createElement('a');
+              back.className = 'back';
+              back.href = '#' + item.s;
+              back.textContent = '↗ 回看 ' + meta.label;
+              back.addEventListener('click', function(ev){
+                ev.preventDefault();
+                jumpTo(item.s, back);
+              });
+              exp.appendChild(back);
+            }
+          }
+          exp.classList.add('show');
+          scoreEl.textContent = '已完成 ' + done + '/' + Q.length + ' · 正确 ' + right;
+          finish();
+        });
+        opts.appendChild(b);
+      });
+
+      box.appendChild(opts);
+      box.appendChild(exp);
+      root.appendChild(box);
+    });
+  }
+
+  redo.addEventListener('click', function(){
+    build();
+    root.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
+
+  /* 工具条插在 #quiz 之前，不改各页原有 HTML（signoff 少一层 .quiz，也能兼容） */
+  root.parentNode.insertBefore(bar, root);
+  build();
 })();
 </script>
 </body>

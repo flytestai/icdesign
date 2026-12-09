@@ -147,6 +147,19 @@ dl.gloss dd{margin:0;color:#3d4d5f}
   padding-left:11px;line-height:1.65}
 .exp.show{display:block}
 .score{font:600 12px/1 var(--mono);color:var(--am);letter-spacing:.08em;margin-top:16px}
+.exp .back{display:inline-flex;align-items:center;gap:4px;margin-top:9px;font-size:12px;font-weight:600;
+  color:#17558c;text-decoration:none;border-bottom:1px dashed rgba(23,85,140,.4);cursor:pointer}
+.exp .back:hover{color:#0f3f6b;border-bottom-style:solid}
+section.flash{animation:flashSec 2.4s ease}
+@keyframes flashSec{0%,100%{background:transparent}10%,55%{background:rgba(47,127,208,.075)}}
+.qbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:16px 0 0}
+.qbar .redo{all:unset;cursor:pointer;font:600 11.5px/1 var(--mono);letter-spacing:.06em;color:#17558c;
+  border:1px solid rgba(23,85,140,.28);border-radius:6px;padding:7px 11px;background:#f4f9ff}
+.qbar .redo:hover{background:#e8f2fd;border-color:rgba(23,85,140,.45)}
+.diag{font-size:12.5px;color:#3d4d5f;line-height:1.75;flex:1 1 280px}
+.diag b{color:#0b6b52}
+.diag em{font-style:normal;color:#a83734;font-weight:600}
+.diag i{font-style:normal;color:#17558c}
 footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-size:12px;line-height:1.8}
 
 @media (max-width:960px){
@@ -1177,36 +1190,42 @@ requestAnimationFrame(function(t){ prev = t; animate(t); });
       q: 'DRC 报 clean，下面哪个说法是对的？',
       o: ['版图一定没问题了', '只是在所用 rule deck 与选项下没违例，waive 项和 deck 版本必须一起看', '说明 LVS 也一定 clean', '说明时序也收敛了'],
       a: 1,
+      s: 's-drc',
       e: 'DRC clean 是「在给定规则文件与选项下没有几何违例」，与功能、时序、电学是否正确无关。签核报告必须写清 deck 版本、PDK 版本、哪些 check 被 waive 及理由。'
     },
     {
       q: 'LVS 报 short，最可能是哪种情况？',
       o: ['器件尺寸画错了', '两条本该分离的 net 在版图上连在一起了', 'well 没有接电源', '栅氧太薄'],
       a: 1,
+      s: 's-lvs',
       e: 'short 是两条 net 短接，常见于金属重叠、多打 via、fill 压到信号线。器件尺寸错是 property error，well 没接电源属于 ERC。'
     },
     {
       q: '为什么天线检查要按「累积到某一层」算？',
       o: ['因为工具只能这么算', '刻蚀是逐层进行的，某一层刻蚀时上层金属还没连上，天线比例要按当时的状态算', '因为 via 会导电', '因为密度规则要求'],
       a: 1,
+      s: 's-ant',
       e: '制造是一层一层刻的：M1 刻完时只有 M1 连着栅，此时 M2 还没接上。所以天线比例要按每一层「当时」连到栅的金属面积算，这也是为什么最终看起来已经接了 driver 的线仍可能报 antenna。'
     },
     {
       q: '加 metal fill 之后最容易被漏掉的一步是？',
       o: ['重跑 DRC', '重新提取寄生并重跑 STA', '重做 LVS', '重跑 antenna'],
       a: 1,
+      s: 's-fill',
       e: 'fill 会把信号线旁边的耦合电容抬高 5%~15%，时序会变差。很多项目 fill 完只跑了 DRC/LVS 就交付，结果 silicon 上时序比仿真差一截，原因就在这里。'
     },
     {
       q: 'metal-only ECO 的前提条件是什么？',
       o: ['只要有 spare cell 就行', '不改 base layer，且改动所需的门要么已存在、要么用 spare cell，且不引入新 DRC', '必须重新综合', '必须重跑 CTS'],
       a: 1,
+      s: 's-eco',
       e: 'metal-only 只重做金属掩模，成本约为全掩模的 1/4。代价是资源极受限：只能用已有单元或 spare cell，改线还要保证不引入新 DRC 和时序问题。'
     },
     {
       q: 'tapeout 前最贵的一类错误是？',
       o: ['某条 DRC 没修', '交付物之间版本不一致（GDS / 网表 / SDF 不是同一次 release）', 'fill 密度不够均匀', 'GDS 文件太大'],
       a: 1,
+      s: 's-check',
       e: 'DRC 没修 foundry 会拒收，反而是「能被发现」的错误。版本错配没有任何自动检查能拦住，做出来的芯片可能功能不对，而且事后极难定位。所以签核前必须做版本一致性核对。'
     }
   ];
@@ -1216,47 +1235,133 @@ requestAnimationFrame(function(t){ prev = t; animate(t); });
 
 
   var root = document.getElementById('quiz');
+  root.classList.add('quiz');   // signoff 那页的容器漏了这个类，题目之间会没间距
   var scoreEl = document.getElementById('score');
-  var done = 0, right = 0;
+  var done = 0, right = 0, missed = [];
 
-  Q.forEach(function(item, qi){
-    var box = document.createElement('div');
-    box.className = 'q';
-    var qt = document.createElement('div');
-    qt.className = 'qt';
-    qt.textContent = (qi + 1) + '. ' + item.q;
-    box.appendChild(qt);
+  /* 每题在 Q 里标了 s（回看锚点）：答错就把「回看第几节」直接摆出来，
+     学员不用自己翻上去找。节号与标题从页面里读，不在这里重复写。 */
+  function secMeta(id){
+    var el = document.getElementById(id);
+    if(!el) return null;
+    var k = el.querySelector('.kicker');
+    var h = el.querySelector('h2');
+    var kt = k ? k.textContent.trim() : '';
+    var m = /^(\d+)\s*\/\s*(.+)$/.exec(kt);
+    return { el: el, label: m ? ('第 ' + parseInt(m[1], 10) + ' 节 · ' + m[2])
+                              : (h ? h.textContent.trim() : kt) };
+  }
 
-    var opts = document.createElement('div');
-    opts.className = 'opts';
-    var locked = false;
+  function jumpTo(id, link){
+    var s = document.getElementById(id);
+    if(!s) return;
+    if(link) link.blur();
+    s.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    s.classList.remove('flash');
+    void s.offsetWidth;
+    s.classList.add('flash');
+    setTimeout(function(){ s.classList.remove('flash'); }, 2500);
+  }
 
-    item.o.forEach(function(txt, oi){
-      var b = document.createElement('button');
-      b.textContent = String.fromCharCode(65 + oi) + '. ' + txt;
-      b.addEventListener('click', function(){
-        if(locked) return;
-        locked = true; done++;
-        if(oi === item.a){ b.classList.add('right'); right++; }
-        else {
-          b.classList.add('wrong');
-          var correct = opts.children[item.a];
-          if(correct) correct.classList.add('right');
-        }
-        exp.classList.add('show');
-        scoreEl.textContent = '已完成 ' + done + '/' + Q.length + ' · 正确 ' + right;
-      });
-      opts.appendChild(b);
+  var bar = document.createElement('div');
+  bar.className = 'qbar';
+  var redo = document.createElement('button');
+  redo.className = 'redo';
+  redo.textContent = '重做本页自测';
+  var diag = document.createElement('div');
+  diag.className = 'diag';
+  bar.appendChild(redo);
+  bar.appendChild(diag);
+
+  function finish(){
+    if(done < Q.length) return;
+    if(!missed.length){
+      diag.innerHTML = '<b>' + Q.length + ' 题全对</b> —— 这一课的概念可以过关了。';
+      return;
+    }
+    var seen = [], names = [];
+    missed.forEach(function(id){
+      if(!id || seen.indexOf(id) >= 0) return;
+      seen.push(id);
+      var m = secMeta(id);
+      if(m) names.push(m.label);
     });
+    var tail = right <= Q.length / 2
+      ? '。错的过半了，建议整节重看，别只背答案。'
+      : '。';
+    diag.innerHTML = '错了 <em>' + (Q.length - right) + ' 题</em>，' +
+      (names.length ? '回看<i>' + names.join('、') + '</i>' : '把上面走过的场景再看一遍') + tail;
+  }
 
-    var exp = document.createElement('div');
-    exp.className = 'exp';
-    exp.textContent = item.e;
+  function build(){
+    root.innerHTML = '';
+    done = 0; right = 0; missed = [];
+    diag.innerHTML = '';
+    scoreEl.textContent = '共 ' + Q.length + ' 题 · 点选项立即判分';
 
-    box.appendChild(opts);
-    box.appendChild(exp);
-    root.appendChild(box);
+    Q.forEach(function(item, qi){
+      var box = document.createElement('div');
+      box.className = 'q';
+      var qt = document.createElement('div');
+      qt.className = 'qt';
+      qt.textContent = (qi + 1) + '. ' + item.q;
+      box.appendChild(qt);
+
+      var opts = document.createElement('div');
+      opts.className = 'opts';
+      var locked = false;
+
+      var exp = document.createElement('div');
+      exp.className = 'exp';
+      exp.textContent = item.e;
+
+      item.o.forEach(function(txt, oi){
+        var b = document.createElement('button');
+        b.textContent = String.fromCharCode(65 + oi) + '. ' + txt;
+        b.addEventListener('click', function(){
+          if(locked) return;
+          locked = true; done++;
+          if(oi === item.a){
+            b.classList.add('right'); right++;
+          } else {
+            b.classList.add('wrong');
+            var correct = opts.children[item.a];
+            if(correct) correct.classList.add('right');
+            missed.push(item.s || '');
+            var meta = item.s ? secMeta(item.s) : null;
+            if(meta){
+              var back = document.createElement('a');
+              back.className = 'back';
+              back.href = '#' + item.s;
+              back.textContent = '↗ 回看 ' + meta.label;
+              back.addEventListener('click', function(ev){
+                ev.preventDefault();
+                jumpTo(item.s, back);
+              });
+              exp.appendChild(back);
+            }
+          }
+          exp.classList.add('show');
+          scoreEl.textContent = '已完成 ' + done + '/' + Q.length + ' · 正确 ' + right;
+          finish();
+        });
+        opts.appendChild(b);
+      });
+
+      box.appendChild(opts);
+      box.appendChild(exp);
+      root.appendChild(box);
+    });
+  }
+
+  redo.addEventListener('click', function(){
+    build();
+    root.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
+
+  /* 工具条插在 #quiz 之前，不改各页原有 HTML（signoff 少一层 .quiz，也能兼容） */
+  root.parentNode.insertBefore(bar, root);
+  build();
 })();
 </script>
 </body>

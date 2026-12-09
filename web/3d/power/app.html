@@ -147,6 +147,19 @@ dl.gloss dd{margin:0;color:#3d4d5f}
   padding-left:11px;line-height:1.65}
 .exp.show{display:block}
 .score{font:600 12px/1 var(--mono);color:var(--am);letter-spacing:.08em;margin-top:16px}
+.exp .back{display:inline-flex;align-items:center;gap:4px;margin-top:9px;font-size:12px;font-weight:600;
+  color:#17558c;text-decoration:none;border-bottom:1px dashed rgba(23,85,140,.4);cursor:pointer}
+.exp .back:hover{color:#0f3f6b;border-bottom-style:solid}
+section.flash{animation:flashSec 2.4s ease}
+@keyframes flashSec{0%,100%{background:transparent}10%,55%{background:rgba(47,127,208,.075)}}
+.qbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:16px 0 0}
+.qbar .redo{all:unset;cursor:pointer;font:600 11.5px/1 var(--mono);letter-spacing:.06em;color:#17558c;
+  border:1px solid rgba(23,85,140,.28);border-radius:6px;padding:7px 11px;background:#f4f9ff}
+.qbar .redo:hover{background:#e8f2fd;border-color:rgba(23,85,140,.45)}
+.diag{font-size:12.5px;color:#3d4d5f;line-height:1.75;flex:1 1 280px}
+.diag b{color:#0b6b52}
+.diag em{font-style:normal;color:#a83734;font-weight:600}
+.diag i{font-style:normal;color:#17558c}
 footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-size:12px;line-height:1.8}
 
 @media (max-width:960px){
@@ -1366,36 +1379,42 @@ requestAnimationFrame(function(t){ prev = t; animate(t); });
       q: '动态功耗公式 P = α·C·V²·f 中，哪个参数是平方关系？',
       o: ['翻转率 α', '负载电容 C', '电压 V', '频率 f'],
       a: 2,
+      s: 's-formula',
       e: '电压是唯一的平方项，所以降电压最有效。而且实际电路中频率与电压近似成正比，两者一起降，功耗会按立方级下降——这就是 DVFS 的收益来源。'
     },
     {
       q: 'clock gating 主要省掉的是哪一部分功耗？',
       o: ['漏电', '被关断子树的动态功耗（翻转 + 内部）', '电源网络的 IR drop', '短路功耗以外的全部'],
       a: 1,
+      s: 's-gating',
       e: '门控只是停止时钟翻转，被关断的触发器不再充放电，switching 与 internal 功耗同时消失。但供电还在，漏电一分不少——要省漏电必须做 power gating 断电。'
     },
     {
       q: '结温从 25℃ 升到 100℃，漏电大致会怎样？',
       o: ['基本不变', '下降', '上升几倍（近似每升 25℃ 翻一倍）', '先升后降'],
       a: 2,
+      s: 's-leak',
       e: '亚阈值漏电对温度是指数敏感的，经验上每升 25℃ 翻一倍。这就是为什么功耗分析必须用真实结温，用常温值算会严重低估待机功耗。'
     },
     {
       q: '峰值功耗主要决定下面哪一项设计？',
       o: ['封装散热能力', '去耦电容与供电网络宽度', '电池容量', '时钟频率上限'],
       a: 1,
+      s: 's-peak',
       e: '平均功耗决定散热与电池，峰值功耗决定瞬时供电能力：去耦电容要够大、电源网络要够宽，否则 di/dt 一来就掉压复位。两个数必须分开算。'
     },
     {
       q: '在关键路径上用 LVT、其余全用 HVT，这种 multi-Vt 策略的核心取舍是？',
       o: ['面积换速度', '漏电换速度：只让少数关键路径付出漏电代价', '电压换频率', '功耗换面积'],
       a: 1,
+      s: 's-leak',
       e: 'LVT 阈值低、跑得快但漏电大；HVT 相反。把 LVT 只用在真正需要的路径上，就能用最小的漏电代价换到频率——这是先进工艺最常用的低功耗手段之一。'
     },
     {
       q: '功耗分析时用了「全随机翻转」的测试向量，最可能的后果是？',
       o: ['功耗被低估，芯片过热', '功耗被高估 2~3 倍，导致过度设计', '没有影响', '只影响漏电计算'],
       a: 1,
+      s: 's-alpha',
       e: '随机向量的翻转率远高于真实工作负载（真实数据有很强的相关性）。报出来的功耗偏高，会逼着设计做不必要的降频或加面积。signoff 必须用真实场景波形。'
     }
   ];
@@ -1405,47 +1424,133 @@ requestAnimationFrame(function(t){ prev = t; animate(t); });
 
 
   var root = document.getElementById('quiz');
+  root.classList.add('quiz');   // signoff 那页的容器漏了这个类，题目之间会没间距
   var scoreEl = document.getElementById('score');
-  var done = 0, right = 0;
+  var done = 0, right = 0, missed = [];
 
-  Q.forEach(function(item, qi){
-    var box = document.createElement('div');
-    box.className = 'q';
-    var qt = document.createElement('div');
-    qt.className = 'qt';
-    qt.textContent = (qi + 1) + '. ' + item.q;
-    box.appendChild(qt);
+  /* 每题在 Q 里标了 s（回看锚点）：答错就把「回看第几节」直接摆出来，
+     学员不用自己翻上去找。节号与标题从页面里读，不在这里重复写。 */
+  function secMeta(id){
+    var el = document.getElementById(id);
+    if(!el) return null;
+    var k = el.querySelector('.kicker');
+    var h = el.querySelector('h2');
+    var kt = k ? k.textContent.trim() : '';
+    var m = /^(\d+)\s*\/\s*(.+)$/.exec(kt);
+    return { el: el, label: m ? ('第 ' + parseInt(m[1], 10) + ' 节 · ' + m[2])
+                              : (h ? h.textContent.trim() : kt) };
+  }
 
-    var opts = document.createElement('div');
-    opts.className = 'opts';
-    var locked = false;
+  function jumpTo(id, link){
+    var s = document.getElementById(id);
+    if(!s) return;
+    if(link) link.blur();
+    s.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    s.classList.remove('flash');
+    void s.offsetWidth;
+    s.classList.add('flash');
+    setTimeout(function(){ s.classList.remove('flash'); }, 2500);
+  }
 
-    item.o.forEach(function(txt, oi){
-      var b = document.createElement('button');
-      b.textContent = String.fromCharCode(65 + oi) + '. ' + txt;
-      b.addEventListener('click', function(){
-        if(locked) return;
-        locked = true; done++;
-        if(oi === item.a){ b.classList.add('right'); right++; }
-        else {
-          b.classList.add('wrong');
-          var correct = opts.children[item.a];
-          if(correct) correct.classList.add('right');
-        }
-        exp.classList.add('show');
-        scoreEl.textContent = '已完成 ' + done + '/' + Q.length + ' · 正确 ' + right;
-      });
-      opts.appendChild(b);
+  var bar = document.createElement('div');
+  bar.className = 'qbar';
+  var redo = document.createElement('button');
+  redo.className = 'redo';
+  redo.textContent = '重做本页自测';
+  var diag = document.createElement('div');
+  diag.className = 'diag';
+  bar.appendChild(redo);
+  bar.appendChild(diag);
+
+  function finish(){
+    if(done < Q.length) return;
+    if(!missed.length){
+      diag.innerHTML = '<b>' + Q.length + ' 题全对</b> —— 这一课的概念可以过关了。';
+      return;
+    }
+    var seen = [], names = [];
+    missed.forEach(function(id){
+      if(!id || seen.indexOf(id) >= 0) return;
+      seen.push(id);
+      var m = secMeta(id);
+      if(m) names.push(m.label);
     });
+    var tail = right <= Q.length / 2
+      ? '。错的过半了，建议整节重看，别只背答案。'
+      : '。';
+    diag.innerHTML = '错了 <em>' + (Q.length - right) + ' 题</em>，' +
+      (names.length ? '回看<i>' + names.join('、') + '</i>' : '把上面走过的场景再看一遍') + tail;
+  }
 
-    var exp = document.createElement('div');
-    exp.className = 'exp';
-    exp.textContent = item.e;
+  function build(){
+    root.innerHTML = '';
+    done = 0; right = 0; missed = [];
+    diag.innerHTML = '';
+    scoreEl.textContent = '共 ' + Q.length + ' 题 · 点选项立即判分';
 
-    box.appendChild(opts);
-    box.appendChild(exp);
-    root.appendChild(box);
+    Q.forEach(function(item, qi){
+      var box = document.createElement('div');
+      box.className = 'q';
+      var qt = document.createElement('div');
+      qt.className = 'qt';
+      qt.textContent = (qi + 1) + '. ' + item.q;
+      box.appendChild(qt);
+
+      var opts = document.createElement('div');
+      opts.className = 'opts';
+      var locked = false;
+
+      var exp = document.createElement('div');
+      exp.className = 'exp';
+      exp.textContent = item.e;
+
+      item.o.forEach(function(txt, oi){
+        var b = document.createElement('button');
+        b.textContent = String.fromCharCode(65 + oi) + '. ' + txt;
+        b.addEventListener('click', function(){
+          if(locked) return;
+          locked = true; done++;
+          if(oi === item.a){
+            b.classList.add('right'); right++;
+          } else {
+            b.classList.add('wrong');
+            var correct = opts.children[item.a];
+            if(correct) correct.classList.add('right');
+            missed.push(item.s || '');
+            var meta = item.s ? secMeta(item.s) : null;
+            if(meta){
+              var back = document.createElement('a');
+              back.className = 'back';
+              back.href = '#' + item.s;
+              back.textContent = '↗ 回看 ' + meta.label;
+              back.addEventListener('click', function(ev){
+                ev.preventDefault();
+                jumpTo(item.s, back);
+              });
+              exp.appendChild(back);
+            }
+          }
+          exp.classList.add('show');
+          scoreEl.textContent = '已完成 ' + done + '/' + Q.length + ' · 正确 ' + right;
+          finish();
+        });
+        opts.appendChild(b);
+      });
+
+      box.appendChild(opts);
+      box.appendChild(exp);
+      root.appendChild(box);
+    });
+  }
+
+  redo.addEventListener('click', function(){
+    build();
+    root.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
+
+  /* 工具条插在 #quiz 之前，不改各页原有 HTML（signoff 少一层 .quiz，也能兼容） */
+  root.parentNode.insertBefore(bar, root);
+  build();
 })();
 </script>
 </body>
