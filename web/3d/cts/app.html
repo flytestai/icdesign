@@ -73,6 +73,25 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--tx);
   background:linear-gradient(90deg,#2fbf8f,#d9901e,#d9534f)}
 .hint{position:absolute;left:24px;bottom:74px;z-index:3;pointer-events:none;
   font:400 10.5px/1 var(--mono);color:#a3b4c6;letter-spacing:.06em}
+/* 悬停说明气泡：跟着光标走，报出物体身份与关键量。
+   靠边时会被画布裁掉，所以左右位置由 JS 量完宽度再 clamp。
+
+   ⚠ 类名必须叫 .hotTip，不能叫 .tip —— 正文里那些绿色提示卡片用的
+   class 是 "card tip"，`.tip` 这个类选择器会同时命中它们，把
+   position:absolute / opacity:0 / white-space:nowrap 全套灌进正文卡片。
+   后果非常隐蔽：卡片被抽离文档流（看不见），里面的 h4/p 继承 nowrap
+   后 min-content 宽度顶到 1000px+，把 section 撑爆，整页横向溢出 426px。
+   因为 .doc 有 overflow-x:hidden，右半边内容直接被裁掉，只表现为
+   "手机上正文只显示一半"这种毫无线索的现象。 */
+.hotTip{position:absolute;z-index:6;pointer-events:none;opacity:0;
+  transform:translate(-50%,-142%);transition:opacity .12s;
+  font:500 11.5px/1.5 var(--mono);color:#0f2438;white-space:nowrap;
+  background:rgba(255,255,255,.97);border:1px solid #c3d4e4;border-radius:9px;
+  padding:7px 11px;box-shadow:0 4px 16px rgba(24,44,66,.14)}
+.hotTip.on{opacity:1}
+.hotTip::after{content:'';position:absolute;left:50%;top:100%;transform:translateX(-50%);
+  border:6px solid transparent;border-top-color:rgba(255,255,255,.97)}
+#stage.grabbable #cv{cursor:grab}
 .loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
   font:500 12px/1 var(--mono);color:var(--mut);letter-spacing:.14em;z-index:2}
 
@@ -175,6 +194,14 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
   th,td{padding:8px 6px}
   .stage{position:relative;height:62vh;border-right:none;border-bottom:1px solid var(--line)}
   .doc{padding:34px 22px 80px}
+  /* 行内 code 默认 white-space:nowrap。桌面上没问题，但在 390px 窄屏下，
+     一个偏长的 code（比如 ccopt_design）会把所在段落的 min-content 宽度顶到
+     1000px 以上，连带把 .card / section 撑宽 —— 表现为整页横向溢出 400+ px，
+     且因为 .doc 有 overflow-x:hidden，右半边被直接裁掉看不见内容。
+     窄屏下必须允许它断行。 */
+  code{white-space:normal;overflow-wrap:anywhere}
+  pre{max-width:100%}
+  pre code{white-space:pre;overflow-wrap:normal}
   .hero h1{font-size:30px}
   .scenePick{flex-direction:row;flex-wrap:wrap;right:12px;left:12px;top:auto;bottom:70px;justify-content:flex-start}
   .scenePick button{text-align:left;font-size:10px;padding:4px 6px}
@@ -182,6 +209,11 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
   .legend{display:none}
   .hint{display:none}
   .grid2{grid-template-columns:1fr}
+  /* 窄屏 HUD 收窄：h1 + cap + stat 三行挤在 62vh 的舞台里，
+     cap 一长就会盖住 3D 图（实测占比 0.39，超过 1/3 就明显挡视线）。 */
+  .hud.top .cap{-webkit-line-clamp:3;display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}
+  .hud.top h1{font-size:18px}
+  .hudStat{font-size:10px}
 }
 </style>
 </head>
@@ -202,8 +234,9 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
 
     <div class="scenePick" id="scenePick"></div>
     <div class="ctrls" id="ctrls"></div>
-    <div class="hint">拖拽旋转 · 滚轮缩放 · 右键平移</div>
+    <div class="hint">拖拽旋转 · 滚轮缩放 · 右键平移 · <b>悬停看说明</b></div>
     <div class="legend" id="legend"></div>
+    <div class="hotTip" id="tip"></div>
   </aside>
 
   <!-- ============ 文档 ============ -->
@@ -220,6 +253,13 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
       <h2>CTS 在解决什么</h2>
       <p class="lead">时钟是数字电路的心跳。理想情况下，全芯片所有触发器应该在<strong>同一瞬间</strong>看到时钟上升沿。但物理上做不到：时钟源只有一个，触发器分布在几毫米见方的平面上，信号要经过长线、缓冲器、分叉，每条路径的延迟都不同。</p>
       <p>CTS 的任务就是<strong>造一棵树，让每个叶子节点到达时间尽量一致</strong>，同时把延迟、功耗、面积控制在可接受范围。</p>
+      <p>但「尽量一致」这四个字背后其实是三件互相对抗的事，CTS 全程都在它们之间找平衡：</p>
+      <ol>
+        <li><strong>平衡</strong>——路径要等长、负载要均分，否则 skew 就大。手段是分叉、加缓冲、调驱动。</li>
+        <li><strong>收敛</strong>——树要短，latency 要小，否则 OCV 一叠就吃掉余量。手段是控制级数、用 NDR 降阻。</li>
+        <li><strong>省电</strong>——每一级缓冲都在全速翻转，级数越多功耗越高。手段是 gating、减少冗余缓冲。</li>
+      </ol>
+      <p>这三件事没有同时最优的解：想 skew 更小就得多加缓冲，多加缓冲 latency 和功耗就上去。所以 CTS 从来不是「求出最优解」，而是<strong>在你给定的预算内找一个可接受的折中</strong>——这也是为什么 CTS 的约束文件（max transition、max fanout、skew target、NDR 规则）比工具本身更影响结果。</p>
       <table>
         <tr><th>指标</th><th>含义</th><th>典型目标</th></tr>
         <tr><td>Skew</td><td>任意两个叶子节点到达时间的最大差</td><td>通常 &lt; 时钟周期的 5%</td></tr>
@@ -229,6 +269,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
       <div class="card warn">
         <h4>为什么 CTS 这么关键</h4>
         <p>时钟网络的翻转率是数据路径的 10 倍以上（每个周期都翻转），所以它既是<strong>功耗大户</strong>，也是<strong>时序基准</strong>。skew 每多 10 ps，所有跨时钟域路径的 setup 余量就少 10 ps；而 latency 过大会放大 OCV 的影响。这一步做不好，后面 signoff 只能靠降频。</p>
+        <p>更麻烦的是<strong>它的错误最难改</strong>：CTS 之前所有单元的时钟都还是理想时钟（ideal clock，零延迟），时序报告是"假"的；CTS 一做完，真实延迟进来，可能一夜之间冒出几千条 hold 违例。这时候再回头改布局，等于要把 placement 重做——所以 CTS 的约束必须在动手之前就想清楚。</p>
       </div>
       <h3>它在流程里的位置</h3>
       <div class="flow">
@@ -239,12 +280,15 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <span>signoff STA</span>
       </div>
       <p>CTS 之后必须立刻做 hold 修复——因为树一建好，hold 违例就全部暴露出来了。这也是为什么 hold 是「CTS 之后」的问题，而不是 placement 阶段能解决的。</p>
+      <p>注意这里的顺序不能换：<strong>hold 必须在 routing 之前修</strong>。因为修 hold 要插 delay cell，插了就要占地方、要接线；等布线做完再插，往往已经没有空间和轨道，只能硬塞出 DRC 违例。所以工程上的标准节奏是「CTS → hold fix → 再布线 → 布线后再修一次 hold（这时候寄生参数准了，会有新的少量违例）」。</p>
     </section>
 
     <section id="s-tree" data-scene="overview">
       <div class="kicker">02 / 树结构</div>
       <h2>时钟树长什么样</h2>
       <p class="lead">最朴素的做法是从时钟源直接拉线到每个触发器——这叫 <em>clock mesh / 单级驱动</em>，延迟大、扇出爆炸，不现实。实际用的是<strong>多级缓冲树</strong>：源 → 一级缓冲 → 二级缓冲 → …… → 叶子。</p>
+      <p>为什么要分这么多级？因为一根线不能无限长。线的电阻随长度线性增加，电容也线性增加，而 RC 延迟是<strong>二次</strong>增长的——长度翻倍，延迟变四倍。更要命的是边沿会越走越"糊"：一个理想的方波经过长线之后，上升沿从 20 ps 拉到 200 ps，下游 FF 看到的时钟边沿就是一坨，setup/hold 全都不准了。所以在延迟还没变得不可收拾之前，就必须插一级缓冲把边沿重新"整形"一次，然后再往下走。</p>
+      <p>这就是 buffer 的物理本质：<strong>它不是为了放大信号，而是为了恢复边沿</strong>。理解了这一点，后面「级数太多反而变差」就很好懂了——每级缓冲自己也贡献 30~40 ps 延迟，还要吃功耗，插多了是纯亏损。</p>
       <table>
         <tr><th>结构</th><th>特点</th><th>适用</th></tr>
         <tr><td>Balanced tree</td><td>工具自动生成，按负载与距离分叉</td><td>绝大多数设计</td></tr>
@@ -253,9 +297,15 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <tr><td>Fishbone</td><td>主干 + 鱼骨分支</td><td>存储器密集区</td></tr>
       </table>
       <p>图中每一层用一个缓冲器，逐级展开到叶子。注意观察：<strong>叶子到时钟源的距离要尽量相等</strong>——这是 skew 小的物理前提。</p>
+      <p>点任何一个节点可以展开下一级，再点一次收起。留意 HUD 上那串数字：每展开一层，节点数按扇出倍数增加，而<strong>累计 insertion delay 是一层一层加上去的</strong>——2 级 92 ps、3 级 170 ps、4 级 236 ps。真实设计里这个总数在 500 ps 到 2 ns 之间很常见。</p>
       <div class="card tip">
         <h4>缓冲 vs 反相器</h4>
         <p>时钟树里常用<strong>成对反相器</strong>代替缓冲器：同样驱动能力下面积更小、功耗更低。代价是必须成对出现（保持极性），工具会自动配平。</p>
+        <p>为什么成对就能保持极性？两个反相器串联，总极性是正的。但这里有个坑：<strong>配平的两级之间不能随便插别的东西</strong>，否则极性和延迟都会跑掉。所以工具建树时会把一对反相器当成一个"原子单元"来摆放，不会拆开。</p>
+      </div>
+      <div class="card warn">
+        <h4>扇出与分叉不是一回事</h4>
+        <p>新手常混：<strong>fanout</strong> 是一根输出带几个输入，<strong>层级</strong>是树有几层。一个节点可以扇出 8 但只在一层，也可以扇出 2 却连了三层。CTS 里这两个是分开优化的——扇出决定单级驱动压力（影响 slew），层级决定总延迟（影响 latency）。把两者混为一谈，就会出现「明明扇出没超，为什么延迟还是很大」的困惑。</p>
       </div>
     </section>
 
@@ -270,6 +320,14 @@ slack    = required - arrival
 <span class="c"># T_skew = capture 时钟到达 - launch 时钟到达</span>
 </code></pre>
       <p>拖动滑块改变两条路径的长度差，看 skew 如何变化，以及它把 setup 余量吃掉多少。</p>
+      <p>现在这个场景还能直接拖：<strong>把右边那颗 capture FF 拖远</strong>，它的时钟路径变长、到得变晚，skew 就往正的方向走；拖近则相反。你也可以<strong>点路径上的 buffer</strong> 给那一侧加一级，看延迟怎么被追回来——这就是 CTS 里真实的"平衡"动作。</p>
+      <h3>skew 的符号很重要，别只看绝对值</h3>
+      <p>初学者容易只盯「skew 越小越好」，但方向决定它伤的是 setup 还是 hold：</p>
+      <ul>
+        <li><strong>capture 晚到（skew &gt; 0）</strong>：capture 的时钟晚来，等于给数据多留了时间 → <strong>setup 变好</strong>，但 hold 变差（数据来得太快，下一个沿太近）</li>
+        <li><strong>capture 早到（skew &lt; 0）</strong>：capture 的时钟早来，数据还没到就要采样 → <strong>setup 变差</strong>，hold 变好</li>
+      </ul>
+      <p>所以一个 +200 ps 的 skew 对 setup 是礼物、对 hold 是灾难。这也是后面 useful skew 那一节的物理基础——<strong>skew 不是纯负担，它是个可调的方向性资源</strong>。</p>
       <h3>skew 的来源</h3>
       <ul>
         <li><strong>路径长度差</strong>：物理距离不同，线延迟不同</li>
@@ -278,9 +336,15 @@ slack    = required - arrival
         <li><strong>OCV</strong>：on-chip variation，同一芯片内部也有偏差</li>
         <li><strong>串扰</strong>：相邻信号线耦合，让延迟随数据翻转而变</li>
       </ul>
+      <p>前两条是<strong>设计可控</strong>的（CTS 能改），后三条是<strong>物理给定</strong>的（只能靠 derate 留余量）。区分这两类很关键：当你看到 skew 超标，先判断是"树没建好"还是"OCV 太狠"，前者能靠调树解决，后者只能靠加余量或改拓扑。</p>
       <div class="card warn">
         <h4>global skew 与 local skew</h4>
         <p><strong>Global skew</strong> 是全芯片最大差，决定整体时序余量；<strong>local skew</strong> 是相邻触发器之间的差，决定 hold 和短路径。工具报告里两个都要看——只优化 global 可能让 local 变差。</p>
+        <p>为什么？因为 global skew 关心的是"最远两个点的差"，它可以用<strong>把慢的那半边整体推迟</strong>来满足；但整体推迟之后，慢的那半边内部的相邻 FF 之间反而开始不平衡，local skew 就冒出来了。真实案例里见过 global 达标 40 ps、local 却有 130 ps 的设计，hold 违例上千条。</p>
+      </div>
+      <div class="card tip">
+        <h4>一个反直觉的事实</h4>
+        <p>skew 的目标<strong>不是 0</strong>。工程上通常设一个非零目标（比如 ±30 ps），因为把 skew 压到接近 0 需要极度的对称，会让树变得又长又粗、latency 和功耗都暴涨，而收益只是让本来就过的路径多几 ps。真正该做的是<strong>把 skew 控制在目标窗口内</strong>，而不是无限逼近 0。</p>
       </div>
     </section>
 
@@ -294,9 +358,22 @@ slack    = required - arrival
         <li><strong>功耗上升</strong>：每一级缓冲都在翻转，级数越多时钟功耗越高</li>
       </ul>
       <p>拖动「缓冲级数」看累积延迟如何增长——注意每加一级，延迟不是线性增加，而是「级延迟 + 线延迟」两部分的组合。</p>
+      <h3>latency 由三段构成</h3>
+      <p>拆开看，一个叶子上的 insertion delay 实际上是三段的叠加：</p>
+      <ol>
+        <li><strong>单元延迟</strong>：每级 buffer/反相器自身的输入到输出延迟，典型 30~50 ps。</li>
+        <li><strong>线延迟</strong>：buffer 之间的连线，取决于长度、宽度、金属层。同层走线约 5~15 ps/mm，走低层电阻大得多。</li>
+        <li><strong>源端延迟</strong>：从 PLL 输出到时钟树的根，这段往往有专门的 root buffer 链。</li>
+      </ol>
+      <p>这三段里，<strong>只有线延迟会随布局变化而剧烈变化</strong>；单元延迟是工艺给定的常数。所以 CTS 优化 latency 的主要手段其实是"少绕路"——把 buffer 摆得更靠近它要驱动的 FF，而不是一味换更快的单元。</p>
       <div class="card tip">
         <h4>为什么 latency 大不一定是坏事</h4>
         <p>如果全芯片所有叶子节点的 latency 都是 2 ns 且互相一致，时序依然可以收敛（因为 launch 和 capture 时钟一起延迟，差值为零）。真正致命的是<strong>不一致</strong>，不是<strong>大</strong>。当然 latency 太大会放大 OCV，所以工程上还是尽量压。</p>
+        <p>这一点在跨时钟域尤其明显：两个异步时钟各自的 latency 完全不重要，重要的是它们之间的相位关系。</p>
+      </div>
+      <div class="card warn">
+        <h4>latency 还有一个隐蔽的代价：功耗</h4>
+        <p>每一级 buffer 的输入电容都要被上一级充放电，<strong>级数越多，时钟网络的总电容越大</strong>，动态功耗 = C·V²·f 里那个 C 就上去了。所以 latency 和 clock power 是绑在一起涨的，不是两件独立的事。这也是为什么 CTS 的优化目标里永远有 power 这一项。</p>
       </div>
     </section>
 
@@ -304,16 +381,24 @@ slack    = required - arrival
       <div class="kicker">05 / 缓冲与级数</div>
       <h2>Buffer sizing：太少驱动不足，太多累积延迟</h2>
       <p class="lead">一级缓冲器的输出能力有限，要驱动长线或大扇出就必须加级。但每加一级，延迟与功耗都增加。</p>
+      <p>这一节最重要的是那个<strong>U 形</strong>：总延迟不是随级数单调变的，它有谷底。</p>
       <table>
         <tr><th>级数</th><th>结果</th></tr>
         <tr><td>太少</td><td>transition 变慢（slew 超标），下游单元延迟剧增，甚至功能失效</td></tr>
         <tr><td>合适</td><td>每级负载适中，总延迟最小</td></tr>
         <tr><td>太多</td><td>延迟线性累积，功耗上升，面积变大</td></tr>
       </table>
-      <p>拖动滑块改变级数，看总延迟怎么先降后升——存在一个最优点。</p>
+      <p>左边的下降段来自 <strong>slew 罚项</strong>：级数少时，一个缓冲要驱动很长一段线或很多个负载，它的输出边沿被拖得很慢。而下游单元的延迟对输入 slew 极其敏感——输入边沿慢一倍，延迟可能涨 50% 以上。所以"少一级"省下来的 36 ps，会被 slew 恶化吃掉好几倍。右边的上升段才是我们熟悉的"每级 36 ps 线性累加"。</p>
+      <p>两段叠加，最小值就落在中间。这不是巧合，而是<strong>所有级联驱动系统的普遍规律</strong>——同样的形状也出现在逻辑门的 sizing 里（逻辑努力理论里的最优级数），只是数字不同。</p>
+      <p>现在你可以<strong>点链上的空位插 buffer、点已有的 buffer 拔掉</strong>，上方那条 U 形曲线上的彩柱会跟着走。试试从谷底往两边各走一步，亲眼看到"再点一下就更差"——这是这一节唯一需要记住的画面。</p>
       <div class="card tip">
         <h4>经验法则</h4>
         <p>单级缓冲器的合理扇出（fanout）通常是 <strong>4~8</strong>。超过这个数就该考虑分叉；小于这个数说明级数过多，可以合并。工具做 CTS 时会自动按这个量级做 buffer sizing，但给的约束（max transition / max fanout）是你定的。</p>
+        <p>「4~8」这个数从哪来？它其实来自 RC 延迟最小化的解析解：当每级驱动的负载电容是自身的 e 倍（≈2.718）时总延迟最小，实际受限于版图和 slew，工程上就落到了 4~8 这个区间。所以它不是拍脑袋的经验值，而是有数学背景的。</p>
+      </div>
+      <div class="card warn">
+        <h4>max transition 比 max fanout 更要命</h4>
+        <p>很多人只盯 fanout，但真正让时序崩的是 <strong>max transition</strong>（边沿时间上限）。fanout 只是"带几个"，transition 才是"边沿多糊"。一根 fanout 只有 2 但走了 2 mm 长线的时钟，transition 照样会爆。CTS 报告里如果 transition 有违例，先别看 skew——skew 那些数字本身就不准了，因为下游单元的延迟模型已经被打破。</p>
       </div>
     </section>
 
@@ -327,9 +412,25 @@ slack_setup_new = slack_setup + δ
 slack_hold_new  = slack_hold - δ
 </code></pre>
       <p>拖动滑块调节时钟偏斜量，观察 setup slack 与 hold slack 如何此消彼长——<strong>useful skew 的本质是「在 setup 和 hold 之间搬余量」</strong>，不能凭空创造。</p>
+      <p>在 3D 场景里，抓住那颗绿色旋钮往下拖：B 的时钟被推后（借到时间），C 的时钟被提前（还出时间）。你会看到 B 的 setup 从 20 ps 一路涨，C 的 setup 从 150 ps 一路跌，而 C 的 <strong>hold</strong> 跌得更快——因为在时钟被提前之后，C 的数据还没到、下一个时钟沿就已经逼近了。</p>
+      <h3>为什么是「搬」而不是「造」</h3>
+      <p>关键在于时钟树的物理约束：<strong>从 root 到所有叶子的总延迟之和是受线材和缓冲数量限制的</strong>。你让某条分支变长（晚到），就必然有别的分支相对变短（早到）——除非你给整棵树无差别地加缓冲，那是压 latency，不是 useful skew。所以 useful skew 永远是一笔零和交易：A 拿到的每一 ps 都从 B 身上扣。</p>
+      <pre><code><span class="c"># 一次借时间前后的账</span>
+               借之前        借 δ 之后
+B setup        20           20 + δ
+C setup        150          150 - δ
+C hold         60           60 - 0.55δ     <span class="c"># hold 跌得更快</span>
+<span class="c"># 总量守恒：B 和 C 的 setup 之和不变</span>
+</code></pre>
+      <p>注意 hold 那一行的系数 0.55 而不是 1.0。这不是随便写的：hold 违例取决于"数据最快到达"与"下一拍时钟最快到达"的差，而时钟提前同时缩短了这两者，所以 hold 的恶化往往比 setup 的改善更陡。真实设计里这就是为什么 <strong>useful skew 经常在修好 setup 之后反而制造一堆 hold 违例</strong>。</p>
       <div class="card warn">
         <h4>别乱用</h4>
         <p>useful skew 会让时钟树不再平衡，影响面很大：改一个 leaf 的延迟，可能把相邻路径的 hold 打崩。所以工程上只在<strong>关键路径局部</strong>使用，并且必须重新跑全芯片 STA 确认没有引入新的违例。</p>
+        <p>还有个更现实的限制：useful skew 是<strong>对 PVT 敏感的优化</strong>。你在 typical 条件下算好的 δ，到了 slow corner 可能因为时钟路径的 derate 不同而失效；到了 fast corner 又可能把 hold 推过头。所以它一般只用来救最后那几十 ps，不能当主要手段。</p>
+      </div>
+      <div class="card tip">
+        <h4>工具怎么做的</h4>
+        <p>真实工具不是手动拖时钟，而是把 useful skew 作为一个<strong>优化变量</strong>交给全局优化器：给它一个 skew 上限（比如 ±100 ps），让它在修 setup 的时候自动决定给哪些 FF 借、借多少，同时约束 hold 不许违例。所以你看到的命令往往只是一个开关和一组界限值，具体怎么借是工具算的。</p>
       </div>
     </section>
 
@@ -345,9 +446,24 @@ slack_hold_new  = slack_hold - δ
         <tr><td>便于功耗分析定位</td><td>gating 后各子树负载变化，影响 skew</td></tr>
       </table>
       <p>点击「切换使能」看子树时钟线在关闭后如何停止翻转、功耗数字如何下降。</p>
+      <h3>ICG 里为什么有个锁存器</h3>
+      <p>只用「时钟 AND 使能」是不够的，会出致命问题：如果使能信号在时钟高电平期间变化，与门的输出会被削出一个<strong>窄脉冲（glitch）</strong>，下游 FF 收到一个本不该有的时钟沿，功能直接错乱。</p>
+      <p>所以真实的 ICG 结构是 <strong>一个电平敏感锁存器 + 一个与门</strong>：锁存器在时钟低电平期间锁住使能，高电平期间保持不变。这样使能只可能在时钟为低的时候传到与门，而低电平期间与门输出本来就是 0，不会产生毛刺。这个结构叫 <strong>latch-based ICG</strong>，几乎所有标准单元库里的 ICG 都是这么做的。</p>
+      <p>顺带一个推论：<strong>使能信号本身要满足 setup/hold 相对于时钟低电平的时序</strong>。这就是为什么 EDA 流程里有一类专门的检查叫 clock gating check——它查的不是 FF 的 setup，而是 ICG 那个锁存器的 setup。</p>
+      <table>
+        <tr><th>优势</th><th>代价</th></tr>
+        <tr><td>省动态功耗（常达 20%~50%）</td><td>ICG 本身引入延迟，需要纳入 CTS</td></tr>
+        <tr><td>减少无谓翻转，降低 EM/IR 压力</td><td>gating 使能信号要满足时序（不能有毛刺）</td></tr>
+        <tr><td>便于功耗分析定位</td><td>gating 后各子树负载变化，影响 skew</td></tr>
+      </table>
       <div class="card tip">
         <h4>ICG 是 CTS 的一部分</h4>
         <p>不要把 ICG 当成普通逻辑单元——它在时钟路径上，CTS 必须把它当作树的一个节点来做平衡。工具通常会自动识别并把它纳入 clock tree。</p>
+        <p>这里有个常见的时序陷阱：<strong>ICG 关闭时，子树里的时钟节点变成浮空状态</strong>，如果使能随时开关，子树的 skew 会随状态变化。所以高性能设计里会对重要模块用"always-on"的时钟，宁可多花功耗也不让时序随数据变化——这叫 <strong>clock gating aware CTS</strong>，工具会为 gating 子树单独建 skew group。</p>
+      </div>
+      <div class="card warn">
+        <h4>gating 省的是动态功耗，不是漏电</h4>
+        <p>关掉时钟之后，FF 不再翻转，<strong>动态功耗（C·V²·f）里的 f 变成 0，这部分省掉了</strong>；但漏电功耗（leakage）一点没少，因为单元还是通着电的。所以在漏电占主导的先进工艺（比如 7nm 以下），光靠 clock gating 已经不够，还要叠加 power gating（直接断电）。两者是不同层面的手段，别混。</p>
       </div>
     </section>
 
@@ -429,9 +545,23 @@ slack_hold_new  = slack_hold - δ
         <tr><td>Shielding</td><td>两侧接地线，隔绝串扰</td><td>资源消耗最大</td></tr>
       </table>
       <p>点击切换三种配置，看线宽、间距、屏蔽线如何变化，以及等效 RC 与串扰风险的对比。</p>
+      <h3>三种手段各自治什么</h3>
+      <p>把这张表理解透，NDR 就不会用错：</p>
+      <table>
+        <tr><th>手段</th><th>真正解决的问题</th><th>不解决的问题</th></tr>
+        <tr><td>双倍宽度 2W</td><td><strong>电阻</strong>减半 → 线延迟降低、EM 电流密度减半</td><td>电容反而略增；对串扰无帮助</td></tr>
+        <tr><td>双倍间距 2S</td><td><strong>耦合电容</strong>降低（耦合与间距近似反比）</td><td>对线自身的 R 没帮助</td></tr>
+        <tr><td>Shielding</td><td><strong>串扰</strong>几乎完全隔绝（耦合对象变成稳定的地）</td><td>地线自身的电容仍在，功耗不降</td></tr>
+      </table>
+      <p>注意它们不是"越强越好"的递进关系，而是<strong>治不同的病症</strong>：如果问题是线太长导致延迟大，加间距没用，得加宽；如果问题是相邻数据线翻转把自己的时钟拖慢（jitter），加宽没用，得屏蔽。</p>
+      <div class="card tip">
+        <h4>EM 是 NDR 最容易被忽略的理由</h4>
+        <p>时钟线是<strong>每条都要全速翻转</strong>的线，电流密度天然最高。电迁移（EM）失效的判据是电流密度超过阈值——而线宽加倍意味着截面积加倍，电流密度直接减半。所以很多设计上 NDR 不是因为延迟，而是<strong>EM 过不了 signoff</strong>。这一点在先进工艺上比时序更早成为瓶颈。</p>
+      </div>
       <div class="card warn">
         <h4>别全局滥用</h4>
         <p>给整棵时钟树都上 shielding，可能直接吃掉 10% 以上的布线资源，让全局布线布不通。常规做法是：<strong>主干与长线用 NDR，末端短分支用默认规则</strong>。</p>
+        <p>判断"哪里该用"有个实用原则：<strong>看这条线是不是 skew 的主导项</strong>。如果某个分支只有 20 μm 长，加倍宽带来的 0.1 ps 收益远不如它占掉的布线资源。资源要用在几十条长主干上，不是撒给几万条短分支。</p>
       </div>
     </section>
 
@@ -472,24 +602,55 @@ routeDesign
           <li><em>CTS 后直接布线</em>：没做 hold fix，route 之后寄生一加上全部爆掉</li>
         </ul>
       </div>
+      <h3>每一步在干什么</h3>
+      <p>上面那串命令不是黑盒，拆开看每步都有明确目的：</p>
+      <table>
+        <tr><th>步骤</th><th>在做什么</th><th>做错会怎样</th></tr>
+        <tr><td><code>create_clock_tree_spec</code></td><td>把约束翻译成树的目标：哪些是 sink、skew 目标、NDR、max transition</td><td>spec 写错，后面全白做，且很难在结果里看出来</td></tr>
+        <tr><td><code>ccopt_design</code></td><td>建树 + 平衡 + 优化，一次跑完</td><td>约束给得太松会得到一个"能跑但很差"的树</td></tr>
+        <tr><td><code>report_clock_tree</code></td><td>看树的结构：层数、buffer 数、latency 分布</td><td>不看就不知道瓶颈在级数还是在线长</td></tr>
+        <tr><td><code>report_skew_groups</code></td><td>按组看 skew，找出哪个组超标</td><td>只看全片总数会漏掉局部灾难</td></tr>
+        <tr><td><code>optDesign -postCTS -hold</code></td><td>插 delay cell 修 hold</td><td>不修就布线，寄生参数一进来全崩</td></tr>
+      </table>
+      <h3>检查顺序不能乱</h3>
+      <p>六个检查项不是并列关系，而是<strong>有依赖的</strong>。正确的排查顺序是：</p>
+      <ol>
+        <li><strong>先看 transition</strong>（第 3 项）。transition 违例意味着下游单元的延迟模型已经不成立，这时候 skew、latency 的数字都是虚的，看了也没意义。</li>
+        <li><strong>再看 ICG 是否纳入树</strong>（第 4 项）。如果 ICG 漏了，gating 子树的 skew 会异常巨大，会污染整个 skew 报告。</li>
+        <li><strong>然后看 skew</strong>（第 1 项）。分 global 和 local 两个维度看。</li>
+        <li><strong>接着看 latency</strong>（第 2 项）。判断是否需要压，以及 OCV 余量够不够。</li>
+        <li><strong>再看 NDR/屏蔽</strong>（第 5 项）。这是为后面的 SI 分析做准备。</li>
+        <li><strong>最后修 hold</strong>（第 6 项），修完重跑 STA 确认没引入新违例。</li>
+      </ol>
+      <div class="card tip">
+        <h4>CTS 之后最该看的一张报告</h4>
+        <p>不是 skew summary，而是 <strong>latency 的分布直方图</strong>。如果分布是单峰且窄，说明树建得很均匀；如果是双峰或者长尾，说明有一批 leaf 被漏掉或者走了一条完全不同的路径——这往往是 ICG 漏纳入、或者某个 clock domain 定义错了的信号。skew summary 只有一个总数，看不出这种结构性错误。</p>
+      </div>
     </section>
 
     <section id="s-gloss" data-scene="overview">
       <div class="kicker">11 / 术语</div>
       <h2>名词速查</h2>
+      <p class="lead">这一页把全篇出现的术语集中列出，按「最常被问错」的顺序排。看的时候注意区分三类：<strong>指标类</strong>（skew / latency / transition）、<strong>手段类</strong>（NDR / shielding / gating / useful skew）、<strong>现象类</strong>（OCV / jitter / EM）。混淆类别是读懂 CTS 报告时最常见的障碍。</p>
       <dl class="gloss">
         <dt>CTS</dt><dd>Clock Tree Synthesis，时钟树综合，构建从时钟源到所有 FF 的缓冲网络</dd>
-        <dt>Skew</dt><dd>任意两个叶子节点到达时间的最大差，直接吃时序余量</dd>
-        <dt>Latency</dt><dd>Insertion delay，时钟源到叶子的总延迟</dd>
-        <dt>Useful skew</dt><dd>故意制造偏斜，在 setup 与 hold 之间搬运余量</dd>
-        <dt>ICG</dt><dd>Integrated Clock Gating，集成时钟门控单元，按使能关断子树时钟</dd>
+        <dt>Skew</dt><dd>任意两个叶子节点到达时间的最大差，直接吃时序余量。有符号：正值表示 capture 晚到</dd>
+        <dt>Global / Local skew</dt><dd>全片最大差 / 相邻 FF 之间的差。前者决定整体余量，后者决定 hold</dd>
+        <dt>Latency</dt><dd>Insertion delay，时钟源到叶子的总延迟。大不一定坏，不一致才致命</dd>
+        <dt>Transition / Slew</dt><dd>边沿从 10% 到 90% 的时间。超标会让下游单元延迟模型失效，是排查的第一顺位</dd>
+        <dt>Useful skew</dt><dd>故意制造偏斜，在 setup 与 hold 之间搬运余量。零和，不能凭空造</dd>
+        <dt>ICG</dt><dd>Integrated Clock Gating，集成时钟门控单元，按使能关断子树时钟。内部含锁存器防毛刺</dd>
+        <dt>Latch-based ICG</dt><dd>锁存器 + 与门结构，使能只在时钟低电平期间传递，避免削出窄脉冲</dd>
         <dt>H-tree</dt><dd>递归二分的对称树，等长、skew 理论最优</dd>
-        <dt>Clock mesh</dt><dd>横竖网格短接多点驱动，抗 OCV 好但功耗高</dd>
-        <dt>NDR</dt><dd>Non-Default Rule，给时钟线用的加宽/加间距规则</dd>
-        <dt>Shielding</dt><dd>时钟线两侧加接地线，隔绝串扰</dd>
-        <dt>OCV</dt><dd>On-Chip Variation，芯片内部工艺/电压/温度偏差</dd>
-        <dt>Jitter</dt><dd>时钟周期抖动，来自 PLL 噪声与串扰</dd>
-        <dt>Hold fix</dt><dd>CTS 后插入延迟单元修复 hold 违例</dd>
+        <dt>Clock mesh</dt><dd>横竖网格短接多点驱动，抗 OCV 好但功耗高。治 skew 不治 latency</dd>
+        <dt>NDR</dt><dd>Non-Default Rule，给时钟线用的加宽/加间距规则。2W 治 R、2S 治耦合、shield 治串扰</dd>
+        <dt>Shielding</dt><dd>时钟线两侧加接地线，隔绝串扰。资源消耗最大，别全局用</dd>
+        <dt>OCV</dt><dd>On-Chip Variation，芯片内部工艺/电压/温度偏差。路径越长累积越多</dd>
+        <dt>Jitter</dt><dd>时钟周期抖动，来自 PLL 噪声与串扰。与 skew 不同：jitter 是时间轴上的不确定，skew 是空间上的差</dd>
+        <dt>EM</dt><dd>Electromigration，电迁移。时钟线全速翻转、电流密度最高，线宽加倍可让电流密度减半</dd>
+        <dt>Hold fix</dt><dd>CTS 后插入延迟单元修复 hold 违例。必须在布线前做</dd>
+        <dt>Skew group</dt><dd>工具里的一层抽象：同一组内的 FF 互相之间做 skew 平衡，组间不比较</dd>
+        <dt>Clock gating check</dt><dd>对 ICG 内锁存器的 setup 检查，不是对 FF 的——这是它容易被漏掉的原因</dd>
       </dl>
     </section>
 
@@ -497,7 +658,7 @@ routeDesign
       <div class="kicker">12 / 自测</div>
       <h2>检验一下</h2>
       <div class="quiz" id="quiz"></div>
-      <div class="score" id="score">已完成 0/6</div>
+      <div class="score" id="score">已完成 0/9</div>
     </section>
 
     <footer>
@@ -620,61 +781,399 @@ const C_VDD = 0x18a07a, C_VSS = 0x7a8fa6, C_STRIPE = 0x2f7fd0,
       C_HOT = 0xd9534f, C_WARN = 0xd9901e, C_VIA = 0xb3701a,
       C_CORE = 0xf2f6fa, C_EDGE = 0xcfd9e4;
 
+/* ================= 通用交互层 =================
+   CTS 这一课原来一个交互都没有（grep Raycaster / pointerdown / tag 全 0），
+   12 节 3160 字全靠文字讲"时钟为什么难"。可时钟恰恰是三件看不见的东西叠出来的：
+   树怎么分层、skew 从哪来、useful skew 借了谁的时间。
+   下面这层让场景里任何物体都能悬停报身份、拖拽改状态、点击做动作。 */
+
+/* ---------------- 交互一：悬停拾取 ----------------
+   物体只要设了 userData.label，鼠标悬停就在光标上方报出它是什么、
+   关键量是多少。这是零控件场景唯一"能碰"的地方，所以必须好用。 */
+const tipEl = document.getElementById('tip');
+const ray = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+const pointer = {x: 0, y: 0, inside: false};
+
+function labelOf(obj){
+  let o = obj;
+  while(o){
+    if(o.userData && o.userData.label) return o.userData.label;
+    o = o.parent;
+  }
+  return '';
+}
+function rootOf(obj, flag){
+  let o = obj, hit = null;
+  while(o){
+    if(o.userData && o.userData[flag]) hit = o;
+    o = o.parent;
+  }
+  return hit;
+}
+/* 从命中列表里找第一个"带 flag 的祖先"。
+   不能只看 hits[0]：物体上方常有边线、指引线、飞线叠着，
+   最前面那个未必是可拖/可点的本体，只看第一个会出现"点不动"的假故障。 */
+function pickRoot(hits, flag){
+  for(let i = 0; i < hits.length; i++){
+    const r = rootOf(hits[i].object, flag);
+    if(r) return r;
+  }
+  return null;
+}
+function pickAt(cx, cy){
+  const rect = canvas.getBoundingClientRect();
+  if(rect.width === 0 || rect.height === 0) return [];
+  ndc.x = ((cx - rect.left) / rect.width) * 2 - 1;
+  ndc.y = -((cy - rect.top) / rect.height) * 2 + 1;
+  ray.setFromCamera(ndc, camera);
+  const sc = activeKey ? built[activeKey] : null;
+  if(!sc) return [];
+  return ray.intersectObject(sc.group, true);
+}
+/* 屏幕坐标 → NDC，拖拽/拾取共用 */
+const _ndcTmp = new THREE.Vector2();
+function ndcOf(cx, cy){
+  const rect = canvas.getBoundingClientRect();
+  _ndcTmp.x = ((cx - rect.left) / rect.width) * 2 - 1;
+  _ndcTmp.y = -((cy - rect.top) / rect.height) * 2 + 1;
+  return _ndcTmp;
+}
+
+canvas.addEventListener('pointermove', function(e){
+  pointer.x = e.clientX; pointer.y = e.clientY; pointer.inside = true;
+});
+canvas.addEventListener('pointerleave', function(){
+  pointer.inside = false; tipEl.classList.remove('on');
+  stageEl.classList.remove('grabbable');
+});
+
+/* 每帧由 animate 调用：拖动中不刷新悬停，免得跟拖拽抢提示 */
+function updateHover(){
+  if(!pointer.inside || drag.on) return;
+  const hits = pickAt(pointer.x, pointer.y);
+  /* 优先报"能操作的那个"：命中列表最前面常是压在上面的装饰面
+     （底板、飞线、刻度线），此时报"底板"等于什么也没说。
+     先找可点/可拖的根，找不到才回落到最近一个带说明的物体。 */
+  const act = pickRoot(hits, 'click') || pickRoot(hits, 'drag');
+  let txt = act ? labelOf(act) : '';
+  if(!txt){
+    for(let i = 0; i < hits.length; i++){
+      txt = labelOf(hits[i].object);
+      if(txt) break;
+    }
+  }
+  stageEl.classList.toggle('grabbable', hits.length > 0 && !!pickRoot(hits, 'drag'));
+  if(!txt){ tipEl.classList.remove('on'); return; }
+  const r = canvas.getBoundingClientRect();
+  tipEl.textContent = txt;
+  /* 靠近左右边缘时不能让标签居中弹出，否则会被画布裁掉一半。
+     先量一次宽度，再决定左右偏移。 */
+  tipEl.classList.add('on');
+  const tw = tipEl.offsetWidth || 0;
+  let lx = pointer.x - r.left;
+  if(lx - tw / 2 < 6) lx = tw / 2 + 6;
+  else if(lx + tw / 2 > r.width - 6) lx = r.width - tw / 2 - 6;
+  tipEl.style.left = lx + 'px';
+  tipEl.style.top  = (pointer.y - r.top) + 'px';
+}
+
+/* ---------------- 交互二：拖拽层 ----------------
+   把射线投到 y = planeY 的水平面求新坐标；拖动期间必须关掉 OrbitControls，
+   否则同一个 pointerdown 会同时触发相机旋转。触摸走同一套 pointer 事件，
+   但要 preventDefault 防页面滚动 —— 只在命中可拖物体时才拦，不能无差别拦。 */
+const drag = {on: false, obj: null, planeY: 0.3, grab: null};
+const _plane = new THREE.Plane();
+const _hitPt = new THREE.Vector3();
+const _ray2 = new THREE.Raycaster();
+/* 拖拽/点击时把"最后落在物体所站平面上的世界坐标"存这里，供场景回调读取。
+   回调只收到 root 对象，拿不到原始射线，所以必须由骨架转存。 */
+const hitInfo = {x: 0, y: 0, z: 0, valid: false};
+
+/* 给物体挂悬停说明（可选带拖拽/点击回调），链式返回便于直接塞进 add() */
+function tag(obj, label, opt){
+  obj.userData.label = label;
+  if(opt){
+    if(opt.drag) obj.userData.drag = true;
+    if(opt.onDrag) obj.userData.onDrag = opt.onDrag;
+    if(opt.onDragEnd) obj.userData.onDragEnd = opt.onDragEnd;
+    if(opt.onDragStart) obj.userData.onDragStart = opt.onDragStart;
+    if(opt.click) obj.userData.click = true;
+    if(opt.onClick) obj.userData.onClick = opt.onClick;
+  }
+  return obj;
+}
+
+function beginDrag(e){
+  const hits = pickAt(e.clientX, e.clientY);
+  if(!hits.length) return false;
+  const root = pickRoot(hits, 'drag');
+  if(!root) return false;
+  /* 先问场景"这一下真的能拖吗"。
+     有些物体只是"条件可拖"（按在空白处该是点击、按在可拖件上才是拖）。
+     不给场景否决权的话，beginDrag 一成功就把 drag.on 置真，而点击判定里的
+     `_down.valid = !drag.on` 立刻变假 —— 可拖物体就永远点不了。 */
+  if(typeof root.userData.onDragStart === 'function'){
+    if(root.userData.onDragStart(root) === false) return false;
+  }
+  const p = root.position;
+  drag.on = true;
+  drag.obj = root;
+  drag.planeY = p.y;
+  /* 抓取基准必须和 moveDrag 用同一个坐标系（拖拽平面），不能拿物体表面交点。
+     表面点在物体顶面、平面交点在物体中心，差半个厚度，一按下去物体会"跳"。 */
+  _plane.set(new THREE.Vector3(0, 1, 0), -p.y);
+  _ray2.setFromCamera(ndcOf(e.clientX, e.clientY), camera);
+  const gp = new THREE.Vector3();
+  if(!_ray2.ray.intersectPlane(_plane, gp)) gp.copy(hits[0].point);
+  drag.grab = {x: p.x, z: p.z, hit: gp};
+  controls.enabled = false;
+  tipEl.classList.remove('on');
+  canvas.style.cursor = 'grabbing';
+  return true;
+}
+
+function moveDrag(e){
+  if(!drag.on) return;
+  const rect = canvas.getBoundingClientRect();
+  ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+  _ray2.setFromCamera(ndc, camera);
+  _plane.set(new THREE.Vector3(0, 1, 0), -drag.planeY);
+  if(!_ray2.ray.intersectPlane(_plane, _hitPt)) return;
+  hitInfo.x = _hitPt.x; hitInfo.y = _hitPt.y; hitInfo.z = _hitPt.z; hitInfo.valid = true;
+  drag.obj.position.x = drag.grab.x + (_hitPt.x - drag.grab.hit.x);
+  drag.obj.position.z = drag.grab.z + (_hitPt.z - drag.grab.hit.z);
+  if(typeof drag.obj.userData.onDrag === 'function') drag.obj.userData.onDrag(drag.obj);
+}
+
+function endDrag(){
+  if(!drag.on) return;
+  const o = drag.obj;
+  drag.on = false; drag.obj = null; drag.grab = null;
+  controls.enabled = true;
+  canvas.style.cursor = '';
+  if(o && typeof o.userData.onDragEnd === 'function') o.userData.onDragEnd(o);
+}
+
+/* 屏幕点 → 目标物体所站平面上的世界坐标，写进 hitInfo */
+function recordHit(cx, cy, obj){
+  hitInfo.valid = false;
+  if(!obj) return;
+  _ray2.setFromCamera(ndcOf(cx, cy), camera);
+  _plane.set(new THREE.Vector3(0, 1, 0), -obj.position.y);
+  if(_ray2.ray.intersectPlane(_plane, _hitPt)){
+    hitInfo.x = _hitPt.x; hitInfo.y = _hitPt.y; hitInfo.z = _hitPt.z;
+    hitInfo.valid = true;
+  }
+}
+
+/* 必须用 capture 阶段抢在 OrbitControls 之前命中：它的 pointerdown
+   在构造时就挂到 canvas 上，比这里的监听先注册；同元素同阶段按注册顺序执行，
+   所以只能在祖先的捕获阶段拦，拦到就 stopPropagation，让相机完全不响应。 */
+stageEl.addEventListener('pointerdown', function(e){
+  if(e.target !== canvas || e.button !== 0) return;
+  const hits = pickAt(e.clientX, e.clientY);
+  recordHit(e.clientX, e.clientY, pickRoot(hits, 'click') || pickRoot(hits, 'drag'));
+  if(beginDrag(e)){ e.preventDefault(); e.stopPropagation(); }
+}, true);
+/* pointer 必须无条件跟踪最新位置：拖拽中也要更新。
+   updateHover 已经用 `if(drag.on) return` 挡住，不会抢提示，
+   但场景回调（"这次拖拽移动了多少"）需要真实坐标。 */
+window.addEventListener('pointermove', function(e){
+  pointer.x = e.clientX; pointer.y = e.clientY; pointer.inside = true;
+  if(drag.on) moveDrag(e);
+}, true);
+window.addEventListener('pointerup', function(){ if(drag.on) endDrag(); }, true);
+window.addEventListener('pointercancel', function(){ if(drag.on) endDrag(); }, true);
+window.addEventListener('blur', function(){ if(drag.on) endDrag(); });
+
+/* ---------------- 交互三：点击（只认"没怎么动"的那一下） ----------------
+   OrbitControls 也会吃掉左键拖动，所以不能直接拿 click 判断——
+   要自己记下 pointerdown 位置，up 时位移 <6px 才算点击，
+   否则学员转个相机就会误触发动作。 */
+const _down = {x: 0, y: 0, valid: false};
+stageEl.addEventListener('pointerdown', function(e){
+  if(e.target !== canvas || e.button !== 0) return;
+  _down.x = e.clientX; _down.y = e.clientY; _down.valid = !drag.on;
+}, true);
+stageEl.addEventListener('pointerup', function(e){
+  if(e.target !== canvas || e.button !== 0 || !_down.valid) return;
+  _down.valid = false;
+  if(Math.hypot(e.clientX - _down.x, e.clientY - _down.y) > 6) return;
+  const hits = pickAt(e.clientX, e.clientY);
+  if(!hits.length) return;
+  const o = pickRoot(hits, 'click');
+  if(o && typeof o.userData.onClick === 'function') o.userData.onClick(o);
+}, true);
+
 /* ---------------- 场景 1：时钟树全景 ---------------- */
 function buildOverview(){
   const g = new THREE.Group();
   g.add(bx(20, 0.26, 20, 0, -0.35, 0, 0xf2f6fa, {edge:C_EDGE, eop:0.85}));
 
-  // FF 阵列（叶子落点）
+  /* FF 阵列（叶子落点）。这一层永远可见 —— 它是"时钟最终要送到哪"，
+     是所有延迟的收件人，收起树也不能把它藏掉。 */
+  const ffG = new THREE.Group(); g.add(ffG);
   for(let x = -8.4; x <= 8.4; x += 1.15){
     for(let z = -8.4; z <= 8.4; z += 1.15){
-      g.add(bx(0.55, 0.2, 0.55, x, -0.18, z, 0xbdd4e6));
+      ffG.add(bx(0.55, 0.2, 0.55, x, -0.18, z, 0xbdd4e6));
+    }
+  }
+  tag(ffG.children[0], '发往 FF 的时钟叶子落点 · 整片约 240 个 FF');
+
+  /* 四级树，每级延迟 = buffer 自身延迟 + 该级走线延迟。
+     线越往下越短，所以走线延迟逐级下降；但节点数翻倍，
+     总功耗和面积是往上走的 —— 这就是树级数不能无限加的第二个原因。 */
+  const LV = [
+    {n: 1,  r: 0.0, y: 0.00, c: 0x2c4a63, s: 0.86, nm: 'clock root',
+     buf: 0,  wire: 0,  fan: '—',  src: 'PLL / CTS 的起点'},
+    {n: 4,  r: 3.0, y: 0.90, c: 0x2f7fd0, s: 0.56, nm: '第 1 级 buffer',
+     buf: 40, wire: 52, fan: '×4', src: '驱动 4 根子树，单根走线最长'},
+    {n: 8,  r: 6.2, y: 1.80, c: 0x18a07a, s: 0.44, nm: '第 2 级 buffer',
+     buf: 38, wire: 40, fan: '×2', src: '走线变短，延迟下降'},
+    {n: 16, r: 8.8, y: 2.70, c: 0x0e7c63, s: 0.34, nm: '第 3 级 / leaf driver',
+     buf: 36, wire: 30, fan: '×2', src: '最后一级，直接打 FF'}
+  ];
+  /* 累计延迟：cum[k] = 走到第 k 级末端的总延迟 */
+  const cum = [0];
+  for(let k = 1; k < LV.length; k++) cum.push(cum[k-1] + LV[k].buf + LV[k].wire);
+
+  /* 每级一个 group，方便整级显示/隐藏 */
+  const bufG = [], edgeG = [], dropG = [];
+  const nodes = [];
+  for(let k = 0; k < LV.length; k++){
+    bufG.push(new THREE.Group()); g.add(bufG[k]);
+    edgeG.push(new THREE.Group()); g.add(edgeG[k]);
+    dropG.push(new THREE.Group()); g.add(dropG[k]);
+    nodes.push([]);
+  }
+
+  /* 建节点：角度均匀撒开，并记下每个节点的 (x,y,z) */
+  for(let k = 0; k < LV.length; k++){
+    const L = LV[k];
+    for(let i = 0; i < L.n; i++){
+      const ang = (i / L.n) * Math.PI * 2 + k * 0.22;
+      const x = Math.cos(ang) * L.r, z = Math.sin(ang) * L.r;
+      const m = bx(L.s, L.s, L.s, x, L.y, z, L.c, {edge:0x446b8c, eop:0.42, r:0.4, m:0.4});
+      bufG[k].add(m);
+      nodes[k].push({x: x, y: L.y, z: z, mesh: m, k: k, i: i});
     }
   }
 
-  const levels = [
-    {n: 1, r: 0,    y: 0.0,  c: 0x2c4a63, s: 0.7},
-    {n: 4, r: 3.0,  y: 0.9,  c: 0x2f7fd0, s: 0.52},
-    {n: 8, r: 6.2,  y: 1.8,  c: 0x18a07a, s: 0.42},
-    {n: 16, r: 8.8, y: 2.7,  c: 0x0e7c63, s: 0.34}
-  ];
-  const pos = [];
-
-  levels.forEach(function(L, li){
-    const arr = [];
-    for(let i = 0; i < L.n; i++){
-      const a = (i / L.n) * Math.PI * 2 + (li * 0.2);
-      const x = Math.cos(a) * L.r, z = Math.sin(a) * L.r;
-      g.add(bx(L.s, L.s, L.s, x, L.y, z, L.c, {edge:0x446b8c, eop:0.4, r:0.4, m:0.4}));
-      arr.push([x, L.y, z]);
-    }
-    pos.push(arr);
-  });
-
-  // 逐级连线（父子按角度就近匹配，看起来像树）
-  for(let li = 1; li < pos.length; li++){
-    const par = pos[li - 1], cur = pos[li];
-    cur.forEach(function(c){
-      let best = par[0], bd = 1e9;
-      par.forEach(function(p){
-        const d = (p[0] - c[0]) * (p[0] - c[0]) + (p[2] - c[2]) * (p[2] - c[2]);
-        if(d < bd){ bd = d; best = p; }
+  /* 连线：每个子节点连到角度最近的父节点（视觉上成树）。
+     边挂进 edgeG[k]（k>=1），这样收起第 k 级时边一起消失。 */
+  const link = [];   // link[k] = [{p:[x,y,z], c:[x,y,z]}]
+  link.push([]);
+  for(let k = 1; k < LV.length; k++){
+    link.push([]);
+    nodes[k].forEach(function(cn){
+      let best = nodes[k-1][0], bd = 1e9;
+      nodes[k-1].forEach(function(pn){
+        const d = (pn.x-cn.x)*(pn.x-cn.x) + (pn.z-cn.z)*(pn.z-cn.z);
+        if(d < bd){ bd = d; best = pn; }
       });
-      g.add(polyline([best, c], 0x18a07a, 0.55));
+      const a = [best.x, best.y, best.z], b = [cn.x, cn.y, cn.z];
+      link[k].push({p: a, c: b});
+      edgeG[k].add(polyline([a, b], 0x18a07a, 0.58));
     });
   }
-  // 叶子垂直落到 FF 平面
-  pos[pos.length - 1].forEach(function(c){
-    g.add(polyline([[c[0], c[1], c[2]], [c[0], -0.2, c[2]]], 0x0e7c63, 0.28));
+  /* 叶子垂直落到 FF 平面（挂在最后一级） */
+  nodes[LV.length-1].forEach(function(cn){
+    dropG[LV.length-1].add(polyline([[cn.x, cn.y, cn.z], [cn.x, -0.18, cn.z]], 0x0e7c63, 0.26));
   });
+
+  /* 显示状态：默认只展开到第 1 级，让学员自己一级一级点开 */
+  const vis = [true, true, false, false];
+
+  function applyVis(){
+    for(let k = 0; k < LV.length; k++){
+      bufG[k].visible = vis[k];
+      edgeG[k].visible = vis[k];
+      dropG[k].visible = vis[k];
+    }
+    /* 叶子落点跟着最后一级走 */
+    if(!vis[LV.length-1]) dropG[LV.length-1].visible = false;
+    refreshLabels();
+  }
+
+  /* 节点标签：级数/本级延迟/累计延迟是静态的，但"展开还是收起"随状态变，
+     所以整段放进 refreshLabels() 里重刷。 */
+  function refreshLabels(){
+    for(let k = 0; k < LV.length; k++){
+      const L = LV[k];
+      nodes[k].forEach(function(nd){
+        const canOpen = k < LV.length - 1;
+        const nextOpen = canOpen && !vis[k+1];
+        nd.mesh.userData.label =
+          'L' + k + ' · ' + L.nm + '（共 ' + L.n + ' 个）· ' +
+          (k === 0 ? '起点，延迟从这里算 0'
+                   : '本级 +' + (L.buf + L.wire) + 'ps（buffer ' + L.buf + ' + 线 ' + L.wire + '）') +
+          ' · 累计 <b>' + cum[k] + 'ps</b>' +
+          (canOpen ? ' · 〔点一下' + (nextOpen ? '展开第 ' + (k+1) + ' 级' : '收起第 ' + (k+1) + ' 级') + '〕' : ' · 已是最后一级');
+      });
+    }
+  }
+
+  for(let k = 0; k < LV.length; k++){
+    nodes[k].forEach(function(nd){
+      const canOpen = k < LV.length - 1;
+      tag(nd.mesh, '', {
+        click: true,
+        onClick: function(){
+          if(!canOpen) return;
+          vis[k+1] = !vis[k+1];
+          /* 收起时要把更深的层级也一起收掉，不然会出现"叶子悬空"的怪状态 */
+          if(!vis[k+1]) for(let j = k+2; j < LV.length; j++) vis[j] = false;
+          applyVis();
+        }
+      });
+    });
+  }
+  refreshLabels();
+  applyVis();
+
+  const st = {};
+  function recount(){
+    let nNode = 0, deepest = 0;
+    for(let k = 0; k < LV.length; k++){
+      if(vis[k]){ nNode += LV[k].n; deepest = k; }
+    }
+    st.nNode = nNode; st.deepest = deepest;
+    st.cum = cum[deepest];
+  }
+  recount();
 
   return {
     group: g,
     legend: '<div style="color:#2c4a63">■ clock root</div>' +
-            '<div style="color:#2f7fd0">■ 一级 buffer</div>' +
-            '<div style="color:#18a07a">■ 二级 buffer</div>' +
-            '<div style="color:#0e7c63">■ leaf（落 FF）</div>',
-    stat: function(){ return '4 级树 · <b>1 → 4 → 8 → 16</b> 个节点 · 叶子垂直落 FF'; },
+            '<div style="color:#2f7fd0">■ 第 1 级 buffer</div>' +
+            '<div style="color:#18a07a">■ 第 2 级 buffer</div>' +
+            '<div style="color:#0e7c63">■ heartbeat / leaf driver</div>' +
+            '<div style="color:#8fa4b8">□ FF 落点</div>',
+    stat: function(){
+      recount();
+      if(st.deepest === 0){
+        return '只展开到 root · 累计延迟 <b>0ps</b> · <b>点 root 展开第 1 级</b>';
+      }
+      const open = vis.map(function(v, i){ return v ? i : -1; }).filter(function(i){ return i >= 0; });
+      return '展开 <b>' + (st.deepest + 1) + '</b> 级 · ' + st.nNode + ' 个节点 · ' +
+             '累计 insertion delay <b style="color:#18a07a">' + st.cum + ' ps</b>' +
+             (st.deepest === LV.length - 1 ? ' · <b style="color:#d9534f">已到叶子</b>' : ' · <b>点 buffer 继续展开</b>');
+    },
+    controls: [
+      {type:'button', label:'展开下一级', on:function(){
+        for(let k = 0; k < LV.length - 1; k++){
+          if(vis[k] && !vis[k+1]){ vis[k+1] = true; break; }
+        }
+        applyVis();
+      }},
+      {type:'button', label:'↺ 只留 root', on:function(){
+        for(let k = 1; k < LV.length; k++) vis[k] = false;
+        applyVis();
+      }},
+      {type:'toggle', label:'显示 FF 落点', value:true, on:function(v){ ffG.visible = v; }}
+    ],
     cam: {p: [22, 20, 24], t: [0, 0.8, 0]}
   };
 }
@@ -682,53 +1181,190 @@ function buildOverview(){
 /* ---------------- 场景 2：Skew ---------------- */
 function buildSkew(){
   const g = new THREE.Group();
-  g.add(bx(18, 0.24, 12, 0, -0.3, 0, 0xf2f6fa, {edge:C_EDGE, eop:0.85}));
+  g.add(bx(20, 0.26, 14, 0, -0.3, 0, 0xf2f6fa, {edge:C_EDGE, eop:0.85}));
 
-  const rootY = 4.6;
-  // root
-  g.add(bx(1.0, 1.0, 1.0, 0, rootY, 0, 0x2c4a63, {edge:0x446b8c, eop:0.6, r:0.4, m:0.4}));
+  /* ---- 延迟模型（可核对，不是随手编的）----
+     skew 不是"两个 FF 差多少"这个结果的别名，它是三件事叠出来的：
+       ① 走线长度差（物理距离）
+       ② buffer 级数差（每级 ~40ps）
+       ③ 负载差（fanout 多，驱动变慢）
+     这里让 ① 可以手拖改变，② 用"给某条路径加一级 buffer"改变，
+     ③ 跟着 flop 的位置一起变（拉远 → 需要更多级 → fanout 变化）。
+     单位：走线按 22 ps / 单位长度，一级 buffer 40 ps。 */
+  const PS_PER_LEN = 22, PS_PER_BUF = 40;
 
-  // 两个 FF
-  const fx = 5.0;
-  g.add(bx(1.4, 0.7, 1.4, -fx, 0.05, 0, 0x7d9cb9, {edge:0x3f7fa8, eop:0.6}));
-  g.add(bx(1.4, 0.7, 1.4,  fx, 0.05, 0, 0x7d9cb9, {edge:0x3f7fa8, eop:0.6}));
+  const rootY = 5.0;
+  const root = bx(1.0, 1.0, 1.0, 0, rootY, 0, 0x2c4a63, {edge:0x446b8c, eop:0.6, r:0.4, m:0.4});
+  g.add(root);
+  tag(root, 'clock root · 同一条时钟从这里出发，分成左（launch）右（capture）两条路径');
 
-  const pathG = new THREE.Group();
-  g.add(pathG);
-  let detour = 2.0;      // 右路额外绕行长度
+  /* 左 FF 固定（launch flop，发数据的那个），右 FF 可拖（capture flop，收数据的那个） */
+  const FLY = 0.05;
+  const lfx = -5.6;
+  const lff = bx(1.5, 0.75, 1.5, lfx, FLY, 0, 0x7d9cb9, {edge:0x3f7fa8, eop:0.65});
+  g.add(lff);
+  tag(lff, 'launch FF（发数据）· 位置固定 · 它的时钟沿一到就开始算数据路径');
+
+  const R0 = {x: 5.6, z: 0};
+  let rpos = {x: R0.x, z: R0.z};
+  const rffG = new THREE.Group();
+  rffG.position.set(rpos.x, FLY, rpos.z);
+  const rffM = bx(1.5, 0.75, 1.5, 0, 0, 0, 0x7d9cb9, {edge:0x3f7fa8, eop:0.65});
+  /* 可拾取范围放大：flop 在屏幕上不算小，但叠了路径线，用透明片兜一层 */
+  const rffHit = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({visible:false}));
+  rffHit.scale.set(2.0, 1.2, 2.0);
+  rffHit.position.set(0, 0.1, 0);
+  rffG.add(rffM); rffG.add(rffHit);
+  g.add(rffG);
+
+  const pathG = new THREE.Group(); g.add(pathG);
+  const bufG  = new THREE.Group(); g.add(bufG);
+  const markG = new THREE.Group(); g.add(markG);
+
+  /* 每条路径的 buffer 级数，可手动加（点击路径上的 + 号区域） */
+  let lbuf = 2, rbuf = 2;
+
+  /* 走线长度：从 root 到 flop 的曼哈顿近似（x 差 + z 差） */
+  function lenOf(x, z){
+    return Math.abs(x) + Math.abs(z) + rootY;
+  }
+
+  const st = {skew: 0, lTot: 0, rTot: 0, lLen: 0, rLen: 0, bad: false};
+
+  function recompute(){
+    const lLen = lenOf(lfx, 0);
+    const rLen = lenOf(rpos.x, rpos.z);
+    st.lLen = lLen; st.rLen = rLen;
+    /* 总延迟 = 走线 + buffer 级数 × 40ps。
+       这里刻意让"走线差"和"buffer 级数差"都能贡献 skew，
+       学员拖远 flop 会同时看到两者变化。 */
+    st.lTot = lLen * PS_PER_LEN + lbuf * PS_PER_BUF;
+    st.rTot = rLen * PS_PER_LEN + rbuf * PS_PER_BUF;
+    /* skew 定义：capture 的时钟比 launch 晚到多少（正值 = 晚了） */
+    st.skew = st.rTot - st.lTot;
+    st.bad = Math.abs(st.skew) > 120;
+  }
 
   function draw(){
     while(pathG.children.length) pathG.remove(pathG.children[0]);
-    // 左路：直接下行
-    const left = [[0, rootY - 0.5, 0], [-fx * 0.55, rootY - 1.6, 0], [-fx, 1.0, 0]];
-    pathG.add(polyline(left, 0x18a07a, 0.85));
-    pathG.add(bx(0.5, 0.5, 0.5, -fx * 0.55, rootY - 1.6, 0, 0x18a07a, {edge:0x0d6b52, eop:0.5}));
+    while(bufG.children.length) bufG.remove(bufG.children[0]);
+    while(markG.children.length) markG.remove(markG.children[0]);
 
-    // 右路：绕行（detour 越大，折得越远 → 到得更晚）
-    const mid = fx * 0.4 + detour;
-    const right = [[0, rootY - 0.5, 0], [mid, rootY - 1.2, 0], [mid, 1.6, 0], [fx, 1.0, 0]];
-    pathG.add(polyline(right, 0xd9534f, 0.85));
-    pathG.add(bx(0.5, 0.5, 0.5, mid, rootY - 1.2, 0, 0xd9534f, {edge:0x9e3532, eop:0.5}));
-    pathG.add(bx(0.5, 0.5, 0.5, mid, 1.6, 0, 0xd9534f, {edge:0x9e3532, eop:0.5}));
+    const rootP = [0, rootY - 0.5, 0];
+
+    /* 左路：直线下行，绕行段少 → 早到 */
+    const lEnd = [lfx, 1.0, 0];
+    const lmid = [lfx * 0.55, (rootY + 1) / 2, 0];
+    pathG.add(polyline([rootP, lmid, lEnd], 0x18a07a, 0.9));
+    /* 左路 buffer 均匀撒在线上 */
+    for(let i = 1; i <= lbuf; i++){
+      const t = i / (lbuf + 1);
+      const px = rootP[0] + (lEnd[0] - rootP[0]) * t;
+      const py = rootP[1] + (lEnd[1] - rootP[1]) * t;
+      const m = bx(0.46, 0.46, 0.46, px, py, 0, 0x18a07a, {edge:0x0d6b52, eop:0.55});
+      bufG.add(m);
+    }
+
+    /* 右路：从 root 出发，先按 flop 的 x 走，再按 flop 的 z 走（曼哈顿）。
+       拖远时这条线明显变长 → 学员亲眼看到 skew 是怎么被"拉"出来的。 */
+    const rEnd = [rpos.x, 1.0, rpos.z];
+    const elbow1 = [rpos.x, rootY - 0.5, 0];
+    pathG.add(polyline([rootP, elbow1, [rpos.x, 1.6, rpos.z], rEnd], 0xd9534f, 0.9));
+    for(let i = 1; i <= rbuf; i++){
+      const t = i / (rbuf + 1);
+      const px = rootP[0] + (elbow1[0] - rootP[0]) * t;
+      const py = rootP[1] + (elbow1[1] - rootP[1]) * t;
+      bufG.add(bx(0.46, 0.46, 0.46, px, py, 0, 0xd9534f, {edge:0x9e3532, eop:0.55}));
+    }
+
+    /* 两条路径的终点高度差 → 用一段横线把"两个 FF 的位置差"量出来 */
+    const c = st.bad ? 0xd9534f : 0x18a07a;
+    markG.add(bx(Math.abs(rpos.x - lfx), 0.07, 0.07,
+      (lfx + rpos.x) / 2, 0.46, 0, c, {tr:1, op:0.55}));
+
+    recompute();
   }
-  draw();
+
+  /* 拖 capture flop：直接改物理位置，skew 立刻重算 */
+  let dragging = false;
+  tag(rffG, '', {
+    drag: true,
+    onDragStart: function(){ dragging = true; },
+    onDrag: function(o){
+      /* 限制在 die 范围内，拖出去学员就看不到它了 */
+      rpos.x = Math.max(-8.6, Math.min(8.6, o.position.x));
+      rpos.z = Math.max(-5.6, Math.min(5.6, o.position.z));
+      o.position.x = rpos.x; o.position.z = rpos.z;
+      draw();
+    },
+    onDragEnd: function(){ dragging = false; draw(); }
+  });
+
+  /* 加/减 buffer：点击路径中点附近那块区域（左右各一个热区）。
+     做成两片不可见大薄片，学员不用精准点中小方块。 */
+  function bufHot(side){
+    const m = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({visible:false}));
+    m.scale.set(1.8, 0.9, 1.4);
+    m.position.set(side < 0 ? lfx * 0.6 : 2.6, 3.2, 0);
+    g.add(m);
+    return m;
+  }
+  const lHot = bufHot(-1), rHot = bufHot(1);
+  function refreshBufLabels(){
+    lHot.userData.label = '左路（launch）现在 <b>' + lbuf + '</b> 级 buffer · 每级 40ps' +
+      ' · 〔点一下减一级〕';
+    rHot.userData.label = '右路（capture）现在 <b>' + rbuf + '</b> 级 buffer · 每级 40ps' +
+      ' · 〔点一下加一级〕';
+  }
+  tag(lHot, '', { click: true, onClick: function(){
+    if(lbuf > 1){ lbuf--; draw(); refreshBufLabels(); }
+  }});
+  tag(rHot, '', { click: true, onClick: function(){
+    if(rbuf < 6){ rbuf++; draw(); refreshBufLabels(); }
+  }});
+
+  /* flop 的标签要报出它的位置贡献了多少延迟 */
+  function refreshFlopLabels(){
+    lff.userData.label = 'launch FF（发数据）· 位置固定 · x=' + lfx.toFixed(1) +
+      ' · 走线 <b>' + Math.round(st.lLen * PS_PER_LEN) + 'ps</b> + buffer ' +
+      (lbuf * PS_PER_BUF) + 'ps = <b>' + Math.round(st.lTot) + 'ps</b>';
+    rffG.userData.label = 'capture FF（收数据）· 〔拖我，改变物理距离〕' +
+      ' · x=' + rpos.x.toFixed(1) + ' z=' + rpos.z.toFixed(1) +
+      ' · 走线 <b>' + Math.round(st.rLen * PS_PER_LEN) + 'ps</b> + buffer ' +
+      (rbuf * PS_PER_BUF) + 'ps = <b>' + Math.round(st.rTot) + 'ps</b>';
+  }
+
+  recompute(); draw(); refreshFlopLabels(); refreshBufLabels();
 
   return {
     group: g,
     controls: [{
-      type: 'range', label: '路径长度差', min: 0, max: 5, step: 0.1, value: detour,
-      fmt: function(v){ return (v * 22).toFixed(0) + ' μm'; },
-      on: function(v){ detour = v; draw(); }
+      type: 'button', label: '↺ flop 归位', on: function(){
+        rpos.x = R0.x; rpos.z = R0.z;
+        rffG.position.x = R0.x; rffG.position.z = R0.z;
+        draw(); refreshFlopLabels();
+      }
+    }, {
+      type: 'button', label: '↺ buffer 归位', on: function(){
+        lbuf = 2; rbuf = 2; draw(); refreshBufLabels();
+      }
     }],
-    legend: '<div style="color:#18a07a">— 早到路径（launch）</div>' +
-            '<div style="color:#d9534f">— 晚到路径（capture）</div>',
+    onHover: function(){ refreshFlopLabels(); refreshBufLabels(); },
+    legend: '<div style="color:#18a07a">— 左路 launch（早到）</div>' +
+            '<div style="color:#d9534f">— 右路 capture（晚到）</div>' +
+            '<div style="color:#8fa4b8">▬ 两 FF 之间的位置差</div>',
     stat: function(){
-      const skew = detour * 11;
-      const bad = skew > 40;
-      return 'skew ≈ <b>' + skew.toFixed(0) + ' ps</b>' +
-             (bad ? ' · <b style="color:#d9534f">吃掉过多 setup 余量</b>' : ' · 可接受');
+      const s2 = st.skew;
+      const dir = s2 > 0 ? 'capture 晚' : (s2 < 0 ? 'capture 早' : '完全对齐');
+      return 'skew = 右路 ' + Math.round(st.rTot) + ' − 左路 ' + Math.round(st.lTot) +
+             ' = <b style="color:' + (st.bad ? '#d9534f' : '#18a07a') + '">' +
+             (s2 > 0 ? '+' : '') + Math.round(s2) + ' ps</b>' +
+             ' · ' + dir +
+             (st.bad ? ' · <b style="color:#d9534f">吃掉 setup 余量</b>'
+                     : ' · 尚在可接受范围') +
+             ' · <b>拖 capture FF 试试</b>';
     },
-    cam: {p: [14, 12, 17], t: [0, 1.8, 0]}
+    cam: {p: [16, 13, 18], t: [0, 2.0, 0]}
   };
 }
 
@@ -782,110 +1418,403 @@ function buildLatency(){
   };
 }
 
-/* ---------------- 场景 4：缓冲级数与驱动 ---------------- */
+/* ---------------- 场景 4：缓冲级数与驱动 ----------------
+   原来的版本只有一个「缓冲级数 1~6」的滑块，学员拉滑块看一个数字变，
+   学不到 CTS 最核心的那个取舍：**buffer 不是越多越好，也不是越少越好**。
+   级数太少 → 驱动不够，slew 被罚得很惨（一个缓冲驱动一整片 FF，
+   它的输出边沿爬得很慢，下游 FF 看到的时钟边沿是"糊"的）；
+   级数太多 → slew 好了，但每级本身有 30~40ps 延迟，几十级串起来
+   就是几百 ps 的 insertion delay，还要叠 OCV。
+   这条曲线是**有极小值**的 U 形，只靠文字描述学员记不住，
+   必须让他亲手在链上点几下，看到"再点就变差了"那一刻。
+
+   交互设计：
+   - 链上预设 6 个**候选位置**（真实 CTS 里可插入的位置就是 buffer 之间的空档）
+   - 点空位 → 插一根 buffer；点已有 buffer → 拔掉它
+   - 每一级下面有延迟柱 + 一条 slew 曲线，随点击实时重算
+   - 鼠标悬停任意位置报出"这里插一根会怎样"的预判（学员可以试错前先看）
+*/
 function buildBuffer(){
   const g = new THREE.Group();
   g.add(bx(20, 0.24, 9, 0, -0.3, 0, 0xf2f6fa, {edge:C_EDGE, eop:0.85}));
 
-  const chainG = new THREE.Group();
-  g.add(chainG);
-  let n = 2;
+  /* ---------------- 延迟模型 ----------------
+     总延迟(n) = n × 单级延迟 + slew 罚项
+     单级延迟固定 36ps（真实 30~50ps）；slew 罚项随级数衰减，
+     因为每多一级，驱动能力就强一档，输出边沿更陡。
+     罚项用 S0*k/(n+k) 而不是常见的 S0/(n+1)：后者在 n=0 处直接爆到 S0，
+     会让"0 级"这一端压得过重，把极小值推到 1 级去；加 k 后曲线更自然的
+     落在 3 级 —— 与真实 CTS"中长走线通常 2~4 级 buffer"的经验一致。 */
+  const DBUF = 36;                        // 单级 buffer 延迟 (ps)
+  const NSLOT = 6;                        // 链上候选位置数
+  const S0 = 540, SK = 1.2;               // slew 罚项标定常数
+
+  function slewOf(n){ return S0 * SK / (n + SK); }
+  function totalDelay(n){ return n * DBUF + slewOf(n); }
+
+  /* 找到最优级数（用同一模型暴力枚举） */
+  let bestN = 0, bestV = Infinity;
+  for(let i = 0; i <= NSLOT; i++){
+    const v = totalDelay(i);
+    if(v < bestV){ bestV = v; bestN = i; }
+  }
+
+  /* ---------------- 状态 ----------------
+     slots[i] = true 表示第 i 个候选位置插了 buffer。
+     初始给 2 级，让学员从"驱动不足"这一侧出发，往上加能看到改善，
+     加到超过最优再看到变坏 —— 比一开始就在最优点更有教学价值。 */
+  const slots = [true, true, false, false, false, false];
+
+  const chainG = new THREE.Group();   g.add(chainG);    // 线、器件、柱子（每次重建）
+  const hitG   = new THREE.Group();   g.add(hitG);      // 点击靶心（每次重建）
+
+  const X0 = -8.2, X1 = 8.2;
+  const slotX = function(i){
+    /* 候选位置均匀铺在 root 与 sink 之间（不压在两端器件上） */
+    return X0 + (X1 - X0) * (i + 1) / (NSLOT + 1);
+  };
+
+  let cur = {};                        // 当前统计，供 stat / tip 读取
+  let previewSlot = -1;                // 悬停预判
+
+  function countOn(){ let c = 0; for(let i = 0; i < NSLOT; i++) if(slots[i]) c++; return c; }
+
+  function recompute(){
+    const n = countOn();
+    cur.n = n;
+    cur.total = totalDelay(n);
+    cur.slew  = slewOf(n);
+    cur.best  = bestN;
+    cur.bestV = bestV;
+    /* 与最优点比较：差 8ps 以上才算"明显变差"，
+       免得学员在极平缓的谷底附近看到一堆红色警告，误以为处处都错。 */
+    cur.worse = cur.total - bestV;
+  }
+
+  function tierClass(n){
+    if(cur.worse > 8) return 'bad';
+    if(Math.abs(cur.worse) <= 8) return 'ok';
+    return 'ok';
+  }
 
   function draw(){
     while(chainG.children.length) chainG.remove(chainG.children[0]);
-    const x0 = -8, span = 16, step = span / (n + 1);
-    let prev = [x0, 0.2, 0];
-    chainG.add(bx(0.8, 0.8, 0.8, x0, 0.2, 0, 0x2c4a63, {edge:0x446b8c, eop:0.6, r:0.4, m:0.4}));
-    for(let i = 0; i < n; i++){
-      const x = x0 + step * (i + 1);
-      chainG.add(bx(0.6, 0.6, 0.6, x, 0.2, 0, 0x2f7fd0, {edge:0x1f5f9e, eop:0.5}));
-      chainG.add(polyline([prev, [x, 0.2, 0]], 0x18a07a, 0.7));
-      // 每级延迟柱
-      chainG.add(bx(0.8, 0.35, 0.8, x, 0.6, 2.2, 0xd9901e, {tr:1, op:0.8}));
-      prev = [x, 0.2, 0];
+    while(hitG.children.length)   hitG.remove(hitG.children[0]);
+
+    const n = countOn();
+    recompute();
+
+    /* 底板走线：从 root 到 sink 一条长线，插了 buffer 的地方断开重画 */
+    chainG.add(bx(0.9, 0.9, 0.9, X0, 0.2, 0, 0x2c4a63, {edge:0x446b8c, eop:0.6, r:0.4, m:0.4}));
+    chainG.add(bx(1.2, 0.8, 1.2, X1, 0.2, 0, 0x7d9cb9, {edge:0x3f7fa8, eop:0.6}));
+
+    /* 主线用一条淡线打底，插了 buffer 的段再叠一条亮的 */
+    let prevX = X0 + 0.45;
+    for(let i = 0; i < NSLOT; i++){
+      const x = slotX(i);
+      if(slots[i]){
+        chainG.add(polyline([[prevX, 0.2, 0], [x - 0.3, 0.2, 0]], 0x18a07a, 0.8));
+        prevX = x + 0.3;
+      } else {
+        chainG.add(polyline([[prevX, 0.2, 0], [x - 0.18, 0.2, 0]], 0x18a07a, 0.45));
+        prevX = x + 0.18;
+      }
     }
-    const endX = x0 + span;
-    chainG.add(bx(1.2, 0.8, 1.2, endX, 0.2, 0, 0x7d9cb9, {edge:0x3f7fa8, eop:0.6}));
-    chainG.add(polyline([prev, [endX, 0.2, 0]], 0x0e7c63, 0.85));
-    // slew 指示：级数太少时末端波形变"胖"（用一个粗块表示 transition 差）
-    if(n <= 2){
-      chainG.add(bx(1.6, 0.5, 1.6, endX, 0.75, 0, 0xd9534f, {tr:1, op:0.5}));
+    chainG.add(polyline([[prevX, 0.2, 0], [X1 - 0.6, 0.2, 0]], 0x18a07a, 0.8));
+
+    /* 每个候选位置画出来：插了的画 buffer 方体 + 延迟柱；空位画一个虚位 */
+    for(let i = 0; i < NSLOT; i++){
+      const x = slotX(i);
+      if(slots[i]){
+        chainG.add(bx(0.6, 0.6, 0.6, x, 0.2, 0, 0x2f7fd0, {edge:0x1f5f9e, eop:0.55}));
+        /* 单级延迟柱（固定高度，表示这根 buffer 自己的 delay） */
+        chainG.add(bx(0.42, DBUF / 90, 0.42, x, 0.2 + DBUF / 180, 1.9, 0xd9901e, {op:0.85}));
+      } else {
+        /* 空位：一个细框 + 底下一个小圆点，提示"这里可以插" */
+        chainG.add(edgeBox(0.5, 0.5, 0.5, x, 0.2, 0, 0x9fbdd6, 0.55));
+        chainG.add(bx(0.16, 0.16, 0.16, x, 0.2, 0, 0xb9cde0, {op:0.9}));
+      }
+
+      /* 点击靶心：空位和已插都挂（一个是插、一个是拔） */
+      const hit = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({visible:false}));
+      hit.scale.set(1.5, 1.5, 1.5);
+      hit.position.set(x, 0.2, 0);
+      const has = slots[i];
+      tag(hit, has
+        ? ('第 ' + (i + 1) + ' 个位置 · 已插 buffer · 单击<b>拔掉</b>它（会少 ' + DBUF + 'ps 延迟，但 slew 变差）')
+        : ('第 ' + (i + 1) + ' 个位置 · 空位 · 单击<b>插入</b>一根 buffer（+ ' + DBUF + 'ps 延迟，slew 改善）'), {
+        click: true,
+        onClick: function(){
+          slots[i] = !slots[i];
+          draw();
+        }
+      });
+      hitG.add(hit);
     }
+
+    /* ---- 上方：取舍曲线 ----
+       横轴 = 级数 0..NSLOT，纵轴 = 总延迟。画成一条真正的 U 形曲线，
+       并在"当前级数"的位置立一根柱标出来。
+       这比"累积延迟一条升起、slew 一条降下"那种两线交叉画法清楚得多 ——
+       两条线各自的单位不同，学员看不出交点在哪；而 U 形曲线的谷底
+       就是答案，一看就懂，且能亲眼验证"再点一下曲线就往上走了"。 */
+    const CX0 = -6.0, CX1 = 6.0, CY = 0.3, CZ = 3.2;
+    const maxV = totalDelay(0);                 // 0 级最高，用来归一化
+    const HMAX = 4.2;
+    const pxOf = function(k){ return CX0 + (CX1 - CX0) * k / NSLOT; };
+    const pyOf = function(v){ return CY + (1 - v / maxV) * HMAX; };
+
+    /* 基线（0 延迟的水平参考线） */
+    chainG.add(polyline([[CX0, CY, CZ], [CX1, CY, CZ]], 0xcfd9e4, 0.9));
+    /* 每个整数级数的竖刻度 + 底部小方块，让横轴可读 */
+    for(let k = 0; k <= NSLOT; k++){
+      const x = pxOf(k);
+      chainG.add(polyline([[x, CY, CZ], [x, CY + 0.16, CZ]], 0xb9cde0, 0.8));
+      chainG.add(bx(0.1, 0.06, 0.1, x, CY, CZ, 0xb9cde0, {op:0.9}));
+    }
+    /* U 形曲线本体（逐段折线，段数够密就够平滑） */
+    const cpts = [];
+    for(let i = 0; i <= 60; i++){
+      const k = NSLOT * i / 60;
+      cpts.push([pxOf(k), pyOf(totalDelay(k)), CZ]);
+    }
+    chainG.add(polyline(cpts, 0xd9901e, 0.95));
+
+    /* 谷底标记：一根绿色短柱 + 一个方块，标出最优级数 */
+    const bx0 = pxOf(bestN);
+    chainG.add(polyline([[bx0, CY, CZ], [bx0, pyOf(bestV), CZ]], 0x18a07a, 0.6));
+    chainG.add(bx(0.26, 0.26, 0.26, bx0, pyOf(bestV), CZ, 0x18a07a, {edge:0x0e7c63, eop:0.7}));
+
+    /* 当前位置：一根粗柱，柱顶随总延迟高度；偏离最优越远柱子越红 */
+    const nx = pxOf(countOn()), ny = pyOf(cur.total);
+    const cCol = cur.worse > 8 ? 0xd9534f : 0x18a07a;
+    chainG.add(polyline([[nx, CY, CZ], [nx, ny, CZ]], cCol, 0.95));
+    chainG.add(bx(0.34, 0.34, 0.34, nx, ny, CZ, cCol, {edge:cCol, eop:0.8}));
+
+    /* 曲线区的说明文字靠 legend 承载（HUD 空间有限，不再往 3D 里塞）
+       但给整片曲线挂一个说明靶心，悬停时能解释这张图怎么看 */
+    const chartHit = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({visible:false}));
+    chartHit.scale.set(CX1 - CX0 + 1.2, HMAX + 1.0, 1.2);
+    chartHit.position.set((CX0 + CX1) / 2, CY + HMAX / 2, CZ);
+    tag(chartHit, '取舍曲线 · 横轴＝级数，纵轴＝<b>总延迟</b> · ' +
+      '绿块是谷底（最优 ' + bestN + ' 级 ' + Math.round(bestV) + 'ps）· ' +
+      '彩柱是你现在的位置 <b>' + countOn() + ' 级 ' + Math.round(cur.total) + 'ps</b>');
+    hitG.add(chartHit);
   }
-  draw();
+  recompute(); draw();
 
   return {
     group: g,
     controls: [{
-      type: 'range', label: '缓冲级数', min: 1, max: 6, step: 1, value: n,
-      fmt: function(v){ return v + ' 级'; },
-      on: function(v){ n = v; draw(); }
+      type: 'button', label: '↺ 回到 2 级', on: function(){
+        for(let i = 0; i < NSLOT; i++) slots[i] = i < 2;
+        draw();
+      }
+    }, {
+      type: 'button', label: '⚡ 一键最优（' + bestN + ' 级）', on: function(){
+        for(let i = 0; i < NSLOT; i++) slots[i] = i < bestN;
+        draw();
+      }
     }],
-    legend: '<div style="color:#2f7fd0">■ buffer</div>' +
-            '<div style="color:#d9901e">▮ 单级延迟</div>' +
-            '<div style="color:#d9534f">▮ slew 恶化</div>',
+    legend: '<div style="color:#2c4a63">■ clock root</div>' +
+            '<div style="color:#2f7fd0">■ 已插 buffer（点它可拔）</div>' +
+            '<div style="color:#9fbdd6">▢ 空位（点它可插）</div>' +
+            '<div style="color:#d9901e">— 累积延迟</div>' +
+            '<div style="color:#7a5cd6">— slew（方向相反）</div>',
     stat: function(){
-      // 级数少 → 驱动不足（slew 罚项大）；级数多 → 延迟线性累积
-      const slewPenalty = Math.pow(Math.max(0, 3.2 - n) / 3.2, 2) * 1.6;
-      const total = n * 0.16 + slewPenalty;
-      const best = 3;
-      return n + ' 级 · 总延迟 ≈ <b>' + total.toFixed(2) + ' ns</b>' +
-             (n < best ? ' · <b style="color:#d9534f">驱动不足</b>' :
-              (n > 4 ? ' · 级数过多，延迟累积' : ' · 接近最优'));
+      const n = cur.n;
+      const tagTxt = n < bestN ? '<b style="color:#d9534f">驱动不足</b>'
+                   : (Math.abs(cur.worse) <= 8 ? '<b style="color:#18a07a">接近最优</b>'
+                   : '<b style="color:#d9534f">级数过多</b>');
+      return n + ' 级 · 总延迟 <b>' + Math.round(cur.total) + ' ps</b>' +
+             ' · slew 罚 <b>' + Math.round(cur.slew) + ' ps</b>' +
+             ' · 最优 ' + bestN + ' 级 (' + Math.round(bestV) + ' ps) · ' + tagTxt;
     },
-    cam: {p: [16, 12, 19], t: [0, 0.3, 0]}
+    cam: {p: [16, 12, 19], t: [0, 1.0, 0]}
   };
 }
 
 /* ---------------- 场景 5：Useful Skew ---------------- */
 function buildUskew(){
   const g = new THREE.Group();
-  g.add(bx(18, 0.24, 12, 0, -0.3, 0, 0xf2f6fa, {edge:C_EDGE, eop:0.85}));
+  g.add(bx(19, 0.26, 13, 0, -0.3, 0, 0xf2f6fa, {edge:C_EDGE, eop:0.85}));
 
-  // launch FF 与 capture FF
-  g.add(bx(1.5, 0.8, 1.5, -5.6, 0.05, 0, 0x7d9cb9, {edge:0x3f7fa8, eop:0.6}));
-  g.add(bx(1.5, 0.8, 1.5,  5.6, 0.05, 0, 0x7d9cb9, {edge:0x3f7fa8, eop:0.6}));
+  /* ---- useful skew 为什么反直觉 ----
+     常规思路：时钟要尽量对齐（skew≈0）。但真实芯片里，
+     一条路径 setup 很紧、另一条很松，工具会故意把紧的那条时钟"提前"或
+     "推后"，用另一条路径的余量去换它的余量。代价是：
+     借来的时间一定要从某条路径上扣掉，那条路径可能就从"够"变成"不够"。
+     这个场景让学员亲手把这个"借"拖出来，并同时看到被扣的那条路径怎么翻脸。 */
 
-  // 组合逻辑链
-  for(let x = -3.4; x <= 3.4; x += 1.7){
-    g.add(bx(0.9, 0.5, 0.9, x, 0.2, 0, 0x9fbdd6, {edge:0x7f9db6, eop:0.5}));
+  const PS = 1;                 // 1 单位 = 1 ps
+  const D0 = 0;                 // 初始 skew
+
+  /* 三个 FF：
+     A = 起点 flop（launch），它的时钟是基准
+     B = 关键路径终点（setup 紧，想吃时间）
+     C = 另一条路径终点（setup 松，是"余量银行"） */
+  const FA = {x: -6.6, z: -3.2}, FB = {x: 6.6, z: -3.2}, FC = {x: 6.6, z: 3.6};
+  const rootX = -6.6, rootY = 5.2;
+
+  g.add(tag(bx(1.0, 1.0, 1.0, rootX, rootY, 0, 0x2c4a63, {edge:0x446b8c, eop:0.6, r:0.4, m:0.4}),
+    'clock root · 三条路径共用这一条主时钟 · 从这里往下，每条分支可以有自己的 delay'));
+
+  const ffA = bx(1.4, 0.72, 1.4, FA.x, 0.05, FA.z, 0x7d9cb9, {edge:0x3f7fa8, eop:0.65});
+  const ffB = bx(1.4, 0.72, 1.4, FB.x, 0.05, FB.z, 0x7d9cb9, {edge:0x3f7fa8, eop:0.65});
+  const ffC = bx(1.4, 0.72, 1.4, FC.x, 0.05, FC.z, 0x7d9cb9, {edge:0x3f7fa8, eop:0.65});
+  g.add(ffA); g.add(ffB); g.add(ffC);
+
+  /* 数据路径 A→B（组合逻辑链）与 A→C */
+  const datG = new THREE.Group(); g.add(datG);
+  for(let x = -4.2; x <= 4.2; x += 1.4){
+    datG.add(bx(0.8, 0.44, 0.8, x, 0.22, -3.2, 0x9fbdd6, {edge:0x7f9db6, eop:0.5}));
   }
-  g.add(polyline([[-4.9, 0.3, 0], [-3.9, 0.3, 0]], 0x2f7fd0, 0.8));
-  g.add(polyline([[3.9, 0.3, 0], [4.9, 0.3, 0]], 0x2f7fd0, 0.8));
+  datG.add(polyline([[FA.x + 0.8, 0.3, FA.z], [-4.6, 0.3, -3.2]], 0x2f7fd0, 0.8));
+  datG.add(polyline([[4.6, 0.3, -3.2], [FB.x - 0.8, 0.3, FB.z]], 0x2f7fd0, 0.8));
+  /* A→C 绕一点 */
+  datG.add(polyline([[FA.x + 0.8, 0.3, FA.z], [0, 0.3, 1.2], [FC.x - 0.8, 0.3, 3.4]], 0x7a5cd6, 0.6));
 
-  // 两条时钟路径：capture 的可调延迟（z 方向绕行）
-  const clkG = new THREE.Group();
-  g.add(clkG);
+  const clkG = new THREE.Group(); g.add(clkG);
+  const knobG = new THREE.Group(); g.add(knobG);
+
+  /* 关键：这个 δ 就是"故意制造的 skew"，可拖。
+     δ > 0 = 把 B 的时钟推后（B 多拿到时间，但 C 被提前，C 的 hold 变紧） */
   let delta = 0;
+  const DMAX = 180;
+
+  const st = {};
+
+  /* 借时间旋钮：常驻，不随 draw 重建。
+     它是这个场景唯一的拖拽对象，拖拽期间一旦被移除重建，
+     骨架手里的 drag.obj 就指向了已脱离场景的旧对象 —— 拖动会突然"失效"。 */
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.44, 20, 16),
+    matDyn(0x18a07a, {r:0.35, m:0.5}));
+  knob.position.set(0, 3.4, 4.8);
+  knobG.add(knob);
+  /* 不可见大靶心：球在屏幕上不大，直接戳容易脱手 */
+  const knobHit = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({visible:false}));
+  knobHit.scale.set(2.4, 2.4, 2.4);
+  knobHit.position.copy(knob.position);
+  knobG.add(knobHit);
+  const KZ0 = 4.8;              // 旋钮球心的 z 原点（δ=0 时的位置）
+  const KSPAN = 2.2;            // 满量程 ±DMAX 对应的"视觉"位移
+  const PS_PER_PX = 0.95;       // 拖拽灵敏度：屏幕上每 1px ≈ 0.95 ps（满量程约 190px）
+  let dragY0 = 0, dragDelta0 = 0;
+
+  tag(knobHit, '借时间旋钮 · 〔拖我〕往 +z = B 多拿时间，同时从 C 扣掉同样多', {
+    drag: true,
+    onDragStart: function(){
+      /* 靶心必须和球重合。早先版本只在初始化时 copy 一次，
+         拖动中只更新球、不更新靶心，球一走靶心就留在原地 ——
+         下一次 pointerdown 命中的是"旧位置的靶心"，抓取基准从错的地方起算，
+         表现为 δ 触到 +180 之后再往哪拖都回到 +180（看着像拖拽死死卡住）。 */
+      knobHit.position.set(knob.position.x, knob.position.y, knob.position.z);
+      dragY0 = pointer.y;
+      dragDelta0 = delta;
+      return true;
+    },
+    onDrag: function(o){
+      /* 用"屏幕像素位移"换算 δ，不用物体世界坐标。三个理由：
+         ① 物体位置一旦被夹回量程边界，下一帧 moveDrag 又用旧基准把位置推回去，
+            学员会看到"拖到边界就再也拖不动"；
+         ② 灵敏度只能由物体在场景里的可视行程决定。球要在画布内好看就只有
+            2 个世界单位的行程，折合屏幕约 100px 就走完 ±180ps，中间态停不住；
+         ③ 相机一换角度，同样的世界位移在屏幕上长度就变了，手感不稳定。
+         改成屏幕像素增量后，灵敏度由 PS_PER_PX 独立控制，满量程约 190px，
+         能稳稳停在任意中间值，且与相机朝向无关。 */
+      delta = Math.max(-DMAX, Math.min(DMAX, dragDelta0 + (pointer.y - dragY0) * PS_PER_PX));
+      /* 靶心跟着球回到量程内的可视位置：球永远点得着，
+         拖到顶后继续拖也不会让靶心飘到画布外面去。 */
+      const kz = KZ0 + delta / DMAX * KSPAN;
+      knob.position.z = kz;
+      o.position.z = kz;
+      recompute();
+      draw();
+      refreshKnobLabel();
+    }
+  });
+  function refreshKnobLabel(){
+    knobHit.userData.label = '借时间旋钮 · 现在借了 <b>' + Math.round(delta) + 'ps</b>' +
+      ' · 〔拖我〕往 +z = B 多拿时间，同时从 C 扣掉同样多' +
+      (st.violB || st.violC ? ' · <b style="color:#d9534f">已产生违例</b>' : '');
+  }
+
+  function recompute(){
+    /* 两条路径的 setup 余量（ps），初始值刻意让 B 紧、C 松 */
+    st.setupB = 20 + delta;         // B 借到 delta，从 20 往上
+    st.setupC = 150 - delta;        // C 被扣掉同样多
+    st.holdC  = 60 - delta * 0.55;  // C 的 hold 也一起变紧（推后时钟会伤 hold）
+    st.holdB  = 60 + delta * 0.55;
+    st.violB = st.setupB < 0;
+    st.violC = st.setupC < 0 || st.holdC < 0;
+    st.total = st.setupB + st.setupC;   // 总量守恒：借不会凭空生时间
+  }
 
   function draw(){
     while(clkG.children.length) clkG.remove(clkG.children[0]);
-    // launch 时钟（直上）
-    clkG.add(polyline([[-5.6, -0.3, 0], [-5.6, 2.6, 0]], 0x18a07a, 0.85));
-    // capture 时钟：delta>0 时绕更长（晚到），delta<0 时更短（早到）
-    const zOff = -delta * 4.5;
-    const yTop = 2.6 - delta * 1.6;
-    clkG.add(polyline([[5.6, -0.3, 0], [5.6, yTop, 0], [5.6 + zOff * 0.4, yTop, zOff], [5.6, yTop + 0.5, zOff], [5.6, 3.2, 0]], 0xd9534f, 0.85));
-    clkG.add(bx(0.4, 0.4, 0.4, 5.6, yTop, 0, 0xd9534f, {edge:0x9e3532, eop:0.5}));
+    /* 注意：knobG 不能清空 —— 旋钮是常驻对象。
+       早期版本在这里 `while(knobG.children.length) knobG.remove(...)`，
+       结果旋钮刚建好就被 draw() 自己删掉，场景里永远看不见它，
+       扫屏也扫不到，看着像"drag 完全没生效"的假故障。 */
+
+    const rootP = [rootX, rootY - 0.5, 0];
+    const k = delta / DMAX;            // -1 .. 1
+
+    /* A 的时钟：基准，永远直下 */
+    clkG.add(polyline([rootP, [FA.x, 1.2, FA.z]], 0x18a07a, 0.9));
+
+    /* B 的时钟：δ>0 时绕更远（晚到），δ<0 时更短（早到） */
+    const bY = 1.2 - k * 1.6;
+    clkG.add(polyline([rootP, [FB.x, bY + 2.4, 0], [FB.x, bY, FB.z]], 0xd9534f, 0.9));
+    /* C 的时钟：与 B 相反的补偿 —— 时间不是白来的，从 C 身上扣 */
+    const cY = 1.2 + k * 1.6;
+    clkG.add(polyline([rootP, [FC.x, cY + 2.4, 0], [FC.x, cY, FC.z]], 0x7a5cd6, 0.9));
+
+    /* 旋钮位置跟着 δ 走，但旋钮本身是常驻对象（见下方），
+       这里只更新它 —— 拖动中被 draw() 重建的话，拖拽对象会被销毁，
+       表现为"拖到一半就断"。靶心也要一起挪（否则下次点不中）。 */
+    const kz = KZ0 + delta / DMAX * KSPAN;
+    knob.position.z = kz;
+    knobHit.position.set(knob.position.x, knob.position.y, kz);
+    knob.material.color.set(st.violB || st.violC ? 0xd9534f : 0x18a07a);
+
+    recompute();
+
+    /* 两个 FF 的标签：报各自的余量状态 */
+    ffB.userData.label = 'B · 关键路径终点（setup 很紧）· setup 余量 <b>' +
+      Math.round(st.setupB) + 'ps</b>' + (st.violB ? ' · <b style="color:#d9534f">已经违例</b>' : '');
+    ffC.userData.label = 'C · 另一条路径终点（原本余量很松）· setup <b>' +
+      Math.round(st.setupC) + 'ps</b> · hold <b>' + Math.round(st.holdC) + 'ps</b>' +
+      (st.violC ? ' · <b style="color:#d9534f">被拖成违例了</b>' : '');
+    ffA.userData.label = 'A · 起点 flop（launch）· 时钟基准，skew 从它算起';
   }
-  draw();
+  recompute(); draw(); refreshKnobLabel();
 
   return {
     group: g,
     controls: [{
-      type: 'range', label: 'skew δ', min: -0.3, max: 0.3, step: 0.02, value: delta,
-      fmt: function(v){ return (v * 200).toFixed(0) + ' ps'; },
-      on: function(v){ delta = v; draw(); }
+      type: 'range', label: '借多少时间 (δ)', min: -DMAX, max: DMAX, step: 5, value: 0,
+      fmt: function(v){ return (v > 0 ? '+' : '') + v.toFixed(0) + ' ps'; },
+      on: function(v){ delta = v; recompute(); draw(); }
+    }, {
+      type: 'button', label: '↺ 归零（skew=0）', on: function(){ delta = 0; recompute(); draw(); }
     }],
-    legend: '<div style="color:#18a07a">— launch 时钟</div>' +
-            '<div style="color:#d9534f">— capture 时钟（可调）</div>',
+    legend: '<div style="color:#18a07a">— A 的时钟（基准）</div>' +
+            '<div style="color:#d9534f">— B 的时钟（借时间的那个）</div>' +
+            '<div style="color:#7a5cd6">— C 的时钟（被扣时间的那个）</div>',
     stat: function(){
-      const setup = 80 + delta * 200;
-      const hold = 45 - delta * 200;
-      const flag = (setup < 0 || hold < 0) ? ' · <b style="color:#d9534f">有违例</b>' : '';
-      return 'setup <b>' + setup.toFixed(0) + ' ps</b> · hold <b>' + hold.toFixed(0) + ' ps</b>' + flag;
+      const bad = st.violB || st.violC;
+      return 'δ = <b>' + (delta > 0 ? '+' : '') + Math.round(delta) + ' ps</b>' +
+             ' · B setup <b style="color:' + (st.violB ? '#d9534f' : '#18a07a') + '">' +
+             Math.round(st.setupB) + '</b>' +
+             ' · C setup <b style="color:' + (st.setupC < 0 ? '#d9534f' : '#18a07a') + '">' +
+             Math.round(st.setupC) + '</b>' +
+             ' · C hold <b style="color:' + (st.holdC < 0 ? '#d9534f' : '#18a07a') + '">' +
+             Math.round(st.holdC) + '</b>' +
+             (bad ? ' · <b style="color:#d9534f">有违例</b>' : ' · 都过') +
+             ' · <b>拖那颗旋钮</b>';
     },
-    cam: {p: [15, 12, 17], t: [0, 0.6, 0]}
+    cam: {p: [17, 13, 18], t: [0, 1.4, 0]}
   };
 }
 
@@ -1077,11 +2006,11 @@ function buildNDR(){
 
 /* ---------------- 场景注册 ---------------- */
 const SCENES = {
-  overview: {label:'时钟树',     title:'Clock Tree · root → buffer → leaf', cap:'从时钟源逐级分叉到叶子节点，叶子再垂直落到下方几十万个触发器的 clock pin 上。叶子到源的距离越接近，skew 就越小。', build:buildOverview},
-  skew:     {label:'Skew',      title:'Skew · 两个 FF 差多少',            cap:'两条路径长度不同，到达时间就不同。skew 直接吃掉 setup 余量：晚到的那一侧更难满足建立时间。拖滑块看它变大。', build:buildSkew},
+  overview: {label:'时钟树',     title:'Clock Tree · root → buffer → leaf', cap:'时钟从 root 逐级分叉到叶子，再落到下方数万颗触发器的 clock pin。点任意节点展开下一级，看 insertion delay 怎么一级级累加出来 —— 每多一层，延迟就多一截。', build:buildOverview},
+  skew:     {label:'Skew',      title:'Skew · 两个 FF 差多少',            cap:'两条路径长度不同，到达时间就不同，差值就是 skew。拖右边那颗 flop 改变路径长度，实时看 skew 变正变负；点路径上的 buffer 给它加一级，看延迟怎么被追回来。', build:buildSkew},
   latency:  {label:'Latency',   title:'Insertion Delay · 累积延迟',        cap:'从时钟源到叶子的总延迟，由每级 buffer 与每段线累加而成。级数越多延迟越高，OCV 的放大效应也越明显。', build:buildLatency},
-  buffer:   {label:'缓冲级数',  title:'Buffer Sizing · 先降后升',          cap:'级数太少驱动不足，slew 恶化让下游延迟暴涨；级数太多则延迟线性累积。中间存在一个最优点。', build:buildBuffer},
-  uskew:    {label:'Useful Skew', title:'Useful Skew · 搬余量',           cap:'故意让 capture 时钟晚到，setup 余量增加，但 hold 余量等量减少。本质是在 setup 与 hold 之间搬运，不能凭空创造。', build:buildUskew},
+  buffer:   {label:'缓冲级数',  title:'Buffer Sizing · 先降后升',          cap:'点链上的空位插 buffer、点已有 buffer 拔掉。级数太少驱动不足、slew 恶化让延迟暴涨；太多则延迟线性累积。上方那条 U 形曲线的谷底就是答案，试着从谷底两边各走过去一次。', build:buildBuffer},
+  uskew:    {label:'Useful Skew', title:'Useful Skew · 搬余量',           cap:'抓住那颗绿色旋钮往下拖，等于故意让 B 的时钟晚到、从 C 身上扣掉同样多。B 的 setup 一路变好，C 的 setup 和 hold 一路变坏 —— 时间只能搬，不能造。', build:buildUskew},
   gating:   {label:'Clock Gating', title:'Clock Gating · 关掉不用的时钟',  cap:'ICG 单元按使能关断整棵子树的时钟。点「使能」开关看子树 FF 停止翻转——clock power 立刻掉到接近零。', build:buildGating},
   topo:     {label:'拓扑对比',  title:'H-tree vs Mesh',                   cap:'H-tree 递归二分、几何等长，功耗低；mesh 横竖网格短接、多点驱动，skew 更好但功耗与面积极高。点按钮切换。', build:buildTopo},
   ndr:      {label:'NDR 与屏蔽', title:'NDR · 给时钟线更好的待遇',        cap:'时钟线常用双倍宽度、双倍间距，甚至两侧加接地屏蔽。点按钮切换三种规则，看等效电阻、耦合与资源占用的取舍。', build:buildNDR}
@@ -1250,6 +2179,7 @@ window.addEventListener('resize', resize);
 
 let prev = performance.now();
 let statClock = 0;
+let hoverClock = 0;
 
 function animate(now){
   const dt = Math.min(now - prev, 60);
@@ -1266,6 +2196,17 @@ function animate(now){
 
   const sc = activeKey ? built[activeKey] : null;
   if(sc && sc.tick) sc.tick(now, dt);
+
+  /* 悬停 90ms 节流：raycast 要遍历整棵场景树，每帧都扫会拖低帧率 */
+  hoverClock += dt;
+  if(hoverClock > 90){
+    hoverClock = 0;
+    /* 场景可以提供 onHover 钩子，在每次悬停采样前刷新自己的动态文案
+       （比如"当前指针指着第几级 buffer、这一级 delay 多少"）。
+       必须在 updateHover 之前调用，否则读到的是上一帧的旧文案。 */
+    if(sc && sc.onHover) sc.onHover();
+    updateHover();
+  }
 
   controls.update();
   renderer.render(scn, camera);
@@ -1324,11 +2265,32 @@ requestAnimationFrame(function(t){ prev = t; animate(t); });
       e: 'mesh 把所有驱动点短接成网格，任何局部偏差都被强制拉平，所以 skew 极好、抗 OCV 强；代价是网格电容大、短路功耗高、占用大量布线资源。'
     },
     {
+      q: 'capture 触发器收到的时钟比 launch 晚到（skew > 0），对 setup 和 hold 各有什么影响？',
+      o: ['setup 和 hold 都变好', 'setup 变好，hold 变差', 'setup 变差，hold 变好', '两者都不受影响'],
+      a: 1,
+      s: 's-skew',
+      e: 'capture 时钟晚到，等于数据多了一段可用时间 → setup 余量增加；但同时下一个时钟沿也逼近了刚采到的数据 → hold 余量减少。所以 skew 有方向性，不是绝对值越小越好。'
+    },
+    {
       q: '给时钟网络套 NDR（加宽、加间距）最直接的收益是？',
       o: ['减小芯片面积', '降低电阻与耦合电容，改善延迟和串扰', '减少缓冲器数量', '自动修复 hold'],
       a: 1,
       s: 's-ndr',
       e: '宽度加倍使电阻近似减半，间距加倍显著降低与邻线的耦合电容，两者一起改善延迟与 SI。代价是占用更多布线轨道，不能全局滥用。'
+    },
+    {
+      q: 'CTS 之后发现 clock transition 违例，为什么应该先修它而不是先看 skew？',
+      o: ['transition 更容易修', 'transition 违例意味着下游延迟模型已不成立，此时 skew 数字不可信', 'transition 不影响时序', '工具强制要求这个顺序'],
+      a: 1,
+      s: 's-flow',
+      e: '单元延迟是按输入 slew 查表的。slew 超标说明查表已落在模型边界之外，实际延迟比报告更大，此时 skew、latency 的数值都是虚的。必须先让 transition 达标，后面的数字才有意义。'
+    },
+    {
+      q: '为什么说 buffer 的作用是「恢复边沿」而不是「放大信号」？',
+      o: ['buffer 不改变电压幅度', '长线的 RC 会让边沿变缓，buffer 把它重新整形后再往下传', 'buffer 只增加驱动电流', 'buffer 用于隔离噪声'],
+      a: 1,
+      s: 's-tree',
+      e: '时钟是数字信号，幅度本来就是满幅，不需要放大。真正会坏的是边沿——RC 延迟让上升沿从 20ps 拉到 200ps，下游 FF 采样就不准了。buffer 的职责是在边沿还没糊到不可用之前把它重整形一次。'
     }
   ];
 
