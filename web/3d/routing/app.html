@@ -69,10 +69,32 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--tx);
   border:1px solid var(--line);border-radius:10px;padding:10px 13px;
   box-shadow:0 2px 10px rgba(24,44,66,.07)}
 .legend>div+div{margin-top:3px}
+/* via / track 场景的图例有 5~6 行，1440×900 下会往上顶到左侧控件条上，
+   两边文字互相压住看不清。mobile 那侧本来就 display:none，不受影响。 */
+@media (min-width:761px){
+  .legend{bottom:76px;max-width:calc(100% - 48px)}
+}
 .legend .bar{width:118px;height:8px;border-radius:4px;margin:8px 0 6px auto;
   background:linear-gradient(90deg,#2fbf8f,#d9901e,#d9534f)}
 .hint{position:absolute;left:24px;bottom:74px;z-index:3;pointer-events:none;
   font:400 10.5px/1 var(--mono);color:#a3b4c6;letter-spacing:.06em}
+/* 悬停说明气泡。
+   ⚠ 类名必须叫 .hotTip，绝不能叫 .tip —— 正文里那些绿色提示卡片的 class
+   是 "card tip"，而类选择器按 token 匹配，`.tip` 会连它们一起命中，
+   把 position:absolute / opacity:0 / white-space:nowrap 灌进正文卡片。
+   后果极隐蔽：卡片被抽离文档流且完全透明（看不出少了一块），内部的
+   nowrap 还会把 section 撑到 1000px+ 宽，被 .doc 的 overflow-x:hidden 裁掉右半边。
+   四门课已经踩过一次，见 MEMORY.md。 */
+.hotTip{position:absolute;z-index:6;pointer-events:none;opacity:0;
+  transform:translate(-50%,-142%);transition:opacity .12s;
+  font:500 11.5px/1.5 var(--mono);color:#0f2438;white-space:normal;
+  background:rgba(255,255,255,.97);border:1px solid #c3d4e4;border-radius:9px;
+  padding:7px 11px;box-shadow:0 4px 16px rgba(24,44,66,.14);max-width:300px;
+  text-align:left;line-break:auto;overflow-wrap:break-word}
+.hotTip.on{opacity:1}
+.hotTip::after{content:'';position:absolute;left:50%;top:100%;transform:translateX(-50%);
+  border:6px solid transparent;border-top-color:rgba(255,255,255,.97)}
+#stage.grabbable #cv{cursor:grab}
 .loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
   font:500 12px/1 var(--mono);color:var(--mut);letter-spacing:.14em;z-index:2}
 
@@ -182,6 +204,18 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
   .legend{display:none}
   .hint{display:none}
   .grid2{grid-template-columns:1fr}
+  /* 窄屏下 stage 只有 62vh（390×844 时约 523px），hud + 场景按钮 + 控件条
+     三块加起来一度占到 44%，3D 图被压成一条。这里把 hud 收薄：
+     cap 限三行、h1 降到 17px、stat 降到 9.5px 并允许换行。 */
+  .hud.top .cap{-webkit-line-clamp:3;display:-webkit-box;-webkit-box-orient:vertical;
+    overflow:hidden;line-height:1.5}
+  .hud.top h1{font-size:17px;margin:8px 0 6px}
+  .hud .k{font-size:9px}
+  .hudStat{font-size:9.5px;line-height:1.45;max-height:3.9em;overflow:hidden}
+  /* 长标识不能撑破版面 */
+  code{white-space:normal;overflow-wrap:anywhere}
+  pre{max-width:100%;overflow-x:auto}
+  pre code{white-space:pre;overflow-wrap:normal}
 }
 </style>
 </head>
@@ -202,8 +236,9 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
 
     <div class="scenePick" id="scenePick"></div>
     <div class="ctrls" id="ctrls"></div>
-    <div class="hint">拖拽旋转 · 滚轮缩放 · 右键平移</div>
+    <div class="hint">拖拽旋转 · 滚轮缩放 · 右键平移 · 悬停看说明</div>
     <div class="legend" id="legend"></div>
+    <div class="hotTip" id="tip"></div>
   </aside>
 
   <!-- ============ 文档 ============ -->
@@ -219,6 +254,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
       <div class="kicker">01 / 定义与定位</div>
       <h2>Routing 在解决什么</h2>
       <p class="lead">布线是把「逻辑连接关系」翻译成「几何金属形状」的过程。它同时被四件事卡住：<strong>空间够不够、DRC 过不过、时序差不差、信号干不干扰</strong>。</p>
+      <p>前一步 placement 只保证「单元之间不重叠、线长大致合理」，net 之间还只是一堆<strong>飞线（flyline）</strong>——逻辑上连着，物理上一根铜都没有。Routing 就是把这些飞线变成真实的金属路径：每一条都要<strong>沿着某一层的某根 track 走</strong>，要拐弯就得换层，换层就得打 via，而 via 有电阻、占面积、受 DRC 约束。所以「连上」很容易，「连好」很难。</p>
       <table>
         <tr><th>目标</th><th>含义</th><th>失败后果</th></tr>
         <tr><td>可布通</td><td>所有 net 都找到路径，overflow = 0</td><td>布不通就只能改 floorplan 或加层</td></tr>
@@ -226,6 +262,8 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <tr><td>时序收敛</td><td>布线寄生不破坏已收敛的 slack</td><td>回到 CTS/placement 重做</td></tr>
         <tr><td>SI 可控</td><td>串扰引起的延迟变化在预算内</td><td>功能间歇性出错，极难复现</td></tr>
       </table>
+      <h3>四个目标为什么互相打架</h3>
+      <p>这四条不是并列的清单，而是<strong>同一条资源线上的四种叫法</strong>。想让时序更好，就把关键线往高层赶——高层线宽、电阻小，但高层的 track 少、via 贵；想让 DRC 更干净，就把线拉宽、拉开——占了更多 track，别人就没路走；想让 SI 更好，就加 shielding——屏蔽线本身是要占 track 的电源线。于是任何一个「优化」动作，代价都会立刻记到另外三本账上。布线的日常工作，本质就是在这四本账之间找一个都还能接受的平衡点。</p>
       <div class="card warn">
         <h4>为什么布线阶段最怕「来不及」</h4>
         <p>布线的资源是<strong>物理上限</strong>：某一层的 track 就那么多，被电源吃了一批、被 macro 挡了一批，剩下的才给信号。如果 floorplan 阶段没算清楚，到了布线阶段才发现某个区域根本不够，这时改任何一个上游决策都要重跑整条流程。所以布线的很多问题，根源其实在前面。</p>
@@ -239,6 +277,9 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <span>post-route 优化</span><i>→</i>
         <span>signoff</span>
       </div>
+      <p>注意这个顺序：布线在 CTS 之后，意味着<strong>时钟树的结构已经定了</strong>——你不能靠布线去救一个本来就偏的时钟树，只能尽量不把它弄坏。同样，post-route 优化放在 detail route 之后，是因为只有真实几何才算得出真实寄生；在那之前所有的时序数字都只是估算。</p>
+      <h3>先动手：点一条 net 看它的代价</h3>
+      <p>左侧场景里四条 net 分处不同高度——这不是为了好看。真实版图里横向走一层、竖向走另一层，<strong>横竖两族线天然不在同一平面</strong>，所以它们交叉时不会短路。点任意一条线，其余三条会压暗，stat 报出这条线的<strong>长度、拐点数、换层次数</strong>三个数。点完四条你会发现一个规律：拐点最多的那条一定也换层最多、也往往最长——因为每拐一次弯，就必须打一次 via 把线「搬」到另一个方向层去。</p>
     </section>
 
     <section id="s-stages" data-scene="stages">
@@ -251,10 +292,23 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <tr><td>Track assign</td><td>把 gcell 路径映射到具体的金属轨道</td><td>每条 net 占用哪些 track</td></tr>
         <tr><td>Detail route</td><td>在轨道上真正走线，处理拐弯、via、DRC、屏蔽</td><td>最终的几何版图</td></tr>
       </table>
-      <p>点击切换看两个层次的差别：global 只关心「从哪片区域到哪片区域」，detail 才开始关心「具体走第几根线、在哪打 via」。</p>
+      <p>点击切换看两个层次的差别：global 只关心「从哪片区域到哪片区域」，detail 才开始关心「具体走第几根线、在哪打 via」。切到 detail 后出现的那个<strong>红色方框</strong>就是 DRC 违例——它只在 detail 阶段才可能被算出来，因为 global 阶段根本没有「几何」这个概念，只有「这一格要过几条线」。</p>
+      <h3>三级细化的本质是「先粗后细、先全局后局部」</h3>
+      <p>为什么不能一步到位？因为布线的搜索空间太大了：<code>10⁵</code> 条 net × <code>10⁶</code> 个可走位置，直接求最优解在计算上不可能。三级细化是把一个大到不可解的问题，拆成三个各自可解的近似问题：global 只解「容量够不够」（离散、图论），track assign 只解「哪根轨道空着」（配、装箱），detail 只解「这根线怎么绕过障碍」（局部搜索）。每一级都在缩小下一级的搜索范围，同时也在<strong>替下一级做决定</strong>——所以 global 一旦把某片区域判死了，detail 再聪明也救不回来。</p>
+      <h3>三个阶段的失败信号不一样</h3>
+      <table>
+        <tr><th>阶段</th><th>典型失败信号</th><th>说明什么</th></tr>
+        <tr><td>Global</td><td>overflow &gt; 0，热点成片</td><td>资源根本不够，回 floorplan / placement</td></tr>
+        <tr><td>Track assign</td><td>某区域「有路径但没轨道」</td><td>层分配或 track 利用率不均</td></tr>
+        <tr><td>Detail</td><td>DRC 一堆、绕线极长</td><td>局部密度过高，或 NDR 约束太紧</td></tr>
+      </table>
       <div class="card tip">
         <h4>为什么先做 global</h4>
         <p>因为全局问题必须在全局层面解决。如果一开始就陷入细节，某一小片区域可能被过早占满，导致远处一条关键 net 无路可走。<strong>global route 的价值就是先保证「大致都能到」</strong>，细节留给后面。</p>
+      </div>
+      <div class="card warn">
+        <h4>一个常见误解：global overflow = 0 就万事大吉</h4>
+        <p>不是。global 用的是<strong>统计容量</strong>——它假设「这一格能过 8 条线」，但不关心这 8 条线具体怎么错开、拐弯处在哪。真实走线时，拐弯占的空间比直行多、via 要占位置、NDR 线要占双倍宽度，所以 <strong>global 报 0 而 detail 出 DRC 是常态</strong>。判断能不能收敛要看 detail 的结果，global 只用来判断「要不要回上游」。</p>
       </div>
     </section>
 
@@ -262,16 +316,27 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
       <div class="kicker">03 / Track 与容量</div>
       <h2>Track：布线的物理车道</h2>
       <p class="lead">每一层金属上，能走线的位置是一条条等距的 <strong>routing track</strong>。track 的间距（pitch）= 最小线宽 + 最小间距，由工艺决定。</p>
+      <p>把 track 想成<strong>马路上的车道线</strong>：车道线是画在地上的固定位置，车（信号线）只能沿着车道走。pitch 一定，这条路上最多能跑几辆车就定了——不是「想跑几辆跑几辆」，而是<strong>算出来的</strong>。这也解释了为什么先进工艺拼了命地缩 pitch：pitch 小一半，同一块面积的容量就翻倍。</p>
       <pre><code><span class="c"># 一层的布线容量</span>
 capacity = 区域宽度 / track_pitch
 <span class="c"># 实际可用 = capacity - 电源占用 - blockage</span>
 available = capacity - pg_tracks - blocked_tracks
 </code></pre>
-      <p>拖动「track 间距」滑块，看同一宽度里能塞下多少条线——这就是为什么先进工艺要拼命减小 pitch，也是为什么电源 stripe 那么「贵」。</p>
+      <p>这个式子看起来简单，但它决定了整条流程的难度。<code>capacity</code> 是工艺给的、改不了；<code>pg_tracks</code> 和 <code>blocked_tracks</code> 是你自己造成的。所以能用手段优化的只有后两项：电源可以少打几条、blockage 可以靠调摆放腾出来。<strong>布不通的时候，先看后两项，而不是抱怨工艺。</strong></p>
+      <h3>动手一：拖 pitch，看容量怎么掉</h3>
+      <p>拖动「track 间距」滑块，同一块 18 单位宽的区域里，pitch 从 0.8 拉到 3.0，track 数从 22 条掉到 6 条。注意这个关系是<strong>反比</strong>的：pitch 翻倍，容量减半，不是「慢一点」而是「少一半」。这就是为什么「把线拉宽一点、间距放宽一点」这种听起来很温和的要求，实际代价往往是整片区域布不通。</p>
+      <h3>动手二：拖电源 stripe 条数，看可用 track 被吃掉</h3>
+      <p>再加电源 stripe。左侧绿框标出的是<strong>被电源占用、信号不能进的范围</strong>，框里那几条 track 会变红并压上红色标记；剩下灰蓝色的才是真正能给信号用的。把 stripe 拉到 6 条，可用 track 会从 10 掉到 5——<strong>一半的容量给了电源</strong>。而且要注意：pitch 越小，每条 stripe 吃掉的 track 越多（pitch 0.8 时一条 stripe 吃 2 条 track），因为 stripe 的宽度是物理的、固定的，pitch 一缩，它占的「车道数」就更多。这是先进工艺里一个非常真实的矛盾：<strong>pitch 缩小提升了容量，但电源的相对开销也随之上升</strong>。</p>
       <div class="card warn">
         <h4>电源是最大的资源消耗方</h4>
         <p>一条 1.5 μm 宽的电源 stripe 加上两侧间距，通常吃掉 3~4 条 track。core 里十几条 stripe 加起来，可能就占了整层 20%~30% 的容量。<strong>这就是 power plan 必须和布线资源一起评估的原因</strong>。</p>
       </div>
+      <h3>两个常被忽略的容量损耗</h3>
+      <ul>
+        <li><strong>拐弯比直行贵</strong>：一条线在拐角处要占掉相邻两根 track 的空间，密集拐弯区的实际容量比公式算出来的低 10%~20%</li>
+        <li><strong>NDR 线双倍开销</strong>：时钟网用双倍宽 + 双倍间距，一条 NDR 线实际占用相当于 2~3 条普通 track。所以「时钟网没几条，怎么也会拥塞」的答案就在这</li>
+      </ul>
+      <p>所以真实工具报的容量永远比 <code>区域宽度 / pitch</code> 小，差的这部分就是上面这些「隐形开销」。评估一个 region 能不能过时，经验做法是<strong>按 70%~80% 的标称容量去算</strong>，留出这部分余量。</p>
     </section>
 
     <section id="s-layers" data-scene="layers">
@@ -328,13 +393,25 @@ available = capacity - pg_tracks - blocked_tracks
       <div class="kicker">05 / 拥塞</div>
       <h2>Overflow：布不通的量化指标</h2>
       <p class="lead">每个 gcell 有容量（能过多少条线）和需求（实际要过多少条）。<strong>overflow = max(0, demand − capacity)</strong>，全局求和就是总的溢出量。</p>
+      <p>这个指标有两个关键性质，理解了才能用它做判断。<strong>第一，它是逐格算完再求和的</strong>，所以「总 overflow = 4」不代表均匀地差 4 条线，而是可能集中在一两个格子里各差 2 条——后者要难得多。这也解释了为什么工具有时候会让你看 <strong>max overflow</strong>（最坏的那一格），它比总和更能说明问题。<strong>第二，它是不可补偿的</strong>：某格多出来的需求不能「挪」给隔壁空着的格子，因为线只能在那一片区域里走。</p>
       <table>
         <tr><th>overflow</th><th>含义</th><th>处理</th></tr>
         <tr><td>= 0</td><td>能布通</td><td>继续往下走</td></tr>
         <tr><td>少量局部</td><td>detail route 可能靠绕行解决</td><td>先跑一次 detail 看</td></tr>
         <tr><td>大面积</td><td>结构性资源不足</td><td>必须回 placement / floorplan</td></tr>
       </table>
-      <p>柱高与颜色代表该 gcell 的溢出量，红色是热点。注意热点常出现在 <strong>macro 出口</strong>和 <strong>pin 密集区</strong>——不是随机分布的。</p>
+      <h3>动手：拖 macro，看热点跟着走</h3>
+      <p>左侧场景里两个灰蓝色的 macro 是<strong>可以拖的</strong>。拖住它们在地面上移动，你会看到红色柱子（overflow 热点）<strong>一路跟着 macro 走</strong>——因为它们并不是「随机分布的热点」，而是被 macro 出口的 pin 需求「压」出来的。这背后是最常见的拥塞成因：macro 的 pin 密密麻麻挤在一条边上，所有连接这些 pin 的 net 都必须从这一小片区域出去，于是<strong>出口那几格的 demand 瞬间翻几倍</strong>，而后面的线只能绕远。</p>
+      <p>试着做两件事：① 把两个 macro 拖到贴在一起，看中间那条缝的 overflow 是不是爆掉（因为两侧的 pin 都要从缝里出来，容量却被 macro 本身压得更窄）；② 把它们拖得很远，看热点是不是变散了。然后点任一格子，悬停会报出这一格的<strong>需求 / 容量 / overflow</strong> 三个数——直接看数字比看颜色准得多。</p>
+      <h3>四板斧：四个开关都在改什么</h3>
+      <table>
+        <tr><th>开关</th><th>真实动作</th><th>改的是哪一项</th></tr>
+        <tr><td>加宽通道（容量 ×1.18）</td><td>在 macro 之间留更宽的路</td><td>提高 capacity</td></tr>
+        <tr><td>拆 macro pin（出口峰值 ×0.72）</td><td>把 pin 从一条边摊到多条边，或加 pin 的金属层</td><td>降低局部 demand</td></tr>
+        <tr><td>上高层（整体 ×0.86）</td><td>让更多 net 走 M4 以上，低层腾给局部连接</td><td>降低 demand（换道）</td></tr>
+        <tr><td>降利用率（整体 ×0.90）</td><td>core 变大 / 单元密度调低</td><td>降低 demand（摊薄）</td></tr>
+      </table>
+      <p>四个开关可以叠着开，stat 会实时报总 overflow 从 4.48 一路降到 0。但要注意它们<strong>不是等价的四个选项</strong>：前两个是「局部的、便宜的」——只改 macro 周围的资源分配，不影响全局；后两个是「全局的、昂贵的」——降利用率意味着 core 面积变大（成本涨）、上高层意味着更多 via 和更高电阻。所以真实项目的处理顺序永远是<strong>先试局部，不够再动全局</strong>。</p>
       <div class="card tip">
         <h4>降低拥塞的四个方向</h4>
         <ul>
@@ -343,6 +420,10 @@ available = capacity - pg_tracks - blocked_tracks
           <li><strong>调 placement 密度</strong>：把单元从热点区挪开</li>
           <li><strong>减少电源占用</strong>：stripe 太密也是拥塞来源</li>
         </ul>
+      </div>
+      <div class="card warn">
+        <h4>别把「布通了」当成「布好了」</h4>
+        <p>overflow 降到 0 只说明<strong>有路可走</strong>，不代表路是好的。工具为了消掉 overflow 会做两件代价很大的事：<strong>① 大幅绕行</strong>——线长可能涨 30%，时序和功耗一起变差；<strong>② 挤到非优选方向</strong>——本该走 M2 竖的线被赶到 M1 上横着绕，DRC 风险陡增。所以看 overflow 时一定要同时看<strong>线长增长</strong>和<strong>非优选走线比例</strong>，只看一个数会被骗。</p>
       </div>
     </section>
 
@@ -356,7 +437,7 @@ available = capacity - pg_tracks - blocked_tracks
         <li><strong>DRC</strong>：via 与线、via 与 via 都有间距规则</li>
         <li><strong>可靠性</strong>：大电流路径要 multiple via，兼顾 EM</li>
       </ul>
-      <p>拖动「换层次数」看一条 net 换层越多，串联电阻与 via 数量如何累积。</p>
+      <p>拖动「换层次数」看一条 net 换层越多，串联电阻与 via 数量如何累积。更能说明问题的是<strong>点任意一个换层点</strong>：它在<span style="color:#d9901e">单孔</span> → <span style="color:#18a07a">双孔</span> → <span style="color:#d9534f">开路</span> → 单孔 之间循环，stat 会立刻重算电阻、面积、通孔良率。点成开路时，<strong>上面那几段金属会整段变灰</strong>——因为下面断了，上面的铜就成了悬空的废料。这个画面比任何一句话都好记：via 一旦失效，代价不是「多几欧姆」，而是<strong>整条 net 不通</strong>。</p>
 
       <h3>via 不是「打个孔」那么简单</h3>
       <table>
@@ -369,37 +450,75 @@ available = capacity - pg_tracks - blocked_tracks
       </table>
       <p>并联孔的意义不只是<strong>降电阻</strong>：电流被分摊后每个孔的电流密度下降，<strong>EM 寿命直接改善</strong>；单个孔有制造缺陷时其余孔还能导通，<strong>良率显著提高</strong>。所以关键网络上一律 double via，哪怕多占面积。</p>
       <p>代价是 DRC：孔与孔有最小间距、孔到线端有 enclosure 要求，密集打孔最容易在 signoff 阶段冒出一片违例——这就是「routing 阶段省一点面积、signoff 返工一遍」的典型来源。</p>
+
+      <h3>算一遍：单孔改双孔到底赚不赚</h3>
+      <p>以场景里的默认值为例。两次换层、全是单孔时：串联电阻约 <code>1.2 + 2×3.4 = 8.0 Ω</code>，占面积 1.6，通孔良率 <code>0.98² ≈ 96.0%</code>。全改双孔后：电阻降到 <code>1.2 + 2×1.7 = 4.6 Ω</code>（并联减半），面积涨到 2.7（<code>+69%</code>），良率升到 <code>0.9996² ≈ 99.9%</code>。</p>
+      <p>三个数的变化方向不一样，所以判断要看<strong>这条线是哪一种线</strong>：</p>
+      <ul>
+        <li><strong>关键时序路径</strong>：省下的 3.4 Ω 可能值几 ps，面积不是问题 → 必双孔</li>
+        <li><strong>大电流 / 电源线</strong>：EM 是硬约束，单孔过不了电流密度 → 必双孔甚至 via array</li>
+        <li><strong>普通局部信号</strong>：面积紧张时单孔完全可接受，良率损失由 DFT/冗余覆盖 → 单孔</li>
+      </ul>
+      <div class="card warn">
+        <h4>「通孔良率」这个数怎么理解</h4>
+        <p>单孔失效率按 2% 算，双孔要<strong>两个孔同时坏</strong>才失效，所以失效率降到 <code>0.04%</code>——看起来是 50 倍改善，但注意这是<strong>一个 via 的</strong>良率。一颗芯片上百万个 via，哪怕单孔良率 98%，全芯片「至少一个断」的概率也接近 1。所以真实做法不是「关键线双孔」就完了，而是<strong>在良率预算里按 via 总数反推要求</strong>：via 越多的工艺，双孔的比例要求越高。</p>
+      </div>
+      <h3>换层次数本身就该省</h3>
+      <p>把「换层次数」拉到 4 次，电阻会累积到 14.8 Ω、良率掉到 92%。所以真实布线的第一原则不是「打双孔补救」，而是<strong>一开始就别换那么多次层</strong>。手段有三个：调 macro 的摆放让连接更短、给关键 net 限定层范围（<code>setNetRoutingLayerRange</code>）、或者干脆改 pin 的层分配让线不必上下折腾。</p>
     </section>
 
     <section id="s-xtalk" data-scene="xtalk">
       <div class="kicker">07 / 串扰</div>
       <h2>Crosstalk：邻居在说话</h2>
       <p class="lead">两条平行长线之间存在耦合电容。当一条线翻转时，会通过这个电容「拽」另一条线的电压——轻则延迟变化，重则逻辑错误。</p>
+      <p>耦合电容的大小由三件事决定：<strong>两条线并排走了多长（耦合长度）、离得多近（间距）、中间隔着什么介质</strong>。注意起决定作用的是<strong>并排长度</strong>而不是「两条线有多长」——两条线各自都很长，但如果只在一个小角落并排了 10 μm，耦合也很小。所以真实工具报 crosstalk 时一定带一个 <strong>coupling length</strong>，只看「线间距」是不够的。</p>
       <table>
         <tr><th>效应</th><th>表现</th></tr>
         <tr><td>延迟变化</td><td>victim 线的延迟随 aggressor 是否同向翻转而变（±10%~30%）</td></tr>
         <tr><td>噪声毛刺</td><td>victim 保持稳定时被拉出毛刺，可能被下游误判</td></tr>
         <tr><td>抖动</td><td>时钟线上尤其敏感，直接变成 jitter</td></tr>
       </table>
+      <h3>为什么同一根线会有「两个延迟」</h3>
+      <p>这是 crosstalk 最反直觉的地方。victim 的延迟不是一个数，而是一个<strong>区间</strong>：aggressor 和它<strong>同向</strong>翻转（两边一起往上跑，电位差不变）→ 耦合电容「看起来」变小 → victim 变快；aggressor <strong>反向</strong>翻转（一个上一个下，电位差拉大）→ 耦合电容「看起来」变大 → victim 变慢。所以工具会报 <code>min delay</code> 和 <code>max delay</code> 两组值，做时序分析时<strong>setup 用 max、hold 用 min</strong>——这也是为什么有时候「看着收敛了，加 SI 分析又炸」。</p>
       <p>拖动「线间距」滑块看耦合强度如何变化——这就是为什么关键 net 要加 spacing 或 shielding。</p>
       <div class="card tip">
         <h4>耦合与间距不是线性关系</h4>
         <p>间距加倍，耦合电容大约降到 60%~70%；间距加到 3 倍，才降到 40% 左右。所以「稍微拉开一点」往往不够，要么大幅拉开，要么直接加 shield。</p>
       </div>
+      <h3>三种修法，代价完全不同</h3>
+      <table>
+        <tr><th>手段</th><th>效果</th><th>代价</th></tr>
+        <tr><td>加 spacing（拉开跑）</td><td>耦合降 30%~60%</td><td>多占 track，可能自己造出拥塞</td></tr>
+        <tr><td>加 shielding（两侧接地线）</td><td>耦合降 80%+，最彻底</td><td>一条线变三条，track 消耗翻三倍</td></tr>
+        <tr><td>错层 / 换层</td><td>消除并排段，效果最好</td><td>多打 via，且要看目标层有没有位置</td></tr>
+      </table>
+      <p>真实项目里优先用第三种——<strong>「不要并排」比「并排但离远点」便宜得多</strong>。只有在没法错层时（比如时钟主干必须直着穿过去）才用 shielding，而且 shielding 本身也是要占用电源网络的，不能随便加。</p>
     </section>
 
     <section id="s-ant" data-scene="ant">
       <div class="kicker">08 / Antenna</div>
       <h2>Antenna：制造过程中的隐形杀手</h2>
       <p class="lead">等离子刻蚀时，长金属线会像天线一样收集电荷。如果这条线直接连到栅极，积累的电荷可能击穿栅氧——<strong>芯片做出来就是坏的，而且测试很难定位</strong>。</p>
+      <p>关键在于「制造过程中」这个限定。这个效应<strong>只在工艺进行中发生</strong>：每刻蚀一层金属，那层金属上积累的电荷无处可去，只能沿着线跑；跑到栅极时，栅氧就是个电容，电荷一多电压就超，超了就击穿。等所有层都做完、芯片正常工作时，这个效应就消失了——所以<strong>成品测试完全测不出来</strong>，只能靠设计阶段算。</p>
       <h3>判断与修复</h3>
-      <p>天线比（antenna ratio）= 金属面积 / 栅面积，超过工艺给的限值就要修。三种修复手段：</p>
+      <p>天线比（antenna ratio）= 金属面积 / 栅面积，超过工艺给的限值就要修。这个比值可以<strong>按层算</strong>：M1 刻完时算一次（M1 面积 / 栅面积），M2 刻完时再算一次（M1+M2 的面积 / 栅面积）——因为电荷是逐层累积的。三种修复手段：</p>
       <ul>
         <li><strong>跳层（layer hopping）</strong>：先把线走到高层再下来，缩短「直接连到栅」的金属长度——最常用</li>
         <li><strong>加 diode</strong>：在栅附近加天线二极管，把电荷泄放掉</li>
         <li><strong>断线重接</strong>：把长线拆成两段，中间加一个 buffer</li>
       </ul>
-      <p>点击切换修复前后，看金属到栅的连接如何被「抬高再落下」打断。</p>
+      <p>点击切换修复前后，看金属到栅的连接如何被「抬高再落下」打断。跳层之所以有效，是因为<strong>从高层下来的那一段不参与低层的天线比计算</strong>——M1 刻蚀时电荷只在 M1 上，线已经跑到 M3 去了，M1 上只剩一小截。这就是「跳层」这个名字的直观含义：把长金属从「危险的那层」搬走。</p>
+      <h3>三种手段怎么选</h3>
+      <table>
+        <tr><th>手段</th><th>适用</th><th>副作用</th></tr>
+        <tr><td>跳层</td><td>首选，几乎总能做</td><td>多两个 via，可能引起 DRC 或时序微变</td></tr>
+        <tr><td>加 diode</td><td>跳层做不了（比如输入 pin 就在 M1）</td><td>加电容负载（几 fF）、加面积，可能影响时序</td></tr>
+        <tr><td>断线 + buffer</td><td>长线驱动能力本来就弱</td><td>加一个 buffer 的功耗与面积，改变时序</td></tr>
+      </table>
+      <div class="card warn">
+        <h4>为什么 antenna 一定要在 signoff 前跑完</h4>
+        <p>因为它是<strong>唯一一个「设计规则全对、功能仿真全过、但芯片做出来是坏的」</strong>类问题。DRC 违例可以看几何、时序违例可以看报告、LVS 可以比对网表，只有 antenna 是「制造工艺 + 几何面积」的联合约束，必须单独跑 <code>verifyProcessAntenna</code> 这类检查。漏掉它的代价是整批流片报废，且问题要等封装测试甚至客户退货才暴露。</p>
+      </div>
     </section>
 
     <section id="s-check" data-scene="overview">
@@ -422,6 +541,11 @@ timeDesign -postRoute
         <tr><td>5</td><td>SI（串扰）分析</td><td>功能间歇出错</td></tr>
         <tr><td>6</td><td>Antenna 检查</td><td>栅氧击穿，良率归零</td></tr>
       </table>
+      <h3>这六道为什么必须按顺序跑</h3>
+      <p>因为它们之间是<strong>依赖关系</strong>，不是清单关系。DRC 要在 connectivity 之前，因为短路/开路的线根本谈不上「几何合规」；connectivity 要在 extractRC 之前，因为网表都不对，抽出来的 RC 也没有意义；extractRC 要在时序之前，因为时序的输入就是真实寄生。跳过任何一步去跑后面的，得到的数字都是假的。</p>
+      <p>更实际的一点：<strong>每一步失败的处理方式完全不同</strong>。DRC 可以局部修（改线宽、挪位置）；overflow 不行（结构性，得回上游）；connectivity 错误往往是 pin 没接上或 via 没打，局部能修；时序崩了要看是布线太长（局部修）还是约束没设对（改约束）。所以判读报告的第一件事永远是<strong>先分清「这是能局部修的，还是必须回上游的」</strong>——这决定了你要花一天还是两周。</p>
+      <h3>post-route 优化在做什么</h3>
+      <p><code>optDesign -postRoute</code> 不是「再优化一遍」，而是在<strong>真实寄生已知</strong>的前提下做三件特定的事：① 给长线插 buffer（驱动能力不足）；② 把 hold 违例的线加延迟（插 delay cell 或绕远）；③ 把 SI 违例的线拉开或换层。这三件事都有个共同特点——<strong>它们只能在最后做</strong>，因为只有此时才知道真实耦合和真实电阻。但代价是：每一次改动都可能推翻刚做好的 DRC clean，所以 post-route 优化之后<strong>必须重跑 DRC</strong>，这是最常见的疏漏。</p>
       <div class="card warn">
         <h4>三个血泪教训</h4>
         <ul>
@@ -430,24 +554,42 @@ timeDesign -postRoute
           <li><em>post-route 没重跑时序</em>：寄生参数一变，原本收敛的 slack 全崩</li>
         </ul>
       </div>
+      <h3>一个能救项目的小习惯</h3>
+      <p>每次跑完 detail route，先不要急着看时序报告，而是<strong>先导出一张「overflow 热点 + DRC 热点」的叠加图</strong>。如果两者的位置高度重合，说明那块地方是真挤，任何优化都会互相打架——这时候最省时间的动作不是继续调参数，而是回去动 floorplan。反过来，如果 DRC 热点都在空闲区，那多半是 NDR 或 enclosure 规则问题，纯局部修就行。<strong>这张图十分钟能看出来，能省你两天。</strong></p>
     </section>
 
     <section id="s-gloss" data-scene="overview">
       <div class="kicker">10 / 术语</div>
       <h2>名词速查</h2>
+      <p class="lead">按「看得见的几何 / 算得出的数字 / 修得掉的问题」分三类，比按字母排列好记。</p>
+      <h3>几何层：版图上的东西</h3>
+      <dl class="gloss">
+        <dt>Track</dt><dd>金属层上可走线的等距坐标线，决定该层容量</dd>
+        <dt>Pitch</dt><dd>线宽 + 间距，track 之间的周期；pitch 减半容量翻倍</dd>
+        <dt>gcell</dt><dd>global route 的网格单元，容量与需求都按它统计</dd>
+        <dt>Guide</dt><dd>global route 输出的一条 net 要经过的 gcell 序列</dd>
+        <dt>Via</dt><dd>层间连接结构，有电阻、面积与 DRC 约束</dd>
+        <dt>Enclosure</dt><dd>via 周围必须被金属包住的余量，包不够就是 DRC 违例</dd>
+        <dt>NDR</dt><dd>非默认规则，加宽/加间距，常用于时钟与关键 net</dd>
+        <dt>Shielding</dt><dd>在关键线两侧加接地线隔绝耦合，代价是 track 消耗翻三倍</dd>
+        <dt>Blockage</dt><dd>不允许走线的区域，可能来自 macro 本身或人为设定</dd>
+      </dl>
+      <h3>数字层：报告里的指标</h3>
+      <dl class="gloss">
+        <dt>Overflow</dt><dd>max(0, demand − capacity)，布线能否收敛的量化指标</dd>
+        <dt>Max overflow</dt><dd>最坏那一格的溢出量，比总和更能说明难度</dd>
+        <dt>Antenna ratio</dt><dd>金属面积 / 栅面积，逐层累积计算，超限会击穿栅氧</dd>
+        <dt>Coupling length</dt><dd>两条线并排走了多长，比线间距更能决定串扰大小</dd>
+        <dt>Slack</dt><dd>时序余量；setup 看 max delay，hold 看 min delay</dd>
+      </dl>
+      <h3>动作层：能做的事</h3>
       <dl class="gloss">
         <dt>Global route</dt><dd>按 gcell 分配粗略路径，保证大致可达</dd>
-        <dt>Track</dt><dd>金属层上可走线的等距坐标线，决定该层容量</dd>
-        <dt>Pitch</dt><dd>线宽 + 间距，track 之间的周期</dd>
-        <dt>Overflow</dt><dd>max(0, demand − capacity)，布线能否收敛的量化指标</dd>
-        <dt>gcell</dt><dd>global route 的网格单元，容量与需求都按它统计</dd>
-        <dt>Via</dt><dd>层间连接结构，有电阻、面积与 DRC 约束</dd>
-        <dt>DRC</dt><dd>Design Rule Check，间距/宽度/密度等几何规则</dd>
-        <dt>Crosstalk</dt><dd>相邻线耦合引起的延迟变化与噪声</dd>
-        <dt>Shielding</dt><dd>在关键线两侧加接地线隔绝耦合</dd>
-        <dt>Antenna</dt><dd>长金属在制造中积累电荷击穿栅氧的效应</dd>
-        <dt>NDR</dt><dd>非默认规则，加宽/加间距，常用于时钟与关键 net</dd>
+        <dt>Detail route</dt><dd>在 track 上走真实几何，处理拐弯、via、DRC</dd>
+        <dt>Layer hopping</dt><dd>把长金属抬到高层再落下，打断天线累积——修 antenna 的首选</dd>
+        <dt>Double via</dt><dd>并排两个孔，电阻减半、良率大幅改善，代价是面积 +69%</dd>
         <dt>ECO</dt><dd>Engineering Change Order，后期局部修改布线</dd>
+        <dt>DRC</dt><dd>Design Rule Check，间距/宽度/密度等几何规则</dd>
       </dl>
     </section>
 
@@ -455,7 +597,7 @@ timeDesign -postRoute
       <div class="kicker">11 / 自测</div>
       <h2>检验一下</h2>
       <div class="quiz" id="quiz"></div>
-      <div class="score" id="score">已完成 0/6</div>
+      <div class="score" id="score">已完成 0/9</div>
     </section>
 
     <footer>
@@ -559,7 +701,255 @@ function polyline(pts, color, op){
   const g = new THREE.BufferGeometry().setFromPoints(pts.map(p => new THREE.Vector3(p[0], p[1], p[2])));
   return new THREE.Line(g, matLine(color, op === undefined ? 0.5 : op));
 }
+/* 正交折线用"细长 box"画，而不是 THREE.Line。
+   Line 的线宽在 WebGL 里恒为 1px（linewidth 属性被绝大多数驱动忽略），
+   在浅色底 + 远景缩放下几乎看不见 —— 全景图那四条 net 就吃了这个亏：
+   学员只能看到一片灰蓝格子，根本找不到线在哪。
+   w 是线宽（横段的高度/竖段的宽度），各段按走向自动选尺寸。 */
+function orthoWire(pts, color, w, op){
+  const grp = new THREE.Group();
+  for(let k = 0; k < pts.length - 1; k++){
+    const a = pts[k], b = pts[k + 1];
+    const dx = Math.abs(b[0] - a[0]), dz = Math.abs(b[2] - a[2]);
+    const len = Math.max(dx, dz, w);
+    if(dx >= dz){
+      grp.add(bx(len, w, w, (a[0] + b[0]) / 2, a[1], (a[2] + b[2]) / 2, color, {tr:1, op: op}));
+    } else {
+      grp.add(bx(w, w, len, (a[0] + b[0]) / 2, a[1], (a[2] + b[2]) / 2, color, {tr:1, op: op}));
+    }
+  }
+  return grp;
+}
 function rnd(a, b){ return a + Math.random() * (b - a); }
+
+/* ================= 通用交互层 =================
+   ROUTING 改造前是全站交互最少的一门：8 个场景只有 5 个控件，其中 3 个还是
+   单开关，cong（拥塞）干脆是张死图 —— 而拥塞恰恰是 routing 最该"上手改一改"
+   的地方：热点从哪来、挪一下 macro 会怎样、四板斧各自降多少 overflow，
+   光看文字记不住。下面这层让场景里任何物体都能悬停报身份、拖拽改状态、点击做动作。 */
+
+/* ---------------- 交互一：悬停拾取 ----------------
+   物体只要设了 userData.label，鼠标悬停就在光标上方报出它是什么、
+   关键量是多少。这是零控件场景唯一"能碰"的地方，所以必须好用。 */
+const tipEl = document.getElementById('tip');
+const ray = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+const pointer = {x: 0, y: 0, inside: false};
+
+function labelOf(obj){
+  let o = obj;
+  while(o){
+    if(o.userData && o.userData.label) return o.userData.label;
+    o = o.parent;
+  }
+  return '';
+}
+function rootOf(obj, flag){
+  let o = obj, hit = null;
+  while(o){
+    if(o.userData && o.userData[flag]) hit = o;
+    o = o.parent;
+  }
+  return hit;
+}
+/* 从命中列表里找第一个"带 flag 的祖先"。
+   不能只看 hits[0]：物体上方常有边线、指引线、飞线叠着，
+   最前面那个未必是可拖/可点的本体，只看第一个会出现"点不动"的假故障。 */
+function pickRoot(hits, flag){
+  for(let i = 0; i < hits.length; i++){
+    const r = rootOf(hits[i].object, flag);
+    if(r) return r;
+  }
+  return null;
+}
+function pickAt(cx, cy){
+  const rect = canvas.getBoundingClientRect();
+  if(rect.width === 0 || rect.height === 0) return [];
+  ndc.x = ((cx - rect.left) / rect.width) * 2 - 1;
+  ndc.y = -((cy - rect.top) / rect.height) * 2 + 1;
+  ray.setFromCamera(ndc, camera);
+  const sc = activeKey ? built[activeKey] : null;
+  if(!sc) return [];
+  return ray.intersectObject(sc.group, true);
+}
+/* 屏幕坐标 → NDC，拖拽/拾取共用 */
+const _ndcTmp = new THREE.Vector2();
+function ndcOf(cx, cy){
+  const rect = canvas.getBoundingClientRect();
+  _ndcTmp.x = ((cx - rect.left) / rect.width) * 2 - 1;
+  _ndcTmp.y = -((cy - rect.top) / rect.height) * 2 + 1;
+  return _ndcTmp;
+}
+
+canvas.addEventListener('pointermove', function(e){
+  pointer.x = e.clientX; pointer.y = e.clientY; pointer.inside = true;
+});
+canvas.addEventListener('pointerleave', function(){
+  pointer.inside = false; tipEl.classList.remove('on');
+  stageEl.classList.remove('grabbable');
+});
+
+/* 每帧由 animate 调用：拖动中不刷新悬停，免得跟拖拽抢提示 */
+function updateHover(){
+  if(!pointer.inside || drag.on) return;
+  const hits = pickAt(pointer.x, pointer.y);
+  /* 优先报"能操作的那个"：命中列表最前面常是压在上面的装饰面
+     （底板、飞线、刻度线），此时报"底板"等于什么也没说。
+     先找可点/可拖的根，找不到才回落到最近一个带说明的物体。 */
+  const act = pickRoot(hits, 'click') || pickRoot(hits, 'drag');
+  let txt = act ? labelOf(act) : '';
+  if(!txt){
+    for(let i = 0; i < hits.length; i++){
+      txt = labelOf(hits[i].object);
+      if(txt) break;
+    }
+  }
+  stageEl.classList.toggle('grabbable', hits.length > 0 && !!pickRoot(hits, 'drag'));
+  if(!txt){ tipEl.classList.remove('on'); return; }
+  const r = canvas.getBoundingClientRect();
+  /* label 里带 <b style="color:..."> 是为了在提示里标出关键数值的颜色，
+     用 textContent 会把这些标签当纯文本显示出来（"<b style=...>可用</b>"）。
+     label 全是课件自己写的常量、没有任何外部输入，所以这里放心用 innerHTML。 */
+  tipEl.innerHTML = txt;
+  /* 靠近左右边缘时不能让标签居中弹出，否则会被画布裁掉一半。
+     先量一次宽度，再决定左右偏移。 */
+  tipEl.classList.add('on');
+  const tw = tipEl.offsetWidth || 0;
+  let lx = pointer.x - r.left;
+  if(lx - tw / 2 < 6) lx = tw / 2 + 6;
+  else if(lx + tw / 2 > r.width - 6) lx = r.width - tw / 2 - 6;
+  tipEl.style.left = lx + 'px';
+  tipEl.style.top  = (pointer.y - r.top) + 'px';
+}
+
+/* ---------------- 交互二：拖拽层 ----------------
+   把射线投到 y = planeY 的水平面求新坐标；拖动期间必须关掉 OrbitControls，
+   否则同一个 pointerdown 会同时触发相机旋转。触摸走同一套 pointer 事件，
+   但要 preventDefault 防页面滚动 —— 只在命中可拖物体时才拦，不能无差别拦。 */
+const drag = {on: false, obj: null, planeY: 0.3, grab: null};
+const _plane = new THREE.Plane();
+const _hitPt = new THREE.Vector3();
+const _ray2 = new THREE.Raycaster();
+/* 拖拽/点击时把"最后落在物体所站平面上的世界坐标"存这里，供场景回调读取。
+   回调只收到 root 对象，拿不到原始射线，所以必须由骨架转存。 */
+const hitInfo = {x: 0, y: 0, z: 0, valid: false};
+
+/* 给物体挂悬停说明（可选带拖拽/点击回调），链式返回便于直接塞进 add() */
+function tag(obj, label, opt){
+  obj.userData.label = label;
+  if(opt){
+    if(opt.drag) obj.userData.drag = true;
+    if(opt.onDrag) obj.userData.onDrag = opt.onDrag;
+    if(opt.onDragEnd) obj.userData.onDragEnd = opt.onDragEnd;
+    if(opt.onDragStart) obj.userData.onDragStart = opt.onDragStart;
+    if(opt.click) obj.userData.click = true;
+    if(opt.onClick) obj.userData.onClick = opt.onClick;
+  }
+  return obj;
+}
+
+function beginDrag(e){
+  const hits = pickAt(e.clientX, e.clientY);
+  if(!hits.length) return false;
+  const root = pickRoot(hits, 'drag');
+  if(!root) return false;
+  /* 先问场景"这一下真的能拖吗"。
+     有些物体只是"条件可拖"（按在空白处该是点击、按在可拖件上才是拖）。
+     不给场景否决权的话，beginDrag 一成功就把 drag.on 置真，而点击判定里的
+     `_down.valid = !drag.on` 立刻变假 —— 可拖物体就永远点不了。 */
+  if(typeof root.userData.onDragStart === 'function'){
+    if(root.userData.onDragStart(root) === false) return false;
+  }
+  const p = root.position;
+  drag.on = true;
+  drag.obj = root;
+  drag.planeY = p.y;
+  /* 抓取基准必须和 moveDrag 用同一个坐标系（拖拽平面），不能拿物体表面交点。
+     表面点在物体顶面、平面交点在物体中心，差半个厚度，一按下去物体会"跳"。 */
+  _plane.set(new THREE.Vector3(0, 1, 0), -p.y);
+  _ray2.setFromCamera(ndcOf(e.clientX, e.clientY), camera);
+  const gp = new THREE.Vector3();
+  if(!_ray2.ray.intersectPlane(_plane, gp)) gp.copy(hits[0].point);
+  drag.grab = {x: p.x, z: p.z, hit: gp};
+  controls.enabled = false;
+  tipEl.classList.remove('on');
+  canvas.style.cursor = 'grabbing';
+  return true;
+}
+
+function moveDrag(e){
+  if(!drag.on) return;
+  const rect = canvas.getBoundingClientRect();
+  ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+  _ray2.setFromCamera(ndc, camera);
+  _plane.set(new THREE.Vector3(0, 1, 0), -drag.planeY);
+  if(!_ray2.ray.intersectPlane(_plane, _hitPt)) return;
+  hitInfo.x = _hitPt.x; hitInfo.y = _hitPt.y; hitInfo.z = _hitPt.z; hitInfo.valid = true;
+  drag.obj.position.x = drag.grab.x + (_hitPt.x - drag.grab.hit.x);
+  drag.obj.position.z = drag.grab.z + (_hitPt.z - drag.grab.hit.z);
+  if(typeof drag.obj.userData.onDrag === 'function') drag.obj.userData.onDrag(drag.obj);
+}
+
+function endDrag(){
+  if(!drag.on) return;
+  const o = drag.obj;
+  drag.on = false; drag.obj = null; drag.grab = null;
+  controls.enabled = true;
+  canvas.style.cursor = '';
+  if(o && typeof o.userData.onDragEnd === 'function') o.userData.onDragEnd(o);
+}
+
+/* 屏幕点 → 目标物体所站平面上的世界坐标，写进 hitInfo */
+function recordHit(cx, cy, obj){
+  hitInfo.valid = false;
+  if(!obj) return;
+  _ray2.setFromCamera(ndcOf(cx, cy), camera);
+  _plane.set(new THREE.Vector3(0, 1, 0), -obj.position.y);
+  if(_ray2.ray.intersectPlane(_plane, _hitPt)){
+    hitInfo.x = _hitPt.x; hitInfo.y = _hitPt.y; hitInfo.z = _hitPt.z;
+    hitInfo.valid = true;
+  }
+}
+
+/* 必须用 capture 阶段抢在 OrbitControls 之前命中：它的 pointerdown
+   在构造时就挂到 canvas 上，比这里的监听先注册；同元素同阶段按注册顺序执行，
+   所以只能在祖先的捕获阶段拦，拦到就 stopPropagation，让相机完全不响应。 */
+stageEl.addEventListener('pointerdown', function(e){
+  if(e.target !== canvas || e.button !== 0) return;
+  const hits = pickAt(e.clientX, e.clientY);
+  recordHit(e.clientX, e.clientY, pickRoot(hits, 'click') || pickRoot(hits, 'drag'));
+  if(beginDrag(e)){ e.preventDefault(); e.stopPropagation(); }
+}, true);
+/* pointer 必须无条件跟踪最新位置：拖拽中也要更新。
+   updateHover 已经用 `if(drag.on) return` 挡住，不会抢提示，
+   但场景回调（"这次拖拽移动了多少"）需要真实坐标。 */
+window.addEventListener('pointermove', function(e){
+  pointer.x = e.clientX; pointer.y = e.clientY; pointer.inside = true;
+  if(drag.on) moveDrag(e);
+}, true);
+window.addEventListener('pointerup', function(){ if(drag.on) endDrag(); }, true);
+window.addEventListener('pointercancel', function(){ if(drag.on) endDrag(); }, true);
+window.addEventListener('blur', function(){ if(drag.on) endDrag(); });
+
+/* ---------------- 交互三：点击（只认"没怎么动"的那一下） ----------------
+   OrbitControls 也会吃掉左键拖动，所以不能直接拿 click 判断——
+   要自己记下 pointerdown 位置，up 时位移 <6px 才算点击，
+   否则学员转个相机就会误触发动作。 */
+const _down = {x: 0, y: 0, valid: false};
+stageEl.addEventListener('pointerdown', function(e){
+  if(e.target !== canvas || e.button !== 0) return;
+  _down.x = e.clientX; _down.y = e.clientY; _down.valid = !drag.on;
+}, true);
+stageEl.addEventListener('pointerup', function(e){
+  if(e.target !== canvas || e.button !== 0 || !_down.valid) return;
+  _down.valid = false;
+  if(Math.hypot(e.clientX - _down.x, e.clientY - _down.y) > 6) return;
+  const hits = pickAt(e.clientX, e.clientY);
+  if(!hits.length) return;
+  const o = pickRoot(hits, 'click');
+  if(o && typeof o.userData.onClick === 'function') o.userData.onClick(o);
+}, true);
 
 /* 动态改色要用独立材质，不能走 mat() 缓存（缓存按颜色 key，改一个会串一片） */
 function matDyn(color, o){
@@ -578,40 +968,123 @@ const C_VDD = 0x18a07a, C_VSS = 0x7a8fa6, C_STRIPE = 0x2f7fd0,
       C_HOT = 0xd9534f, C_WARN = 0xd9901e, C_VIA = 0xb3701a,
       C_CORE = 0xf2f6fa, C_EDGE = 0xcfd9e4;
 
-/* ---------------- 场景 1：布线全景 ---------------- */
+/* ---------------- 场景 1：布线全景 ----------------
+   这一场原来只有一个数字 stat、零控件、零交互 —— 学员看到的只是"四条彩色折线"。
+   但全景图真正要回答的是"一条 net 走完之后，代价记在哪儿"：拐几个弯、
+   换几次层、总长多少。所以改成每条 net 可点：点中单独高亮，其余压暗，
+   stat 报这一条的 线长 / 拐点数 / 换层次数。四条点完就能看出
+   "换层多的一定拐得多，拐得多的一定绕得远"。 */
 function buildOverview(){
   const g = new THREE.Group();
   g.add(bx(20, 0.24, 20, 0, -0.3, 0, 0xf2f6fa, {edge:C_EDGE, eop:0.85}));
 
-  // 单元散布
+  // 单元散布：压暗、缩小，别跟 net 抢视线
   for(let x = -8; x <= 8; x += 1.6){
     for(let z = -8; z <= 8; z += 1.6){
-      g.add(bx(0.7, 0.24, 0.7, x, -0.1, z, 0xbdd4e6));
+      g.add(bx(0.62, 0.16, 0.62, x, -0.14, z, 0xd3e0ec));
     }
   }
 
   // 若干条 net：正交折线（横→竖→横），换层处打 via
+  /* 四条 net 分处不同高度：真实布线里横向走 M1/M3、竖向走 M2，
+     横竖两族线天然不在同一层，所以交叉处不会短路。
+     全画在同一个 y 上会"看起来叠在一起"，学员反而以为布线是乱叠的。
+     yGap 不能小：0.3 的高差在 20 宽的底板上、又隔着十几单位的相机距离，
+     投影下来只有几像素，等于没分层。给到 0.85 才读得出"这条在上面"。 */
+  const yBase = 0.34, yGap = 0.85;
   const nets = [
-    [[-7.5, 0.3, -6.0], [2.0, 0.3, -6.0], [2.0, 0.3, 4.5], [7.5, 0.3, 4.5]],
-    [[-7.5, 0.3, 2.0], [-1.5, 0.3, 2.0], [-1.5, 0.3, 7.0], [6.0, 0.3, 7.0]],
-    [[-6.0, 0.3, 7.5], [-6.0, 0.3, -2.0], [4.0, 0.3, -2.0], [4.0, 0.3, -7.5]],
-    [[0.5, 0.3, -7.5], [0.5, 0.3, 1.5], [7.5, 0.3, 1.5]]
+    {nm: 'clk 主干', pts: [[-7.5, 0, -6.0], [2.0, 0, -6.0], [2.0, 1, 4.5], [7.5, 1, 4.5]]},
+    {nm: 'data[3]', pts: [[-7.5, 0.5, 2.0], [-1.5, 0.5, 2.0], [-1.5, 1.5, 7.0], [6.0, 1.5, 7.0]]},
+    {nm: 'reset 长线', pts: [[-6.0, 1.0, 7.5], [-6.0, 1.0, -2.0], [4.0, 2.0, -2.0], [4.0, 2.0, -7.5]]},
+    {nm: 'scan_en', pts: [[0.5, 1.5, -7.5], [0.5, 1.5, 1.5], [7.5, 2.5, 1.5]]}
   ];
-  const cols = [0x2f7fd0, 0x18a07a, 0xd9901e, 0x7a5cd6];
-  nets.forEach(function(pts, i){
-    g.add(polyline(pts, cols[i % cols.length], 0.9));
-    // 拐点打 via
-    for(let k = 1; k < pts.length - 1; k++){
-      g.add(bx(0.3, 0.34, 0.3, pts[k][0], 0.34, pts[k][2], 0xd9901e, {tr:1, op:0.8}));
-    }
+  /* 把"层号"折算成世界 y：横段和竖段各升到不同高度 */
+  nets.forEach(function(n, i){
+    n.pts = n.pts.map(function(p){
+      return [p[0], yBase + p[1] * yGap, p[2]];
+    });
   });
+  const cols = [0x2f7fd0, 0x18a07a, 0xd9901e, 0x7a5cd6];
+  let sel = -1;
+
+  const netG = new THREE.Group();
+  g.add(netG);
+
+  /* 线长按真实世界坐标算，单位折算成"格"（1 格 = 1 单位） */
+  function lenOf(pts){
+    let s = 0;
+    for(let k = 0; k < pts.length - 1; k++){
+      s += Math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][2] - pts[k][2]);
+    }
+    return s;
+  }
+
+  function draw(){
+    while(netG.children.length) netG.remove(netG.children[0]);
+    nets.forEach(function(n, i){
+      const on = sel < 0 || sel === i;      // 没选中时全部正常，选中后只亮一条
+      const col = cols[i % cols.length];
+      const grp = new THREE.Group();
+      const line = orthoWire(n.pts, on ? col : 0xc2cedb, on ? 0.46 : 0.24, on ? 0.95 : 0.4);
+      grp.add(line);
+      /* 拐点打 via：数量就是这条线的换层次数。
+         前后两段高度不一样，所以这里要画一根"竖向柱"把上下层接起来——
+         只放一个小方块的话，视觉上就是"两段线碰巧在同一点拐弯"，
+         看不出这是换层。柱子高度按前后两段的 y 差来算。 */
+      for(let k = 1; k < n.pts.length - 1; k++){
+        const ya = n.pts[k - 1][1], yb = n.pts[k + 1][1];
+        const yc = n.pts[k][1];
+        const dy = Math.max(0.12, Math.abs(yb - ya));
+        const vcol = on ? 0xd9901e : 0xb9c6d3;
+        grp.add(bx(0.34, dy, 0.34, n.pts[k][0], (ya + yb) / 2, n.pts[k][2],
+          vcol, {tr:1, op: on ? 0.95 : 0.45}));
+        /* 上下两个焊盘，让"孔"有实体感 */
+        grp.add(bx(0.76, 0.08, 0.62, n.pts[k][0], ya + 0.02, n.pts[k][2], vcol, {tr:1, op: on ? 0.9 : 0.4}));
+        grp.add(bx(0.76, 0.08, 0.62, n.pts[k][0], yb - 0.02, n.pts[k][2], vcol, {tr:1, op: on ? 0.9 : 0.4}));
+      }
+      /* 拾取用不可见粗管，贴着折线铺一条，扫到哪一段都算点中这条 net */
+      for(let k = 0; k < n.pts.length - 1; k++){
+        const a = n.pts[k], b = n.pts[k + 1];
+        const w = Math.abs(a[0] - b[0]) > 0.01 ? Math.abs(a[0] - b[0]) : 1.1;
+        const d = Math.abs(a[2] - b[2]) > 0.01 ? Math.abs(a[2] - b[2]) : 1.1;
+        const h = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({visible:false}));
+        h.scale.set(w + 0.5, 1.4, d + 0.5);
+        h.position.set((a[0] + b[0]) / 2, 0.6, (a[2] + b[2]) / 2);
+        grp.add(h);
+      }
+      const hops = n.pts.length - 2;
+      tag(grp, '<b>' + n.nm + '</b> · 长 ' + lenOf(n.pts).toFixed(1) +
+        ' 格 · 拐点 ' + (n.pts.length - 2) + ' 个 · 换层 ' + hops + ' 次' +
+        (sel === i ? ' · <span style="color:#2f7fd0">已选中，再点一次取消</span>' : ' · 点我看这条线的代价'),
+        {click: true, onClick: function(){ sel = sel === i ? -1 : i; draw(); }});
+      netG.add(grp);
+    });
+  }
+  draw();
 
   return {
     group: g,
-    legend: '<div style="color:#2f7fd0">— net</div>' +
-            '<div style="color:#18a07a">— net</div>' +
+    controls: [{
+      type: 'button', label: '↺ 全部显示', on: function(){ sel = -1; draw(); }
+    }],
+    legend: '<div style="color:#2f7fd0">— clk 主干</div>' +
+            '<div style="color:#18a07a">— data[3]</div>' +
+            '<div style="color:#d9901e">— reset 长线</div>' +
+            '<div style="color:#7a5cd6">— scan_en</div>' +
             '<div style="color:#d9901e">■ via（换层点）</div>',
-    stat: function(){ return '4 条 net · 正交走线 · 换层处打 <b>via</b>'; },
+    stat: function(){
+      if(sel < 0){
+        let tot = 0, hop = 0, turn = 0;
+        nets.forEach(function(n){ tot += lenOf(n.pts); hop += n.pts.length - 2; turn += n.pts.length - 2; });
+        return '4 条 net · 总长 <b>' + tot.toFixed(1) + '</b> 格 · 拐点合计 <b>' + turn +
+               '</b> 个 = 换层 <b>' + hop + '</b> 次（每个拐点都要打 via）· <b>点任一条看细节</b>';
+      }
+      const n = nets[sel], hops = n.pts.length - 2;
+      return '<b>' + n.nm + '</b> · 长 <b>' + lenOf(n.pts).toFixed(1) + '</b> 格' +
+             ' · 拐点 <b>' + hops + '</b> = 换层 <b>' + hops + '</b> 次' +
+             ' · 若每处串 3.4 Ω，这条线光 via 就吃掉 <b>' + (hops * 3.4).toFixed(1) + ' Ω</b>' +
+             (hops >= 3 ? ' · <b style="color:#d9534f">换层偏多，考虑调整摆放或换布线层</b>' : '');
+    },
     cam: {p: [22, 18, 24], t: [0, 0.2, 0]}
   };
 }
@@ -645,7 +1118,10 @@ function buildStages(){
           const a = pts[k], b = pts[k + 1];
           const w = Math.abs(a[0] - b[0]) > 0.01 ? Math.abs(a[0] - b[0]) : 0.7;
           const d = Math.abs(a[2] - b[2]) > 0.01 ? Math.abs(a[2] - b[2]) : 0.7;
-          drawG.add(bx(w, 0.16, d, (a[0] + b[0]) / 2, a[1], (a[2] + b[2]) / 2, cols[i], {tr:1, op:0.28}));
+          const seg = bx(w, 0.16, d, (a[0] + b[0]) / 2, a[1], (a[2] + b[2]) / 2, cols[i], {tr:1, op:0.28});
+          tag(seg, 'global guide 的第 ' + (k + 1) + ' 段 · 只是"这条 net 要走这一片 gcell"，' +
+            '还没决定落在哪根 track 上 · 粗细代表预计的走线数量', {});
+          drawG.add(seg);
         }
       });
     } else {
@@ -659,11 +1135,17 @@ function buildStages(){
       nets.forEach(function(pts, i){
         drawG.add(polyline(pts, cols[i], 0.95));
         for(let k = 1; k < pts.length - 1; k++){
-          drawG.add(bx(0.26, 0.3, 0.26, pts[k][0], 0.36, pts[k][2], 0xd9901e, {tr:1, op:0.85}));
+          const v = bx(0.26, 0.3, 0.26, pts[k][0], 0.36, pts[k][2], 0xd9901e, {tr:1, op:0.85});
+          tag(v, 'via · 这里前面是横向层、后面是竖向层，必须打个孔才能接过去 · ' +
+            'detail 阶段每个拐点都是一个 via，也是 DRC 最爱报的地方', {});
+          drawG.add(v);
         }
       });
       // detail 阶段的 DRC 间距标记
-      drawG.add(edgeBox(4.2, 0.5, 4.2, -1.2, 0.3, 2, 0xd9534f, 0.5));
+      const drc = edgeBox(4.2, 0.5, 4.2, -1.2, 0.3, 2, 0xd9534f, 0.5);
+      tag(drc, '<b style="color:#d9534f">DRC 违例框</b> · detail route 才算得出真实的间距/宽度违规 · ' +
+        'global route 只看 gcell 数量，看不到这种局部挤在一起的问题', {});
+      drawG.add(drc);
     }
   }
   draw();
@@ -692,28 +1174,76 @@ function buildTrack(){
 
   const trackG = new THREE.Group();
   g.add(trackG);
+  const hitG = new THREE.Group();
+  g.add(hitG);
   let pitch = 1.6;
+  let nStr = 3;              // 电源 stripe 条数（可调，这是真实的取舍变量）
 
   const draw = function(){
     while(trackG.children.length) trackG.remove(trackG.children[0]);
+    while(hitG.children.length)   hitG.remove(hitG.children[0]);
     const n = Math.max(2, Math.floor(18 / pitch));
     const start = -(n - 1) * pitch / 2;
+    const eat = Math.max(1, Math.ceil(1.5 / pitch));   // 每条 stripe 吃掉几条 track
+    const wStr = eat * pitch;
+
+    /* 每条 stripe 落在哪个 track 上，先算出来，后面画线和打标都要用 */
+    const strIdx = [];
+    for(let s = 0; s < nStr; s++){
+      const f = nStr === 1 ? 0.5 : s / (nStr - 1);
+      /* 端点留边：不然第一条和最后一条会骑在边界上，看起来像越界 */
+      const idx = Math.round(1 + (n - 3) * f);
+      strIdx.push(Math.max(0, Math.min(n - 1, idx)));
+    }
+
     for(let i = 0; i < n; i++){
       const x = start + i * pitch;
-      trackG.add(bx(0.12, 0.06, 11, x, 0.02, 0, 0xb9cbdb));
-      // 每 3 条放一条信号线示意
-      if(i % 3 === 0){
-        trackG.add(bx(0.34, 0.16, 11, x, 0.16, 0, 0x2f7fd0, {tr:1, op:0.8}));
+      /* 这条 track 是否被电源吃掉：落在任一条 stripe 覆盖范围内 */
+      const eaten = strIdx.some(function(si){
+        return i >= si && i < si + eat;
+      });
+      /* 被吃掉的轨道要"看得出来被吃了"：只把颜色调暗一点点是不够的
+         （0xb9cbdb → 0x8aa0b4 在浅底上远看几乎一样），必须换色相。
+         这里用红棕色，和"可用的灰蓝"形成明确对立。
+         线宽也要给够：0.13 差不多 1px，投影后基本消失。 */
+      trackG.add(bx(0.20, 0.07, 11, x, 0.02, 0, eaten ? 0xc0605a : 0xa8bfd2));
+      /* 信号线只画在没被吃掉的 track 上 —— 这才是"可用容量"的真实含义 */
+      if(!eaten && i % 2 === 0){
+        trackG.add(bx(0.40, 0.18, 11, x, 0.17, 0, 0x2f7fd0, {tr:1, op:0.9}));
       }
+      /* 被吃掉的轨道上再压一段短红标：正面看是"这里被封了"，
+         比整条变色更能说明"信号不许走这一根" */
+      if(eaten){
+        trackG.add(bx(0.34, 0.13, 9.8, x, 0.13, 0, 0xd9534f, {tr:1, op:0.7}));
+      }
+
+      /* 每条 track 挂一个窄靶心，悬停报它是"可用 / 被电源占用" */
+      const h = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({visible:false}));
+      h.scale.set(pitch * 0.8, 0.5, 11);
+      h.position.set(x, 0.2, 0);
+      tag(h, 'track #' + (i + 1) + (eaten
+        ? ' · <b style="color:#d9534f">被电源 stripe 占用</b>，信号不能走'
+        : ' · <b style="color:#18a07a">可用</b>，信号可以走'), {});
+      hitG.add(h);
     }
-    // 电源占用：stripe 落在具体 track 上，宽度按 pitch 折算成「吃掉几条 track」
-    const eat = Math.max(1, Math.ceil(1.5 / pitch));
-    const wStr = eat * pitch;
-    [0.18, 0.5, 0.82].forEach(function(f){
-      const idx = Math.min(n - 1, Math.round((n - 1) * f));
-      // 让 stripe 左下角对齐到该 track
+
+    /* 电源 stripe：用"矩形轮廓框"而不是实心块来表示占用区。
+       实心块无论怎么调透明度，在透视下都会把下面那几条被吃的 track 和
+       红色标记一起盖住 —— 学员看到的是"一块绿板"，而不是"这根轨道被封了"。
+       改成四条细边围出来的框：框内的 track 仍然透出来（且已变红），
+       一眼就是"这个范围不能布线"。 */
+    strIdx.forEach(function(idx){
       const sx = start + idx * pitch + (wStr - pitch) / 2;
-      trackG.add(bx(wStr * 0.92, 0.3, 11, sx, 0.26, 0, 0x18a07a, {tr:1, op:0.5}));
+      const ww = (eat - 1) * pitch + pitch * 0.62;
+      const LZ = 10.6;
+      const yy = 0.46;
+      trackG.add(bx(ww, 0.05, 0.10, sx, yy, -LZ / 2, 0x18a07a, {op:0.95}));
+      trackG.add(bx(ww, 0.05, 0.10, sx, yy, LZ / 2, 0x18a07a, {op:0.95}));
+      trackG.add(bx(0.10, 0.05, LZ, sx - ww / 2, yy, 0, 0x18a07a, {op:0.95}));
+      trackG.add(bx(0.10, 0.05, LZ, sx + ww / 2, yy, 0, 0x18a07a, {op:0.95}));
+      /* 上下各立一根细柱做"立柱"提示，让框在 3D 里有存在感、不至于像浮在空中的线 */
+      trackG.add(bx(0.05, 0.42, 0.05, sx - ww / 2, yy - 0.18, 0, 0x18a07a, {op:0.6}));
+      trackG.add(bx(0.05, 0.42, 0.05, sx + ww / 2, yy - 0.18, 0, 0x18a07a, {op:0.6}));
     });
   };
   draw();
@@ -721,19 +1251,35 @@ function buildTrack(){
   return {
     group: g,
     controls: [{
-      type: 'range', label: 'track 间距', min: 0.8, max: 3.0, step: 0.1, value: pitch,
+      type: 'range', label: 'track 间距 (pitch)', min: 0.8, max: 3.0, step: 0.1, value: pitch,
       fmt: function(v){ return (v * 0.05).toFixed(2) + ' μm'; },
       on: function(v){ pitch = v; draw(); }
+    }, {
+      type: 'range', label: '电源 stripe 条数', min: 1, max: 6, step: 1, value: nStr,
+      fmt: function(v){ return v + ' 条'; },
+      on: function(v){ nStr = v; draw(); }
     }],
-    legend: '<div style="color:#b9cbdb">| routing track</div>' +
+    legend: '<div style="color:#a8bfd2">| 可用 track</div>' +
+            '<div style="color:#c0605a">| 被电源占用的 track</div>' +
+            '<div style="color:#d9534f">▮ 占用标记</div>' +
             '<div style="color:#2f7fd0">▮ signal net</div>' +
-            '<div style="color:#18a07a">▮ 电源 stripe（吃 track）</div>',
+            '<div style="color:#18a07a">▭ 电源 stripe 占用区（吃 track）</div>',
     stat: function(){
-      const cap = Math.max(2, Math.floor(18 / pitch));
-      const pg = 3 * Math.ceil(1.5 / pitch);
-      const avail = Math.max(0, cap - pg);
-      return '本层 track <b>' + cap + '</b> 条 · 电源占用 ≈ <b>' + pg +
-             '</b> · 可用 <b>' + avail + '</b>';
+      const n = Math.max(2, Math.floor(18 / pitch));
+      const eat = Math.max(1, Math.ceil(1.5 / pitch));
+      /* 多条 stripe 可能覆盖重叠的 track，去重后再算实际占用 ——
+         直接 nStr*eat 会高估，学员拉到 6 条时会看到"占用 12 条"这种不可能的数 */
+      const covered = {};
+      for(let s = 0; s < nStr; s++){
+        const f = nStr === 1 ? 0.5 : s / (nStr - 1);
+        const idx = Math.max(0, Math.min(n - 1, Math.round(1 + (n - 3) * f)));
+        for(let k = idx; k < idx + eat && k < n; k++) covered[k] = 1;
+      }
+      const pg = Object.keys(covered).length;
+      const avail = Math.max(0, n - pg);
+      return '本层 track <b>' + n + '</b> · 电源占 <b>' + pg + '</b> 条（' + nStr +
+             ' 条 stripe × 每条吃 ' + eat + '）· 可用 <b style="color:' +
+             (avail < n * 0.4 ? '#d9534f' : '#18a07a') + '">' + avail + '</b>';
     },
     cam: {p: [16, 14, 18], t: [0, 0.2, 0]}
   };
@@ -753,26 +1299,58 @@ function buildLayers(){
     {y: 1.5, dir: 'z', c: 0x18a07a, name: 'M2 竖'},
     {y: 2.8, dir: 'x', c: 0xd9901e, name: 'M3 横'}
   ];
+  /* 每层的用途说明：为什么是"横竖横"交替，学员光看图看不出这是硬约束 */
+  const NOTE = [
+    'M1 · 最底层，通常只走**标准单元的 pin 出口和短距离连线**，方向和单元行一致（横）· 线宽最细，电阻最大，长线不要走这里',
+    'M2 · 竖向主力层，因为 M1 是横的、M3 又是横的，**竖向只能靠 M2**· 全局的竖向连通几乎都压在这一层，最容易被抢满',
+    'M3 · 横向第二层，走得比 M1 长、比 M1 快 · 再往上还有 M4/M5/M6…，越高层线越宽、电阻越小，适合做长距离和电源'
+  ];
 
   function draw(){
     while(layerG.children.length) layerG.remove(layerG.children[0]);
+    /* 层示意板。M2 那层原来用 k*1.2 当 x 坐标但 z 长度写死 13，
+       13 远超层板 z 向 14 的一半，两端戳出板外；
+       x 方向又只铺到 ±7.2（k=-6..6 步长 2 → ±7.2），可层板宽 18，
+       所以竖线看起来像"一串被切碎的短棒"。
+       改成：竖线的 x 用 k*1.4 铺到 ±8.4，长度按层板 z 向留边取 12.6。 */
     LAYERS.forEach(function(L, i){
       if(!all && i !== 0) return;
       // 层示意板
-      layerG.add(bx(18, 0.1, 14, 0, L.y - 0.12, 0, 0xe8eff6, {tr:1, op:0.35}));
-      for(let k = -6; k <= 6; k += 2){
+      layerG.add(bx(18, 0.10, 14, 0, L.y - 0.12, 0, 0xe8eff6, {tr:1, op:0.30}));
+      /* 线条布局：
+         - 横层（M1/M3）：线条沿 z 铺开，每条横跨 x 全长
+         - 竖层（M2）  ：线条沿 x 铺开，每条横跨 z 全长
+         关键是"条数要够、铺得开"：之前竖层用 off=1.6/step=1.5 只算出 3 条，
+         还都挤在中间 x≈0 一带，看起来像几根碎短棒，完全读不出"这是竖向主力层"。 */
+      const spread = L.dir === 'x' ? 5.6 : 4.2;   // 线条朝"垂直方向"铺开的半宽
+      const kStep  = L.dir === 'x' ? 1.6 : 1.4;
+      const full   = L.dir === 'x' ? 16.4 : 11.0; // 线条自身的长度
+      for(let k = -spread; k <= spread + 1e-6; k += kStep){
+        let t;
         if(L.dir === 'x'){
-          layerG.add(bx(17, 0.14, 0.3, 0, L.y, k, L.c, {tr:1, op:0.85}));
+          t = bx(full, 0.16, 0.34, 0, L.y, k, L.c, {tr:1, op:0.9});
         } else {
-          layerG.add(bx(0.3, 0.14, 13, k * 1.2, L.y, 0, L.c, {tr:1, op:0.85}));
+          t = bx(0.34, 0.16, full, k, L.y, 0, L.c, {tr:1, op:0.9});
         }
+        tag(t, L.name + ' · ' + NOTE[i].replace(/\*\*/g, ''), {});
+        layerG.add(t);
       }
     });
     if(all){
-      // 层间 via 柱
+      /* 层间 via 柱。
+         真实设计里不会一根柱子从 M1 直通 M3，而是 M1→M2 打一个 via12、
+         M2→M3 再打一个 via23。原来画一根 2.8 高的通柱，等于告诉学员
+         "打一个孔就能跨两层"，和讲义里讲的规则正好相反。改成分段画。 */
       for(let x = -6; x <= 6; x += 4){
         for(let z = -5; z <= 5; z += 5){
-          layerG.add(bx(0.24, 2.8, 0.24, x, 1.5, z, 0xd9901e, {tr:1, op:0.35}));
+          for(let li = 0; li < LAYERS.length - 1; li++){
+            const y0 = LAYERS[li].y, y1 = LAYERS[li + 1].y;
+            const v = bx(0.26, y1 - y0 - 0.18, 0.26, x, (y0 + y1) / 2, z, 0xd9901e, {tr:1, op:0.6});
+            tag(v, '<b>via' + (li + 1) + (li + 2) + '</b> · M' + (li + 1) + ' → M' + (li + 2) +
+              ' 的单层孔 · 每跨一层都要打一个，一根柱子跨两层在工艺上做不出来 · ' +
+              '孔占的地方不能走线，via 密集处容易变成拥塞点', {});
+            layerG.add(v);
+          }
         }
       }
     }
@@ -797,82 +1375,323 @@ function buildLayers(){
 }
 
 /* ---------------- 场景 5：拥塞 ---------------- */
+/* ---------------- 场景 5：拥塞（Overflow） ----------------
+   这一场景原来是张死图：两个 macro 焊死在原地，柱子高度由写死的公式算一次，
+   学员只能看颜色，动不了任何东西。但拥塞恰恰是 routing 里最该"上手改一改"
+   的地方 —— 热点为什么贴在 macro 出口、把 macro 挪开会不会好、四板斧各能降
+   多少 overflow，这些结论光看文字记不住，必须自己拖一次。
+
+   交互设计：
+   - 拖 macro 改位置 → 需求场跟着 macro 移动，热点实时重算（核心交互）
+   - 点任意 gcell → 报出这格的 需求 / 容量 / overflow 三个数
+   - 四个开关 = 降拥塞四板斧，可自由叠加，实时对比总 overflow
+   - 「换一片新设计」换一组 gcell 需求底噪（固定种子，可复现）
+*/
 function buildCong(){
   const g = new THREE.Group();
   const N = 9, step = 1.9, size = N * step;
-  g.add(bx(size + 1.2, 0.22, size + 1.2, 0, -0.12, 0, 0xf2f6fa, {edge:C_EDGE, eop:0.85}));
+  /* 底板按最后一格的外沿再留一点边：(N-1)*step/2 + step*0.72/2 = 8.28，
+     底板半宽给到 9.4 才不会让边上的柱子看起来压出界。 */
+  g.add(bx(size + 1.7, 0.22, size + 1.7, 0, -0.12, 0, 0xf2f6fa, {edge:C_EDGE, eop:0.85}));
 
   const bars = [];
   const start = -(N - 1) * step / 2;
-  // 两个 macro：拥塞几乎总贴在它的出口
-  const MAC = 1.45;                      // macro 半边长：只吃掉脚下的 gcell 位，出口仍留格子
-  const macros = [{x: -3.8, z: -3.8}, {x: 3.8, z: 3.4}];
-  macros.forEach(function(m){
-    g.add(bx(MAC * 2, 1.7, MAC * 2, m.x, 0.85, m.z, 0x6b87a2, {edge:0x3d5670, eop:0.55, r:0.5, m:0.3}));
-  });
+  const MAC = 1.45;                    // macro 半边长
+  const CAP0 = 1.0;                    // 单个 gcell 的基准容量
 
-  // 固定随机种子，保证每次打开图一样（教学图不能每次刷新都变）
+  /* 两个 macro：初始位置刻意摆在"各自贴着一片密集单元区"的地方，
+     这样一打开就看到两块热点。可拖。 */
+  const macros = [
+    {x: -3.8, z: -3.8, mesh: null, ox: -3.8, oz: -3.8, nm: 'macro A'},
+    {x:  3.8, z:  3.4, mesh: null, ox:  3.8, oz:  3.4, nm: 'macro B'}
+  ];
+
+  /* 四板斧：叠起来才算真实工程的组合拳。
+     每个开关都有明确的物理含义，系数来自常见工程经验量级。 */
+  const opt = {
+    widen: false,   // 加宽通道：局部容量 ×1.18
+    split: false,   // 拆 macro pin：出口峰值需求 ×0.72
+    high:  false,   // 上高层：整体需求 ×0.86（一部分流量被高层接走）
+    lower: false    // 降利用率：整体需求 ×0.90
+  };
+
+  const cellG  = new THREE.Group(); g.add(cellG);   // gcell 柱（每次重建）
+  const macG   = new THREE.Group(); g.add(macG);    // macro（常驻，可拖）
+  const hitG   = new THREE.Group(); g.add(hitG);    // 点击/拖拽靶心
+
+  /* 固定随机种子：教学图不能每次刷新都变样，否则学员对不上上次看到的现象 */
   let seed = 20240119;
   function rnd01(){ seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
-
+  /* 每个 gcell 的底噪需求只生成一次，之后挪 macro 不重新抽签 ——
+     否则拖一下整张图都在跳，学员分不清哪个变化是自己造成的 */
+  const cells = [];
   for(let i = 0; i < N; i++){
     for(let j = 0; j < N; j++){
       const x = start + i * step, z = start + j * step;
-      if(macros.some(function(m){ return Math.abs(x - m.x) < MAC && Math.abs(z - m.z) < MAC; })) continue;
-      const m = matDyn(0x18a07a);
-      const b = new THREE.Mesh(boxGeo, m);
-      b.scale.set(step * 0.72, 0.2, step * 0.72);
-      b.position.set(x, 0.1, z);
-      g.add(b);
-
-      // 需求：底噪 + macro 出口的高斯衰减 + 少量抖动
-      let dmin = Infinity;
-      macros.forEach(function(mm){
-        dmin = Math.min(dmin, Math.hypot(x - mm.x, z - mm.z));
-      });
-      const demand = 0.42 + 1.45 * Math.exp(-(dmin * dmin) / 9) + rnd01() * 0.1;
-      const cap = 1.0;
-      const over = Math.max(0, demand - cap);
-      const h = 0.22 + demand * 1.55;
-      b.scale.y = h;
-      b.position.y = h / 2;
-      const t = Math.min(1, over / 0.55);
-      const c = new THREE.Color();
-      if(over <= 0.02){ c.set(0x18a07a); b.material.opacity = 0.92; b.material.transparent = true; }
-      else { c.set(0xd9901e).lerp(new THREE.Color(0xd9534f), t); }
-      m.color.copy(c);
-      bars.push({over: over, demand: demand});
+      cells.push({i: i, j: j, x: x, z: z, base: 0.42 + rnd01() * 0.10,
+                  inMac: false, demand: 0, over: 0, mesh: null});
     }
   }
 
+  function macroAt(x, z){
+    for(let k = 0; k < macros.length; k++){
+      const m = macros[k];
+      if(Math.abs(x - m.x) < MAC && Math.abs(z - m.z) < MAC) return k;
+    }
+    return -1;
+  }
+
+  /* ---------------- 需求模型 ----------------
+     需求 = 底噪 + 每个 macro 出口的高斯衰减 + 四板斧修正
+     容量 = 基准容量 × 加宽系数
+     overflow = max(0, 需求 - 容量)
+     高斯 sigma 取 3 格：太小热点只有一两格（看不出形状），
+     太大整片都红（分不出主次）。 */
+  function recompute(){
+    const capMul = opt.widen ? 1.18 : 1.0;
+    const splitMul = opt.split ? 0.72 : 1.0;
+    const globalMul = (opt.high ? 0.86 : 1.0) * (opt.lower ? 0.90 : 1.0);
+    const cap = CAP0 * capMul;
+
+    let totOver = 0, hot = 0, demandSum = 0;
+    for(let k = 0; k < cells.length; k++){
+      const c = cells[k];
+      const mi = macroAt(c.x, c.z);
+      c.mi = mi;
+      c.inMac = mi >= 0;
+      if(c.inMac){
+        /* macro 正下方不算布线格：被 macro 物理占掉了 */
+        c.demand = 0; c.over = 0;
+        continue;
+      }
+      let d = c.base;
+      for(let m = 0; m < macros.length; m++){
+        const mm = macros[m];
+        const dx = c.x - mm.x, dz = c.z - mm.z;
+        d += 1.45 * Math.exp(-(dx * dx + dz * dz) / 9) * splitMul;
+      }
+      d *= globalMul;
+      c.demand = d;
+      c.cap = cap;
+      c.over = Math.max(0, d - cap);
+      totOver += c.over;
+      demandSum += d;
+      if(c.over > 0.02) hot++;
+    }
+    cur.totOver = totOver;
+    cur.hot = hot;
+    cur.avgDemand = demandSum / Math.max(1, cells.filter(function(c){ return !c.inMac; }).length);
+    cur.cap = cap;
+  }
+
+  const cur = {totOver: 0, hot: 0, avgDemand: 0, cap: CAP0};
+
+  /* ---------------- 画 gcell 柱 + 靶心 ---------------- */
+  function drawCells(){
+    while(cellG.children.length) cellG.remove(cellG.children[0]);
+    while(hitG.children.length)   hitG.remove(hitG.children[0]);
+
+    for(let k = 0; k < cells.length; k++){
+      const c = cells[k];
+      if(c.inMac) continue;
+
+      const h = 0.22 + c.demand * 2.0;   // 高度尺度：需求 0.5→1.2、1.5→3.2，落差看得出来但不至于把 macro 埋掉
+      const t = Math.min(1, c.over / 0.55);
+      const util = c.cap ? Math.min(1.4, c.demand / c.cap) : c.demand;
+      const m = matDyn(0x18a07a);
+      const b = new THREE.Mesh(boxGeo, m);
+      b.scale.set(step * 0.72, h, step * 0.72);
+      b.position.set(c.x, h / 2, c.z);
+      cellG.add(b);
+      /* 着色要分两层信息：
+         有 overflow → 橙到红（按超出量）；
+         没 overflow → 也应该能看出"余量还剩多少"，否则四板斧全开后
+                      62 根柱子全变成一模一样的绿，等于什么也没说。
+         所以按利用率再分三档深浅绿：<70% 浅、70~90% 中、>90% 深绿偏黄。 */
+      if(c.over > 0.02){
+        const col = new THREE.Color(0xd9901e).lerp(new THREE.Color(0xd9534f), t);
+        m.color.copy(col);
+      } else if(util > 0.90){
+        m.color.set(0x7fb82a);      // 快顶到容量了
+        m.transparent = true; m.opacity = 0.95;
+      } else if(util > 0.70){
+        m.color.set(0x18a07a);      // 中等
+        m.transparent = true; m.opacity = 0.92;
+      } else {
+        m.color.set(0x9fdcc4);      // 余量充足
+        m.transparent = true; m.opacity = 0.85;
+      }
+      c.mesh = b;
+      c.mat = m;
+
+      /* 点击靶心：一片不可见薄片盖在柱顶上方。
+         柱高不一，直接用柱体做拾取会因为点到柱顶/柱底算出不同格子，
+         所以统一用"一个和格子等宽的平面"接点击。 */
+      const hit = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({visible:false}));
+      hit.scale.set(step * 0.86, 0.5, step * 0.86);
+      hit.position.set(c.x, 2.6, c.z);   // 抬到所有柱顶之上，避免被柱体挡
+      hit.userData.cell = c;
+      hitG.add(hit);
+    }
+  }
+
+  /* 动态 label：数值会随拖动和开关变化，所以每次 hover 前重刷一遍 */
+  const IDLE = 'gcell · 悬停看需求/容量/overflow';
+  function refreshLabels(){
+    for(let k = 0; k < hitG.children.length; k++){
+      const h = hitG.children[k];
+      const c = h.userData.cell;
+      if(!c) continue;
+      const bad = c.over > 0.02;
+      h.userData.label = 'gcell (' + (c.i + 1) + ',' + (c.j + 1) + ')' +
+        ' · 需求 <b>' + c.demand.toFixed(2) + '</b>' +
+        ' · 容量 <b>' + (c.cap || cur.cap).toFixed(2) + '</b>' +
+        ' · overflow <b style="color:' + (bad ? '#d9534f' : '#18a07a') + '">' +
+        c.over.toFixed(2) + '</b>' +
+        (bad ? ' · 这一格布不通，net 会被绕路或降不了线' : ' · 还有余量');
+    }
+  }
+
+  /* ---------------- macro：常驻 + 可拖 ---------------- */
+  macros.forEach(function(m, idx){
+    const grp = new THREE.Group();
+    grp.position.set(m.x, 0, m.z);
+    /* macro 要明显高出柱子——它是这两个场景里唯一"能拖的东西"，
+       被柱子埋掉就等于学员找不到可交互对象。柱顶最高约 3.2，
+       这里给 3.6，并且顶端留一条高亮带做视觉锚点。 */
+    const body = bx(MAC * 2, 3.6, MAC * 2, 0, 1.8, 0, 0x6b87a2,
+      {edge:0x3d5670, eop:0.55, r:0.5, m:0.3});
+    grp.add(body);
+    /* 顶部一条深色标记带，让"这是可以抓的 macro"一眼可辨 */
+    grp.add(bx(MAC * 1.2, 0.14, MAC * 0.26, 0, 3.62, 0, 0xcfd9e4, {op:0.95}));
+    macG.add(grp);
+    m.mesh = grp;
+
+    const drag0 = {x: 0, z: 0, px: 0, pz: 0};
+
+  tag(grp, '', {
+      drag: true,
+      onDragStart: function(o){
+        /* 用骨架的 hitInfo（指针落在物体所站平面上的世界坐标）当基准，
+           不要用 o.position —— 因为 onDrag 里会被本函数改写，再读就成了
+           自己写自己的值，位移永远是 0，表现为"第二下拖不动"。 */
+        drag0.x = m.x; drag0.z = m.z;
+        drag0.px = hitInfo.x; drag0.pz = hitInfo.z;
+        return true;
+      },
+      onDrag: function(o){
+        const lim = size / 2 - MAC - 0.2;
+        const nx = Math.max(-lim, Math.min(lim, drag0.x + (hitInfo.x - drag0.px)));
+        const nz = Math.max(-lim, Math.min(lim, drag0.z + (hitInfo.z - drag0.pz)));
+        m.x = nx; m.z = nz;
+        o.position.x = nx; o.position.z = nz;
+        recompute();
+        drawCells();
+        refreshLabels();
+        refreshMacroLabels();
+      }
+    });
+  });
+
+  /* macro 的悬停说明也要动态（报它现在压了多少格、附近热点几格） */
+  function refreshMacroLabels(){
+    macros.forEach(function(m, idx){
+      let near = 0;
+      cells.forEach(function(c){
+        if(c.inMac) return;
+        if(Math.hypot(c.x - m.x, c.z - m.z) < step * 2 && c.over > 0.02) near++;
+      });
+      m.mesh.userData.label = m.nm +
+        ' · 〔拖我〕改位置，热点会跟着走' +
+        ' · 附近 1 圈有 <b>' + near + '</b> 格 overflow' +
+        ' · 当前 (' + m.x.toFixed(1) + ', ' + m.z.toFixed(1) + ')';
+    });
+  }
+
+  function rebuild(){
+    recompute();
+    /* macro 位置可能被外部改动（重置按钮），同步一次 */
+    macros.forEach(function(m){ m.mesh.position.set(m.x, 0, m.z); });
+    drawCells();
+    refreshLabels();
+    refreshMacroLabels();
+  }
+  rebuild();
+
   return {
     group: g,
-    legend: '<div style="color:#18a07a">■ 容量够（绿）</div>' +
-            '<div style="color:#d9901e">■ 接近饱和</div>' +
-            '<div style="color:#d9534f">■ overflow（红）</div>' +
-            '<div style="color:#5b7a96">■ macro（占位）</div>',
+    onHover: function(){ refreshLabels(); refreshMacroLabels(); },
+    controls: [
+      {type: 'toggle', label: '加宽通道（容量 ×1.18）', value: false,
+       on: function(v){ opt.widen = v; rebuild(); }},
+      {type: 'toggle', label: '拆 macro pin（出口峰值 ×0.72）', value: false,
+       on: function(v){ opt.split = v; rebuild(); }},
+      {type: 'toggle', label: '上高层（整体 ×0.86）', value: false,
+       on: function(v){ opt.high = v; rebuild(); }},
+      {type: 'toggle', label: '降利用率（整体 ×0.90）', value: false,
+       on: function(v){ opt.lower = v; rebuild(); }},
+      {type: 'button', label: '↺ macro 归位', on: function(){
+        macros.forEach(function(m){ m.x = m.ox; m.z = m.oz; });
+        rebuild();
+      }},
+      {type: 'button', label: '⟳ 换一片新设计', on: function(){
+        /* 换一版底噪，看热点分布会不会不同（种子变，但仍是固定的） */
+        const s0 = seed;
+        seed = (seed * 48271 + 7) & 0x7fffffff;
+        for(let k = 0; k < cells.length; k++){
+          cells[k].base = 0.42 + rnd01() * 0.10;
+        }
+        rebuild();
+      }}
+    ],
+    legend: '<div style="color:#9fdcc4">■ 余量充足（&lt;70%）</div>' +
+            '<div style="color:#18a07a">■ 中等（70~90%）</div>' +
+            '<div style="color:#7fb82a">■ 接近饱和（&gt;90%）</div>' +
+            '<div style="color:#d9901e">■ 轻度 overflow</div>' +
+            '<div style="color:#d9534f">■ 严重 overflow</div>' +
+            '<div style="color:#5b7a96">■ macro（可拖）</div>',
     stat: function(){
-      let tot = 0, hot = 0;
-      bars.forEach(function(b){ tot += b.over; if(b.over > 0.02) hot++; });
-      return '总 overflow <b>' + tot.toFixed(1) + '</b> · 热点 gcell <b>' + hot + '</b>' +
-             (tot > 2 ? ' · <b style="color:#d9534f">需回上游加通道</b>' : '');
+      const all = opt.widen && opt.split && opt.high && opt.lower;
+      return '总 overflow <b style="color:' + (cur.totOver > 0.4 ? '#d9534f' : '#18a07a') + '">' +
+             cur.totOver.toFixed(2) + '</b>' +
+             ' · 热点 gcell <b>' + cur.hot + '</b>' +
+             ' · 平均需求 <b>' + cur.avgDemand.toFixed(2) + '</b> / 容量 ' + cur.cap.toFixed(2) +
+             (cur.hot === 0 ? ' · <b style="color:#18a07a">全通</b>' :
+              (all ? ' · 四板斧已全上' : ' · <b>拖 macro 或开板斧</b>'));
     },
     cam: {p: [18, 17, 20], t: [0, 1, 0]}
   };
 }
 
-/* ---------------- 场景 6：Via 与换层 ---------------- */
+/* ---------------- 场景 6：Via 与换层 ----------------
+   原来只有两个控件（换层次数 + 双孔开关），学员能看到的只是"数字变小了"。
+   但 via 真正难的地方是取舍：每多换一次层，就多一段串联电阻、多一处可能开路的
+   单点、多一块被焊盘吃掉的可布面积；而双孔是把这三样同时改善的唯一手段，
+   代价是面积。所以这一场改成"每个换层点都能点"：单孔 → 双孔 → 开路 → 单孔
+   循环，电阻、面积、通孔良率当场重算。点成开路时整条 net 断在半空 ——
+   这个"整段悬空变灰"的视觉，比任何一句话都好记。 */
 function buildVia(){
   const g = new THREE.Group();
-  g.add(bx(16, 0.22, 10, 0, -0.34, 0, 0xf2f6fa, {edge:C_EDGE, eop:0.85}));
+  /* 底板不能比层叠大太多：相机是按整个 group 的包围盒自适应的，
+     16×10 的底板会把包围盒半径拉到 9 以上，5 层叠起来才 7 高，
+     结果整张图缩成豆点大、台阶全糊平。收到 11×6.2 就够当"地面参照"了。 */
+  g.add(bx(11, 0.22, 6.2, 0, -0.34, 0, 0xf2f6fa, {edge:C_EDGE, eop:0.85}));
 
   const viaG = new THREE.Group();
   g.add(viaG);
   let hops = 2;
-  const st = {dbl: false};
+  /* 每处换层的孔数：2 = 双孔（冗余）、1 = 单孔、0 = 这里没打孔（开路） */
+  const cuts = [1, 1, 1, 1];
 
-  const STEP = 1.2;      // 层间距
+  const STEP = 1.75;     // 层间距：原来 1.2 配 12.4 宽的层板，整张图扁得像张纸，
+                         // 相机自适应一缩，台阶式换层几乎看不出高低差
   const NLAYER = 5;      // M1–M5
+  const PW = 9.6, PD = 2.8;   // 层板尺寸：收窄到 9.6 宽，让高度占比上得来
+
+  function cycle(i){
+    cuts[i] = cuts[i] === 1 ? 2 : (cuts[i] === 2 ? 0 : 1);
+    draw();
+  }
 
   function draw(){
     while(viaG.children.length) viaG.remove(viaG.children[0]);
@@ -880,28 +1699,62 @@ function buildVia(){
     // 层：只画边框 + 淡淡的地板，避免半透明板叠起来把下层糊住
     for(let i = 0; i < NLAYER; i++){
       const y = i * STEP;
-      viaG.add(edgeBox(12.4, 0.04, 3.6, 0, y, 0, 0xa9bccd, i === 0 ? 0.95 : 0.45));
+      viaG.add(edgeBox(PW, 0.04, PD, 0, y, 0, 0xa9bccd, i === 0 ? 0.95 : 0.55));
       if(i < hops + 1){
-        viaG.add(bx(12.4, 0.04, 3.6, 0, y - 0.06, 0, 0xeaf1f7, {tr:1, op:0.28}));
+        viaG.add(bx(PW, 0.04, PD, 0, y - 0.06, 0, 0xeaf1f7, {tr:1, op:0.30}));
       }
     }
 
     // 阶梯式路径：每层走一段 → 打 via 上一层
-    const segLen = 12.4 / (hops + 1);
-    let x = -6.2;
+    const segLen = PW / (hops + 1);
+    let x = -PW / 2;
+    /* 走到当前层时这条 net 还通不通。中间任何一处 via 被判成开路，
+       往上的每一段金属都成了悬空的铜皮 —— 必须整段变灰，不能只画红一根柱子。 */
+    let live = true;
     for(let i = 0; i <= hops; i++){
       const y = i * STEP;
-      viaG.add(bx(Math.max(0.6, segLen - 0.9), 0.34, 0.8, x + segLen / 2, y + 0.22, 0, 0x2f7fd0, {tr:1, op:0.95}));
+      const seg = bx(Math.max(0.6, segLen - 0.9), 0.40, 1.05, x + segLen / 2, y + 0.28, 0,
+        live ? 0x2f7fd0 : 0x9fb0c0, {tr:1, op: live ? 0.95 : 0.55});
+      tag(seg, 'M' + (i + 1) + ' 金属段' + (live
+        ? ' · 从下层 via 接上来，本层横向走一段，再打 via 上去'
+        : ' · <b style="color:#d9534f">悬空铜皮</b>：下面某处 via 开路，这一段没连到驱动端'), {});
+      viaG.add(seg);
       x += segLen;
+
       if(i < hops){
-        // via：单 cut 或并排双 cut（z 方向错开，避免互相遮挡）
-        const cuts = st.dbl ? 2 : 1;
-        for(let k = 0; k < cuts; k++){
-          const zz = cuts === 1 ? 0 : (k === 0 ? -0.26 : 0.26);
-          viaG.add(bx(0.30, STEP - 0.06, 0.30, x, y + STEP / 2 + 0.02, zz, 0xd9901e, {tr:1, op:0.95}));
-          viaG.add(bx(0.72, 0.10, 0.48, x, y + 0.22, zz, 0xd9901e, {tr:1, op:0.85}));
-          viaG.add(bx(0.72, 0.10, 0.48, x, y + STEP + 0.18, zz, 0xd9901e, {tr:1, op:0.85}));
+        const c = cuts[i];
+        const vgrp = new THREE.Group();
+        vgrp.position.set(x, y, 0);
+        if(c > 0){
+          const col = c === 2 ? C_VDD : C_WARN;
+          // 单 cut 居中；双 cut 在 z 方向错开，避免互相遮挡看不见是"两个"
+          const zzs = c === 1 ? [0] : [-0.34, 0.34];
+          zzs.forEach(function(zz){
+            vgrp.add(bx(0.38, STEP - 0.10, 0.38, 0, STEP / 2 + 0.05, zz, col, {tr:1, op:0.95}));
+            vgrp.add(bx(0.94, 0.12, 0.62, 0, 0.28, zz, col, {tr:1, op:0.85}));
+            vgrp.add(bx(0.94, 0.12, 0.62, 0, STEP + 0.22, zz, col, {tr:1, op:0.85}));
+          });
+        } else {
+          /* 开路：上下各留一小截残桩，中间空着 —— 形状比颜色更能说明"断了"。
+             只把柱子改红，学员会以为只是"这根不健康"，看不出是彻底断开。 */
+          vgrp.add(bx(0.38, 0.42, 0.38, 0, 0.36, 0, C_HOT, {op:0.95}));
+          vgrp.add(bx(0.38, 0.42, 0.38, 0, STEP - 0.32, 0, C_HOT, {op:0.95}));
         }
+        /* 不可见靶心：via 柱才 0.38 宽，直接戳很难命中；靶心只做拾取不出画 */
+        const hit = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({visible:false}));
+        hit.scale.set(1.05, STEP, 1.35);
+        hit.position.set(0, STEP / 2, 0);
+        vgrp.add(hit);
+
+        const c0 = c;
+        const lab = '换层点 #' + (i + 1) + ' · M' + (i + 1) + ' → M' + (i + 2) + ' · ' +
+          (c0 === 2 ? '<b style="color:#18a07a">双孔（2 cut）</b> · 电阻 ≈1.7 Ω，一个孔坏了还有另一个兜底，点我改成开路'
+           : c0 === 1 ? '<b style="color:#d9901e">单孔</b> · 电阻 ≈3.4 Ω，全链路最脆弱的一环，点我改双孔'
+           : '<b style="color:#d9534f">开路</b> · 这里没打孔，整条 net 断在这一层，点我恢复单孔');
+        tag(vgrp, lab, {click: true, onClick: function(){ cycle(i); }});
+        viaG.add(vgrp);
+
+        if(c === 0) live = false;
       }
     }
   }
@@ -914,24 +1767,47 @@ function buildVia(){
       fmt: function(v){ return v + ' 次'; },
       on: function(v){ hops = v; draw(); }
     }, {
-      type: 'toggle', label: 'double via（并排双孔）', value: false,
-      on: function(v){ st.dbl = v; draw(); }
+      type: 'button', label: '⚡ 全部改双孔', on: function(){
+        for(let i = 0; i < cuts.length; i++) cuts[i] = 2;
+        draw();
+      }
+    }, {
+      type: 'button', label: '↺ 全部恢复单孔', on: function(){
+        for(let i = 0; i < cuts.length; i++) cuts[i] = 1;
+        draw();
+      }
     }],
     legend: '<div style="color:#a9bccd">▭ 金属层 M1–M5</div>' +
-            '<div style="color:#2f7fd0">▮ 金属段</div>' +
-            '<div style="color:#d9901e">▮ via（柱 + 焊盘）</div>',
+            '<div style="color:#2f7fd0">▮ 金属段（通）</div>' +
+            '<div style="color:#9fb0c0">▮ 金属段（悬空）</div>' +
+            '<div style="color:#d9901e">▮ 单孔 via</div>' +
+            '<div style="color:#18a07a">▮ 双孔 via</div>' +
+            '<div style="color:#d9534f">▮ 开路</div>',
     stat: function(){
-      const cuts = st.dbl ? 2 : 1;
-      const n = hops * cuts;
-      const r = (1.2 + hops * 3.4) / cuts;
-      const area = hops * (st.dbl ? 1.35 : 0.8);
-      return 'via <b>' + n + '</b> 个（' + hops + ' 次换层 × ' + cuts + ' cut）· 串联电阻 ≈ <b>' +
-             r.toFixed(1) + ' Ω</b> · 每孔电流 <b>' + Math.round(100 / cuts) + '%</b> · 占面积 ' +
-             area.toFixed(1) + ' 单位' +
-             (hops >= 3 && !st.dbl ? ' · <b style="color:#d9534f">换层太多，考虑改布线层</b>' : '') +
-             (st.dbl ? ' · <b style="color:#18a07a">EM 与良率都改善</b>' : '');
+      if(hops === 0){
+        return '不需要换层 · 全在同一层走完 · 没有 via 电阻，但长距离绕线会增加线长与延迟';
+      }
+      let r = 1.2, area = 0, nCut = 0, open = 0, yld = 1;
+      for(let i = 0; i < hops; i++){
+        const c = cuts[i];
+        if(c === 0){ open++; yld = 0; continue; }
+        r += 3.4 / c;                     // 双孔并联：电阻减半
+        nCut += c;
+        area += c === 2 ? 1.35 : 0.8;      // 双孔面积代价约 +69%
+        yld *= c === 2 ? 0.9996 : 0.98;    // 单孔每处 2% 失效率，双孔要两孔同时坏才失效
+      }
+      const out = ['via <b>' + nCut + '</b> 个 / ' + hops + ' 处换层',
+                   '串联电阻 ≈ <b>' + r.toFixed(1) + ' Ω</b>',
+                   '占面积 <b>' + area.toFixed(1) + '</b>'];
+      if(open){
+        out.push('<b style="color:#d9534f">开路 ' + open + ' 处 · net 不通</b>');
+      } else {
+        out.push('通孔良率 ≈ <b style="color:' + (yld > 0.995 ? '#18a07a' : '#d9901e') +
+                 '">' + (yld * 100).toFixed(2) + '%</b>');
+      }
+      return out.join(' · ');
     },
-    cam: {p: [12, 13, 16], t: [0, 1.9, 0]}
+    cam: {p: [11, 10, 15], t: [0, 2.4, 0]}
   };
 }
 
@@ -1038,12 +1914,12 @@ function buildAnt(){
 
 
 const SCENES = {
-  overview: {label:'布线总览',   title:'Routing · 把连接变成金属',        cap:'每条 net 在多层金属间正交折线前进，转弯处换层要打 via。布线就是把网表里的「谁连谁」变成可以制造的几何图形。', build:buildOverview},
-  stages:   {label:'三阶段',     title:'Global → Track Assign → Detail', cap:'全局布线只决定经过哪些 gcell 并评估拥塞；轨道分配把路径落到具体轨道；详细布线才真正画线、打 via、跑 DRC。', build:buildStages},
-  track:    {label:'Track 与容量', title:'Track · 一层能走几根线',         cap:'一层可用 track 数 = 宽度 / pitch。电源 stripe 先吃掉 20~30%，剩下的才是信号可用资源——所以 pitch 一放宽，容量掉得很快。', build:buildTrack},
-  layers:   {label:'层方向',     title:'Metal Layer · 横竖交替',          cap:'M1 横向、M2 竖向、M3 横向……相邻层正交，任何一次换向都必须经 via 下到另一层。这是默认布线格的基础。', build:buildLayers},
-  cong:     {label:'拥塞',       title:'Overflow · 需求超了容量',         cap:'需求减容量就是 overflow。热点几乎总在 macro 出口和窄通道上。降拥塞四板斧：加宽通道、拆 macro pin、上高层、降利用率。', build:buildCong},
-  via:      {label:'Via 代价',   title:'Via · 每次换层都要付钱',          cap:'via 有电阻、占面积、还可能引入良率风险。串联电阻随换层次数线性增加，能少换层就少换层。', build:buildVia},
+  overview: {label:'布线总览',   title:'Routing · 把连接变成金属',        cap:'四条 net 分处不同高度（横向一层、竖向一层，交叉不短路）。点任意一条单独高亮，看它的长度、拐点数与换层次数——拐几次弯就要打几次 via。', build:buildOverview},
+  stages:   {label:'三阶段',     title:'Global → Track Assign → Detail', cap:'切到 Detail 看差别：global 只决定经过哪些 gcell（粗导管），detail 才画出真实走线、拐角、via，也只有到这一步才可能冒出红框那种 DRC 违例。', build:buildStages},
+  track:    {label:'Track 与容量', title:'Track · 一层能走几根线',         cap:'两个滑块一起拖：pitch 决定总 track 数，电源 stripe 条数决定被吃掉多少。绿框内是被电源占用的范围，框里那几条 track 变红——剩下的才给信号。', build:buildTrack},
+  layers:   {label:'层方向',     title:'Metal Layer · 横竖交替',          cap:'M1 横（蓝）、M2 竖（绿）、M3 横（橙）。竖线只能走 M2，所以竖向连通最容易被抢满。橙色小柱是 via，每跨一层打一个。', build:buildLayers},
+  cong:     {label:'拥塞',       title:'Overflow · 需求超了容量',         cap:'拖两个 macro 改位置，热点会跟着走——它不在 M1 出口，而是被 macro pin 压出来的。再开四板斧看总 overflow 怎么降；点任一格子看需求/容量/溢出。', build:buildCong},
+  via:      {label:'Via 代价',   title:'Via · 每次换层都要付钱',          cap:'点任意换层点：单孔 → 双孔 → 开路循环。点成开路时上面那几段金属整段变灰（悬空铜皮）——via 失效的代价不是几欧姆，是整条线不通。', build:buildVia},
   xtalk:    {label:'串扰',       title:'Crosstalk · 间距不是线性的',      cap:'耦合电容随间距拉大迅速衰减，但不是线性：拉到 2~3 倍间距时耦合已经掉到很小，继续拉收益递减。', build:buildXtalk},
   ant:      {label:'天线效应',   title:'Antenna · 长金属会打穿栅氧',      cap:'直接连到栅的长金属在等离子刻蚀时积累电荷，可能击穿栅氧。跳层断开或用二极管泄放是标准修法。', build:buildAnt}
 };
@@ -1211,6 +2087,10 @@ window.addEventListener('resize', resize);
 
 let prev = performance.now();
 let statClock = 0;
+/* 悬停拾取节流：每 90ms 一次。比每帧 raycast 省得多，又快到人感觉不到延迟。
+   注意测试脚本扫屏的间隔必须 >100ms —— 小于这个数读到的是上一个位置的残留 tip，
+   坐标整体滞后，会误判成"拖拽打歪/判定失效"。 */
+let hoverClock = 0;
 
 function animate(now){
   const dt = Math.min(now - prev, 60);
@@ -1227,6 +2107,15 @@ function animate(now){
 
   const sc = activeKey ? built[activeKey] : null;
   if(sc && sc.tick) sc.tick(now, dt);
+
+  hoverClock += dt;
+  if(hoverClock > 90){
+    hoverClock = 0;
+    /* onHover 钩子：场景自己的动态 label 要在拾取之前刷新，
+       否则报的还是上一帧的结论（比如 macro 已拖走、label 还写着旧位置） */
+    if(sc && sc.onHover) sc.onHover();
+    updateHover();
+  }
 
   controls.update();
   renderer.render(scn, camera);
@@ -1290,6 +2179,27 @@ requestAnimationFrame(function(t){ prev = t; animate(t); });
       a: 3,
       s: 's-ant',
       e: '加宽线反而增加电荷收集面积，让 antenna ratio 更糟。标准修法是跳层（break and jump）、加二极管、或换用低层短段连接。'
+    },
+    {
+      q: '同一个 via 位置，从单孔改成双孔（double via），下面哪一项<b>不会</b>改善？',
+      o: ['串联电阻（大约减半）', '单个孔失效导致整条线不通的风险', '每孔的电流密度与 EM 寿命', '占用的版图面积'],
+      a: 3,
+      s: 's-via',
+      e: '双孔是并联：电阻减半、电流分摊（EM 改善）、两孔同时坏才失效（良率改善），但面积反而增加约 69%。它换的就是面积。'
+    },
+    {
+      q: 'global route 报 overflow = 0，detail route 却跑出一堆 DRC 违例。最可能的原因是？',
+      o: ['工具版本有 bug', 'global 用的是统计容量，没算拐弯、via 位置和 NDR 的额外开销', 'DRC 规则设错了', 'track 数算多了'],
+      a: 1,
+      s: 's-stages',
+      e: 'global 只保证「这一格大致能过 N 条线」，不知道线要怎么错开、拐弯处多占空间、via 要占位置。所以 global 全通而 detail 出 DRC 是常态，判断能否收敛要看 detail。'
+    },
+    {
+      q: '关键时序路径要走 800 µm，M2 约 0.35 Ω/µm、M7 约 0.08 Ω/µm。该不该换到 M7？判据是什么？',
+      o: ['该换，因为高层电阻必定更低', '不该换，因为打 via 一定有代价', '要比较省下的线电阻与多打的 via 电阻加换层绕行的额外长度', '只要时序违例就必须换'],
+      a: 2,
+      s: 's-layers',
+      e: '800 µm 上 M2 约 280 Ω、M7 约 64 Ω，省 216 Ω；每次 via 约 1~3 Ω。只有当「省下的线电阻 > via 电阻 + 换层绕行增量」时才划算。短线上顶层的 via 成本可能比省下的还大。'
     }
   ];
 
