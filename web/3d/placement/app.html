@@ -73,6 +73,19 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--tx);
   background:linear-gradient(90deg,#2fbf8f,#d9901e,#d9534f)}
 .hint{position:absolute;left:24px;bottom:74px;z-index:3;pointer-events:none;
   font:400 10.5px/1 var(--mono);color:#a3b4c6;letter-spacing:.06em}
+/* 悬停标签：跟随光标上方，报出部件身份/数值/为什么在那儿 */
+.tip{position:absolute;left:0;top:0;z-index:5;pointer-events:none;opacity:0;
+  transform:translate(-50%,-100%) translateY(-9px);transition:opacity .12s;
+  font:500 11.5px/1.5 var(--mono);color:#1b2f42;text-align:center;
+  background:rgba(255,255,255,.97);border:1px solid #c2d4e4;border-radius:8px;
+  padding:6px 10px;max-width:236px;white-space:normal;
+  box-shadow:0 5px 16px rgba(24,44,66,.15)}
+.tip.on{opacity:1}
+.tip::after{content:"";position:absolute;left:50%;bottom:-4px;width:7px;height:7px;
+  margin-left:-3.5px;background:rgba(255,255,255,.97);
+  border-right:1px solid #c2d4e4;border-bottom:1px solid #c2d4e4;transform:rotate(45deg)}
+/* 可拖/可点物体悬停时给抓取手势 */
+#stage.grabbable #cv{cursor:grab}
 .loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
   font:500 12px/1 var(--mono);color:var(--mut);letter-spacing:.14em;z-index:2}
 
@@ -203,7 +216,8 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
 
     <div class="scenePick" id="scenePick"></div>
     <div class="ctrls" id="ctrls"></div>
-    <div class="hint">拖拽旋转 · 滚轮缩放 · 右键平移</div>
+    <div class="tip" id="tip"></div>
+    <div class="hint">拖拽旋转 · 滚轮缩放 · 右键平移 · 悬停看说明</div>
     <div class="legend" id="legend"></div>
   </aside>
 
@@ -233,6 +247,8 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <li><strong>不违反约束</strong>：placement blockage、macro halo、region / bound、电压域边界，都是不能踩的线。</li>
       </ul>
 
+      <p>这三条不是背下来的条款，是能动手验证的：切到「合法化」场景，拖一个单元出 core 边界它就变红（违反第一条与第二条），拖到别的单元头上也变红（违反第一条）。</p>
+
       <h3>三个软目标（质量）</h3>
       <p>在合法前提下，placement 要同时压四个互相打架的东西：<em>线长（WL）</em>、<em>拥塞（Congestion）</em>、<em>时序（Timing）</em>、<em>功耗与密度（Power / Density）</em>。这就是它难的根本原因——把两个靠得近的单元拉开可以缓解拥塞，但线长变长、时序变差；把它们挤在一起线长最短，但布线资源不够用。</p>
 
@@ -261,6 +277,8 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
       </table>
 
       <p>输出主要是一份 <strong>placed DEF</strong>（每个 instance 的 <code>PLACED ( x y )</code> + 朝向），加一堆质量报告：density map、congestion map、<code>report_timing</code>、DRV 统计。这份 DEF 就是 CTS 的起点。</p>
+
+      <p>右上角那个芯片模型就是这些输入的产物。悬停任一部件看它是什么，<strong>点一下就把那层剥掉</strong>：先剥飞线、再剥 stripe、再剥单元阵列，最后连 macro 和 IO ring 都拿掉，只剩一块裸 die——那就是「还没做 placement」的样子。</p>
 
       <div class="card tip">
         <h4>工程经验</h4>
@@ -361,6 +379,15 @@ min  f(x) = W(x)  +  λ · D(x)
 
       <p>有些实现（Tetris）更简单粗暴：从左到右扫，遇到空位就塞。速度快但位移大得多，通常只用于粗排或增量 ECO。</p>
 
+      <h3>自己验证一遍</h3>
+      <p>切到「合法化」场景，直接拖任意一个单元：它会<strong>吸到最近的 site 上</strong>——这一步就在告诉你「站位是离散的，不存在站到半个 site 上」。然后：</p>
+      <ul>
+        <li>拖出 core 边界 → 变红，报<strong>越界</strong>（site 号落在 0 ~ 19 之外，或 row 号越界）。</li>
+        <li>拖到另一个单元已有的 site 上 → 变红，报<strong>压到 cell #N 了</strong>。这就是「不重叠」这条硬约束。</li>
+        <li>停在空 site 上 → 变绿，报<strong>合法</strong>。</li>
+      </ul>
+      <p>点「执行合法化」，工具会把你拖歪的单元也一并收回合法站位——它优化的是<strong>总位移最小</strong>，所以就近找空位，而不是重新排整行。</p>
+
       <h3>合法化为什么会失败</h3>
       <table>
         <thead><tr><th>现象</th><th>根因</th><th>处理</th></tr></thead>
@@ -396,6 +423,8 @@ min  f(x) = W(x)  +  λ · D(x)
       <div class="kicker">08 / 度量</div>
       <h2>HPWL：布线之前唯一可信的线长代理</h2>
       <p class="lead">一条 net 连接若干 pin，它的真实线长要等布线才知道。在 placement 阶段，所有人用的都是同一个代理：<strong>半周长线长</strong>。</p>
+
+      <p>它只算包围盒：<code>HPWL = (max x − min x) + (max y − min y)</code>。<strong>把任意一个 pin 拖到 die 的另一头</strong>，包围盒的某条边立刻被它撑开，总 HPWL 跟着涨——这个动作比任何公式都更能说明「为什么布局不能把相连的单元放太远」。场景里拖完 pin，右上角的总 HPWL 与「最长 net」会实时变。</p>
 
       <pre><code>HPWL(net) = ( max(x_i) - min(x_i) ) + ( max(y_i) - min(y_i) )
 Total WL  = Σ  HPWL(net)</code></pre>
@@ -470,6 +499,9 @@ w = exp( -slack / τ )</code></pre>
         <li><strong>Cell padding</strong>：给热点区的单元加额外间距（<code>add_space</code> / <code>set_placement_spacing</code>），人为降低局部密度，给布线让出通道。</li>
         <li><strong>Layer assignment</strong>：把一部分信号强制分配到更高层金属，缓解低层压力。</li>
       </ol>
+
+      <h3>亲手埋一颗 macro 试试</h3>
+      <p>拥塞图里<strong>点任意一格</strong>就在那儿埋一颗 macro，热点会立刻从它周围散开一圈红——这就是「macro 出口是布线需求最集中的地方」。再点一次拔掉，看热点怎么退回去；按住 macro 拖到别处，热点跟着它走。埋到已经很堵的格子上不会更糟，埋到空白区才会造成新的热点——这就是拥塞感知布局要在摆放阶段就避开的局面。</p>
 
       <div class="card warn">
         <h4>拥塞图的读法</h4>
@@ -758,19 +790,280 @@ function polyline(pts, color, op){
 }
 function rnd(a, b){ return a + Math.random() * (b - a); }
 
-/* ---------------- 场景 1：芯片全貌 ---------------- */
+/* 动态改色要用独立材质，不能走 mat() 缓存（缓存按颜色 key，改一个会串一片） */
+function matDyn(color, o){
+  o = o || {};
+  return new THREE.MeshStandardMaterial({
+    color: color,
+    roughness: o.r !== undefined ? o.r : 0.62,
+    metalness: o.m !== undefined ? o.m : 0.26,
+    transparent: !!o.tr,
+    opacity: o.op !== undefined ? o.op : 1
+  });
+}
+
+/* ---------------- 交互一：通用悬停拾取 ----------------
+   场景里任何物体只要设了 userData.label，鼠标悬停就会在光标上方报出
+   它是什么、关键量是多少、为什么在那儿。零控件场景靠它才"能碰"。
+   物体加 userData.drag / userData.click 则额外变成可拖 / 可点。
+   拾取要递归：一个部件由本体 + 边线组成，命中任何一个都要回落到
+   带 label 的那个祖先，否则鼠标在边线上就什么也不显示。 */
+const tipEl = document.getElementById('tip');
+const ray = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+const pointer = {x: 0, y: 0, inside: false};
+
+function labelOf(obj){
+  let o = obj;
+  while(o){
+    if(o.userData && o.userData.label) return o.userData.label;
+    o = o.parent;
+  }
+  return '';
+}
+function rootOf(obj, flag){
+  let o = obj, hit = null;
+  while(o){
+    if(o.userData && o.userData[flag]) hit = o;
+    o = o.parent;
+  }
+  return hit;
+}
+/* 从命中列表里找第一个"带 flag 的祖先"。
+   不能只看 hits[0]：部件上方可能有边线、飞线、光标框叠着，
+   最前面那个未必是可拖/可点的本体，只看第一个会出现"点不动"的假故障。 */
+function pickRoot(hits, flag){
+  for(let i = 0; i < hits.length; i++){
+    const r = rootOf(hits[i].object, flag);
+    if(r) return r;
+  }
+  return null;
+}
+function pickAt(cx, cy){
+  const rect = canvas.getBoundingClientRect();
+  if(rect.width === 0 || rect.height === 0) return [];
+  ndc.x = ((cx - rect.left) / rect.width) * 2 - 1;
+  ndc.y = -((cy - rect.top) / rect.height) * 2 + 1;
+  ray.setFromCamera(ndc, camera);
+  const sc = activeKey ? built[activeKey] : null;
+  if(!sc) return [];
+  return ray.intersectObject(sc.group, true);
+}
+/* 屏幕坐标 → NDC，拖拽/拾取共用 */
+const _ndcTmp = new THREE.Vector2();
+function ndcOf(cx, cy){
+  const rect = canvas.getBoundingClientRect();
+  _ndcTmp.x = ((cx - rect.left) / rect.width) * 2 - 1;
+  _ndcTmp.y = -((cy - rect.top) / rect.height) * 2 + 1;
+  return _ndcTmp;
+}
+
+canvas.addEventListener('pointermove', function(e){
+  pointer.x = e.clientX; pointer.y = e.clientY; pointer.inside = true;
+});
+canvas.addEventListener('pointerleave', function(){
+  pointer.inside = false; tipEl.classList.remove('on');
+  stageEl.classList.remove('grabbable');
+});
+
+/* 每帧由 animate 调用：拖动中不刷新悬停，免得跟拖拽抢提示 */
+function updateHover(){
+  if(!pointer.inside || drag.on){ return; }
+  const hits = pickAt(pointer.x, pointer.y);
+  /* 优先报"能操作的那个"：命中列表最前面常是压在上面的装饰面
+     （比如网格底板盖住了下面的 tile），此时报"底板"等于什么也没说，
+     学员根本不知道那儿能点。先找可点/可拖的根，找不到才回落到
+     最近一个带说明的物体。 */
+  const act = pickRoot(hits, 'click') || pickRoot(hits, 'drag');
+  let txt = act ? labelOf(act) : '';
+  if(!txt){
+    for(let i = 0; i < hits.length; i++){
+      txt = labelOf(hits[i].object);
+      if(txt) break;
+    }
+  }
+  /* 可拖光标同样要遍历：命中列表最前面往往是压在物体上的细线 */
+  stageEl.classList.toggle('grabbable', hits.length > 0 && !!pickRoot(hits, 'drag'));
+  if(!txt){ tipEl.classList.remove('on'); return; }
+  const r = canvas.getBoundingClientRect();
+  tipEl.textContent = txt;
+  /* 靠近左右边缘时不能让标签居中弹出，否则会被画布裁掉一半。
+     先量一次宽度，再决定左右偏移。 */
+  tipEl.classList.add('on');
+  const tw = tipEl.offsetWidth || 0;
+  let lx = pointer.x - r.left;
+  if(lx - tw / 2 < 6) lx = tw / 2 + 6;
+  else if(lx + tw / 2 > r.width - 6) lx = r.width - tw / 2 - 6;
+  tipEl.style.left = lx + 'px';
+  tipEl.style.top  = (pointer.y - r.top) + 'px';
+}
+
+/* ---------------- 交互二：地面拖拽层 ----------------
+   把鼠标射线投到 y = planeY 的水平面得到新坐标；拖动期间必须关掉
+   OrbitControls，否则同一个 pointerdown 会同时触发相机旋转。
+   触摸设备走同一套 pointer 事件，但要 preventDefault 防页面滚动 ——
+   只在命中可拖物体时才拦，不能无差别拦。 */
+const drag = {on: false, obj: null, planeY: 0.3, grab: null};
+const _plane = new THREE.Plane();
+const _hitPt = new THREE.Vector3();
+const _ray2 = new THREE.Raycaster();
+/* 拖拽/点击时把"最后落在物体所站平面上的世界坐标"存这里，
+   供场景回调读取（比如拥塞图要判断"点在第几格"）。
+   回调只收到 root 对象，拿不到原始射线，所以必须由骨架转存。 */
+const hitInfo = {x: 0, y: 0, z: 0, valid: false};
+
+/* 给物体挂悬停说明（可选带拖拽/点击回调），链式返回便于直接塞进 add() */
+function tag(obj, label, opt){
+  obj.userData.label = label;
+  if(opt){
+    if(opt.drag) obj.userData.drag = true;
+    if(opt.onDrag) obj.userData.onDrag = opt.onDrag;
+    if(opt.onDragEnd) obj.userData.onDragEnd = opt.onDragEnd;
+    if(opt.onDragStart) obj.userData.onDragStart = opt.onDragStart;
+    if(opt.click) obj.userData.click = true;
+    if(opt.onClick) obj.userData.onClick = opt.onClick;
+  }
+  return obj;
+}
+
+function beginDrag(e){
+  const hits = pickAt(e.clientX, e.clientY);
+  if(!hits.length) return false;
+  const root = pickRoot(hits, 'drag');
+  if(!root) return false;
+  /* 先问场景"这一下真的能拖吗"。
+     有些物体只是"条件可拖"（比如拥塞图的网格：按在 macro 上才拖 macro，
+     按在空格子上应该是点击埋 macro）。不给场景否决权的话，beginDrag 一成功
+     就把 drag.on 置真，而点击判定里的 `_down.valid = !drag.on` 立刻变假 ——
+     可拖物体就永远点不了。这个坑会悄无声息地吃掉所有点击。 */
+  if(typeof root.userData.onDragStart === 'function'){
+    if(root.userData.onDragStart(root) === false) return false;
+  }
+  const p = root.position;
+  drag.on = true;
+  drag.obj = root;
+  drag.planeY = p.y;
+  /* 抓取基准必须和 moveDrag 用同一个坐标系（拖拽平面），不能拿物体表面交点。
+     表面点在 y = 物体顶面，平面交点在 y = 物体中心，两者差半个厚度，
+     一按下去物体就会"跳"一下 —— 位移越大跳得越远，看起来像拖拽失灵。 */
+  _plane.set(new THREE.Vector3(0, 1, 0), -p.y);
+  _ray2.setFromCamera(ndcOf(e.clientX, e.clientY), camera);
+  const gp = new THREE.Vector3();
+  if(!_ray2.ray.intersectPlane(_plane, gp)) gp.copy(hits[0].point);
+  drag.grab = {x: p.x, z: p.z, hit: gp};
+  controls.enabled = false;
+  tipEl.classList.remove('on');
+  canvas.style.cursor = 'grabbing';
+  return true;
+}
+
+function moveDrag(e){
+  if(!drag.on) return;
+  const rect = canvas.getBoundingClientRect();
+  ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+  _ray2.setFromCamera(ndc, camera);
+  _plane.set(new THREE.Vector3(0, 1, 0), -drag.planeY);
+  if(!_ray2.ray.intersectPlane(_plane, _hitPt)) return;
+  /* 拖动中的"当前指到哪"也要同步给场景，拥塞图靠它判断拖到第几格 */
+  hitInfo.x = _hitPt.x; hitInfo.y = _hitPt.y; hitInfo.z = _hitPt.z; hitInfo.valid = true;
+  const nx = drag.grab.x + (_hitPt.x - drag.grab.hit.x);
+  const nz = drag.grab.z + (_hitPt.z - drag.grab.hit.z);
+  drag.obj.position.x = nx;
+  drag.obj.position.z = nz;
+  if(typeof drag.obj.userData.onDrag === 'function') drag.obj.userData.onDrag(drag.obj);
+}
+
+function endDrag(){
+  if(!drag.on) return;
+  const o = drag.obj;
+  drag.on = false; drag.obj = null; drag.grab = null;
+  controls.enabled = true;
+  canvas.style.cursor = '';
+  if(o && typeof o.userData.onDragEnd === 'function') o.userData.onDragEnd(o);
+}
+
+/* 屏幕点 → 目标物体所站平面上的世界坐标，写进 hitInfo。
+   点击/拖拽回调只拿到 root，拿不到射线命中点；场景要判断"点在第几格"、
+   "埋在哪"就必须有世界坐标。用物体自己的 y 当平面高度，投影才不会偏。 */
+function recordHit(cx, cy, obj){
+  hitInfo.valid = false;
+  if(!obj) return;
+  const y = obj.position.y;
+  _ray2.setFromCamera(ndcOf(cx, cy), camera);
+  _plane.set(new THREE.Vector3(0, 1, 0), -y);
+  if(_ray2.ray.intersectPlane(_plane, _hitPt)){
+    hitInfo.x = _hitPt.x; hitInfo.y = _hitPt.y; hitInfo.z = _hitPt.z;
+    hitInfo.valid = true;
+  }
+}
+
+/* 必须用 capture 阶段抢在 OrbitControls 之前命中：OrbitControls 的 pointerdown
+   在它构造时就挂到 canvas 上，比这里的监听先注册；同元素同阶段按注册顺序执行，
+   所以只能在祖先的捕获阶段拦，拦到就直接 stopPropagation，让相机完全不响应。 */
+stageEl.addEventListener('pointerdown', function(e){
+  if(e.target !== canvas || e.button !== 0) return;
+  const hits = pickAt(e.clientX, e.clientY);
+  recordHit(e.clientX, e.clientY, pickRoot(hits, 'click') || pickRoot(hits, 'drag'));
+  if(beginDrag(e)){ e.preventDefault(); e.stopPropagation(); }
+}, true);
+/* pointer 必须无条件跟踪最新位置：拖拽中也要更新。
+   updateHover 已经用 `if(drag.on) return` 挡住，不会跟拖拽抢提示，
+   但场景回调（比如"这次拖拽总共移动了多少像素"）需要真实坐标。 */
+window.addEventListener('pointermove', function(e){
+  pointer.x = e.clientX; pointer.y = e.clientY; pointer.inside = true;
+  if(drag.on) moveDrag(e);
+}, true);
+window.addEventListener('pointerup', function(){ if(drag.on) endDrag(); }, true);
+window.addEventListener('pointercancel', function(){ if(drag.on) endDrag(); }, true);
+window.addEventListener('blur', function(){ if(drag.on) endDrag(); });
+
+/* ---------------- 交互三：点击（只认"没怎么动"的那一下） ----------------
+   OrbitControls 也会吃掉左键拖动，所以不能直接拿 click 事件判断——
+   要自己记下 pointerdown 的位置，up 时位移小于 6px 才算点击，
+   否则学员转个相机就会误触发部件切换。 */
+const _down = {x: 0, y: 0, valid: false};
+stageEl.addEventListener('pointerdown', function(e){
+  if(e.target !== canvas || e.button !== 0) return;
+  _down.x = e.clientX; _down.y = e.clientY; _down.valid = !drag.on;
+}, true);
+stageEl.addEventListener('pointerup', function(e){
+  if(e.target !== canvas || e.button !== 0 || !_down.valid) return;
+  _down.valid = false;
+  if(Math.hypot(e.clientX - _down.x, e.clientY - _down.y) > 6) return;
+  const hits = pickAt(e.clientX, e.clientY);
+  if(!hits.length) return;
+  const o = pickRoot(hits, 'click');
+  if(o && typeof o.userData.onClick === 'function') o.userData.onClick(o);
+}, true);
+
+/* ---------------- 场景 1：芯片全貌（可逐层剥离） ----------------
+   这一景被 s-what / s-io 两节共用 565 字，却一个控件都没有：
+   原来只靠一个绕 y 轴缓慢摆动的动画，学员看不出"层"的概念。
+   现在每层独立 group：悬停报身份，点一下剥掉那层。
+   顺带把自动摆动去掉 —— 物体在动的时候连"点准一个 macro"都做不到，
+   这个场景的价值在结构，不在动画。 */
 function buildOverview(){
   const g = new THREE.Group();
 
-  g.add(bx(20.4, 0.55, 20.4, 0, -0.28, 0, 0x101c2b, {edge:0x39536e, eop:0.55}));
-  g.add(bx(17.6, 0.02, 17.6, 0, 0.01, 0, 0x13212f, {edge:0x294359, eop:0.7}));
+  const dieG = new THREE.Group(), ioG = new THREE.Group(),
+        macG = new THREE.Group(), cellG = new THREE.Group(),
+        pgG = new THREE.Group(), flG = new THREE.Group();
+  [dieG, ioG, macG, cellG, pgG, flG].forEach(function(x){ g.add(x); });
+
+  dieG.add(tag(bx(20.4, 0.55, 20.4, 0, -0.28, 0, 0x101c2b, {edge:0x39536e, eop:0.55}),
+    'die 衬底 · 20×20 的可用面积 · 所有东西都要落在它里面'));
+  dieG.add(bx(17.6, 0.02, 17.6, 0, 0.01, 0, 0x13212f, {edge:0x294359, eop:0.7}));
+  dieG.children[dieG.children.length - 1].userData.label =
+    'core 区域 · 去掉 IO ring 之后的净面积，标准单元只能放这里';
 
   // IO ring
   const ioC = 0x3b3324, ioE = 0x6d5c35;
-  g.add(bx(19.3, 0.14, 0.85, 0, 0.05, -9.2, ioC, {edge:ioE, eop:0.45}));
-  g.add(bx(19.3, 0.14, 0.85, 0, 0.05,  9.2, ioC, {edge:ioE, eop:0.45}));
-  g.add(bx(0.85, 0.14, 19.3, -9.2, 0.05, 0, ioC, {edge:ioE, eop:0.45}));
-  g.add(bx(0.85, 0.14, 19.3,  9.2, 0.05, 0, ioC, {edge:ioE, eop:0.45}));
+  const ioLab = 'IO ring · 沿边界一圈的 IO 单元与 pad · 占掉四边各约 1 格，core 只能是它里面那块';
+  ioG.add(tag(bx(19.3, 0.14, 0.85, 0, 0.05, -9.2, ioC, {edge:ioE, eop:0.45}), ioLab));
+  ioG.add(tag(bx(19.3, 0.14, 0.85, 0, 0.05,  9.2, ioC, {edge:ioE, eop:0.45}), ioLab));
+  ioG.add(tag(bx(0.85, 0.14, 19.3, -9.2, 0.05, 0, ioC, {edge:ioE, eop:0.45}), ioLab));
+  ioG.add(tag(bx(0.85, 0.14, 19.3,  9.2, 0.05, 0, ioC, {edge:ioE, eop:0.45}), ioLab));
 
   // macros
   const macs = [
@@ -778,9 +1071,11 @@ function buildOverview(){
     [-6.2,  6.2, 3.0, 2.2], [ 6.0,  6.4, 3.4, 2.6]
   ];
   const macCenters = [];
-  macs.forEach(function(m){
-    const b = bx(m[2], 1.05, m[3], m[0], 0.52, m[1], 0x1b3247, {edge:0x4fd1c5, eop:0.42, r:0.5, m:0.35});
-    g.add(b);
+  macs.forEach(function(m, i){
+    const b = bx(m[2], 1.05, m[3], m[0], 0.52, m[1], 0x1b3247,
+      {edge:0x4fd1c5, eop:0.42, r:0.5, m:0.35});
+    macG.add(tag(b, 'macro ' + (i + 1) + ' · ' + m[2].toFixed(1) + '×' + m[3].toFixed(1) +
+      ' · 硬核（SRAM/PHY）· 位置由 floorplan 定死，placement 只能绕开它放单元'));
     macCenters.push([m[0], m[1]]);
   });
 
@@ -790,9 +1085,10 @@ function buildOverview(){
   for(let x = -8.1; x <= 8.1; x += stepX) xs.push(x);
   for(let z = -8.0; z <= 8.0; z += stepZ) zs.push(z);
   const count = xs.length * zs.length;
-  const im = new THREE.InstancedMesh(boxGeo, new THREE.MeshStandardMaterial({roughness:0.6, metalness:0.3}), count);
+  const im = new THREE.InstancedMesh(boxGeo,
+    new THREE.MeshStandardMaterial({roughness:0.6, metalness:0.3}), count);
   const col = new THREE.Color();
-  let idx = 0;
+  let idx = 0, placed = 0;
   const palette = [0x2b4763, 0x33587a, 0x26405a, 0x2f5372];
   for(let zi = 0; zi < zs.length; zi++){
     for(let xi = 0; xi < xs.length; xi++){
@@ -803,6 +1099,7 @@ function buildOverview(){
         if(Math.abs(x - m[0]) < m[2]/2 + 0.22 && Math.abs(z - m[1]) < m[3]/2 + 0.22){ inMac = true; break; }
       }
       const h = inMac ? 0.001 : rnd(0.16, 0.34);
+      if(!inMac) placed++;
       dummy.position.set(x, h/2 + 0.02, z);
       dummy.scale.set(inMac ? 0.001 : 0.40, h, inMac ? 0.001 : 0.50);
       dummy.rotation.set(0, 0, 0);
@@ -815,36 +1112,79 @@ function buildOverview(){
   }
   im.instanceMatrix.needsUpdate = true;
   if(im.instanceColor) im.instanceColor.needsUpdate = true;
-  g.add(im);
+  cellG.add(tag(im, '标准单元阵列 · 共 ' + placed + ' 个 · macro 附近自动留空（那是 halo/keepout，不是浪费）'));
 
   // power grid
   for(let i = -3; i <= 3; i++){
-    g.add(bx(0.13, 0.035, 16.6, i * 2.6, 0.42, 0, 0x1f7a6e, {tr:true, op:0.5}));
+    pgG.add(tag(bx(0.13, 0.035, 16.6, i * 2.6, 0.42, 0, 0x1f7a6e, {tr:true, op:0.5}),
+      'stripe M8 纵向 · 与 power plan 定的 pitch 一致 · 单元必须落在有电源覆盖的区域'));
   }
   for(let i = -3; i <= 3; i++){
-    g.add(bx(16.6, 0.035, 0.13, 0, 0.46, i * 2.6, 0x8a6b32, {tr:true, op:0.35}));
+    pgG.add(tag(bx(16.6, 0.035, 0.13, 0, 0.46, i * 2.6, 0x8a6b32, {tr:true, op:0.35}),
+      'stripe M9 横向 · 与纵向交叉成网 · 交叉处是电流汇聚点'));
   }
 
   // flylines
-  const fl = new THREE.Group();
   const pairs = [[0,1],[0,2],[1,3],[2,3],[0,3],[1,2]];
   pairs.forEach(function(p){
     const a = macCenters[p[0]], b = macCenters[p[1]];
-    fl.add(polyline([[a[0], 0.58, a[1]], [b[0], 0.58, b[1]]], 0x5aa9f7, 0.16));
+    flG.add(tag(polyline([[a[0], 0.58, a[1]], [b[0], 0.58, b[1]]], 0x5aa9f7, 0.16),
+      'macro 间飞线 · 长度是 placement 要优化的目标之一 · 连线越多越长，绕线越难'));
   });
-  g.add(fl);
 
-  g.userData.fl = fl;
+  g.userData.fl = flG;
+
+  /* 剥层顺序：从"结果层"往里剥 —— 飞线 → 电源网 → 单元 → macro → IO。
+     用 off[] 而不是一个 depth 计数，学员可以直接点某一层，
+     不必按顺序剥（比如只想问"没有 IO ring 会怎样"）。 */
+  const ORDER = [flG, pgG, cellG, macG, ioG];
+  const NAME  = ['macro 间飞线', '电源 stripe', '标准单元阵列', 'macro', 'IO ring'];
+  const off = [false, false, false, false, false];
+  function applyDepth(){ ORDER.forEach(function(lay, i){ lay.visible = !off[i]; }); }
+  applyDepth();
+
+  ORDER.forEach(function(lay, i){
+    lay.traverse(function(o){
+      if(!o.userData.label) return;
+      o.userData.label += ' · 〔点一下剥掉「' + NAME[i] + '」〕';
+      o.userData.click = true;
+      o.userData.onClick = function(){ off[i] = !off[i]; applyDepth(); };
+    });
+  });
+
   return {
     group: g,
     cam: {p:[17, 23, 21], t:[0, 0.4, 0]},
-    tick: function(t){
-      g.rotation.y = Math.sin(t * 0.00007) * 0.16;
-    },
+    tick: function(){},
     stat: function(){
-      return 'die 20×20 · macro ×4 · std cell ' + idx + ' · IO ring';
+      const peeled = off.filter(Boolean).length;
+      if(peeled === 0){
+        return 'die 20×20 · macro ×4 · std cell ' + placed +
+               ' · IO ring · <b>点任一部件可剥掉它那层</b>';
+      }
+      const left = NAME.filter(function(n, i){ return !off[i]; });
+      if(!left.length){
+        return '空 die —— 五层全剥掉，<b>这就是"还没做 placement"的样子</b>：只有一块硅，什么也没放';
+      }
+      return '已剥掉 <b>' + peeled + '</b> 层（' +
+             NAME.filter(function(n, i){ return off[i]; }).join('、') +
+             '）· 剩 ' + left.length + ' 层：' + left.join(' / ');
     },
-    legend: ''
+    controls: [
+      {type:'button', label:'剥掉一层', cool:420, on:function(){
+        for(let i = 0; i < ORDER.length; i++){
+          if(!off[i]){ off[i] = true; applyDepth(); return; }
+        }
+      }},
+      {type:'button', label:'↺ 全部装回', cool:420, on:function(){
+        for(let i = 0; i < off.length; i++) off[i] = false;
+        applyDepth();
+      }}
+    ],
+    legend: '<div style="color:#4fd1c5">■ macro</div>' +
+            '<div style="color:#5b96c4">■ 标准单元</div>' +
+            '<div style="color:#1f7a6e">▮ 电源 stripe</div>' +
+            '<div style="color:#6d5c35">■ IO ring</div>'
   };
 }
 
@@ -1026,7 +1366,10 @@ function buildLegal(){
     items.push({
       x: rnd(-W/2 + 0.3, W/2 - 0.6),
       y: rnd(0.5, 0.95),
-      z: rnd(z0 - rh * 0.5 - 0.15, z0 + (nR - 1) * rh + rh * 0.5 + 0.15),
+      /* z 必须落在 core 内：原来上下各溢出半个 row，是为了"乱摆"的视觉随机感，
+         但现在要判定合法性，初始就在 core 外会让"一碰就红"变成假 bug。
+         只留 row 内部 ±0.4 行的抖动，保证乱摆仍明显、判据却从合法基线出发。 */
+      z: rnd(z0 - rh * 0.4, z0 + (nR - 1) * rh + rh * 0.4),
       w: sw * (wide ? 2 : 1)
     });
   }
@@ -1068,14 +1411,37 @@ function buildLegal(){
     });
   }
 
-  items.forEach(function(it){
+  items.forEach(function(it, i){
+    /* 记下"乱摆的原始位置"与"合法化目标位置"：重置要靠它们才回得去，
+       否则手拖几下、再点执行合法化，轨迹和位移数就全乱了 */
+    it.ox = it.x; it.oz = it.z; it.oy = it.y;
+    it.t0x = it.tx; it.t0z = it.tz;
     it.mesh = bx(it.w - 0.05, 0.34, rh - 0.2, it.x, it.y, it.z, 0x35608a,
       {edge:0x4a7ba8, eop:0.35, r:0.55});
+    /* 单元本体必须能单独改色（合法/越界两种状态），所以绕开 mat() 缓存 */
+    it.mat = matDyn(0x35608a, {r:0.55});
+    it.mesh.material = it.mat;
     g.add(it.mesh);
     it.trail = polyline([[it.x, it.y, it.z], [it.tx, 0.2, it.tz]], 0xf3b45a, 0.22);
     it.trail.visible = false;
     g.add(it.trail);
+    it.idx = i;
+    /* 学员自己拖：只有拖过才进入"手摆"模式，不再跟合法化动画走 */
+    tag(it.mesh, '', {
+      drag: true,
+      onDrag: function(o){ it.manual = true; onManualMove(it, o); },
+      onDragEnd: function(){ refresh(); }
+    });
   });
+
+  /* ---- 站位坐标尺子 ----
+     真实 legalizer 里单元只能站在 site 上（站位离散，"差半个 site"不存在），
+     所以不合法只有两条：① 跑出 core ② 同一行里抢同一个 site。
+     拖动时直接吸附到最近的 site（磁吸），学员才能亲手体会"站位是离散的"。
+     原来那版用"离最近网格的距离 < 0.42×site"判越界是错的：Math.round 取最近，
+     距离最大只有半个 site，永远跳不过阈值 —— 拖多远都判"合法"。 */
+  const siteOf = function(x){ return Math.round((x + W/2 - sw/2) / sw); };
+  const rowOf  = function(z){ return Math.round((z - z0) / rh); };
 
   const st = {t: 0, running: false};
   function apply(){
@@ -1084,11 +1450,16 @@ function buildLegal(){
     const pos = [];
     for(let i = 0; i < items.length; i++){
       const it = items[i];
+      /* 手拖过的单元不被合法化动画拉回去 —— 否则学员刚摆好就被冲掉 */
+      if(it.manual){
+        pos.push({x: it.mesh.position.x, z: it.mesh.position.z, w: it.w, it: it});
+        continue;
+      }
       const x = it.x + (it.tx - it.x) * e;
       const z = it.z + (it.tz - it.z) * e;
       const y = it.y + (0.2 - it.y) * e;
       it.mesh.position.set(x, y, z);
-      pos.push({x:x, z:z, w:it.w});
+      pos.push({x:x, z:z, w:it.w, it: it});
       disp += Math.abs(it.tx - it.x);
     }
     for(let i = 0; i < pos.length; i++){
@@ -1102,6 +1473,105 @@ function buildLegal(){
     st.pairs = pairs;
     st.disp = disp / items.length / sw;
     st.done = e > 0.995;
+    refresh();
+  }
+
+  /* ---- 手拖模式：把单元拖到任意位置，实时看它合法不合法 ----
+     判据在上面 siteOf/rowOf 处已说明：越界 = 出 core，叠 = 同行抢同一 site。 */
+  const snapX  = function(x){ return -W/2 + sw/2 + siteOf(x) * sw; };
+  const snapZ  = function(z){ return z0 + rowOf(z) * rh; };
+  /* 磁吸范围：允许拖出 core 外一格，再远就夹住 —— 拖太远单元会飞到画布
+     外面，学员既看不到它也读不到它为什么红。一格足够说明"出界了"。 */
+  const clampSite = function(si, span){
+    return Math.max(-1, Math.min(nS + 1 - span, si));
+  };
+
+  function onManualMove(it, o){
+    st.running = false;
+    st.t = 1;
+    const p = it.mesh.position;
+    const si = clampSite(siteOf(p.x), it.span);
+    const ri = Math.max(-1, Math.min(nR, rowOf(p.z)));
+    p.x = -W/2 + sw/2 + si * sw;
+    p.z = z0 + ri * rh;
+    p.y = 0.2;
+    refresh();
+  }
+
+  /* 每次状态变化重算：每个单元的合法性 + 全局统计 */
+  function refresh(){
+    const live = [];
+    items.forEach(function(it){
+      const p = it.mesh.position;
+      const si = siteOf(p.x), ri = rowOf(p.z);
+      it.si = si; it.ri = ri;
+      it.inCore = si >= 0 && si + it.span <= nS && ri >= 0 && ri < nR;
+      live.push({it: it, x: p.x, z: p.z, w: it.w});
+    });
+
+    /* 叠对：x 上有交叠且在同一行。这里不分手摆/自动，谁压谁都是真叠。
+       同时记下"压在谁身上"—— 只说"压到别人了"学员找不到对手是哪一个。 */
+    let overlap = 0;
+    const marked = new Set();
+    const rival = new Map();
+    for(let i = 0; i < live.length; i++){
+      for(let j = i + 1; j < live.length; j++){
+        const a = live[i], b = live[j];
+        if(Math.abs(a.x - b.x) < (a.w + b.w) / 2 - 0.02 &&
+           Math.abs(a.z - b.z) < rh - 0.3){
+          overlap++;
+          marked.add(a.it.idx); marked.add(b.it.idx);
+          if(!rival.has(a.it.idx)) rival.set(a.it.idx, b.it.idx);
+          if(!rival.has(b.it.idx)) rival.set(b.it.idx, a.it.idx);
+        }
+      }
+    }
+
+    let nOk = 0, nBad = 0;
+    items.forEach(function(it){
+      if(!it.manual){ it.mat.color.set(0x35608a); return; }
+      const outCore = !it.inCore;
+      const clash = marked.has(it.idx);
+      const valid = !outCore && !clash;
+      if(valid) nOk++; else nBad++;
+      it.mat.color.set(valid ? 0x2f9c8b : 0xd9534f);
+      let why;
+      if(outCore){
+        why = '〔越界：这个 site 已经在 core 外面了〕';
+      }else if(clash){
+        const r = rival.get(it.idx);
+        why = '〔压到 cell #' + (r === undefined ? '?' : (r + 1)) +
+              ' 了：同一行抢同一个 site〕';
+      }else{
+        why = '〔合法：站在 site 上、row 对、不压人〕';
+      }
+      it.mesh.userData.label =
+        'cell #' + (it.idx + 1) + ' · 宽 ' + (it.span === 2 ? '2 site' : '1 site') +
+        ' · ' + why + ' · 现占 site ' + (it.si + 1) +
+        (it.span === 2 ? '–' + (it.si + 2) : '') + ' / row ' + (it.ri + 1);
+    });
+
+    items.forEach(function(it){
+      if(it.manual) return;
+      const clash = marked.has(it.idx);
+      /* 自动单元的 label 要跟状态走：合法化跑完还写"乱摆中"是错的，
+         学员明明看到它整整齐齐排好了。合法化结束后顺便报出站位，
+         这样悬停任何一个单元都能读出它站在 site 几 / row 几。 */
+      if(st.done && !st.running){
+        it.mesh.userData.label =
+          'cell #' + (it.idx + 1) + ' · 宽 ' + (it.span === 2 ? '2 site' : '1 site') +
+          ' · 〔已合法化〕 · site ' + (it.si + 1) +
+          (it.span === 2 ? '–' + (it.si + 2) : '') + ' / row ' + (it.ri + 1) +
+          ' · 也可以拖它试试';
+      }else{
+        it.mesh.userData.label =
+          'cell #' + (it.idx + 1) + ' · 宽 ' + (it.span === 2 ? '2 site' : '1 site') +
+          ' · 〔' + (clash ? '乱摆中，正压着别人' : '乱摆中') +
+          '〕 · 拖我一下，会自动吸到最近的 site';
+      }
+    });
+
+    st.nOk = nOk; st.nBad = nBad; st.overlap = overlap;
   }
   apply();
 
@@ -1116,29 +1586,82 @@ function buildLegal(){
       }
     },
     stat: function(){
+      if(st.nOk || st.nBad){
+        return '手摆 <b>' + (st.nOk + st.nBad) + '</b> 个 · 合法 <b style="color:#2fbf8f">' + st.nOk +
+               '</b> · 越界/叠 <b style="color:#d9534f">' + st.nBad + '</b>' +
+               ' · <b>拖单元出界试试</b>';
+      }
       return '重叠 <b>' + st.pairs + '</b> 对 · 平均位移 <b>' + st.disp.toFixed(1) +
              '</b> site · 进度 <b>' + Math.round(st.t * 100) + '%</b>' +
-             (st.done ? ' · 已合法' : '');
+             (st.done ? ' · 已合法' : '') + ' · <b>也可以直接拖单元</b>';
     },
     controls: [
-      {type:'button', label:'执行合法化', on:function(){ st.running = true; }, cool:1500},
+      {type:'button', label:'执行合法化', on:function(){
+        /* 把"当前实际位置"当成起点，重新算一遍合法化 —— 学员自己拖歪的单元
+           也应该被合法化拉回合法站位，这才是工具在干的事。目标位置重算：
+           越界的夹回 core 内，压人的挪到同 row 最近的空位。 */
+        const used = [];
+        for(let r = 0; r < nR; r++) used.push(new Array(nS).fill(false));
+        items.forEach(function(it){
+          it.manual = false;
+          it.x = it.mesh.position.x; it.z = it.mesh.position.z; it.y = it.mesh.position.y;
+          it.tx = it.x; it.tz = it.z;
+        });
+        /* 先按行号分组，再按 x 排序依次占位 —— 与建场景时同一套算法 */
+        for(let r = 0; r < nR; r++){
+          const list = items.filter(function(it){
+            return Math.max(0, Math.min(nR - 1, rowOf(it.z))) === r;
+          }).sort(function(a, b){ return a.x - b.x; });
+          list.forEach(function(it){
+            let idx = Math.max(0, Math.min(nS - it.span, siteOf(it.x)));
+            const free = function(c){
+              if(c < 0 || c + it.span > nS) return false;
+              for(let k = 0; k < it.span; k++){ if(used[r][c + k]) return false; }
+              return true;
+            };
+            let found = -1;
+            for(let d = 0; d < nS && found < 0; d++){
+              const cands = [idx - d, idx + d];
+              for(let k = 0; k < 2; k++){ if(free(cands[k])){ found = cands[k]; break; } }
+            }
+            if(found < 0){ for(let c = 0; c < nS; c++){ if(free(c)){ found = c; break; } } }
+            if(found < 0) found = idx;
+            for(let k = 0; k < it.span; k++) used[r][found + k] = true;
+            it.tx = -W/2 + sw/2 + found * sw + (it.span - 1) * sw / 2;
+            it.tz = z0 + r * rh;
+          });
+        }
+        st.t = 0; st.running = true; apply();
+      }, cool:1500},
       {type:'button', label:'重置', on:function(){
+        items.forEach(function(it){
+          it.manual = false;
+          it.x = it.ox; it.z = it.oz; it.y = it.oy;
+          it.tx = it.t0x; it.tz = it.t0z;
+        });
         st.t = 0; st.running = false; apply();
       }},
       {type:'toggle', label:'显示位移轨迹', value:false, on:function(v){
         items.forEach(function(it){ it.trail.visible = v; });
       }}
     ],
-    legend: '<div style="color:#f3b45a">— 位移路径</div><div style="color:#4a7ba8">■ cell</div>'
+    legend: '<div style="color:#f3b45a">— 位移路径</div>' +
+            '<div style="color:#2f9c8b">■ 合法 cell</div>' +
+            '<div style="color:#d9534f">■ 越界 / 叠住</div>'
   };
 }
 
-/* ---------------- 场景 5：HPWL ---------------- */
+/* ---------------- 场景 5：HPWL ----------------
+   原来是"死"的：12 个 pin 位置写死，HPWL 在 build 时算成一个常量，
+   学员只能开关包围盒看个热闹，摸不到 HPWL 真正的意思。
+   改成每个 pin 可拖、每次移动全量重算，学员才能亲手体会：
+   把 pin 往一堆拽 → 框变小 → HPWL 降；把 pin 甩到远处 → 框被一条边撑开 → HPWL 暴涨。 */
 function buildWire(){
   const g = new THREE.Group();
-  g.add(bx(15.6, 0.06, 10.8, 0, -0.03, 0, 0x152537, {edge:0x2d4761, eop:0.6}));
+  const DW = 15.6, DD = 10.8;
+  g.add(bx(DW, 0.06, DD, 0, -0.03, 0, 0x152537, {edge:0x2d4761, eop:0.6}));
 
-  const nodes = [
+  const HOME = [
     [-5.6, -3.2], [-4.2, 2.8], [-1.2, -1.0], [0.6, 3.6], [2.4, -3.6],
     [4.8, 1.2], [5.9, -2.0], [-2.6, 4.3], [1.0, 0.2], [3.4, 4.1],
     [-6.0, 0.4], [6.2, 3.2]
@@ -1146,57 +1669,125 @@ function buildWire(){
   const nets = [[0,1,2,8],[3,4,5,8],[6,7,2],[9,10,11,5],[1,8,9],[0,10,6]];
   const netColors = [0x5aa9f7, 0x3fd6c4, 0xf3b45a, 0xa78bfa, 0x7fd1ff, 0x64e0a8];
 
-  nodes.forEach(function(n, i){
-    const m = bx(0.44, 0.26, 0.44, n[0], 0.13, n[1], 0x2f5170, {edge:0x4a7ba8, eop:0.4, r:0.5});
-    g.add(m);
-    g.add(bx(0.1, 0.14, 0.1, n[0], 0.32, n[1], 0x9ecbfb, {r:0.3, m:0.6}));
+  /* pin 的位置要能改，所以不能再用 HOME 里的常量 —— 每个 pin 存一份活的坐标 */
+  const pins = HOME.map(function(n, i){
+    return {x: n[0], z: n[1], hx: n[0], hz: n[1], idx: i};
+  });
+  /* 每个 pin 挂在哪几条 net 上：拖的时候只重算这几条，不然 6 条全建一遍会卡 */
+  const pinNets = pins.map(function(){ return []; });
+
+  pins.forEach(function(pn, i){
+    const grp = new THREE.Group();
+    grp.position.set(pn.x, 0, pn.z);
+    /* 单元本体 */
+    const body = bx(0.52, 0.26, 0.52, 0, 0.13, 0, 0x2f5170, {edge:0x4a7ba8, eop:0.45, r:0.5});
+    /* pin 针脚：细长条，单独建材质（要做悬停高亮） */
+    const pinM = matDyn(0x9ecbfb, {r:0.28, m:0.55});
+    const stub = new THREE.Mesh(boxGeo, pinM);
+    stub.scale.set(0.12, 0.2, 0.12);
+    stub.position.set(0, 0.34, 0);
+    /* 可拾取范围放大：pin 针脚在屏幕上不到 8px，直接点几乎点不中。
+       用一片不可见的大薄片当靶心，学员点/拖"那个方块"就行。 */
+    const hit = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({visible: false}));
+    hit.scale.set(0.86, 0.5, 0.86);
+    hit.position.set(0, 0.2, 0);
+    grp.add(body); grp.add(stub); grp.add(hit);
+    /* 拖拽时整体移动 group，所以 tag 在 group 上，靶心是它的一部分 */
+    g.add(grp);
+    pn.grp = grp; pn.pinMat = pinM; pn.stub = stub;
+    tag(grp, '', {
+      drag: true,
+      onDrag: function(){ pn.x = grp.position.x; pn.z = grp.position.z; rebuildNets(); },
+      onDragEnd: function(){ pn.x = grp.position.x; pn.z = grp.position.z; rebuildNets(); }
+    });
   });
 
+  /* net 的线全部按当前 pin 坐标现建；重建时 clear 后重加（6 条 net × 几条线，
+     量很小，不必做增量更新 —— 增量更新反而容易漏掉"box 变小后旧线还在"的残影） */
   const spines = new THREE.Group();
   const bboxes = new THREE.Group();
+  g.add(spines); g.add(bboxes);
+
   let hpwl = 0;
+  let netStat = [];   // 每条 net 的 {len, xw, zw, idxs}
 
-  nets.forEach(function(net, ni){
-    const pts = net.map(function(i){ return {x:nodes[i][0], z:nodes[i][1]}; });
-    const xs = pts.map(function(p){ return p.x; });
-    const zs = pts.map(function(p){ return p.z; });
-    const xmin = Math.min.apply(null, xs), xmax = Math.max.apply(null, xs);
-    const zmin = Math.min.apply(null, zs), zmax = Math.max.apply(null, zs);
-    const zc = (zmin + zmax) / 2;
-    const c = netColors[ni % netColors.length];
-    hpwl += (xmax - xmin) + (zmax - zmin);
+  function rebuildNets(){
+    while(spines.children.length) spines.remove(spines.children[0]);
+    while(bboxes.children.length) bboxes.remove(bboxes.children[0]);
+    hpwl = 0; netStat = [];
 
-    spines.add(polyline([[xmin, 0.42, zc], [xmax, 0.42, zc]], c, 0.85));
-    pts.forEach(function(p){
-      spines.add(polyline([[p.x, 0.42, zc], [p.x, 0.42, p.z]], c, 0.55));
+    nets.forEach(function(net, ni){
+      const pts = net.map(function(i){ return {x: pins[i].x, z: pins[i].z}; });
+      const xs = pts.map(function(p){ return p.x; });
+      const zs = pts.map(function(p){ return p.z; });
+      const xmin = Math.min.apply(null, xs), xmax = Math.max.apply(null, xs);
+      const zmin = Math.min.apply(null, zs), zmax = Math.max.apply(null, zs);
+      const xw = xmax - xmin, zw = zmax - zmin;
+      const zc = (zmin + zmax) / 2;
+      const c = netColors[ni % netColors.length];
+      hpwl += xw + zw;
+      netStat.push({len: xw + zw, xw: xw, zw: zw, ni: ni, n: net.length});
+
+      /* 干线：走 bounding box 的水平中线，是 HPWL 的几何解释之一 */
+      if(xw > 0.01) spines.add(polyline([[xmin, 0.42, zc], [xmax, 0.42, zc]], c, 0.85));
+      pts.forEach(function(p){
+        if(Math.abs(p.z - zc) > 0.01) spines.add(polyline([[p.x, 0.42, zc], [p.x, 0.42, p.z]], c, 0.55));
+      });
+
+      const rect = [[xmin, zmin], [xmax, zmin], [xmax, zmax], [xmin, zmax]];
+      for(let k = 0; k < 4; k++){
+        const a = rect[k], b = rect[(k + 1) % 4];
+        bboxes.add(polyline([[a[0], 0.07, a[1]], [b[0], 0.07, b[1]]], c, 0.7));
+      }
     });
 
-    const rect = [[xmin, zmin], [xmax, zmin], [xmax, zmax], [xmin, zmax]];
-    for(let k = 0; k < 4; k++){
-      const a = rect[k], b = rect[(k + 1) % 4];
-      bboxes.add(polyline([[a[0], 0.07, a[1]], [b[0], 0.07, b[1]]], c, 0.7));
-    }
-  });
+    /* 每条 net 的 HPWL 挂到 net 上，供悬停读；同时刷新 pin 的 label */
+    pins.forEach(function(pn, i){
+      const mine = [];
+      nets.forEach(function(net, ni){ if(net.indexOf(i) >= 0) mine.push(ni + 1); });
+      const maxN = netStat.reduce(function(a, b){ return b.len > a.len ? b : a; }, netStat[0]);
+      pn.grp.userData.label =
+        'pin #' + (i + 1) + ' · 在 net ' + mine.join('/') + ' 上' +
+        ' · 坐标 (' + pn.x.toFixed(1) + ', ' + pn.z.toFixed(1) + ')' +
+        ' · 〔拖我，看 HPWL 怎么变〕';
+    });
+  }
 
-  g.add(spines); g.add(bboxes);
+  rebuildNets();
 
   return {
     group: g,
     cam: {p:[1.0, 12, 12], t:[0, 0.35, 0]},
     tick: function(){},
     stat: function(){
-      return '总 HPWL <b>' + hpwl.toFixed(1) + '</b> · 6 条 net · 平均 <b>' +
-             (hpwl / 6).toFixed(1) + '</b> · 12 pins';
+      const worst = netStat.reduce(function(a, b){ return b.len > a.len ? b : a; }, netStat[0]);
+      return '总 HPWL <b>' + hpwl.toFixed(1) + '</b> · 平均 <b>' +
+             (hpwl / 6).toFixed(1) + '</b> · 最长 net <b style="color:#f3b45a">' +
+             (worst ? worst.ni + 1 : 1) + '（' + (worst ? worst.len.toFixed(1) : '0') + '）</b>' +
+             ' · <b>拖 pin 试试</b>';
     },
     controls: [
       {type:'toggle', label:'HPWL 包围盒', value:true, on:function(v){ bboxes.visible = v; }},
-      {type:'toggle', label:'干线近似布线', value:true, on:function(v){ spines.visible = v; }}
+      {type:'toggle', label:'干线近似布线', value:true, on:function(v){ spines.visible = v; }},
+      {type:'button', label:'↺ pin 归位', on:function(){
+        pins.forEach(function(pn){
+          pn.x = pn.hx; pn.z = pn.hz;
+          pn.grp.position.set(pn.hx, 0, pn.hz);
+        });
+        rebuildNets();
+      }}
     ],
-    legend: '<div style="color:#5aa9f7">— net</div><div style="color:#6f8094">▢ bounding box</div>'
+    legend: '<div style="color:#5aa9f7">— net</div>' +
+            '<div style="color:#6f8094">▢ bounding box</div>' +
+            '<div style="color:#9ecbfb">◆ pin（可拖）</div>'
   };
 }
 
-/* ---------------- 场景 6：拥塞 ---------------- */
+/* ---------------- 场景 6：拥塞 ----------------
+   原来 3 个热点位置写死，学员只能开关"拥塞/密度"看颜色变。
+   改成：点任意 gcell 就埋一颗 macro，热点立刻在那儿爆开 ——
+   macro 出口是布线需求最集中的地方，这是 congestion 最真实的成因。
+   埋完可以拖它走，看热点跟着走；再点一次把它拔掉，看热点怎么散掉。 */
 function buildCong(){
   const g = new THREE.Group();
   const cols = 15, rows = 9, tile = 0.92;
@@ -1213,20 +1804,66 @@ function buildCong(){
   const cB = new THREE.Color(0xf3b45a);
   const cC = new THREE.Color(0xef6b6b);
   const tmp = new THREE.Color();
-  const hs = [
+
+  /* 底噪热点：代表"本来就有的拥塞"，是场景的默认背景 */
+  const base = [
     {x:-2.6, z:-1.4, r:1.75, a:0.80},
     {x: 3.5, z: 1.9, r:1.45, a:0.72},
     {x:-0.3, z: 3.4, r:1.20, a:0.55}
   ];
+  /* 学员埋的 macro：每颗自己就是一个热点源，半径比底噪小、峰值更高 ——
+     macro 出口的拥塞是"尖"的，不是一片糊的 */
+  const placed = [];
   let mode = 'cong';
 
+  /* gcell 中心坐标 */
+  const cx = function(i){ return -W/2 + tile/2 + i * tile; };
+  const cz = function(j){ return -D/2 + tile/2 + j * tile; };
+
+  /* 一块不可见的抓取面：点/拖都落在这层上，再换算成 gcell 行列号。
+     直接对 InstancedMesh 做拾取也行，但换算 instanceId → 行列需要额外查表，
+     而且实例柱高不一，点在柱顶和柱底算出的 gcell 会差一格。 */
+  const grader = new THREE.Mesh(
+    new THREE.PlaneGeometry(W, D),
+    new THREE.MeshBasicMaterial({visible: false})
+  );
+  grader.rotation.x = -Math.PI / 2;
+  grader.position.y = 0.5;
+  g.add(grader);
+
+  /* macro 实体：一颗小方块浮在对应 gcell 上方，一眼看出埋在哪 */
+  const macG = new THREE.Group();
+  g.add(macG);
+
+  function cellAtLocal(x, z){
+    const i = Math.round((x + W/2 - tile/2) / tile);
+    const j = Math.round((z + D/2 - tile/2) / tile);
+    if(i < 0 || i >= cols || j < 0 || j >= rows) return null;
+    return {i: i, j: j};
+  }
+  /* hitInfo 里是世界坐标，g 没有位移但可能被旋转过，
+     所以要做一次 worldToLocal 才能在 g 的局部坐标里比格子。 */
+  const _p3 = new THREE.Vector3();
+  function cellUnderPointer(){
+    if(!hitInfo.valid) return null;
+    _p3.set(hitInfo.x, hitInfo.y, hitInfo.z);
+    g.worldToLocal(_p3);
+    return cellAtLocal(_p3.x, _p3.z);
+  }
+
   function field(i, j){
-    const x = -W/2 + tile/2 + i * tile;
-    const z = -D/2 + tile/2 + j * tile;
+    const x = cx(i), z = cz(j);
     let v = 0.16;
-    for(let k = 0; k < hs.length; k++){
-      const d = Math.hypot(x - hs[k].x, z - hs[k].z);
-      v = Math.max(v, 0.16 + hs[k].a * Math.exp(-(d * d) / (2 * hs[k].r * hs[k].r)));
+    for(let k = 0; k < base.length; k++){
+      const d = Math.hypot(x - base[k].x, z - base[k].z);
+      v = Math.max(v, 0.16 + base[k].a * Math.exp(-(d * d) / (2 * base[k].r * base[k].r)));
+    }
+    /* 学员埋的 macro：额外叠一层更尖的高斯 */
+    for(let k = 0; k < placed.length; k++){
+      const p = placed[k];
+      const d = Math.hypot(x - cx(p.i), z - cz(p.j));
+      const rr = p.r;
+      v = Math.max(v, 0.16 + p.a * Math.exp(-(d * d) / (2 * rr * rr)));
     }
     const n = Math.sin(i * 1.7 + j * 0.9) * Math.cos(i * 0.6 - j * 1.3);
     if(mode === 'cong'){
@@ -1237,13 +1874,17 @@ function buildCong(){
     return Math.max(0.02, Math.min(1, v));
   }
 
+  let peak = 0, nHot = 0;
   function apply(){
     let idx = 0;
+    peak = 0; nHot = 0;
     for(let j = 0; j < rows; j++){
       for(let i = 0; i < cols; i++){
         const v = field(i, j);
+        if(v > peak) peak = v;
+        if(v > 0.72) nHot++;
         const h = 0.03 + v * 1.15;
-        dummy.position.set(-W/2 + tile/2 + i * tile, h/2, -D/2 + tile/2 + j * tile);
+        dummy.position.set(cx(i), h/2, cz(j));
         dummy.scale.set(tile - 0.09, h, tile - 0.09);
         dummy.rotation.set(0, 0, 0);
         dummy.updateMatrix();
@@ -1256,25 +1897,116 @@ function buildCong(){
     }
     im.instanceMatrix.needsUpdate = true;
     if(im.instanceColor) im.instanceColor.needsUpdate = true;
+
+    /* macro 实体跟着 placed 走 */
+    while(macG.children.length) macG.remove(macG.children[0]);
+    placed.forEach(function(p, k){
+      const m = bx(tile * 0.62, 0.42, tile * 0.62, cx(p.i), 0.24, cz(p.j),
+        0x1b3247, {edge:0x9ecbfb, eop:0.7, r:0.45, m:0.4});
+      macG.add(m);
+      /* 光晕：半透明圆盘，标出"这颗 macro 把周围几格都带热了" */
+      const halo = new THREE.Mesh(
+        new THREE.CircleGeometry(tile * 2.1, 28),
+        new THREE.MeshBasicMaterial({color:0xef6b6b, transparent:true, opacity:0.14,
+          side:THREE.DoubleSide, depthWrite:false})
+      );
+      halo.rotation.x = -Math.PI / 2;
+      halo.position.set(cx(p.i), 0.62, cz(p.j));
+      macG.add(halo);
+    });
   }
   apply();
+
+  /* 点：埋 / 拔 macro。拖：挪 macro 位置。两者共用同一块抓取面。 */
+  function placeAt(c){
+    if(!c) return;
+    const hit = placed.findIndex(function(p){ return p.i === c.i && p.j === c.j; });
+    if(hit >= 0){
+      placed.splice(hit, 1);
+    }else{
+      if(placed.length >= 6) placed.shift();   // 最多 6 颗，再多就挤成一片看不清
+      placed.push({i: c.i, j: c.j, r: tile * 1.5, a: 0.95});
+    }
+    apply();
+  }
+
+  /* 抓取面既要能点又要能拖。这里有个陷阱：
+     按在"已有 macro"的格子上时，它算可拖（拖 = 挪位），一旦可拖，骨架会把
+     drag.on 置真、`_down.valid` 变假，点击永远不会触发 —— 于是"再点一下拔掉"
+     永远做不到。
+     解法：macro 那一格也允许拖，但同时记住这是"可能只是点了一下"，
+     在 onDragEnd 里判断本次拖拽位移是否 < 6px：是则当成点击去拔掉。 */
+  const PICK_TOL = 6;
+  const IDLE_LABEL = 'gcell 网格 · 〔点一下埋一颗 macro，再点拔掉〕';
+  let dragging = -1;
+  let downX = 0, downY = 0, lastX = 0, lastY = 0;
+  tag(grader, IDLE_LABEL, {
+    click: true,
+    drag: true,
+    onClick: function(){ placeAt(cellUnderPointer()); },
+    onDragStart: function(){
+      const c = cellUnderPointer();
+      dragging = c ? placed.findIndex(function(q){ return q.i === c.i && q.j === c.j; }) : -1;
+      downX = lastX = pointer.x; downY = lastY = pointer.y;
+      if(dragging < 0) return false;   // 空格子 → 不拖，交给点击去埋
+    },
+    onDrag: function(){
+      if(dragging < 0) return;
+      lastX = pointer.x; lastY = pointer.y;
+      const c = cellUnderPointer();
+      if(!c) return;
+      placed[dragging].i = c.i; placed[dragging].j = c.j;
+      apply();
+    },
+    onDragEnd: function(){
+      /* 几乎没动的"拖"其实就是点：拔掉这颗 macro */
+      if(dragging >= 0 && Math.hypot(lastX - downX, lastY - downY) <= PICK_TOL){
+        placed.splice(dragging, 1);
+        apply();
+      }
+      dragging = -1;
+    }
+  });
+
+  /* 悬停文案要跟着指针走：报当前格的 overflow，并提示这一格能做什么。
+     label 直接写在 tag() 里（不能留空 —— 留空等于"这块网格没有说明"，
+     updateHover 会一路回退到别的物体上，学员永远看不到提示）。 */
+  function refreshGraderLabel(){
+    const c = cellUnderPointer();
+    if(!c){ grader.userData.label = IDLE_LABEL; return; }
+    const v = field(c.i, c.j);
+    const occupied = placed.some(function(p){ return p.i === c.i && p.j === c.j; });
+    grader.userData.label =
+      'gcell (' + (c.i + 1) + ', ' + (c.j + 1) + ') · overflow <b>' +
+      Math.round(v * 100) + '%</b> · ' +
+      (occupied ? '〔这里已有 macro，点一下拔掉 / 拖它挪位〕'
+                : (v > 0.72 ? '〔这格已经很堵，埋 macro 会更堵〕'
+                            : '〔点一下就在这埋一颗 macro〕'));
+  }
 
   return {
     group: g,
     cam: {p:[0.5, 15, 15], t:[0, 0.4, 0]},
-    tick: function(){
-      if(mode === 'cong') g.rotation.y = Math.sin(performance.now() * 0.00012) * 0.02;
-    },
+    tick: function(){},
+    onHover: function(){ refreshGraderLabel(); },
     stat: function(){
-      return (mode === 'cong' ? '拥塞图' : '密度图') + ' · 135 gcell · 热点 <b>3</b> · overflow 峰值 <b>0.82</b>';
+      return (mode === 'cong' ? '拥塞图' : '密度图') +
+             ' · 热点 <b style="color:#ef6b6b">' + nHot + '</b> 格' +
+             ' · 峰值 <b>' + peak.toFixed(2) + '</b>' +
+             ' · macro <b>' + placed.length + '</b> 颗' +
+             ' · <b>点格子埋/拔，拖它挪位</b>';
     },
     controls: [
       {type:'toggle', label:'切换 拥塞 / 密度', value:false, on:function(v){
         mode = v ? 'density' : 'cong';
         apply();
+      }},
+      {type:'button', label:'↺ 清空 macro', on:function(){
+        placed.length = 0; apply();
       }}
     ],
-    legend: '<div>overflow</div><div class="bar"></div><div>0 · 50% · 100%</div>'
+    legend: '<div>overflow</div><div class="bar"></div><div>0 · 50% · 100%</div>' +
+            '<div style="color:#9ecbfb">■ macro（可拖）</div>'
   };
 }
 
@@ -1553,13 +2285,13 @@ function buildSpecial(){
 
 /* ---------------- 场景注册 ---------------- */
 const SCENES = {
-  overview: {label:'芯片全貌',      title:'Die · Core · Macro · Std Cell',      cap:'芯片的完整层级：IO 环包住 core，macro 占据四角，中间是密密麻麻的标准单元行，蓝线是逻辑飞线。placement 改变的就是这些单元的位置。', build:buildOverview},
+  overview: {label:'芯片全貌',      title:'Die · Core · Macro · Std Cell',      cap:'芯片的完整层级：IO 环包住 core，macro 占据四角，中间是密密麻麻的标准单元行，蓝线是逻辑飞线。悬停任一部件看身份，点一下把这层剥掉——五层剥完就只剩一块裸硅。', build:buildOverview},
   rows:     {label:'Row / Site',    title:'Row · Site · 共享电源轨',            cap:'行式布局的基本单位。橙框在按 site 步进扫描；上下相邻的 row 通过镜像（MX）共享同一条电源轨，所以轨的颜色 VDD/VSS 交替出现。', build:buildRows},
   global:   {label:'全局布局',      title:'Global Placement · 允许重叠',        cap:'拖动「扩散力」，看单元如何从中心聚团逐步摊开。红色是相互重叠的单元——全局阶段允许重叠，这正是它能用连续优化求解的原因。', build:buildGlobal},
-  legal:    {label:'合法化',        title:'Legalization · 消除重叠',            cap:'点「执行合法化」，所有单元按行内最优位置吸附到 site 上，位移最小化。黄色细线是每个单元从全局解到合法位置的位移路径。', build:buildLegal},
-  wire:     {label:'HPWL 线长',     title:'Half Perimeter Wire Length',        cap:'每条 net 用「干线 + 支线」近似布线，外围方框是它的 bounding box。HPWL = 框宽 + 框高，是 placement 阶段最核心的优化代理。', build:buildWire},
+  legal:    {label:'合法化',        title:'Legalization · 消除重叠',            cap:'单元会吸到最近的 site 上。把某个单元拖到 core 外面，它立刻变红（越界）；拖到别的单元头上，也变红（抢同一个 site）。变绿才算合法。也可以点「执行合法化」让工具全部摆好。', build:buildLegal},
+  wire:     {label:'HPWL 线长',     title:'Half Perimeter Wire Length',        cap:'每条 net 用「干线 + 支线」近似布线，外围方框是它的 bounding box。HPWL = 框宽 + 框高。拖任意一个 pin 出去，看总 HPWL 怎么涨——这就是布局要压的量。', build:buildWire},
   timing:   {label:'时序驱动',      title:'Timing-Driven · Net Weighting',     cap:'关掉权重时，关键路径的单元散落在远处、连线在 z 上绕行；打开权重后优化器把它们拉近并拉直，同时非关键单元被挤开一点——代价就是这个。', build:buildTiming},
-  cong:     {label:'拥塞热力图',    title:'Congestion / Density Map',          cap:'柱高与颜色代表该 gcell 的资源占用。红柱是 overflow 热点——通常出现在 macro 出口或单元过密区，是布线能否收敛的先行指标。', build:buildCong},
+  cong:     {label:'拥塞热力图',    title:'Congestion / Density Map',          cap:'柱高与颜色代表该 gcell 的资源占用，红柱是 overflow 热点。点任意格子就在这埋一颗 macro，热点立刻从它周围散开——macro 出口是布线需求最集中的地方，这就是拥塞最真实的成因。', build:buildCong},
   macro:    {label:'Macro Halo',    title:'Macro · Halo · Channel',            cap:'拖「halo 间距」看禁布区如何挤压标准单元的可用通道。halo 太小布线会爆，太大会浪费面积——这是 floorplan 最典型的折中。', build:buildMacro},
   special:  {label:'特殊单元',      title:'Endcap · Well Tap · Decap',          cap:'逻辑单元之外的基础设施：每条 row 两端各一个 endcap，well tap 按最大间距规则均匀撒，白空间用 decap 填上——缺任何一个，DRC 都过不了。', build:buildSpecial}
 };
@@ -1725,6 +2457,7 @@ window.addEventListener('resize', resize);
 
 let prev = performance.now();
 let statClock = 0;
+let hoverClock = 0;
 
 function animate(now){
   const dt = Math.min(now - prev, 60);
@@ -1741,6 +2474,17 @@ function animate(now){
 
   const sc = activeKey ? built[activeKey] : null;
   if(sc && sc.tick) sc.tick(now, dt);
+
+  /* 悬停 90ms 节流：raycast 要遍历整棵场景树，每帧都扫会拖低帧率 */
+  hoverClock += dt;
+  if(hoverClock > 90){
+    hoverClock = 0;
+    /* 场景可以提供一个 onHover 钩子，在每次悬停采样前刷新自己的动态文案
+       （例如拥塞图要报"当前指针在第几格、这格 overflow 多少"）。
+       轮询顺序必须在 updateHover 之前，否则读到的是上一帧的旧文案。 */
+    if(sc && sc.onHover) sc.onHover();
+    updateHover();
+  }
 
   controls.update();
   renderer.render(scn, camera);
@@ -1804,6 +2548,14 @@ requestAnimationFrame(function(t){ prev = t; animate(t); });
       a: 1,
       s: 's-timing',
       e: 'net weighting：w 随 slack 变负而增大（如 (1 − slack/T)^k 或指数形式），把关键 net 的线长项放大，梯度下降自然优先拉近它们。'
+    },
+    {
+      q: '把某个 net 的一个 pin 从单元堆里拖到 die 的另一头，这条 net 的 HPWL 会怎样？',
+      o: ['基本不变，HPWL 只看 pin 的数量', '变大——包围盒被拉宽或拉高，半周长随之增加',
+         '变小——pin 分散后平均距离下降', '变成 0，因为 net 断开了'],
+      a: 1,
+      s: 's-metric',
+      e: 'HPWL 只看包围盒的宽 + 高。多一个远处的 pin，包围盒的某条边就被它撑开，宽或高变大，HPWL 必然增加——这正是布局里「别把相连的 pin 放太远」的量化依据。'
     }
   ];
 
