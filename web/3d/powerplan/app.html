@@ -73,6 +73,19 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--tx);
   background:linear-gradient(90deg,#2fbf8f,#d9901e,#d9534f)}
 .hint{position:absolute;left:24px;bottom:74px;z-index:3;pointer-events:none;
   font:400 10.5px/1 var(--mono);color:#a3b4c6;letter-spacing:.06em}
+/* 悬停标签：跟随光标上方，报出部件身份/数值/为什么在那儿 */
+.tip{position:absolute;left:0;top:0;z-index:5;pointer-events:none;opacity:0;
+  transform:translate(-50%,-100%) translateY(-9px);transition:opacity .12s;
+  font:500 11.5px/1.5 var(--mono);color:#1b2f42;text-align:center;
+  background:rgba(255,255,255,.97);border:1px solid #c2d4e4;border-radius:8px;
+  padding:6px 10px;max-width:236px;white-space:normal;
+  box-shadow:0 5px 16px rgba(24,44,66,.15)}
+.tip.on{opacity:1}
+.tip::after{content:"";position:absolute;left:50%;bottom:-4px;width:7px;height:7px;
+  margin-left:-3.5px;background:rgba(255,255,255,.97);
+  border-right:1px solid #c2d4e4;border-bottom:1px solid #c2d4e4;transform:rotate(45deg)}
+/* 可拖/可点物体悬停时给抓取手势 */
+#stage.grabbable #cv{cursor:grab}
 .loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
   font:500 12px/1 var(--mono);color:var(--mut);letter-spacing:.14em;z-index:2}
 
@@ -182,6 +195,13 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
   .legend{display:none}
   .hint{display:none}
   .grid2{grid-template-columns:1fr}
+  /* 窄屏画布只有 62vh 高，场景说明（cap）一长就会整块糊在 3D 图上。
+     截到 3 行 + 省略号：要点在下方讲义里完整写着，这里只需要一句提示。 */
+  .hud.top{max-width:88%}
+  .hud h1{font-size:18px;margin:8px 0 5px}
+  .hud .cap{font-size:11.5px;line-height:1.55;max-width:100%;display:-webkit-box;
+    -webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+  .hudStat{font-size:10px;margin-top:7px}
 }
 </style>
 </head>
@@ -202,7 +222,8 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
 
     <div class="scenePick" id="scenePick"></div>
     <div class="ctrls" id="ctrls"></div>
-    <div class="hint">拖拽旋转 · 滚轮缩放 · 右键平移</div>
+    <div class="tip" id="tip"></div>
+    <div class="hint">拖拽旋转 · 滚轮缩放 · 右键平移 · 悬停看说明</div>
     <div class="legend" id="legend"></div>
   </aside>
 
@@ -255,6 +276,8 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <tr><td>Via stack</td><td>V1~V8</td><td>层与层之间的连接，是整条路径上最容易被忽略的瓶颈</td></tr>
       </table>
       <p>层级之间的宽度差是数量级的：顶层厚金属可能 3~5 μm 宽，到 M1 只剩 0.03~0.1 μm。宽度的收缩靠 <strong>via array</strong> 过渡——一个 via 不够就摆一排在旁边并联。</p>
+      <h3>把这张阶梯拆开看</h3>
+      <p>左侧这个爆炸视图是可以拆的。<strong>鼠标停在任一部件上</strong>，上方会报出它是什么、关键量在哪儿；<strong>点一下</strong>就把它那一层剥掉，再点装回。左下角「剥掉一层」也可以从外往里连续剥。剥到只剩 rail 时你会发现：单元还在、行还在，但没有一条路能把电送到它们身上——这就是这一层缺失的真实后果。</p>
       <div class="tip card">
         <h4>记忆口诀</h4>
         <p>「<strong>入口要粗、干道要通、末端要密</strong>」。粗指顶层宽度与 bump 数量，通指 stripe 不能断头，密指 rail 必须每行都有。三句对应三个常见错误：bump 不够导致整体压降、stripe 断头导致局部死区、rail 漏行导致整行单元没电。</p>
@@ -374,6 +397,7 @@ stripe 总宽度（同一层上所有 stripe 加起来）
       <div class="card warn">
         <h4>最常见的漏电事故</h4>
         <p>某一段 rail 没被 sroute 覆盖到（常见于 macro 边缘、core 边界、被 blockage 打断的行），那段行上的单元就完全没电。功能仿真看不出来（理想电网），直到硅片上出现固定 0/1 失效。所以 power plan 完成后必须跑 <strong>connectivity check</strong>：每一个电源 pin 都必须能连到对应电源网络。</p>
+        <p><strong>左侧这个场景就是让你亲手制造一次这个事故</strong>：点任意一行，它的 rail 就被拔掉，那一行 17 个单元立刻整排变灰，上方实时统计失电单元数。连拔三行再点「全部恢复供电」，体会一下「漏了三行」在 136 个单元里是什么比例——这种错误不会报 DRC，只会静静地在硅片上失效。</p>
       </div>
       <h3>检查方法</h3>
       <pre><code><span class="c"># Innovus 里典型的电源完整性检查顺序</span>
@@ -387,7 +411,8 @@ verifyConnectivity -type all
       <div class="kicker">07 / Via</div>
       <h2>Via：整条路径上最容易被低估的电阻</h2>
       <p class="lead">一个 via 的电阻大约几欧姆，单看不大；但电流从 M8 走到 M1 要穿 7~8 层，如果每层只有一个 via，串联起来就是几十欧姆——比同长度的一段金属线大得多。所以电源路径上<strong>从来不用单 via，一律用 via array 并联</strong>。</p>
-      <p>拖动「via 数量」滑块，看单个连接点的等效电阻怎么随并联数量下降。注意下降不是线性的：4 个 via 已经是单 via 的 1/4，再往上收益递减，但用于 EM 余量仍然值得。</p>
+      <p>左侧是 3×3 九个可以逐个点选的位置：点一下打上一根 via，再点拆掉。拖动「一键铺满 n×n」可以一次摆成 1/4/9 根的方阵，但它们本质上都是这九个槽位的组合——所以你能做出 2 根、3 根、5 根这类真实设计里常见的非方阵配置。</p>
+      <p><strong>注意 1 根时 EM 是超标的</strong>（相对电流密度冲到 180%），加第 2 根才勉强压线（余量只剩 10%）。这正是讲义前面那句「电源路径上从来不用单 via」的量化依据：不是保守，是单根根本过不了 EM。</p>
       <table>
         <tr><th>via 数</th><th>相对电阻</th><th>典型用途</th></tr>
         <tr><td>1</td><td>1.0×</td><td>只在小电流信号路径</td></tr>
@@ -423,6 +448,7 @@ verifyConnectivity -type all
         <tr><td>后果</td><td>全局变慢，setup 恶化</td><td>局部瞬间失效，hold 也可能被打坏</td></tr>
       </table>
       <p>左下角可以切换「静态 / 动态」两种视图，看热点分布的区别：静态热点集中在电流大的区域（高频模块、macro 出口），动态热点集中在<strong>同时翻转的单元簇</strong>附近。</p>
+      <p>更值得动手试的是：<strong>点任意一根柱子</strong>，就在那个位置加一个大电流热点（峰值再叠 +3.4% VDD，向四周按高斯衰减），整片压降场立即重算。你会看到最坏点从 4.6% 跳到 7% 以上、周围 5 个采样点一起翻红——一个模块的功耗没管住，它周围一片都跟着遭殃。再点同一根就撤掉，「清掉手动热点」可以一次复位。</p>
       <h3>压降怎么变成时序问题</h3>
       <p>单元延迟对电压非常敏感：电压降低 5%，延迟大约增加 5%~8%（先进工艺更敏感）。更麻烦的是，压降是<strong>局部</strong>的——同一个 clock 域里，A 点电压正常、B 点掉了 8%，两者的延迟差就成了额外的 skew，setup 和 hold 同时恶化。</p>
       <div class="card warn">
@@ -691,6 +717,190 @@ function polyline(pts, color, op){
 }
 function rnd(a, b){ return a + Math.random() * (b - a); }
 
+/* ---------------- 交互一：通用悬停拾取 ----------------
+   场景里任何物体只要设了 userData.label，鼠标悬停就会在光标上方报出
+   它是什么、关键量是多少、为什么在那儿。零控件场景靠它才"能碰"。
+   物体加 userData.drag / userData.click 则额外变成可拖 / 可点。
+   拾取要递归：一个部件由本体 + 边线 + 贴片组成，命中任何一个都要回落到
+   带 label 的那个祖先，否则鼠标在边线上就什么也不显示。 */
+const tipEl = document.getElementById('tip');
+const ray = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+const pointer = {x: 0, y: 0, inside: false};
+
+function labelOf(obj){
+  let o = obj;
+  while(o){
+    if(o.userData && o.userData.label) return o.userData.label;
+    o = o.parent;
+  }
+  return '';
+}
+function rootOf(obj, flag){
+  let o = obj, hit = null;
+  while(o){
+    if(o.userData && o.userData[flag]) hit = o;
+    o = o.parent;
+  }
+  return hit;
+}
+/* 从命中列表里找第一个"带 flag 的祖先"。
+   不能只看 hits[0]：部件上方可能有指引线、边线、via 柱叠着，
+   最前面那个未必是可拖/可点的本体，只看第一个会出现"点不动"的假故障。 */
+function pickRoot(hits, flag){
+  for(let i = 0; i < hits.length; i++){
+    const r = rootOf(hits[i].object, flag);
+    if(r) return r;
+  }
+  return null;
+}
+function pickAt(cx, cy){
+  const rect = canvas.getBoundingClientRect();
+  if(rect.width === 0 || rect.height === 0) return [];
+  ndc.x = ((cx - rect.left) / rect.width) * 2 - 1;
+  ndc.y = -((cy - rect.top) / rect.height) * 2 + 1;
+  ray.setFromCamera(ndc, camera);
+  const sc = activeKey ? built[activeKey] : null;
+  if(!sc) return [];
+  return ray.intersectObject(sc.group, true);
+}
+
+canvas.addEventListener('pointermove', function(e){
+  pointer.x = e.clientX; pointer.y = e.clientY; pointer.inside = true;
+});
+canvas.addEventListener('pointerleave', function(){
+  pointer.inside = false; tipEl.classList.remove('on');
+  stageEl.classList.remove('grabbable');
+});
+
+/* 每帧由 animate 调用：拖动中不刷新悬停，免得跟拖拽抢提示 */
+function updateHover(){
+  if(!pointer.inside || drag.on){ return; }
+  const hits = pickAt(pointer.x, pointer.y);
+  /* 优先报"能操作的那个"：命中列表最前面常是压在上面的装饰面
+     （比如 via 场景的金属层板盖住了下面的 via 槽），此时报"金属层"
+     等于什么也没说，学员根本不知道那儿能点。先找可点/可拖的根，
+     找不到才回落到最近一个带说明的物体。 */
+  const act = pickRoot(hits, 'click') || pickRoot(hits, 'drag');
+  let txt = act ? labelOf(act) : '';
+  if(!txt){
+    for(let i = 0; i < hits.length; i++){
+      txt = labelOf(hits[i].object);
+      if(txt) break;
+    }
+  }
+  /* 可拖光标同样要遍历：命中列表最前面往往是压在物体上的细线 */
+  stageEl.classList.toggle('grabbable', hits.length > 0 && !!pickRoot(hits, 'drag'));
+  if(!txt){ tipEl.classList.remove('on'); return; }
+  const r = canvas.getBoundingClientRect();
+  tipEl.textContent = txt;
+  /* 靠近左右边缘时不能让标签居中弹出，否则会被画布裁掉一半。
+     先量一次宽度，再决定挂左对齐还是右对齐。 */
+  tipEl.classList.add('on');
+  const tw = tipEl.offsetWidth || 0;
+  let lx = pointer.x - r.left;
+  if(lx - tw / 2 < 6) lx = tw / 2 + 6;
+  else if(lx + tw / 2 > r.width - 6) lx = r.width - tw / 2 - 6;
+  tipEl.style.left = lx + 'px';
+  tipEl.style.top  = (pointer.y - r.top) + 'px';
+}
+
+/* ---------------- 交互二：地面拖拽层 ----------------
+   把鼠标射线投到 y = planeY 的水平面得到新坐标；拖动期间必须关掉
+   OrbitControls，否则同一个 pointerdown 会同时触发相机旋转。
+   触摸设备走同一套 pointer 事件，但要 preventDefault 防页面滚动 ——
+   只在命中可拖物体时才拦，不能无差别拦。 */
+const drag = {on: false, obj: null, planeY: 0.3, grab: null};
+const _plane = new THREE.Plane();
+const _hitPt = new THREE.Vector3();
+const _ray2 = new THREE.Raycaster();
+
+/* 给物体挂悬停说明（可选带拖拽/点击回调），链式返回便于直接塞进 add() */
+function tag(obj, label, opt){
+  obj.userData.label = label;
+  if(opt){
+    if(opt.drag) obj.userData.drag = true;
+    if(opt.onDrag) obj.userData.onDrag = opt.onDrag;
+    if(opt.onDragEnd) obj.userData.onDragEnd = opt.onDragEnd;
+    if(opt.onDragStart) obj.userData.onDragStart = opt.onDragStart;
+    if(opt.click) obj.userData.click = true;
+    if(opt.onClick) obj.userData.onClick = opt.onClick;
+  }
+  return obj;
+}
+
+function beginDrag(e){
+  const hits = pickAt(e.clientX, e.clientY);
+  if(!hits.length) return false;
+  const root = pickRoot(hits, 'drag');
+  if(!root) return false;
+  const p = root.position;
+  drag.on = true;
+  drag.obj = root;
+  drag.planeY = p.y;
+  drag.grab = {x: p.x, z: p.z, hit: hits[0].point.clone()};
+  controls.enabled = false;
+  tipEl.classList.remove('on');
+  canvas.style.cursor = 'grabbing';
+  if(typeof root.userData.onDragStart === 'function') root.userData.onDragStart(root);
+  return true;
+}
+
+function moveDrag(e){
+  if(!drag.on) return;
+  const rect = canvas.getBoundingClientRect();
+  ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+  _ray2.setFromCamera(ndc, camera);
+  _plane.set(new THREE.Vector3(0, 1, 0), -drag.planeY);
+  if(!_ray2.ray.intersectPlane(_plane, _hitPt)) return;
+  const nx = drag.grab.x + (_hitPt.x - drag.grab.hit.x);
+  const nz = drag.grab.z + (_hitPt.z - drag.grab.hit.z);
+  drag.obj.position.x = nx;
+  drag.obj.position.z = nz;
+  if(typeof drag.obj.userData.onDrag === 'function') drag.obj.userData.onDrag(drag.obj);
+}
+
+function endDrag(){
+  if(!drag.on) return;
+  const o = drag.obj;
+  drag.on = false; drag.obj = null; drag.grab = null;
+  controls.enabled = true;
+  canvas.style.cursor = '';
+  if(o && typeof o.userData.onDragEnd === 'function') o.userData.onDragEnd(o);
+}
+
+/* 必须用 capture 阶段抢在 OrbitControls 之前命中：OrbitControls 的 pointerdown
+   在它构造时就挂到 canvas 上，比这里的监听先注册；同元素同阶段按注册顺序执行，
+   所以只能在祖先的捕获阶段拦，拦到就直接 stopPropagation，让相机完全不响应。 */
+stageEl.addEventListener('pointerdown', function(e){
+  if(e.target !== canvas || e.button !== 0) return;
+  if(beginDrag(e)){ e.preventDefault(); e.stopPropagation(); }
+}, true);
+window.addEventListener('pointermove', function(e){ if(drag.on) moveDrag(e); }, true);
+window.addEventListener('pointerup', function(){ if(drag.on) endDrag(); }, true);
+window.addEventListener('pointercancel', function(){ if(drag.on) endDrag(); }, true);
+window.addEventListener('blur', function(){ if(drag.on) endDrag(); });
+
+/* ---------------- 交互三：点击（只认"没怎么动"的那一下） ----------------
+   OrbitControls 也会吃掉左键拖动，所以不能直接拿 click 事件判断——
+   要自己记下 pointerdown 的位置，up 时位移小于 6px 才算点击，
+   否则学员转个相机就会误触发部件切换。 */
+const _down = {x: 0, y: 0, valid: false};
+stageEl.addEventListener('pointerdown', function(e){
+  if(e.target !== canvas || e.button !== 0) return;
+  _down.x = e.clientX; _down.y = e.clientY; _down.valid = !drag.on;
+}, true);
+stageEl.addEventListener('pointerup', function(e){
+  if(e.target !== canvas || e.button !== 0 || !_down.valid) return;
+  _down.valid = false;
+  if(Math.hypot(e.clientX - _down.x, e.clientY - _down.y) > 6) return;
+  const hits = pickAt(e.clientX, e.clientY);
+  if(!hits.length) return;
+  const o = pickRoot(hits, 'click');
+  if(o && typeof o.userData.onClick === 'function') o.userData.onClick(o);
+}, true);
+
 /* 动态改色要用独立材质，不能走 mat() 缓存（缓存按颜色 key，改一个会串一片） */
 function matDyn(color, o){
   o = o || {};
@@ -708,65 +918,130 @@ const C_VDD = 0x18a07a, C_VSS = 0x7a8fa6, C_STRIPE = 0x2f7fd0,
       C_HOT = 0xd9534f, C_WARN = 0xd9901e, C_VIA = 0xb3701a,
       C_CORE = 0xf2f6fa, C_EDGE = 0xcfd9e4;
 
-/* ---------------- 场景 1：供电层级（爆炸视图） ---------------- */
+/* ---------------- 场景 1：供电层级（可逐层剥离的爆炸视图） ----------------
+   这一景被 4 节共用（讲层级 / 讲检查 / 讲术语），所以不能只是"看"。
+   每层做成独立 group：点任一部件剥掉它那一层，往下看电还走不走得通。
+   讲义里反复说的"少一层就断"，在这里是可以手工拆开验证的。 */
 function buildOverview(){
   const g = new THREE.Group();
   const W = 20, H = W / 2;
+  const yTop = 3.2;
 
-  // core 底板
-  g.add(bx(W, 0.3, W, 0, -0.15, 0, C_CORE, {edge:C_EDGE, eop:0.9}));
+  const dieG = new THREE.Group(), railG = new THREE.Group(),
+        viaG = new THREE.Group(), stripeG = new THREE.Group(),
+        ringG = new THREE.Group(), bumpG = new THREE.Group();
+  [dieG, railG, viaG, stripeG, ringG, bumpG].forEach(function(x){ g.add(x); });
+
+  // die 衬底（永远不剥）
+  dieG.add(tag(bx(W, 0.3, W, 0, -0.15, 0, C_CORE, {edge:C_EDGE, eop:0.9}),
+    'die 衬底 · 所有供电层次最终都落回这里，它本身不导电，只是几何基准'));
 
   // M1 rail：沿 x 的长条，z 方向逐行排布，VDD/VSS 交替
   let k = 0;
   for(let z = -H + 1.4; z <= H - 1.4; z += 1.05){
     const vdd = (k % 2 === 0);
-    g.add(bx(W - 2.0, 0.1, 0.18, 0, 0.16, z, vdd ? C_VDD : C_VSS));
+    railG.add(tag(bx(W - 2.0, 0.1, 0.18, 0, 0.16, z, vdd ? C_VDD : C_VSS),
+      'M1 rail（第 ' + (k + 1) + ' 行）· ' + (vdd ? 'VDD' : 'VSS') +
+      ' · 直接压在单元上方供电，相邻行镜像保证每个单元上下都有一对'));
     k++;
   }
 
-  // stripe / ring 抬到 y=3.2 做成"爆炸"分层，方便看清层级
-  const yTop = 3.2;
-  // 纵向 stripe（M8）
-  [-5, 0, 5].forEach(function(x){
-    g.add(bx(0.62, 0.34, W - 1.2, x, yTop, 0, C_STRIPE, {tr:1, op:0.88}));
+  // stripe（M8 纵向 / M9 横向）抬到 yTop 做成"爆炸"分层
+  [-5, 0, 5].forEach(function(x, i){
+    stripeG.add(tag(bx(0.62, 0.34, W - 1.2, x, yTop, 0, C_STRIPE, {tr:1, op:0.88}),
+      'stripe M8 纵向 #' + (i + 1) + ' · 从 ring 取电，横跨整个 core 把它送到每一行的 rail'));
   });
-  // 横向 stripe（M9）
-  [-5, 0, 5].forEach(function(z){
-    g.add(bx(W - 1.2, 0.34, 0.62, 0, yTop + 0.42, z, C_STRIPE, {tr:1, op:0.88}));
+  [-5, 0, 5].forEach(function(z, i){
+    stripeG.add(tag(bx(W - 1.2, 0.34, 0.62, 0, yTop + 0.42, z, C_STRIPE, {tr:1, op:0.88}),
+      'stripe M9 横向 #' + (i + 1) + ' · 与 M8 交叉成网，交叉点就是电流汇聚处（也是 EM 最先吃紧的点）'));
   });
 
   // ring：边界一圈（VDD 外、VSS 内）
   const L1 = H + 0.9, rw = 0.72;
-  [[L1, C_VDD], [L1 - 1.3, C_VSS]].forEach(function(p){
-    const L = p[0], c = p[1];
-    g.add(bx(2 * L + rw, 0.3, rw, 0, yTop, -L, c, {tr:1, op:0.9}));
-    g.add(bx(2 * L + rw, 0.3, rw, 0, yTop,  L, c, {tr:1, op:0.9}));
-    g.add(bx(rw, 0.3, 2 * L, -L, yTop, 0, c, {tr:1, op:0.9}));
-    g.add(bx(rw, 0.3, 2 * L,  L, yTop, 0, c, {tr:1, op:0.9}));
+  [[L1, C_VDD, 'VDD'], [L1 - 1.3, C_VSS, 'VSS']].forEach(function(p){
+    const L = p[0], c = p[1], nm = p[2];
+    const lab = 'power ring · ' + nm + ' ' + (nm === 'VDD' ? '外圈' : '内圈') +
+      ' · 沿 die 边界兜一圈，把 bump 来的电先摊到四条边再往下分';
+    ringG.add(tag(bx(2 * L + rw, 0.3, rw, 0, yTop, -L, c, {tr:1, op:0.9}), lab));
+    ringG.add(tag(bx(2 * L + rw, 0.3, rw, 0, yTop,  L, c, {tr:1, op:0.9}), lab));
+    ringG.add(tag(bx(rw, 0.3, 2 * L, -L, yTop, 0, c, {tr:1, op:0.9}), lab));
+    ringG.add(tag(bx(rw, 0.3, 2 * L,  L, yTop, 0, c, {tr:1, op:0.9}), lab));
   });
 
-  // via 柱：把 stripe 与下面的 rail 连起来（示意）
+  // via 柱：把 stripe 与下面的 rail 连起来
   [-5, 0, 5].forEach(function(x){
     [-5, 0, 5].forEach(function(z){
-      g.add(bx(0.28, yTop - 0.2, 0.28, x, (yTop - 0.2) / 2 + 0.1, z, C_VIA, {tr:1, op:0.42}));
+      viaG.add(tag(bx(0.28, yTop - 0.2, 0.28, x, (yTop - 0.2) / 2 + 0.1, z, C_VIA, {tr:1, op:0.42}),
+        'via array · stripe 与 rail 之间的换层通路 · 一根 via 扛全部电流时就是 EM 瓶颈，要堆成阵列并联'));
     });
   });
 
   // bump：顶部电流入口
   for(let i = -1; i <= 1; i++){
     for(let j = -1; j <= 1; j++){
-      g.add(bx(1.5, 0.5, 1.5, i * 6, yTop + 2.1, j * 6, 0x2f7fd0,
-        {edge:0x1f5f9e, eop:0.8, r:0.35, m:0.55}));
+      bumpG.add(tag(bx(1.5, 0.5, 1.5, i * 6, yTop + 2.1, j * 6, 0x2f7fd0,
+        {edge:0x1f5f9e, eop:0.8, r:0.35, m:0.55}),
+        'bump（' + (i + 2) + ',' + (j + 2) + '）· 封装焊球，电流进芯片的唯一入口 · 每颗能扛的电流有上限，数量不够就在这里卡住'));
     }
   }
 
+  /* 剥离顺序：从最外层（bump）往里剥，正好是电流的反向路径。
+     单独存一个 off[] 而不是一个 depth 计数，因为学员可以直接点某一层，
+     不一定要按顺序剥 —— 比如只想问"没有 ring 会怎样"。 */
+  const ORDER = [bumpG, ringG, stripeG, viaG, railG];
+  const NAME  = ['bump 焊球', 'power ring', 'stripe 网格', 'via 换层', 'rail 到单元'];
+  const off = [false, false, false, false, false];
+
+  function applyDepth(){
+    ORDER.forEach(function(lay, i){ lay.visible = !off[i]; });
+  }
+  applyDepth();
+
+  /* 点任一部件 = 剥掉它所在的那一层（再点一次装回去） */
+  ORDER.forEach(function(lay, i){
+    lay.traverse(function(o){
+      if(!o.userData.label) return;
+      o.userData.label = o.userData.label + ' · 〔点一下剥掉「' + NAME[i] + '」这一层〕';
+      o.userData.click = true;
+      o.userData.onClick = function(){
+        off[i] = !off[i];
+        applyDepth();
+      };
+    });
+  });
+
   return {
     group: g,
+    controls: [
+      { type: 'button', label: '剥掉一层', cool: 420, on: function(){
+          // 从外往里找第一个还在的层，剥掉它
+          for(let i = 0; i < ORDER.length; i++){
+            if(!off[i]){ off[i] = true; applyDepth(); return; }
+          }
+        } },
+      { type: 'button', label: '↺ 全部装回', cool: 420, on: function(){
+          for(let i = 0; i < off.length; i++) off[i] = false;
+          applyDepth();
+        } }
+    ],
     legend: '<div style="color:#18a07a">■ VDD 网络</div>' +
             '<div style="color:#7a8fa6">■ VSS 网络</div>' +
             '<div style="color:#2f7fd0">■ 高层 stripe / bump</div>' +
             '<div style="color:#b3701a">▮ via array</div>',
-    stat: function(){ return '层级：bump → ring → stripe → <b>rail</b>'; },
+    stat: function(){
+      const peeled = off.filter(Boolean).length;
+      if(peeled === 0){
+        return '电流路径：bump → ring → stripe → via → <b>rail</b> · 五层都在 · ' +
+               '<b>点任一部件可剥掉它那层</b>';
+      }
+      const left = NAME.filter(function(n, i){ return !off[i]; });
+      const missing = NAME.filter(function(n, i){ return off[i]; });
+      if(!left.length){
+        return '裸 die —— 五层全剥掉了，<b>这就是"没有 power plan"的样子</b>：有单元，但没电';
+      }
+      return '已剥掉 <b>' + peeled + '</b> 层（' + missing.join('、') + '）· 剩 ' +
+             left.length + ' 层：' + left.join(' / ');
+    },
     cam: {p: [24, 20, 26], t: [0, 1.4, 0]}
   };
 }
@@ -982,54 +1257,138 @@ function buildStripe(){
 }
 
 /* ---------------- 场景 4：Followpin Rail ---------------- */
+/* ---------------- 场景：Rail（最后一公里） ----------------
+   讲义里那句"某段 rail 没被 sroute 覆盖，那段行上的单元就完全没电"，
+   原来只能靠看扫描框。现在每行 rail 都可点：点掉它，该行单元整排变灰，
+   失电单元数实时累加 —— verifyConnectivity 想抓的就是这件事。 */
 function buildRail(){
   const g = new THREE.Group();
   const rows = 8, rowH = 1.5, W = 18;
   const z0 = -(rows - 1) * rowH / 2;
 
-  g.add(bx(W + 1.2, 0.25, rows * rowH + 1.0, 0, -0.13, 0, C_CORE, {edge:C_EDGE, eop:0.85}));
+  g.add(tag(bx(W + 1.2, 0.25, rows * rowH + 1.0, 0, -0.13, 0, C_CORE, {edge:C_EDGE, eop:0.85}),
+    'core 区域 · 8 个标准单元行，每行上下各一条 rail'));
 
-  // 每行：cells + 上下 rail（相邻行共享，故整体交替）
-  const cellG = new THREE.Group();
-  g.add(cellG);
+  const rowObjs = [];   // 每行：{cells:[], rails:[], mark:Group, dead:false}
+
   for(let r = 0; r < rows; r++){
     const z = z0 + r * rowH;
+    const cells = [];
     for(let x = -8; x <= 8; x += 0.95){
-      cellG.add(bx(0.78, 0.42, 0.92, x, 0.3, z, 0xdce8f2, {edge:0xc2d4e2, eop:0.5, r:0.7}));
+      const c = new THREE.Mesh(boxGeo, matDyn(0xdce8f2, {r:0.7}));
+      c.scale.set(0.78, 0.42, 0.92);
+      c.position.set(x, 0.3, z);
+      c.add(new THREE.LineSegments(boxEdges, matLine(0xc2d4e2, 0.5)));
+      g.add(c);
+      cells.push(c);
     }
-    // rail：行上下各一条，颜色随行号交替
+
+    // rail：行上下各一条，颜色随行号交替。两条合成一个 group 一起拔
     const vdd = (r % 2 === 0);
-    g.add(bx(W, 0.14, 0.2, 0, 0.56, z - rowH / 2, vdd ? C_VDD : C_VSS));
-    g.add(bx(W, 0.14, 0.2, 0, 0.56, z + rowH / 2, vdd ? C_VSS : C_VDD));
+    const rg = new THREE.Group();
+    rg.add(bx(W, 0.14, 0.2, 0, 0.56, -rowH / 2, vdd ? C_VDD : C_VSS));
+    rg.add(bx(W, 0.14, 0.2, 0, 0.56,  rowH / 2, vdd ? C_VSS : C_VDD));
+    rg.position.set(0, 0, z);
+    g.add(rg);
+
+    /* 失电标记：只把单元改深灰是不够的（浅底上 0xdce8f2 → 0xa8b2bc
+       远看还是一样），所以再盖一条半透明红色警示带 + 一层暗色。
+       这一带默认隐藏，拔掉 rail 才出现。 */
+    const mark = new THREE.Group();
+    mark.add(bx(W + 0.6, 0.055, rowH * 0.94, 0, 0.9, 0, C_HOT, {tr:1, op:0.30}));
+    mark.position.set(0, 0, z);
+    mark.visible = false;
+    g.add(mark);
+
+    const rec = {cells: cells, rails: rg, mark: mark, dead: false, z: z, idx: r};
+    rowObjs.push(rec);
   }
 
   // 顶部 stripe（M8）两条 + 垂直 via 柱接到 rail
   [ -5, 5 ].forEach(function(x){
-    g.add(bx(0.8, 0.36, rows * rowH + 0.6, x, 3.1, 0, C_STRIPE, {tr:1, op:0.9}));
+    g.add(tag(bx(0.8, 0.36, rows * rowH + 0.6, x, 3.1, 0, C_STRIPE, {tr:1, op:0.9}),
+      'stripe M8 · 从上面垂直下来，靠 via 柱把电分给下面每一行 rail'));
   });
   for(let x = -5; x <= 5; x += 2.5){
-    g.add(bx(0.36, 2.4, 0.36, x, 1.85, 0, C_VIA, {tr:1, op:0.3}));
+    g.add(tag(bx(0.36, 2.4, 0.36, x, 1.85, 0, C_VIA, {tr:1, op:0.3}),
+      'via stack · rail 与 stripe 之间唯一的通路 · 一个 rail 上只有几个点能接上去，全部电流从这里挤'));
   }
 
-  // 扫描高亮框
-  const scan = edgeBox(17.4, 0.9, 1.1, 0, 0.55, 0, C_HOT, 0.9);
-  g.add(scan);
+  /* 每行挂一个隐形的"点选区"：直接用 rail 本体拾取太细（0.2 宽），
+     鼠标很难戳准，所以用一条覆盖整行高度的大薄片做点击目标，视觉透明。 */
+  const pickMat = new THREE.MeshBasicMaterial({visible: false});
+  rowObjs.forEach(function(rec){
+    const hit = new THREE.Mesh(boxGeo, pickMat);
+    hit.scale.set(W, 1.35, rowH * 0.98);
+    hit.position.set(0, 0.55, rec.z);
+    g.add(hit);
+    rec.hit = hit;
+    tag(hit, '', {
+      click: true,
+      onClick: function(){ toggleRow(rec); }
+    });
+  });
+
+  const DEAD_ON = 0xa4aeb8, DEAD_OFF = 0xdce8f2;
+  function toggleRow(rec){
+    rec.dead = !rec.dead;
+    rec.rails.visible = !rec.dead;
+    rec.mark.visible = rec.dead;
+    rec.cells.forEach(function(c){
+      c.material.color.set(rec.dead ? DEAD_ON : DEAD_OFF);
+    });
+    syncLabels();
+  }
+
+  function syncLabels(){
+    rowObjs.forEach(function(rec){
+      rec.hit.userData.label = '第 ' + (rec.idx + 1) + ' 行 · ' + rec.cells.length + ' 个单元 · ' +
+        (rec.dead ? '〔rail 已拔掉 → 整排失电〕点一下装回'
+                  : '〔点一下拔掉这行 rail〕看它整排单元失电');
+    });
+  }
+  syncLabels();
 
   return {
     group: g,
-    tick: function(now){
-      const t = (now / 1300) % rows;
-      scan.position.z = z0 + Math.floor(t) * rowH;
-    },
+    controls: [
+      { type: 'button', label: '↺ 全部恢复供电', cool: 420, on: function(){
+          rowObjs.forEach(function(rec){
+            if(rec.dead){
+              rec.dead = false; rec.rails.visible = true; rec.mark.visible = false;
+              rec.cells.forEach(function(c){ c.material.color.set(DEAD_OFF); });
+            }
+          });
+          syncLabels();
+        } }
+    ],
     legend: '<div style="color:#18a07a">■ VDD rail</div>' +
             '<div style="color:#7a8fa6">■ VSS rail</div>' +
-            '<div style="color:#2f7fd0">▮ stripe → via → rail</div>',
-    stat: function(){ return '相邻行镜像 → rail <b>VDD/VSS 交替</b> · 每行都必有'; },
+            '<div style="color:#2f7fd0">▮ stripe → via → rail</div>' +
+            '<div style="color:#d9dee4">■ 失电单元</div>',
+    stat: function(){
+      const deadRows = rowObjs.filter(function(r){ return r.dead; });
+      const deadCells = deadRows.reduce(function(s, r){ return s + r.cells.length; }, 0);
+      const total = rowObjs.reduce(function(s, r){ return s + r.cells.length; }, 0);
+      if(!deadRows.length){
+        return '相邻行镜像 → rail <b>VDD/VSS 交替</b> · ' + rows +
+               ' 行 ' + total + ' 个单元全部有电 · <b>点任意一行可拔掉它的 rail</b>';
+      }
+      return '已拔 <b>' + deadRows.length + '</b> 行 rail（第 ' +
+             deadRows.map(function(r){ return r.idx + 1; }).join('、') + ' 行）· 失电单元 <b style="color:#d9534f">' +
+             deadCells + '</b> / ' + total +
+             ' · 功能仿真看不出来，硅片上就是固定 0/1 失效';
+    },
     cam: {p: [22, 16, 22], t: [0, 0.6, 0]}
   };
 }
 
 /* ---------------- 场景 5：Via Array ---------------- */
+/* ---------------- 场景 5：Via Array（可点增删） ----------------
+   原来滑块只有 1/2/3 三档（= 1/4/9 个），EM 余量从 100% 一步跳到 11%，
+   中间的过程全丢了。现在 3×3 网格上九个位置各自可点：点亮的变成 via，
+   再点灭掉 —— 于是"2 个并联够不够""5 个能过吗"这类真实问题可以自己试。
+   滑块仍在，用来一键铺满 n×n，两者共用同一份 on[] 状态。 */
 function buildVia(){
   const g = new THREE.Group();
   const layers = [0, 0.95, 1.9, 2.85, 3.8];
@@ -1037,63 +1396,151 @@ function buildVia(){
 
   // 五层金属板
   layers.forEach(function(y, i){
-    g.add(bx(sz, 0.14, sz, 0, y, 0, i % 2 ? 0x4e93d8 : C_STRIPE, {tr:1, op:0.3}));
+    g.add(tag(bx(sz, 0.14, sz, 0, y, 0, i % 2 ? 0x4e93d8 : C_STRIPE, {tr:1, op:0.3}),
+      '金属层 ' + (i + 1) + ' · 相邻两层之间必须靠 via 打通，否则电流到不了下一层'));
   });
 
   const viaG = new THREE.Group();
   g.add(viaG);
-  let n = 1;   // 每边 via 数：1 / 2 / 3
+
+  /* 3×3 的九个候选位置（是否真的打了 via 由 on[] 决定）。
+     初值 = 只中间那一根（对应原来的 n=1）。
+     间距必须明显大于柱宽 + 靶心宽，否则九个点会挤成一坨：
+     既看不清有九根，也会因为靶心互相压住而"点哪都是同一根"。 */
+  const span = 2.1, GRID = 3;
+  const slotStep = span / (GRID - 1);   // = 1.05，柱宽 0.3、靶心 0.66
+  const slots = [];
+  for(let i = 0; i < GRID; i++){
+    for(let j = 0; j < GRID; j++){
+      slots.push({
+        x: -span / 2 + i * slotStep,
+        z: -span / 2 + j * slotStep,
+        on: (i === 1 && j === 1),
+        group: null
+      });
+    }
+  }
+
+  /* 单根 via 的设计载流能力。真实数字按工艺给，这里取一个能让
+     "1 根吃紧、4 根舒服、9 根富余"的量级，便于教学对比。 */
+  const I_PER_VIA = 100;   // 相对值：1 根 via 的 EM 上限
+  const I_TOTAL = 180;     // 这个交叉点要过的总电流（相对值）
+
+  function viaCount(){
+    return slots.filter(function(s){ return s.on; }).length;
+  }
 
   function drawVia(){
     while(viaG.children.length) viaG.remove(viaG.children[0]);
-    const span = 1.5;
-    const step = n > 1 ? span / (n - 1) : 0;
-    for(let i = 0; i < n; i++){
-      for(let j = 0; j < n; j++){
-        const x = n > 1 ? -span / 2 + i * step : 0;
-        const z = n > 1 ? -span / 2 + j * step : 0;
-        for(let k = 0; k < layers.length - 1; k++){
-          const y = (layers[k] + layers[k + 1]) / 2;
-          const vv = bx(0.3, layers[k + 1] - layers[k], 0.3, x, y, z, 0xc98a1e,
-            {r:0.35, m:0.5});
-          vv.material = matDyn(0xc98a1e, {r:0.35, m:0.5});
-          vv.material.emissive = new THREE.Color(0x3a2405);
-          viaG.add(vv);
-        }
+    slots.forEach(function(s){
+      s.group = null;
+      if(!s.on) return;
+      const vg = new THREE.Group();
+      for(let k = 0; k < layers.length - 1; k++){
+        const y = (layers[k] + layers[k + 1]) / 2;
+        const vv = bx(0.3, layers[k + 1] - layers[k], 0.3, s.x, y, s.z, 0xc98a1e,
+          {r:0.35, m:0.5});
+        vv.material = matDyn(0xc98a1e, {r:0.35, m:0.5});
+        vv.material.emissive = new THREE.Color(0x3a2405);
+        vg.add(vv);
       }
-    }
+      viaG.add(vg);
+      s.group = vg;
+    });
+    syncLabels();
   }
+
+  /* 每个位置只放一个透明点选体（空的也好、有 via 也好都能命中），
+     不跟着 viaG 重建 —— 有 via 时它包住整根柱，所以学员点在柱上任何
+     一层都能命中；空位时它是一片看不见的"靶心"，点一下就加一根。
+     千万不能给 via group 再单独挂一个，两个靶叠在一起会重复触发。 */
+  const hitMat = new THREE.MeshBasicMaterial({visible: false});
+  const hitG = new THREE.Group();
+  g.add(hitG);
+  slots.forEach(function(s){
+    const hit = new THREE.Mesh(boxGeo, hitMat);
+    hit.scale.set(0.52, (layers[layers.length - 1] - layers[0]) + 0.24, 0.52);
+    hit.position.set(s.x, (layers[layers.length - 1] + layers[0]) / 2, s.z);
+    hitG.add(hit);
+    s.hit = hit;
+    /* 行列号必须在建槽时就记下来：slots 是 i 外层、j 内层压平成一维，
+       用 index%GRID 反推会把行和列搞反（九个全显示成 (3,3)）。 */
+    s.ri = Math.round((s.x + span / 2) / slotStep) + 1;
+    s.rj = Math.round((s.z + span / 2) / slotStep) + 1;
+    tag(hit, '', { click: true, onClick: function(){ toggleSlot(s); } });
+  });
+
+  function toggleSlot(s){
+    s.on = !s.on;
+    drawVia();
+  }
+
+  function syncLabels(){
+    slots.forEach(function(s){
+      s.hit.userData.label = 'via 位置 (' + s.ri + ',' + s.rj + ') · ' +
+        (s.on ? '已打 via（当前并联 ' + viaCount() + ' 个）' : '空着') +
+        ' · 〔点一下' + (s.on ? '拆掉' : '打上') + '〕';
+    });
+  }
+
   drawVia();
 
   return {
     group: g,
-    controls: [{
-      type: 'range', label: 'via 数量', min: 1, max: 3, step: 1, value: 1,
-      fmt: function(v){ return (v * v) + ' 个/层'; },
-      on: function(v){ n = v; drawVia(); }
-    }],
+    controls: [
+      { type: 'range', label: '一键铺满 n×n', min: 1, max: 3, step: 1, value: 1,
+        fmt: function(v){ return (v * v) + ' 个/层'; },
+        on: function(v){
+          slots.forEach(function(s, k){
+            const i = k % GRID, j = Math.floor(k / GRID);
+            s.on = (i < v && j < v);
+          });
+          drawVia();
+        } },
+      { type: 'button', label: '↺ 只留中间一根', cool: 420, on: function(){
+          slots.forEach(function(s, k){ s.on = (k === 4); });
+          drawVia();
+        } }
+    ],
     legend: '<div style="color:#2f7fd0">▮ 金属层 M1…M8</div>' +
-            '<div style="color:#b3701a">▮ via 柱</div>',
+            '<div style="color:#b3701a">▮ via 柱（可点增删）</div>',
     stat: function(){
-      const cnt = n * n;
+      const cnt = viaCount();
+      if(cnt === 0){
+        return '并联 <b>0</b> 个 · <b style="color:#d9534f">这一层完全断开</b>：电流到不了下一层，整片区域失电';
+      }
       const r = 1 / cnt;
-      const em = 100 / cnt;
+      const load = I_TOTAL / (cnt * I_PER_VIA);   // >1 即 EM 超标
+      const margin = Math.max(0, (1 - load)) * 100;
+      const col = load > 1 ? '#d9534f' : load > 0.8 ? '#d9901e' : '#18a07a';
+      const verdict = load > 1
+        ? '<b style="color:#d9534f">EM 超标 ' + ((load - 1) * 100).toFixed(0) + '%</b>'
+        : load > 0.8 ? '<b style="color:#d9901e">余量只剩 ' + margin.toFixed(0) + '%</b>'
+        : '<b style="color:#18a07a">余量 ' + margin.toFixed(0) + '%</b>';
       return '并联 <b>' + cnt + '</b> 个 · 相对 R = <b>' + r.toFixed(2) +
-             '×</b> · EM 余量 ' + em.toFixed(0) + '%';
+             '×</b> · 每根承担 ' + (100 / cnt).toFixed(0) + '% 电流 · ' + verdict;
     },
     cam: {p: [7.5, 6.5, 8.5], t: [0, 1.9, 0]}
   };
 }
 
 /* ---------------- 场景 6：IR Drop 热力图 ---------------- */
+/* ---------------- 场景 6：IR Drop 热力图（可点加热点） ----------------
+   原来只有一个"静态/动态"开关，热点位置是写死的。但学员真正要感受的是
+   *"我在哪儿放一个大电流单元，周围的电压会被它拖下去多少"*——所以
+   每根柱都可点：点一下在那儿加一个额外热点，压降场立即重算（高斯衰减
+   影响邻近柱），worst 与超标数实时跳。再点同一根就撤掉。 */
 function buildIR(){
   const g = new THREE.Group();
   const N = 9, step = 1.9, size = N * step;
-  g.add(bx(size, 0.25, size, 0, -0.12, 0, C_CORE, {edge:C_EDGE, eop:0.85}));
+  g.add(tag(bx(size, 0.25, size, 0, -0.12, 0, C_CORE, {edge:C_EDGE, eop:0.85}),
+    'core 区域 · 9×9 采样点 · 柱高与颜色都表示该点的 IR drop'));
 
   const bars = [];
-  const cols = [];
   const start = -(N - 1) * step / 2;
+
+  /* 用户手动点的热点：key = "i,j" → 幅度。可多个并存。 */
+  const spots = new Map();
 
   for(let i = 0; i < N; i++){
     for(let j = 0; j < N; j++){
@@ -1103,13 +1550,15 @@ function buildIR(){
       b.scale.set(step * 0.72, 1, step * 0.72);
       b.position.set(x, 0, z);
       g.add(b);
-      bars.push({mesh: b, mat: m, i: i, j: j, x: x, z: z});
+      const rec = {mesh: b, mat: m, i: i, j: j, x: x, z: z, val: 0};
+      bars.push(rec);
+      tag(b, '', { click: true, onClick: function(){ toggleSpot(rec); } });
     }
   }
 
   let dynamic = false;
 
-  function value(i, j){
+  function baseValue(i, j){
     // 归一化坐标
     const u = (i / (N - 1)) * 2 - 1, v = (j / (N - 1)) * 2 - 1;
     const rad = Math.sqrt(u * u + v * v);
@@ -1129,6 +1578,25 @@ function buildIR(){
     return val;
   }
 
+  /* 手动热点按高斯衰减叠加：半径约 2 格，峰值 +3.4% VDD
+     （相当于一个中等大小的 macro 或一片同时翻转的单元簇） */
+  const SPOT_AMP = 3.4, SPOT_SIG = 0.135;
+  function spotExtra(u, v){
+    let s = 0;
+    spots.forEach(function(amp, key){
+      const p = key.split(',');
+      const su = (parseInt(p[0], 10) / (N - 1)) * 2 - 1;
+      const sv = (parseInt(p[1], 10) / (N - 1)) * 2 - 1;
+      s += amp * Math.exp(-((u - su) * (u - su) + (v - sv) * (v - sv)) / SPOT_SIG);
+    });
+    return s;
+  }
+
+  function value(i, j){
+    const u = (i / (N - 1)) * 2 - 1, v = (j / (N - 1)) * 2 - 1;
+    return baseValue(i, j) + spotExtra(u, v);
+  }
+
   function paint(){
     bars.forEach(function(bb){
       const val = value(bb.i, bb.j);
@@ -1142,16 +1610,31 @@ function buildIR(){
       else c.set(0xd9901e).lerp(new THREE.Color(0xd9534f), (t - 0.6) / 0.4);
       bb.mat.color.copy(c);
       bb.val = val;
+      // 手动热点加一圈高光，让"这是我刚点的"看得见
+      bb.mesh.material.emissive.set(spots.has(bb.i + ',' + bb.j) ? 0x6a2417 : 0x000000);
+      const lab = '采样点 (' + (bb.i + 1) + ',' + (bb.j + 1) + ') · IR drop <b>' + val.toFixed(1) +
+        '%</b> VDD · ' + (val > 5 ? '已超 5% 红线' : val > 3 ? '接近限值' : '健康') +
+        ' · 〔点一下在此加/撤热点〕';
+      bb.mesh.userData.label = lab;
     });
+  }
+
+  function toggleSpot(rec){
+    const k = rec.i + ',' + rec.j;
+    if(spots.has(k)) spots.delete(k);
+    else spots.set(k, SPOT_AMP);
+    paint();
   }
   paint();
 
   return {
     group: g,
-    controls: [{
-      type: 'toggle', label: '动态压降视图', value: false,
-      on: function(v){ dynamic = v; paint(); }
-    }],
+    controls: [
+      { type: 'toggle', label: '动态压降视图', value: false,
+        on: function(v){ dynamic = v; paint(); } },
+      { type: 'button', label: '↺ 清掉手动热点', cool: 420,
+        on: function(){ spots.clear(); paint(); } }
+    ],
     legend: '<div style="color:#d9534f">■ 超标 &gt; 5%</div>' +
             '<div style="color:#d9901e">■ 接近限值</div>' +
             '<div style="color:#18a07a">■ 健康</div>' +
@@ -1160,8 +1643,9 @@ function buildIR(){
       let worst = 0;
       bars.forEach(function(b){ if(b.val > worst) worst = b.val; });
       const over = bars.filter(function(b){ return b.val > 5; }).length;
+      const extra = spots.size ? ' · 手动热点 <b>' + spots.size + '</b> 个' : ' · <b>点柱子可加热点</b>';
       return (dynamic ? '动态' : '静态') + ' worst <b>' + worst.toFixed(1) +
-             '%</b> VDD · 超标 gcell <b>' + over + '</b>';
+             '%</b> VDD · 超标 gcell <b>' + over + '</b>' + extra;
     },
     cam: {p: [17, 16, 19], t: [0, 1, 0]}
   };
@@ -1387,13 +1871,13 @@ function buildDecap(){
 }
 
 const SCENES = {
-  overview: {label:'供电层级',   title:'Bump → Ring → Stripe → Rail', cap:'一颗芯片的供电是一条五级阶梯：电流从顶部 bump 进来，经 ring 摊到边界，由 stripe 送进 core，最后由 M1 的 rail 直接喂给每个标准单元。层间靠 via 阵列连接。', build:buildOverview},
+  overview: {label:'供电层级',   title:'Bump → Ring → Stripe → Rail', cap:'电流从顶部 bump 进来，经 ring 摊到边界，由 stripe 送进 core，最后由 M1 的 rail 喂给每个单元。悬停看部件身份，点一下剥掉那一层——剥到最后就是「有单元但没电」。', build:buildOverview},
   current:  {label:'电流预算',   title:'电流预算 · 参数的起点',        cap:'总功耗除以 VDD 得平均电流，乘峰值系数得峰值电流，再除以单 bump 能力得 bump 数。四个滑块联动——bump 变红就说明瓶颈在封装，加宽 stripe 也救不回来。', build:buildCurrent},
   ring:     {label:'电源环',     title:'Power Ring · 边界配电',        cap:'沿 core 边界绕一圈的闭合金属环，VDD 与 VSS 交错叠放。拖动「环宽」看等效电阻下降，同时它占掉的边界面积也在增加。', build:buildRing},
   stripe:   {label:'条带网格',   title:'Stripe · Mesh · Pitch',        cap:'横向与纵向条带交叉成网格，任何一点到电源都有多条冗余路径。pitch 是最关键的一个数：越小压降越好，但吃掉的布线轨道越多。', build:buildStripe},
-  rail:     {label:'单元电源轨', title:'Followpin · 最后一公里',        cap:'与标准单元行重合的 M1 电源轨。相邻行镜像后 VDD 对 VDD 合并，整个 core 的轨交替排列。rail 漏掉一行，那一行单元就整排没电。', build:buildRail},
-  via:      {label:'过孔阵列',   title:'Via Array · 层间瓶颈',          cap:'电流从 M8 走到 M1 要穿七八层，每层单个 via 串起来就是几十欧姆。拖动「via 数量」看并联后等效电阻如何下降——同时 EM 余量也在变好。', build:buildVia},
-  irdrop:   {label:'IR 压降',   title:'IR Drop · 热点分布',            cap:'柱高代表压降大小，红色是超标热点。切到「动态」看同时翻转的单元簇如何形成瞬时热点——静态看不出来的问题。', build:buildIR},
+  rail:     {label:'单元电源轨', title:'Followpin · 最后一公里',        cap:'与标准单元行重合的 M1 电源轨，相邻行镜像后 VDD 对 VDD 合并。点任意一行把它的 rail 拔掉，那行单元立刻整排失电——verifyConnectivity 要抓的就是这个。', build:buildRail},
+  via:      {label:'过孔阵列',   title:'Via Array · 层间瓶颈',          cap:'电流从 M8 到 M1 要穿七八层，单 via 串起来就是几十欧姆。3×3 九个位置都能点，看并联数与 EM 余量的连续变化：1 根时 EM 是超标的，2 根才勉强压线。', build:buildVia},
+  irdrop:   {label:'IR 压降',   title:'IR Drop · 热点分布',            cap:'柱高代表压降，红色是超标热点。切「动态」看同时翻转的单元簇如何形成瞬时热点。点任意一根柱子可在那儿加一个大电流热点，看它把周围一圈一起拖红。', build:buildIR},
   em:       {label:'电迁移',     title:'EM · 电流密度',                cap:'电流密度越高颜色越红。电源线常年单向大电流，是 EM 风险最高的一类线；加宽与加 via 是唯一有效的修复方向。', build:buildEM},
   domain:   {label:'多电源域',   title:'Power Domain · 可关断区域',     cap:'芯片被切成多个电源域，关断域的 VDD 必须与常开域物理切开。点击「关断 PD_B」看单元如何失电、边界 isolation 单元如何钳位。', build:buildDomain},
   decap:    {label:'Decap',      title:'Decap · 本地电荷水库',      cap:'单元瞬间翻转时抽的电流来不及从远处送来，靠旁边的 decap 先顶上。拖「decap 数量」看瞬态压降掉到 5% 红线以下——再往上加只是白付漏电。', build:buildDecap},
@@ -1565,6 +2049,7 @@ window.addEventListener('resize', resize);
 
 let prev = performance.now();
 let statClock = 0;
+let hoverClock = 0;
 
 function animate(now){
   const dt = Math.min(now - prev, 60);
@@ -1581,6 +2066,10 @@ function animate(now){
 
   const sc = activeKey ? built[activeKey] : null;
   if(sc && sc.tick) sc.tick(now, dt);
+
+  /* 悬停 90ms 节流：raycast 要遍历整棵场景树，每帧都扫会拖低帧率 */
+  hoverClock += dt;
+  if(hoverClock > 90){ hoverClock = 0; updateHover(); }
 
   controls.update();
   renderer.render(scn, camera);
@@ -1651,6 +2140,13 @@ requestAnimationFrame(function(t){ prev = t; animate(t); });
       a: 1,
       s: 's-current',
       e: 'IR 是瞬态效应：压降由瞬时电流在最差阻抗上撑出来，所以要用 I_peak = I_avg × k（k 取 2~3）。用平均电流算会小一半以上，看着达标，signoff 才爆雷。EM 才用平均电流。'
+    },
+    {
+      q: '某一行 rail 因 blockage 被打断、没被 sroute 覆盖，后果是什么？',
+      o: ['只是那一段的电阻变大，时序略差', '那一行上的所有单元完全失电，功能仿真查不出、硅片上固定 0/1 失效', '工具会自动补一条 rail，不影响', '只影响那一行的 clock 树'],
+      a: 1,
+      s: 's-rail',
+      e: '这是最隐蔽的一类事故：DRC 不报、时序检查不报（理想电网下电压永远够），但那一行单元根本没电。所以必须用 checkPGConnectivity 逐个 PG pin 验连通性，而不是只跑 IR 分析。'
     }
   ];
 
