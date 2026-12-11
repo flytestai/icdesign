@@ -2514,86 +2514,197 @@ function buildCdc(){
 /* ---------------- 场景 11：异步复位与 ICG 检查 ---------------- */
 function buildAsync(){
   const g = new THREE.Group();
-  const K = 0.010;                       // 1 ps → 0.010 单位（周期 1000 ps = 10 单位）
-  const X = function(t){ return (t - 500) * K; };
-  g.add(bx(21, 0.24, 9, 0, -0.32, 0, C_CORE, {edge:C_EDGE, eop:0.85}));
+  /* ⚠ 这一场的核心矛盾：整周期 1000 ps 与 recovery/removal 窗口 50/80 ps
+     差了 12~20 倍。任何"整周期 + 真比例"的画法，窗口都只有 0.4 单位宽，
+     在屏幕上必然糊成一条 —— 前几版都栽在这里（先压扁成 9:1 扁带，
+     再把窗口做厚做深，都只是把一条缝变成一根柱，仍然看不出"两个窗口"）。
+     正确做法是**双层视图**：
+       上排 = 全周期概览（时钟 + 复位轨道，看释放点落在周期的哪里）
+       下排 = 时钟沿附近的局部放大（±140 ps 拉到 9 单位，窗口放大 10 倍）
+     两层用同一条竖直虚线串起来，学员一眼就知道"下面这块是上面那一小格的放大"。 */
+  const KW = 0.009;                      // 概览层：1 ps → 0.009 单位（周期 9 单位）
+  const KZ = 9 / 280;                    // 放大层：±140 ps → ±4.5 单位（≈0.032/ps，放大 3.6 倍）
+  const XW = function(t){ return (t - 500) * KW; };
+  const XZ = function(t){ return (t - 1000) * KZ; };   // 以 1000 ps 沿为原点
 
-  // CLK 方波：低电平 1.75、高电平 2.15，两个沿在 x=-5 / 5
-  g.add(bx(5, 0.16, 0.5, -7.5, 1.75, 0, 0x2c4a63, {op:0.9}));
-  g.add(bx(10, 0.16, 0.5, 0, 2.15, 0, 0x2c4a63, {op:0.9}));
-  g.add(bx(5, 0.16, 0.5, 7.5, 1.75, 0, 0x2c4a63, {op:0.9}));
-  g.add(bx(0.10, 0.42, 0.5, -5, 1.95, 0, 0x18a07a, {op:0.95}));
-  g.add(bx(0.10, 0.42, 0.5, 5, 1.95, 0, 0x18a07a, {op:0.95}));
+  /* ⚠ 两层必须彻底拉开高度：放大层的窗口有 2.4 高、上层的时钟/复位轨道在 3.4~4.6，
+     中间留 1 单位空隙。前几版窗口占到 3.0、上层从 1.5 起，两块板直接捅进上层轨道，
+     整张图像一堆彩色玻璃糊在一起。 */
+  const Y_RST = 3.9;                     // 概览层复位轨道
+  const Y_CLK_LO = 2.9, Y_CLK_HI = 3.45;
+  const Y_ZOOM = 0;                      // 放大层基准高度
+  g.add(bx(13, 0.24, 10, 0, -0.32, 0, C_CORE, {edge:C_EDGE, eop:0.85}));
 
-  // recovery / removal 窗口
-  const recWin = bx(0.5, 2.4, 1.2, 4.75, 1.15, 0, C_WARN, {tr:true, op:0.30});
-  const remWin = bx(0.8, 2.4, 1.2, 5.40, 1.15, 0, 0x7a5cd6, {tr:true, op:0.28});
+  /* ---------- 上排：全周期概览 ---------- */
+  const xL = XW(-170), xR = XW(1170);
+  g.add(bx(XW(0) - xL, 0.16, 0.5, (xL + XW(0)) / 2, Y_CLK_LO, -2.6, 0x2c4a63, {op:0.9}));
+  g.add(bx(XW(1000) - XW(0), 0.16, 0.5, 0, Y_CLK_HI, -2.6, 0x2c4a63, {op:0.9}));
+  g.add(bx(xR - XW(1000), 0.16, 0.5, (XW(1000) + xR) / 2, Y_CLK_LO, -2.6, 0x2c4a63, {op:0.9}));
+  g.add(bx(0.10, 0.72, 0.5, XW(0), (Y_CLK_LO + Y_CLK_HI) / 2, -2.6, 0x18a07a, {op:0.95}));
+  const clkEdge = bx(0.10, 0.72, 0.5, XW(1000), (Y_CLK_LO + Y_CLK_HI) / 2, -2.6, 0x18a07a, {op:0.95});
+  g.add(clkEdge);
+
+  /* 概览层复位轨道（可伸缩的两段） */
+  const rstLow = new THREE.Mesh(boxGeo, matDyn(C_HOT, {tr:true, op:0.62}));
+  rstLow.position.set(0, Y_RST, -2.6); g.add(rstLow);
+  const rstHigh = new THREE.Mesh(boxGeo, matDyn(0x18a07a, {tr:true, op:0.62}));
+  rstHigh.position.set(0, Y_RST, -2.6); g.add(rstHigh);
+  /* 概览层的释放点小标记（不可拖，只是指示） */
+  const markW = bx(0.10, 0.9, 0.10, 0, Y_RST - 0.35, -2.6, 0xd9901e, {op:0.9});
+  g.add(markW);
+  /* 概览层的两个窗口投影带（在复位轨道上的一条短带，标出危险区） */
+  g.add(bx((T_SETUP + T_HOLD) * KW, 0.10, 0.16, XW(1000 + (T_HOLD - T_SETUP) / 2), Y_RST + 0.2, -2.6,
+           0x7a5cd6, {op:0.75}));
+
+  /* ---------- 下排：沿附近局部放大 ---------- */
+  const zLo = XZ(1000 - 140), zHi = XZ(1000 + 140);
+  /* 放大层的时间轴 */
+  g.add(bx(zHi - zLo, 0.10, 0.5, 0, Y_ZOOM + 0.02, 0.6, 0x9fb2c6, {op:0.9}));
+  /* 1000 ps 沿：一条立起来的绿柱 */
+  const zEdge = bx(0.14, 2.7, 0.7, 0, Y_ZOOM + 1.35, 0.6, 0x18a07a, {op:0.95});
+  g.add(zEdge);
+  /* 刻度：−100 / 0 / +100 */
+  [-100, 100].forEach(function(d){
+    g.add(bx(0.05, 0.5, 0.5, XZ(1000 + d), Y_ZOOM + 0.25, 0.6, 0x9fb2c6, {op:0.85}));
+  });
+
+  /* recovery / removal 窗口（放大层）：现在 50 ps = 1.6 单位、80 ps = 2.57 单位，
+     宽度真的分得开了。z 稍微错开一点避免两块板的前后表面互相穿插。 */
+  const WY = Y_ZOOM + 1.25, WH = 2.3;
+  const recWin = bx(T_SETUP * KZ, WH, 1.5, XZ(1000) - T_SETUP * KZ / 2, WY, 1.4, C_WARN, {tr:true, op:0.52});
+  const remWin = bx(T_HOLD * KZ, WH, 1.5, XZ(1000) + T_HOLD * KZ / 2, WY, -0.4, 0x7a5cd6, {tr:true, op:0.52});
   g.add(recWin); g.add(remWin);
+  /* 半透明块在浅底上没有棱线就像雾。手动设 scale，
+     ⚠ 不要 `new LineSegments(boxEdges).copy(mesh)`：copy() 会把 geometry
+     一起拷过去，boxEdges 的引用被换掉，全局棱线全错乱。 */
+  function winEdge(m, color){
+    const e = new THREE.LineSegments(boxEdges, matLine(color, 0.9));
+    e.scale.copy(m.scale);
+    e.position.copy(m.position);
+    g.add(e);
+    return e;
+  }
+  winEdge(recWin, 0xb3701a); winEdge(remWin, 0x6a4cc0);
+  /* 底边条：把窗口在时间轴上的位置钉死，长度就是真实窗口宽度 */
+  g.add(bx(T_SETUP * KZ, 0.08, 1.5, XZ(1000) - T_SETUP * KZ / 2, Y_ZOOM + 0.06, 1.4, 0xb3701a, {op:0.95}));
+  g.add(bx(T_HOLD * KZ, 0.08, 1.5, XZ(1000) + T_HOLD * KZ / 2, Y_ZOOM + 0.06, -0.4, 0x6a4cc0, {op:0.95}));
 
-  // RST 轨道：低有效
-  const rstLowM = matDyn(C_HOT, {tr:true, op:0.55});
-  const rstLow = new THREE.Mesh(boxGeo, rstLowM);
-  rstLow.position.set(0, 0.85, 0);
-  g.add(rstLow);
-  const rstHighM = matDyn(0x18a07a, {tr:true, op:0.55});
-  const rstHigh = new THREE.Mesh(boxGeo, rstHighM);
-  rstHigh.position.set(0, 0.85, 0);
-  g.add(rstHigh);
-
-  // 释放点标记
-  const mark = bx(0.14, 1.9, 0.14, 0, 0.95, 0, C_HOT, {op:0.95});
+  /* 放大层的复位轨道 + 释放点立杆（可拖） */
+  const rzLow = new THREE.Mesh(boxGeo, matDyn(C_HOT, {tr:true, op:0.62}));
+  rzLow.position.set(0, Y_ZOOM + 0.9, 0); g.add(rzLow);
+  const rzHigh = new THREE.Mesh(boxGeo, matDyn(0x18a07a, {tr:true, op:0.62}));
+  rzHigh.position.set(0, Y_ZOOM + 0.9, 0); g.add(rzHigh);
+  const mark = bx(0.18, 2.6, 0.18, 0, Y_ZOOM + 1.3, 0, 0xd9901e, {op:1});
   g.add(mark);
+  /* 顶帽：立杆埋在窗口板里时（半透明色叠一层），只有杆身根本看不出位置。
+     帽顶一块横向亮片浮在窗口板之上，位置一眼可见。 */
+  const markCap = bx(0.95, 0.20, 0.95, 0, Y_ZOOM + 2.68, 0, 0xd9901e, {op:1});
+  g.add(markCap);
+  const markHit = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({visible: false}));
+  markHit.scale.set(1.0, 2.7, 1.6);
+  markHit.position.set(0, Y_ZOOM + 1.3, 0);
+  g.add(markHit);
 
-  // 同步释放的两级触发器
+  /* 两级同步器：放在放大层右侧，同步态才显示 */
   const syncG = new THREE.Group();
-  syncG.add(bx(1.1, 0.9, 1.1, -1.6, 0.45, 2.2, 0x7d9cb9, {edge:0x5a7690, eop:0.85}));
-  syncG.add(bx(1.1, 0.9, 1.1, 0.4, 0.45, 2.2, 0x7d9cb9, {edge:0x5a7690, eop:0.85}));
-  syncG.add(bx(4.2, 0.10, 0.10, -1.85, 0.95, 2.2, 0x18a07a, {op:0.9}));
-  syncG.add(bx(1.0, 0.10, 0.10, -0.6, 0.95, 2.2, 0x18a07a, {op:0.9}));
+  const sx0 = XZ(1000) + 2.6;
+  syncG.add(bx(1.1, 0.9, 1.1, sx0, Y_ZOOM + 0.45, 3.4, 0x7d9cb9, {edge:0x5a7690, eop:0.85}));
+  syncG.add(bx(1.1, 0.9, 1.1, sx0 + 1.7, Y_ZOOM + 0.45, 3.4, 0x7d9cb9, {edge:0x5a7690, eop:0.85}));
+  syncG.add(bx(0.9, 0.10, 0.10, sx0 + 0.85, Y_ZOOM + 1.0, 3.4, 0x18a07a, {op:0.9}));
+  syncG.add(bx(2.4, 0.10, 0.10, sx0 - 1.0, Y_ZOOM + 1.0, 3.4, 0x18a07a, {op:0.9}));
   syncG.visible = false;
   g.add(syncG);
 
   const st = {t: 700, sync: false};
+  const PS_PER_PX = 3.2;                 // 放大层 1px ≈ 3.2 ps（拖得细）
 
   function verdict(t){
-    if(t >= 950 && t < 1000) return 'recovery';
-    if(t >= 1000 && t < 1080) return 'removal';
+    if(t >= 1000 - T_SETUP && t < 1000) return 'recovery';   // 950~1000
+    if(t >= 1000 && t < 1000 + T_HOLD) return 'removal';     // 1000~1080
     return 'ok';
   }
 
   function apply(){
     const eff = st.sync ? 1060 : st.t;
-    const x = X(eff);
-    // 低电平段：-10 → x
-    const wl = Math.max(0.02, x + 10.5);
-    rstLow.scale.set(wl, 0.16, 0.5);
-    rstLow.position.set(-10.5 + wl / 2, 0.85, 0);
-    // 高电平段：x → 10.5
-    const wh = Math.max(0.02, 10.5 - x);
-    rstHigh.scale.set(wh, 0.16, 0.5);
-    rstHigh.position.set(x + wh / 2, 0.85, 0);
-    mark.position.set(x, 0.95, 0);
+
+    /* 上排：全周期 */
+    const xw = XW(eff);
+    const wl = Math.max(0.02, xw - xL);
+    rstLow.scale.set(wl, 0.18, 0.6);
+    rstLow.position.set(xL + wl / 2, Y_RST, -2.6);
+    const wh = Math.max(0.02, xR - xw);
+    rstHigh.scale.set(wh, 0.18, 0.6);
+    rstHigh.position.set(xw + wh / 2, Y_RST, -2.6);
+    markW.position.set(xw, Y_RST - 0.35, -2.6);
+
+    /* 下排：放大层。超出 ±140 ps 的释放点会被夹在窗口外沿，
+       同时 mark 变半透明表示"在视野之外"——不夹会让立杆飞出底板。 */
+    const zLim = 138;
+    const zt = Math.max(1000 - zLim, Math.min(1000 + zLim, eff));
+    const outOfView = (zt !== eff);
+    const xz = XZ(zt);
+    const zl = Math.max(0.02, xz - zLo);
+    rzLow.scale.set(zl, 0.22, 0.7);
+    rzLow.position.set(zLo + zl / 2, Y_ZOOM + 0.9, 0);
+    const zh = Math.max(0.02, zHi - xz);
+    rzHigh.scale.set(zh, 0.22, 0.7);
+    rzHigh.position.set(xz + zh / 2, Y_ZOOM + 0.9, 0);
+    mark.position.set(xz, Y_ZOOM + 1.3, 0);
+    markCap.position.set(xz, Y_ZOOM + 2.68, 0);
+    markHit.position.set(xz, Y_ZOOM + 1.3, 0);
     syncG.visible = st.sync;
 
     const v = st.sync ? 'ok' : verdict(st.t);
     const bad = (v !== 'ok');
-    mark.material = matDyn(bad ? C_HOT : (st.sync ? 0x18a07a : 0x2c4a63), {op:0.95});
-    recWin.material.opacity = (v === 'recovery') ? 0.55 : 0.22;
-    remWin.material.opacity = (v === 'removal') ? 0.55 : 0.20;
+    /* 只有违例才红；正常态琥珀（可操作），同步态绿（已解决） */
+    mark.material = matDyn(bad ? C_HOT : (st.sync ? 0x18a07a : 0xd9901e), {op: outOfView ? 0.45 : 1});
+    markCap.material = matDyn(bad ? C_HOT : (st.sync ? 0x18a07a : 0xd9901e), {op: outOfView ? 0.45 : 1});
+    markW.material = matDyn(bad ? C_HOT : 0xd9901e, {op:0.9});
+    recWin.material.opacity = (v === 'recovery') ? 0.80 : 0.26;
+    remWin.material.opacity = (v === 'removal') ? 0.80 : 0.24;
+    markHit.userData.label =
+      '<b>释放点 ' + eff + ' ps</b>' + (st.sync ? '（已被同步到沿后）' : '') +
+      (outOfView ? '<br><span style="color:#8b9cb0">在放大视野之外，看上面全周期那条</span>' : '') +
+      '<br>' + (bad ? '<span style="color:#d9534f">落在 ' + (v === 'recovery' ? 'recovery' : 'removal') +
+                      ' 窗口里</span>' : '<span style="color:#18a07a">两个窗口都躲开了</span>') +
+      '<br>左右拖我 = 改复位释放时刻';
   }
   apply();
 
-  /* 异步检查补悬停：recovery / removal 是最容易被当成"setup / hold 的同义词"的一对，
-     所以每个物件都要能自己说出"我是哪个窗口、我量的是什么"。 */
-  tag(recWin, 'recovery 窗口 · 沿前 <b>50 ps</b><br>' +
+  /* 悬停说明 */
+  tag(recWin, 'recovery 窗口 · 沿前 <b>50 ps</b>（对应 setup）<br>' +
               '量的是<b>撤销复位</b>离时钟沿够不够远 —— 太近则触发器退出复位不同拍');
-  tag(remWin, 'removal 窗口 · 沿后 <b>80 ps</b><br>' +
+  tag(remWin, 'removal 窗口 · 沿后 <b>80 ps</b>（对应 hold）<br>' +
               '量的是复位<b>释放之后</b>那段禁碰区 —— 太近则复位线上出毛刺，可能进未知态');
-  tag(rstLow,  '复位有效段（低有效）<br>复位撤销之前，这个域里所有触发器都被摁住');
-  tag(rstHigh, '复位已释放段<br>从标记那一点开始，触发器重新开始跟时钟');
-  tag(mark, '释放点（就是你拖的那个）<br>拖进左侧橙窗口 = recovery 违例 · 拖进右侧紫窗口 = removal 违例');
+  tag(rstLow,  '全周期视图 · 复位有效段（低有效）<br>复位撤销之前，这个域里所有触发器都被摁住');
+  tag(rstHigh, '全周期视图 · 复位已释放段<br>从标记那一点开始，触发器重新开始跟时钟');
+  tag(clkEdge, 'capture 时钟沿 · 1000 ps<br>recovery 量它<b>之前</b>的 50 ps，removal 量<b>之后</b>的 80 ps');
+  tag(zEdge, '1000 ps 时钟沿（放大视图）<br>下排把沿前后 ±140 ps 拉到 9 单位，窗口才看得清');
+  tag(mark, '释放点（可拖）<br>拖进橙色板 = recovery 违例 · 拖进紫色板 = removal 违例');
   tag(syncG, '异步复位 · 同步释放<br>复位本身还是异步进来（保证一定能复位），<br>' +
              '但释放要过两级触发器，把"什么时候释放"对齐到 clk 的节拍上');
+
+  /* 可拖：像素增量映射。绝对映射一旦撞到 400/1100 边界，再拖就往回跳，
+     看着像拖拽坏掉。 */
+  let dragX0 = 0, dragT0 = 0;
+  tag(markHit, '释放点 · 左右拖我', {
+    drag: 1,
+    onDragStart: function(){ dragX0 = pointer.x; dragT0 = st.t; },
+    onDrag: function(){
+      const next = Math.round((dragT0 + (pointer.x - dragX0) * PS_PER_PX) / 10) * 10;
+      st.t = Math.max(400, Math.min(1100, next));
+      apply();
+    },
+    onDragEnd: function(){ if(syncSlider) syncSlider(st.t); }
+  });
+
+  let syncSlider = null;
+  function findSlider(){
+    const inp = ctrlsEl.querySelector('input[type=range]');
+    const out = ctrlsEl.querySelector('.ctl b');
+    if(!inp) return;
+    syncSlider = function(v){ inp.value = v; if(out) out.textContent = v + ' ps'; };
+  }
 
   return {
     group: g,
@@ -2604,11 +2715,13 @@ function buildAsync(){
       {type:'toggle', label:'异步复位 · 同步释放', value:false,
        on:function(v){ st.sync = v; apply(); }}
     ],
-    legend: '<div style="color:#2c4a63">▬ CLK　沿 0 / 1000 ps</div>' +
+    onEnter: function(){ st.t = 700; st.sync = false; apply(); findSlider(); },
+    legend: '<div style="color:#2c4a63">▬ CLK（上排 = 全周期）</div>' +
             '<div style="color:#d9534f">▬ 复位有效</div>' +
-            '<div style="color:#18a07a">▬ 已释放</div>' +
+            '<div style="color:#18a07a">▬ 已释放 / 时钟沿</div>' +
             '<div style="color:#d9901e">▮ recovery 50 ps</div>' +
-            '<div style="color:#7a5cd6">▮ removal 80 ps</div>',
+            '<div style="color:#7a5cd6">▮ removal 80 ps</div>' +
+            '<div style="color:#8b9cb0">下排 = 沿前后 ±140 ps 放大</div>',
     stat: function(){
       if(st.sync){
         return '同步释放 · 复位在 <b>1000 ps 沿之后</b>撤销 · recovery / removal 均满足';
@@ -2626,7 +2739,9 @@ function buildAsync(){
              Math.min(Math.abs(st.t - 1000), Math.abs(st.t - 0)) +
              ' ps · recovery 要 ≥50、removal 要 ≥80 → 安全';
     },
-    cam: {p:[0, 2.8, 10.5], t:[0, 1.2, 0]}
+    /* 相机：俯角压到 ~28°（原来 8.5/15 是 30° 但 z 也大，两层斜着叠在一起）、
+     并把目标点抬到两层的中间高度。偏低的正视角才能把"上排 / 下排"读成两条平行的层。 */
+    cam: {p:[0.3, 6.4, 13.2], t:[0.2, 1.6, -0.9]}
   };
 }
 
