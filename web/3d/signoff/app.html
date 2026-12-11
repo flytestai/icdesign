@@ -111,7 +111,34 @@ li::marker{color:var(--dim)}
 .card h4{margin:0 0 8px;font-size:13px;letter-spacing:.06em;color:var(--am);font-weight:600;
   font-family:var(--mono);text-transform:uppercase}
 .card.tip h4{color:var(--cy)}
-.card p:last-child,.card ul:last-child{margin-bottom:0}
+.card p:last-child,.card ul:last-child,.card ol:last-child{margin-bottom:0}
+
+/* 悬停说明气泡。
+   ⚠ 类名必须叫 .hotTip，绝不能叫 .tip —— 正文里那些提示卡片的 class 是
+   "card tip"，而类选择器按 token 匹配，`.tip` 会连它们一起命中，把
+   position:absolute / opacity:0 / white-space:nowrap 灌进正文卡片。
+   后果极隐蔽：卡片被抽离文档流且完全透明（看不出少了一块），内部的 nowrap
+   还会把 section 撑到 1000px+ 宽，被 .doc 的 overflow-x:hidden 裁掉右半边。
+   已有五门课踩过这个坑，见 3D-交互骨架坑表.md。 */
+.hotTip{position:absolute;z-index:6;pointer-events:none;opacity:0;
+  transform:translate(-50%,-142%);transition:opacity .12s;
+  font:500 11.5px/1.5 var(--mono);color:#0f2438;white-space:normal;
+  background:rgba(255,255,255,.97);border:1px solid #c3d4e4;border-radius:9px;
+  padding:7px 11px;box-shadow:0 4px 16px rgba(24,44,66,.14);max-width:300px;
+  text-align:left;line-break:auto;overflow-wrap:break-word}
+.hotTip.on{opacity:1}
+.hotTip::after{content:'';position:absolute;left:50%;top:100%;transform:translateX(-50%);
+  border:6px solid transparent;border-top-color:rgba(255,255,255,.97)}
+#stage.grabbable #cv{cursor:grab}
+
+/* 「怎么玩」卡片：每节开头一段"点哪 / 拖哪 / 看什么"。
+   类名用 play —— 全文唯一，起名前已 grep 过没有同名 token 撞车
+   （`.tip` 撞车的教训见 .hotTip 那段注释）。 */
+.card.play{border-color:rgba(47,127,208,.34);background:#f5f9fe}
+.card.play h4{color:var(--bl)}
+.card.play ol{margin:0;padding-left:19px;font-size:13.5px;line-height:1.75}
+.card.play li{margin-bottom:5px}
+.card.play li:last-child{margin-bottom:0}
 table{width:100%;border-collapse:collapse;margin:18px 0;font-size:13.5px}
 th{text-align:left;font:600 11px/1.4 var(--mono);letter-spacing:.1em;color:var(--dim);
   padding:8px 10px;border-bottom:1px solid var(--line2);text-transform:uppercase;font-weight:600}
@@ -202,8 +229,9 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
 
     <div class="scenePick" id="scenePick"></div>
     <div class="ctrls" id="ctrls"></div>
-    <div class="hint">拖拽旋转 · 滚轮缩放 · 右键平移</div>
+    <div class="hint">拖拽旋转 · 滚轮缩放 · 右键平移 · 悬停看数值</div>
     <div class="legend" id="legend"></div>
+    <div class="hotTip" id="tip"></div>
   </aside>
 
   <!-- ============ 文档 ============ -->
@@ -220,16 +248,43 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
       <h2>signoff 到底在签什么</h2>
       <p class="lead">「signoff」不是一个工具，是一组<strong>必须全部通过才能交付</strong>的检查。每一项都有一个「谁签字」的问题——出了问题，是 fiz 团队、还是 timing 团队、还是 foundry 的责任。</p>
 
+      <div class="card play">
+        <h4>这一场怎么玩</h4>
+        <ol>
+          <li><strong>先看颜色</strong>：八块顶板里绿=clean、黄=warning（有余量但靠 waive 过）、红=violation（不许签）。</li>
+          <li><strong>点任意一块红的</strong>，下方会报出它<strong>为什么红</strong>（具体数值差多少）、<strong>怎么修</strong>、<strong>能不能 waive</strong>。</li>
+          <li>再点一块绿的对比一下——绿的那块「能不能 waive」一栏写的是「——」，因为它不需要 waive。</li>
+          <li>最后把右上角开关<strong>「标记为全部 clean」</strong>打开，看八块全绿的画面：这就是能签的样子。</li>
+        </ol>
+      </div>
+
       <table>
-        <thead><tr><th>检查项</th><th>回答什么问题</th><th>典型工具</th></tr></thead>
+        <thead><tr><th>检查项</th><th>回答什么问题</th><th>典型工具</th><th>能不能 waive</th></tr></thead>
         <tbody>
-          <tr><td>DRC</td><td>每一层的形状、间距、宽度合不合 foundry 规则</td><td>Calibre / PVS / ICV</td></tr>
-          <tr><td>LVS</td><td>版图提取出来的网表，和原理图是不是同一个电路</td><td>Calibre LVS</td></tr>
-          <tr><td>ERC</td><td>有没有浮空 well、电源短路、missing via 这类电学问题</td><td>Calibre ERC</td></tr>
-          <tr><td>Antenna</td><td>制造过程中的电荷积累会不会打穿栅氧</td><td>Calibre / in-design</td></tr>
-          <tr><td>STA</td><td>所有 corner 下 setup / hold 都过</td><td>PrimeTime / Tempus</td></tr>
-          <tr><td>IR / EM</td><td>供电网络的压降与电迁移在限内</td><td>RedHawk / Voltus</td></tr>
-          <tr><td>DFM</td><td>密度、CMP、光刻热点是否可控</td><td>Calibre DFM</td></tr>
+          <tr><td>DRC</td><td>每一层的形状、间距、宽度合不合 foundry 规则</td><td>Calibre / PVS / ICV</td><td>假错可，真违例不可</td></tr>
+          <tr><td>LVS</td><td>版图提取出来的网表，和原理图是不是同一个电路</td><td>Calibre LVS</td><td>不可（拓扑错就是错）</td></tr>
+          <tr><td>ERC</td><td>有没有浮空 well、电源短路、missing via 这类电学问题</td><td>Calibre ERC</td><td>部分可，须签字</td></tr>
+          <tr><td>Antenna</td><td>制造过程中的电荷积累会不会打穿栅氧</td><td>Calibre / in-design</td><td>通常不可</td></tr>
+          <tr><td>STA</td><td>所有 corner 下 setup / hold 都过</td><td>PrimeTime / Tempus</td><td>不可</td></tr>
+          <tr><td>IR / EM</td><td>供电网络的压降与电迁移在限内</td><td>RedHawk / Voltus</td><td>小幅可，须与 foundry 确认</td></tr>
+          <tr><td>DFM</td><td>密度、CMP、光刻热点是否可控</td><td>Calibre DFM</td><td>不可（良率风险设计担）</td></tr>
+          <tr><td>交付物</td><td>GDS / 网表 / SDF / UPF / pattern 是否齐、版本是否一致</td><td>——</td><td>不可</td></tr>
+        </tbody>
+      </table>
+
+      <h3>为什么说「最贵的错误是版本对不上」</h3>
+      <p>上面八项里，任何一项单项不过，问题都<strong>看得见</strong>——违例摆在那，修就行了。真正致命的是另一种：每一项单独看都 clean，但它们<strong>不是同一次 release 的产物</strong>。</p>
+      <p>举个真实会发生的组合：GDS 用的是 A 版网表（老板图）、STA 跑的是 B 版（改过 ECO 之后）、SDF 又是 C 版（上次随手存的）。三者各自都能过，但流出来的片子和你验证过的<strong>不是同一个东西</strong>。这类错误在流片后才发现，代价就是一整张掩模。</p>
+
+      <table>
+        <thead><tr><th>交付物</th><th>由谁产生</th><th>它的"版本"必须和什么对齐</th></tr></thead>
+        <tbody>
+          <tr><td>GDSII</td><td>版图（P&amp;R 最终库）</td><td>基准：一切以它为准</td></tr>
+          <tr><td>网表（netlist）</td><td>LVS 提取 / 交付网表</td><td>必须与 GDS 同源</td></tr>
+          <tr><td>SDF</td><td>STA 抽取寄生后导出</td><td>必须基于同一个 GDS 的寄生</td></tr>
+          <tr><td>UPF</td><td>低功耗意图</td><td>必须和网表里的 power domain 一致</td></tr>
+          <tr><td>Test pattern</td><td>DFT / ATPG</td><td>必须基于同一版网表</td></tr>
+          <tr><td>README / 版本清单</td><td>项目负责人</td><td><strong>记录上面全部文件的 checksum</strong></td></tr>
         </tbody>
       </table>
 
@@ -237,12 +292,28 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <h4>「clean」是有前提的</h4>
         <p>DRC clean 不代表版图没问题，只代表<strong>在给定的规则文件（rule deck）和选项下没问题</strong>。规则文件版本、metal stack、是否包含 DFM 选项，任何一个不同，结论都会变。所以签核报告里必须写清楚：用的哪版 deck、哪版 PDK、哪些 check 被 waive 了、waive 的理由是什么。</p>
       </div>
+
+      <div class="card warn">
+        <h4>冻结（data freeze）不是一个仪式</h4>
+        <p>tapeout 前通常会有一个「冻结」动作：把所有交付物打成一份 release，给一个 tag，记录每个文件的 MD5。冻结之后<strong>任何改动都必须走 ECO 流程并重新签核</strong>，哪怕只是改一条线。</p>
+        <p>这不是流程洁癖。没有冻结，就会出现「我记得我改过一版」这种口头交接，而口头交接在流片后无法举证。冻结的意义是：出问题时能精确定位到底是哪一版出了问题，而不是一群人对着三个目录猜。</p>
+      </div>
     </section>
 
     <section id="s-drc" data-scene="drc">
       <div class="kicker">02 / DRC</div>
       <h2>设计规则：foundry 的物理底线</h2>
       <p class="lead">DRC（Design Rule Check）检查的是<strong>几何</strong>：线宽够不够、间距够不够、via 包不包得住、密度够不够。每一条规则背后都是一个真实的工艺限制——间距太小会短路，线太细会断。</p>
+
+      <div class="card play">
+        <h4>这一场怎么玩</h4>
+        <ol>
+          <li>场景里有三条固定的 M2 走线，最上面那条是<strong>可移动的</strong>，左端有个蓝色把手。</li>
+          <li><strong>拖那个把手往右</strong>，看两条线之间的红色违例区什么时候消失——红线消失的那个间距就是规则下限 0.14 µm。</li>
+          <li>拖到正好 0.14 时留意下方读数：<strong>它写的是「clean」，但余量是 0</strong>。这就是为什么工程上要留 margin，而不是贴着规则画。</li>
+          <li>把鼠标停在任意一条固定走线上，它会告诉你「哪条在动、哪条不动」。</li>
+        </ol>
+      </div>
 
       <h3>规则分几类</h3>
       <ul>
@@ -252,6 +323,10 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <li><strong>Antenna</strong>：金属面积 / 栅面积的比例上限。</li>
         <li><strong>Latch-up / Well</strong>：tap 到 well 的最大距离、N/P well 的间距。</li>
       </ul>
+
+      <h3>为什么「同层同 net」的间距可以更小</h3>
+      <p>这是新手最容易问的一点。两条属于<strong>同一个 net</strong> 的线靠得很近，就算真的碰到了一起，电气上也没有区别——它们本来就是同一个节点。所以规则里有 Spacing（不同 net）和 Same-net Spacing（同 net）两套值，后者通常小得多。</p>
+      <p>但也有例外：即使同 net，太近也会因为<strong>光刻</strong>出问题（两条线之间的空间太小，曝光时分辨不出来，可能粘连）。所以同 net 间距也不是可以随便设成 0。</p>
 
       <table>
         <thead><tr><th>违例类型</th><th>怎么修</th><th>代价</th></tr></thead>
@@ -263,9 +338,14 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         </tbody>
       </table>
 
+      <h3>修一条违例，可能生出三条</h3>
+      <p>这一点必须提前有心理准备：DRC 的修复是<strong>非线性</strong>的。你把一条线往右挪 0.1 µm 修好了间距，它右边的那条线可能因此违反了另一条规则；你为了腾空间把线缩窄，宽度规则又报了。</p>
+      <p>所以成熟的流程是<strong>批量 + 迭代</strong>：先按规则类型分组，同类一次性批量修（工具支持 pattern-based fix），然后整片重跑，看总数下降了多少。如果每修一批总数不降反而升，说明修法方向错了（常见于用"缩线宽"解决间距问题，结果撞上宽度规则）。</p>
+
       <div class="card warn">
         <h4>假错（false violation）要先分类</h4>
         <p>几十万条 DRC 里，很大一部分是<strong>工具没理解设计意图</strong>造成的假错：well 实际上由别的层连上了、metal 是故意重叠的电源网、某些 cell 内部已经被验证过。正确做法是先按 cell 名 / 层 / 区域聚类，把「已知可 waive」的先剔掉，再一条条看真违例——否则你会花两周修一堆不存在的问题。</p>
+        <p>但要小心一个反例：<strong>不要因为"这条看起来像假错"就直接 waive</strong>。假错的判定需要证据——比如"这个 cell 是 memory compiler 出的，内部已签核"。拿不出证据的"我觉得它没问题"，是 waive 清单里最危险的一类。</p>
       </div>
     </section>
 
@@ -273,6 +353,16 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
       <div class="kicker">03 / LVS 与 ERC</div>
       <h2>版图是不是你画的那个电路</h2>
       <p class="lead">LVS 做两件事：<strong>从版图提取出器件和连接（extraction），再和原理图网表做图同构比对</strong>。比的是「拓扑」——器件类型、数量、谁连谁，而不是形状。</p>
+
+      <div class="card play">
+        <h4>这一场怎么玩</h4>
+        <ol>
+          <li>场景是四行器件，左边是版图提取、右边是原理图网表，一行一对。</li>
+          <li><strong>点任意一行</strong>，下方会报这一行的 net 名、器件参数，以及<strong>匹配 / 不匹配</strong>。</li>
+          <li>第 2 行是那条 red 的 short（fill 压到信号线上）——点它看它具体怎么错。</li>
+          <li>打开右上角<strong>「修正 short」</strong>开关，再点第 2 行：这一次它会告诉你"匹配"了。四行全对完才叫 LVS CORRECT。</li>
+        </ol>
+      </div>
 
       <h3>常见 LVS 错</h3>
       <table>
@@ -287,6 +377,23 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
       </table>
 
       <p>LVS 的难度不在比对本身，而在<strong>准备</strong>：hcell 列表（哪些 cell 按黑盒处理）、power/ground 的全局 net 名、device 的识别方式（串联的 MOS 会被 merge 成一个）。配置不对，会出来成片的假错。</p>
+
+      <h3>ERC 容易被当成"小事"</h3>
+      <p>ERC 报的东西听起来不严重——well 没接电源、衬底浮空、missing via。但它们都不是小事：</p>
+      <ul>
+        <li><strong>Well 浮空</strong>：well 电位不定，会让阈值电压漂移，同一颗芯片上不同位置的同型号管子行为不一致。测试时表现为"良率还可以，但有些片子某些 corner 特别差"。</li>
+        <li><strong>衬底没接</strong>：latch-up 的温床。CMOS 里寄生着 npnp 结构，一旦被触发就会形成正反馈短路，轻则复位重则烧毁。</li>
+        <li><strong>Missing via</strong>：多层金属只靠一个 via 连接，EM 电流全压在那一个上，长期可靠性直接崩。</li>
+      </ul>
+      <p>所以 ERC 的几十条 warning 不能因为"功能跑通了"就不管——它们是<strong>可靠性</strong>问题，在实验室里不一定复现，在客户现场才出现。</p>
+
+      <h3>LVS 报错怎么读</h3>
+      <p>LVS 报告信息量很大，新手常被淹没。一个实用的读法顺序：</p>
+      <ol>
+        <li><strong>先看 summary</strong>：CORRECT / INCORRECT，以及 short / open / property / unmatched 各几条。如果 short 有几十条，八成是 power/ground net 名配错了，不是真 short。</li>
+        <li><strong>再看有没有"成片"的错</strong>：同一个 cell 名重复出现 20 次，是 hcell 没配对，不是 20 个独立问题。</li>
+        <li><strong>最后才逐条看</strong>：点进具体的 net，看是哪两个器件之间的连接多了或少了。</li>
+      </ol>
     </section>
 
     <section id="s-ant" data-scene="antenna">
@@ -294,19 +401,42 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
       <h2>制造过程中，金属会「充电」</h2>
       <p class="lead">等离子刻蚀时，长金属线会像天线一样收集电荷。如果这条线只连到栅极、没有别的泄放路径，电荷积累到一定程度会<strong>打穿栅氧</strong>——芯片在制造阶段就坏了，而且测不出来。</p>
 
+      <div class="card play">
+        <h4>这一场怎么玩</h4>
+        <ol>
+          <li>场景里有三段逐层堆叠的金属（M1 → M2 → M3），底下是栅极，橙色小方块是刻蚀时积累的电荷。</li>
+          <li><strong>把鼠标停在三段金属上</strong>，每一段会报：它自己贡献多少 ratio、累计到它是多少。</li>
+          <li>留意关键事实：<strong>M1 累计 200、M2 累计 390 都合规，M3 一接上去就 820</strong>。所以"哪层面积最大"不是重点，"哪层是压垮的那一步"才是。</li>
+          <li>打开右上角<strong>「插入 antenna diode」</strong>，看电荷点消失、M3 变暗——电荷有了去处。</li>
+        </ol>
+      </div>
+
       <pre><code>antenna ratio = 金属面积(或周长) / 连接的栅面积
 超过 foundry 给的上限（常见 300~500×）就要处理</code></pre>
 
-      <h3>三种修法</h3>
-      <ul>
-        <li><strong>插二极管</strong>：在靠近栅的地方加一个反向 diode，把电荷泄到衬底。最常用，代价是面积和一点寄生电容。</li>
-        <li><strong>跳层（layer hopping）</strong>：把长线在制造顺序靠后的层上走，前面层的天线比例就降下来了。</li>
-        <li><strong>断线（bridging）</strong>：把一条长线拆成两段，中间用高层连——本质也是跳层。</li>
-      </ul>
+      <h3>为什么必须「按层累计」算</h3>
+      <p>刻蚀是一层一层来的。M1 刻完的那一刻，M1 上的长线已经连着栅了，而此时 M2 还没接上、还没有任何泄放路径。所以工具不是看最终版图，而是<strong>逐层模拟制造顺序</strong>，在每一层刻完的瞬间算一次 ratio。</p>
+      <p>这解释了一个最常见的困惑：<em>「我的线明明已经连到 driver 了，为什么还报 antenna？」</em>——因为报错说的不是最终状态，而是<strong>某一层刻完、上层还没接上时</strong>的那个中间态。</p>
+
+      <table>
+        <thead><tr><th>修法</th><th>怎么做</th><th>代价</th><th>什么时候选它</th></tr></thead>
+        <tbody>
+          <tr><td>插 diode</td><td>栅附近加反向 diode，电荷泄到衬底</td><td>面积 +1 器件，栅上多几 fF 电容</td><td>最通用，线拆不动时</td></tr>
+          <tr><td>跳层</td><td>让长线在制造顺序靠后的层上走</td><td>多两个 via，可能影响时序</td><td>超得不多、有层可用时</td></tr>
+          <tr><td>断线</td><td>把长线拆成两段，中间用高层连</td><td>同上</td><td>长线可以分段时</td></tr>
+          <tr><td>缩短金属</td><td>直接改布线，减少该层面积</td><td>可能引入拥塞</td><td>布线资源有余量时</td></tr>
+        </tbody>
+      </table>
 
       <div class="card">
         <h4>Antenna 也分「过程中」和「最终」</h4>
         <p>刻蚀是一层一层来的：M1 刻完时，M1 上的长线已经连着栅了，此时 M2 还没接上。所以 <strong>antenna check 要按「累积到某一层为止」算</strong>，而不是看最终版图。这也是为什么有些看起来「已经连到 driver」的线，仍然会报 antenna。</p>
+      </div>
+
+      <div class="card tip">
+        <h4>diode 为什么必须「反向」接</h4>
+        <p>天线 diode 是接在栅与衬底之间的一个反偏 PN 结。正常工作时它<strong>反偏、不导通</strong>，对电路功能没有影响（只多一点点结电容）。</p>
+        <p>而刻蚀时电荷积累会把这一点电位顶高，一旦超过击穿电压，它就<strong>反向击穿导通</strong>，把电荷泄到衬底。这个器件的设计意图就是"平时不工作，出事时牺牲自己泄放"。所以不能接成正向——正向接会一直导通，直接把信号短路到衬底。</p>
       </div>
     </section>
 
@@ -314,6 +444,24 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
       <div class="kicker">05 / Metal Fill 与 DFM</div>
       <h2>让密度均匀，是给 CMP 铺路</h2>
       <p class="lead">CMP（化学机械抛光）在密度不均的版图上会「过磨」稀疏区、「欠磨」密集区，导致金属厚度不一致，进而影响电阻和良率。<strong>Metal fill 就是往空的地方塞无连接的 dummy 金属，把密度拉平。</strong></p>
+
+      <div class="card play">
+        <h4>这一场怎么玩</h4>
+        <ol>
+          <li>场景是 96 个格子，<strong>柱子的高度就是那一格的局部金属密度</strong>。左上密、右下稀。</li>
+          <li><strong>悬停任意一格</strong>，它会报出精确密度、以及这一格是"过稀"还是"过密"——只看颜色深浅是读不出数值的。</li>
+          <li>点某一格，下方会告诉它<strong>偏薄还是偏厚</strong>，以及为什么（磨盘下陷 / 磨盘磨不动）。</li>
+          <li>打开<strong>「插入 metal fill」</strong>，看右下稀疏区被填起来，再悬停同一格——密度变了。</li>
+        </ol>
+      </div>
+
+      <h3>密度窗口为什么有上下限</h3>
+      <p>新手容易以为"密度越高越好"，其实 CMP 要的是<strong>整片磨完一样平</strong>，所以要求密度落在一个<strong>带宽</strong>里，两头都不行：</p>
+      <ul>
+        <li><strong>太稀（低于下界）</strong>：磨盘在软的地方往下陷，这一块被磨得太多，金属变薄 → 电阻变大 → 时序变差。</li>
+        <li><strong>太密（高于上界）</strong>：磨盘被硬的地方顶住，这一块磨不下去，金属偏厚 → 容易和上层短路，也影响后续光刻的焦深。</li>
+      </ul>
+      <p>典型窗口是 30%~70%（不同工艺不同）。注意这是<strong>局部</strong>窗口——不是整片平均，而是按某个尺寸的窗口逐块算，每一块都要在窗口内。</p>
 
       <h3>fill 的三种形态</h3>
       <ul>
@@ -324,9 +472,19 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
 
       <p>代价很实际：fill 会增加<strong>寄生电容</strong>。信号线旁边的 fill 会把耦合电容抬高 5%~15%，所以 fill 之后必须<strong>重新提取寄生参数、重跑 STA</strong>——这一步经常被漏掉，然后在 silicon 上表现为「时序比仿真差一点」。</p>
 
+      <table>
+        <thead><tr><th>fill 类型</th><th>对寄生电容</th><th>适用</th></tr></thead>
+        <tbody>
+          <tr><td>Floating</td><td>增加耦合，但本身不接地，影响相对小</td><td>大多数数字区域</td></tr>
+          <tr><td>Grounded</td><td>电容增加更多（直接对地），但噪声耦合可控</td><td>模拟/敏感信号附近</td></tr>
+          <tr><td>Slotting</td><td>不新增 fill，只是把大块挖空</td><td>电源网大块金属</td></tr>
+        </tbody>
+      </table>
+
       <div class="card warn">
         <h4>fill 也有 DRC</h4>
         <p>fill 本身要满足最小间距、最小面积、密度窗口规则，还要和信号线保持距离（否则耦合太强）。所以 fill 不是一个「随便塞」的动作：通常是<strong>先在稀疏区生成候选，再跑 DRC，再迭代</strong>，直到密度窗口全部达标。</p>
+        <p>而且 fill 会让 DRC 数量<strong>变多</strong>——加了几万个 dummy 图形，每个都可能违反它自己那套规则。所以流程上 fill 通常放在 DRC 收敛的后期做，做完还要再跑一轮，这笔时间要预算进去。</p>
       </div>
     </section>
 
@@ -335,21 +493,45 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
       <h2>改一版，代价差一个数量级</h2>
       <p class="lead">ECO（Engineering Change Order）是「设计定稿之后还要改」的机制。改的层次不同，代价差得很远。</p>
 
+      <div class="card play">
+        <h4>这一场怎么玩</h4>
+        <ol>
+          <li>场景是三层叠起来的版图：底层 BASE（poly/diff）、中层 M1~M3、上层 M4~M6。橙色小块是这次要改的逻辑。</li>
+          <li><strong>点任意一层</strong>，下方报这一层的成本倍数、周期、要重做多少层掩模，以及<strong>这一层到底能改什么</strong>。</li>
+          <li>点最底层（BASE）看 4~5×，再点中层看 1×——这就是"差一个数量级"的具体含义。</li>
+          <li>切换右上角<strong>「只改金属」</strong>开关，看橙色改动块从上层跳到下层，右下角成本柱跟着变高。</li>
+        </ol>
+      </div>
+
       <table>
-        <thead><tr><th>类型</th><th>改什么</th><th>要重跑什么</th></tr></thead>
+        <thead><tr><th>类型</th><th>改什么</th><th>要重跑什么</th><th>相对成本</th></tr></thead>
         <tbody>
-          <tr><td>Metal-only ECO</td><td>只改金属层与 via（base layer 不动）</td><td>只需重做金属掩模，最便宜</td></tr>
-          <tr><td>Base-layer ECO</td><td>动 poly / diff / well，要加单元</td><td>全部掩模重做，成本大幅上升</td></tr>
-          <tr><td>Functional ECO</td><td>改逻辑功能（RTL 层面）</td><td>重综合、重布局布线，等同改版</td></tr>
+          <tr><td>Metal-only ECO</td><td>只改金属层与 via（base layer 不动）</td><td>只需重做金属掩模</td><td>≈1×</td></tr>
+          <tr><td>Base-layer ECO</td><td>动 poly / diff / well，要加单元</td><td>全部掩模重做</td><td>≈4~5×</td></tr>
+          <tr><td>Functional ECO</td><td>改逻辑功能（RTL 层面）</td><td>重综合、重布局布线，等同改版</td><td>等同重做一版</td></tr>
         </tbody>
       </table>
 
       <h3>spare cell 与 gate array</h3>
       <p>为了让 ECO 只动金属，设计阶段会<strong>预先撒 spare cell</strong>（1%~3% 密度）——它们是功能上悬空的现成门，需要改逻辑时只要改金属把它们连进去。没有 spare cell，一个 functional ECO 就可能要求改 base layer，掩模成本直接翻倍。</p>
 
+      <p>spare cell 的撒法有讲究：</p>
+      <ul>
+        <li><strong>均匀撒</strong>：按网格铺开，哪里要改都有得用，但密度占用分散、可能加剧拥塞。</li>
+        <li><strong>按区域撒</strong>：在预计会改的模块附近加密，省面积，但没预料到的地方就没得用。</li>
+        <li><strong>撒什么</strong>：通常撒 NAND / NOR / INV / DFF，因为组合逻辑基本都能用这几个凑出来。</li>
+      </ul>
+      <p>经验比例是 1%~3%，太少不够用，太多白占面积和漏电。<strong>这个数字要在项目早期定下来，后期补不了。</strong></p>
+
       <div class="card tip">
         <h4>timing ECO 是最常见的形态</h4>
         <p>signoff STA 收不干净时，最后一招是 timing ECO：<strong>只改金属，插 buffer / 改驱动 / 换 via</strong>。它的约束很硬——不能加新单元（除非用 spare）、不能动 base layer、还要保证改动本身不引入新的 DRC。所以 ECO 工程师手里通常只有几百个「可用 spare」的位置资源。</p>
+      </div>
+
+      <div class="card warn">
+        <h4>ECO 之后必须重新签核</h4>
+        <p>ECO 改了版图，就意味着前面所有 signoff 结论都可能失效。哪怕只改一条金属线，也要：重跑 DRC（新线可能压到别的东西）、重跑 LVS（连接变了）、重跑 STA（寄生变了）、重跑 IR/EM（电流路径变了）。</p>
+        <p>常见的翻车是「ECO 完只跑了 DRC 就交付」——因为 DRC 最快出结果。但真正被 ECO 影响最大的往往是<strong>时序</strong>（一条线的寄生变了，那条路径就变了），而 STA 跑得最慢，最容易被省掉。</p>
       </div>
     </section>
 
@@ -357,6 +539,16 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
       <div class="kicker">07 / GDS 与掩模</div>
       <h2>交付的不是图，是一叠掩模数据</h2>
       <p class="lead">最终交付给 foundry 的是 GDSII（或 OASIS）——每一层一张「黑白图」。从 GDS 到真正的掩模，中间还有一段<strong>mask data prep</strong>：OPC、PSM、SRAF、layer Boolean。</p>
+
+      <div class="card play">
+        <h4>这一场怎么玩</h4>
+        <ol>
+          <li>场景是层次结构的版图：一个大 top cell，里面 4 个 sub cell，每个 sub 里 4 个 leaf 实例。</li>
+          <li><strong>悬停任意一个 leaf</strong>，它会告诉你「这是同一个定义的第几次引用」——4 个子块共 16 个实例，但磁盘上只有 1 份几何。</li>
+          <li>点 sub cell 看它的「改一个定义、4 个实例同时变」，这既是层次化的收益也是风险。</li>
+          <li>打开右上角<strong>「打平（flatten）」</strong>：变成一片独立小方块，数据量暴涨、再也没法局部重跑。</li>
+        </ol>
+      </div>
 
       <h3>几个必知的概念</h3>
       <ul>
@@ -367,9 +559,31 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <li><strong>Fill / dummy</strong>：既包括金属 fill，也包括 poly/diff 的 dummy。</li>
       </ul>
 
-      <div class="card">
+      <h3>Seal ring 与 scribe line：芯片的边框</h3>
+      <p>这两个东西平时不在版图设计的主体里，但缺了就是废片，属于 tapeout 前必须补齐的项：</p>
+      <table>
+        <thead><tr><th>名称</th><th>是什么</th><th>有什么用</th><th>谁负责加</th></tr></thead>
+        <tbody>
+          <tr><td>Seal ring（密封环）</td><td>沿芯片四周一圈的金属+via 叠层围栏</td><td>挡住划片时的裂纹和水汽，防止沿层间介质往芯片内部侵入；也挡住可动离子污染</td><td>通常由 foundry 的脚本自动加，或按 PDK 模板加</td></tr>
+          <tr><td>Scribe line（划片道）</td><td>芯片之间留出的空白隔离带</td><td>给切割刀留位置；里面通常还放测试结构（PCM/TEG）用于工艺监控</td><td>由 die 排布和 foundry 规则决定</td></tr>
+        </tbody>
+      </table>
+      <p>为什么要单独讲这两个：它们都<strong>不参与电路功能</strong>，所以最容易被"忘记"。但如果 seal ring 没加或断开，划片时的微裂纹会让水汽沿着介质层慢慢渗进芯片——这类失效不是立刻坏，而是用几个月后漏电逐渐变大，属于最难受的可靠性问题。</p>
+
+      <h3>Stream out：从数据库到文件</h3>
+      <p><strong>Stream out</strong> 是把 P&amp;R 工具内部的数据库导出成 GDSII/OASIS 文件的动作。它不是"另存为"，中间有一堆必须对齐的东西：</p>
+      <ul>
+        <li><strong>layer map 文件</strong>：把工具内部的层名映射到 GDS 的 layer/datatype 号。映射错一个，某一层就跑到别人身上去了。</li>
+        <li><strong>text / label</strong>：pin 名、cell 名要不要一起导出，foundry 通常需要某些 label 用于定位。</li>
+        <li><strong>cell 名长度与字符集</strong>：有些老工具/老流程对名字长度有限制，超了会被截断，导致同名冲突。</li>
+        <li><strong>单位与精度</strong>：GDS 用 database unit（常见 1 nm 或 0.5 nm），精度设小了会有网格吸附误差，设大了文件暴涨。</li>
+      </ul>
+      <p>stream out 之后<strong>必须回读（stream in）验证一遍</strong>：把刚导出的 GDS 重新读进工具，跑一次 LVS，确认"导出的文件和设计一致"。这一步经常被跳过，但它是唯一能抓到 layer map 错误的环节——因为工具内部看起来一切正常，只有导出的文件可能已经错层了。</p>
+
+      <div class="card warn">
         <h4>数据量为什么是个问题</h4>
         <p>一个先进工艺的大芯片，GDS 打平（flatten）后可能超过 1 TB。所以交付时要做<strong>层次优化</strong>：合并重复结构、去掉空层、压缩坐标精度。很多项目在 tapeout 前最后一周的时间，全花在「把 GDS 压到 foundry 能收」这件事上。</p>
+        <p>注意这里有个矛盾：<strong>层次越深文件越小，但 OPC 和 DRC 越慢</strong>（工具要反复展开重复结构）。所以有时候交付前会做一次"部分打平"——把最重复的那几层压掉，保留其余层次，取一个折中。</p>
       </div>
     </section>
 
@@ -390,10 +604,32 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         </tbody>
       </table>
 
+      <div class="card play">
+        <h4>这一场怎么玩</h4>
+        <ol>
+          <li>场景是五级漏斗，柱子高度按 <strong>log 取</strong>——因为 42000 和 63 差三个数量级，线性画后面就看不见了。</li>
+          <li><strong>点任意一级</strong>，下方会报：这一步靠什么减、<strong>卡在这一步多久要警惕</strong>、比上一级降了多少。</li>
+          <li>从第 1 级点到第 5 级，看下降幅度的变化：80% → 89% → 93%。前期靠"分真假"，后期靠"逐条改"。</li>
+          <li>留意第 1 级的提示：如果一开始就有十万条，先别修，<strong>先查 deck 选错没有</strong>。</li>
+        </ol>
+      </div>
+
       <div class="card warn">
         <h4>最贵的一类错误：版本错配</h4>
         <p>GDS 用的是 A 版网表，STA 跑的是 B 版，SDF 又是 C 版——这种「版本对不上」在赶工期的项目里非常常见，而且极难在事后发现。所以 tapeout 前必须做一次<strong>版本一致性核对</strong>：所有交付物的 git commit / 时间戳 / checksum 必须指向同一次 release。</p>
       </div>
+
+      <h3>Waive 不是"点一下跳过"</h3>
+      <p>waive（豁免）是 signoff 里最容易被滥用的机制，也是审计最爱查的地方。一条合格的 waive 必须同时满足三个条件，缺一不可：</p>
+      <ol>
+        <li><strong>说清是什么</strong>：哪条规则、哪个坐标、哪个 net。不能写"某某区域若干违例"。</li>
+        <li><strong>说清为什么不是问题</strong>：要有<strong>证据</strong>，比如"该 cell 为 memory compiler 生成，内部已由 IP 方签核"、"该重叠为电源网有意连接"。拿不出证据的"我觉得没事"不算。</li>
+        <li><strong>有人签字</strong>：谁 waive 的、谁批准的。这条决定了出事时能不能追溯。</li>
+      </ol>
+      <p>反过来说，如果一个项目 waive 了几百上千条，即使每一条都"看起来合理"，也说明<strong>前面修得不彻底</strong>。健康量级通常是几十条，且集中在同类问题（比如同一个 IP 的同一类规则）。</p>
+
+      <h3>全课一句话</h3>
+      <p>signoff 的本质不是"跑一堆工具"，而是<strong>把"我以为设计是对的"变成"有证据证明它是对的，而且证明的是同一个版本"</strong>。工具只是取证手段，签字的人要对证据负责。</p>
     </section>
 
     <section id="s-gloss" data-scene="null">
@@ -411,14 +647,35 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
           <tr><td>SRAF</td><td>Sub-Resolution Assist Feature</td><td>亚分辨率辅助图形</td></tr>
           <tr><td>ECO</td><td>Engineering Change Order</td><td>设计定稿后的改动</td></tr>
           <tr><td>GDSII</td><td>Graphic Data System II</td><td>版图交付格式</td></tr>
+          <tr><td>OASIS</td><td>Open Artwork System Interchange Standard</td><td>比 GDSII 更紧凑的交付格式，大芯片常用</td></tr>
           <tr><td>MPW</td><td>Multi-Project Wafer</td><td>多项目晶圆，用于流片验证</td></tr>
+          <tr><td>Waive</td><td>——</td><td>豁免：判定某条违例可接受，必须写证据并签字</td></tr>
+          <tr><td>False error</td><td>——</td><td>假错：工具没理解设计意图报出来的违例</td></tr>
+          <tr><td>hcell</td><td>Hierarchical cell list</td><td>LVS 里按黑盒处理的 cell 清单</td></tr>
+          <tr><td>Seal ring</td><td>——</td><td>芯片四周的密封围栏，挡裂纹与水汽</td></tr>
+          <tr><td>Scribe line</td><td>——</td><td>划片道：芯片之间给切割刀留的隔离带</td></tr>
+          <tr><td>Stream out</td><td>——</td><td>把工具数据库导出成 GDS/OASIS</td></tr>
+          <tr><td>PCM / TEG</td><td>Process Control Monitor / Test Element Group</td><td>划片道里的工艺监控测试结构</td></tr>
+          <tr><td>Latch-up</td><td>——</td><td>CMOS 寄生 npnp 结构被触发的正反馈短路</td></tr>
+          <tr><td>Antenna ratio</td><td>——</td><td>金属面积 ÷ 栅面积，按层累计算</td></tr>
+          <tr><td>NRE</td><td>Non-Recurring Engineering</td><td>掩模等一次性工程费用</td></tr>
+          <tr><td>Data freeze</td><td>——</td><td>数据冻结：定版并记录全部 checksum</td></tr>
         </tbody>
       </table>
+
+      <div class="card tip">
+        <h4>三个最容易混的词</h4>
+        <ul>
+          <li><strong>DRC vs DFM</strong>：DRC 是"能不能做出来"（硬规则，违反就废片）；DFM 是"做出来良率高不高"（软约束，不违反也能流片，但良率可能很低）。</li>
+          <li><strong>ERC vs LVS</strong>：LVS 问"连接对不对"（拓扑），ERC 问"电学安不安全"（well 电位、latch-up）。一个版图可以 LVS CORRECT 但 ERC 一堆 warning。</li>
+          <li><strong>ECO vs 改版</strong>：ECO 是"在不动 base layer 的前提下改"，改版是重新走一遍全流程。前者按周算，后者按月算。</li>
+        </ul>
+      </div>
     </section>
 
     <section id="s-quiz" data-scene="null">
       <div class="kicker">10 / 自测</div>
-      <h2>六道题，检验一下</h2>
+      <h2>十道题，检验一下</h2>
       <p>做完再看解析。答错的题建议回到对应场景再看一遍。</p>
       <div id="quiz"></div>
       <div class="score" id="score"></div>
@@ -551,49 +808,322 @@ function sWire(ax, az, bx2, bz, y, color, t, op){
   return grp;
 }
 
+/* ==================================================================
+   三层交互骨架：悬停说明 / 地面拖拽 / 点击选中
+   与 power、sta、routing 等课逐字同构，改之前先读
+   .workbuddy/memory/3D-交互骨架坑表.md。
+   ================================================================== */
+const tipEl = document.getElementById('tip');
+const ray = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+const pointer = {x: 0, y: 0, inside: false};
+
+function labelOf(obj){
+  let o = obj;
+  while(o){
+    if(o.userData && o.userData.label) return o.userData.label;
+    o = o.parent;
+  }
+  return '';
+}
+function rootOf(obj, flag){
+  let o = obj, hit = null;
+  while(o){
+    if(o.userData && o.userData[flag]) hit = o;
+    o = o.parent;
+  }
+  return hit;
+}
+/* 从命中列表里找第一个"带 flag 的祖先"。
+   不能只看 hits[0]：物体上方常有边线、指引线、刻度线叠着，
+   最前面那个未必是可拖/可点的本体，只看第一个会出现"点不动"的假故障。 */
+function pickRoot(hits, flag){
+  for(let i = 0; i < hits.length; i++){
+    const r = rootOf(hits[i].object, flag);
+    if(r) return r;
+  }
+  return null;
+}
+function pickAt(cx, cy){
+  const rect = canvas.getBoundingClientRect();
+  if(rect.width === 0 || rect.height === 0) return [];
+  ndc.x = ((cx - rect.left) / rect.width) * 2 - 1;
+  ndc.y = -((cy - rect.top) / rect.height) * 2 + 1;
+  ray.setFromCamera(ndc, camera);
+  const sc = activeKey ? built[activeKey] : null;
+  if(!sc) return [];
+  return ray.intersectObject(sc.group, true);
+}
+/* 屏幕坐标 → NDC，拖拽/拾取共用 */
+const _ndcTmp = new THREE.Vector2();
+function ndcOf(cx, cy){
+  const rect = canvas.getBoundingClientRect();
+  _ndcTmp.x = ((cx - rect.left) / rect.width) * 2 - 1;
+  _ndcTmp.y = -((cy - rect.top) / rect.height) * 2 + 1;
+  return _ndcTmp;
+}
+
+canvas.addEventListener('pointermove', function(e){
+  pointer.x = e.clientX; pointer.y = e.clientY; pointer.inside = true;
+});
+canvas.addEventListener('pointerleave', function(){
+  pointer.inside = false; tipEl.classList.remove('on');
+  stageEl.classList.remove('grabbable');
+});
+
+/* 每帧由 animate 调用：拖动中不刷新悬停，免得跟拖拽抢提示 */
+function updateHover(){
+  if(!pointer.inside || drag.on) return;
+  const sc = activeKey ? built[activeKey] : null;
+  if(sc && typeof sc.onHover === 'function') sc.onHover();
+  const hits = pickAt(pointer.x, pointer.y);
+  /* 优先报"能操作的那个"：命中列表最前面常是压在上面的装饰面
+     （底板、参考线、图例面），此时报"底板"等于什么也没说。
+     先找可点/可拖的根，找不到才回落到最近一个带说明的物体。 */
+  const act = pickRoot(hits, 'click') || pickRoot(hits, 'drag');
+  let txt = act ? labelOf(act) : '';
+  if(!txt){
+    for(let i = 0; i < hits.length; i++){
+      txt = labelOf(hits[i].object);
+      if(txt) break;
+    }
+  }
+  stageEl.classList.toggle('grabbable', hits.length > 0 && !!pickRoot(hits, 'drag'));
+  if(!txt){ tipEl.classList.remove('on'); return; }
+  const r = canvas.getBoundingClientRect();
+  /* label 里带 <b style="color:..."> 是为了在提示里标出关键数值的颜色，
+     用 textContent 会把这些标签当纯文本显示出来（"<b style=...>820×</b>"）。
+     label 全是课件自己写的常量、没有任何外部输入，所以这里放心用 innerHTML。 */
+  tipEl.innerHTML = txt;
+  /* 靠近左右边缘时不能让标签居中弹出，否则会被画布裁掉一半。
+     先量一次宽度，再决定左右偏移。 */
+  tipEl.classList.add('on');
+  const tw = tipEl.offsetWidth || 0;
+  let lx = pointer.x - r.left;
+  if(lx - tw / 2 < 6) lx = tw / 2 + 6;
+  else if(lx + tw / 2 > r.width - 6) lx = r.width - tw / 2 - 6;
+  tipEl.style.left = lx + 'px';
+  tipEl.style.top  = (pointer.y - r.top) + 'px';
+}
+
+/* ---------------- 交互二：拖拽层 ----------------
+   把射线投到 y = planeY 的水平面求新坐标；拖动期间必须关掉 OrbitControls，
+   否则同一个 pointerdown 会同时触发相机旋转。 */
+const drag = {on: false, obj: null, planeY: 0.3, grab: null};
+const _plane = new THREE.Plane();
+const _hitPt = new THREE.Vector3();
+const _ray2 = new THREE.Raycaster();
+/* 拖拽/点击时把"最后落在物体所站平面上的世界坐标"存这里，供场景回调读取。
+   回调只收到 root 对象，拿不到原始射线，所以必须由骨架转存。 */
+const hitInfo = {x: 0, y: 0, z: 0, valid: false};
+
+/* 给物体挂悬停说明（可选带拖拽/点击回调），链式返回便于直接塞进 add() */
+function tag(obj, label, opt){
+  obj.userData.label = label;
+  if(opt){
+    if(opt.drag) obj.userData.drag = true;
+    if(opt.onDrag) obj.userData.onDrag = opt.onDrag;
+    if(opt.onDragEnd) obj.userData.onDragEnd = opt.onDragEnd;
+    if(opt.onDragStart) obj.userData.onDragStart = opt.onDragStart;
+    if(opt.click) obj.userData.click = true;
+    if(opt.onClick) obj.userData.onClick = opt.onClick;
+  }
+  return obj;
+}
+
+function beginDrag(e){
+  const hits = pickAt(e.clientX, e.clientY);
+  if(!hits.length) return false;
+  const root = pickRoot(hits, 'drag');
+  if(!root) return false;
+  /* 先问场景"这一下真的能拖吗"。
+     有些物体只是"条件可拖"（按在空白处该是点击、按在可拖件上才是拖）。
+     不给场景否决权的话，beginDrag 一成功就把 drag.on 置真，而点击判定里的
+     `_down.valid = !drag.on` 立刻变假 —— 可拖物体就永远点不了。 */
+  if(typeof root.userData.onDragStart === 'function'){
+    if(root.userData.onDragStart(root) === false) return false;
+  }
+  const p = root.position;
+  drag.on = true;
+  drag.obj = root;
+  drag.planeY = p.y;
+  /* 抓取基准必须和 moveDrag 用同一个坐标系（拖拽平面），不能拿物体表面交点。
+     表面点在物体顶面、平面交点在物体中心，差半个厚度，一按下去物体会"跳"。 */
+  _plane.set(new THREE.Vector3(0, 1, 0), -p.y);
+  _ray2.setFromCamera(ndcOf(e.clientX, e.clientY), camera);
+  const gp = new THREE.Vector3();
+  if(!_ray2.ray.intersectPlane(_plane, gp)) gp.copy(hits[0].point);
+  drag.grab = {x: p.x, z: p.z, hit: gp};
+  controls.enabled = false;
+  tipEl.classList.remove('on');
+  canvas.style.cursor = 'grabbing';
+  return true;
+}
+
+function moveDrag(e){
+  if(!drag.on) return;
+  const rect = canvas.getBoundingClientRect();
+  ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+  _ray2.setFromCamera(ndc, camera);
+  _plane.set(new THREE.Vector3(0, 1, 0), -drag.planeY);
+  if(!_ray2.ray.intersectPlane(_plane, _hitPt)) return;
+  hitInfo.x = _hitPt.x; hitInfo.y = _hitPt.y; hitInfo.z = _hitPt.z; hitInfo.valid = true;
+  drag.obj.position.x = drag.grab.x + (_hitPt.x - drag.grab.hit.x);
+  drag.obj.position.z = drag.grab.z + (_hitPt.z - drag.grab.hit.z);
+  if(typeof drag.obj.userData.onDrag === 'function') drag.obj.userData.onDrag(drag.obj);
+}
+
+function endDrag(){
+  if(!drag.on) return;
+  const o = drag.obj;
+  drag.on = false; drag.obj = null; drag.grab = null;
+  controls.enabled = true;
+  canvas.style.cursor = '';
+  if(o && typeof o.userData.onDragEnd === 'function') o.userData.onDragEnd(o);
+}
+
+/* 屏幕点 → 目标物体所站平面上的世界坐标，写进 hitInfo */
+function recordHit(cx, cy, obj){
+  hitInfo.valid = false;
+  if(!obj) return;
+  _ray2.setFromCamera(ndcOf(cx, cy), camera);
+  _plane.set(new THREE.Vector3(0, 1, 0), -obj.position.y);
+  if(_ray2.ray.intersectPlane(_plane, _hitPt)){
+    hitInfo.x = _hitPt.x; hitInfo.y = _hitPt.y; hitInfo.z = _hitPt.z;
+    hitInfo.valid = true;
+  }
+}
+
+/* 必须用 capture 阶段抢在 OrbitControls 之前命中：它的 pointerdown
+   在构造时就挂到 canvas 上，比这里的监听先注册；同元素同阶段按注册顺序执行，
+   所以只能在祖先的捕获阶段拦，拦到就 stopPropagation，让相机完全不响应。 */
+stageEl.addEventListener('pointerdown', function(e){
+  if(e.target !== canvas || e.button !== 0) return;
+  const hits = pickAt(e.clientX, e.clientY);
+  recordHit(e.clientX, e.clientY, pickRoot(hits, 'click') || pickRoot(hits, 'drag'));
+  if(beginDrag(e)){ e.preventDefault(); e.stopPropagation(); }
+}, true);
+/* pointer 必须无条件跟踪最新位置：拖拽中也要更新。
+   updateHover 已经用 `if(drag.on) return` 挡住，不会抢提示，
+   但场景回调（"这次拖拽移动了多少"）需要真实坐标。 */
+window.addEventListener('pointermove', function(e){
+  pointer.x = e.clientX; pointer.y = e.clientY; pointer.inside = true;
+  if(drag.on) moveDrag(e);
+}, true);
+window.addEventListener('pointerup', function(){ if(drag.on) endDrag(); }, true);
+window.addEventListener('pointercancel', function(){ if(drag.on) endDrag(); }, true);
+window.addEventListener('blur', function(){ if(drag.on) endDrag(); });
+
+/* ---------------- 交互三：点击（只认"没怎么动"的那一下） ----------------
+   OrbitControls 也会吃掉左键拖动，所以不能直接拿 click 判断——
+   要自己记下 pointerdown 位置，up 时位移 <6px 才算点击，
+   否则学员转个相机就会误触发动作。 */
+const _down = {x: 0, y: 0, valid: false};
+stageEl.addEventListener('pointerdown', function(e){
+  if(e.target !== canvas || e.button !== 0) return;
+  _down.x = e.clientX; _down.y = e.clientY; _down.valid = !drag.on;
+}, true);
+stageEl.addEventListener('pointerup', function(e){
+  if(e.target !== canvas || e.button !== 0 || !_down.valid) return;
+  _down.valid = false;
+  if(Math.hypot(e.clientX - _down.x, e.clientY - _down.y) > 6) return;
+  const hits = pickAt(e.clientX, e.clientY);
+  if(!hits.length) return;
+  const o = pickRoot(hits, 'click');
+  if(o && typeof o.userData.onClick === 'function') o.userData.onClick(o);
+}, true);
+
 /* ---------------- 场景 1：signoff 清单 ---------------- */
 function buildSignoff(){
   const g = new THREE.Group();
   g.add(bx(13.6, 0.24, 7.6, 0, -0.32, 0, C_PLATE, {edge:C_EDGE, eop:0.9}));
 
-  const items = ['DRC', 'LVS', 'ERC', 'Antenna', 'STA', 'IR/EM', 'DFM', 'GDS'];
-  const state0 = [0, 0, 1, 1, 2, 0, 1, 0];   // 0 clean 1 warn 2 fail
-  const slabs = [];
+  /* 八项签核。每一项都配四件事：现在什么状态、红了是因为什么、
+     怎么修、能不能 waive。
+     学员点一项最想知道的是「我这块到底卡在哪、下一步干什么」，
+     所以 stat 不报"这项没过"这种空话——那行字他自己看得见。
+     状态码：0 clean / 1 warn（有 waive 或余量很小）/ 2 fail（不能签）。 */
+  const items = [
+    {n:'DRC', s:2, why:'M2 间距 0.06 µm，规则要求 ≥0.14 µm',
+     fix:'缩线宽 / 换层 / 挪线；假错先聚类 waive', waive:'假错可 waive，真违例不可'},
+    {n:'LVS', s:0, why:'器件 4/4、net 6/6 全匹配，0 short / 0 open',
+     fix:'——', waive:'不允许 waive（拓扑错就是错）'},
+    {n:'ERC', s:1, why:'3 条 well tap 距离超限，不影响功能但影响 latch-up 余量',
+     fix:'补 tap；或评估工艺厂的 latch-up 规则后 waive', waive:'可 waive，须写理由签字'},
+    {n:'Antenna', s:2, why:'antenna ratio 820× 超上限 400×，M3 段贡献最大',
+     fix:'插 diode / 跳层 / 断线重连到上层再回下来', waive:'通常不可，栅氧已损伤风险'},
+    {n:'STA', s:2, why:'WNS −0.02 ns，SS/125℃ 角下 setup 差 20 ps',
+     fix:'修 setup：换 ULVT / 加 buffer / 减少逻辑级数', waive:'不可，时序不收敛不能签'},
+    {n:'IR/EM', s:0, why:'IR 3.8%（限值 5%）· EM 无违例',
+     fix:'——', waive:'允许小幅 waive，需与 foundry 确认'},
+    {n:'DFM', s:1, why:'密度 min 6% / max 82%，超出 CMP 窗口 35%~60%',
+     fix:'加 dummy fill 把稀疏区拉起来', waive:'不可，良率风险由设计担'},
+    {n:'GDS', s:0, why:'层次结构完整，21 个实例只引用不复制，21 份放置共用 9 个定义',
+     fix:'——', waive:'——'}
+  ];
   const tops = [];
+  const hits = [];
+  const sel = {i: -1};
 
-  for(let i = 0; i < items.length; i++){
+  items.forEach(function(it, i){
     const c = i % 4, r = Math.floor(i / 4);
     const x = -4.6 + c * 3.1, z = -1.9 + r * 3.6;
     g.add(bx(2.5, 0.36, 2.6, x, 0.18, z, 0xffffff, {edge:C_EDGE, eop:0.95}));
     const top = bx(2.2, 0.24, 2.3, x, 0.48, z, C_OK, {tr:true, op:0.9});
     g.add(top); tops.push(top);
-    slabs.push(x);
-  }
+    /* 不可见靶心：顶面只有 0.24 厚，斜看时投影极窄，直接戳顶面容易落空 */
+    const h = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({visible:false}));
+    h.scale.set(2.6, 1.4, 2.7);
+    h.position.set(x, 0.55, z);
+    g.add(h); hits.push(h);
+    const lbl = it.s === 0 ? '<b style="color:#18a07a">clean</b>'
+             : it.s === 1 ? '<b style="color:#d9901e">warning</b>'
+             : '<b style="color:#d9534f">violation</b>';
+    tag(h, it.n + ' · ' + lbl + '<br>' + it.why + '<br>点它看怎么修、能不能 waive',
+      {click:1, onClick:function(){ sel.i = i; }});
+  });
 
   const st = {pass: false};
   function apply(){
     tops.forEach(function(t, i){
-      const s = st.pass ? 0 : state0[i];
-      t.material = mat(s === 0 ? C_OK : (s === 1 ? C_WARN : C_HOT), {tr:true, op:0.9});
+      const s = st.pass ? 0 : items[i].s;
+      const on = (sel.i === i);
+      /* 选中的那一项加亮：不改几何，只调不透明度 + 材质颜色，
+         避免"点一下重建对象"导致按下时的引用失效。 */
+      t.material = mat(s === 0 ? C_OK : (s === 1 ? C_WARN : C_HOT),
+                       {tr:true, op: on ? 1.0 : (sel.i >= 0 ? 0.55 : 0.9)});
     });
   }
   apply();
+
+  const failCount = items.filter(function(it){ return it.s === 2; }).length;
+  const warnCount = items.filter(function(it){ return it.s === 1; }).length;
 
   return {
     group: g,
     controls: [{
       type:'toggle', label:'标记为全部 clean', value:false,
-      on:function(v){ st.pass = v; apply(); }
+      on:function(v){ st.pass = v; sel.i = -1; apply(); }
     }],
     legend: '<div style="color:#18a07a">■ clean</div>' +
-            '<div style="color:#d9901e">■ warning（有 waive）</div>' +
+            '<div style="color:#d9901e">■ warning（有 waive 或余量小）</div>' +
             '<div style="color:#d9534f">■ violation（不能签）</div>',
     stat: function(){
+      if(sel.i >= 0 && !st.pass){
+        const it = items[sel.i];
+        const lbl = it.s === 0 ? '<b style="color:#18a07a">clean</b>'
+                 : it.s === 1 ? '<b style="color:#d9901e">warning</b>'
+                 : '<b style="color:#d9534f">violation</b>';
+        return '<b>' + it.n + '</b> · ' + lbl + ' — ' + it.why +
+               '<br>修法：' + it.fix + ' · waive：' + it.waive;
+      }
       return st.pass
-        ? 'DRC <b>0</b> · LVS <b>0</b> · ERC <b>0</b> · antenna <b>0</b> · WNS <b>+0.02 ns</b> · ' +
-          'IR <b>3.8%</b> · <b style="color:#18a07a">全部 clean → 可以 tapeout</b>'
-        : 'DRC <b>0</b> · LVS <b>0</b> · ERC <b>3 warnings</b> · antenna <b>1 违例</b> · ' +
-          'WNS <b style="color:#d9534f">-0.02 ns</b> · <b style="color:#d9534f">未签核</b>';
+        ? '<b style="color:#18a07a">八项全部 clean → 可以 tapeout</b> · ' +
+          'DRC/LVS/ERC/antenna/WNS/IR/EM/密度 全部达标'
+        : '八项里 <b style="color:#d9534f">' + failCount + ' 项 violation</b>、' +
+          '<b style="color:#d9901e">' + warnCount + ' 项 warning</b> · ' +
+          '<b style="color:#d9534f">未签核</b> · 点任意一项看它为什么卡住';
     },
     cam: {p:[11.4, 11.6, 15.6], t:[0, 0.4, 0]}
   };
@@ -605,9 +1135,35 @@ function buildDrc(){
   g.add(bx(12.6, 0.24, 6.0, 0, -0.32, 0, C_PLATE, {edge:C_EDGE, eop:0.9}));
 
   // 三条固定走线 + 一条可移动走线
-  [-2.6, -1.5, -0.4].forEach(function(z){
-    g.add(bx(10.6, 0.28, 0.62, 0, 0.14, z, C_MET, {edge:0x2f5d86, eop:0.85}));
+  const fixedZ = [-2.6, -1.5, -0.4];
+  fixedZ.forEach(function(z, i){
+    const l = bx(10.6, 0.28, 0.62, 0, 0.14, z, C_MET, {edge:0x2f5d86, eop:0.85});
+    g.add(l);
+    /* 固定线也做成可悬停：学员看不出"哪条在动、哪条不动"时，
+       最常问的是"我拖的是哪一条"。悬停直接报名字。 */
+    tag(l, '固定 M2 走线 <b>#' + (i + 1) + '</b> · z = ' + z + '<br>它不动，动的是上面那条（浅色把手）');
   });
+
+  const LIMIT = 0.14, GAP_MIN = 0.06, GAP_MAX = 0.50;
+  /* 把手怎么拖 —— 这里踩过两个坑，都记下来。
+     坑一：拿 knob.position.z 反算间距。把手必须始终贴在可移动走线端头上，
+           它的 z 只能等于 0.22 + gap，整段行程仅 0.44 个世界单位，而间距要
+           0.06~0.50 的完整行程。一个自由度被绑死两次，拖到底读数才动一点点。
+     坑二：改用 hitInfo.z 增量。链路是通的（实测 hitInfo.z 每帧都在变），
+           但默认机位下相机是斜俯视，屏幕「向右拖」对应世界 z **减小** ——
+           一按下去就往 GAP_MIN 撞到底，读数一动不动，看着完全像坏了。
+     现在沿用 power 课已验证的做法：把手挂一条**横向轨道**，拖拽读自己的
+     position.x（骨架每帧按指针位移同时改 x 和 z，x 是自由的，apply() 只覆盖 z）。
+     轨道方向与「间距变大」同向、且与相机角度无关，学员拖的手感和读数一一对应。 */
+  const KNOB_X0 = -4.6, RAIL_HALF = 3.2;
+  function gapToKnobX(v){
+    return KNOB_X0 + (v - GAP_MIN) / (GAP_MAX - GAP_MIN) * RAIL_HALF * 2;
+  }
+  function knobXToGap(x){
+    const raw = GAP_MIN + (x - KNOB_X0) / (RAIL_HALF * 2) * (GAP_MAX - GAP_MIN);
+    return Math.max(GAP_MIN, Math.min(GAP_MAX, Math.round(raw / 0.01) * 0.01));
+  }
+
   const moving = bx(10.6, 0.28, 0.62, 0, 0.14, 0.02, C_MET, {edge:0x2f5d86, eop:0.85});
   g.add(moving);
 
@@ -616,35 +1172,101 @@ function buildDrc(){
   const hi = new THREE.Mesh(boxGeo, mHi);
   g.add(hi);
 
-  const LIMIT = 0.14;
+  /* 可拖把手：压在可移动走线的一端，比走线本身厚一点便于抓住。
+     把手不能是走线的子对象 —— 骨架只改被拖对象自己的 position，
+     子对象跟着走没问题，但射线命中后 rootOf 会先摸到子对象；
+     独立顶层对象 + 显式同步最省事。 */
+  const knob = new THREE.Mesh(boxGeo, matDyn(0x2f7fd0, {tr:true, op:0.95}));
+  knob.scale.set(1.1, 0.62, 0.9);
+  knob.position.set(KNOB_X0, 0.5, 0.02);
+  g.add(knob);
+  /* 轨道：把「能拖多远」画出来，否则学员不知道行程边界在哪 */
+  g.add(bx(RAIL_HALF * 2 + 1.0, 0.05, 0.16, KNOB_X0 + RAIL_HALF, 0.36, 0.02,
+    0x8fb4d6, {op:0.8}));
+
+  const st = {gap: 0.06};
+  let syncSlider = null;
+
+  /* 同时刷新所有会随间距变化的文案：把手和违例区的 tag 是构建时写死的一次性字符串，
+     不重写就会一直显示初始的 0.06。 */
+  function relabel(){
+    knob.userData.label = '间距把手 · 左右拖我<br>规则要求 ≥ ' + LIMIT.toFixed(2) +
+      ' µm，现在是 <b>' + st.gap.toFixed(2) + ' µm</b>';
+    moving.userData.label = '可移动 M2 走线 · 当前间距 <b>' + st.gap.toFixed(2) +
+      ' µm</b><br>抓左边那个蓝色把手拖它';
+    hi.userData.label = 'spacing 违例区 · 两条线之间只剩 <b>' + st.gap.toFixed(2) +
+      ' µm</b><br>规则 M2.S.1 要求 ≥ 0.14 µm，' +
+      ((LIMIT - st.gap) >= 0 ? '<b style="color:#d9534f">差 ' + (LIMIT - st.gap).toFixed(2) + ' µm</b>' : '已达标');
+  }
 
   function apply(){
     const gap = st.gap;
     const zc = -0.4 + 0.31 + gap + 0.31;   // 上一条的下沿 + 间距 + 自身半宽
     moving.position.z = zc;
+    knob.position.z = zc;
+    /* 把手在轨道上的 x 必须跟着间距走。拖拽时两者本来就一致（x 是自变量），
+       但用滑块调值时 x 不会自动动 —— 不同步的话滑块拉到 0.50、把手还赖在
+       起点，学员会以为两个控件是两套东西。 */
+    knob.position.x = gapToKnobX(gap);
     hi.scale.set(10.4, 0.62, Math.max(gap, 0.02));
     hi.position.set(0, 0.31, -0.4 + 0.31 + gap / 2);
     mHi.opacity = gap < LIMIT ? 0.8 : 0.0;
+    relabel();
   }
-
-  const st = {gap: 0.06};
   apply();
+
+  tag(moving, '可移动 M2 走线');
+  tag(knob, '间距把手', {
+    drag:1,
+    onDragStart:function(){
+      /* 骨架只改 position.x/position.z 的增量，不改 y，所以轨道高度保持不变 */
+      return true;
+    },
+    onDrag:function(){
+      /* 读把手自己的 x（轨道方向）反算间距；x 超出轨道两端就夹住，
+         这样拖出边界时把手会贴边停住而不是跑飞。 */
+      const x = Math.max(KNOB_X0, Math.min(KNOB_X0 + RAIL_HALF * 2, knob.position.x));
+      knob.position.x = x;
+      st.gap = knobXToGap(x);
+      apply();
+    },
+    onDragEnd:function(){ if(syncSlider) syncSlider(st.gap); }
+  });
+  tag(hi, 'spacing 违例区');
 
   return {
     group: g,
     controls: [{
-      type:'range', label:'M2 间距', min:0.06, max:0.50, step:0.01, value:0.06,
+      type:'range', label:'M2 间距', min:GAP_MIN, max:GAP_MAX, step:0.01, value:GAP_MIN,
       fmt:function(v){ return v.toFixed(2) + ' µm'; },
       on:function(v){ st.gap = v; apply(); }
     }],
+    /* 场景切换回来时把把手放回与 st.gap 对应的位置：
+       built[key] 是缓存复用的，上次拖到哪儿，这次进来还是那儿。 */
+    onEnter: function(){
+      /* 滑块是 renderControls 现场造的，必须等它建完才能拿到 */
+      const ins = ctrlsEl.querySelectorAll('input[type=range]');
+      syncSlider = function(v){
+        if(ins[0]){ ins[0].value = v; ins[0].nextElementSibling.textContent = v.toFixed(2) + ' µm'; }
+      };
+      /* 回到本场景时，滑块和把手都要显示当前实际间距（可能是上次拖过留下的值） */
+      if(ins[0]){
+        ins[0].value = st.gap;
+        ins[0].nextElementSibling.textContent = st.gap.toFixed(2) + ' µm';
+      }
+      apply();
+    },
     legend: '<div style="color:#4a7ba8">■ M2 走线</div>' +
+            '<div style="color:#2f7fd0">■ 可拖把手</div>' +
             '<div style="color:#d9534f">■ spacing 违例区域</div>',
     stat: function(){
       const bad = st.gap < LIMIT;
       return '规则 <b>M2.S.1 ≥ ' + LIMIT.toFixed(2) + ' µm</b> · 实测 <b>' + st.gap.toFixed(2) +
              ' µm</b> · ' + (bad
-               ? '<b style="color:#d9534f">违例 1 处</b> · 修法：缩线宽 / 换层 / 挪线'
-               : '<b style="color:#18a07a">clean</b> · 这条规则可以关掉了');
+               ? '<b style="color:#d9534f">违例 1 处</b>（差 ' + (LIMIT - st.gap).toFixed(2) +
+                 ' µm）· 修法：缩线宽 / 换层 / 挪线'
+               : '<b style="color:#18a07a">clean</b> · 余量 ' + (st.gap - LIMIT).toFixed(2) +
+                 ' µm · 这条规则可以关掉了');
     },
     cam: {p:[9.8, 9.0, 13.4], t:[0, 0.3, 0]}
   };
@@ -655,14 +1277,40 @@ function buildLvs(){
   const g = new THREE.Group();
   g.add(bx(15.6, 0.24, 7.2, 0, -0.32, 0, C_PLATE, {edge:C_EDGE, eop:0.9}));
 
-  // 左：版图提取；右：原理图网表
-  const rows = 4;
+  /* 四行 = 四组器件。左边版图提取、右边原理图，中间连的是"应该相等"的对应关系。
+     做成逐行可点：LVS 报错时给的是 net 名，学员看到屏幕上四行长得一样，
+     得能点出"哪一行是那条报错的 net"。 */
+  const rowInfo = [
+    {lay:'M1 / m=2', net:'net A', note:'两侧完全一致', bad:false},
+    {lay:'M2 / m=2', net:'net B', note:'fill 压过来，与 net A 短接', bad:true},
+    {lay:'M3 / m=1', net:'net C', note:'两侧完全一致', bad:false},
+    {lay:'M4 / m=4', net:'VDD', note:'电源网，两侧一致', bad:false}
+  ];
+  const rows = rowInfo.length;
+  const rowGroups = [];
+  const sel = {i: -1};
+
   for(let i = 0; i < rows; i++){
     const z = -2.4 + i * 1.6;
-    g.add(bx(2.6, 0.34, 1.1, -4.6, 0.17, z, C_LAYOUT, {edge:0x1c5a99, eop:0.8}));
-    g.add(sWire(-6.4, z, -5.9, z, 0.5, 0x8fb6d8, 0.08, 0.85));
-    g.add(bx(2.0, 0.34, 1.1, 3.9, 0.17, z, C_NET, {edge:0x57419b, eop:0.8}));
-    g.add(sWire(-1.9, z, 2.9, z, 0.5, 0x7fa8cc, 0.09, 0.7));
+    const rg = new THREE.Group();
+    const lay = bx(2.6, 0.34, 1.1, -4.6, 0.17, z, C_LAYOUT, {edge:0x1c5a99, eop:0.8});
+    const w1 = sWire(-6.4, z, -5.9, z, 0.5, 0x8fb6d8, 0.08, 0.85);
+    const net = bx(2.0, 0.34, 1.1, 3.9, 0.17, z, C_NET, {edge:0x57419b, eop:0.8});
+    const w2 = sWire(-1.9, z, 2.9, z, 0.5, 0x7fa8cc, 0.09, 0.7);
+    rg.add(lay); rg.add(w1); rg.add(net); rg.add(w2);
+    g.add(rg);
+    rowGroups.push({rg: rg, meshes: [lay, net]});
+
+    /* 靶心盖住整行（从版图块到网表块），行高只有 0.34，斜看更窄 */
+    const h = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({visible:false}));
+    h.scale.set(11.0, 0.9, 1.25);
+    h.position.set(-0.4, 0.3, z);
+    g.add(h);
+    const ri = rowInfo[i];
+    tag(h, '第 <b>' + (i + 1) + '</b> 行 · ' + ri.net + ' · ' + ri.lay +
+        '<br>' + (ri.bad ? '<b style="color:#d9534f">short 就出在这一行</b>' : ri.note) +
+        '<br>点它看这一行的比对结果',
+      {click:1, onClick:function(){ sel.i = i; }});
   }
 
   // short 标记（第 2 行）
@@ -671,6 +1319,8 @@ function buildLvs(){
   bad.scale.set(2.2, 0.46, 1.3);
   bad.position.set(-1.9, 0.3, -0.8);
   g.add(bad);
+  tag(bad, 'short 标记 · <b>net A 与 net B 被 fill 短接</b><br>' +
+      'LVS 只比拓扑：它不关心你画得多整齐，只问「谁连谁」');
 
   // 修正后的绿色短接线
   const mFix = matDyn(C_OK, {tr:true, op:0.0});
@@ -683,6 +1333,19 @@ function buildLvs(){
   function apply(){
     mBad.opacity = st.fixed ? 0.0 : 0.8;
     mFix.opacity = st.fixed ? 0.95 : 0.0;
+    /* 选中的行加亮，其余压暗：一眼看出"我点的是第几行" */
+    rowGroups.forEach(function(r, i){
+      const dim = (sel.i >= 0 && sel.i !== i);
+      r.rg.traverse(function(o){
+        if(o.isMesh && o.material && o.material.color){
+          o.material.emissive && o.material.emissive.setHex(0x000000);
+        }
+      });
+      r.meshes.forEach(function(m){
+        m.material = mat(m === r.meshes[0] ? C_LAYOUT : C_NET,
+                         {tr:true, op: dim ? 0.35 : 0.85});
+      });
+    });
   }
   apply();
 
@@ -696,10 +1359,19 @@ function buildLvs(){
             '<div style="color:#7a5cd6">■ 原理图网表</div>' +
             '<div style="color:#d9534f">■ short / mismatch</div>',
     stat: function(){
+      if(sel.i >= 0){
+        const ri = rowInfo[sel.i];
+        const okNow = st.fixed || !ri.bad;
+        return '第 <b>' + (sel.i + 1) + '</b> 行 · <b>' + ri.net + '</b> · ' + ri.lay + ' — ' +
+               (okNow
+                 ? '<b style="color:#18a07a">匹配</b>（器件类型/数量/连接全对上）'
+                 : '<b style="color:#d9534f">不匹配</b>：' + ri.note) +
+               ' · 共 4 行全部对完才算 CORRECT';
+      }
       return st.fixed
         ? 'LVS <b style="color:#18a07a">CORRECT</b> · 器件 4/4 匹配 · net 6/6 匹配 · 0 short / 0 open'
         : 'LVS <b style="color:#d9534f">INCORRECT</b> · short <b>1</b>（net A 与 net B 被 fill 短接）· ' +
-          '器件 4/4 匹配 · 其余 net 正常';
+          '器件 4/4 匹配 · 其余 net 正常 · 点任意一行看比对结果';
     },
     cam: {p:[11.0, 10.4, 15.4], t:[0, 0.3, 0]}
   };
@@ -711,16 +1383,47 @@ function buildAntenna(){
   g.add(bx(13.6, 0.24, 8.6, 0, -0.32, 0, C_PLATE, {edge:C_EDGE, eop:0.9}));
 
   // 栅极
-  g.add(bx(2.0, 0.5, 1.4, 0, 0.25, 3.2, C_NET, {edge:0x57419b, eop:0.85}));
-  // 阶梯状的金属：M1 → M2 → M3 → M4
+  const gate = bx(2.0, 0.5, 1.4, 0, 0.25, 3.2, C_NET, {edge:0x57419b, eop:0.85});
+  g.add(gate);
+
+  /* 阶梯状的金属：M1 → M2 → M3。
+     天线检查是**累计**的：第 N 层的 ratio = (M1..MN 金属面积之和) ÷ 栅面积。
+     所以真正要讲的不是"哪层面积最大"，而是"哪一层是压死骆驼的那一步"。
+     验算（栅面积归一为 1）：
+       M1 增量 200 → 累计 200，合规
+       M2 增量 190 → 累计 390，合规（离限值 400 只剩 10）
+       M3 增量 430 → 累计 820，超标 ← 就是它
+     断开 M3 后回到 390，正好回到合规区，这就是"断线重连/跳层"的物理含义。 */
+  const incs = [200, 190, 430];
   const steps = [
-    {w: 1.0, d: 6.0, x: 0.0, z: 0.0, y: 0.3},
-    {w: 6.6, d: 1.0, x: 1.0, z: -2.4, y: 0.9},
-    {w: 1.0, d: 5.0, x: 4.0, z: -4.0, y: 1.5}
+    {w: 1.0, d: 6.0, x: 0.0, z: 0.0, y: 0.3,  name:'M1'},
+    {w: 6.6, d: 1.0, x: 1.0, z: -2.4, y: 0.9, name:'M2'},
+    {w: 1.0, d: 5.0, x: 4.0, z: -4.0, y: 1.5, name:'M3'}
   ];
-  steps.forEach(function(s){
-    g.add(bx(s.w, 0.22, s.d, s.x, s.y, s.z, C_MET, {edge:0x2f5d86, eop:0.8}));
+  const stepMeshes = [];
+  const LIMIT_A = 400;
+  let cum = 0;
+  steps.forEach(function(s, i){
+    const m = bx(s.w, 0.22, s.d, s.x, s.y, s.z, C_MET, {edge:0x2f5d86, eop:0.8});
+    g.add(m); stepMeshes.push(m);
+    cum += incs[i];
+    const prev = cum - incs[i];
+    const crossed = cum > LIMIT_A && prev <= LIMIT_A;
+    /* 分档文案单独算，别塞进一长串三元里 —— 括号一多就容易少一个 */
+    let tail;
+    if(cum > LIMIT_A){
+      tail = '<br><b style="color:#d9534f">超上限 ' + LIMIT_A + '</b>' +
+             (crossed ? '，<b>就是这一层压垮的</b>（上一层还只有 ' + prev + '）' : '');
+    }else{
+      tail = '<br>累计仍在限值 ' + LIMIT_A + ' 以内' +
+             (prev === 0 ? '' : '，但只剩 ' + (LIMIT_A - cum));
+    }
+    tag(m, s.name + ' · 本层贡献 <b>' + incs[i] + '</b> · 累计 <b>' + cum + '</b>' + tail);
   });
+
+  tag(gate, '栅极（多晶硅）· 面积归一为 <b>1</b><br>' +
+      'antenna ratio = 接在栅上的金属面积 ÷ 栅面积<br>' +
+      '刻蚀时金属收集的电荷无处可去，全砸在这层薄栅氧上');
 
   // 电荷点
   const charges = [];
@@ -737,11 +1440,19 @@ function buildAntenna(){
   dio.scale.set(1.0, 0.6, 1.0);
   dio.position.set(0, 0.35, 1.6);
   g.add(dio);
+  tag(dio, 'antenna diode · 反向接在栅与衬底之间<br>' +
+      '正常时反偏不导通；刻蚀时电荷一多就<b>反向击穿</b>，把电荷泄到衬底<br>' +
+      '代价：+1 个器件面积、栅上多几 fF 电容');
 
   const st = {diode: false};
   function apply(){
     mD.opacity = st.diode ? 0.95 : 0.0;
     charges.forEach(function(c, i){ c.visible = !st.diode || i > 2; });
+    /* 加 diode 后 M3 那段不再是"死的长金属"：把它压暗，
+       表示电荷有了去处，冲不到栅上了。 */
+    stepMeshes.forEach(function(m, i){
+      m.material = mat(i === 2 && st.diode ? 0x8fb0cc : C_MET, {tr:true, op:0.8});
+    });
   }
   apply();
 
@@ -751,7 +1462,7 @@ function buildAntenna(){
       type:'toggle', label:'插入 antenna diode', value:false,
       on:function(v){ st.diode = v; apply(); }
     }],
-    legend: '<div style="color:#4a7ba8">■ 逐层堆叠的金属</div>' +
+    legend: '<div style="color:#4a7ba8">■ 逐层堆叠的金属（由下往上 M1→M3）</div>' +
             '<div style="color:#d9901e">■ 刻蚀时积累的电荷</div>' +
             '<div style="color:#18a07a">■ antenna diode（泄放）</div>',
     stat: function(){
@@ -759,7 +1470,8 @@ function buildAntenna(){
         ? 'antenna ratio <b>820×</b> → 加 diode 后等效 <b>&lt;120×</b> · <b style="color:#18a07a">clean</b> · ' +
           '代价：面积 +1 个 diode、栅上多一点电容'
         : 'antenna ratio <b style="color:#d9534f">820×</b> &gt; 上限 <b>400×</b> · ' +
-          'M3 段贡献最大 · 修法：插 diode / 跳层 / 断线重连';
+          '分档：M1 累计 200 · M2 累计 390（合规，只剩 10）· <b style="color:#d9534f">M3 接到 820 超标</b> · ' +
+          '修法：断掉 M3 从 M2 跳层 / 插 diode';
     },
     cam: {p:[11.4, 10.6, 15.0], t:[1.0, 0.6, -1.0]}
   };
@@ -775,16 +1487,29 @@ function buildFill(){
   const cellG = new THREE.Group();
   g.add(cellG);
 
+  /* 密度窗口。CMP 的靶子是"整片磨完要平"，所以要求的是局部密度落在
+     一个带宽里，不是"越高越好"：太稀磨盘往下陷（欠磨），
+     太密磨不动（过磨）。这两个方向都是废片。 */
+  const LO = 0.35, HI = 0.60;
+
   // 稀疏区在右下，密集区在左上
   function dens(i, j){
     const u = i / (cols - 1), v = j / (rows - 1);
     return Math.max(0.06, Math.min(0.95, 0.82 - 0.75 * (u * 0.65 + v * 0.45) +
       Math.sin(i * 1.1 + j * 0.7) * 0.08));
   }
+  /* 加 fill 之后这一格的等效密度：只补低于下界的格子，
+     补到刚好够（+0.6×(LO-d)），因为 fill 本身也带寄生电容，
+     没必要补过头。 */
+  function densAfter(d){ return d >= LO ? d : Math.min(HI, d + (LO - d) * 0.6); }
 
   const st = {fill: false};
+  const sel = {cell: null};
+  let cellHits = [];
+
   function apply(){
     while(cellG.children.length) cellG.remove(cellG.children[0]);
+    cellHits = [];
     for(let j = 0; j < rows; j++){
       for(let i = 0; i < cols; i++){
         const d = dens(i, j);
@@ -796,11 +1521,29 @@ function buildFill(){
         cellG.add(bx(tile - 0.22, h, tile - 0.22, x, h / 2 - 0.06, z,
           col, {edge:0x274d70, eop:0.45}));
         // fill：稀疏处补小块
-        if(st.fill && d < 0.35){
-          const hf = 0.3 + (0.42 - d) * 1.6;
+        if(st.fill && d < LO){
+          const hf = 0.3 + (LO - d) * 1.6;
           cellG.add(bx(tile - 0.5, hf, tile - 0.5, x, hf / 2 - 0.05, z,
             0xdfe7ef, {edge:0x93aec5, eop:0.85}));
         }
+        /* 逐格可悬停可点。96 格是全场信息密度最高的数据，
+           只看深浅根本读不出数值；而"这一格到底超没超窗口"才是判断依据。
+           格子只有 0.78 宽，单独放大靶心避免指针从缝里落空。 */
+        const hit = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({visible:false}));
+        hit.scale.set(tile, h + 0.3, tile);
+        hit.position.set(x, (h + 0.3) / 2 - 0.06, z);
+        cellG.add(hit); cellHits.push(hit);
+        const dd = d, da = densAfter(d), xi = i, zj = j;
+        const state = dd > HI ? '<b style="color:#d9534f">过密</b>'
+                    : dd < LO ? '<b style="color:#d9901e">过稀</b>' : '在窗口内';
+        tag(hit, '密度 <b>' + (dd * 100).toFixed(0) + '%</b>（窗口 ' +
+            (LO * 100) + '%~' + (HI * 100) + '%）· ' + state +
+            '<br>格 (' + xi + ',' + zj + ')' + (st.fill && dd < LO
+              ? ' · 加 fill 后 <b>' + (da * 100).toFixed(0) + '%</b>' : '') +
+            '<br>点它看这一格该怎么处理',
+          {click:1, onClick:(function(a1, a2, a3, a4, a5){
+            return function(){ sel.cell = {d: a1, after: a2, i: a3, j: a4, atFill: a5}; };
+          })(dd, da, xi, zj, st.fill)});
       }
     }
   }
@@ -810,16 +1553,30 @@ function buildFill(){
     group: g,
     controls: [{
       type:'toggle', label:'插入 metal fill', value:false,
-      on:function(v){ st.fill = v; apply(); }
+      on:function(v){ st.fill = v; sel.cell = null; apply(); }
     }],
     legend: '<div style="color:#4a7ba8">■ 真实金属（柱高 = 局部密度）</div>' +
             '<div style="color:#93aec5">■ dummy fill（无连接）</div>',
     stat: function(){
+      if(sel.cell){
+        const c = sel.cell;
+        const tooLow = c.d < LO, tooHigh = c.d > HI;
+        return '格 (' + c.i + ',' + c.j + ') · 密度 <b>' + (c.d * 100).toFixed(0) + '%</b> · ' +
+               (tooHigh ? '<b style="color:#d9534f">超过上界 ' + (HI * 100) + '%</b> → 磨盘磨不动，这一块会偏厚'
+                : tooLow ? '<b style="color:#d9901e">低于下界 ' + (LO * 100) + '%</b> → 磨盘下陷，这一块会偏薄'
+                : '<b style="color:#18a07a">在窗口内</b>') +
+               (tooLow ? ' · 加 fill 后 ' + (c.after * 100).toFixed(0) + '%' : '');
+      }
+      const allD = [];
+      for(let j = 0; j < rows; j++) for(let i = 0; i < cols; i++) allD.push(dens(i, j));
+      const mn = Math.min.apply(null, allD), mx = Math.max.apply(null, allD);
       return st.fill
-        ? '密度 <b>min 6% / max 82%</b> → 加 fill 后 <b>42% / 55%</b> · CMP 窗口达标 · ' +
+        ? '密度 <b>min ' + Math.round(mn * 100) + '% / max ' + Math.round(mx * 100) + '%</b> → ' +
+          '加 fill 后仅稀疏区被抬到 <b>' + (LO * 100) + '%</b> 附近 · CMP 窗口达标 · ' +
           '代价：寄生电容 +8%，需重跑 extraction 与 STA'
-        : '密度 <b style="color:#d9534f">min 6% / max 82%</b> · 超出 CMP 窗口（要求 35%~60%）· ' +
-          '右下角会被过磨';
+        : '密度 <b style="color:#d9534f">min ' + Math.round(mn * 100) + '% / max ' +
+          Math.round(mx * 100) + '%</b> · 超出 CMP 窗口（' + (LO * 100) + '%~' + (HI * 100) + '%）· ' +
+          '悬停任意一格看它偏薄还是偏厚';
     },
     cam: {p:[11.0, 8.2, 14.4], t:[0, 0.4, 0]}
   };
@@ -830,14 +1587,39 @@ function buildEco(){
   const g = new THREE.Group();
   g.add(bx(14.2, 0.24, 8.0, 0, -0.32, 0, C_PLATE, {edge:C_EDGE, eop:0.9}));
 
+  /* 三层各是一条"改动权限"的分界线，不是简单的高低。
+     点某一层要回答的是：改这里要重做哪些掩模、多少钱、多久、
+     以及最关键的一点——这个改动能不能只靠 spare cell 做出来。 */
   const names = ['BASE（poly/diff）', 'M1~M3', 'M4~M6'];
   const ys = [0.6, 1.7, 2.8];
+  const layerInfo = [
+    {cost:'≈4~5×', week:'+3~4 周', masks:'20+ 层（全套重做）',
+     what:'改晶体管尺寸、加/删逻辑门、改标准单元内部',
+     why:'poly 与 diff 是所有上层的基础，它们一变，上面每一层的图形都得重新对位'},
+    {cost:'≈1×', week:'+1~2 周', masks:'3 层（M1~M3）',
+     what:'重新连线、换 buffer、改局部布线',
+     why:'只要下层不动，掩模可以只重做这几层；这是最便宜的改法',
+     spare:'但前提是：改完有新单元要用，那些单元必须事先撒好 spare cell'},
+    {cost:'≈1.2~1.5×', week:'+1~2 周', masks:'3 层（M4~M6）',
+     what:'改中上层走线、调电源网局部',
+     why:'中上层一般走全局信号与电源，改动会牵动 IR 与 EM，要重跑验证'}
+  ];
   const layers = [];
+  const sel = {i: -1};
 
   for(let i = 0; i < 3; i++){
     const m = bx(9.0, 0.18, 5.6, 0, ys[i], 0, [0x9fb8cc, C_MET, 0x4a7ba8][i],
       {tr:true, op:0.85, edge:0x2f5d86, eop:0.7});
     g.add(m); layers.push(m);
+    /* 薄板只有 0.18 厚，斜看几乎是个面，靶心必须放厚一点、盖住整层 */
+    const h = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({visible:false}));
+    h.scale.set(9.2, 0.55, 5.8);
+    h.position.set(0, ys[i], 0);
+    g.add(h);
+    const li = layerInfo[i];
+    tag(h, names[i] + ' · 成本 <b>' + li.cost + '</b> · 周期 ' + li.week +
+        '<br>重做 ' + li.masks + '<br>点它看这一层能改什么、为什么这么贵',
+      {click:1, onClick:function(){ sel.i = i; }});
   }
 
   // 改动点
@@ -845,6 +1627,7 @@ function buildEco(){
   patch.scale.set(1.8, 0.5, 1.2);
   patch.position.set(2.6, 1.7, 1.2);
   g.add(patch);
+  tag(patch, '改动点 · 这次要改的逻辑就在这<br>它落在哪一层，决定了这张 ECO 的价钱');
 
   // 成本柱
   const costBars = new THREE.Group();
@@ -862,6 +1645,11 @@ function buildEco(){
       st.metal ? C_OK : C_HOT, {tr:true, op:0.9, edge:0xffffff, eop:0.4}));
     costBars.add(bx(0.9, 0.9, 0.9, -4.2, 0.35, 3.2,
       0xdfe7ef, {edge:C_EDGE, eop:0.9}));
+    /* 选中的层加亮，其余压暗 —— 一眼看出"贵的是哪一层" */
+    layers.forEach(function(m, i){
+      const dim = (sel.i >= 0 && sel.i !== i);
+      m.material = mat([0x9fb8cc, C_MET, 0x4a7ba8][i], {tr:true, op: dim ? 0.3 : 0.85});
+    });
   }
   apply();
 
@@ -876,6 +1664,13 @@ function buildEco(){
             '<div style="color:#d9901e">■ 改动位置</div>' +
             '<div style="color:#18a07a">■ 掩模成本（相对）</div>',
     stat: function(){
+      if(sel.i >= 0){
+        const li = layerInfo[sel.i];
+        return '<b>' + names[sel.i] + '</b> · 成本 <b>' + li.cost + '</b> · ' + li.week +
+               '<br>能改：' + li.what +
+               '<br>为什么：' + li.why +
+               (li.spare ? '<br><b style="color:#d9901e">' + li.spare + '</b>' : '');
+      }
       return st.metal
         ? 'metal-only ECO · 只重做 <b>3</b> 层掩模 · 成本 <b>≈1×</b> · ' +
           '需要 spare cell 或纯改线才做得到'
@@ -893,17 +1688,35 @@ function buildGds(){
   const topG = new THREE.Group();
   g.add(topG);
 
-  // top cell
-  topG.add(bx(11.0, 0.3, 6.6, 0, 0.15, 0, 0xffffff, {edge:C_EDGE, eop:0.95}));
+  /* 这套层次是 1 top + 4 sub + 4 leaf 定义，共 9 个定义；
+     实例数 = 1(top) + 4(sub) + 16(leaf) = 21 个放置，展示 160 个是为了
+     让"打平"的体积差看得出来（示意）。文字里报的数是定义数/实例数，
+     与场景里画的块数不是一回事，注释里写清楚免得后面自己算错。 */
+  const top = bx(11.0, 0.3, 6.6, 0, 0.15, 0, 0xffffff, {edge:C_EDGE, eop:0.95});
+  topG.add(top);
+  tag(top, 'top cell · <b>1 个定义</b><br>它自己不含任何图形，只放"引用"<br>' +
+      'GDS 的体积按<b>定义数</b>算，不按实例数算 —— 这就是打平会炸的原因');
+
   const subs = [[-3.4, -1.6], [0.2, -1.6], [-3.4, 1.6], [0.2, 1.6]];
-  subs.forEach(function(p){
-    topG.add(bx(3.0, 0.3, 2.6, p[0] + 1.6, 0.45, p[1], 0xdbe7f2,
-      {edge:0x9fb8cc, eop:0.9}));
+  const subHits = [];
+  subs.forEach(function(p, si){
+    const sub = bx(3.0, 0.3, 2.6, p[0] + 1.6, 0.45, p[1], 0xdbe7f2,
+      {edge:0x9fb8cc, eop:0.9});
+    topG.add(sub); subHits.push(sub);
     // 叶子
     for(let i = 0; i < 4; i++){
-      topG.add(bx(1.2, 0.24, 1.0, p[0] + 0.9 + (i % 2) * 1.4, 0.75,
-        p[1] - 0.6 + Math.floor(i / 2) * 1.2, C_MET, {edge:0x2f5d86, eop:0.75}));
+      const leaf = bx(1.2, 0.24, 1.0, p[0] + 0.9 + (i % 2) * 1.4, 0.75,
+        p[1] - 0.6 + Math.floor(i / 2) * 1.2, C_MET, {edge:0x2f5d86, eop:0.75});
+      topG.add(leaf);
+      tag(leaf, 'leaf cell · <b>同一个定义的第 ' + (si * 4 + i + 1) + ' 次引用</b><br>' +
+          '4 个子 cell 各放 4 个，一共 16 个实例 —— 但磁盘上只有 <b>1 份几何</b>');
     }
+    const h = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({visible:false}));
+    h.scale.set(3.2, 0.6, 2.8);
+    h.position.set(p[0] + 1.6, 0.45, p[1]);
+    topG.add(h);
+    tag(h, 'sub cell <b>#' + (si + 1) + '</b> · 1 个定义 + 4 个 leaf 引用<br>' +
+        '改这一个定义，它的 4 个实例同时变 ——<br>这就是层次化的收益，也是它的风险');
   });
 
   const flatG = new THREE.Group();
@@ -915,6 +1728,16 @@ function buildGds(){
       const z = -3.6 + Math.floor(i / 16) * 0.8;
       flatG.add(bx(0.6, 0.18, 0.6, x, 0.1, z, C_MET, {edge:0x2f5d86, eop:0.4}));
     }
+    /* 打平之后虽然"看不见引用"了，但还是要能悬停问一句：
+       为什么体积会涨 —— 因为每个实例都把几何复制了一份。 */
+    const fh = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({visible:false}));
+    fh.scale.set(12.6, 0.5, 2.4);
+    fh.position.set(-0.2, 0.2, 0);
+    flatG.add(fh);
+    tag(fh, '已打平（flatten）· <b>160 份独立几何</b>' +
+        '<br>这里是示意图：真实层次只有 21 个放置，' +
+        '<br>打平后这 21 份全部各存一份几何' +
+        '<br>改一处不影响别处，但也再没有"改定义、全实例跟着变"');
   }
   buildFlat();
 
@@ -933,9 +1756,9 @@ function buildGds(){
             '<div style="color:#4a7ba8">■ 叶子 cell 实例</div>',
     stat: function(){
       return st.flat
-        ? '<b style="color:#d9534f">已打平</b> · 160 个实例各自一份几何 · 数据量 ×<b>12</b> · ' +
+        ? '<b style="color:#d9534f">已打平</b> · 21 个放置各自一份几何 · 数据量 ×<b>12</b> · ' +
           '无法复用、无法局部重跑'
-        : '层次结构 · top 1 + sub 4 + leaf 16 定义 · 160 个实例只引用不复制 · ' +
+        : '层次结构 · top 1 + sub 4 + leaf 4 个定义 · 21 个实例只引用不复制 · ' +
           'GDS 体积 ∝ <b>定义数</b>，不是实例数';
     },
     cam: {p:[11.0, 10.6, 15.0], t:[0, 0.4, 0]}
@@ -947,18 +1770,49 @@ function buildFunnel(){
   const g = new THREE.Group();
   g.add(bx(14.4, 0.24, 8.6, 0, -0.32, 0, C_PLATE, {edge:C_EDGE, eop:0.9}));
 
+  /* 五级收敛。柱子高度取 log10，否则 42000 : 63 差三个数量级，
+     线性高度会让后三级缩成一条线看不见。
+     每一级真正值得讲的不是"剩多少条"，而是「这一步靠什么减下去」和
+     「卡在这一步多久要警惕」——这两个数才是项目管理的抓手。 */
   const stages = [
-    {x: -5.4, n: 42000, col: C_HOT, w: 2.0},
-    {x: -2.7, n: 8600, col: 0xd97a4f, w: 1.9},
-    {x: 0.0, n: 940, col: C_WARN, w: 1.8},
-    {x: 2.7, n: 63, col: 0x4a9fb8, w: 1.7},
-    {x: 5.4, n: 0, col: C_OK, w: 1.6}
+    {x: -5.4, n: 42000, col: C_HOT, w: 2.0, name: '原始违例',
+     how: '第一次跑完 DRC，工具把所有可疑几何都报出来，不分真假',
+     keep: '这一步不该停，几万条是常态',
+     watch: '超过 10 万条先查是不是 deck 选错了（漏了 option 或 PDK 版本不对）'},
+    {x: -2.7, n: 8600, col: 0xd97a4f, w: 1.9, name: '去假错',
+     how: '按 cell 名 / 层 / 区域聚类，剔掉已知可 waive 的（电源网故意重叠、已验证 IP 内部）',
+     keep: '聚类做得好能砍掉 70~80%，这一步决定后面两周还是两周半',
+     watch: '砍不下来的假错说明 hcell 列表没配好'},
+    {x: 0.0, n: 940, col: C_WARN, w: 1.8, name: '修完',
+     how: '真违例逐类批量修：挪线、缩线宽、换层、加 landing pad',
+     keep: '批量修比一条条修快一个数量级，先分类再动手',
+     watch: '每修一批都要重跑，修间距很可能造出新间距违例'},
+    {x: 2.7, n: 63, col: 0x4a9fb8, w: 1.7, name: 'waive 后',
+     how: '剩下的确实改不动或代价过大，走 waive 流程：写理由、签字、进报告',
+     keep: '几十条 waive 是正常量级，但要能逐条说清为什么',
+     watch: 'waive 数量暴涨（>500）说明前面修得不彻底，别硬签'},
+    {x: 5.4, n: 0, col: C_OK, w: 1.6, name: 'clean',
+     how: 'DRC 归零，六轮迭代、约三周',
+     keep: '到这一步才能真正进 signoff 清单',
+     watch: '归零后若又动过版图（哪怕改一条线），必须重跑'}
   ];
+  const sel = {i: -1};
+  const barMeshes = [];
 
-  stages.forEach(function(s){
+  stages.forEach(function(s, i){
     const h = 0.4 + Math.log10(s.n + 1) * 1.1;
-    g.add(bx(s.w, h, s.w, s.x, h / 2 - 0.08, 0, s.col,
-      {tr:true, op:0.88, edge:0xffffff, eop:0.35}));
+    const bar = bx(s.w, h, s.w, s.x, h / 2 - 0.08, 0, s.col,
+      {tr:true, op:0.88, edge:0xffffff, eop:0.35});
+    g.add(bar); barMeshes.push(bar);
+    /* 靶心盖住整根柱：柱宽 1.6~2.0，斜看会变窄，直接戳柱身容易落空。
+       高度取柱高 + 余量，最矮那根（clean，n=0 → h≈0.4）也能点到。 */
+    const hh = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({visible:false}));
+    hh.scale.set(s.w + 0.7, h + 0.7, s.w + 0.7);
+    hh.position.set(s.x, (h + 0.7) / 2 - 0.08, 0);
+    g.add(hh);
+    tag(hh, '第 <b>' + (i + 1) + '</b> 级 · ' + s.name + ' · <b>' + s.n + '</b> 条' +
+        '<br>' + s.how + '<br>点它看这一步该盯什么',
+      {click:1, onClick:function(){ sel.i = i; }});
   });
 
   // 连接箭头
@@ -969,12 +1823,22 @@ function buildFunnel(){
   return {
     group: g,
     controls: [],
-    legend: '<div style="color:#d9534f">■ DRC 原始违例</div>' +
+    legend: '<div style="color:#d9534f">■ 原始违例</div>' +
             '<div style="color:#d9901e">■ 真违例</div>' +
             '<div style="color:#18a07a">■ clean</div>',
     stat: function(){
+      if(sel.i >= 0){
+        const s = stages[sel.i];
+        const prevN = sel.i > 0 ? stages[sel.i - 1].n : s.n;
+        const cut = prevN > 0 ? Math.round((1 - s.n / prevN) * 100) : 0;
+        return '<b>' + s.name + '</b> · <b>' + s.n + '</b> 条' +
+               (sel.i > 0 ? ' · 比上一级 <b>↓' + cut + '%</b>' : '') +
+               '<br>靠什么减：' + s.how +
+               '<br><b style="color:#d9901e">该盯什么：</b>' + s.watch;
+      }
       return 'DRC 原始 <b>42,000</b> → 去假错 <b>8,600</b> → 修完 <b>940</b> → ' +
-             'waive 后 <b>63</b> → <b style="color:#18a07a">0</b>（共 6 轮迭代，约 3 周）';
+             'waive 后 <b>63</b> → <b style="color:#18a07a">0</b>（共 6 轮迭代，约 3 周）' +
+             ' · 点任意一级看它靠什么减';
     },
     cam: {p:[10.4, 9.6, 14.6], t:[0, 1.2, 0]}
   };
@@ -1111,6 +1975,9 @@ function setScene(key){
   scNameEl.textContent = SCENES[key].title;
   scCapEl.textContent = SCENES[key].cap;
   renderControls(sc);
+  /* onEnter 必须在 renderControls 之后调：滑块等控件元素是它现场创建的，
+     提前调会踩「findSlider 拿到 null、同步静默失效」的坑。 */
+  if(typeof sc.onEnter === 'function') sc.onEnter();
   const fr = frameFor(sc, sc.cam);
   flyTo(fr.p, fr.t);
 
@@ -1154,6 +2021,7 @@ window.addEventListener('resize', resize);
 
 let prev = performance.now();
 let statClock = 0;
+let hoverClock = 0;
 
 function animate(now){
   const dt = Math.min(now - prev, 60);
@@ -1174,6 +2042,11 @@ function animate(now){
   controls.update();
   renderer.render(scn, camera);
 
+  /* 悬停拾取有 90ms 节流：raycast + 改 DOM 每个 pointermove 都做会掉帧，
+     而且手指划过时提示闪得看不清。 */
+  hoverClock += dt;
+  if(hoverClock > 90){ hoverClock = 0; updateHover(); }
+
   statClock += dt;
   if(statClock > 220){
     statClock = 0;
@@ -1183,7 +2056,11 @@ function animate(now){
 }
 
 resize();
-setScene('overview');
+/* 首屏要显式渲染第一个场景。原来这里写的是 setScene('overview')，
+   但 SCENES 里根本没有 'overview' 这个键（第一个是 'signoff'），
+   setScene 首行 `if(!SCENES[key]) return` 直接返回 —— 首屏 3D 区一直是空的，
+   要等第一节滚进 IntersectionObserver 才出现画面。 */
+setScene(Object.keys(SCENES)[0]);
 if(loading) loading.remove();
 requestAnimationFrame(function(t){ prev = t; animate(t); });
 </script>
@@ -1201,8 +2078,8 @@ requestAnimationFrame(function(t){ prev = t; animate(t); });
     },
     {
       q: 'LVS 报 short，最可能是哪种情况？',
-      o: ['器件尺寸画错了', '两条本该分离的 net 在版图上连在一起了', 'well 没有接电源', '栅氧太薄'],
-      a: 1,
+      o: ['两条本该分离的 net 在版图上连在一起了', '器件尺寸画错了', 'well 没有接电源', '栅氧太薄'],
+      a: 0,
       s: 's-lvs',
       e: 'short 是两条 net 短接，常见于金属重叠、多打 via、fill 压到信号线。器件尺寸错是 property error，well 没接电源属于 ERC。'
     },
@@ -1215,8 +2092,8 @@ requestAnimationFrame(function(t){ prev = t; animate(t); });
     },
     {
       q: '加 metal fill 之后最容易被漏掉的一步是？',
-      o: ['重跑 DRC', '重新提取寄生并重跑 STA', '重做 LVS', '重跑 antenna'],
-      a: 1,
+      o: ['重跑 DRC', '重做 LVS', '重新提取寄生并重跑 STA', '重跑 antenna'],
+      a: 2,
       s: 's-fill',
       e: 'fill 会把信号线旁边的耦合电容抬高 5%~15%，时序会变差。很多项目 fill 完只跑了 DRC/LVS 就交付，结果 silicon 上时序比仿真差一截，原因就在这里。'
     },
@@ -1229,10 +2106,58 @@ requestAnimationFrame(function(t){ prev = t; animate(t); });
     },
     {
       q: 'tapeout 前最贵的一类错误是？',
-      o: ['某条 DRC 没修', '交付物之间版本不一致（GDS / 网表 / SDF 不是同一次 release）', 'fill 密度不够均匀', 'GDS 文件太大'],
-      a: 1,
+      o: ['某条 DRC 没修', 'fill 密度不够均匀', '交付物之间版本不一致（GDS / 网表 / SDF 不是同一次 release）', 'GDS 文件太大'],
+      a: 2,
       s: 's-check',
       e: 'DRC 没修 foundry 会拒收，反而是「能被发现」的错误。版本错配没有任何自动检查能拦住，做出来的芯片可能功能不对，而且事后极难定位。所以签核前必须做版本一致性核对。'
+    },
+    {
+      q: 'seal ring（密封环）和 scribe line（划片道）各是干什么的？',
+      o: [
+        '两者都是装饰性的，不影响芯片能不能用',
+        '两者都是为了满足金属密度规则才画的',
+        'seal ring 负责散热，scribe line 负责对位',
+        'seal ring 挡住划片与封装过程产生的裂纹、水汽向内部扩散；scribe line 是留给切割刀的通道，里面的 PCM/TEG 用来做工艺监控'
+      ],
+      a: 3,
+      s: 's-gds',
+      e: '划片刀切的是 scribe line 那条道，切割时的微裂纹会横向往芯片内部跑，seal ring 是一圈连续的多层金属+过孔墙，专门把裂纹和水汽挡在外面。scribe line 里的 PCM/TEG 是测试结构，流片后先量它的器件参数，确认工艺在窗口内才继续往下做——这也是为什么划片道不能随便填满。两者都不是密度规则的产物。'
+    },
+    {
+      q: 'stream out 出 GDSII 之后，为什么必须再读回来（read back）验证一次？',
+      o: [
+        '因为文件太大，读一遍能压缩',
+        '因为 foundry 要求提交两份文件',
+        '因为 layer map、text label、cell 名长度、database unit 这四项在 stream out 时可能对不上，回读是唯一能在交付前发现这类错的环节',
+        '因为回读会自动修 DRC'
+      ],
+      a: 2,
+      s: 's-gds',
+      e: '版图工具内部的 layer 是「层号+datatype」的组合，写 GDSII 时要按 foundry 给的 layer map 翻译。一旦这张表错位（比如 M2 被写到了 M3 的号上），文件本身完全合法、DRC 也可能照过，但做出来的掩模是错的。回读验证就是把这些信息重新解出来对一遍：层号对不对、标签还在不在、cell 名有没有被截断、database unit 是不是 0.001 µm。这一步没有任何工具会自动帮你做，只能靠流程卡住。'
+    },
+    {
+      q: 'waive 一条违例，需要满足什么条件才算合规？',
+      o: [
+        '工具里点一下 ignore，数量减下去就行',
+        '只要项目经理同意就可以',
+        '只要这条违例在 fill 区域里就可以直接 waive',
+        '说清这条违例到底是什么、有证据说明它为什么不是真问题、并且有人签字负责——三条缺一不可'
+      ],
+      a: 3,
+      s: 's-check',
+      e: 'waive 的本质是「用人的判断覆盖工具的判断」，所以必须留下能被别人复核的痕迹：这条违例的坐标和类型、判它是假错的物理依据（比如是标准单元内部的固定图形，或已被 IR drop 分析证明在容差内）、以及签字的人。三个条件里最容易被省掉的是第二条——很多 waive 记录只写「known issue」，半年后没人说得清当时为什么放过它。签核前如果 waive 数量是几百条，通常说明 deck 选项选错了，而不是真的有几百个假错。'
+    },
+    {
+      q: '为什么签核前要做 data freeze，并把各交付物的 checksum 记下来？',
+      o: [
+        '为了让文件小一点',
+        '因为冻结之后所有改动只能走 ECO，checksum 是用来证明 GDS、网表、SDF、UPF 这些交付物出自同一次 release 的唯一凭据',
+        '因为 foundry 要求文件带校验码才能上传',
+        '因为冻结能自动拦住 DRC 违例'
+      ],
+      a: 1,
+      s: 's-what',
+      e: 'data freeze 是一条流程上的闸门：某个时间点之后，GDS、网表、SDF、UPF、test pattern 全部锁定，再要改就得走 ECO 并重新签核。checksum 的作用是事后可验证——如果 tapeout 后怀疑出了问题，第一件事就是把手上每一份文件算一遍，和冻结时记录的值对比，能立刻判断出是哪一份被单独动过。这类错配没有任何自动检查能拦住，只能靠这一张表。'
     }
   ];
 
