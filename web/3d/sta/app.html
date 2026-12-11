@@ -73,6 +73,23 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--tx);
   background:linear-gradient(90deg,#2fbf8f,#d9901e,#d9534f)}
 .hint{position:absolute;left:24px;bottom:74px;z-index:3;pointer-events:none;
   font:400 10.5px/1 var(--mono);color:#a3b4c6;letter-spacing:.06em}
+/* 悬停说明气泡。
+   ⚠ 类名必须叫 .hotTip，绝不能叫 .tip —— 正文里那些绿色提示卡片的 class
+   是 "card tip"，而类选择器按 token 匹配，`.tip` 会连它们一起命中，
+   把 position:absolute / opacity:0 / white-space:nowrap 灌进正文卡片。
+   后果极隐蔽：卡片被抽离文档流且完全透明（看不出少了一块），内部的
+   nowrap 还会把 section 撑到 1000px+ 宽，被 .doc 的 overflow-x:hidden 裁掉右半边。
+   五门课已经踩过一次，见 MEMORY.md。 */
+.hotTip{position:absolute;z-index:6;pointer-events:none;opacity:0;
+  transform:translate(-50%,-142%);transition:opacity .12s;
+  font:500 11.5px/1.5 var(--mono);color:#0f2438;white-space:normal;
+  background:rgba(255,255,255,.97);border:1px solid #c3d4e4;border-radius:9px;
+  padding:7px 11px;box-shadow:0 4px 16px rgba(24,44,66,.14);max-width:300px;
+  text-align:left;line-break:auto;overflow-wrap:break-word}
+.hotTip.on{opacity:1}
+.hotTip::after{content:'';position:absolute;left:50%;top:100%;transform:translateX(-50%);
+  border:6px solid transparent;border-top-color:rgba(255,255,255,.97)}
+#stage.grabbable #cv{cursor:grab}
 .loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
   font:500 12px/1 var(--mono);color:var(--mut);letter-spacing:.14em;z-index:2}
 
@@ -108,6 +125,13 @@ li::marker{color:var(--dim)}
   border-radius:12px;padding:20px 22px;margin:20px 0}
 .card.warn{border-color:rgba(217,144,30,.38);background:#fffaf1}
 .card.tip{border-color:rgba(24,160,122,.32);background:#f3fbf9}
+/* 「怎么玩」卡片：每节开头一段"点哪 / 拖哪 / 看什么"。
+   类名用 play（全文唯一），仍按 MEMORY 的规矩先确认过没有同名 token 撞车。 */
+.card.play{border-color:rgba(47,127,208,.34);background:#f5f9fe}
+.card.play h4{color:var(--bl)}
+.card.play ol{margin:0;padding-left:19px;font-size:13.5px;line-height:1.75}
+.card.play li{margin-bottom:5px}
+.card.play li:last-child{margin-bottom:0}
 .card h4{margin:0 0 8px;font-size:13px;letter-spacing:.06em;color:var(--am);font-weight:600;
   font-family:var(--mono);text-transform:uppercase}
 .card.tip h4{color:var(--cy)}
@@ -172,6 +196,11 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
   .wrap{grid-template-columns:1fr}
   td:first-child{white-space:normal}
   table{font-size:12.5px}
+  /* code 默认 nowrap：桌面上无碍，390px 下遇到 set_clock_uncertainty 这类长标识，
+     min-content 会把整段顶到 1000px+，再被 .doc 的 overflow-x:hidden 裁掉右半边。
+     pre code 单独保留 pre（代码块靠自己的横向滚动，不能折）。 */
+  code{white-space:normal;overflow-wrap:anywhere}
+  pre code{white-space:pre}
   th,td{padding:8px 6px}
   .stage{position:relative;height:62vh;border-right:none;border-bottom:1px solid var(--line)}
   .doc{padding:34px 22px 80px}
@@ -202,8 +231,9 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
 
     <div class="scenePick" id="scenePick"></div>
     <div class="ctrls" id="ctrls"></div>
-    <div class="hint">拖拽旋转 · 滚轮缩放 · 右键平移</div>
+    <div class="hint">悬停看数值 · 点击选中 · 拖拽旋转 · 滚轮缩放</div>
     <div class="legend" id="legend"></div>
+    <div class="hotTip" id="tip"></div>
   </aside>
 
   <!-- ============ 文档 ============ -->
@@ -212,13 +242,22 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
     <header class="hero">
       <div class="tag">DIGITAL PHYSICAL DESIGN · STA</div>
       <h1>STA：<br>给每条路径算一笔时间账</h1>
-      <p>静态时序分析不跑激励、不看功能，它把所有寄存器到寄存器的路径<strong>逐条算延迟</strong>，再和时钟周期比大小——到得太晚叫 setup 违例，到得太早叫 hold 违例。本页用 12 个 3D 场景把它拆开。</p>
+      <p>静态时序分析不跑激励、不看功能，它把所有寄存器到寄存器的路径<strong>逐条算延迟</strong>，再和时钟周期比大小——到得太晚叫 setup 违例，到得太早叫 hold 违例。本页用 12 个 3D 场景把它拆开：<strong>悬停看数值、点击看明细、拖动物件改参数</strong>，每一节都配了「点哪 / 拖哪 / 看什么」。</p>
     </header>
 
     <section id="s-what" data-scene="overview">
       <div class="kicker">01 / 定义与定位</div>
       <h2>STA 在解决什么</h2>
       <p class="lead">芯片里几十万条时序路径，不可能靠仿真一条条跑到。STA 用<strong>静态计算</strong>代替动态仿真：不算逻辑值，只算延迟，把每条路径的最坏情况摆出来。</p>
+      <div class="card play">
+        <h4>这一场怎么玩</h4>
+        <ol>
+          <li><strong>先看柱子的高低</strong>：四级逻辑柱高不一样，最高那根就是延迟最贵的一级——它是你后面所有"该修哪里"的答案来源。</li>
+          <li><strong>把鼠标停上去</strong>：每一级会报出自己是第几级、多少 ps、占 Tcomb 多少。</li>
+          <li><strong>点它</strong>：其余部件压灰、被点的高亮，状态栏换成这一级的明细——占到达多少、upsize 提速 30% 能省多少 ps。</li>
+          <li><strong>再点一次取消</strong>：然后去点右上角那个橙色小方块（capture 时钟多绕的那一拐），看 skew 是怎么从几何里长出来的。</li>
+        </ol>
+      </div>
       <table>
         <tr><th>检查</th><th>问题</th><th>违反后果</th></tr>
         <tr><td>Setup</td><td>数据到得太晚，捕获沿来之前没稳定</td><td>偶尔采到旧值 → 降频也许能救</td></tr>
@@ -230,6 +269,17 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <h4>为什么不能用仿真代替 STA</h4>
         <p>仿真的覆盖率永远不可能是 100%：一条路径要出错，需要它恰好在某个时钟沿、某个数据组合下被激活。STA 不需要激活，它<strong>把所有路径都当成最坏情况算一遍</strong>——这也是它必须悲观的原因。</p>
       </div>
+      <h3>STA 和仿真各自负责什么</h3>
+      <p>两者不是替代关系，谁也离不开谁。一条判据：<strong>能算的问题交给 STA，能跑的问题交给仿真</strong>。</p>
+      <table>
+        <tr><th>维度</th><th>静态时序分析（STA）</th><th>动态仿真（RTL / gate sim）</th></tr>
+        <tr><td>输入</td><td>网表 + 库 + 寄生 + SDC 约束</td><td>RTL/网表 + 测试激励（向量）</td></tr>
+        <tr><td>覆盖</td><td><strong>全部路径</strong>，不管功能是否激活</td><td>只覆盖激励跑到的场景</td></tr>
+        <tr><td>输出</td><td>slack / WNS / TNS / 违例清单</td><td>波形与功能正确性</td></tr>
+        <tr><td>管不到</td><td>需要功能激励才出现的时序（如伪路径上的真实数据流）</td><td>覆盖率之外的边角路径</td></tr>
+        <tr><td>耗时</td><td>分钟级（全设计），可每轮迭代都跑</td><td>小时到天级，跑不了全部组合</td></tr>
+      </table>
+      <p>所以流程里 STA 是<strong>每轮必跑的体检</strong>，仿真是<strong>定期做的专项检查</strong>。STA 报 clean 不等于功能对，仿真过了也不等于时序能收敛——两边都要签。</p>
       <h3>它在流程里的位置</h3>
       <div class="flow">
         <span class="done">synthesis</span><i>→</i>
@@ -239,13 +289,22 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <span class="hot">signoff STA</span><i>→</i>
         <span>tapeout</span>
       </div>
-      <p>每个阶段结束都要跑一次 STA：越往后寄生越真实、延迟越准，违例也越难修。</p>
+      <p>每个阶段结束都要跑一次 STA：越往后寄生越真实、延迟越准，违例也越难修。综合阶段的延迟是估算出来的（wire load model），准确度可能差 20%；到 post-route 用真实寄生参数（SPEF）重算，才叫 signoff。所以<strong>早期报 clean 而后期崩掉是常态</strong>，不是工具出错。</p>
     </section>
 
     <section id="s-path" data-scene="path">
       <div class="kicker">02 / 路径解剖</div>
       <h2>一条时序路径由什么组成</h2>
       <p class="lead">任何一条路径都是「<strong>发起寄存器 → 组合逻辑 → 捕获寄存器</strong>」。时钟从同一个源出发，分两路分别到达这两个寄存器的 clock pin——这两条时钟路径的差异，就是 skew。</p>
+      <div class="card play">
+        <h4>这一场怎么玩</h4>
+        <ol>
+          <li><strong>这条时间轴就是 1000 ps 的周期</strong>：每一段的<strong>长度</strong>等于它的延迟，不是随便画的。</li>
+          <li><strong>点任意一段</strong>：状态栏报出这一段占周期百分之几，以及"它再慢 100 ps 会怎样"——余量从 220 掉到 120，就这一句话把"余量是什么"讲完了。</li>
+          <li><strong>重点点最右端那两块矮的红条</strong>：那是 Tsetup 与 Tunc 的扣除。周期 1000，扣完只剩 940——这是全课最重要的一次减法。</li>
+          <li><strong>再点绿的那段</strong>：220 ps 的余量，signoff 一般要求它 ≥ 周期的 3~5%。</li>
+        </ol>
+      </div>
       <table>
         <tr><th>符号</th><th>名称</th><th>含义</th></tr>
         <tr><td>Tclk</td><td>时钟周期</td><td>约束的起点，1GHz 就是 1000 ps</td></tr>
@@ -259,6 +318,25 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <h4>两条路径，两个方向</h4>
         <p>数据路径（data path）从 launch 的 Q 出发，走组合逻辑到 capture 的 D。时钟路径（clock path）从时钟源分别到两个 FF 的 CK。<strong>setup 关心数据路径最长、capture 时钟最早；hold 关心数据路径最短、capture 时钟最晚</strong>——两个检查的悲观方向正好相反。</p>
       </div>
+      <h3>延迟从哪来：库里的时序弧</h3>
+      <p>工具不会"猜"一个门多慢，它查的是标准单元库（.lib）里的<strong>时序弧</strong>（timing arc）二维表：横轴是输入 transition，纵轴是输出负载 cap，格子里是延迟。</p>
+      <pre><code><span class="c">/* .lib 里的一个 delay 表，单位 ns */</span>
+cell (NAND2_X1) {
+  <span class="k">cell_leakage_power</span> : 0.012 ;
+  pin (Z) {
+    <span class="k">timing</span> () {
+      related_pin : "A" ;
+      <span class="k">cell_rise</span> (delay_template_5x5) {
+        values ( \
+          "0.041, 0.052, 0.068, 0.091, 0.130", \
+          "0.045, 0.057, 0.074, 0.099, 0.141", \
+          ... ) ;
+      }
+    }
+  }
+}</code></pre>
+      <p>这张表说明了两件事：① <strong>负载越大越慢</strong>（往右走延迟涨）；② <strong>输入越缓输出越缓</strong>（往下走延迟涨）。所以"加 buffer"之所以有用，不是因为它"放大信号"，而是因为它把一个大的 cap 拆成两个小的，让每级都落在表的左上角。</p>
+      <p>线延迟则来自寄生提取（RC）：早期用 wire load model 估，布局后用<strong>虚拟绕线</strong>（virtual route）估，布线后才用真实 SPEF。<strong>同一段线在三个阶段能差 2 倍</strong>，这就是为什么时序要在每个阶段重跑。</p>
     </section>
 
     <section id="s-setup" data-scene="setup">
@@ -278,7 +356,37 @@ slack_setup = Trequired − Tarrival
         <tr><td>= 0</td><td>刚好卡线，signoff 不允许</td><td>留 3~5% 余量再收敛</td></tr>
         <tr><td>&lt; 0</td><td>来不及，功能可能错</td><td>必须修，见第 9 节</td></tr>
       </table>
-      <p>拖右侧滑块改变组合延迟 Tcomb，看两根柱子（数据到达 / 要求到达）谁高——柱高的差就是 slack。</p>
+      <div class="card play">
+        <h4>这一场怎么玩</h4>
+        <ol>
+          <li><strong>先看两根柱子谁高</strong>：蓝柱是数据到达（720），灰柱是要求到达（940）。灰比蓝高 = 有余量。</li>
+          <li><strong>拖蓝柱顶上那个橙色小方块，往上拖</strong>：蓝柱变高、绿色余量带变薄。拖到蓝柱顶穿橙线，就是 setup 违例。</li>
+          <li><strong>看状态栏的 ps 数</strong>：它是唯一真相。柱子的视觉差会被相机角度骗，数字不会。</li>
+          <li><strong>松开手再看下面的滑块</strong>：滑块会自动跟着你拖到的位置——两条操作路径（拖物体 / 拉滑块）改的是同一个参数。</li>
+        </ol>
+      </div>
+      <h3>为什么 setup 的公式里有个 "min / max"</h3>
+      <p>真实路径不止一条，中间每一级都有自己的最快和最慢值。工具算 setup 时会走<strong>最坏的组合</strong>：每一级都取最慢（late），线也取最长（Cmax）。这叫 <strong>max 分析</strong>。所以公式里的 Tcomb 其实是 <code>Tcomb_max</code>——把每级最慢值加起来。</p>
+      <p>同理 hold 走 <code>Tcomb_min</code>：每级取最快、线取最短（Cmin）。<strong>同一条物理路径，在两种分析里算出来的延迟不一样</strong>，这不是矛盾，是两种悲观方向。</p>
+      <table>
+        <tr><th></th><th>setup（max 分析）</th><th>hold（min 分析）</th></tr>
+        <tr><td>单元延迟</td><td>取 late 值（慢）</td><td>取 early 值（快）</td></tr>
+        <tr><td>线延迟</td><td>Cmax / Rcmax 组合</td><td>Cmin / Rcmin 组合</td></tr>
+        <tr><td>corner</td><td>SS</td><td>FF</td></tr>
+        <tr><td>clock path</td><td>launch 取 slow、capture 取 fast</td><td><strong>正好相反</strong></td></tr>
+      </table>
+      <div class="card warn">
+        <h4>最后一个反对称最容易记错</h4>
+        <p>setup 要"数据晚到、捕获沿早到"，所以 <strong>launch 时钟走 slow、capture 时钟走 fast</strong>；hold 要"数据早到、捕获沿晚到"，两个方向全部反过来。写约束时 late/early 给反了，报告会看起来"干净"却漏掉真违例——这是 signoff 前最常见的隐性错误。</p>
+      </div>
+      <h3>slack 为负了，先别急着修</h3>
+      <p>负 slack 只是"这一条路径算下来来不及"，它不代表一定出错。要连着问三个问题：</p>
+      <ol>
+        <li><strong>这条路径是真的吗？</strong> 跨域、配置寄存器、只在测试模式下存在——这些本来就该设 false_path。约束没写全时，工具会拿假路径刷出几千条违例。</li>
+        <li><strong>它真的每拍都走吗？</strong> 慢速使能、分频逻辑这类，一个多周期才用一次，应该设 multicycle。</li>
+        <li><strong>扣掉的 uncertainty 合理吗？</strong> 加得过猛（比如为了"保险"全设 200 ps）会把本来没问题的一整片路径压成违例。</li>
+      </ol>
+      <p>三个问题都过完还负，才是真需要动手的。直接上 ECO 修假违例，等于把时间和面积花在了不存在的问题上。</p>
     </section>
 
     <section id="s-hold" data-scene="hold">
@@ -300,6 +408,23 @@ slack_hold = Tarrival_min − Trequired_hold
         <tr><td>修法</td><td>加速数据路径</td><td>减速数据路径</td></tr>
         <tr><td>降频</td><td>有效</td><td>无效甚至更糟</td></tr>
       </table>
+      <div class="card play">
+        <h4>这一场怎么玩</h4>
+        <ol>
+          <li><strong>先看懂方向</strong>：这一场里柱子<strong>越高越安全</strong>。灰线是 hold 要求（130 ps），柱顶要<strong>穿过</strong>它才合格——和 setup 正好相反。</li>
+          <li><strong>把橙色小方块往下拖</strong>：柱子变矮、绿色余量带变薄，柱顶跌破灰线就是 hold 违例。状态栏会写"降频救不了，只能加延迟"。</li>
+          <li><strong>看柱脚那条橙线</strong>：它标出"launch 与 capture 在同一个时钟沿上"。悬停它，读那句"所以周期多长都不影响 hold"。</li>
+          <li><strong>试着把两根柱子都拖到很低再看合计</strong>：你会发现无论怎么拖，要求线一直停在 130 不动——因为公式里没有 Tclk。</li>
+        </ol>
+      </div>
+      <h3>hold 为什么必须在 FF 角查</h3>
+      <p>hold 的悲观方向是"数据冲得太快"。工艺快（FF）、电压高、温度合适，门延迟最小，数据冲得最猛。所以 <strong>hold 的 signoff corner 一定是 FF 那一侧</strong>，而且还要配 Cmin（线最短、寄最小）。</p>
+      <p>真实的 hold 修复大多在<strong>布线之后</strong>才做：因为只有拿到真实寄生，才知道哪条路径真的短到会冲过头。修法是插 delay cell / 换低驱动单元 / 走更长的绕线——都是"故意变慢"，听起来反直觉，但这就是 hold 的本质。</p>
+      <div class="card tip">
+        <h4>一个常被问的问题：为什么要有 hold 检查</h4>
+        <p>因为捕获寄存器在时钟沿上采样的瞬间，需要数据<strong>再稳一小段时间</strong>（hold time）。如果新数据来得太快，在采样窗口还没关就已经把 D 端翻掉了，那么这个沿采到的既不是旧值也不是新值——是中间态。</p>
+        <p>换句话说：setup 管"别迟到"，hold 管"别抢跑"。两个都不满足，都是采样失败，但一个能靠降频缓解、一个完全不能。</p>
+      </div>
     </section>
 
     <section id="s-slack" data-scene="slack">
@@ -315,6 +440,28 @@ slack_hold = Tarrival_min − Trequired_hold
       <div class="card tip">
         <h4>三个数一起看才有意义</h4>
         <p>WNS = −10 ps 但 TNS = −50000 ps，说明<strong>一大片路径都差一点点</strong>，通常是公共的时钟树或约束问题；WNS = −200 ps 而 TNS = −300 ps，说明<strong>只有一两条烂路径</strong>，局部 ECO 就能修。只看 WNS 会误判工作量。</p>
+      </div>
+      <div class="card play">
+        <h4>这一场怎么玩</h4>
+        <ol>
+          <li><strong>先读状态栏那三个数</strong>：WNS −215、TNS −465、违例 5/12。三个数一起才说明"病是点还是面"。</li>
+          <li><strong>点任意一根柱子</strong>：它报出这条路径的真实名字（如 <code>r_j/u1 → r_k/u9</code>）、属于哪个 group、slack 多少、到达 vs 要求各多少。</li>
+          <li><strong>点最左那根高绿柱</strong>：slack +230，状态栏会说"富余，别为它浪费面积"——这句话是面积意识的起点。</li>
+          <li><strong>开"只标出违例路径"</strong>：正 slack 全部压灰。这就是报告里 <code>report_timing -slack_lesser_than 0</code> 的视觉版。</li>
+        </ol>
+      </div>
+      <h3>还有几个必须一起看的数</h3>
+      <table>
+        <tr><th>指标</th><th>怎么算</th><th>为什么不能省</th></tr>
+        <tr><td>WNS</td><td>所有路径最负的 slack</td><td>决定"能不能签"，但不告诉你要做多少活</td></tr>
+        <tr><td>TNS</td><td>所有负 slack 求和</td><td>总量指标，反映收敛工作量</td></tr>
+        <tr><td>NVP / NVE</td><td>违例路径条数 / 违例端点个数</td><td>同一个端点可能有多条路径，端点数是实际要挨个修的</td></tr>
+        <tr><td>WS（worst slack）分组</td><td>按 group 分别报 WNS/TNS</td><td>全局好而某组烂，是最常见的假 clean</td></tr>
+      </table>
+      <p>判断"这活好不好干"有个经验公式：<strong>TNS ÷ NVP</strong> 看平均每条差多少。如果 WNS −200 而平均值只有 −15，说明是"一条深井 + 一堆浅坑"，深井要动架构、浅坑可以批处理；反过来平均值接近 WNS，说明<strong>整片都在同一水平线上差一点</strong>，通常是公共项（时钟、uncertainty、约束）出问题，改一处全好。</p>
+      <div class="card warn">
+        <h4>别被 "clean" 骗了</h4>
+        <p>工具说 clean 只代表<strong>"被约束的路径"都过了</strong>。<code>check_timing</code> 报出的 unconstrained endpoint 有多少，决定了这份 clean 有多少水份。一个常见事故：时钟定义漏了一个 generated clock，那个域的全部路径根本不参与分析——报告漂亮，芯片会挂。</p>
       </div>
     </section>
 
@@ -333,6 +480,30 @@ slack_hold = Tarrival_min − Trequired_hold
 <span class="k">set_clock_uncertainty</span> -hold  0.05 [get_clocks clk]
 </code></pre>
       <p>uncertainty 加得越大越安全，但会白白吃掉频率。它的作用是<strong>用余量换良率</strong>——加多少取决于这个产品能不能接受返工。</p>
+      <div class="card play">
+        <h4>这一场怎么玩</h4>
+        <ol>
+          <li><strong>先数几条线</strong>：左边蓝柱是数据到达（720，不动）；右边灰柱顶是"名义要求"990；橙线是"有效要求"940。</li>
+          <li><strong>橙色的那一块就是 uncertainty</strong>：它夹在灰线与橙线之间，就是"被吃掉的 50 ps"。悬停它，看它怎么解释自己。</li>
+          <li><strong>拖柱顶那个橙色旋钮，往上拖</strong>：uncertainty 变大 → 有效要求往下掉 → 绿色余量带变薄。拖到超过 220 ps 就违例。</li>
+          <li><strong>拖到 0 ps</strong>：橙色块消失、两条线重合。这时 slack 最大——但那只是"乐观的假象"。</li>
+        </ol>
+      </div>
+      <h3>加多少才算合理</h3>
+      <p>没有标准答案，但有一套算法。把不确定度的来源拆开，各自算清楚，再决定要不要互相抵扣：</p>
+      <table>
+        <tr><th>来源</th><th>怎么估</th><th>能不能减</th></tr>
+        <tr><td>PLL / 时钟源 jitter</td><td>查 PLL 手册的 period jitter，取 peak-to-peak</td><td>不能，器件属性</td></tr>
+        <tr><td>Clock skew（CTS 前）</td><td>按目标树结构估，通常 30~80 ps</td><td>CTS 后可以用实测值替代</td></tr>
+        <tr><td>OCV / 片上偏差</td><td>用 derate 或 AOCV/POCV 表，不必再叠进 uncertainty</td><td><strong>会重复计算</strong>，二选一</td></tr>
+        <tr><td>CRPR 抵扣</td><td>公共时钟路径上的偏差可扣回</td><td>工具自动算，但要确认开了</td></tr>
+        <tr><td>人为 margin</td><td>留给后期 ECO 的空间，常见 2~3% 周期</td><td>随流程推进逐步收掉</td></tr>
+      </table>
+      <div class="card warn">
+        <h4>最常见的一个重复计算</h4>
+        <p>把 OCV 通过 derate 算进去了，又在 uncertainty 里加一笔"片上偏差 30 ps"——同一份悲观量扣了两次，结果白丢 30 ps 频率还可能找不到原因。<strong>OCV 走 derate / POCV，jitter 与 skew 走 uncertainty，两笔账分开记。</strong></p>
+      </div>
+      <p>还有一个反向的坑：uncertainty 是<strong>全局设定</strong>，对全设计每条路径生效。为了救一小片难收敛的路径把全局 uncertainty 拉大，会让另外几千条本来干净的路径一起变违例。真需要额外余量的，应该用 <code>set_clock_uncertainty</code> 的 object list 只对特定路径加，而不是改全局。</p>
     </section>
 
     <section id="s-ocv" data-scene="ocv">
@@ -349,6 +520,37 @@ slack_hold = Tarrival_min − Trequired_hold
       <div class="card warn">
         <h4>方向别搞反</h4>
         <p>setup 要「数据慢 + 时钟快」，hold 要「数据快 + 时钟慢」。<strong>同一组 derate 不能同时用于两个检查</strong>，late/early 必须分开设，否则 hold 会被严重高估或漏检。</p>
+      </div>
+      <div class="card play">
+        <h4>这一场怎么玩</h4>
+        <ol>
+          <li><strong>先看三行</strong>：红行 late（数据被乘大）、灰行 nominal（不乘）、绿行 early（被乘小）。三行叠在一张图上，差别一眼可见。</li>
+          <li><strong>拖 derate 滑块，从 0% 往 12% 走</strong>：三行开始分开。0% 时它们完全重合——那正是"不做 OCV 的理想世界"。</li>
+          <li><strong>悬停某一格柱子</strong>：它报出这个名字义多少、这里被乘成多少、差了几 ps。同一个门在三行里是三个数。</li>
+          <li><strong>点右边三根总柱</strong>：红总柱说"setup 用这一路"，绿总柱说"hold 用这一路"，灰的会提醒你"不能拿来 signoff"。</li>
+        </ol>
+      </div>
+      <h3>derate 到底乘在哪</h3>
+      <p>derate 是<strong>乘在延迟上的系数</strong>，不是加一个固定值。所以它对慢的东西影响大、对快的东西影响小——一个 300 ps 的线 delay，乘 1.05 是 +15 ps；一个 20 ps 的 buffer，同样系数只有 +1 ps。</p>
+      <pre><code><span class="c"># 传统 OCV：cell 与 net 分开设，launch/capture 也分开</span>
+<span class="k">set_timing_derate</span> -late_cell_delay  1.05
+<span class="k">set_timing_derate</span> -late_net_delay   1.10
+<span class="k">set_timing_derate</span> -early_cell_delay 0.95
+<span class="k">set_timing_derate</span> -early_net_delay  0.90
+<span class="c"># 时钟路径单独给（时钟树通常更悲观或更乐观，看流程约定）</span>
+<span class="k">set_timing_derate</span> -late -clock 1.02
+<span class="k">set_timing_derate</span> -early -clock 0.98</code></pre>
+      <p>为什么线比门的系数更大？因为<strong>线的偏差来源更多</strong>：金属宽度、厚度、层间介电常数都会变，而且线越长累积偏差越大。门是同一批工艺做出来的，相对一致性更好。</p>
+      <table>
+        <tr><th>方法</th><th>悲观程度</th><th>什么时候用</th></tr>
+        <tr><td>flat derate（全设计一个数）</td><td>最悲观</td><td>早期评估、或没有 AOCV 库时</td></tr>
+        <tr><td>AOCV（按级数/路径长度分档）</td><td>中等</td><td>主流工艺默认，能白捡几个百分点频率</td></tr>
+        <tr><td>POCV / SOCV（统计 σ 叠加）</td><td>最接近真实</td><td>先进工艺，需要统计库</td></tr>
+        <tr><td>CRPR（扣公共路径）</td><td>把过度的悲观扣回</td><td><strong>必开</strong>，否则时钟树越长越亏</td></tr>
+      </table>
+      <div class="card tip">
+        <h4>CRPR 为什么必须开</h4>
+        <p>launch 与 capture 的时钟从同一个源出发、走同一段公共路径（到最后一个分叉点）。这段公共路径上的偏差对两边<strong>是同向的</strong>——一起变慢或一起变快，不会互相拉开差距。flat derate 却把它算成了"一边乘大一边乘小"，凭空制造了几十 ps 的假 skew。CRPR 就是把这段扣回来。</p>
       </div>
     </section>
 
@@ -367,6 +569,33 @@ slack_hold = Tarrival_min − Trequired_hold
         <h4>为什么 hold 要看快角</h4>
         <p>hold 违例是「数据冲得太快」。工艺快、电压高、温度合适时门延迟最小，数据冲得最猛——所以 hold 必须在 FF 角检查。反过来 setup 要在 SS 角检查。<strong>两个检查用相反方向的 corner，是天生的</strong>。</p>
       </div>
+      <div class="card play">
+        <h4>这一场怎么玩</h4>
+        <ol>
+          <li><strong>默认是 setup 模式</strong>：SS 柱高过要求线 → 违例；TT / FF 那两根被<strong>压暗</strong>，因为它们不参与这个检查。</li>
+          <li><strong>点任意一根柱子</strong>：状态栏报这个角的到达、要求、slack，并标注"当前检查看这个角"或"与当前检查无关"。</li>
+          <li><strong>开"切到 hold（看快角）"</strong>：变的是哪个角被点亮——从 SS 换到 FF，要求线也从 940 换成 130。这一下就把"两个检查看相反的角"演出来了。</li>
+          <li><strong>注意 hold 模式下 FF 柱是最高那个反而安全</strong>：hold 判的方向反了，别用 setup 的直觉读它。</li>
+        </ol>
+      </div>
+      <h3>温度反转：先进工艺的一个陷阱</h3>
+      <p>传统认知里"温度越高越慢"，所以 SS 角常写 <code>125C</code>。但在 28nm 以下，出现了<strong>温度反转</strong>（temperature inversion）：低电压下温度降低，门反而更慢。原因是低温时阈值电压升高，而驱动电流的改善不足以抵消它。</p>
+      <p>后果是：<strong>SS 角的温度不再是 125C，而是 −40C</strong>。如果照老习惯只跑 <code>ss_0p99v_125c</code>，就漏掉了真正最慢的那个角。所以先进工艺的 corner list 里必须同时包含 <code>ss_cold</code> 与 <code>ss_hot</code>。</p>
+      <table>
+        <tr><th>工艺节点</th><th>setup 最坏角</th><th>说明</th></tr>
+        <tr><td>≥ 65nm</td><td>ss / 125C / 低压</td><td>传统：高温更慢</td></tr>
+        <tr><td>≤ 28nm</td><td>ss / <strong>−40C</strong> / 低压</td><td>温度反转，冷角更慢</td></tr>
+        <tr><td>hold 最坏角</td><td>ff / 高温或低温 / 高压</td><td>也要两温度都跑，看工艺</td></tr>
+      </table>
+      <div class="card warn">
+        <h4>MMMC 不是"多跑几个角"那么简单</h4>
+        <p>真实设计是 multi-mode（功能模式 / 测试模式 / 低功耗模式）× multi-corner（PVT × RC）的组合，几十到上百个 scenario。全跑一遍代价极高，工程做法是：</p>
+        <ul>
+          <li>先用少量代表 scenario 收敛（比如 setup 用 ss_cold、hold 用 ff_hot）；</li>
+          <li>临近 signoff 时扩到全 scenario，只报最差的那几个；</li>
+          <li>用 <strong>scenario 归并</strong>：把约束相同、只差 PVT 的合并成一个 analysis view，省时间。</li>
+        </ul>
+      </div>
     </section>
 
     <section id="s-fix" data-scene="fix">
@@ -383,6 +612,34 @@ slack_hold = Tarrival_min − Trequired_hold
         <tr><td>改逻辑 / 加流水级</td><td>✅ 根本解决</td><td>—</td><td>要改 RTL，周期长</td></tr>
       </table>
       <p>点击按钮看 upsize 后各级延迟怎么被压下来，slack 从负转正。</p>
+      <div class="card play">
+        <h4>这一场怎么玩</h4>
+        <ol>
+          <li><strong>先看那根竖向堆叠柱</strong>：它从下往上依次是 Tcq → 四级逻辑 → 长走线，总高就是"数据到达 1040 ps"。橙线是要求 940，柱子<strong>穿过</strong>线 = 违例。</li>
+          <li><strong>点柱子上的任意一级</strong>：这一级立刻变绿（已 upsize）、变矮。状态栏报"省了多少 ps / 面积代价多少"。</li>
+          <li><strong>专门点第 2 级</strong>：它是最贵的（210 ps），但提速只有 22%——收益反而最小。这就是"最贵的那级未必最值得动"。</li>
+          <li><strong>开"全部 upsize（一键）"</strong>：看总和能不能把柱子压到线下。压不到，就说明这条路必须换手段，光靠 upsize 收不住。</li>
+        </ol>
+      </div>
+      <h3>每修一次都要复查另一侧</h3>
+      <p>修 setup 的所有手段（upsize、降 Vt、缩短线）都在<strong>减小数据路径延迟</strong>。而 hold 的要求恰恰是"数据不能太快"——所以每一次 setup 修复都在恶化 hold。这不是偶然，是结构性的。</p>
+      <pre><code><span class="c"># 真实 ECO 的顺序（反过来做会返工）</span>
+<span class="c"># 1. 先修 hold（在 FF 角）—— 它不能靠降频救，必须先做</span>
+<span class="k">eco_opt</span> -hold
+<span class="c"># 2. 再修 setup（在 SS 角），每次修完立刻重跑 hold 检查</span>
+<span class="k">eco_opt</span> -setup
+<span class="k">report_timing</span> -hold -max_paths 20
+<span class="c"># 3. 两轮都干净才算收敛</span></code></pre>
+      <p>顺序为什么是"先 hold 后 setup"？因为 hold 违例在硅片上<strong>直接功能错且不可挽回</strong>，而 setup 违例还能靠降频出货（如果产品允许）。所以 hold 必须一次做干净，setup 可以留到最后压。</p>
+      <table>
+        <tr><th>修复手段</th><th>setup 收益</th><th>代价</th><th>常见误用</th></tr>
+        <tr><td>Upsize 驱动</td><td>大（但递减）</td><td>面积 + 功耗 + 输入 cap</td><td>全路径无差别 upsize，面积爆掉收益有限</td></tr>
+        <tr><td>降 Vt（LVT/ULVT）</td><td>很大</td><td>漏电数倍上升</td><td>大面积用导致静态功耗超标、热问题</td></tr>
+        <tr><td>插 buffer</td><td>中（拆线、改 slew）</td><td>面积 + 可能加延迟</td><td>长线上无脑插，插太多反而变慢</td></tr>
+        <tr><td>缩短线长 / 挪位置</td><td>中到大</td><td>可能加剧拥塞</td><td>挤在热点区，周边路径被顶坏</td></tr>
+        <tr><td>Useful skew</td><td>中</td><td>影响全局时钟树</td><td>局部调完不复查全设计</td></tr>
+        <tr><td>加流水级 / 改架构</td><td>根本解决</td><td>要改 RTL，周期长、面积增</td><td>最后才想到，其实该最早做</td></tr>
+      </table>
     </section>
 
     <section id="s-cdc" data-scene="cdc">
@@ -413,6 +670,39 @@ slack_hold = Tarrival_min − Trequired_hold
       </div>
 
       <p>还有一条更隐蔽的：跨域信号如果<strong>是多 bit 总线</strong>（比如一个计数器），逐 bit 同步是不够的——各 bit 到达时间不同，采到的可能是从没出现过的组合值。这种要用格雷码或握手，不是加两级同步器能解决的。</p>
+      <div class="card play">
+        <h4>这一场怎么玩</h4>
+        <ol>
+          <li><strong>先看那个红色的小块</strong>：它就是亚稳态——采样正好落在数据翻转的瞬间，采到的既不是 0 也不是 1。悬停它，读那句"开同步器后它没消失，只是概率被压小"。</li>
+          <li><strong>拖"捕获时钟频率"滑块往右</strong>：亚稳态窗口变大、MTBF 掉到几小时。状态栏是红的——这在真实项目里就是"这个设计不能出货"。</li>
+          <li><strong>开"加两级同步器"</strong>：红块挪到第一级同步器上并且缩得很小，MTBF 从几小时跳到 10⁹ 小时量级。</li>
+          <li><strong>频率再拉满、同步器留着</strong>：MTBF 依然安全。这就是"用结构兜住"的含义——它不依赖你算得多准。</li>
+        </ol>
+      </div>
+      <h3>MTBF 是怎么算的</h3>
+      <p>MTBF（mean time between failures）不是"多久坏一次"的工程直觉，而是一个可以算出来的概率。核心公式的简化形式：</p>
+      <pre><code>MTBF  ∝  e^(t_r / τ)  /  (f_clk × f_data × W)
+
+t_r : 留给亚稳态衰减的时间（≈ 一个周期）
+τ   : 触发器的亚稳态时间常数（工艺参数，约几十 ps）
+f_clk × f_data : 采样事件率（每秒多少次机会）
+W   : 亚稳态窗口宽度（与时钟沿和数据翻转时间有关）</code></pre>
+      <p>关键在那个<strong>指数</strong>：<code>e^(t_r/τ)</code>。多给一级同步器，等于把 t_r 从一个周期变成两个周期，指数翻倍——所以 MTBF 不是变好一点，是变好<strong>几个数量级</strong>。这也解释了为什么"加一级同步器"和"调时钟频率"效果差这么远：频率只是线性项，时间是指数项。</p>
+      <table>
+        <tr><th>同步级数</th><th>MTBF 量级</th><th>用在哪</th></tr>
+        <tr><td>0（直连）</td><td>小时 ~ 天</td><td>绝对不允许</td></tr>
+        <tr><td>2 级</td><td>10⁹ 小时以上</td><td>常规数字信号的标准做法</td></tr>
+        <tr><td>3 级</td><td>更高，但延迟也更大</td><td>超高频、或安全关键场合</td></tr>
+      </table>
+      <div class="card warn">
+        <h4>同步器救不了的三件事</h4>
+        <ul>
+          <li><strong>多 bit 总线</strong>：逐 bit 同步后各 bit 到达时间不同，采到的可能是从未出现过的组合值（比如 011 → 100 中间采到 111）。要用格雷码（每次只变 1 bit）或握手 / 异步 FIFO。</li>
+          <li><strong>脉冲信号</strong>：如果源域脉冲比目标域周期还窄，同步器可能整个漏掉它。要先做脉冲展宽，或用 toggle 同步。</li>
+          <li><strong>复位与使能</strong>：这些是控制信号不是数据，走的是 recovery/removal 那一套（见下一节），不是加两级 DFF 就完事。</li>
+        </ul>
+      </div>
+      <p>所以工程上做 CDC 检查（如 Spyglass CDC、Conformal CDC）时，工具查的不只是"这条跨域路径有没有同步器"，还要查<strong>同步器后面有没有组合逻辑</strong>、<strong>多 bit 信号有没有走格雷码</strong>、<strong>有没有 fanout 到多个域</strong>。加了两级 DFF 却把输出又送去组合逻辑，等于白加。</p>
     </section>
 
     <section id="s-async" data-scene="asyncck">
@@ -451,12 +741,59 @@ slack_hold = Tarrival_min − Trequired_hold
         <li>使能来自组合逻辑时更容易出问题——到达时间随输入变化，必须保证最坏情况也满足。</li>
       </ul>
       <p>这条和 CTS 那一课直接相关：ICG 在 CTS 之前就插好了，但<strong>使能的时序要等时钟树确定下来才有意义</strong>。所以 CTS 后必须单独跑一次 gating check，不能只看普通 setup/hold。</p>
+      <div class="card play">
+        <h4>这一场怎么玩</h4>
+        <ol>
+          <li><strong>先认三样东西</strong>：上面是 CLK 方波（两个沿在 0 与 1000），中间是复位轨道（红=有效、绿=已释放），右边两块半透明竖板是 recovery（橙）/ removal（紫）窗口。</li>
+          <li><strong>拖"复位释放时刻"滑块，让释放点扫过 1000</strong>：进入橙色区 → recovery 违例；进入紫色区 → removal 违例。状态栏会说出后果：前者状态机跑飞，后者进未知态。</li>
+          <li><strong>悬停那个竖标记</strong>：它就是释放点本身，悬停会告诉你"拖进左橙 = recovery、拖进右紫 = removal"。</li>
+          <li><strong>开"异步复位 · 同步释放"</strong>：出现两级触发器，释放点被挪到沿之后，两个窗口都不再命中——这就是工程解法。</li>
+        </ol>
+      </div>
+      <h3>recovery / removal 与 setup / hold 的对照</h3>
+      <p>它们的名字不同，但数学结构完全一样，只是被检查的信号从"数据 D"换成了"复位的释放沿"：</p>
+      <table>
+        <tr><th></th><th>数据信号</th><th>复位/置位信号</th></tr>
+        <tr><td>沿前要稳（对应 setup）</td><td>setup</td><td><strong>recovery</strong></td></tr>
+        <tr><td>沿后要稳（对应 hold）</td><td>hold</td><td><strong>removal</strong></td></tr>
+        <tr><td>违例后果</td><td>采到旧值</td><td>各 FF 退出复位不同拍 → 状态机进非法态</td></tr>
+        <tr><td>能不能降频救</td><td>能</td><td>recovery 能缓解；removal <strong>不能</strong></td></tr>
+      </table>
+      <p>为什么 recovery 还能降频缓解、removal 不能？因为 recovery 是"离下一个沿够不够远"，周期拉长就更有余地；removal 是"释放之后别再动"，管的是<strong>同一个沿</strong>附近的事，与周期无关——和 hold 一模一样。</p>
+      <div class="card warn">
+        <h4>三个实操要点</h4>
+        <ul>
+          <li><strong>assert 不检查、de-assert 才检查</strong>：复位拉低是异步立即生效的，这是设计意图，不该报违例。工具默认也是这么做的，但如果把复位当普通数据线接了约束，会出现一堆假违例。</li>
+          <li><strong>复位树也要做 skew 分析</strong>：复位信号 fanout 很大时，各分支到达时间不同，等于"各 FF 在不同拍退出复位"。所以复位也要走树（reset tree），有时还要插 buffer 平衡。</li>
+          <li><strong>ICG 的使能必须来自寄存器</strong>：如果 ICG enable 直接来自组合逻辑，它的到达时间随输入变化，很难保证在时钟沿前稳定。标准做法是使能先进一个 DFF，再用 DFF 的 Q 去 drive ICG。</li>
+        </ul>
+      </div>
+      <h3>ICG 的时序检查到底查什么</h3>
+      <p>ICG（clock gating cell）内部是一个<strong>锁存器 + 与门</strong>：低电平期锁存 enable，高电平期用锁存的 enable 去控制时钟。这样即使 enable 在时钟高电平期变化，也不会切出窄脉冲。</p>
+      <p>但锁存器本身有 setup/hold 要求。<code>clock_gating_check</code> 查的就是 enable 相对<strong>时钟的有效沿</strong>是否满足这两个窗口。约束写法有两种：</p>
+      <pre><code><span class="c"># 方式一：全局设定（简单，但不够精确）</span>
+<span class="k">set_clock_gating_check</span> -setup 0.05 -hold 0.02
+
+<span class="c"># 方式二：按 cell 查库里的实际值（推荐）</span>
+<span class="k">set_clock_gating_check</span> -setup [get_lib_pin_delay ...] \
+                          -hold  [get_lib_pin_delay ...]</code></pre>
+      <p>方式二麻烦但准。因为不同 foundry 的 ICG cell 差别很大，有些已经把 setup/hold 需求内建在时序弧里，工具会自动用；有些需要你手动点名。<strong>先跑一次 <code>report_clock_gating_check</code> 看工具用了什么值</strong>，再决定要不要覆盖——比闭眼写一个 0.05 靠谱。</p>
     </section>
 
     <section id="s-report" data-scene="report">
       <div class="kicker">12 / 读报告</div>
       <h2>一条 timing report，先看哪一行</h2>
       <p class="lead">工具跑完会输出几百页报告。真正要看的不是「有没有违例」，而是<strong>延迟花在哪一段</strong>——修法完全由这一段决定：逻辑太深要重综合，线太绕要挪位置，扇出太大要插 buffer。</p>
+
+      <div class="card play">
+        <h4>这一场怎么玩</h4>
+        <ol>
+          <li><strong>先看五根柱子</strong>：这是同一条路径拆成的五段。哪根最高，就是哪一段吃掉了最多时间（默认是"逻辑 2"，280 ps，占 30%）。</li>
+          <li><strong>点任一根柱子</strong>：状态栏报这一段占这条路径百分之几、<strong>该动哪里</strong>（综合 / 布局 / SDC），以及"砍 20% 能把 slack 推到多少"。</li>
+          <li><strong>专门点最短那根（线延迟 96 ps）</strong>：它只占 10%，砍它对 slack 几乎没影响。这就是"别在小段上浪费 ECO"。</li>
+          <li><strong>拖"path group"滑块</strong>换组：in2reg 的第一个坑位是 0（起点是端口，没有 Tcq），柱子直接不显示——真实报告里也常出现空段。</li>
+        </ol>
+      </div>
 
       <h3>path group：先分组，再看 WNS</h3>
       <table>
@@ -488,11 +825,28 @@ data required time                   0.89
 <span class="k">slack (VIOLATED)</span>                    <span class="k">-0.05</span></code></pre>
 
       <h3>三步定位</h3>
-      <ol>
+      <ol start="1">
         <li><strong>看 slack 的量级</strong>：−5 ps 和 −500 ps 是两个问题，前者微调就够，后者是架构级的。</li>
         <li><strong>找 Incr 最大的那一行</strong>：它占的比例就是病根。占比超过 30% 的那段，就是主攻方向。</li>
         <li><strong>按「段」判断性质</strong>：Tcq 动不了；逻辑级要重综合或降 Vt；线延迟要挪单元、加 buffer 或换层。</li>
       </ol>
+      <h3>报告里那几行的读法</h3>
+      <table>
+        <tr><th>行</th><th>含义</th><th>能不能动</th></tr>
+        <tr><td><code>clock network delay</code></td><td>时钟从源到 FF 的 CK 的延迟</td><td>回 CTS 修，不是数据路径的事</td></tr>
+        <tr><td><code>xxx/CK → Q</code></td><td>Tcq，触发器自身的传播延迟</td><td>换 FF 类型才动得了</td></tr>
+        <tr><td><code>U123/Z</code></td><td>某个单元的输入到输出延迟</td><td>可动：upsize / 降 Vt / 换结构</td></tr>
+        <tr><td><code>net (A → B)</code></td><td>这段连线的 RC 延迟</td><td>可动：挪位置 / 插 buffer / 换层</td></tr>
+        <tr><td><code>data arrival time</code></td><td>上面所有 Incr 累加</td><td>—</td></tr>
+        <tr><td><code>data required time</code></td><td>周期扣掉 setup / uncertainty / skew</td><td>可动：约束或时钟树</td></tr>
+        <tr><td><code>slack</code></td><td>required − arrival</td><td>—</td></tr>
+      </table>
+      <p><strong>Incr 与 Path 两列要分清</strong>：Incr 是这一段自己花了多少，Path 是到这里为止累计多少。看"哪段贵"永远看 Incr；看"还剩多少余地"才看 Path。<strong>把 Path 当成段落成本，是最常见的误读。</strong></p>
+      <div class="card tip">
+        <h4>怎么判断"这条路径值不值得救"</h4>
+        <p>先问三个问题：① 它的 slack 离 0 有多远？② 最大 Incr 那一段是"结构性"的（逻辑深、线远）还是"可调"的（单元选小了）？③ 修它会不会连带恶化 hold？</p>
+        <p>三个都过，才值得动手。如果最大 Incr 是线延迟、而这条线跨了半个芯片——那说明问题在<strong>布局</strong>，不在时序。回布局阶段把它挪近，比在时序阶段硬修便宜十倍。</p>
+      </div>
 
       <table>
         <thead><tr><th>最大 Incr 出现在</th><th>说明</th><th>该动哪里</th></tr></thead>
@@ -564,7 +918,7 @@ data required time                   0.89
       <div class="kicker">15 / 自测</div>
       <h2>检验一下</h2>
       <div class="quiz" id="quiz"></div>
-      <div class="score" id="score">已完成 0/6</div>
+      <div class="score" id="score">已完成 0/10</div>
     </section>
 
     <footer>
@@ -669,6 +1023,25 @@ function polyline(pts, color, op){
   const g = new THREE.BufferGeometry().setFromPoints(pts.map(p => new THREE.Vector3(p[0], p[1], p[2])));
   return new THREE.Line(g, matLine(color, op === undefined ? 0.5 : op));
 }
+/* 正交折线用"细长 box"画，而不是 THREE.Line。
+   Line 的线宽在 WebGL 里恒为 1px（linewidth 属性被绝大多数驱动忽略），
+   在浅色底 + 远景缩放下几乎看不见 —— 全景图那几条 data path / clock path
+   就吃了这个亏：学员只能看到一堆灰蓝色方块，找不到线在哪。
+   w 是线宽（横段的高度/竖段的宽度），各段按走向自动选尺寸。 */
+function orthoWire(pts, color, w, op){
+  const grp = new THREE.Group();
+  for(let k = 0; k < pts.length - 1; k++){
+    const a = pts[k], b = pts[k + 1];
+    const dx = Math.abs(b[0] - a[0]), dz = Math.abs(b[2] - a[2]);
+    const len = Math.max(dx, dz, w);
+    if(dx >= dz){
+      grp.add(bx(len, w, w, (a[0] + b[0]) / 2, a[1], (a[2] + b[2]) / 2, color, {tr:1, op: op}));
+    } else {
+      grp.add(bx(w, w, len, (a[0] + b[0]) / 2, a[1], (a[2] + b[2]) / 2, color, {tr:1, op: op}));
+    }
+  }
+  return grp;
+}
 function rnd(a, b){ return a + Math.random() * (b - a); }
 
 /* 动态改色要用独立材质，不能走 mat() 缓存（缓存按颜色 key，改一个会串一片） */
@@ -682,16 +1055,269 @@ function matDyn(color, o){
     opacity: o.op !== undefined ? o.op : 1
   });
 }
+/* 会被"点一下改颜色"的 box 必须用这个，不能用 bx()。
+   bx() 走 mat() 缓存，缓存 key 只有颜色/粗糙度这些参数 —— 所有 0xbdd4e6 的方块
+   共享同一个 Material 实例，改其中任何一个，全场景同色的方块一起变（缓存还是
+   全局的，甚至会串到别的场景）。这是 floorplan 那轮踩过的坑。 */
+function bxDyn(w, h, d, x, y, z, color, o){
+  o = o || {};
+  const m = new THREE.Mesh(boxGeo, matDyn(color, o));
+  m.scale.set(w, h, d);
+  m.position.set(x || 0, y || 0, z || 0);
+  if(o.edge) m.add(new THREE.LineSegments(boxEdges, matLine(o.edge, o.eop)));
+  return m;
+}
 
 /* 电源网络配色（与站内 mint/brand 一致，另加一套 rai 层灰蓝） */
 const C_VDD = 0x18a07a, C_VSS = 0x7a8fa6, C_STRIPE = 0x2f7fd0,
       C_HOT = 0xd9534f, C_WARN = 0xd9901e, C_VIA = 0xb3701a,
       C_CORE = 0xf2f6fa, C_EDGE = 0xcfd9e4;
 
+/* ================= 通用交互层 =================
+   STA 改造前是十门课里交互最少的一门：12 个场景只有 12 个控件，其中 10 个还是
+   单滑块/单开关，overview（路径全景）和 path（延迟账本）干脆零控件零操作 ——
+   而这两场恰恰是 STA 最该"上手点"的地方：一笔延迟账到底花在哪一级、
+   哪一段占了多少 ps，光看文字和数字记不住。
+   下面这层让场景里任何物体都能悬停报身份、拖拽改状态、点击做动作。 */
+
+/* ---------------- 交互一：悬停拾取 ----------------
+   物体只要设了 userData.label，鼠标悬停就在光标上方报出它是什么、
+   关键量是多少。这是零控件场景唯一"能碰"的地方，所以必须好用。 */
+const tipEl = document.getElementById('tip');
+const ray = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+const pointer = {x: 0, y: 0, inside: false};
+
+function labelOf(obj){
+  let o = obj;
+  while(o){
+    if(o.userData && o.userData.label) return o.userData.label;
+    o = o.parent;
+  }
+  return '';
+}
+function rootOf(obj, flag){
+  let o = obj, hit = null;
+  while(o){
+    if(o.userData && o.userData[flag]) hit = o;
+    o = o.parent;
+  }
+  return hit;
+}
+/* 从命中列表里找第一个"带 flag 的祖先"。
+   不能只看 hits[0]：物体上方常有边线、指引线、刻度线叠着，
+   最前面那个未必是可拖/可点的本体，只看第一个会出现"点不动"的假故障。 */
+function pickRoot(hits, flag){
+  for(let i = 0; i < hits.length; i++){
+    const r = rootOf(hits[i].object, flag);
+    if(r) return r;
+  }
+  return null;
+}
+function pickAt(cx, cy){
+  const rect = canvas.getBoundingClientRect();
+  if(rect.width === 0 || rect.height === 0) return [];
+  ndc.x = ((cx - rect.left) / rect.width) * 2 - 1;
+  ndc.y = -((cy - rect.top) / rect.height) * 2 + 1;
+  ray.setFromCamera(ndc, camera);
+  const sc = activeKey ? built[activeKey] : null;
+  if(!sc) return [];
+  return ray.intersectObject(sc.group, true);
+}
+/* 屏幕坐标 → NDC，拖拽/拾取共用 */
+const _ndcTmp = new THREE.Vector2();
+function ndcOf(cx, cy){
+  const rect = canvas.getBoundingClientRect();
+  _ndcTmp.x = ((cx - rect.left) / rect.width) * 2 - 1;
+  _ndcTmp.y = -((cy - rect.top) / rect.height) * 2 + 1;
+  return _ndcTmp;
+}
+
+canvas.addEventListener('pointermove', function(e){
+  pointer.x = e.clientX; pointer.y = e.clientY; pointer.inside = true;
+});
+canvas.addEventListener('pointerleave', function(){
+  pointer.inside = false; tipEl.classList.remove('on');
+  stageEl.classList.remove('grabbable');
+});
+
+/* 每帧由 animate 调用：拖动中不刷新悬停，免得跟拖拽抢提示 */
+function updateHover(){
+  if(!pointer.inside || drag.on) return;
+  const sc = activeKey ? built[activeKey] : null;
+  if(sc && typeof sc.onHover === 'function') sc.onHover();
+  const hits = pickAt(pointer.x, pointer.y);
+  /* 优先报"能操作的那个"：命中列表最前面常是压在上面的装饰面
+     （底板、时间轴线、截止线），此时报"底板"等于什么也没说。
+     先找可点/可拖的根，找不到才回落到最近一个带说明的物体。 */
+  const act = pickRoot(hits, 'click') || pickRoot(hits, 'drag');
+  let txt = act ? labelOf(act) : '';
+  if(!txt){
+    for(let i = 0; i < hits.length; i++){
+      txt = labelOf(hits[i].object);
+      if(txt) break;
+    }
+  }
+  stageEl.classList.toggle('grabbable', hits.length > 0 && !!pickRoot(hits, 'drag'));
+  if(!txt){ tipEl.classList.remove('on'); return; }
+  const r = canvas.getBoundingClientRect();
+  /* label 里带 <b style="color:..."> 是为了在提示里标出关键数值的颜色，
+     用 textContent 会把这些标签当纯文本显示出来（"<b style=...>620 ps</b>"）。
+     label 全是课件自己写的常量、没有任何外部输入，所以这里放心用 innerHTML。 */
+  tipEl.innerHTML = txt;
+  /* 靠近左右边缘时不能让标签居中弹出，否则会被画布裁掉一半。
+     先量一次宽度，再决定左右偏移。 */
+  tipEl.classList.add('on');
+  const tw = tipEl.offsetWidth || 0;
+  let lx = pointer.x - r.left;
+  if(lx - tw / 2 < 6) lx = tw / 2 + 6;
+  else if(lx + tw / 2 > r.width - 6) lx = r.width - tw / 2 - 6;
+  tipEl.style.left = lx + 'px';
+  tipEl.style.top  = (pointer.y - r.top) + 'px';
+}
+
+/* ---------------- 交互二：拖拽层 ----------------
+   把射线投到 y = planeY 的水平面求新坐标；拖动期间必须关掉 OrbitControls，
+   否则同一个 pointerdown 会同时触发相机旋转。触摸走同一套 pointer 事件，
+   但要 preventDefault 防页面滚动 —— 只在命中可拖物体时才拦，不能无差别拦。 */
+const drag = {on: false, obj: null, planeY: 0.3, grab: null};
+const _plane = new THREE.Plane();
+const _hitPt = new THREE.Vector3();
+const _ray2 = new THREE.Raycaster();
+/* 拖拽/点击时把"最后落在物体所站平面上的世界坐标"存这里，供场景回调读取。
+   回调只收到 root 对象，拿不到原始射线，所以必须由骨架转存。 */
+const hitInfo = {x: 0, y: 0, z: 0, valid: false};
+
+/* 给物体挂悬停说明（可选带拖拽/点击回调），链式返回便于直接塞进 add() */
+function tag(obj, label, opt){
+  obj.userData.label = label;
+  if(opt){
+    if(opt.drag) obj.userData.drag = true;
+    if(opt.onDrag) obj.userData.onDrag = opt.onDrag;
+    if(opt.onDragEnd) obj.userData.onDragEnd = opt.onDragEnd;
+    if(opt.onDragStart) obj.userData.onDragStart = opt.onDragStart;
+    if(opt.click) obj.userData.click = true;
+    if(opt.onClick) obj.userData.onClick = opt.onClick;
+  }
+  return obj;
+}
+
+function beginDrag(e){
+  const hits = pickAt(e.clientX, e.clientY);
+  if(!hits.length) return false;
+  const root = pickRoot(hits, 'drag');
+  if(!root) return false;
+  /* 先问场景"这一下真的能拖吗"。
+     有些物体只是"条件可拖"（按在空白处该是点击、按在可拖件上才是拖）。
+     不给场景否决权的话，beginDrag 一成功就把 drag.on 置真，而点击判定里的
+     `_down.valid = !drag.on` 立刻变假 —— 可拖物体就永远点不了。 */
+  if(typeof root.userData.onDragStart === 'function'){
+    if(root.userData.onDragStart(root) === false) return false;
+  }
+  const p = root.position;
+  drag.on = true;
+  drag.obj = root;
+  drag.planeY = p.y;
+  /* 抓取基准必须和 moveDrag 用同一个坐标系（拖拽平面），不能拿物体表面交点。
+     表面点在物体顶面、平面交点在物体中心，差半个厚度，一按下去物体会"跳"。 */
+  _plane.set(new THREE.Vector3(0, 1, 0), -p.y);
+  _ray2.setFromCamera(ndcOf(e.clientX, e.clientY), camera);
+  const gp = new THREE.Vector3();
+  if(!_ray2.ray.intersectPlane(_plane, gp)) gp.copy(hits[0].point);
+  drag.grab = {x: p.x, z: p.z, hit: gp};
+  controls.enabled = false;
+  tipEl.classList.remove('on');
+  canvas.style.cursor = 'grabbing';
+  return true;
+}
+
+function moveDrag(e){
+  if(!drag.on) return;
+  const rect = canvas.getBoundingClientRect();
+  ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+  _ray2.setFromCamera(ndc, camera);
+  _plane.set(new THREE.Vector3(0, 1, 0), -drag.planeY);
+  if(!_ray2.ray.intersectPlane(_plane, _hitPt)) return;
+  hitInfo.x = _hitPt.x; hitInfo.y = _hitPt.y; hitInfo.z = _hitPt.z; hitInfo.valid = true;
+  drag.obj.position.x = drag.grab.x + (_hitPt.x - drag.grab.hit.x);
+  drag.obj.position.z = drag.grab.z + (_hitPt.z - drag.grab.hit.z);
+  if(typeof drag.obj.userData.onDrag === 'function') drag.obj.userData.onDrag(drag.obj);
+}
+
+function endDrag(){
+  if(!drag.on) return;
+  const o = drag.obj;
+  drag.on = false; drag.obj = null; drag.grab = null;
+  controls.enabled = true;
+  canvas.style.cursor = '';
+  if(o && typeof o.userData.onDragEnd === 'function') o.userData.onDragEnd(o);
+}
+
+/* 屏幕点 → 目标物体所站平面上的世界坐标，写进 hitInfo */
+function recordHit(cx, cy, obj){
+  hitInfo.valid = false;
+  if(!obj) return;
+  _ray2.setFromCamera(ndcOf(cx, cy), camera);
+  _plane.set(new THREE.Vector3(0, 1, 0), -obj.position.y);
+  if(_ray2.ray.intersectPlane(_plane, _hitPt)){
+    hitInfo.x = _hitPt.x; hitInfo.y = _hitPt.y; hitInfo.z = _hitPt.z;
+    hitInfo.valid = true;
+  }
+}
+
+/* 必须用 capture 阶段抢在 OrbitControls 之前命中：它的 pointerdown
+   在构造时就挂到 canvas 上，比这里的监听先注册；同元素同阶段按注册顺序执行，
+   所以只能在祖先的捕获阶段拦，拦到就 stopPropagation，让相机完全不响应。 */
+stageEl.addEventListener('pointerdown', function(e){
+  if(e.target !== canvas || e.button !== 0) return;
+  const hits = pickAt(e.clientX, e.clientY);
+  recordHit(e.clientX, e.clientY, pickRoot(hits, 'click') || pickRoot(hits, 'drag'));
+  if(beginDrag(e)){ e.preventDefault(); e.stopPropagation(); }
+}, true);
+/* pointer 必须无条件跟踪最新位置：拖拽中也要更新。
+   updateHover 已经用 `if(drag.on) return` 挡住，不会抢提示，
+   但场景回调（"这次拖拽移动了多少"）需要真实坐标。 */
+window.addEventListener('pointermove', function(e){
+  pointer.x = e.clientX; pointer.y = e.clientY; pointer.inside = true;
+  if(drag.on) moveDrag(e);
+}, true);
+window.addEventListener('pointerup', function(){ if(drag.on) endDrag(); }, true);
+window.addEventListener('pointercancel', function(){ if(drag.on) endDrag(); }, true);
+window.addEventListener('blur', function(){ if(drag.on) endDrag(); });
+
+/* ---------------- 交互三：点击（只认"没怎么动"的那一下） ----------------
+   OrbitControls 也会吃掉左键拖动，所以不能直接拿 click 判断——
+   要自己记下 pointerdown 位置，up 时位移 <6px 才算点击，
+   否则学员转个相机就会误触发动作。 */
+const _down = {x: 0, y: 0, valid: false};
+stageEl.addEventListener('pointerdown', function(e){
+  if(e.target !== canvas || e.button !== 0) return;
+  _down.x = e.clientX; _down.y = e.clientY; _down.valid = !drag.on;
+}, true);
+stageEl.addEventListener('pointerup', function(e){
+  if(e.target !== canvas || e.button !== 0 || !_down.valid) return;
+  _down.valid = false;
+  if(Math.hypot(e.clientX - _down.x, e.clientY - _down.y) > 6) return;
+  const hits = pickAt(e.clientX, e.clientY);
+  if(!hits.length) return;
+  const o = pickRoot(hits, 'click');
+  if(o && typeof o.userData.onClick === 'function') o.userData.onClick(o);
+}, true);
+
 /* ---------------- STA 通用：时间 → 高度 ---------------- */
 /* 1 ps 折成 0.0065 场景单位：1000 ps（1GHz 周期）≈ 6.5 单位高，正好等于一根柱子 */
 const PS = 0.0065;
 const T_CLK = 1000, T_CQ = 100, T_SETUP = 50, T_HOLD = 80, T_UNC = 50, T_SKEW = 40;
+const T_REQ_SETUP = T_CLK - T_SETUP - T_UNC + T_SKEW;   // 940
+const T_REQ_HOLD  = T_HOLD + T_UNC;                     // 130
+
+/* 四级组合逻辑的逐级延迟。合计必须是 620，与 Tcomb 各处引用一致。
+   ⚠ 故意做成不均匀：均匀的 155×4 会让"哪一级最贵"这个问题不存在，
+   而 STA 报告的第一动作就是找最大 Increment。这组数（90/210/180/140）
+   在 overview、path、fix 三场里共用，学员点哪一级都能对上号。 */
+const GATES = [90, 210, 180, 140];
+const TCOMB_SUM = GATES.reduce(function(a, b){ return a + b; }, 0);   // 620
 
 function tH(v){ return Math.max(0.06, v * PS); }
 
@@ -714,45 +1340,150 @@ function deadLine(v, z, color, w){
   return edgeBox(w || 12, 0.02, 3.2, 0, h, z, color, 0.95);
 }
 
-/* ---------------- 场景 1：路径全景 ---------------- */
+/* ---------------- 场景 1：路径全景 ----------------
+   这一场原来是零控件零交互的死图：学员只看到 4 个灰蓝方块串在一条 1px 的线上，
+   stat 写死"620 ps"。但全景图真正要回答的是「这 620 ps 到底花在哪一级、
+   哪一级值得动手」，而这个问题光看数字永远记不住。
+   改法：每一级逻辑按自己的延迟长成不同高度的柱子（一眼看出 2 级最贵），
+   点任一级 → 高亮 + 报出它占 Tcomb / 占到达的比例、以及提速后能省多少。
+   顺手把 1px 的 polyline 换成 orthoWire —— 在浅底 + 远景下原来看不见线。 */
 function buildOverview(){
   const g = new THREE.Group();
   g.add(bx(21, 0.24, 12, 0, -0.32, 0, C_CORE, {edge:C_EDGE, eop:0.85}));
 
-  // 发起 / 捕获寄存器
-  g.add(bx(1.8, 1.4, 1.8, -8.4, 0.45, 0, 0x7d9cb9, {edge:0x446b8c, eop:0.55}));
-  g.add(bx(1.8, 1.4, 1.8,  8.4, 0.45, 0, 0x7d9cb9, {edge:0x446b8c, eop:0.55}));
-  // 寄存器顶上的时钟引脚（小绿块）
+  const ARR = T_CQ + TCOMB_SUM;   // 720
+
+  /* 可点部件的登记表：key → {mesh, base, info}。
+     用 key 而不是数组下标，是因为 Tcq(0) / 逻辑 1~4(1~4) / skew(5) 混在一起，
+     下标一错（比如 ffR 也 push 进去）就会"点逻辑 1 却报 capture FF"。 */
+  const parts = [];
+  function reg(key, mesh, base, info){
+    parts.push({key: key, mesh: mesh, base: base, info: info});
+    return mesh;
+  }
+
+  /* 发起 / 捕获寄存器 */
+  const ffL = reg(0, bxDyn(1.8, 1.4, 1.8, -8.4, 0.45, 0, 0x7d9cb9, {edge:0x446b8c, eop:0.55}),
+                  0x7d9cb9, {name: '发起寄存器 launch FF', v: T_CQ});
+  const ffR = bx(1.8, 1.4, 1.8,  8.4, 0.45, 0, 0x7d9cb9, {edge:0x446b8c, eop:0.55});
+  g.add(ffL); g.add(ffR);
+  tag(ffL, '发起寄存器 launch FF · <b style="color:#d9901e">Tcq 100 ps</b>（占到达 ' +
+           Math.round(T_CQ / ARR * 100) + '%）<br>点它看这一段的明细',
+      {click: 1, onClick: function(){ select(0); }});
+  tag(ffR, '捕获寄存器 capture FF<br>数据到这里必须已经稳定（见 setup 场景）');
+
+  /* 时钟引脚 */
   g.add(bx(0.5, 0.3, 0.5, -8.4, 1.3, 0, 0x18a07a));
   g.add(bx(0.5, 0.3, 0.5,  8.4, 1.3, 0, 0x18a07a));
 
-  // 组合逻辑 4 级
-  const gates = [[-4.9, 0.4, -1.3], [-1.5, 0.75, 1.5], [1.9, 0.4, -1.1], [5.3, 0.75, 1.3]];
-  const pts = [[-7.4, 0.55, 0]];
-  gates.forEach(function(p){ pts.push([p[0], p[1], p[2]]); });
-  pts.push([7.4, 0.55, 0]);
-  g.add(polyline(pts, 0x2f7fd0, 0.95));
-  gates.forEach(function(p){
-    g.add(bx(1.5, 0.8, 1.5, p[0], p[1], p[2], 0xbdd4e6, {edge:0x8fb0c9, eop:0.65}));
+  /* 4 级组合逻辑：x 固定、柱高 = 该级延迟 */
+  const GX = [-4.9, -1.5, 1.9, 5.3];
+  const GZ = [-1.3, 1.5, -1.1, 1.3];
+  GATES.forEach(function(v, i){
+    const h = 0.34 + v * 0.0052;        // 90→0.81 / 140→1.07 / 180→1.28 / 210→1.43
+    const m = reg(i + 1, bxDyn(1.5, h, 1.5, GX[i], h / 2, GZ[i], 0xbdd4e6, {edge:0x8fb0c9, eop:0.65}),
+                  0xbdd4e6, {name: '逻辑 ' + (i + 1), v: v});
+    g.add(m);   /* ⚠ 必须显式 add：改用 bxDyn 之后不再像以前那样 g.add(bx(...)) 一步到位，
+                   漏掉这句的后果是物体"完全不存在"——检查逻辑柱高度、点击、悬停全都没有，
+                   而且不报错，只有扫屏才能发现。 */
+    /* 延迟量条：柱子顶上一条更细的深色条，把"高度=延迟"这件事读实，
+       否则学员会以为柱子高低只是装饰。 */
+    g.add(bx(1.5, 0.10, 1.5, GX[i], h + 0.05, GZ[i], 0x2f7fd0, {tr:1, op:0.85}));
+    tag(m, '逻辑 ' + (i + 1) + ' · <b style="color:#2f7fd0">' + v + ' ps</b>'
+         + '（占 Tcomb ' + Math.round(v / TCOMB_SUM * 100) + '%）<br>点它看占到达多少、提速能省多少',
+        {click: 1, onClick: (function(k){ return function(){ select(k); }; })(i + 1)});
   });
 
-  // 时钟源 + 两条 clock path（capture 那一侧故意绕远 → skew）
+  /* 数据路径：用细长 box 拼，不用 polyline（1px 在白底看不见） */
+  const dpts = [[-7.4, 0.55, 0]];
+  GX.forEach(function(x, i){ dpts.push([x, 0.55, GZ[i]]); });
+  dpts.push([7.4, 0.55, 0]);
+  const dPath = orthoWire(dpts, 0x2f7fd0, 0.16, 0.95);
+  g.add(dPath);
+
+  /* 时钟源 + 两条 clock path（capture 一侧故意绕远 → skew） */
   g.add(bx(1.3, 1.3, 1.3, 0, 5.4, 0, 0x2c4a63, {edge:0x446b8c, eop:0.6}));
-  g.add(polyline([[0, 4.7, 0], [0, 3.6, 0]], 0x18a07a, 0.95));
-  g.add(polyline([[-8.4, 3.6, 0], [6.2, 3.6, 0]], 0x18a07a, 0.8));
-  g.add(polyline([[-8.4, 3.6, 0], [-8.4, 1.5, 0]], 0x18a07a, 0.95));
-  // capture 一路多绕一个弯
-  g.add(polyline([[6.2, 3.6, 0], [6.2, 2.6, 0], [8.4, 2.6, 0]], 0x18a07a, 0.8));
-  g.add(polyline([[8.4, 2.6, 0], [8.4, 1.5, 0]], 0x18a07a, 0.95));
-  g.add(bx(0.5, 0.4, 0.5, 6.2, 3.1, 0, 0xd9901e, {tr:1, op:0.85}));
+  g.add(orthoWire([[0, 4.7, 0], [0, 3.6, 0]], 0x18a07a, 0.15, 0.95));
+  g.add(orthoWire([[-8.4, 3.6, 0], [6.2, 3.6, 0]], 0x18a07a, 0.13, 0.85));
+  g.add(orthoWire([[-8.4, 3.6, 0], [-8.4, 1.5, 0]], 0x18a07a, 0.15, 0.95));
+  g.add(orthoWire([[6.2, 3.6, 0], [6.2, 2.6, 0], [8.4, 2.6, 0]], 0x18a07a, 0.13, 0.85));
+  g.add(orthoWire([[8.4, 2.6, 0], [8.4, 1.5, 0]], 0x18a07a, 0.15, 0.95));
+  /* 绕远那一拐：可点，因为 skew 就是从这里长出来的 */
+  const bend = reg(5, bxDyn(0.62, 0.5, 0.62, 6.2, 3.1, 0, 0xd9901e, {tr:1, op:0.9}),
+                   0xd9901e, {name: 'capture 时钟多绕的那一拐', v: T_SKEW});
+  g.add(bend);
+  tag(bend, 'capture 绕远的那一拐 · <b style="color:#d9901e">贡献 skew +40 ps</b><br>点它看 skew 对 setup 是帮忙还是拖后腿',
+      {click: 1, onClick: function(){ select(5); }});
+
+  /* sel: -1 未选中；0 = Tcq；1~4 = 各级逻辑；5 = skew */
+  let sel = -1;
+
+  function apply(){
+    parts.forEach(function(p){
+      if(sel < 0){
+        p.mesh.material.color.setHex(p.base);
+        p.mesh.material.opacity = (p.key === 5) ? 0.9 : 1;
+      } else if(p.key === sel){
+        p.mesh.material.color.setHex(0xd9901e);      // 选中：琥珀
+        p.mesh.material.opacity = 1;
+      } else {
+        p.mesh.material.color.setHex(0xdde7f0);      // 其余压成灰白
+        p.mesh.material.opacity = 0.55;              // 压暗配合压色，只改色差不够
+      }
+    });
+    dPath.children.forEach(function(c){
+      c.material.color.setHex(sel < 0 ? 0x2f7fd0 : 0xc3d3e2);
+      c.material.opacity = sel < 0 ? 0.95 : 0.45;
+    });
+  }
+
+  function select(k){
+    sel = (sel === k) ? -1 : k;    // 再点一次取消
+    apply();
+  }
+  apply();
+
+  function byKey(k){
+    for(let i = 0; i < parts.length; i++) if(parts[i].key === k) return parts[i];
+    return parts[0];
+  }
+
+  function stat(){
+    if(sel < 0){
+      return '到达 <b>' + ARR + ' ps</b> = Tcq <b>' + T_CQ + '</b> + Tcomb <b>' +
+             TCOMB_SUM + '</b> · clock skew <b>' + T_SKEW + ' ps</b>' +
+             ' · <span style="color:#8b9cb0">点任一级看它吃掉多少</span>';
+    }
+    const it = byKey(sel).info;
+    if(sel === 5){
+      return '<b style="color:#d9901e">' + it.name + '</b> · skew <b>+' + T_SKEW +
+             ' ps</b> → setup 的有效要求从 ' + (T_CLK - T_SETUP - T_UNC) + ' 抬到 <b>' +
+             T_REQ_SETUP + ' ps</b>（skew 对 setup 是<b>帮忙</b>，对 hold 正好相反）';
+    }
+    if(sel === 0){
+      return '<b style="color:#d9901e">' + it.name + '</b> · Tcq <b>' + it.v +
+             ' ps</b> · 占到达 <b>' + Math.round(it.v / ARR * 100) + '%</b> · ' +
+             '这一段由触发器本身决定，换触发器才动得了';
+    }
+    const pctComb = Math.round(it.v / TCOMB_SUM * 100);
+    const pctArr = Math.round(it.v / ARR * 100);
+    const save = Math.round(it.v * 0.3);
+    return '<b style="color:#d9901e">逻辑 ' + sel + '</b> · <b>' + it.v + ' ps</b> · 占 Tcomb <b>' +
+           pctComb + '%</b> · 占到达 <b>' + pctArr + '%</b> · ' +
+           'upsize 提速 30% → 省 <b style="color:#18a07a">' + save + ' ps</b>' +
+           (pctComb >= 30 ? '（这段就是主攻方向）' : '（优先级低于最贵的那级）');
+  }
 
   return {
     group: g,
     legend: '<div style="color:#7d9cb9">■ launch / capture FF</div>' +
-            '<div style="color:#bdd4e6">■ 组合逻辑</div>' +
+            '<div style="color:#bdd4e6">■ 组合逻辑（柱高 = 延迟）</div>' +
             '<div style="color:#2f7fd0">— data path（数据）</div>' +
-            '<div style="color:#18a07a">— clock path（时钟）</div>',
-    stat: function(){ return '4 级逻辑 · data path ≈ <b>620 ps</b> · clock skew <b>40 ps</b>'; },
+            '<div style="color:#18a07a">— clock path（时钟）</div>' +
+            '<div style="color:#d9901e">■ 点击选中</div>',
+    /* 切走再切回来时清掉选中，避免上一场的琥珀色残留让人以为还没点 */
+    onEnter: function(){ sel = -1; apply(); },
+    stat: stat,
     cam: {p: [13, 12, 20], t: [0, 2.0, 0]}
   };
 }
@@ -766,42 +1497,117 @@ function buildSetup(){
   g.add(dyn);
   let tcomb = 620;
 
-  const T_REQ = T_CLK - T_SETUP - T_UNC + T_SKEW;   // 940
+  const T_REQ = T_REQ_SETUP;                       // 940
+  /* 允许拖拽改变 Tcomb：滑块和"直接拖柱子"两条路都能改同一个值，
+     所以必须共用一个变量 tcomb，否则拖完再拉滑块会跳回去。 */
+  const MIN_C = 300, MAX_C = 1100;
+  const PS_PER_PX = 0.5;                          // 上下拖 1 px = 0.5 ps（满量程约 800 px）
 
-  function draw(){
-    while(dyn.children.length) dyn.remove(dyn.children[0]);
+  /* ⚠ 常驻物体只能建一次。
+     原来是"每次 draw 都清空重建"，加拖拽后立刻出事：拖拽期间 onDrag 里
+     如果调 draw()，被拖的那个物体自己就被 remove 掉了，drag.obj 指向已卸载
+     对象，拖一下就没反应（而且不报错）。所以这里改成建一次 + 只改 scale/position。 */
+  const barArr = new THREE.Mesh(boxGeo, matDyn(0x2f7fd0));
+  barArr.scale.set(1.6, 1, 1.6); barArr.position.set(-3.4, 0, 0);
+  barArr.add(new THREE.LineSegments(boxEdges, matLine(0x1f5f9e, 0.5)));
+  const barReq = new THREE.Mesh(boxGeo, matDyn(0x9fb2c6));
+  barReq.scale.set(1.6, 1, 1.6); barReq.position.set(3.4, 0, 0);
+  barReq.add(new THREE.LineSegments(boxEdges, matLine(0x6f8ea6, 0.5)));
+  /* 余量带 & 截止线也做成常驻，只改高度 */
+  const slab = new THREE.Mesh(boxGeo, matDyn(0x18a07a, {tr:1, op:0.32}));
+  slab.scale.set(6.8, 1, 1.2);
+  const dl = new THREE.LineSegments(boxEdges, matLine(0xd9901e, 0.95));
+  dl.scale.set(13, 0.02, 3.2);
+  /* 可拖游标：贴在数据到达柱顶的一根横杆。学员直接把它上下拖，
+     越过截止线的那一刻柱子与余量带一起变红，比拉滑块有体感得多。 */
+  const knob = new THREE.Mesh(boxGeo, matDyn(0x2f7fd0, {tr:1, op:0.95}));
+  knob.scale.set(2.5, 0.22, 2.5); knob.position.set(-3.4, 0, 0);
+
+  dyn.add(barArr); dyn.add(barReq); dyn.add(slab); dyn.add(dl); dyn.add(knob);
+
+  /* 拖拽基准：dragY0 记按下时的屏幕 y，dragC0 记当时的 tcomb。
+     用屏幕像素增量映射，不用物体绝对位置 —— 绝对位置会被 onDrag 自己
+     写回，触边界后再拖就卡死。 */
+  let dragY0 = 0, dragC0 = 0;
+
+  function apply(){
     const arr = T_CQ + tcomb;
     const slack = T_REQ - arr;
+    const hA = tH(arr), hR = tH(T_REQ);
+    const bad = slack < 0;
 
-    // 数据到达柱
-    dyn.add(tBar(arr, -3.4, 0, 0x2f7fd0, 0, 1.5, 1.5, {edge:0x1f5f9e, eop:0.5}));
-    // 要求到达柱
-    dyn.add(tBar(T_REQ, 3.4, 0, 0x9fb2c6, 0, 1.5, 1.5, {edge:0x6f8ea6, eop:0.5}));
-    // 截止线（也是 capture 沿往前推 setup 的位置）
-    dyn.add(deadLine(T_REQ, 0, 0xd9901e, 13));
+    barArr.scale.y = hA; barArr.position.y = hA / 2;
+    barArr.material.color.setHex(bad ? 0xd9534f : 0x2f7fd0);
+    barReq.scale.y = hR; barReq.position.y = hR / 2;
+    dl.position.y = hR;
 
-    // 余量：两柱顶之间的差
-    dyn.add(gapSlab(arr, T_REQ, -3.4, 3.4, slack >= 0 ? 0x18a07a : 0xd9534f));
+    const lo = Math.min(arr, T_REQ) * PS, hi = Math.max(arr, T_REQ) * PS;
+    const gh = Math.max(0.04, hi - lo);
+    slab.scale.y = gh; slab.position.y = lo + gh / 2;
+    slab.material.color.setHex(bad ? 0xd9534f : 0x18a07a);
+
+    knob.position.y = hA + 0.11;
+    knob.material.color.setHex(bad ? 0xd9534f : 0xd9901e);
+
+    knob.userData.label =
+      (bad ? '<span style="color:#d9534f">数据到达 ' + arr + ' ps（迟到）</span>'
+           : '<b>数据到达 ' + arr + ' ps</b>') +
+      ' · 余量 <b style="color:' + (bad ? '#d9534f' : '#18a07a') + '">' +
+      (slack >= 0 ? '+' : '') + slack + ' ps</b><br>上下拖我 = 直接改组合延迟';
   }
-  draw();
+
+  tag(barArr, '数据到达柱 Tarrival = Tcq + Tcomb<br>高于橙线就违例');
+  tag(barReq, '要求到达 Trequired = Tclk − Tsetup − Tunc + Tskew = <b>940 ps</b>');
+  tag(dl, '截止线：数据必须在它<b>左边</b>就站稳');
+  tag(slab, 'slack 余量 = 两柱顶之差<br>绿=还有余量，红=已经反超');
+  /* 游标的 label 由 apply() 每帧刷（含当前 ps 与余量），
+     所以这里必须给一个真 label —— tag(obj, '') 的空串会被 labelOf()
+     当成假值，悬停会一路回退到旁边的柱子上去。 */
+  tag(knob, '拖我改 Tcomb', {
+    drag: 1,
+    onDragStart: function(){ dragY0 = pointer.y; dragC0 = tcomb; },
+    onDrag: function(){
+      const next = Math.round((dragC0 + (dragY0 - pointer.y) * PS_PER_PX) / 5) * 5;
+      tcomb = Math.max(MIN_C, Math.min(MAX_C, next));
+      apply();
+    },
+    onDragEnd: function(){ if(syncSlider) syncSlider(tcomb); }
+  });
+  apply();
+
+  /* 控件渲染完之后由 renderControls 之外拿不到 input 元素，
+     用一个小钩子：c.on 里已经会改 tcomb，这里只需要把滑块值同步显示。
+     通过 id 找不到就用 querySelector 找第一个 range。 */
+  let syncSlider = null;
+  function findSlider(){
+    const inp = ctrlsEl.querySelector('input[type=range]');
+    const out = ctrlsEl.querySelector('.ctl b');
+    if(!inp) return;
+    syncSlider = function(v){
+      inp.value = v;
+      if(out) out.textContent = v + ' ps';
+    };
+  }
 
   return {
     group: g,
     controls: [{
-      type: 'range', label: '组合延迟 Tcomb', min: 300, max: 1100, step: 10, value: tcomb,
+      type: 'range', label: '组合延迟 Tcomb', min: MIN_C, max: MAX_C, step: 10, value: tcomb,
       fmt: function(v){ return v + ' ps'; },
-      on: function(v){ tcomb = v; draw(); }
+      on: function(v){ tcomb = v; apply(); }
     }],
+    onEnter: function(){ tcomb = 620; apply(); findSlider(); },
     legend: '<div style="color:#2f7fd0">■ 数据到达 Tarrival</div>' +
             '<div style="color:#9fb2c6">■ 要求到达 Trequired</div>' +
             '<div style="color:#d9901e">— 截止线</div>' +
-            '<div style="color:#18a07a">■ slack 余量</div>',
+            '<div style="color:#18a07a">■ slack 余量</div>' +
+            '<div style="color:#d9901e">▬ 拖它改 Tcomb</div>',
     stat: function(){
       const arr = T_CQ + tcomb, slack = T_REQ - arr;
       return 'Tarrival <b>' + arr + ' ps</b> · Trequired <b>' + T_REQ +
              ' ps</b> · slack <b style="color:' + (slack >= 0 ? '#18a07a' : '#d9534f') + '">' +
              (slack >= 0 ? '+' : '') + slack + ' ps</b>' +
-             (slack < 0 ? ' · <b style="color:#d9534f">setup 违例</b>' : '');
+             (slack < 0 ? ' · <b style="color:#d9534f">setup 违例：数据到的时候沿已经过了</b>' : '');
     },
     cam: {p: [11, 12, 17], t: [0, 3.6, 0]}
   };
@@ -816,39 +1622,108 @@ function buildHold(){
   g.add(dyn);
   let tcomb = 120;
 
-  const T_REQ = T_HOLD + T_UNC;   // 130
+  const T_REQ = T_REQ_HOLD;                        // 130
+  const MIN_C = 0, MAX_C = 300;
+  const PS_PER_PX = 0.5;
 
-  function draw(){
-    while(dyn.children.length) dyn.remove(dyn.children[0]);
+  /* 与 setup 同构：常驻物体建一次，只改 scale/position。
+     hold 的"可拖"意义与 setup 相反 —— 拖高 = 让数据更晚到 = hold 更安全，
+     这正是"降频救不了 hold"的反面：能救它的只有给路径加延迟。 */
+  const barArr = new THREE.Mesh(boxGeo, matDyn(0x2f7fd0));
+  barArr.scale.set(1.6, 1, 1.6); barArr.position.set(-3.4, 0, 0);
+  barArr.add(new THREE.LineSegments(boxEdges, matLine(0x1f5f9e, 0.5)));
+  const barReq = new THREE.Mesh(boxGeo, matDyn(0x9fb2c6));
+  barReq.scale.set(1.6, 1, 1.6); barReq.position.set(3.4, 0, 0);
+  barReq.add(new THREE.LineSegments(boxEdges, matLine(0x6f8ea6, 0.5)));
+  const slab = new THREE.Mesh(boxGeo, matDyn(0x18a07a, {tr:1, op:0.32}));
+  slab.scale.set(6.8, 1, 1.2);
+  const dl = new THREE.LineSegments(boxEdges, matLine(0xd9901e, 0.95));
+  dl.scale.set(13, 0.02, 3.2);
+  /* 同沿标记：两柱脚下一条橙色短线，强调「同一个时钟沿」 */
+  const sameEdge = new THREE.Mesh(boxGeo, matDyn(0xd9901e, {tr:1, op:0.7}));
+  sameEdge.scale.set(9, 0.08, 0.16); sameEdge.position.set(0, 0.06, 1.6);
+  const knob = new THREE.Mesh(boxGeo, matDyn(0x2f7fd0, {tr:1, op:0.95}));
+  knob.scale.set(2.5, 0.22, 2.5); knob.position.set(-3.4, 0, 0);
+
+  dyn.add(barArr); dyn.add(barReq); dyn.add(slab); dyn.add(dl);
+  dyn.add(sameEdge); dyn.add(knob);
+
+  let dragY0 = 0, dragC0 = 0;
+
+  function apply(){
     const arr = T_CQ + tcomb;
     const slack = arr - T_REQ;
+    const hA = tH(arr), hR = tH(T_REQ);
+    const bad = slack < 0;
 
-    dyn.add(tBar(arr, -3.4, 0, 0x2f7fd0, 0, 1.5, 1.5, {edge:0x1f5f9e, eop:0.5}));
-    dyn.add(tBar(T_REQ, 3.4, 0, 0x9fb2c6, 0, 1.5, 1.5, {edge:0x6f8ea6, eop:0.5}));
-    dyn.add(deadLine(T_REQ, 0, 0xd9901e, 13));
+    barArr.scale.y = hA; barArr.position.y = hA / 2;
+    barArr.material.color.setHex(bad ? 0xd9534f : 0x2f7fd0);
+    barReq.scale.y = hR; barReq.position.y = hR / 2;
+    dl.position.y = hR;
 
-    dyn.add(gapSlab(arr, T_REQ, -3.4, 3.4, slack >= 0 ? 0x18a07a : 0xd9534f));
-    // 同沿标记：两柱脚下一条橙色短线，强调「同一个时钟沿」
-    dyn.add(bx(9, 0.08, 0.16, 0, 0.06, 1.6, 0xd9901e, {tr:1, op:0.7}));
+    /* hold 的危险方向是柱子**低于**要求线：余量带画在两者之间，
+       柱矮时带子落在上面、柱高时落在下面，位置要跟着 min/max 走。 */
+    const lo = Math.min(arr, T_REQ) * PS, hi = Math.max(arr, T_REQ) * PS;
+    const gh = Math.max(0.04, hi - lo);
+    slab.scale.y = gh; slab.position.y = lo + gh / 2;
+    slab.material.color.setHex(bad ? 0xd9534f : 0x18a07a);
+
+    knob.position.y = hA + 0.11;
+    knob.material.color.setHex(bad ? 0xd9534f : 0xd9901e);
+    knob.userData.label =
+      (bad ? '<span style="color:#d9534f">最早到达 ' + arr + ' ps（太早）</span>'
+           : '<b>最早到达 ' + arr + ' ps</b>') +
+      ' · 余量 <b style="color:' + (bad ? '#d9534f' : '#18a07a') + '">' +
+      (slack >= 0 ? '+' : '') + slack + ' ps</b><br>上下拖我 = 给这条快路径加延迟';
   }
-  draw();
+
+  tag(barArr, '最早到达 Tarrival_min = Tcq + Tcomb_min<br>比橙线<b>低</b>才违例（方向与 setup 相反）');
+  tag(barReq, 'hold 要求 Thold + Tunc = <b>130 ps</b><br>公式里没有 Tclk');
+  tag(dl, 'hold 要求线');
+  tag(slab, 'hold slack = 最早到达 − 要求<br>注意它是"越靠下越危险"');
+  tag(sameEdge, '同一个时钟沿：launch 与 capture 都在这一个沿上<br>所以周期多长都不影响 hold');
+  tag(knob, '拖我改 Tcomb_min', {
+    drag: 1,
+    onDragStart: function(){ dragY0 = pointer.y; dragC0 = tcomb; },
+    onDrag: function(){
+      const next = Math.round((dragC0 + (dragY0 - pointer.y) * PS_PER_PX) / 5) * 5;
+      tcomb = Math.max(MIN_C, Math.min(MAX_C, next));
+      apply();
+    },
+    onDragEnd: function(){ if(syncSlider) syncSlider(tcomb); }
+  });
+  apply();
+
+  let syncSlider = null;
+  function findSlider(){
+    const inp = ctrlsEl.querySelector('input[type=range]');
+    const out = ctrlsEl.querySelector('.ctl b');
+    if(!inp) return;
+    syncSlider = function(v){
+      inp.value = v;
+      if(out) out.textContent = v + ' ps';
+    };
+  }
 
   return {
     group: g,
     controls: [{
-      type: 'range', label: '最短组合延迟 Tcomb_min', min: 0, max: 300, step: 5, value: tcomb,
+      type: 'range', label: '最短组合延迟 Tcomb_min', min: MIN_C, max: MAX_C, step: 5, value: tcomb,
       fmt: function(v){ return v + ' ps'; },
-      on: function(v){ tcomb = v; draw(); }
+      on: function(v){ tcomb = v; apply(); }
     }],
+    onEnter: function(){ tcomb = 120; apply(); findSlider(); },
     legend: '<div style="color:#2f7fd0">■ 最早到达 Tarrival_min</div>' +
             '<div style="color:#9fb2c6">■ hold 要求 Thold+Tunc</div>' +
-            '<div style="color:#d9901e">— 同一时钟沿</div>',
+            '<div style="color:#d9901e">— 同一时钟沿</div>' +
+            '<div style="color:#18a07a">■ slack 余量</div>' +
+            '<div style="color:#d9901e">▬ 拖它改 Tcomb_min</div>',
     stat: function(){
       const arr = T_CQ + tcomb, slack = arr - T_REQ;
       return 'Tarrival_min <b>' + arr + ' ps</b> · 要求 <b>' + T_REQ +
              ' ps</b> · slack <b style="color:' + (slack >= 0 ? '#18a07a' : '#d9534f') + '">' +
              (slack >= 0 ? '+' : '') + slack + ' ps</b>' +
-             (slack < 0 ? ' · <b style="color:#d9534f">hold 违例（降频救不了）</b>' : '');
+             (slack < 0 ? ' · <b style="color:#d9534f">hold 违例（降频救不了，只能加延迟）</b>' : '');
     },
     cam: {p: [11, 10, 17], t: [0, 1.8, 0]}
   };
@@ -865,6 +1740,14 @@ function buildSlack(){
   const vals = [230, 190, 155, 120, 95, 60, 25, -15, -35, -70, -130, -215];
   const bars = [];
   const start = -(vals.length - 1) * 1.2 / 2;
+  /* 路径名：给每条柱子一个真实感的名字，点它时能说"是哪条路径"。
+     真实报告里路径名长这样：reg2reg / in2reg / 还要带起点终点。 */
+  const PNAME = ['r_a/u1 → r_b/u3', 'r_b/u7 → r_c/u2', 'in[3] → r_a/u1',
+                 'r_c/u5 → out[1]', 'r_a/u9 → r_d/u1', 'r_d/u4 → r_e/u2',
+                 'r_e/u1 → r_f/u8', 'r_f/u3 → r_g/u1', 'r_g/u2 → r_h/u5',
+                 'r_h/u1 → r_i/u3', 'r_i/u7 → r_j/u2', 'r_j/u1 → r_k/u9'];
+  const PGROUP = ['reg2reg', 'reg2reg', 'in2reg', 'reg2out', 'reg2reg', 'reg2reg',
+                  'reg2reg', 'reg2reg', 'reg2reg', 'reg2reg', 'reg2reg', 'reg2reg'];
 
   vals.forEach(function(v, i){
     const x = start + i * 1.2;
@@ -875,18 +1758,36 @@ function buildSlack(){
     b.scale.set(0.78, h, 1.6);
     b.position.set(x, up ? ZERO + h / 2 : ZERO - h / 2, 0);
     g.add(b);
-    bars.push({mesh: b, mat: m, v: v});
+    bars.push({mesh: b, mat: m, v: v, i: i, name: PNAME[i], grp: PGROUP[i]});
+    /* 柱子只有 0.78 宽，戳不准 —— 前面叠一片不可见的大靶心。
+       注意不能给柱子本身设 drag/click 之外的东西，也不用 DoubleSide。 */
+    const hit = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({visible: false}));
+    hit.scale.set(1.08, Math.max(h, 0.5), 1.9);
+    hit.position.set(x, up ? ZERO + h / 2 : ZERO - h / 2, 0);
+    g.add(hit);
+    tag(hit, '<b>' + PNAME[i] + '</b> · ' + PGROUP[i] + '<br>slack <b style="color:' +
+             (v >= 0 ? '#18a07a' : '#d9534f') + '">' + (v >= 0 ? '+' : '') + v + ' ps</b>' +
+             ' · 点它看这条路径的明细',
+        {click: 1, onClick: (function(k){ return function(){ pick(k); }; })(i)});
   });
 
   let onlyBad = false;
+  let sel = -1;
   function apply(){
-    bars.forEach(function(b){
-      const dim = onlyBad && b.v >= 0;
-      b.mat.color.set(dim ? 0xd5dfe8 : (b.v >= 0 ? 0x18a07a : 0xd9534f));
-      b.mat.transparent = dim;
-      b.mat.opacity = dim ? 0.35 : 1;
+    bars.forEach(function(b, i){
+      const dim = (onlyBad && b.v >= 0) || (sel >= 0 && i !== sel);
+      if(sel >= 0 && i === sel){
+        b.mat.color.set(b.v >= 0 ? 0xd9901e : 0xd9534f);
+        b.mat.transparent = false;
+        b.mat.opacity = 1;
+      } else {
+        b.mat.color.set(dim ? 0xd5dfe8 : (b.v >= 0 ? 0x18a07a : 0xd9534f));
+        b.mat.transparent = dim;
+        b.mat.opacity = dim ? 0.35 : 1;
+      }
     });
   }
+  function pick(i){ sel = (sel === i) ? -1 : i; apply(); }
   apply();
 
   return {
@@ -895,72 +1796,170 @@ function buildSlack(){
       type: 'toggle', label: '只标出违例路径', value: false,
       on: function(v){ onlyBad = v; apply(); }
     }],
+    onEnter: function(){ sel = -1; onlyBad = false; apply(); },
     legend: '<div style="color:#18a07a">■ slack &gt; 0</div>' +
             '<div style="color:#d9534f">■ slack &lt; 0（违例）</div>' +
-            '<div style="color:#9fb2c6">▭ slack = 0 基准面</div>',
+            '<div style="color:#9fb2c6">▭ slack = 0 基准面</div>' +
+            '<div style="color:#d9901e">■ 点击选中</div>',
     stat: function(){
       let wns = 0, tns = 0, nvp = 0;
       vals.forEach(function(v){ if(v < 0){ wns = Math.min(wns, v); tns += v; nvp++; } });
-      return 'WNS <b style="color:#d9534f">' + wns + ' ps</b> · TNS <b>' + tns +
-             ' ps</b> · 违例路径 <b>' + nvp + '</b> / ' + vals.length;
+      const head = 'WNS <b style="color:#d9534f">' + wns + ' ps</b> · TNS <b>' + tns +
+                   ' ps</b> · 违例路径 <b>' + nvp + '</b> / ' + vals.length;
+      if(sel < 0) return head + ' · <span style="color:#8b9cb0">点任一根柱子看明细</span>';
+      const b = bars[sel];
+      const bad = b.v < 0;
+      /* 单条路径的 slack 拆解：这里用「要求 940」的一致性口径，
+         让学员能把这条柱子和 setup 场景的数字对上。 */
+      const req = T_REQ_SETUP, arr = req - b.v;
+      return '<b style="color:#d9901e">' + b.name + '</b> · ' + b.grp +
+             ' · slack <b style="color:' + (bad ? '#d9534f' : '#18a07a') + '">' +
+             (bad ? '' : '+') + b.v + ' ps</b>' +
+             ' · 到达 <b>' + arr + ' ps</b> / 要求 <b>' + req + ' ps</b>' +
+             (bad ? ' · <b style="color:#d9534f">要补 ' + (-b.v) + ' ps</b>'
+                  : ' · 富余，别为它浪费面积');
     },
     cam: {p: [10, 9, 16], t: [0, 2.2, 0]}
   };
 }
 
-/* ---------------- 场景 5：clock uncertainty ---------------- */
+/* ---------------- 场景 5：clock uncertainty ----------------
+   这一场的关键是"两块要求线之间的差就是 uncertainty"，
+   但原来两条线都是 1px 的 edgeBox，浅底上几乎看不出是两条。
+   这里补：① 两条线加粗成可悬停的物件、各自报身份；
+   ② 名义要求线上叠一根可拖的旋钮，上下拖直接改 uncertainty。 */
 function buildUnc(){
   const g = new THREE.Group();
-  g.add(bx(15, 0.24, 9, 0, -0.32, 0, C_CORE, {edge:C_EDGE, eop:0.85}));
+  /* 底板别铺太大：包围盒一撑，相机就退远，两根柱子缩成牙签。
+     主体只占 x∈[-4.2,4.2]、高 6.5，底板 11×6.5 刚好贴边。 */
+  g.add(bx(11, 0.24, 6.5, 0, -0.32, 0, C_CORE, {edge:C_EDGE, eop:0.85}));
 
   const dyn = new THREE.Group();
   g.add(dyn);
   let unc = 50;
 
-  const ARR = T_CQ + 620;                        // 720，固定
+  const ARR = T_CQ + TCOMB_SUM;                  // 720，固定
   const REQ = T_CLK - T_SETUP + T_SKEW;          // 990，不含 uncertainty
+  const MIN_U = 0, MAX_U = 220;
+  const PS_PER_PX = 0.55;
 
-  function draw(){
-    while(dyn.children.length) dyn.remove(dyn.children[0]);
-    const eff = REQ - unc;                       // 有效要求
+  const barArr = new THREE.Mesh(boxGeo, matDyn(0x2f7fd0));
+  barArr.scale.set(1.6, 1, 1.6); barArr.position.set(-3.4, 0, 0);
+  barArr.add(new THREE.LineSegments(boxEdges, matLine(0x1f5f9e, 0.5)));
+  const barEff = new THREE.Mesh(boxGeo, matDyn(0x9fb2c6));
+  barEff.scale.set(1.6, 1, 1.6); barEff.position.set(3.4, 0, 0);
+  barEff.add(new THREE.LineSegments(boxEdges, matLine(0x6f8ea6, 0.5)));
+  /* uncertainty 块：夹在名义线与有效线之间、骑在要求柱上。
+     用半透明实心块 + 四条棱线，既看清"这一截被吃掉了"，
+     又不至于像纯实心块那样把后面的名义线挡住（浅色主题下透明块最怕叠三层）。 */
+  const uncBlk = new THREE.Mesh(boxGeo, matDyn(0xd9901e, {tr:1, op:0.55}));
+  uncBlk.scale.set(2.0, 1, 2.0); uncBlk.position.set(3.4, 0, 0);
+  uncBlk.add(new THREE.LineSegments(boxEdges, matLine(0xb3701a, 0.95)));
+  /* 两条要求线：名义（灰）与生效（橙）。加粗到 0.09 才在浅底看得见 */
+  const dlNom = new THREE.Mesh(boxGeo, matDyn(0xc3d3e2, {tr:1, op:0.9}));
+  dlNom.scale.set(8.6, 0.09, 2.6);
+  const dlEff = new THREE.Mesh(boxGeo, matDyn(0xd9901e, {tr:1, op:0.85}));
+  dlEff.scale.set(8.6, 0.09, 2.6);
+  const slab = new THREE.Mesh(boxGeo, matDyn(0x18a07a, {tr:1, op:0.32}));
+  slab.scale.set(6.8, 1, 1.2);
+  /* 可拖旋钮：挂在名义要求线上（要拖的是"扣多少"，所以它属于名义线） */
+  const knob = new THREE.Mesh(boxGeo, matDyn(0xd9901e, {tr:1, op:0.95}));
+  knob.scale.set(2.5, 0.22, 2.5);
+
+  dyn.add(barArr); dyn.add(barEff); dyn.add(uncBlk);
+  dyn.add(dlNom); dyn.add(dlEff); dyn.add(slab); dyn.add(knob);
+
+  let dragY0 = 0, dragU0 = 0;
+
+  function apply(){
+    const eff = REQ - unc;
     const slack = eff - ARR;
+    const hA = tH(ARR), hE = tH(eff), hU = tH(unc);
+    const bad = slack < 0;
 
-    // 数据到达
-    dyn.add(tBar(ARR, -3.4, 0, 0x2f7fd0, 0, 1.5, 1.5, {edge:0x1f5f9e, eop:0.5}));
-    // 名义要求（灰）+ 不确定度（橙，叠在上面）
-    dyn.add(tBar(eff, 3.4, 0, 0x9fb2c6, 0, 1.5, 1.5, {edge:0x6f8ea6, eop:0.5}));
-    const hu = tH(unc);
-    dyn.add(bx(1.5, hu, 1.5, 3.4, tH(eff) + hu / 2, 0, 0xd9901e, {tr:1, op:0.55}));
-    // 名义截止线
-    dyn.add(deadLine(REQ, 0, 0xc3d3e2, 13));
-    // 实际生效的截止线
-    dyn.add(edgeBox(13, 0.02, 3.0, 0, tH(eff), 0, 0xd9901e, 0.95));
+    barArr.scale.y = hA; barArr.position.y = hA / 2;
+    /* 右柱只画到"有效要求"，uncertainty 块叠在它上面 —— 两者之和才等于名义要求。
+       这样"名义线 = 柱顶 + 橙块顶"在几何上成立，学员能自己验算。 */
+    barEff.scale.y = hE; barEff.position.y = hE / 2;
+    /* ⚠ uncertainty 块必须夹在"有效要求"与"名义要求"之间（hE → tH(REQ)），
+       不是夹在有效线之上：名义线才是扣之前的上限。原来写成
+       `hE + hU/2` 恰好等于两者中点、看起来没错，但如果 eff 与 req 的关系
+       变了（例如 unc 不为负时 eff 恒低于 req）就会整体漂出去。
+       直接用两端坐标算，不依赖"hU 恰好等于差值"这个隐含前提。 */
+    const yLo = hE, yHi = tH(REQ);
+    uncBlk.scale.y = Math.max(0.06, yHi - yLo);
+    uncBlk.position.set(3.4, (yLo + yHi) / 2, 0);
+    dlNom.position.y = yHi;
+    dlEff.position.y = yLo;
 
-    dyn.add(gapSlab(ARR, eff, -3.4, 3.4, slack >= 0 ? 0x18a07a : 0xd9534f));
+    const lo = Math.min(ARR, eff) * PS, hi = Math.max(ARR, eff) * PS;
+    const gh = Math.max(0.04, hi - lo);
+    slab.scale.y = gh; slab.position.y = lo + gh / 2;
+    slab.material.color.setHex(bad ? 0xd9534f : 0x18a07a);
+
+    knob.position.set(3.4, tH(REQ) + 0.12, 0);
+    knob.userData.label =
+      '<b>clock uncertainty ' + unc + ' ps</b> · 有效要求 <b style="color:' +
+      (bad ? '#d9534f' : '#d9901e') + '">' + eff + ' ps</b><br>上下拖我 = 拿频率换良率';
   }
-  draw();
+
+  tag(barArr, '数据到达 <b>' + ARR + ' ps</b>（Tcq + Tcomb，与 uncertainty 无关）');
+  tag(barEff, '扣除 uncertainty 后的<b>有效要求</b><br>比名义线低的那一截就是被吃掉的余量');
+  tag(uncBlk, 'uncertainty 块：jitter + skew + OCV margin<br>' +
+              '这一块越长，可用时间越少');
+  tag(dlNom, '名义要求 Tclk − Tsetup + Tskew = <b>' + REQ + ' ps</b><br>不考虑 uncertainty 时的上限');
+  tag(dlEff, '实际生效的截止线<br>它才是 signoff 用来判违例的那一条');
+  tag(slab, '扣完 uncertainty 之后剩下的余量');
+  tag(knob, '拖我改 uncertainty', {
+    drag: 1,
+    onDragStart: function(){ dragY0 = pointer.y; dragU0 = unc; },
+    onDrag: function(){
+      /* 往上拖 = 收紧要求（unc 变大），所以是 dragY0 - pointer.y */
+      const next = Math.round((dragU0 + (dragY0 - pointer.y) * PS_PER_PX) / 5) * 5;
+      unc = Math.max(MIN_U, Math.min(MAX_U, next));
+      apply();
+    },
+    onDragEnd: function(){ if(syncSlider) syncSlider(unc); }
+  });
+  apply();
+
+  let syncSlider = null;
+  function findSlider(){
+    const inp = ctrlsEl.querySelector('input[type=range]');
+    const out = ctrlsEl.querySelector('.ctl b');
+    if(!inp) return;
+    syncSlider = function(v){ inp.value = v; if(out) out.textContent = v + ' ps'; };
+  }
 
   return {
     group: g,
     controls: [{
-      type: 'range', label: 'clock uncertainty', min: 0, max: 220, step: 5, value: unc,
+      type: 'range', label: 'clock uncertainty', min: MIN_U, max: MAX_U, step: 5, value: unc,
       fmt: function(v){ return v + ' ps'; },
-      on: function(v){ unc = v; draw(); }
+      on: function(v){ unc = v; apply(); }
     }],
+    onEnter: function(){ unc = 50; apply(); findSlider(); },
     legend: '<div style="color:#2f7fd0">■ 数据到达</div>' +
-            '<div style="color:#9fb2c6">■ 名义要求（无 margin）</div>' +
-            '<div style="color:#d9901e">▮ 加上的 uncertainty</div>',
+            '<div style="color:#9fb2c6">■ 有效要求</div>' +
+            '<div style="color:#d9901e">▮ 加上的 uncertainty</div>' +
+            '<div style="color:#c3d3e2">— 名义要求</div>' +
+            '<div style="color:#d9901e">▬ 拖它改 uncertainty</div>',
     stat: function(){
       const eff = REQ - unc, slack = eff - ARR;
-      return 'uncertainty <b>' + unc + ' ps</b> · 有效要求 <b>' + eff +
+      return 'uncertainty <b>' + unc + ' ps</b> · 名义 ' + REQ + ' → 有效要求 <b>' + eff +
              ' ps</b> · slack <b style="color:' + (slack >= 0 ? '#18a07a' : '#d9534f') + '">' +
-             (slack >= 0 ? '+' : '') + slack + ' ps</b>';
+             (slack >= 0 ? '+' : '') + slack + ' ps</b>' +
+             (slack < 0 ? ' · <b style="color:#d9534f">uncertainty 把余量吃穿了</b>' : '');
     },
     cam: {p: [11, 12, 17], t: [0, 3.8, 0]}
   };
 }
 
-/* ---------------- 场景 6：OCV / derate ---------------- */
+/* ---------------- 场景 6：OCV / derate ----------------
+   原来的问题是三行柱子全同色同高，只有总柱不一样，学员看不出"哪一级被乘了"。
+   这里补：每一格都能悬停报「名义多少 / derate 后多少 / 变化多少 ps」，
+   并且三行的总延迟柱可点 —— 点 late 报它对 setup 的贡献，
+   点 early 报它对 hold 的贡献，正是"同一组系数不能两边共用"的落点。 */
 function buildOcv(){
   const g = new THREE.Group();
   g.add(bx(16, 0.24, 12, 0, -0.32, 0, C_CORE, {edge:C_EDGE, eop:0.85}));
@@ -969,31 +1968,63 @@ function buildOcv(){
   g.add(dyn);
   let derate = 5;   // 百分点
 
-  const CELLS = [90, 160, 210, 160];   // 4 级门的名义延迟
-  const ROWS = [
-    {z: -3.6, k: 1 + derate / 100, c: 0xd9534f, name: 'late（数据 +derate）'},
-    {z: 0,    k: 1,                c: 0x7d9cb9, name: 'nominal'},
-    {z: 3.6,  k: 1 - derate / 100, c: 0x18a07a, name: 'early（时钟 −derate）'}
-  ];
+  /* 与 GATES 同一组数（90/210/180/140），这样学员在 overview 看到的"2 级最贵"
+     在这里也能对上。原来写 90/160/210/160，和别处不一致。 */
+  const CELLS = GATES;
+  const NOM = CELLS.reduce(function(a, b){ return a + b; }, 0);   // 620
 
   function draw(){
     while(dyn.children.length) dyn.remove(dyn.children[0]);
+    const ROWS = [
+      {z: -3.6, k: 1 + derate / 100, c: 0xd9534f, name: 'late（数据 +derate）'},
+      {z: 0,    k: 1,                c: 0x7d9cb9, name: 'nominal'},
+      {z: 3.6,  k: 1 - derate / 100, c: 0x18a07a, name: 'early（时钟 −derate）'}
+    ];
     ROWS.forEach(function(R, ri){
-      const k = ri === 0 ? 1 + derate / 100 : (ri === 2 ? 1 - derate / 100 : 1);
       let x = -6.2, total = 0;
-      CELLS.forEach(function(c){
-        const v = Math.round(c * k);
+      CELLS.forEach(function(c, ci){
+        const v = Math.round(c * R.k);
         total += v;
-        dyn.add(tBar(v, x, R.z, R.c, 0, 1.5, 1.4, {tr:1, op:0.85}));
+        const bar = tBar(v, x, R.z, R.c, 0, 1.5, 1.4, {tr:1, op:0.88});
+        dyn.add(bar);
+        const d = v - c;
+        const lbl = R.name + ' · 第 ' + (ci + 1) + ' 级<br>名义 <b>' + c + ' ps</b> → 这里 <b style="color:' +
+                    (ri === 0 ? '#d9534f' : ri === 2 ? '#18a07a' : '#7d9cb9') + '">' + v + ' ps</b>' +
+                    (ri === 1 ? '' : '（' + (d >= 0 ? '+' : '') + d + ' ps）');
+        tag(bar, lbl, {});
+        /* 柱子只有 1.5 宽且很高，从顶往下戳容易点空；给它一片不可见靶心，
+           高度取柱子本身、位置直接用 bar.position.y（不要再 new 一根算一次）。 */
+        const hit = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({visible: false}));
+        hit.scale.set(1.5, Math.max(tH(v), 0.4), 1.4);
+        hit.position.set(x, bar.position.y, R.z);
+        tag(hit, lbl, {});
+        dyn.add(hit);
         x += 1.9;
       });
-      // 该行的总延迟柱
-      dyn.add(tBar(total, 4.6, R.z, R.c, 0, 1.7, 1.4, {tr:1, op:0.95}));
-      // 行基线
-      dyn.add(polyline([[-7.4, 0.02, R.z], [5.6, 0.02, R.z]], 0xb9cbdb, 0.6));
+      // 该行的总延迟柱（可点）
+      const tot = tBar(total, 4.6, R.z, R.c, 0, 1.8, 1.4, {tr:1, op:0.98});
+      dyn.add(tot);
+      const th = tot.position.y;
+      tag(tot, '<b>' + R.name + '</b><br>总延迟 <b>' + total + ' ps</b>' +
+              (ri === 1 ? '（= 名义和）' : '（名义 ' + NOM + ' → ' + total + ' ps）') +
+              '<br>点它看这一路对哪个检查起作用',
+          {click: 1, onClick: (function(k){ return function(){ select(k); }; })(ri)});
+      // 行基线：用细长 box 不用 polyline（1px 看不见）
+      dyn.add(bx(13.0, 0.035, 0.05, -0.9, 0.02, R.z, 0xb9cbdb, {tr:1, op:0.75}));
     });
+    /* derate=0 时三行完全重合，看起来像画错了 —— 补一句"三行叠在一起"的提示 */
   }
   draw();
+
+  let sel = -1;
+  function select(k){ sel = (sel === k) ? -1 : k; }
+  function sums(){
+    return {
+      late: Math.round(NOM * (1 + derate / 100)),
+      nominal: NOM,
+      early: Math.round(NOM * (1 - derate / 100))
+    };
+  }
 
   return {
     group: g,
@@ -1002,23 +2033,42 @@ function buildOcv(){
       fmt: function(v){ return '±' + v + '%'; },
       on: function(v){ derate = v; draw(); }
     }],
-    legend: '<div style="color:#d9534f">■ late（数据乘大）</div>' +
+    onEnter: function(){ derate = 5; sel = -1; draw(); },
+    legend: '<div style="color:#d9534f">■ late（数据乘大 → setup 用）</div>' +
             '<div style="color:#7d9cb9">■ nominal</div>' +
-            '<div style="color:#18a07a">■ early（时钟乘小）</div>',
+            '<div style="color:#18a07a">■ early（时钟乘小 → hold 用）</div>' +
+            '<div style="color:#8b9cb0">悬停每一格看它怎么被乘</div>',
     stat: function(){
-      const sum = CELLS.reduce(function(a, b){ return a + b; }, 0);
-      const late = Math.round(sum * (1 + derate / 100));
-      const early = Math.round(sum * (1 - derate / 100));
-      const win = late + T_CQ - (early + T_CQ);
-      return 'nominal <b>' + sum + ' ps</b> · late <b style="color:#d9534f">' + late +
-             '</b> · early <b style="color:#18a07a">' + early + '</b> · 悲观放大 <b>+' +
-             win + ' ps</b>';
+      const s = sums();
+      const win = s.late - s.early;
+      const head = 'nominal <b>' + s.nominal + ' ps</b> · late <b style="color:#d9534f">' +
+                   s.late + '</b> · early <b style="color:#18a07a">' + s.early +
+                   '</b> · 悲观放大 <b>+' + win + ' ps</b>';
+      if(sel === 0){
+        return '<b style="color:#d9534f">late 路径</b> · ' + s.nominal + ' → <b>' + s.late +
+               ' ps</b>（+' + (s.late - s.nominal) + '）<br>' +
+               'setup 用这一路：数据被故意算慢，看它能不能在要求之前到';
+      }
+      if(sel === 2){
+        return '<b style="color:#18a07a">early 路径</b> · ' + s.nominal + ' → <b>' + s.early +
+               ' ps</b>（' + (s.early - s.nominal) + '）<br>' +
+               'hold 用这一路：数据被故意算快，看它会不会冲掉旧值';
+      }
+      if(sel === 1){
+        return '<b style="color:#7d9cb9">nominal</b> · ' + s.nominal + ' ps<br>' +
+               '不做 derate 的理想值，report 里只作参考，不能拿来 signoff';
+      }
+      return head + ' · <span style="color:#8b9cb0">点总柱看三路各管哪个检查</span>';
     },
     cam: {p: [15, 13, 18], t: [0, 2.6, 0]}
   };
 }
 
-/* ---------------- 场景 7：corner ---------------- */
+/* ---------------- 场景 7：corner ----------------
+   原来只有三根柱 + 一个 toggle，谁高谁矮看不出来"哪个角会崩"。
+   改法：每根柱可点，点中报该角在这个检查下的 slack；
+   并且给"不参与本检查"的那一端明确降透明度 + 打标签"这个检查不看它"，
+   因为最容易记错的就是「hold 到底看 SS 还是 FF」。 */
 function buildCorner(){
   const g = new THREE.Group();
   g.add(bx(16, 0.24, 10, 0, -0.32, 0, C_CORE, {edge:C_EDGE, eop:0.85}));
@@ -1029,22 +2079,35 @@ function buildCorner(){
 
   const BASE = 680;                 // 名义数据路径（Tcq + Tcomb）
   const CORNERS = [
-    {x: -4.4, k: 1.45, c: 0xd9534f, label: 'SS'},
-    {x: 0,    k: 1.00, c: 0x7d9cb9, label: 'TT'},
-    {x: 4.4,  k: 0.62, c: 0x18a07a, label: 'FF'}
+    {x: -4.4, k: 1.45, c: 0xd9534f, label: 'SS', note: '慢角：门慢、线慢、Vt 高'},
+    {x: 0,    k: 1.00, c: 0x7d9cb9, label: 'TT', note: '典型角：给报告做参考'},
+    {x: 4.4,  k: 0.62, c: 0x18a07a, label: 'FF', note: '快角：门快、线快、Vt 低'}
   ];
+
+  let sel = -1;
+
+  function req(){ return setupMode ? T_REQ_SETUP : T_REQ_HOLD; }
 
   function draw(){
     while(dyn.children.length) dyn.remove(dyn.children[0]);
-    CORNERS.forEach(function(C){
+    CORNERS.forEach(function(C, ci){
       const v = Math.round(BASE * C.k);
+      /* setup 看慢角（k>1），hold 看快角（k<1）—— 与当前检查无关的那个角压暗 */
       const hi = setupMode ? C.k > 1 : C.k < 1;
-      dyn.add(tBar(v, C.x, 0, C.c, 0, 2.0, 1.6, {tr:!hi, op:hi ? 1 : 0.4}));
-      dyn.add(bx(2.0, 0.1, 1.6, C.x, 0.1, 0, C.c, {tr:1, op:0.6}));
+      const op = (sel === ci) ? 1 : (hi ? 0.92 : 0.22);
+      const bar = bxDyn(2.0, tH(v), 1.6, C.x, tH(v) / 2, 0, C.c, {tr:true, op: op});
+      dyn.add(bar);
+      /* 角标带：柱脚一条同色横条，颜色分档让"该看哪个"更明显 */
+      dyn.add(bx(2.0, 0.12, 1.6, C.x, 0.08, 0, C.c, {tr:1, op: hi ? 0.9 : 0.35}));
+      const slack = setupMode ? (req() - v) : (v - req());
+      tag(bar, '<b>' + C.label + '</b> · ' + C.note + '<br>' +
+               '到达 <b>' + v + ' ps</b> · 要求 <b>' + req() + ' ps</b> · slack <b style="color:' +
+               (slack >= 0 ? '#18a07a' : '#d9534f') + '">' + (slack >= 0 ? '+' : '') + slack + ' ps</b>' +
+               (hi ? '<br><span style="color:#d9901e">← 当前检查看这个角</span>'
+                   : '<br><span style="color:#8b9cb0">与当前检查无关</span>'),
+          {click: 1, onClick: (function(k){ return function(){ sel = (sel === k) ? -1 : k; draw(); }; })(ci)});
     });
-    // setup 看慢角（要求 940），hold 看快角（要求 130）
-    const req = setupMode ? (T_CLK - T_SETUP - T_UNC + T_SKEW) : (T_HOLD + T_UNC);
-    dyn.add(deadLine(req, 0, setupMode ? 0xd9901e : 0x7a5cd6, 13));
+    dyn.add(deadLine(req(), 0, setupMode ? 0xd9901e : 0x7a5cd6, 13));
   }
   draw();
 
@@ -1052,126 +2115,311 @@ function buildCorner(){
     group: g,
     controls: [{
       type: 'toggle', label: '切到 hold（看快角）', value: false,
-      on: function(v){ setupMode = !v; draw(); }
+      on: function(v){ setupMode = !v; sel = -1; draw(); }
     }],
+    onEnter: function(){ setupMode = true; sel = -1; draw(); },
     legend: '<div style="color:#d9534f">■ SS（慢）</div>' +
             '<div style="color:#7d9cb9">■ TT</div>' +
             '<div style="color:#18a07a">■ FF（快）</div>' +
-            '<div style="color:#d9901e">— 要求线</div>',
+            '<div style="color:#d9901e">— 要求线</div>' +
+            '<div style="color:#8b9cb0">灰掉的那个角与当前检查无关</div>',
     stat: function(){
-      const req = setupMode ? (T_CLK - T_SETUP - T_UNC + T_SKEW) : (T_HOLD + T_UNC);
       if(setupMode){
-        const v = Math.round(BASE * 1.45);
-        return 'setup 看 <b>SS</b> · SS 到达 <b>' + v + ' ps</b> · 要求 <b>' + req +
-               ' ps</b> · slack <b style="color:' + (req - v >= 0 ? '#18a07a' : '#d9534f') + '">' +
-               (req - v >= 0 ? '+' : '') + (req - v) + '</b>';
+        const v = Math.round(BASE * 1.45), sl = req() - v;
+        return 'setup 看 <b>SS</b> · SS 到达 <b>' + v + ' ps</b> · 要求 <b>' + req() +
+               ' ps</b> · slack <b style="color:' + (sl >= 0 ? '#18a07a' : '#d9534f') + '">' +
+               (sl >= 0 ? '+' : '') + sl + '</b>' +
+               (sl >= 0 ? '' : ' · <b style="color:#d9534f">SS 角 setup 崩了</b>') +
+               ' · <span style="color:#8b9cb0">点柱子看各角</span>';
       }
-      const v = Math.round((T_CQ + 110) * 0.62);
-      return 'hold 看 <b>FF</b> · FF 最早到达 <b>' + v + ' ps</b> · 要求 <b>' + req +
-             ' ps</b> · slack <b style="color:' + (v - req >= 0 ? '#18a07a' : '#d9534f') + '">' +
-             (v - req >= 0 ? '+' : '') + (v - req) + '</b>';
+      const v = Math.round((T_CQ + 110) * 0.62), sl = v - req();
+      return 'hold 看 <b>FF</b> · FF 最早到达 <b>' + v + ' ps</b> · 要求 <b>' + req() +
+             ' ps</b> · slack <b style="color:' + (sl >= 0 ? '#18a07a' : '#d9534f') + '">' +
+             (sl >= 0 ? '+' : '') + sl + '</b>' +
+             ' · <b>注意方向反了：hold 是"到达要大于要求"</b>';
     },
     cam: {p: [12, 11, 17], t: [0, 3.4, 0]}
   };
 }
 
-/* ---------------- 场景 8：修复 ---------------- */
+/* ---------------- 场景 8：修复 ----------------
+   原来是一个 toggle「4 级全换大驱动」，把"修时序"讲成了开关。
+   但真实 ECO 的决策恰恰是「先动哪一级」——哪一级花钱最少、收益最大。
+   改法：逐级可点 upsize，每点一级立刻看 slack 挪多少、面积加多少；
+   并且给每一级不同的"单位收益"（越贵的那级越难提速，收益递减），
+   让学员自己体会"最贵的那级未必最值得动"。 */
 function buildFix(){
   const g = new THREE.Group();
-  g.add(bx(16, 0.24, 10, 0, -0.32, 0, C_CORE, {edge:C_EDGE, eop:0.85}));
+  /* 底板要贴着主体比例：堆叠柱只有 2.6 宽、总高 6.8，
+     底板给 14×9 会让相机按包围盒退到很远，柱子缩成中间一根牙签。 */
+  g.add(bx(8.5, 0.24, 6.5, 0, -0.32, 0, C_CORE, {edge:C_EDGE, eop:0.85}));
 
   const dyn = new THREE.Group();
   g.add(dyn);
-  let fixed = false;
 
-  const STAGE = [210, 290, 250, 190];    // 4 级延迟，合计 940
-  const ARR_FIX = Math.round(940 * 0.72);
+  /* 基础数据要和别处自洽：到达 720（Tcq 100 + 四级 620），要求 940 → slack +220。
+     "违例"这个前提得先造出来，所以给路径额外加 320 ps 的长走线延迟，
+     得到 1040 到达 → slack −100。讲的是"线绕远"这一类典型违例。 */
+  const WIRE = 320;
+  const STAGE0 = GATES.slice();              // [90, 210, 180, 140]
+  /* 每一级 upsize 的提速比例。故意让最贵那一级（210，第 2 级）提速比例最低：
+     它已经是大门，再放大驱动收益有限 —— 这就是"最贵的未必最值得动"。 */
+  const GAIN = [0.34, 0.22, 0.30, 0.38];
+  const AREA = [6, 14, 10, 5];
 
-  function draw(){
-    while(dyn.children.length) dyn.remove(dyn.children[0]);
-    let x = -5.6, total = 0;
-    STAGE.forEach(function(s, i){
-      const v = fixed ? Math.round(s * 0.72) : s;
-      total += v;
-      dyn.add(tBar(v, x, 0, fixed ? 0x18a07a : 0x2f7fd0, 0, 1.5, 1.4, {tr:1, op:0.9}));
-      dyn.add(bx(0.4, 0.16, 0.4, x + 1.05, 0.08, 0, 0xd9901e, {tr:1, op:0.7}));
-      x += 1.9;
-    });
-    // 总延迟 + 要求线
-    dyn.add(tBar(total + T_CQ, 4.9, 0, fixed ? 0x18a07a : 0x2f7fd0, 0, 1.8, 1.6, {tr:1, op:0.95}));
-    dyn.add(deadLine(T_CLK - T_SETUP - T_UNC + T_SKEW, 0, 0xd9901e, 13));
+  const up = [false, false, false, false];
+  let sel = -1;
+
+  /* ⚠ 布局改成"竖向堆叠"而不是"四根并排"。
+     并排的版本里 4 级只有 90~210 ps，而总柱含 Tcq 与走线有 1080 ps ——
+     总柱比最矮的级高 12 倍，四根小柱子挤在左下角像四个小方块，
+     根本读不出"哪一级最厚"。堆叠之后总高就是到达时间，
+     每一段的厚度就是该级延迟，"加起来越过橙线"这件事一眼可见。 */
+  const X = 0, W = 2.6, D = 2.2;
+
+  /* 堆叠段：每级一个 mesh，y 由下面各段累加决定 */
+  const segs = [];
+  for(let i = 0; i < 4; i++){
+    const m = new THREE.Mesh(boxGeo, matDyn(0x2f7fd0, {tr:1, op:0.92}));
+    m.scale.set(W, 1, D);
+    dyn.add(m);
+    segs.push(m);
   }
-  draw();
+  /* Tcq 与长走线也画成堆叠段（灰色），否则"总高从哪来"缺了头尾 */
+  const mCq = new THREE.Mesh(boxGeo, matDyn(0xd9901e, {tr:1, op:0.9}));
+  mCq.scale.set(W, 1, D); dyn.add(mCq);
+  const mWire = new THREE.Mesh(boxGeo, matDyn(0x8b9cb0, {tr:1, op:0.9}));
+  mWire.scale.set(W, 1, D); dyn.add(mWire);
+  /* 要求线：横贯的橙色薄板，位置 = tH(940) */
+  const dl = new THREE.Mesh(boxGeo, matDyn(0xd9901e, {tr:1, op:0.92}));
+  dl.scale.set(W + 3.4, 0.10, D + 2.0);
+  dyn.add(dl);
+
+  function vals(){
+    return STAGE0.map(function(s, i){ return up[i] ? Math.round(s * (1 - GAIN[i])) : s; });
+  }
+  function totalDelay(){ return vals().reduce(function(a, b){ return a + b; }, 0) + T_CQ + WIRE; }
+  function areaCost(){ return up.reduce(function(a, f, i){ return a + (f ? AREA[i] : 0); }, 0); }
+
+  function apply(){
+    const v = vals();
+    const T = totalDelay();
+    const bad = T_REQ_SETUP - T < 0;
+
+    let y = 0;
+    /* Tcq */
+    const hCq = tH(T_CQ);
+    mCq.scale.y = hCq; mCq.position.set(X, y + hCq / 2, 0); y += hCq;
+    /* 四级 */
+    v.forEach(function(x, i){
+      const h = tH(x);
+      const m = segs[i];
+      m.scale.y = h; m.position.set(X, y + h / 2, 0);
+      y += h;
+      m.material.color.setHex(sel === i ? 0xd9901e : (up[i] ? 0x18a07a : 0x2f7fd0));
+      m.material.opacity = (sel >= 0 && sel !== i) ? 0.4 : 0.92;
+      m.userData.label =
+        '<b>第 ' + (i + 1) + ' 级</b> · ' + (up[i] ? '<span style="color:#18a07a">已 upsize</span>'
+                                                     : '<span style="color:#8b9cb0">原样</span>') +
+        '<br>延迟 <b>' + x + ' ps</b>' + (up[i] ? '（原 ' + STAGE0[i] + '）' : '') +
+        '<br>点它 = ' + (up[i] ? '撤销' : 'upsize ') + '这一级' +
+        '（提速 ' + Math.round(GAIN[i] * 100) + '% / 面积 +' + AREA[i] + '）';
+    });
+    /* 长走线 */
+    const hW = tH(WIRE);
+    mWire.scale.y = hW; mWire.position.set(X, y + hW / 2, 0); y += hW;
+
+    dl.position.set(X, tH(T_REQ_SETUP), 0);
+
+    /* 顶到哪、离橙线还差多少：用一根细标尺从堆顶伸到要求线，
+       红=还差这么多，绿=已经超过要求线（有余量） */
+  }
+
+  segs.forEach(function(m, i){
+    tag(m, '第 ' + (i + 1) + ' 级', {click: 1,
+      onClick: function(){ up[i] = !up[i]; sel = i; apply(); }});
+  });
+  tag(mCq, 'Tcq <b>' + T_CQ + ' ps</b>：时钟沿到 Q 端输出，堆叠的第一段');
+  tag(mWire, '长走线 <b>' + WIRE + ' ps</b>：这条路径绕得远，是这次违例的主因<br>' +
+             '（真实修法：挪位置、插 buffer、换更高层金属）');
+  tag(dl, '要求线 <b>' + T_REQ_SETUP + ' ps</b><br>堆叠总高超过它就是 setup 违例');
+  apply();
 
   return {
     group: g,
-    controls: [{
-      type: 'toggle', label: '应用 upsize（4 级全换大驱动）', value: false,
-      on: function(v){ fixed = v; draw(); }
-    }],
-    legend: '<div style="color:#2f7fd0">■ 各级延迟</div>' +
-            '<div style="color:#18a07a">■ upsize 之后</div>' +
-            '<div style="color:#d9901e">— 要求线</div>',
+    controls: [
+      { type: 'toggle', label: '全部 upsize（一键）', value: false,
+        on: function(v){ up[0] = up[1] = up[2] = up[3] = v; sel = -1; apply(); } },
+      { type: 'button', label: '↺ 复位', on: function(){
+        up[0] = up[1] = up[2] = up[3] = false; sel = -1; apply();
+      } }
+    ],
+    onEnter: function(){ up[0] = up[1] = up[2] = up[3] = false; sel = -1; apply(); },
+    legend: '<div style="color:#d9901e">■ Tcq</div>' +
+            '<div style="color:#2f7fd0">■ 四级逻辑（未动）</div>' +
+            '<div style="color:#18a07a">■ 已 upsize</div>' +
+            '<div style="color:#8b9cb0">■ 长走线 320 ps</div>' +
+            '<div style="color:#d9901e">— 要求线 940 ps</div>',
     stat: function(){
-      const req = T_CLK - T_SETUP - T_UNC + T_SKEW;
-      const total = fixed ? ARR_FIX + T_CQ : 940 + T_CQ;
-      const slack = req - total;
-      return (fixed ? 'upsize 后' : '修复前') + ' 总到达 <b>' + total +
-             ' ps</b> · slack <b style="color:' + (slack >= 0 ? '#18a07a' : '#d9534f') + '">' +
-             (slack >= 0 ? '+' : '') + slack + ' ps</b>' +
-             (fixed ? ' · <b>转正，但面积 +18%、功耗 +12%</b>' : ' · <b style="color:#d9534f">违例</b>');
+      const T = totalDelay();
+      const sl = T_REQ_SETUP - T;
+      const n = up.filter(Boolean).length;
+      const ac = areaCost();
+      if(sel >= 0){
+        return '<b style="color:#d9901e">第 ' + (sel + 1) + ' 级</b> · 原 ' + STAGE0[sel] +
+               ' ps · upsize 提速 <b>' + Math.round(GAIN[sel] * 100) + '%</b> → 省 <b>' +
+               Math.round(STAGE0[sel] * GAIN[sel]) + ' ps</b>' +
+               ' · 面积代价 <b>+' + AREA[sel] + '</b> · ' +
+               '最贵的第 2 级只提速 ' + Math.round(GAIN[1] * 100) + '%，收益反而最小';
+      }
+      return (n ? '已动 <b>' + n + '</b> / 4 级' : '修复前') + ' · 总到达 <b>' + T +
+             ' ps</b> · slack <b style="color:' + (sl >= 0 ? '#18a07a' : '#d9534f') + '">' +
+             (sl >= 0 ? '+' : '') + sl + ' ps</b>' +
+             ' · 面积 <b>+' + ac + '</b>' +
+             (sl >= 0 ? ' · <b style="color:#18a07a">已转正</b>'
+                      : ' · <b style="color:#d9534f">仍违例，还差 ' + (-sl) + ' ps</b>');
     },
-    cam: {p: [12, 12, 17], t: [0, 3.6, 0]}
+    cam: {p: [11, 8, 15], t: [0, 3.4, 0]}
   };
 }
 
-/* ---------------- 场景 9：延迟账本（一条时间轴） ---------------- */
+/* ---------------- 场景 9：延迟账本（一条时间轴） ----------------
+   原来是零控件的死图：11 个同宽的蓝块排成一条，学员看不出"哪段长哪段短"，
+   因为四级都写死 155 ps。改成用 GATES（90/210/180/140）真实分档后，
+   段的长度就是延迟本身，"第 2 级最长"一眼可见。
+   再让每一段可点：点中报出 ps、占总周期的百分比、以及这一段再慢 100 ps 会把 slack 吃到多少。
+   时间轴上还补了 Tsetup / Tunc 两段红色扣除段 —— 原来只在文字里提，
+   图上完全看不到"940 的要求线是怎么从 1000 的周期退下来的"。 */
 function buildPath(){
   const g = new THREE.Group();
-  g.add(bx(16, 0.24, 9, 0, -0.32, 0, C_CORE, {edge:C_EDGE, eop:0.85}));
+  g.add(bx(18, 0.24, 9.5, 0, -0.32, 0, C_CORE, {edge:C_EDGE, eop:0.85}));
 
-  const K = 0.0112;                 // 1 ps 折 0.0112 单位：1000 ps ≈ 11.2 单位宽
-  const X0 = -1000 * K / 2;         // 时间轴起点
-  const GATE = 155;                 // 每级门延迟（4 级共 620）
-  const TCOMB = GATE * 4;
+  const K = 0.0126;                 // 1 ps 折 0.0126 单位：1000 ps ≈ 12.6 单位宽
+  const X0 = -T_CLK * K / 2;         // 时间轴起点
+  const ARR = T_CQ + TCOMB_SUM;      // 720
+  const SLACK = T_REQ_SETUP - ARR;   // 220
 
-  function seg(v, xFrom, z, color, h, op){
+  /* 每段的登记：{v, color, name, x0, mesh} */
+  const segs = [];
+  function seg(key, v, xFrom, z, color, h, op, name){
     const w = v * K;
-    return bx(w, h || 1.0, 1.6, xFrom + w / 2, 0.55, z, color, {tr:1, op:op === undefined ? 0.9 : op});
+    const m = bxDyn(w, h || 1.0, 1.7, xFrom + w / 2, 0.55, z, color, {tr:1, op: op === undefined ? 0.9 : op});
+    const it = {key: key, v: v, color: color, name: name, x0: xFrom, w: w, mesh: m};
+    segs.push(it);
+    g.add(m);
+    return it;
   }
 
-  // Tcq
   let x = X0;
-  g.add(seg(T_CQ, x, 0, 0xd9901e, 1.0, 0.85)); x += T_CQ * K;
-  // 4 级组合逻辑
-  for(let i = 0; i < 4; i++){
-    g.add(seg(GATE, x, 0, 0x2f7fd0, 1.0, 0.85)); x += GATE * K;
-  }
-  const arrival = T_CQ + TCOMB;
-  // 余量段（到要求线为止）
-  const req = T_CLK - T_SETUP - T_UNC + T_SKEW;
-  g.add(seg(req - arrival, x, 0, 0x18a07a, 1.0, 0.4));
+  const seq = [];
+  /* Tcq */
+  seq.push(seg('tcq', T_CQ, x, 0, 0xd9901e, 1.0, 0.88, 'Tcq（时钟到 Q）'));
+  x += T_CQ * K;
+  /* 四级组合逻辑，长度按各自延迟 */
+  GATES.forEach(function(v, i){
+    seq.push(seg('g' + (i + 1), v, x, 0, 0x2f7fd0, 1.0, 0.88, '组合逻辑 第 ' + (i + 1) + ' 级'));
+    x += v * K;
+  });
+  /* 余量段 */
+  seq.push(seg('slack', SLACK, x, 0, 0x18a07a, 1.0, 0.42, '剩余余量'));
+  const xSlack0 = x;
+  x += SLACK * K;
 
-  // 时间轴
-  g.add(polyline([[X0, 0.03, 1.3], [X0 + T_CLK * K, 0.03, 1.3]], 0x9fb2c6, 0.8));
-  // 要求到达线
-  g.add(edgeBox(0.06, 1.6, 3.0, X0 + req * K, 0.8, 0, 0xd9901e, 0.95));
-  // 捕获时钟沿（1000 ps）
-  g.add(edgeBox(0.06, 2.0, 3.2, X0 + T_CLK * K, 1.0, 0, 0x7a5cd6, 0.95));
-  g.add(bx(0.5, 0.5, 0.5, X0 + T_CLK * K, 2.2, 0, 0x7a5cd6));
+  /* 从要求线再退到周期沿：Tsetup 与 Tunc 这两段扣除，
+     这是"为什么 1000 的周期只有 940 可用"的图形化答案 */
+  const xReq = X0 + T_REQ_SETUP * K;
+  const cutA = seg('setup', T_SETUP, xReq, 0, 0xd9534f, 0.55, 0.75, 'Tsetup 扣除');
+  const cutB = seg('unc', T_UNC, xReq + T_SETUP * K, 0, 0xc98a86, 0.55, 0.7, 'Tunc 扣除');
+  /* 这两段是"扣除"，画在下降台阶上，用 z 偏一点避免和主链混成一条 */
+  cutA.mesh.position.z = 3.4; cutB.mesh.position.z = 3.4;
+  cutA.mesh.position.y = 0.32; cutB.mesh.position.y = 0.32;
+
+  /* 时间轴 */
+  g.add(polyline([[X0, 0.03, 1.6], [X0 + T_CLK * K, 0.03, 1.6]], 0x9fb2c6, 0.8));
+  /* 要求到达线 */
+  g.add(edgeBox(0.08, 1.9, 3.4, xReq, 0.95, 0, 0xd9901e, 0.95));
+  /* 捕获时钟沿（1000 ps） */
+  g.add(edgeBox(0.08, 2.3, 3.6, X0 + T_CLK * K, 1.15, 0, 0x7a5cd6, 0.95));
+  g.add(bx(0.55, 0.55, 0.55, X0 + T_CLK * K, 2.5, 0, 0x7a5cd6));
+
+  /* 周期刻度：0 / 250 / 500 / 750 / 1000，让"段在哪"有绝对坐标 */
+  [0, 250, 500, 750, 1000].forEach(function(t){
+    g.add(bx(0.055, 0.20, 0.42, X0 + t * K, 0.10, 2.0, 0x9fb2c6, {tr:1, op:0.85}));
+  });
+
+  /* 点选 */
+  let sel = null;
+  function apply(){
+    segs.forEach(function(s){
+      if(!sel){
+        s.mesh.material.color.setHex(s.color);
+        s.mesh.material.opacity = s.key === 'slack' ? 0.42 : (s.key === 'setup' || s.key === 'unc' ? 0.7 : 0.88);
+      } else if(s.key === sel){
+        s.mesh.material.color.setHex(0xd9901e);
+        s.mesh.material.opacity = 1;
+      } else {
+        s.mesh.material.color.setHex(0xdde7f0);
+        s.mesh.material.opacity = 0.45;
+      }
+    });
+  }
+  function select(k){ sel = (sel === k) ? null : k; apply(); }
+
+  segs.forEach(function(s){
+    const pct = Math.round(s.v / T_CLK * 100);
+    /* 悬停 label：这段多少 ps、占总周期多少 */
+    tag(s.mesh, s.name + ' · <b style="color:#2f7fd0">' + s.v + ' ps</b>（占周期 ' +
+             pct + '%）<br>点它看这段再慢 100 ps 会怎样',
+        {click: 1, onClick: function(){ select(s.key); }});
+  });
+  apply();
+
+  function byKey(k){
+    for(let i = 0; i < segs.length; i++) if(segs[i].key === k) return segs[i];
+    return segs[0];
+  }
+
+  function stat(){
+    if(!sel){
+      return '到达 <b>' + ARR + ' ps</b>（Tcq ' + T_CQ + ' + Tcomb ' + TCOMB_SUM +
+             '）· 周期 <b>' + T_CLK + ' ps</b> · 要求 <b>' + T_REQ_SETUP +
+             ' ps</b> · 余量 <b style="color:#18a07a">' + SLACK + ' ps</b>' +
+             '<br><span style="color:#8b9cb0">点时间轴上任意一段看它的账</span>';
+    }
+    const s = byKey(sel);
+    if(sel === 'setup'){
+      return '<b style="color:#d9534f">Tsetup 扣除 ' + T_SETUP + ' ps</b> · ' +
+             '捕获寄存器要求数据在时钟沿<b>之前</b>就稳定，这 50 ps 是器件属性，改不了' +
+             '<br>周期 ' + T_CLK + ' → 扣完 setup 与 unc 才是 <b>' + T_REQ_SETUP + ' ps</b>';
+    }
+    if(sel === 'unc'){
+      return '<b style="color:#c98a86">Tunc 扣除 ' + T_UNC + ' ps</b> · jitter + margin 折算出的悲观量' +
+             '<br>它唯一的旋钮是"拿频率换良率"：加得越多越安全，可用的时间越少';
+    }
+    if(sel === 'slack'){
+      return '<b style="color:#18a07a">余量 ' + SLACK + ' ps</b> · 占周期 <b>' +
+             Math.round(SLACK / T_CLK * 100) + '%</b>' +
+             '<br>这就是这条路径的全部"安全垫"，signoff 一般要求它 ≥ 周期的 3~5%';
+    }
+    const pct = (s.v / T_CLK * 100).toFixed(1);
+    const after = SLACK - 100;
+    return '<b style="color:#d9901e">' + s.name + '</b> · <b>' + s.v + ' ps</b> · 占周期 <b>' +
+           pct + '%</b>' +
+           '<br>若它再慢 100 ps → 余量从 ' + SLACK + ' 掉到 <b style="color:' +
+           (after >= 0 ? '#18a07a' : '#d9534f') + '">' + after + ' ps</b>' +
+           (after < 0 ? '（直接违例）' : '');
+  }
 
   return {
     group: g,
-    legend: '<div style="color:#d9901e">■ Tcq（100 ps）</div>' +
-            '<div style="color:#2f7fd0">■ 组合逻辑 Tcomb（4 级 620 ps）</div>' +
-            '<div style="color:#18a07a">■ 余量</div>' +
+    legend: '<div style="color:#d9901e">■ Tcq 100 ps</div>' +
+            '<div style="color:#2f7fd0">■ 四级逻辑（长度 = 延迟）</div>' +
+            '<div style="color:#18a07a">■ 余量 220 ps</div>' +
+            '<div style="color:#d9534f">■ Tsetup / Tunc 扣除</div>' +
             '<div style="color:#7a5cd6">| capture 时钟沿</div>',
-    stat: function(){
-      return '到达 <b>' + arrival + ' ps</b>（Tcq ' + T_CQ + ' + Tcomb ' + TCOMB +
-             '）· 周期 <b>' + T_CLK + ' ps</b> · 余量 <b>' + (req - arrival) +
-             ' ps</b>（再扣 Tsetup ' + T_SETUP + ' / Tunc ' + T_UNC + '）';
-    },
-    cam: {p: [3, 8.5, 14], t: [0, 1.0, 0]}
+    onEnter: function(){ sel = null; apply(); },
+    stat: stat,
+    cam: {p: [2, 8.0, 15], t: [0, 1.2, 0]}
   };
 }
 /* ---------------- 场景 10：CDC 两级同步 ---------------- */
@@ -1180,7 +2428,8 @@ function buildCdc(){
   g.add(bx(16.6, 0.24, 7.4, -0.5, -0.32, 0.9, C_CORE, {edge:C_EDGE, eop:0.85}));
 
   // clkA 域发射
-  g.add(bx(1.8, 0.72, 1.8, -7.2, 0.36, 0, 0x2f7fd0, {edge:0x1c5a99, eop:0.8}));
+  const ffA = bx(1.8, 0.72, 1.8, -7.2, 0.36, 0, 0x2f7fd0, {edge:0x1c5a99, eop:0.8});
+  g.add(ffA);
   // clkB 域：两级同步器 + 消费者
   const s1 = bx(1.5, 0.62, 1.5, -1.7, 0.31, 0, 0x7d9cb9, {edge:0x5a7690, eop:0.85});
   const s2 = bx(1.5, 0.62, 1.5, 1.3, 0.31, 0, 0x7d9cb9, {edge:0x5a7690, eop:0.85});
@@ -1223,6 +2472,13 @@ function buildCdc(){
     mGlitch.opacity = st.sync ? 0.0 : 0.62;
   }
   apply();
+
+  /* 给 CDC 补悬停：这一场学员最容易问"到底哪里错了"，所以每个部件都要能报身份 */
+  tag(ffA, 'clkA 域发射寄存器<br>它按 clkA 的节拍往外吐数据，不管 clkB 收不收得住');
+  tag(s1, '第一级同步器<br>它的作用不是"对齐"，是让亚稳态有机会先衰减掉');
+  tag(s2, '第二级同步器<br>两级串起来，致命概率从 10⁻³ 量级降到 10⁻⁹ 量级');
+  tag(glitch, '亚稳态标记：这个红块就是"采样到了正在翻转的值"<br>' +
+              '开同步器后它挪到第一级并且缩得很小 —— 不是消除了，是概率被压到可接受');
 
   function win(){ return 1.5 * st.r; }
 
@@ -1327,6 +2583,18 @@ function buildAsync(){
   }
   apply();
 
+  /* 异步检查补悬停：recovery / removal 是最容易被当成"setup / hold 的同义词"的一对，
+     所以每个物件都要能自己说出"我是哪个窗口、我量的是什么"。 */
+  tag(recWin, 'recovery 窗口 · 沿前 <b>50 ps</b><br>' +
+              '量的是<b>撤销复位</b>离时钟沿够不够远 —— 太近则触发器退出复位不同拍');
+  tag(remWin, 'removal 窗口 · 沿后 <b>80 ps</b><br>' +
+              '量的是复位<b>释放之后</b>那段禁碰区 —— 太近则复位线上出毛刺，可能进未知态');
+  tag(rstLow,  '复位有效段（低有效）<br>复位撤销之前，这个域里所有触发器都被摁住');
+  tag(rstHigh, '复位已释放段<br>从标记那一点开始，触发器重新开始跟时钟');
+  tag(mark, '释放点（就是你拖的那个）<br>拖进左侧橙窗口 = recovery 违例 · 拖进右侧紫窗口 = removal 违例');
+  tag(syncG, '异步复位 · 同步释放<br>复位本身还是异步进来（保证一定能复位），<br>' +
+             '但释放要过两级触发器，把"什么时候释放"对齐到 clk 的节拍上');
+
   return {
     group: g,
     controls: [
@@ -1383,10 +2651,29 @@ function buildReport(){
     const mesh = new THREE.Mesh(boxGeo, m);
     mesh.position.set(-8 + i * 4, 0, 0);
     g.add(mesh);
-    bars.push({mesh: mesh, mat: m});
+    /* 不可见靶心：柱宽 2.4 但柱子高低差异大，矮的那根（in2reg 的 Tcq=0 直接不显示）
+       只有拇指大，直接戳柱身容易点到空气。靶心取整列的高度与宽度。 */
+    const hit = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({visible: false}));
+    hit.scale.set(2.9, 4.2, 3.0);
+    hit.position.set(-8 + i * 4, 2.0, 0);
+    g.add(hit);
+    tag(hit, SEGN[i] + '<br>点它看这一段占这条路径多少、该动哪里',
+        {click: 1, onClick: (function(k){ return function(){ pick(k); }; })(i)});
+    bars.push({mesh: mesh, mat: m, hit: hit});
   }
 
   const st = {g: 0};
+  let sel = -1;
+
+  /* 每段的"性质 → 该动哪里"。读报告真正的产出就是这句话：
+     最大 Incr 出现在哪一类，决定了是回综合、回布局、还是改 SDC。 */
+  const HOWTO = [
+    '触发器本身的时钟到输出，工艺决定 —— <b>换触发器</b>才动得了，别对它做 ECO',
+    '组合逻辑级 —— <b>重综合、降 Vt、retiming</b>；实在深就加流水级',
+    '组合逻辑级 —— <b>重综合、降 Vt、retiming</b>；实在深就加流水级',
+    'net 延迟 —— <b>挪位置 / 插 buffer / 限制扇出</b>，回布局阶段修',
+    '组合逻辑级 —— <b>重综合、降 Vt、retiming</b>；实在深就加流水级'
+  ];
 
   function apply(){
     const key = NAMES[st.g];
@@ -1396,12 +2683,32 @@ function buildReport(){
     d.forEach(function(v, i){
       const h = Math.max(0.10, v / mx * 3.3);
       bars[i].mesh.visible = v > 0;
+      bars[i].hit.userData.click = v > 0;     // 该段为 0 时不给点（点了也没话说）
       bars[i].mesh.scale.set(2.4, h, 2.4);
       bars[i].mesh.position.y = h / 2;
       const hot = (v === mx && v > 0);
-      bars[i].mat.color.setHex(hot ? C_HOT : 0x2f7fd0);
+      if(sel === i){
+        bars[i].mat.color.setHex(0xd9901e);
+        bars[i].mat.opacity = 1;
+        bars[i].mat.transparent = false;
+      } else {
+        const dim = (sel >= 0);
+        bars[i].mat.color.setHex(dim ? 0xd5dfe8 : (hot ? C_HOT : 0x2f7fd0));
+        bars[i].mat.transparent = dim;
+        bars[i].mat.opacity = dim ? 0.4 : 0.92;
+      }
+      bars[i].hit.userData.label =
+        (v > 0 ? SEGN[i] + ' · <b>' + v + ' ps</b>（占 ' + Math.round(v / total * 100) + '%）'
+               : SEGN[i] + ' · 本组没有这一段（起点是端口，没有 Tcq）') +
+        (v > 0 ? '<br>点它看这一段该动哪里' : '');
     });
     return {key: key, d: d, mx: mx, total: total};
+  }
+
+  function pick(i){
+    if(G[NAMES[st.g]].d[i] <= 0) return;
+    sel = (sel === i) ? -1 : i;
+    apply();
   }
 
   function stat(){
@@ -1409,10 +2716,25 @@ function buildReport(){
     const gi = r.d.indexOf(r.mx);
     const pct = Math.round(r.mx / r.total * 100);
     const slack = G[r.key].req - r.total;
+
+    if(sel >= 0){
+      const v = r.d[sel];
+      const share = Math.round(v / r.total * 100);
+      const cut = Math.round(v * 0.2);          // 这一段砍 20%
+      const after = slack + cut;
+      return '<b style="color:#d9901e">' + SEGN[sel] + '</b> · <b>' + v + ' ps</b>' +
+             ' · 占这条路径 <b>' + share + '%</b>' +
+             '<br>' + HOWTO[sel] +
+             '<br>把它砍 20%（−' + cut + ' ps）→ slack 从 ' + slack + ' 到 <b style="color:' +
+             (after >= 0 ? '#18a07a' : '#d9534f') + '">' + after + ' ps</b>' +
+             (after >= 0 ? '（转正）' : '（还差 ' + (-after) + ' ps，单点不够）');
+    }
+
     return 'path group <b>' + r.key + '</b> · 总延迟 <b>' + r.total + ' ps</b> / 要求 ' +
            G[r.key].req + ' ps · slack <b style="color:#d9534f">' + slack +
            ' ps</b> · 最大增量在 <b style="color:#d9534f">' + SEGN[gi] + '（' + r.mx +
-           ' ps，占 ' + pct + '%）</b>';
+           ' ps，占 ' + pct + '%）</b>' +
+           (pct >= 30 ? ' → 这段就是主攻方向' : ' · <span style="color:#8b9cb0">点任一段看它的账</span>');
   }
 
   apply();
@@ -1422,10 +2744,12 @@ function buildReport(){
     controls: [
       {type:'range', label:'path group', min:0, max:2, step:1, value:0,
        fmt:function(v){ return NAMES[Math.round(v)]; },
-       on:function(v){ st.g = Math.round(v); apply(); }}
+       on:function(v){ st.g = Math.round(v); sel = -1; apply(); }}
     ],
+    onEnter: function(){ st.g = 0; sel = -1; apply(); },
     legend: '<div style="color:#2f7fd0">▮ 该段增量</div>' +
             '<div style="color:#d9534f">▮ 最大增量段</div>' +
+            '<div style="color:#d9901e">▮ 点击选中</div>' +
             '<div style="color:#8b9cb0">段序 Tcq / 逻辑1 / 逻辑2 / 线距 / 逻辑3</div>',
     stat: stat,
     cam: {p:[1, 4.6, 17], t:[0, 2.2, 0]}
@@ -1567,6 +2891,9 @@ function setScene(key){
   scNameEl.textContent = SCENES[key].title;
   scCapEl.textContent = SCENES[key].cap;
   renderControls(sc);
+  /* 必须在 renderControls 之后：onEnter 里往往要 syncSlider / findSlider，
+     而滑块元素是 renderControls 现场创建的，放前面就查不到（静默失效）。 */
+  if(typeof sc.onEnter === 'function') sc.onEnter();
   const fr = frameFor(sc, sc.cam);
   flyTo(fr.p, fr.t);
 
@@ -1610,6 +2937,7 @@ window.addEventListener('resize', resize);
 
 let prev = performance.now();
 let statClock = 0;
+let hoverClock = 0;
 
 function animate(now){
   const dt = Math.min(now - prev, 60);
@@ -1629,6 +2957,11 @@ function animate(now){
 
   controls.update();
   renderer.render(scn, camera);
+
+  /* 悬停拾取有 90ms 节流：raycast + 改 DOM 每个 pointermove 都做会掉帧，
+     而且手指划过时提示闪得看不清。 */
+  hoverClock += dt;
+  if(hoverClock > 90){ hoverClock = 0; updateHover(); }
 
   statClock += dt;
   if(statClock > 220){
@@ -1703,6 +3036,20 @@ requestAnimationFrame(function(t){ prev = t; animate(t); });
       a: 1,
       s: 's-report',
       e: '修法由「延迟花在哪」决定：最大 Incr 出现在组合逻辑单元 → 逻辑级数太深，要重综合或降 Vt；出现在 net → 绕线远或扇出大，要挪位置、插 buffer；出现在 clock network → 回 CTS 修。不看这一段就动手，等于闭眼改。另外 −300 ps 是架构级问题，靠 upsize 局部修通常修不动。'
+    },
+    {
+      q: 'CRPR（clock reconvergence pessimism removal）在算的是什么？',
+      o: ['把时钟树的延迟整体减掉一笔', '把 launch 与 capture 公共时钟路径上被重复计算的偏差扣回来', '给数据路径额外加一点余量', '一种更省面积的时钟树结构'],
+      a: 1,
+      s: 's-ocv',
+      e: 'launch 与 capture 的时钟从同一个源出发、走同一段公共路径到最后一个分叉点。这段路上的 PVT 偏差对两边是同向的——一起变慢或一起变快，不会拉开差距。但 flat derate 把它算成了「一边乘 1.05、一边乘 0.95」，凭空造出几十 ps 的假 skew。CRPR 就是把这段公共路径上的重复悲观量扣回来，所以必须开，否则时钟树越长越亏。'
+    },
+    {
+      q: '一个 8 bit 计数器从 clkA 域跨到 clkB 域，每 bit 都加了两级同步器，为什么还不够？',
+      o: ['两级不够，要加到三级', '各级到达时间不同，采到的可能是从未出现过的组合值，要用格雷码或握手', '同步器不能用在多位总线上，必须换成 FIFO', '只要频率比合适就没问题'],
+      a: 1,
+      s: 's-cdc',
+      e: '同步器能保证「每一位单独看」不采到亚稳态，但保证不了「八位在同一拍一起稳定」。比如从 011 变到 100，三个 bit 同时翻转，各 bit 的传播延迟略有差别，目标域可能采到 111 或 000 这类从未存在过的值。解法是让每次只有 1 bit 变化（格雷码），或者用异步 FIFO / 握手协议把「什么时候可以采」这件事本身也同步过去。'
     }
   ];
 
