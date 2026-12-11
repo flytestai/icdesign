@@ -73,6 +73,23 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--tx);
   background:linear-gradient(90deg,#2fbf8f,#d9901e,#d9534f)}
 .hint{position:absolute;left:24px;bottom:74px;z-index:3;pointer-events:none;
   font:400 10.5px/1 var(--mono);color:#a3b4c6;letter-spacing:.06em}
+/* 悬停说明气泡。
+   ⚠ 类名必须叫 .hotTip，绝不能叫 .tip —— 正文里那些提示卡片的 class 是
+   "card tip"，而类选择器按 token 匹配，`.tip` 会连它们一起命中，把
+   position:absolute / opacity:0 / white-space:nowrap 灌进正文卡片。
+   后果极隐蔽：卡片被抽离文档流且完全透明（看不出少了一块），内部的 nowrap
+   还会把 section 撑到 1000px+ 宽，被 .doc 的 overflow-x:hidden 裁掉右半边。
+   已有五门课踩过这个坑，见 MEMORY.md。 */
+.hotTip{position:absolute;z-index:6;pointer-events:none;opacity:0;
+  transform:translate(-50%,-142%);transition:opacity .12s;
+  font:500 11.5px/1.5 var(--mono);color:#0f2438;white-space:normal;
+  background:rgba(255,255,255,.97);border:1px solid #c3d4e4;border-radius:9px;
+  padding:7px 11px;box-shadow:0 4px 16px rgba(24,44,66,.14);max-width:300px;
+  text-align:left;line-break:auto;overflow-wrap:break-word}
+.hotTip.on{opacity:1}
+.hotTip::after{content:'';position:absolute;left:50%;top:100%;transform:translateX(-50%);
+  border:6px solid transparent;border-top-color:rgba(255,255,255,.97)}
+#stage.grabbable #cv{cursor:grab}
 .loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
   font:500 12px/1 var(--mono);color:var(--mut);letter-spacing:.14em;z-index:2}
 
@@ -108,10 +125,18 @@ li::marker{color:var(--dim)}
   border-radius:12px;padding:20px 22px;margin:20px 0}
 .card.warn{border-color:rgba(217,144,30,.38);background:#fffaf1}
 .card.tip{border-color:rgba(24,160,122,.32);background:#f3fbf9}
+/* 「怎么玩」卡片：每节开头一段"点哪 / 拖哪 / 看什么"。
+   类名用 play —— 全文唯一，起名前已 grep 过没有同名 token 撞车
+   （`.tip` 撞车的教训见 .hotTip 那段注释）。 */
+.card.play{border-color:rgba(47,127,208,.34);background:#f5f9fe}
+.card.play h4{color:var(--bl)}
+.card.play ol{margin:0;padding-left:19px;font-size:13.5px;line-height:1.75}
+.card.play li{margin-bottom:5px}
+.card.play li:last-child{margin-bottom:0}
 .card h4{margin:0 0 8px;font-size:13px;letter-spacing:.06em;color:var(--am);font-weight:600;
   font-family:var(--mono);text-transform:uppercase}
 .card.tip h4{color:var(--cy)}
-.card p:last-child,.card ul:last-child{margin-bottom:0}
+.card p:last-child,.card ul:last-child,.card ol:last-child{margin-bottom:0}
 table{width:100%;border-collapse:collapse;margin:18px 0;font-size:13.5px}
 th{text-align:left;font:600 11px/1.4 var(--mono);letter-spacing:.1em;color:var(--dim);
   padding:8px 10px;border-bottom:1px solid var(--line2);text-transform:uppercase;font-weight:600}
@@ -202,8 +227,9 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
 
     <div class="scenePick" id="scenePick"></div>
     <div class="ctrls" id="ctrls"></div>
-    <div class="hint">拖拽旋转 · 滚轮缩放 · 右键平移</div>
+    <div class="hint">拖拽旋转 · 滚轮缩放 · 右键平移 · 悬停看数值</div>
     <div class="legend" id="legend"></div>
+    <div class="hotTip" id="tip"></div>
   </aside>
 
   <!-- ============ 文档 ============ -->
@@ -212,19 +238,30 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
     <header class="hero">
       <div class="tag">DIGITAL PHYSICAL DESIGN · POWER</div>
       <h1>Power：<br>电从哪来，热往哪去</h1>
-      <p>一个芯片跑多快，最后由两个数决定：<strong>时序够不够、功耗撑不撑得住</strong>。功耗不只是电费，它直接变成热、变成 IR drop、变成电池续航。本页用 10 个 3D 场景拆开它。</p>
+      <p>一个芯片跑多快，最后由两个数决定：<strong>时序够不够、功耗撑不撑得住</strong>。功耗不只是电费，它直接变成热、变成 IR drop、变成电池续航。本页用 10 个 3D 场景拆开它——<strong>每根柱都能点、每格都能悬停、把手能拖</strong>，别只看文字。</p>
     </header>
 
     <section id="s-what" data-scene="overview">
       <div class="kicker">01 / 定义与定位</div>
       <h2>功耗由哪几块组成</h2>
       <p class="lead">总功耗 = 动态功耗 + 静态功耗。动态功耗是「翻转用电」，静态功耗是「待机漏电」。先进工艺下漏电占比越来越高，从 45nm 的 20% 一路涨到 5nm 的 40% 以上。</p>
+      <div class="card play">
+        <h4>这一场怎么玩</h4>
+        <ol>
+          <li><strong>点左边三根柱</strong>任意一根：它会把「这块多少 mW、占总量多少、由什么决定、怎么降」一次报全。</li>
+          <li><strong>点最右的合计柱</strong>：看动态 70% 与静态 30% 的分界线在哪，以及为什么这条线会随工艺往静态那边挪。</li>
+          <li><strong>对照着看</strong>：动态那 1400 mW 与静态那 600 mW，<em>降它们用的是两套完全不同的手段</em>——这是全课最重要的一次分工。</li>
+        </ol>
+      </div>
       <table>
         <tr><th>组成</th><th>来源</th><th>典型占比</th></tr>
         <tr><td>Switching（翻转）</td><td>给负载电容充放电，α·C·V²·f</td><td>40~55%</td></tr>
         <tr><td>Internal（内部/短路）</td><td>翻转瞬间 PMOS/NMOS 同时导通，以及单元内部节点充放电</td><td>15~25%</td></tr>
         <tr><td>Leakage（漏电）</td><td>亚阈值漏电、栅氧隧穿，与 Vt、温度强相关</td><td>25~40%</td></tr>
       </table>
+      <h3>一句话分清这三块</h3>
+      <p>把芯片想成一座商场。<strong>switching 是电梯上上下下耗的电</strong>——有人乘才耗，没人乘就不耗，耗多少看人流量（α）、看电梯多重（C）、看它升多高（V²）；<strong>internal 是电梯门开合的机械损耗</strong>，以及电机在启动那一下的额外电流，它跟着运行走，但不像载人那样按人次结算；<strong>leakage 是整栋楼不关门时的空调漏风</strong>——商场关门了也一直在漏，天越热漏得越多。</p>
+      <p>这个比喻在本课后面每一节都会用到：降 α 是「少开电梯」（门控），降 V 是「降低楼层高度」（但速度也慢），降漏电是「把不营业的那半边楼断电」（power gating）。</p>
       <div class="card warn">
         <h4>为什么功耗比面积更硬</h4>
         <p>面积不够还能挤一挤，功耗超了没有退路：散热能力由封装和风道定死，<strong>超过就是降频、就是烧</strong>。而且功耗会自我放大——温度升高 → 漏电增加 → 功耗更高 → 温度更高，这个正反馈在先进工艺上能直接热失控。</p>
@@ -239,12 +276,31 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <span>IR / EM</span>
       </div>
       <p>功耗分析越往后越准：RTL 阶段靠经验公式，signoff 阶段要带真实寄生与真实翻转率。</p>
+      <table>
+        <tr><th>阶段</th><th>拿到什么数据</th><th>精度</th><th>这个阶段能定什么</th></tr>
+        <tr><td>RTL / 架构</td><td>无寄生、无布局，全靠单元计数与经验 α</td><td>±50% 以上</td><td>够判断「这个方案要不要做」，不够定供电</td></tr>
+        <tr><td>综合后</td><td>门级网表 + 估算线负载</td><td>±30%</td><td>能比较不同综合策略谁更省</td></tr>
+        <tr><td>布局布线后</td><td>真实寄生 + 真实时钟树</td><td>±15%</td><td>能定电源网络、能定位热点</td></tr>
+        <tr><td>signoff</td><td>真实寄生 + VCD/SAIF 实测翻转率</td><td>±5%</td><td>签署用，也是唯一能拿去和实测对账的</td></tr>
+      </table>
+      <div class="card tip">
+        <h4>一个常见误判</h4>
+        <p>「综合阶段功耗已经达标了，后面就不用管了。」——恰恰相反。<strong>功耗在综合阶段最容易低估</strong>：那时候时钟树还不存在（时钟网络能吃掉 20~40% 动态功耗），线负载只是估算（实际走线电容常常是估算的 1.5~3 倍）。所以签核前的功耗数字一路上涨是正常的，不是设计变差了。</p>
+      </div>
     </section>
 
     <section id="s-formula" data-scene="formula">
       <div class="kicker">02 / 动态功耗</div>
       <h2>P = α · C · V² · f</h2>
       <p class="lead">这一条公式几乎解释了所有低功耗手段。四个量里，<strong>电压是平方项</strong>，所以降电压最有效，也最难（会影响时序）。</p>
+      <div class="card play">
+        <h4>这一场怎么玩</h4>
+        <ol>
+          <li><strong>拖底部两个把手</strong>（蓝=V、绿=f）。它们和上面的滑块是同一组参数，拖哪个都行。</li>
+          <li><strong>先把 V 往右拖一格</strong>，记住动态柱长；<strong>再复位、把 f 往右拖同样一格</strong>，比一比——同样"一格"，V 那边长得更多。</li>
+          <li><strong>盯住下面那行数字</strong>：它每次都会重算。你会发现 V 降 10% 时动态降约 19%，而 f 降 10% 只降 10%。</li>
+        </ol>
+      </div>
       <table>
         <tr><th>参数</th><th>含义</th><th>怎么降</th></tr>
         <tr><td>α</td><td>翻转率，一个周期内 0→1 的概率</td><td>clock gating、数据编码、减少冗余翻转</td></tr>
@@ -252,17 +308,38 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <tr><td>V</td><td>供电电压，<strong>平方关系</strong></td><td>DVFS、多电压域、近阈值设计</td></tr>
         <tr><td>f</td><td>时钟频率，线性关系</td><td>降频（最粗暴，性能也一起降）</td></tr>
       </table>
-      <p>拖两个滑块看：频率是线性影响，电压是平方影响。电压从 0.9V 降到 0.8V，动态功耗直接掉 21%——这就是为什么低功耗设计里「能不能再降 50mV」是最常吵的架。</p>
+      <h3>平方项到底有多值钱</h3>
+      <p>不要背「V 是平方」，要记住它带来的<strong>具体倍数</strong>。以 0.9 V 为基准：</p>
+      <table>
+        <tr><th>电压变化</th><th>相对 V²</th><th>动态功耗变化</th><th>工程含义</th></tr>
+        <tr><td>1.00 → 0.95 V（−5%）</td><td>0.9025</td><td><strong>−10%</strong></td><td>降 50 mV 就换来 10% 功耗，很划算</td></tr>
+        <tr><td>1.00 → 0.90 V（−10%）</td><td>0.81</td><td><strong>−19%</strong></td><td>典型的一档 DVFS</td></tr>
+        <tr><td>1.00 → 0.80 V（−20%）</td><td>0.64</td><td><strong>−36%</strong></td><td>要有 retention / 多电压域支撑</td></tr>
+        <tr><td>1.00 → 0.60 V（−40%）</td><td>0.36</td><td><strong>−64%</strong></td><td>近阈值区，延迟已经翻倍，只能配极低频</td></tr>
+      </table>
+      <p>把这张表和频率对照就更清楚了：f 降 20% 只省 20%，V 降 20% 却省 36%。<strong>所以低功耗的第一杠杆永远是电压，不是频率</strong>。这也解释了为什么"降频不提压"是最笨的省电方式——白丢了性能，只换来线性的那点收益。</p>
       <div class="card tip">
         <h4>降电压的真实代价</h4>
         <p>门延迟随电压下降而上升，而且是非线性的：接近阈值电压时延迟会急剧恶化。所以降电压必须同时降频，否则时序直接崩。<strong>DVFS 的本质就是「用频率换电压、用电压换功耗」</strong>。</p>
+        <p>更精确地说：延迟 ≈ C·V / (V − Vt)²。当 V 逼近 Vt（比如 Vt=0.3 V 而 V 降到 0.5 V），分母急剧变小，延迟会涨好几倍。这就是为什么先进工艺不敢把电压降到 0.6 V 以下——不是不想省，是速度掉得太狠。</p>
       </div>
+      <h3>为什么实际电路里降档收益是「立方级」</h3>
+      <p>公式里 f 只出现一次，看起来降档收益应该介于一次方和二次方之间。但真实芯片里 <strong>V 和 f 是绑在一起降的</strong>：要让电路在 0.75 V 下还能跑到 1.2 GHz，就得同时把频率降下来。</p>
+      <p>于是总收益 ≈ (V₂/V₁)² × (f₂/f₁)。若两者同比例降 20%，收益是 0.8² × 0.8 = 0.512，即<strong>省了近一半</strong>；若同比例降 40%，收益是 0.6³ = 0.216，只剩两成。这就是下一节 DVFS 场景里四档柱高差这么大、以及讲义反复说「立方级」的原因。</p>
     </section>
 
     <section id="s-alpha" data-scene="alpha">
       <div class="kicker">03 / 翻转率</div>
       <h2>α 是估算里最不准的一项</h2>
       <p class="lead">电容和电压都能算准，<strong>翻转率只能靠统计</strong>。同一块逻辑，跑视频解码和跑待机，翻转率能差两个数量级。</p>
+      <div class="card play">
+        <h4>这一场怎么玩</h4>
+        <ol>
+          <li><strong>悬停四根柱</strong>：clock / bus / data / const，每根都告诉你它的 α 为什么是那个数——特别注意 clock 是 2.0 而不是 1.0。</li>
+          <li><strong>拖下面的「α 的来源」滑块</strong>：三种估法（默认 / VCD / 全随机）会让同样四根柱整体升降，最大差 3 倍。</li>
+          <li><strong>记住那个 3 倍</strong>：它就是你电源网络多铺或少铺的面积。这也是本节最值钱的一句话——<em>α 不是物理量，是统计量</em>。</li>
+        </ol>
+      </div>
       <table>
         <tr><th>对象</th><th>典型 α</th><th>说明</th></tr>
         <tr><td>时钟网络</td><td>2.0（每周期翻转两次）</td><td>永远在翻，是功耗大户</td></tr>
@@ -298,6 +375,15 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
       <div class="kicker">04 / 内部与短路</div>
       <h2>翻转的那一瞬间，电源对地是通的</h2>
       <p class="lead">CMOS 翻转时，输入在阈值附近会有一小段时间 PMOS 和 NMOS 同时导通，形成从 VDD 到 VSS 的直通电流——这就是<strong>短路功耗</strong>。它和单元内部的充放电一起，被库里的 <code>internal_power</code> 表统一描述。</p>
+      <div class="card play">
+        <h4>这一场怎么玩</h4>
+        <ol>
+          <li><strong>拖「输入电平 Vin」滑块</strong>从 0 到 1，停在中间几档——两只管子会同时半开，红色直通电流柱从无到有、再变小。</li>
+          <li><strong>把 Vin 停在 0.5</strong>（最坏点），再拖「transition」滑块：输入上升越慢，两只管子同时半开的时间越长，短路电流越大。</li>
+          <li><strong>悬停两只管子和那条红色直通路径</strong>，确认「这条电流不经过任何负载」——它就是白烧掉的电。</li>
+        </ol>
+      </div>
+      <p>为什么中间电平最坏？因为 Vin = 0.5·VDD 时，PMOS 的 |Vgs| 恰好等于 NMOS 的 Vgs，两者都处于"半开"状态，导通电阻都还不大不小。真实的输入跳变只在极短时间穿过这段区间，所以短路电流存在但通常只占动态功耗的 10~20%。<strong>但如果输入 transition 变慢（比如驱动不足、扇出过大），穿过这段区间的时间变长，短路功耗就会显著上升。</strong></p>
       <table>
         <tr><th>项</th><th>来自哪里</th><th>怎么算</th></tr>
         <tr><td>Switching power</td><td>输出负载电容充放电</td><td>0.5 · α · C_load · V² · f</td></tr>
@@ -305,12 +391,34 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <tr><td>Leakage power</td><td>不翻转时也在流的电</td><td>查 lib 的 leakage_power 表（按输入状态索引）</td></tr>
       </table>
       <p>注意 <code>internal_power</code> 已经包含了短路那一份，不要再单独加一次。工具报的 cell power = internal + leakage，net power 才是 switching。</p>
+      <div class="card warn">
+        <h4>重复计算是最常见的报告错误</h4>
+        <p>很多人看到 lib 里既有 <code>internal_power</code> 表又有 <code>short_circuit_power</code> 相关字段，就以为要各自加一遍。实际上 lib 的 internal_power <strong>已经把短路那一份含进去了</strong>——它是在 characterization 阶段用 SPICE 实测整个翻转过程的电流积分得到的。再单独加一次，动态功耗会凭空高出 10~20%。</p>
+        <p>判断方法：把某个单元的 internal_power 除以它一次完整翻转的负载电荷能量，如果比值在 1.0 附近而无明显额外项，说明短路已含在内。</p>
+      </div>
+      <h3>transition 为什么会影响短路功耗</h3>
+      <p>直通电流的大小 ≈ 与「两只管子同时导通的持续时间」成正比。输入 transition 越慢，这个时间窗口越长：</p>
+      <table>
+        <tr><th>输入 transition</th><th>直通窗口</th><th>短路功耗占比</th><th>什么时候会遇到</th></tr>
+        <tr><td>快（&lt; 20% 输出 transition）</td><td>很短</td><td>&lt; 10%</td><td>驱动充足、扇出合理</td></tr>
+        <tr><td>正常（约等比例）</td><td>中等</td><td>10~20%</td><td>典型设计</td></tr>
+        <tr><td>慢（&gt; 2× 输出 transition）</td><td>很长</td><td>&gt; 30%</td><td>扇出过大、走线太长、驱动不足</td></tr>
+      </table>
+      <p>这条链路值得记牢：<strong>扇出过大 / 走线长 → transition 慢 → 短路功耗上升 + 延迟变差</strong>。所以修 transition 往往一举两得，这在 routing 阶段的 opt 里是优先项。</p>
     </section>
 
     <section id="s-leak" data-scene="leak">
       <div class="kicker">05 / 漏电</div>
       <h2>不翻转，也一直在漏</h2>
       <p class="lead">漏电主要有两条路：<strong>亚阈值漏电</strong>（关不断的那一点点电流）和<strong>栅氧隧穿</strong>（栅极直接漏到沟道）。前者随 Vt 指数变化，后者随氧化层厚度指数变化。</p>
+      <div class="card play">
+        <h4>这一场怎么玩</h4>
+        <ol>
+          <li><strong>悬停三根柱</strong>（LVT / SVT / HVT）：看清楚同样的温度下，漏电相差 16 倍——这就是"用速度换漏电"的价格标签。</li>
+          <li><strong>拖「结温」滑块</strong>从 25℃ 到 125℃：三根柱一起长，长的是同一个倍数（每 25℃ 约翻一倍）。</li>
+          <li><strong>关键观察</strong>：高温下的 HVT，可能比常温下的 LVT 还省。<em>漏电是温度的强函数，不是常数</em>。</li>
+        </ol>
+      </div>
       <table>
         <tr><th>手段</th><th>效果</th><th>代价</th></tr>
         <tr><td>高 Vt 单元（HVT）</td><td>漏电降 5~10 倍</td><td>延迟增加 15~30%</td></tr>
@@ -318,16 +426,49 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <tr><td>Power gating</td><td>整块断电，漏电归零</td><td>要加 switch、隔离、保持寄存器</td></tr>
         <tr><td>降温度</td><td>漏电随温度指数上升，散热做好就是省电</td><td>封装与散热成本</td></tr>
       </table>
+      <h3>为什么是「每升 25℃ 翻一倍」</h3>
+      <p>亚阈值漏电的表达式是 <code>I_leak ∝ exp(−Vt / (n·kT/q))</code>。这里的 <code>kT/q</code> 是热电压，室温下约 26 mV。<strong>温度直接出现在分母的指数上</strong>，所以它是"指数地"随温度变化的：</p>
+      <table>
+        <tr><th>结温</th><th>热电压 kT/q</th><th>相对 25℃ 的漏电</th><th>典型场景</th></tr>
+        <tr><td>−40 ℃</td><td>20 mV</td><td>×0.16</td><td>车规/工业级低温启动</td></tr>
+        <tr><td>25 ℃</td><td>26 mV</td><td>×1.00</td><td>常温测试台</td></tr>
+        <tr><td>85 ℃</td><td>31 mV</td><td>×5.3</td><td>消费类芯片结温上限</td></tr>
+        <tr><td>125 ℃</td><td>34 mV</td><td>×16</td><td>车规/服务器满载</td></tr>
+      </table>
+      <div class="card warn">
+        <h4>温度反转：先进工艺下「最坏角」可能在低温</h4>
+        <p>传统认知是"越热越慢、越热越漏"。但在 <strong>28nm 及以下</strong>，会出现<strong>温度反转（temperature inversion）</strong>：低温下阈值电压升高、驱动电流减小，<strong>延迟反而变大</strong>。结果是 SS 工艺角的最坏工作点落在 <strong>−40℃</strong>，而不是 125℃。</p>
+        <p>所以做时序/功耗签核时，角必须成对配：<strong>FF + 高温</strong>看漏电与 hold，<strong>SS + 低温</strong>看 setup 与驱动能力。只跑 125℃ 的 SS 角，会漏掉低温下真正的最坏情况——这是先进节点上非常经典的签核错误。</p>
+      </div>
       <div class="card warn">
         <h4>温度—漏电正反馈</h4>
         <p>漏电随温度指数上升，温度又由功耗决定。局部热点一旦形成，就可能进入「越热越漏、越漏越热」的正反馈。<strong>所以功耗分析必须做温度相关的迭代</strong>，不能只算 25℃ 的常温值。</p>
+        <p>工程上的做法叫 <strong>thermal-aware power analysis</strong>：先用常温功耗跑一次热仿真得到温度分布，把温度反标回功耗分析，再算一次功耗，如此迭代 2~3 轮直到收敛。如果第二轮功耗比第一轮高出 20% 以上，说明这颗芯片的热设计有风险。</p>
       </div>
+      <h3>Multi-Vt 的实操：怎么分配才划算</h3>
+      <p>库里通常有 LVT / SVT / HVT 三档（甚至 ULVT）。分配原则不是"尽量用 HVT"，而是<strong>按时序余量分配</strong>：</p>
+      <table>
+        <tr><th>路径类型</th><th>建议 Vt</th><th>理由</th></tr>
+        <tr><td>关键路径（slack &lt; 0）</td><td>LVT / ULVT</td><td>先保时序，漏电这里必须付</td></tr>
+        <tr><td>次关键路径（slack 0~15%）</td><td>SVT</td><td>留一点余量，漏电只有 LVT 的 28%</td></tr>
+        <tr><td>非关键路径（slack &gt; 30%）</td><td>HVT</td><td>大量面积在这里，换下来收益最大</td></tr>
+        <tr><td>常开域 / 待机逻辑</td><td>HVT 为主</td><td>断电断不了的部分，漏电全时段都在付</td></tr>
+      </table>
+      <p>这套策略叫 <strong>leakage-aware Vt swapping</strong>，通常在 post-CTS 之后做一轮：那时时序基本稳定，知道谁是真正关键的。做得好的项目，能在不掉时序的前提下把总漏电砍掉 40~60%。</p>
     </section>
 
     <section id="s-density" data-scene="density">
       <div class="kicker">06 / 功耗密度</div>
       <h2>总功耗不高，局部也能烧穿</h2>
       <p class="lead">signoff 关心两个数：<strong>总功耗</strong>（决定电源与散热）和<strong>功耗密度 W/mm²</strong>（决定局部会不会过热）。一个 2W 的芯片，如果 0.1mm² 的区域内耗了 0.3W，那块地方就是热点。</p>
+      <div class="card play">
+        <h4>这一场怎么玩</h4>
+        <ol>
+          <li><strong>悬停任意一格</strong>：它报出这一格的密度、编号、离核心中心多远。81 格逐格看，你能看到密度是怎么从中心往外衰减的。</li>
+          <li><strong>点最红的那几格</strong>：它会告诉你超了 1 W/mm² 多少，以及降它最有效的是哪三招。</li>
+          <li><strong>对比外围的深绿格</strong>：点一下边缘，会发现"密度不高也要看邻居"——热靠传导扩散，贴着热点也会被烤。</li>
+        </ol>
+      </div>
       <table>
         <tr><th>区域</th><th>典型密度</th><th>风险</th></tr>
         <tr><td>普通逻辑区</td><td>0.05~0.15 W/mm²</td><td>安全</td></tr>
@@ -336,25 +477,87 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <tr><td>局部热点</td><td>&gt; 2 W/mm²</td><td>降频、加散热、改布局</td></tr>
       </table>
       <p>密度热点和 IR drop 热点几乎总是重合的：电流大 → 压降大 → 单元更慢 → 时序更差。所以 power / IR / timing 三个 signoff 必须一起看。</p>
+
+      <h3>密度是怎么算出来的</h3>
+      <p>功耗密度 = 该区域功耗 ÷ 该区域面积。听起来简单，但工程上有三个容易踩的地方：</p>
+      <table>
+        <tr><th>易错点</th><th>为什么错</th><th>正确做法</th></tr>
+        <tr><td>用整个 die 面积做分母</td><td>平均值永远好看，热点全被摊平</td><td>必须用<b>滑动窗口</b>（典型 50×50 μm 或 100×100 μm）逐块算</td></tr>
+        <tr><td>只用动态功耗</td><td>高温区漏电占比可能过半，漏掉就低估了热点</td><td>动态 + 静态都要算，且要带温度反标</td></tr>
+        <tr><td>忽略时钟树</td><td>clock buffer 密度极高（α=2 且聚集），常是隐形热源</td><td>clock tree 单独出一张密度图</td></tr>
+      </table>
+
+      <div class="card warn">
+        <h4>为什么"总功耗达标"还会烧</h4>
+        <p>举个真实比例的例子：整颗芯片平均 0.35 W/mm²，看着很安全。但某个 CPU 核的 0.4 mm² 区域里挤着 0.6 W，局部密度就是 <strong>1.5 W/mm²</strong>——是平均值的 4 倍多。散热是按整个封装的能力设计的，而热是从局部往外传的，传导路径上的热阻决定了这一小块能不能把热散出去。</p>
+        <p>所以签核时两个数都要看：<strong>平均密度决定封装选型，峰值密度决定会不会局部失效</strong>。</p>
+      </div>
+
+      <h3>降密度的四种手段，代价各不相同</h3>
+      <table>
+        <tr><th>手段</th><th>怎么做</th><th>效果</th><th>代价</th></tr>
+        <tr><td>散开（spreading）</td><td>把热点区的单元摊到周边空白区</td><td>直接降密度</td><td>线长变长，可能伤时序</td></tr>
+        <tr><td>降 α</td><td>对热点区做 clock gating / 数据编码</td><td>降动态功耗</td><td>要改 RTL 或加控制逻辑</td></tr>
+        <tr><td>换 Vt</td><td>热点区非关键路径换 HVT</td><td>降漏电</td><td>时序余量变小</td></tr>
+        <tr><td>加 thermal via</td><td>热点正下方打穿到散热层</td><td>改善热传导，不降功耗</td><td>占布线资源、增加工艺层</td></tr>
+      </table>
+      <p>注意最后一项和前三个不同：<strong>它不减少发热，只是让热更容易走掉</strong>。当功耗实在降不下来时（比如高性能核），这是唯一的路——所以先进工艺的 std cell 库里，thermal via 的位置常常是预留好的。</p>
     </section>
 
     <section id="s-gating" data-scene="gating">
       <div class="kicker">07 / Clock Gating</div>
       <h2>最划算的一招：不用的时钟就关掉</h2>
       <p class="lead">时钟网络通常吃掉 20~40% 的动态功耗，而且它是<strong>唯一 100% 翻转</strong>的网络。ICG（integrated clock gating）单元按使能信号关断整棵子树，收益立刻兑现。</p>
+      <div class="card play">
+        <h4>这一场怎么玩</h4>
+        <ol>
+          <li><strong>点任意一条时钟枝</strong>（图形 / DSP / 总线桥 / 控制逻辑）：那 5 个 FF 立刻变灰、连线消失，右边功耗柱跟着掉。</li>
+          <li><strong>逐条点完四条</strong>：看数字怎么从 1400 一路掉到 860（↓39%）。<em>四条枝的贡献不一样</em>——图形 168、DSP 152、总线桥 118、控制 102。</li>
+          <li><strong>关掉全部之后看那行字</strong>：漏电仍然是 600 mW。这就是下一节 power gating 要解决的问题。</li>
+        </ol>
+      </div>
       <table>
         <tr><th>层次</th><th>做法</th><th>典型收益</th></tr>
         <tr><td>RTL 级</td><td>写代码时加 enable，综合自动插入 ICG</td><td>20~40% 动态功耗</td></tr>
         <tr><td>模块级</td><td>整模块时钟关断（clock gating cell 放在根上）</td><td>待机时接近 0</td></tr>
         <tr><td>Power gating</td><td>直接断电，连漏电一起省</td><td>待机漏电 ↓ 90%+</td></tr>
       </table>
-      <p>点击开关看子树里的触发器停止翻转——翻转率归零，那部分 switching 与 internal 功耗同时消失，只剩漏电。</p>
+
+      <h3>ICG 到底做了什么</h3>
+      <p>ICG 不是一个"逻辑门"，它是一个<strong>带锁存的与门</strong>。这个锁存很关键：如果直接用 <code>clk &amp; enable</code> 做门控，enable 在时钟高电平期间变化就会切出一个<strong>窄毛刺</strong>，下游触发器会被这个毛刺误触发。<strong>ICG 用低电平有效的锁存器把 enable 在时钟低电平期间"夹住"</strong>，保证输出的是完整脉冲，不会出现半高宽的残脉冲。</p>
+      <p>所以 ICG 有两类：<strong>latch-based</strong>（最常见，就是上面说的）和 <strong>and-based / OR-based</strong>（只在确定 enable 与时钟边沿关系时才可用）。综合工具默认插 latch-based，因为它最安全。</p>
+
+      <h3>粒度：一颗 ICG 管多少 FF 才划算</h3>
+      <p>这是 clock gating 真正的工程问题，也是这一场做成"逐枝可点"的原因。ICG 本身有面积、有漏电、有几皮秒延迟，所以：</p>
+      <table>
+        <tr><th>粒度</th><th>ICG 数量</th><th>省下的动态</th><th>ICG 自身开销</th><th>结论</th></tr>
+        <tr><td>一颗管 2~4 个 FF</td><td>极多</td><td>几乎全关</td><td>面积和漏电暴涨，可能比省下的还多</td><td>过度门控</td></tr>
+        <tr><td>一颗管 8~32 个 FF</td><td>中等</td><td>70~85%</td><td>可接受</td><td><b>典型做法</b></td></tr>
+        <tr><td>一颗管整模块</td><td>很少</td><td>只有整模块空闲时才省</td><td>几乎为零</td><td>粒度太粗，抓不住细碎空闲</td></tr>
+      </table>
+      <p>工具里对应的参数通常是 <code>max_fanout</code> 与 <code>min_bitwidth</code>（比如 <code>set_clock_gating_style -minimum_bitwidth 4</code>：少于 4 个 FF 就不插）。<strong>把 min_bitwidth 设得太小，会插出一堆 ICG，面积涨、漏电涨，而动态功耗几乎不再下降</strong>。</p>
+
+      <h3>为什么门控省不了漏电</h3>
+      <p>因为被门控的触发器<strong>供电一直还在</strong>。时钟断了只是让它不翻转，它的晶体管仍然接在 VDD 上，亚阈值漏电照流。所以：</p>
+      <ul>
+        <li>clock gating 省的是 <strong>switching + internal</strong>（那 1400 mW 里的一部分）</li>
+        <li>那 600 mW 的漏电一分不少，而且 clock gating 还<strong>增加了</strong>漏电（多插了 ICG 单元）</li>
+      </ul>
+      <p>这就是为什么本课把 clock gating 和 power gating 分成两节讲：<strong>它们解决的是两个不同的账本</strong>。真实芯片里两者叠加使用，先关时钟再断电。</p>
     </section>
 
     <section id="s-pgate" data-scene="pgate">
       <div class="kicker">08 / Power Gating</div>
       <h2>clock gating 省不了漏电，断电才能</h2>
       <p class="lead">clock gating 只是让触发器不翻转，供电一直在，<strong>漏电一分不少</strong>。真正的待机省电必须把整个域的电源切断——这就是 power gating，代价是状态会丢、唤醒要时间、边界要加单元。</p>
+      <div class="card play">
+        <h4>这一场怎么玩</h4>
+        <ol>
+          <li><strong>先把「isolation cell」关掉</strong>，再打开「sleep」：看域边界那个红色 X 亮起来——输出浮空，X 会一路传到下游。</li>
+          <li><strong>再打开 isolation</strong>：X 消失，输出被钳在 0。这一步就是隔离单元的全部价值。</li>
+          <li><strong>最后关掉 retention FF</strong>：看那行字变成「状态全丢」——8 bit 的寄存器值没了，唤醒后得重新初始化。</li>
+        </ol>
+      </div>
 
       <h3>四个必须配套的部件</h3>
       <table>
@@ -386,6 +589,14 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
       <div class="kicker">09 / 峰值与平均</div>
       <h2>平均功耗决定散热，峰值决定供电</h2>
       <p class="lead">两个数要分开看：<strong>平均功耗</strong>决定封装散热和电池续航，<strong>峰值功耗</strong>决定电源网络能不能扛住瞬时电流。</p>
+      <div class="card play">
+        <h4>这一场怎么玩</h4>
+        <ol>
+          <li><strong>点任意一根柱</strong>：它报出这一刻的瞬时功耗、是平均值的几倍，以及<b>该按哪个数设计</b>。</li>
+          <li><strong>点中间那几根红色高柱</strong>（burst 窗口）：它会讲清为什么「散热看平均、供电看峰值」。</li>
+          <li><strong>悬停两条横线</strong>：紫线是平均（1463 mW）、红线是峰值（2560 mW）。两条线之间的高度差，就是去耦电容要补的那部分。</li>
+        </ol>
+      </div>
       <table>
         <tr><th>指标</th><th>时间尺度</th><th>决定什么</th></tr>
         <tr><td>Average power</td><td>ms ~ s</td><td>散热方案、电池、电源适配器</td></tr>
@@ -396,12 +607,47 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <h4>为什么要有去耦电容</h4>
         <p>电源从稳压器到芯片有电感，电流突变时来不及响应，只能靠片上/封装上的电容先顶上。这就是 decap 的作用：<strong>把峰值电流的「第一口」由本地电容供给</strong>。峰值功耗算小了，decap 就不够，芯片一跑重负载就掉压复位。</p>
       </div>
+
+      <h3>两个数差多少才算正常</h3>
+      <p>峰值/平均值这个比例（业界叫 <strong>PAR, peak-to-average ratio</strong>）本身就是个设计指标：</p>
+      <table>
+        <tr><th>PAR</th><th>典型场景</th><th>含义</th></tr>
+        <tr><td>1.2~1.5×</td><td>持续满载的计算任务</td><td>好设计，供电与散热需求接近，浪费少</td></tr>
+        <tr><td>1.5~2.5×</td><td>一般 SoC，有 burst 行为</td><td>常见，需要认真算 decap</td></tr>
+        <tr><td>&gt; 3×</td><td>间歇唤醒的 IoT / 突发通信</td><td>散热看着够用，供电却很难做</td></tr>
+      </table>
+      <p>PAR 太大是很典型的设计痛点：<strong>芯片平均只耗 300 mW，但瞬时冲到 1.2 W，那电源网络就得按 1.2 W 铺</strong>——面积、成本全按最坏情况付。改善办法不是降峰值（往往降不了），而是<strong>把 burst 摊平</strong>：错峰启动、限制同时翻转的模块数、加调度。</p>
+
+      <h3>di/dt 为什么比峰值更致命</h3>
+      <p>电压塌陷的近似式是 <code>ΔV ≈ L · di/dt</code>。注意分母上是 <strong>dt</strong>——同样的电流变化量，变化得越快，塌得越狠。</p>
+      <table>
+        <tr><th>情形</th><th>电流变化</th><th>耗时</th><th>相对塌陷</th></tr>
+        <tr><td>缓慢爬升</td><td>1 A</td><td>100 ns</td><td>1×</td></tr>
+        <tr><td>快速切换</td><td>1 A</td><td>10 ns</td><td><b>10×</b></td></tr>
+        <tr><td>同时唤醒多个域</td><td>2 A</td><td>10 ns</td><td><b>20×</b></td></tr>
+      </table>
+      <p>这解释了两件事：① 为什么 power gating 唤醒要<b>分块错峰</b>（把 dt 拉长、把 di 拆小）；② 为什么 DVFS 切档要<b>按顺序</b>（先升压再升频，降的时候反过来），不能一步到位。</p>
+
+      <div class="card warn">
+        <h4>最常见的两个误用</h4>
+        <p>① <strong>拿平均功耗去选 decap</strong>：decap 是给瞬时电流用的，按平均值算必然不够。<br>
+        ② <strong>拿峰值功耗去选散热</strong>：散热有热惯性，微秒级尖峰根本来不及加热硅片，按峰值选散热会白白多花封装成本。</p>
+        <p>一句话记法：<strong>慢的问平均，快的问峰值</strong>。散热是"慢"的（毫秒级以上），去耦是"快"的（纳秒级）。</p>
+      </div>
     </section>
 
     <section id="s-dvfs" data-scene="dvfs">
       <div class="kicker">10 / DVFS</div>
       <h2>降频的同时必须降电压</h2>
       <p class="lead">只降频收益是线性的，<strong>频率和电压一起降才是立方级收益</strong>：P ∝ V²·f，而 V 和 f 近似成正比，所以 P ∝ f³ 量级。</p>
+      <div class="card play">
+        <h4>这一场怎么玩</h4>
+        <ol>
+          <li><strong>点四根柱任意一根</strong>（Turbo / Nominal / Low / Standby）：它会报出这一档的电压、频率、功耗，以及相对 Turbo 的百分比。</li>
+          <li><strong>盯住 Standby → Turbo 的跳变</strong>：功耗从 200 涨到 2000，正好 <b>10 倍</b>。而频率只涨了 4 倍——多出来的那 2.5 倍，全靠电压的平方项。</li>
+          <li><strong>拖下面的档位滑块</strong>来回切，体会"降档不是等比例的"：从 Turbo 到 Nominal 只降一半，从 Nominal 到 Standby 又降了五倍。</li>
+        </ol>
+      </div>
       <table>
         <tr><th>档位</th><th>电压</th><th>频率</th><th>相对功耗</th></tr>
         <tr><td>Turbo</td><td>1.05 V</td><td>2.4 GHz</td><td>1.00（基准）</td></tr>
@@ -410,6 +656,36 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <tr><td>Standby</td><td>0.60 V</td><td>0.6 GHz</td><td>0.10</td></tr>
       </table>
       <p>代价是：多电压域要做电平转换（level shifter）、隔离（isolation）、时序要按每个档位分别 signoff，验证工作量成倍上升。</p>
+
+      <h3>四档数字是怎么来的</h3>
+      <p>以 Nominal（0.90 V / 1.8 GHz）为基准 1.00 折算，验证一下这个「立方级」到底成不成立：</p>
+      <table>
+        <tr><th>档位</th><th>V 比例</th><th>V²</th><th>f 比例</th><th>V²·f</th><th>与表内值对比</th></tr>
+        <tr><td>Nominal → Turbo</td><td>1.05/0.90 = 1.167</td><td>1.361</td><td>1.333</td><td><b>1.815</b></td><td>2000/1060 = 1.887，接近（差在漏电项）</td></tr>
+        <tr><td>Nominal → Low</td><td>0.75/0.90 = 0.833</td><td>0.694</td><td>0.667</td><td><b>0.463</b></td><td>540/1060 = 0.509，接近</td></tr>
+        <tr><td>Nominal → Standby</td><td>0.60/0.90 = 0.667</td><td>0.444</td><td>0.333</td><td><b>0.148</b></td><td>200/1060 = 0.189，偏低（漏电占比大）</td></tr>
+      </table>
+      <p>对比结果说明一件事：<strong>动态功耗确实严格按 V²·f 走，但总功耗不完全</strong>——因为低档位下漏电占比变大。<strong>漏电只随 V 线性（近似）而不随 f 变</strong>，所以频率降得越低，漏电就越显得"降不下去"。这就是为什么 Standby 档的实测值比纯 V²·f 预测的高。</p>
+
+      <div class="card tip">
+        <h4>DVFS 的真实约束：时序、时序、还是时序</h4>
+        <p>降档不是"把电压频率改小"这么简单。每降一档，都必须<strong>在该档的电压/温度角下重新做一次 setup/hold 签核</strong>。原因很直接：低压下延迟变长（V−Vt 变小），高温下也变长，两个不利因素可能叠加。</p>
+        <p>所以 N 个档位意味着 N 套时序角要全部干净。这也是为什么很多芯片只做 3~4 档而不是 10 档——<strong>档位越多，签核成本是乘法增长的</strong>。</p>
+      </div>
+
+      <h3>DVFS 的两种实现方式</h3>
+      <table>
+        <tr><th>方式</th><th>做法</th><th>优点</th><th>代价</th></tr>
+        <tr><td>全局 DVFS</td><td>整颗芯片一个电压域，统一调压调频</td><td>简单，只有一套角要签</td><td>不能按模块精细省电</td></tr>
+        <tr><td>分域 DVFS</td><td>每个电压域独立调档（CPU / GPU / DSP 各一档）</td><td>按需供电，省得最多</td><td>域之间要 level shifter + isolation + 异步桥</td></tr>
+      </table>
+      <p>分域做深了就是常说的 <strong>多电压域（multi-voltage / voltage island）</strong>。它的复杂度和域的数量近似平方关系——因为任意两个域之间都可能需要跨域处理。所以实际项目里电压域数量通常控制在 4~6 个。</p>
+
+      <div class="card warn">
+        <h4>切档顺序错了会掉压复位</h4>
+        <p><strong>升档必须先升压、再升频；降档必须先降频、再降压。</strong>反了就出事：</p>
+        <p>如果先升频而电压还没跟上，那一瞬间电路跑在"高频 + 低压"下，延迟不够，逻辑直接出错；如果先降压而频率还高，同理。这个顺序在 DVFS 控制器（通常是硬件状态机 + 软件策略）里必须写死，且要有电压稳定的等待时间（等 PLL 锁 + 等 LDO 建立）。</p>
+      </div>
     </section>
 
     <section id="s-flow" data-scene="overview">
@@ -440,32 +716,78 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
           <li><em>常温算漏电</em>：实际结温 100℃ 时漏电翻 3~5 倍，待机功耗全部超标</li>
         </ul>
       </div>
+
+      <h3>六道检查的顺序为什么不能乱</h3>
+      <p>这六项看着像并列的清单，其实有严格的先后依赖——前一项不过，后一项的数字就没有意义：</p>
+      <table>
+        <tr><th>顺序</th><th>检查项</th><th>为什么必须在这一步</th></tr>
+        <tr><td>1</td><td>activity 覆盖完整</td><td><b>地基</b>。翻转率错了，后面所有数字全错，包括 IR 和 EM</td></tr>
+        <tr><td>2</td><td>总功耗 vs 预算</td><td>总量超了先谈砍功能/降档，不必浪费时间做热分析</td></tr>
+        <tr><td>3</td><td>功耗密度热点</td><td>总量达标但热点会烧，必须在做 IR 之前定位</td></tr>
+        <tr><td>4</td><td>峰值与 decap 匹配</td><td>峰值定供电，直接决定 decap 数量和电源网络宽度</td></tr>
+        <tr><td>5</td><td>漏电占比</td><td>影响待机指标，和动态是两本账，要单独出数</td></tr>
+        <tr><td>6</td><td>与 IR / EM 联合</td><td><b>最后做</b>。IR 与 EM 都吃 1~5 的结果，前面错它们必然错</td></tr>
+      </table>
+      <p>实践中最常见的返工是：直接跳到第 6 项做 IR/EM，发现全片压降超标，回头一查是 activity 用错了向量。<strong>所以每次 signoff 都应该先花十分钟确认第 1 项</strong>——报告里那个数字到底是用 VCD 还是 SAIF、覆盖率多少、有没有模块漏统计。</p>
+
+      <h3>报告里必须能回答的五个问题</h3>
+      <table>
+        <tr><th>问题</th><th>对应字段</th><th>答不上来意味着</th></tr>
+        <tr><td>总功耗超预算多少？</td><td>Total power vs budget</td><td>不知道要不要砍功能</td></tr>
+        <tr><td>动态与静态各占多少？</td><td>Dynamic / Leakage 拆分</td><td>不知道该用哪套手段</td></tr>
+        <tr><td>最大的三块功耗在哪？</td><td>Hierarchical power（按模块排前 3）</td><td>不知道从哪下手优化</td></tr>
+        <tr><td>峰值/平均是多少倍？</td><td>PAR</td><td>不知道 decap 够不够</td></tr>
+        <tr><td>翻转率来源是什么？</td><td>activity 文件类型 + 覆盖率</td><td>不知道这个数可不可信</td></tr>
+      </table>
+      <div class="card tip">
+        <h4>一句话总结全课</h4>
+        <p>功耗分析的全部难度，可以压成一句：<strong>把"翻转用掉的电"和"不翻转也漏掉的电"分开算清，再分别找到能降它们的那个旋钮</strong>。α 与 C 在动态侧（门控、布局、编码），V 与 f 在两侧都有影响（DVFS），Vt 与温度只在静态侧（换 Vt、断电、散热）。</p>
+      </div>
     </section>
 
     <section id="s-gloss" data-scene="overview">
       <div class="kicker">12 / 术语</div>
       <h2>名词速查</h2>
+      <p class="lead">按在流程里出现的顺序排，不是按字母。看到不认识的词，先在这里查一次再往下读。</p>
       <dl class="gloss">
-        <dt>Switching power</dt><dd>给负载电容充放电的功耗，αCV²f</dd>
-        <dt>Internal power</dt><dd>单元内部节点充放电 + 短路电流，查 lib</dd>
-        <dt>Leakage</dt><dd>不翻转时也在流的电，与 Vt、温度强相关</dd>
-        <dt>α（activity）</dt><dd>翻转率，估算中最不确定的一项</dd>
-        <dt>ICG</dt><dd>集成时钟门控单元，按使能关断子树时钟</dd>
-        <dt>Power gating</dt><dd>整块断电，需 switch / isolation / retention</dd>
-        <dt>DVFS</dt><dd>动态电压频率调节，按负载切档</dd>
-        <dt>Multi-Vt</dt><dd>同一设计混用不同阈值电压的单元</dd>
-        <dt>Decap</dt><dd>去耦电容，供峰值电流的第一口电</dd>
-        <dt>di/dt</dt><dd>电流变化率，与封装电感一起造成电压塌陷</dd>
-        <dt>W/mm²</dt><dd>功耗密度，判局部热点的核心指标</dd>
-        <dt>SAIF / VCD</dt><dd>记录翻转活动的文件格式，功耗分析的输入</dd>
+        <dt>Switching power</dt><dd>给负载电容充放电的功耗，αCV²f。有人翻转才耗，是本课里唯一"关掉就没有"的一块</dd>
+        <dt>Internal power</dt><dd>单元内部节点充放电 + 短路电流，查 lib 的 internal_power 表。<b>短路已含在内，别再单独加</b></dd>
+        <dt>Leakage</dt><dd>不翻转时也在流的电，与 Vt、温度强相关。断电才能归零，门控降不下来</dd>
+        <dt>α（activity）</dt><dd>翻转率，估算中最不确定的一项，同一设计换三种估法能差 3 倍</dd>
+        <dt>PAR（peak-to-average ratio）</dt><dd>峰值/平均功耗比值。散热按平均、供电按峰值，这个比值决定两者差多少</dd>
+        <dt>ICG</dt><dd>集成时钟门控单元，带锁存的与门。按使能关断子树时钟，省动态但不省漏电</dd>
+        <dt>Clock gating</dt><dd>关时钟。省 switching + internal，漏电一分不少，还会因为多插 ICG 而略增</dd>
+        <dt>Power gating</dt><dd>整块断电，漏电可降 90%+。需 switch / isolation / retention 三件套配套</dd>
+        <dt>Switch cell</dt><dd>串在 VDD 或 VSS 上的大开关（header / footer），power gating 的执行部件</dd>
+        <dt>Isolation cell</dt><dd>断电域输出在 sleep 时被钳到固定电平，防止浮空 X 污染下游</dd>
+        <dt>Retention FF</dt><dd>带常开影子电源的寄存器，主电源断了还能记住 1 bit，代价是面积与漏电</dd>
+        <dt>Level shifter</dt><dd>跨电压域的电平转换。低压驱动高压时不加就采不到，还会产生直通电流</dd>
+        <dt>DVFS</dt><dd>动态电压频率调节，按负载切档。P ∝ V²·f，V 与 f 同降才接近立方级收益</dd>
+        <dt>Multi-Vt</dt><dd>同一设计混用不同阈值电压的单元。按时序余量分配，非关键路径退 HVT</dd>
+        <dt>Decap</dt><dd>去耦电容，供峰值电流的第一口电。按<b>峰值</b>算，不是按平均</dd>
+        <dt>di/dt</dt><dd>电流变化率，与封装电感一起造成电压塌陷（ΔV ≈ L·di/dt）。唤醒要错峰就是为了压低它</dd>
+        <dt>IR drop</dt><dd>电源网络上的压降。和功耗密度热点几乎总是重合，必须联合检查</dd>
+        <dt>EM（electromigration）</dt><dd>电迁移，电流密度过大会让金属线逐渐断掉。与 IR drop 同为电源签核项</dd>
+        <dt>W/mm²</dt><dd>功耗密度，判局部热点的核心指标。必须用滑动窗口算，不能用整片平均</dd>
+        <dt>温度反转</dt><dd>28nm 以下低温下延迟反而变大，SS 角最坏点可能在 −40℃ 而非 125℃</dd>
+        <dt>SAIF / VCD</dt><dd>记录翻转活动的文件格式，功耗分析的输入。SAIF 小、VCD 全，signoff 用 VCD</dd>
+        <dt>Vectorless</dt><dd>不跑仿真、用传播概率推翻转率。floorplan 定供电规模时常用，精度 ±30%</dd>
+        <dt>UPF</dt><dd>Unified Power Format，描述电源意图的标准（哪些域、何时断电、边界加什么单元）</dd>
+        <dt>AON（always-on）</dt><dd>常开域，sleep 时仍供电，维持 RTC 与唤醒逻辑。这里必须用 HVT 压漏电</dd>
       </dl>
+      <div class="card tip">
+        <h4>三个最容易混的词</h4>
+        <p><strong>clock gating vs power gating</strong>：前者关时钟（省动态），后者断电源（省静态）。名字像，作用完全不重叠。</p>
+        <p><strong>isolation vs retention</strong>：前者管"对外别输出 X"（保护下游），后者管"对内别丢状态"（保护自己）。一个在域边界，一个在域内部。</p>
+        <p><strong>IR drop vs 功耗密度</strong>：前者是电压问题（供不上电），后者是热问题（散不出去热）。两者常同时发生，但修法不同。</p>
+      </div>
     </section>
 
     <section id="s-quiz" data-scene="null">
       <div class="kicker">13 / 自测</div>
       <h2>检验一下</h2>
       <div class="quiz" id="quiz"></div>
-      <div class="score" id="score">已完成 0/6</div>
+      <div class="score" id="score">已完成 0/10</div>
     </section>
 
     <footer>
@@ -585,6 +907,234 @@ function matDyn(color, o){
   });
 }
 
+/* ================= 三层交互骨架 =================
+   与 routing / sta 同构，三件事：
+     一、悬停：tag(obj,label) 挂 userData.label，updateHover 每 90ms 射线拾取
+     二、拖拽：beginDrag/moveDrag/endDrag 投到 Plane(y=planeY)
+     三、点击：自己记 pointerdown 坐标，up 位移 <6px 才算
+   事件一律挂在 stageEl 的**捕获阶段**，抢在 OrbitControls 之前。
+   逐条坑见 .workbuddy/memory/3D-交互骨架坑表.md，改之前先读。 */
+const tipEl = document.getElementById('tip');
+const ray = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+const pointer = {x: 0, y: 0, inside: false};
+
+function labelOf(obj){
+  let o = obj;
+  while(o){
+    if(o.userData && o.userData.label) return o.userData.label;
+    o = o.parent;
+  }
+  return '';
+}
+function rootOf(obj, flag){
+  let o = obj, hit = null;
+  while(o){
+    if(o.userData && o.userData[flag]) hit = o;
+    o = o.parent;
+  }
+  return hit;
+}
+/* 从命中列表里找第一个"带 flag 的祖先"。
+   不能只看 hits[0]：物体上方常有边线、指引线、刻度线叠着，
+   最前面那个未必是可拖/可点的本体，只看第一个会出现"点不动"的假故障。 */
+function pickRoot(hits, flag){
+  for(let i = 0; i < hits.length; i++){
+    const r = rootOf(hits[i].object, flag);
+    if(r) return r;
+  }
+  return null;
+}
+function pickAt(cx, cy){
+  const rect = canvas.getBoundingClientRect();
+  if(rect.width === 0 || rect.height === 0) return [];
+  ndc.x = ((cx - rect.left) / rect.width) * 2 - 1;
+  ndc.y = -((cy - rect.top) / rect.height) * 2 + 1;
+  ray.setFromCamera(ndc, camera);
+  const sc = activeKey ? built[activeKey] : null;
+  if(!sc) return [];
+  return ray.intersectObject(sc.group, true);
+}
+/* 屏幕坐标 → NDC，拖拽/拾取共用 */
+const _ndcTmp = new THREE.Vector2();
+function ndcOf(cx, cy){
+  const rect = canvas.getBoundingClientRect();
+  _ndcTmp.x = ((cx - rect.left) / rect.width) * 2 - 1;
+  _ndcTmp.y = -((cy - rect.top) / rect.height) * 2 + 1;
+  return _ndcTmp;
+}
+
+canvas.addEventListener('pointermove', function(e){
+  pointer.x = e.clientX; pointer.y = e.clientY; pointer.inside = true;
+});
+canvas.addEventListener('pointerleave', function(){
+  pointer.inside = false; tipEl.classList.remove('on');
+  stageEl.classList.remove('grabbable');
+});
+
+/* 每帧由 animate 调用：拖动中不刷新悬停，免得跟拖拽抢提示 */
+function updateHover(){
+  if(!pointer.inside || drag.on) return;
+  const sc = activeKey ? built[activeKey] : null;
+  if(sc && typeof sc.onHover === 'function') sc.onHover();
+  const hits = pickAt(pointer.x, pointer.y);
+  /* 优先报"能操作的那个"：命中列表最前面常是压在上面的装饰面
+     （底板、预算线、参考线），此时报"底板"等于什么也没说。
+     先找可点/可拖的根，找不到才回落到最近一个带说明的物体。 */
+  const act = pickRoot(hits, 'click') || pickRoot(hits, 'drag');
+  let txt = act ? labelOf(act) : '';
+  if(!txt){
+    for(let i = 0; i < hits.length; i++){
+      txt = labelOf(hits[i].object);
+      if(txt) break;
+    }
+  }
+  stageEl.classList.toggle('grabbable', hits.length > 0 && !!pickRoot(hits, 'drag'));
+  if(!txt){ tipEl.classList.remove('on'); return; }
+  const r = canvas.getBoundingClientRect();
+  /* label 里带 <b style="color:..."> 是为了在提示里标出关键数值的颜色，
+     用 textContent 会把这些标签当纯文本显示出来（"<b style=...>620 ps</b>"）。
+     label 全是课件自己写的常量、没有任何外部输入，所以这里放心用 innerHTML。 */
+  tipEl.innerHTML = txt;
+  /* 靠近左右边缘时不能让标签居中弹出，否则会被画布裁掉一半。
+     先量一次宽度，再决定左右偏移。 */
+  tipEl.classList.add('on');
+  const tw = tipEl.offsetWidth || 0;
+  let lx = pointer.x - r.left;
+  if(lx - tw / 2 < 6) lx = tw / 2 + 6;
+  else if(lx + tw / 2 > r.width - 6) lx = r.width - tw / 2 - 6;
+  tipEl.style.left = lx + 'px';
+  tipEl.style.top  = (pointer.y - r.top) + 'px';
+}
+
+/* ---------------- 交互二：拖拽层 ----------------
+   把射线投到 y = planeY 的水平面求新坐标；拖动期间必须关掉 OrbitControls，
+   否则同一个 pointerdown 会同时触发相机旋转。 */
+const drag = {on: false, obj: null, planeY: 0.3, grab: null};
+const _plane = new THREE.Plane();
+const _hitPt = new THREE.Vector3();
+const _ray2 = new THREE.Raycaster();
+/* 拖拽/点击时把"最后落在物体所站平面上的世界坐标"存这里，供场景回调读取。
+   回调只收到 root 对象，拿不到原始射线，所以必须由骨架转存。 */
+const hitInfo = {x: 0, y: 0, z: 0, valid: false};
+
+/* 给物体挂悬停说明（可选带拖拽/点击回调），链式返回便于直接塞进 add() */
+function tag(obj, label, opt){
+  obj.userData.label = label;
+  if(opt){
+    if(opt.drag) obj.userData.drag = true;
+    if(opt.onDrag) obj.userData.onDrag = opt.onDrag;
+    if(opt.onDragEnd) obj.userData.onDragEnd = opt.onDragEnd;
+    if(opt.onDragStart) obj.userData.onDragStart = opt.onDragStart;
+    if(opt.click) obj.userData.click = true;
+    if(opt.onClick) obj.userData.onClick = opt.onClick;
+  }
+  return obj;
+}
+
+function beginDrag(e){
+  const hits = pickAt(e.clientX, e.clientY);
+  if(!hits.length) return false;
+  const root = pickRoot(hits, 'drag');
+  if(!root) return false;
+  /* 先问场景"这一下真的能拖吗"。
+     有些物体只是"条件可拖"（按在空白处该是点击、按在可拖件上才是拖）。
+     不给场景否决权的话，beginDrag 一成功就把 drag.on 置真，而点击判定里的
+     `_down.valid = !drag.on` 立刻变假 —— 可拖物体就永远点不了。 */
+  if(typeof root.userData.onDragStart === 'function'){
+    if(root.userData.onDragStart(root) === false) return false;
+  }
+  const p = root.position;
+  drag.on = true;
+  drag.obj = root;
+  drag.planeY = p.y;
+  /* 抓取基准必须和 moveDrag 用同一个坐标系（拖拽平面），不能拿物体表面交点。
+     表面点在物体顶面、平面交点在物体中心，差半个厚度，一按下去物体会"跳"。 */
+  _plane.set(new THREE.Vector3(0, 1, 0), -p.y);
+  _ray2.setFromCamera(ndcOf(e.clientX, e.clientY), camera);
+  const gp = new THREE.Vector3();
+  if(!_ray2.ray.intersectPlane(_plane, gp)) gp.copy(hits[0].point);
+  drag.grab = {x: p.x, z: p.z, hit: gp};
+  controls.enabled = false;
+  tipEl.classList.remove('on');
+  canvas.style.cursor = 'grabbing';
+  return true;
+}
+
+function moveDrag(e){
+  if(!drag.on) return;
+  const rect = canvas.getBoundingClientRect();
+  ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+  _ray2.setFromCamera(ndc, camera);
+  _plane.set(new THREE.Vector3(0, 1, 0), -drag.planeY);
+  if(!_ray2.ray.intersectPlane(_plane, _hitPt)) return;
+  hitInfo.x = _hitPt.x; hitInfo.y = _hitPt.y; hitInfo.z = _hitPt.z; hitInfo.valid = true;
+  drag.obj.position.x = drag.grab.x + (_hitPt.x - drag.grab.hit.x);
+  drag.obj.position.z = drag.grab.z + (_hitPt.z - drag.grab.hit.z);
+  if(typeof drag.obj.userData.onDrag === 'function') drag.obj.userData.onDrag(drag.obj);
+}
+
+function endDrag(){
+  if(!drag.on) return;
+  const o = drag.obj;
+  drag.on = false; drag.obj = null; drag.grab = null;
+  controls.enabled = true;
+  canvas.style.cursor = '';
+  if(o && typeof o.userData.onDragEnd === 'function') o.userData.onDragEnd(o);
+}
+
+/* 屏幕点 → 目标物体所站平面上的世界坐标，写进 hitInfo */
+function recordHit(cx, cy, obj){
+  hitInfo.valid = false;
+  if(!obj) return;
+  _ray2.setFromCamera(ndcOf(cx, cy), camera);
+  _plane.set(new THREE.Vector3(0, 1, 0), -obj.position.y);
+  if(_ray2.ray.intersectPlane(_plane, _hitPt)){
+    hitInfo.x = _hitPt.x; hitInfo.y = _hitPt.y; hitInfo.z = _hitPt.z;
+    hitInfo.valid = true;
+  }
+}
+
+/* 必须用 capture 阶段抢在 OrbitControls 之前命中：它的 pointerdown
+   在构造时就挂到 canvas 上，比这里的监听先注册；同元素同阶段按注册顺序执行，
+   所以只能在祖先的捕获阶段拦，拦到就 stopPropagation，让相机完全不响应。 */
+stageEl.addEventListener('pointerdown', function(e){
+  if(e.target !== canvas || e.button !== 0) return;
+  const hits = pickAt(e.clientX, e.clientY);
+  recordHit(e.clientX, e.clientY, pickRoot(hits, 'click') || pickRoot(hits, 'drag'));
+  if(beginDrag(e)){ e.preventDefault(); e.stopPropagation(); }
+}, true);
+/* pointer 必须无条件跟踪最新位置：拖拽中也要更新。
+   updateHover 已经用 `if(drag.on) return` 挡住，不会抢提示，
+   但场景回调（"这次拖拽移动了多少"）需要真实坐标。 */
+window.addEventListener('pointermove', function(e){
+  pointer.x = e.clientX; pointer.y = e.clientY; pointer.inside = true;
+  if(drag.on) moveDrag(e);
+}, true);
+window.addEventListener('pointerup', function(){ if(drag.on) endDrag(); }, true);
+window.addEventListener('pointercancel', function(){ if(drag.on) endDrag(); }, true);
+window.addEventListener('blur', function(){ if(drag.on) endDrag(); });
+
+/* ---------------- 交互三：点击（只认"没怎么动"的那一下） ----------------
+   OrbitControls 也会吃掉左键拖动，所以不能直接拿 click 判断——
+   要自己记下 pointerdown 位置，up 时位移 <6px 才算点击，
+   否则学员转个相机就会误触发动作。 */
+const _down = {x: 0, y: 0, valid: false};
+stageEl.addEventListener('pointerdown', function(e){
+  if(e.target !== canvas || e.button !== 0) return;
+  _down.x = e.clientX; _down.y = e.clientY; _down.valid = !drag.on;
+}, true);
+stageEl.addEventListener('pointerup', function(e){
+  if(e.target !== canvas || e.button !== 0 || !_down.valid) return;
+  _down.valid = false;
+  if(Math.hypot(e.clientX - _down.x, e.clientY - _down.y) > 6) return;
+  const hits = pickAt(e.clientX, e.clientY);
+  if(!hits.length) return;
+  const o = pickRoot(hits, 'click');
+  if(o && typeof o.userData.onClick === 'function') o.userData.onClick(o);
+}, true);
+
 /* 电源网络配色（与站内 mint/brand 一致，另加一套 rai 层灰蓝） */
 const C_VDD = 0x18a07a, C_VSS = 0x7a8fa6, C_STRIPE = 0x2f7fd0,
       C_HOT = 0xd9534f, C_WARN = 0xd9901e, C_VIA = 0xb3701a,
@@ -606,19 +1156,53 @@ function pLine(mw, z, color, w){
   return edgeBox(w || 12, 0.02, 3.4, 0, mw * MW, z, color, 0.95);
 }
 
+/* ---------- 选中态：点击的结果必须走 stat()，不能直接写 #scStat ----------
+   animate 里每 220ms 会把 sc.stat() 刷进 #scStat。点击时若直接 innerHTML，
+   下一次刷新就把它盖掉了（表现为"点完闪一下又变回去"）。
+   所以点击只负责改场景自己的 sel 变量，由 stat() 负责渲染。
+   同时给被选中的物体换高亮色，让"我点了哪个"在 3D 里也留痕。 */
+function selStat(sel, fmt){
+  return function(){
+    if(!sel) return null;
+    return fmt(sel);
+  };
+}
+
 /* ---------------- 场景 1：功耗构成 ---------------- */
 function buildOverview(){
   const g = new THREE.Group();
   g.add(bx(16, 0.24, 10, 0, -0.32, 0, C_CORE, {edge:C_EDGE, eop:0.85}));
 
-  // 三根分项柱
+  /* 三块电费。每块配三件事：占多少、由什么决定、怎么降。
+     学员点柱子最想知道的是「这块贵不贵、我该动哪个旋钮」，
+     所以 stat 不报"占了 45%"这种空话，必须落到具体手段。 */
   const items = [
-    {mw: P_SW,   x: -4.6, c: 0x2f7fd0},
-    {mw: P_INT,  x: -1.6, c: 0xd9901e},
-    {mw: P_LEAK, x:  1.4, c: 0xd9534f}
+    {key:'sw', mw: P_SW, x: -4.6, c: 0x2f7fd0, n:'Switching 翻转',
+     why:'每翻转一次，负载电容从 0 充到 VDD、再放到 0，一个周期搬两次电荷',
+     cut:'降 α（门控/减少无效翻转）、降 V、降 C（缩短走线、减扇出）'},
+    {key:'int', mw: P_INT, x: -1.6, c: 0xd9901e, n:'Internal 内部',
+     why:'标准单元内部节点的充放电 + 翻转瞬间 PMOS/NMOS 同时半开的直通电流',
+     cut:'换低功耗单元、减小输入 slew（transition 越慢直通越久）'},
+    {key:'leak', mw: P_LEAK, x: 1.4, c: 0xd9534f, n:'Leakage 漏电',
+     why:'亚阈值漏电 + 栅氧隧穿，不翻转也在流，随温度和低 Vt 急剧上升',
+     cut:'换 HVT、power gating 断电、降温——降 V 对它帮助很小'}
   ];
+  /* 靶心高度取"柱高 + 一点余量"，因为三根柱高差很大（900 vs 500），
+     统一靶心会让最矮那根点到空气。pBar 的高度 = mw*MW。
+     sel 记"当前点了哪一块"，由 stat() 渲染 —— 不能直接写 #scStat。 */
+  const sel = {k: null};
   items.forEach(function(it){
-    g.add(pBar(it.mw, it.x, 0, it.c, 0, 2.0, 1.6, {edge:0x8fb0c9, eop:0.35}));
+    const bar = pBar(it.mw, it.x, 0, it.c, 0, 2.0, 1.6, {edge:0x8fb0c9, eop:0.35});
+    g.add(bar);
+    const h = it.mw * MW;
+    /* 不可见靶心：柱身只有 1.6 宽，斜看时投影更窄，直接戳柱身容易落空 */
+    const hit = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({visible:false}));
+    hit.scale.set(2.4, h + 0.6, 2.2);
+    hit.position.set(it.x, (h + 0.6) / 2, 0);
+    g.add(hit);
+    const pct = Math.round(it.mw / P_ALL * 100);
+    tag(hit, it.n + ' · <b>' + it.mw + ' mW</b>（' + pct + '%）<br>点它看这块由什么决定、怎么降',
+      {click:1, onClick:function(){ sel.k = it.key; }});
   });
 
   // 右侧叠起来的合计柱
@@ -627,7 +1211,18 @@ function buildOverview(){
     g.add(pBar(it.mw, 4.6, 0, it.c, base, 2.0, 1.6, {edge:0x8fb0c9, eop:0.35}));
     base += it.mw * MW;
   });
-  g.add(pLine(P_ALL, 0, 0x7a5cd6, 13));
+  /* 合计柱整体可点：讲清"动态 70% / 静态 30%"这条分界线在哪，
+     以及为什么先进工艺里静态那 30% 会一路涨上去。 */
+  const hitAll = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({visible:false}));
+  hitAll.scale.set(2.4, P_ALL * MW + 0.6, 2.2);
+  hitAll.position.set(4.6, (P_ALL * MW + 0.6) / 2, 0);
+  g.add(hitAll);
+  tag(hitAll, '合计柱 · <b>2000 mW</b><br>点它看动态与静态的分界',
+    {click:1, onClick:function(){ sel.k = 'all'; }});
+
+  const line = pLine(P_ALL, 0, 0x7a5cd6, 13);
+  g.add(line);
+  tag(line, '总功耗线 <b>2000 mW</b><br>散热设计要按这个数走，不是按某一根柱子');
 
   return {
     group: g,
@@ -635,7 +1230,23 @@ function buildOverview(){
             '<div style="color:#d9901e">■ Internal（内部/短路）500 mW</div>' +
             '<div style="color:#d9534f">■ Leakage（漏电）600 mW</div>' +
             '<div style="color:#7a5cd6">— 总功耗线 2000 mW</div>',
-    stat: function(){ return '总功耗 <b>2000 mW</b> · 动态 <b>1400</b>（70%）· 漏电 <b>600</b>（30%）· 最右为叠起来的合计柱'; },
+    stat: function(){
+      if(!sel.k){
+        return '总功耗 <b>2000 mW</b> · 动态 <b>1400</b>（70%）· 漏电 <b>600</b>（30%）· <b>点任意一根柱</b>看这块怎么降';
+      }
+      if(sel.k === 'all'){
+        return '合计 <b>2000 mW</b> = 动态 <b>1400</b>（70%）+ 静态 <b>600</b>（30%）<br>' +
+          '动态靠<b>降 V / 降 f / 降 α</b>，静态靠<b>换 HVT / 断电</b>——两组旋钮互不通用<br>' +
+          '工艺越先进、Vt 越低，静态那 30% 越会往上顶：28nm 以后待机功耗常和运行功耗同量级';
+      }
+      const it = items.filter(function(x){ return x.key === sel.k; })[0];
+      if(!it) return '';
+      const pct = Math.round(it.mw / P_ALL * 100);
+      const dynPct = it.key === 'leak' ? '—（属静态）' : Math.round(it.mw / P_DYN * 100) + '%';
+      return '<b>' + it.n + '</b> · <b>' + it.mw + ' mW</b> · 占总量 <b>' + pct +
+        '%</b> · 占动态 <b>' + dynPct + '</b><br>成因：' + it.why +
+        '<br>怎么降：<b>' + it.cut + '</b>';
+    },
     cam: {p: [13, 12, 19], t: [0, 3.0, 0]}
   };
 }
@@ -649,6 +1260,56 @@ function buildFormula(){
   g.add(dyn);
   let volt = 0.9, freq = 1.8;
 
+  /* 两个可拖滑块（不是柱，是"把手"）。
+     这一场要教的不是"V 越大功耗越高"（谁都知道），而是 V 是平方、
+     f 是一次方——同样按 10% 的比例调，V 那边要多跌一块。
+     滑块做成横向把手，拖动即改值；同时保留下面的 range 控件（双通道，
+     鼠标能拖、键盘也能调，滑块是给"想上手"的人准备的）。 */
+  const KNOB_W = 0.62, KNOB_H = 0.9;
+  /* 把手 ↔ 参数：x 范围 ±3.2 线性映射到参数区间。
+     V: 0.6~1.2（1 单位 ≈ 0.094 V）  f: 0.4~2.4（1 单位 ≈ 0.31 GHz）
+     ⚠ 这两个函数必须声明在使用之前：`const` 不提升，
+     放到后面会抛 ReferenceError，整个场景 build 失败、按钮点了没反应。 */
+  function knobX(v, lo, hi){ return (v - (lo + hi) / 2) / ((hi - lo) / 2) * 3.2; }
+  function xKnob(x, lo, hi){ return (lo + hi) / 2 + (x / 3.2) * ((hi - lo) / 2); }
+
+  function knob(z, color){
+    const k = new THREE.Mesh(boxGeo, matDyn(color, {r:0.4}));
+    k.scale.set(KNOB_W, KNOB_H, KNOB_W);
+    k.position.set(0, 0.45, z);
+    g.add(k);
+    // 轨道：把"可取范围"画出来，否则学员不知道能拖多远
+    g.add(bx(6.4, 0.05, 0.16, 0, 0.03, z, 0xb9cbdb, {op:0.85}));
+    return k;
+  }
+  const knobV = knob(-4.2, 0x2f7fd0);
+  const knobF = knob(4.2, 0x18a07a);
+  knobV.position.x = knobX(volt, 0.6, 1.2);
+  knobF.position.x = knobX(freq, 0.4, 2.4);
+  /* 拖完把手要同步下面的滑块；实际函数在 onEnter 里赋值（那时控件才存在） */
+  let syncSliderV = null, syncSliderF = null;
+
+  /* 拖动时把 x 夹在轨道内并按步长吸附，避免拖出范围后参数越界。
+     ⚠ 用 position.x 而不是屏幕像素增量：轨道是横向的，
+     物体位移和参数变化本来就是同一个方向，视觉与手感一致。 */
+  function readKnob(k, lo, hi, step){
+    const x = Math.max(-3.2, Math.min(3.2, k.position.x));
+    k.position.x = x;
+    const raw = xKnob(x, lo, hi);
+    return Math.max(lo, Math.min(hi, Math.round(raw / step) * step));
+  }
+
+  tag(knobV, '电压把手 · 左右拖我<br>V 是<b>平方项</b>：V 降 10%，动态功耗降约 19%', {
+    drag:1,
+    onDrag:function(){ volt = readKnob(knobV, 0.6, 1.2, 0.05); draw(); },
+    onDragEnd:function(){ if(syncSliderV) syncSliderV(volt); }
+  });
+  tag(knobF, '频率把手 · 左右拖我<br>f 是<b>一次项</b>：f 降 10%，动态功耗只降 10%', {
+    drag:1,
+    onDrag:function(){ freq = readKnob(knobF, 0.4, 2.4, 0.1); draw(); },
+    onDragEnd:function(){ if(syncSliderF) syncSliderF(freq); }
+  });
+
   function draw(){
     while(dyn.children.length) dyn.remove(dyn.children[0]);
     const kv = volt / 0.9, kf = freq / 1.8;
@@ -657,33 +1318,46 @@ function buildFormula(){
 
     dyn.add(pBar(pDynamic, -2.6, 0, 0x2f7fd0, 0, 2.0, 1.8, {edge:0x1f5f9e, eop:0.4}));
     dyn.add(pBar(pLeak, 2.6, 0, 0xd9534f, 0, 2.0, 1.8, {edge:0xa03b36, eop:0.4}));
-    dyn.add(pLine(pDynamic + pLeak, 0, 0x7a5cd6, 12));
+    const tot = pDynamic + pLeak;
+    const ln = pLine(tot, 0, 0x7a5cd6, 12);
+    dyn.add(ln);
+    /* 预算线加悬停：学员常问"这条线到底是什么" */
+    tag(ln, '合计线 <b>' + Math.round(tot) + ' mW</b><br>动态 ' + Math.round(pDynamic) +
+        ' + 漏电 ' + Math.round(pLeak));
   }
   draw();
 
   return {
     group: g,
+    /* 拖完把手要把下面的 range 滑块同步过去，否则两个控件显示的数值会打架。
+       元素是 renderControls 现场创建的，所以必须等 onEnter 之后才能找到它。 */
+    onEnter: function(){
+      const ins = ctrlsEl.querySelectorAll('input[type=range]');
+      syncSliderV = function(v){ if(ins[0]){ ins[0].value = v; ins[0].nextElementSibling.textContent = v.toFixed(2) + ' V'; } };
+      syncSliderF = function(v){ if(ins[1]){ ins[1].value = v; ins[1].nextElementSibling.textContent = v.toFixed(1) + ' GHz'; } };
+    },
     controls: [
       {
         type: 'range', label: '电压 V', min: 0.6, max: 1.2, step: 0.05, value: volt,
         fmt: function(v){ return v.toFixed(2) + ' V'; },
-        on: function(v){ volt = v; draw(); }
+        on: function(v){ volt = v; knobV.position.x = knobX(v, 0.6, 1.2); draw(); }
       },
       {
         type: 'range', label: '频率 f', min: 0.4, max: 2.4, step: 0.1, value: freq,
         fmt: function(v){ return v.toFixed(1) + ' GHz'; },
-        on: function(v){ freq = v; draw(); }
+        on: function(v){ freq = v; knobF.position.x = knobX(freq, 0.4, 2.4); draw(); }
       }
     ],
     legend: '<div style="color:#2f7fd0">■ 动态功耗 ∝ V²·f</div>' +
             '<div style="color:#d9534f">■ 漏电 ∝ V（近似线性）</div>' +
-            '<div style="color:#7a5cd6">— 合计</div>',
+            '<div style="color:#7a5cd6">— 合计</div>' +
+            '<div style="color:#9fb2c6">▪ 底部两个把手可左右拖</div>',
     stat: function(){
       const kv = volt / 0.9, kf = freq / 1.8;
       const pd = Math.round(P_DYN * kv * kv * kf), pl = Math.round(P_LEAK * kv);
       return '动态 <b>' + pd + ' mW</b> · 漏电 <b>' + pl + ' mW</b> · 合计 <b>' +
              (pd + pl) + ' mW</b> · 相对名义 <b>' +
-             Math.round((pd + pl) / P_ALL * 100) + '%</b>';
+             Math.round((pd + pl) / P_ALL * 100) + '%</b> · <b>拖底部把手试</b>';
     },
     cam: {p: [11, 11, 17], t: [0, 3.0, 0]}
   };
@@ -702,9 +1376,21 @@ function buildAlpha(){
     {a: 0.02, x:  4.7, c: 0x9fb2c6, n: 'const'}
   ];
   const bars = [];
+  const DESC = {
+    clock: '时钟网络 · α=2.0<br>一个周期<b>翻两次</b>（上升沿 + 下降沿），所以 α 的上限是 2，不是 1<br>这也是时钟树为什么吃掉 20~40% 动态功耗',
+    bus: '总线 · α=0.3<br>有没有数据在传差很多，<b>只能靠真实波形统计</b>——拍经验值最不准的就是这一类',
+    data: '数据通路 · α=0.15<br>取决于跑什么程序：跑满和待机差一个数量级，这也是为什么要按场景分别出报告',
+    const: '常数 / 复位 · α≈0<br>永不翻转，<b>动态功耗接近 0 但仍付漏电</b><br>这正是先进工艺里漏电越来越贵的原因'
+  };
   items.forEach(function(it){
     const m = pBar(it.a * 300, it.x, 0, it.c, 0, 1.9, 1.6, {edge:0x8fb0c9, eop:0.3});
     g.add(m);
+    const h = it.a * 300 * MW;
+    const hit = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({visible:false}));
+    hit.scale.set(2.2, Math.max(0.5, h) + 0.5, 2.0);
+    hit.position.set(it.x, (Math.max(0.5, h) + 0.5) / 2, 0);
+    g.add(hit);
+    tag(hit, DESC[it.n]);
     bars.push({mesh: m, base: it.a, unit: it.a * 300});
   });
 
@@ -758,8 +1444,12 @@ function buildShort(){
   g.add(bx(4.4, 0.26, 0.80, 0, 0.13, 0, C_VSS, {edge:0x55677a, eop:0.7}));
 
   // PMOS / NMOS（实心，结构清晰）
-  g.add(bx(1.9, 0.90, 1.30, 0, 3.35, 0, 0x2f7fd0, {edge:0x1c5a99, eop:0.75}));
-  g.add(bx(1.9, 0.90, 1.30, 0, 1.05, 0, 0x7a5cd6, {edge:0x57419b, eop:0.75}));
+  const pmos = bx(1.9, 0.90, 1.30, 0, 3.35, 0, 0x2f7fd0, {edge:0x1c5a99, eop:0.75});
+  g.add(pmos);
+  tag(pmos, 'PMOS（上管）<br>栅压越低越导通。Vin 接近 0 时它全开，把输出拉到 VDD');
+  const nmos = bx(1.9, 0.90, 1.30, 0, 1.05, 0, 0x7a5cd6, {edge:0x57419b, eop:0.75});
+  g.add(nmos);
+  tag(nmos, 'NMOS（下管）<br>栅压越高越导通。Vin 接近 1 时它全开，把输出拉到 VSS');
 
   // 源极引线 + 中间漏极节点
   g.add(bx(0.50, 0.34, 0.50, 0, 3.89, 0, C_VDD, {edge:0x0b604c, eop:0.6}));
@@ -787,6 +1477,8 @@ function buildShort(){
   const path = new THREE.Mesh(boxGeo, mPath);
   path.position.set(0, 2.10, PATH_Z);
   g.add(path);
+  tag(path, 'VDD → VSS 直通电流<br>两只管子<b>同时半开</b>时，电流不经过任何负载直接从电源流到地<br>' +
+      '它算在 lib 的 internal_power 里，<b>不要再单独加一次</b>');
 
   const dashes = [];
   for(let i = 0; i < 7; i++){
@@ -889,9 +1581,21 @@ function buildLeak(){
     while(dyn.children.length) dyn.remove(dyn.children[0]);
     // 温度系数：每升 25℃ 漏电约翻一倍（指数）
     const tf = Math.pow(2, (temp - 25) / 25);
+    const DESC = {
+      LVT: '低阈值 · 快但最漏<br>速度换来的代价全在这里：同样温度下它的漏电是 HVT 的 <b>16 倍</b>',
+      SVT: '标准阈值 · 折中<br>关键路径用 LVT 追速度，非关键路径尽量退到 SVT / HVT',
+      HVT: '高阈值 · 慢但省<br>漏电只有 LVT 的 <b>6%</b>，代价是延迟大约慢 30~50%'
+    };
     KINDS.forEach(function(K){
       const mw = Math.round(600 * K.k * tf);
-      dyn.add(pBar(mw, K.x, 0, K.c, 0, 2.0, 1.8, {edge:0x8fb0c9, eop:0.3}));
+      const bar = pBar(mw, K.x, 0, K.c, 0, 2.0, 1.8, {edge:0x8fb0c9, eop:0.3});
+      dyn.add(bar);
+      const h = mw * MW;
+      const hit = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({visible:false}));
+      hit.scale.set(2.3, Math.max(0.5, h) + 0.5, 2.1);
+      hit.position.set(K.x, (Math.max(0.5, h) + 0.5) / 2, 0);
+      dyn.add(hit);
+      tag(hit, '<b>' + K.n + '</b> · 漏电 <b>' + mw + ' mW</b>（' + temp + '℃）<br>' + DESC[K.n]);
     });
     dyn.add(pLine(600, 0, 0x7a5cd6, 11));
   }
@@ -932,6 +1636,7 @@ function buildDensity(){
   function rnd01(){ seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
 
   const bars = [];
+  const sel = {cell: null};
   const start = -(N - 1) * step / 2;
   for(let i = 0; i < N; i++){
     for(let j = 0; j < N; j++){
@@ -947,6 +1652,19 @@ function buildDensity(){
       g.add(b);
       const t = Math.min(1, Math.max(0, (dens - 0.4) / 0.9));
       m.color.set(0x18a07a).lerp(new THREE.Color(0xd9534f), t);
+      /* 逐格悬停：这是全场信息密度最高的一格数据，只看颜色深浅猜不出数值。
+         格子小（step*0.7 ≈ 1.19），单独放大靶心避免指针从缝里落空。 */
+      const hit = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({visible:false}));
+      hit.scale.set(step, h + 0.3, step);
+      hit.position.set(x, (h + 0.3) / 2, z);
+      g.add(hit);
+      const lvl = dens > 0.9 ? '<b style="color:#d9534f">热点</b>' :
+                  dens > 0.55 ? '偏热' : '正常';
+      tag(hit, '密度 <b>' + dens.toFixed(2) + ' W/mm²</b> · ' + lvl +
+          '<br>（gcell #' + (i * N + j + 1) + '，距核心中心 ' + d.toFixed(1) + ' 格）',
+        {click:1, onClick:(function(dd, hh, xi, zj){
+          return function(){ sel.cell = {d: dd, h: hh, i: xi, j: zj}; };
+        })(dens, h, i, j)});
       bars.push({dens: dens});
     }
   }
@@ -960,8 +1678,18 @@ function buildDensity(){
     stat: function(){
       let hot = 0, mx = 0;
       bars.forEach(function(b){ if(b.dens > 0.9) hot++; mx = Math.max(mx, b.dens); });
+      if(sel.cell){
+        const c = sel.cell, over = c.d - 1.0;
+        return '这一格 <b>' + c.d.toFixed(2) + ' W/mm²</b> · ' +
+          (over > 0 ? '<b style="color:#d9534f">超 1 W/mm² 上限 ' + (over * 100).toFixed(0) + '%</b>'
+                    : '在限额内（余量 ' + Math.round((1.0 - c.d) * 100) + '%）') +
+          ' · 位置（' + c.i + ', ' + c.j + '）<br>' +
+          (over > 0
+            ? '降它的三招：<b>散开单元</b>（挪到周边）、<b>降 α</b>（这片少翻转）、<b>插 thermal via</b> 引到散热层'
+            : '密度不高也要看邻居：<b>热靠传导扩散</b>，旁边贴着热点，这一格也会被烤上去');
+      }
       return '热点区域 <b>' + hot + '</b> 个 gcell · 峰值密度 ≈ <b>' + mx.toFixed(2) +
-             ' W/mm²</b> · 总功耗不高但局部过热';
+             ' W/mm²</b> · 总功耗不高但局部过热 · <b>悬停看每格、点击看单格详情</b>';
     },
     cam: {p: [16, 15, 19], t: [0, 1.4, 0]}
   };
@@ -972,7 +1700,17 @@ function buildGating(){
   const g = new THREE.Group();
   g.add(bx(20, 0.24, 12, 0, -0.32, 0, C_CORE, {edge:C_EDGE, eop:0.85}));
 
-  let on = true;
+  /* 4 条时钟枝各自独立可控。
+     原来的设计是"一根总开关"，学员只能看到全开/全关两个状态，
+     但 clock gating 真正的工程问题是**粒度**：一颗 ICG 管多少 FF 才划算。
+     做成逐枝可控后，"关掉一对"与"全关"的功耗差就成了可以反复试的实验。 */
+  const BR = [
+    {bz: -3.2, n: '图形子块', mw: 168},
+    {bz: -1.2, n: 'DSP 子块', mw: 152},
+    {bz:  0.8, n: '总线桥',   mw: 118},
+    {bz:  2.8, n: '控制逻辑', mw: 102}
+  ];
+  const off = BR.map(function(){ return false; });   // 每条枝是否已门控
   const dyn = new THREE.Group();
   g.add(dyn);
 
@@ -980,57 +1718,98 @@ function buildGating(){
   const barG = new THREE.Group();
   g.add(barG);
 
+  /* 每条枝的 FF 与连线都单独存引用，改状态时只改它们的材质/可见性，
+     不能清空重建 —— 重建会让悬停靶心和拖拽对象失效（STA 那轮踩过）。 */
+  const branchMeshes = [];
+  const branchWires = [];
+
   function drawTree(){
     // 时钟源
-    dyn.add(bx(1.0, 1.0, 1.0, -8.6, 3.4, 0, 0x2c4a63, {edge:0x446b8c, eop:0.6}));
+    g.add(bx(1.0, 1.0, 1.0, -8.6, 3.4, 0, 0x2c4a63, {edge:0x446b8c, eop:0.6}));
     // ICG
     const icg = bx(1.0, 1.0, 1.0, -6.4, 3.4, 0, 0xd9901e, {edge:0x9a6a12, eop:0.5});
-    dyn.add(icg);
-    dyn.add(polyline([[-8.1, 3.4, 0], [-6.9, 3.4, 0]], 0x18a07a, 0.9));
+    g.add(icg);
+    tag(icg, 'ICG 门控单元<br>使能为 0 时它<strong>不再往外送时钟沿</strong>，' +
+        '下游 FF 就不翻转了<br>它自己仍然带电，所以只能省动态、省不了漏电');
+    g.add(polyline([[-8.1, 3.4, 0], [-6.9, 3.4, 0]], 0x18a07a, 0.9));
 
-    // 4 条分支 × 5 个 FF
-    [-3.2, -1.2, 0.8, 2.8].forEach(function(bz){
-      dyn.add(polyline([[-5.9, 3.4, 0], [-5.0, 2.9, bz * 0.5], [3.0, 2.9, bz * 0.5]], 0x18a07a, 0.55));
+    BR.forEach(function(b, bi){
+      const wire = polyline([[-5.9, 3.4, 0], [-5.0, 2.9, b.bz * 0.5], [3.0, 2.9, b.bz * 0.5]], 0x18a07a, 0.55);
+      g.add(wire);
+      branchWires.push(wire);
+      const meshes = [];
       for(let i = 0; i < 5; i++){
         const x = -4.0 + i * 1.7;
-        dyn.add(polyline([[x, 2.9, bz * 0.5], [x, 0.9, bz * 0.5]], 0x0e7c63, 0.3));
-        const m = matDyn(on ? 0x7d9cb9 : 0xc6d2de);
+        g.add(polyline([[x, 2.9, b.bz * 0.5], [x, 0.9, b.bz * 0.5]], 0x0e7c63, 0.3));
+        const m = matDyn(0x7d9cb9);
         const ff = new THREE.Mesh(boxGeo, m);
         ff.scale.set(1.0, 0.6, 1.0);
-        ff.position.set(x, 0.3, bz * 0.5);
-        dyn.add(ff);
+        ff.position.set(x, 0.3, b.bz * 0.5);
+        g.add(ff);
+        meshes.push(m);
       }
+      branchMeshes.push(meshes);
+      /* 整条枝的点击靶心：一条水平板罩住 5 个 FF。
+         不能逐个 FF 点（学员不知道"点一个等于关整枝"），
+         也不能只点 ICG（那条枝的归属不明确）。 */
+      const hit = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({visible:false}));
+      hit.scale.set(8.0, 1.2, 1.3);
+      hit.position.set(-0.4, 0.6, b.bz * 0.5);
+      g.add(hit);
+      tag(hit, b.n + ' · 5 个 FF · <b>' + b.mw + ' mW</b><br>点它切换这一枝的时钟开关',
+        {click:1, onClick:function(){ off[bi] = !off[bi]; applyTree(); }});
     });
+  }
+
+  /* 只改状态，不重建 */
+  function applyTree(){
+    BR.forEach(function(b, bi){
+      const dark = off[bi];
+      branchMeshes[bi].forEach(function(m){ m.color.set(dark ? 0xc6d2de : 0x7d9cb9); });
+      branchWires[bi].visible = !dark;
+    });
+    drawBars();
+  }
+
+  function savedMw(){
+    let s = 0;
+    BR.forEach(function(b, i){ if(off[i]) s += b.mw; });
+    return s;
   }
 
   function drawBars(){
     while(barG.children.length) barG.remove(barG.children[0]);
-    const before = 1400, after = 860;
+    const before = 1400, saved = savedMw(), after = before - saved;
     barG.add(pBar(before, 6.4, -2.4, 0x9fb2c6, 0, 2.2, 1.6, {edge:0x6f8ea6, eop:0.4}));
     barG.add(pBar(after,  6.4,  2.4, 0x18a07a, 0, 2.2, 1.6, {edge:0x0e7c63, eop:0.4}));
-    barG.add(pLine(before, 0, 0xc3d3e2, 20));
+    const ln = pLine(before, 0, 0xc3d3e2, 20);
+    barG.add(ln);
+    tag(pBar(before, 6.4, -2.4, 0x9fb2c6, 0, 2.2, 1.6, {edge:0x6f8ea6, eop:0.4}),
+        '门控前 <b>1400 mW</b><br>全场动态功耗基准');
+    tag(pBar(after, 6.4, 2.4, 0x18a07a, 0, 2.2, 1.6, {edge:0x0e7c63, eop:0.4}),
+        '门控后 <b>' + after + ' mW</b><br>省下 <b>' + saved + ' mW</b>（↓' +
+        Math.round(saved / before * 100) + '%）· <b>漏电一分没少</b>');
   }
 
-  function redraw(){
-    while(dyn.children.length) dyn.remove(dyn.children[0]);
-    drawTree();
-    drawBars();
-  }
-  redraw();
+  drawTree();
+  applyTree();
 
   return {
     group: g,
-    controls: [{
-      type: 'toggle', label: '使能（关掉子树时钟）', value: true,
-      on: function(v){ on = v; redraw(); }
-    }],
     legend: '<div style="color:#d9901e">■ ICG 门控单元</div>' +
             '<div style="color:#7d9cb9">■ 子树 FF（翻转中）</div>' +
             '<div style="color:#c6d2de">■ FF（时钟已关断）</div>' +
-            '<div style="color:#18a07a">■ 门控后动态功耗</div>',
+            '<div style="color:#18a07a">■ 门控后动态功耗</div>' +
+            '<div style="color:#9fb2c6">▪ 点任意一条时钟枝切换</div>',
     stat: function(){
-      return on ? '时钟开启 · 20 个 FF 全翻转 · 动态功耗 <b>1400 mW</b>'
-                : '时钟关断 · 子树停止翻转 · 动态功耗 <b style="color:#18a07a">860 mW</b>（↓39%）· 漏电仍在';
+      const saved = savedMw(), after = 1400 - saved;
+      if(!saved){
+        return '时钟全开 · 20 个 FF 全翻转 · 动态功耗 <b>1400 mW</b> · <b>点任一条时钟枝</b>试门控';
+      }
+      const n = off.filter(Boolean).length;
+      return '已门控 <b>' + n + '/4</b> 条枝 · 动态 <b>1400 → <span style="color:#18a07a">' +
+        after + ' mW</b></span>（↓' + Math.round(saved / 1400 * 100) +
+        '%）· 漏电仍是 <b>600 mW</b> —— 门控省不了漏电';
     },
     cam: {p: [16, 13, 21], t: [0, 1.8, 0]}
   };
@@ -1047,17 +1826,34 @@ function buildPeak(){
   const avg = Math.round(V.reduce(function(a, b){ return a + b; }, 0) / V.length);
 
   const bars = [];
+  const sel = {bar: null};
   const start = -(V.length - 1) * 0.82 / 2;
   V.forEach(function(mw, i){
     const c = mw > 1800 ? 0xd9534f : 0x2f7fd0;
     const b = pBar(mw, start + i * 0.82, 0, c, 0, 0.58, 1.8, {tr:1, op:0.9});
     g.add(b);
+    /* 逐根可点。这 20 根柱是整场唯一"有波动"的数据，
+       但它们的价值不在单根数值，而在「同一个芯片，散热和供电要按不同高度看」。
+       所以点任意一根都要报三件事：这一刻多少、相对平均多少倍、该按它还是按平均布线。 */
+    const hit = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({visible:false}));
+    hit.scale.set(0.82, mw * MW + 0.5, 1.9);
+    hit.position.set(start + i * 0.82, (mw * MW + 0.5) / 2, 0);
+    g.add(hit);
+    const isPeak = mw > 1800;
+    tag(hit, '第 <b>' + (i + 1) + '</b> 个时间片 · <b>' + mw + ' mW</b>' +
+        '<br>平均 ' + avg + ' mW，这是它的 <b>' + (mw / avg).toFixed(2) + '×</b>' +
+        (isPeak ? ' · <b style="color:#d9534f">burst 窗口</b>' : ''),
+      {click:1, onClick:(function(v, idx, pk){
+        return function(){ sel.bar = {v: v, i: idx, pk: pk}; };
+      })(mw, i, isPeak)});
     bars.push(b);
   });
   // 平均线
   g.add(pLine(avg, 0, 0x7a5cd6, 17));
+  tag(pLine(avg, 0, 0x7a5cd6, 17), '平均线 <b>' + avg + ' mW</b><br>散热设计按这条线：热惯性大，短时尖峰烤不热硅片');
   // 峰值线
   g.add(pLine(2560, 0, 0xd9534f, 17));
+  tag(pLine(2560, 0, 0xd9534f, 17), '峰值线 <b>2560 mW</b><br>供电网络与去耦电容按这条线：差这一点就去耦不够、电压被拽下去');
 
   return {
     group: g,
@@ -1065,8 +1861,16 @@ function buildPeak(){
             '<div style="color:#d9534f">■ 峰值窗口（burst）</div>' +
             '<div style="color:#7a5cd6">— 平均功耗线</div>',
     stat: function(){
+      if(sel.bar){
+        const b = sel.bar;
+        return '第 <b>' + (b.i + 1) + '</b> 个时间片 · 瞬时 <b>' + b.v + ' mW</b> · ' +
+          '是平均值的 <b>' + (b.v / avg).toFixed(2) + '×</b><br>' +
+          (b.pk
+            ? '<b style="color:#d9534f">这就是 burst</b>：一段连续的满载窗口。<b>散热</b>看平均（热惯性大，微秒级尖峰烤不热硅片）；<b>供电与去耦电容</b>必须看这个尖峰——电源来不及补电荷，电压被拽下去（droop），低到一定程度直接复位'
+            : '常态片：接近平均值。散热按这一档算没错，但<b>不能只按它布线</b>——真正决定去耦电容的是旁边那几根 burst 柱');
+      }
       return '平均 <b>' + avg + ' mW</b> · 峰值 <b style="color:#d9534f">2560 mW</b> · 峰值/平均 <b>' +
-             (2560 / avg).toFixed(1) + '×</b> · 散热按平均值、去耦电容按峰值算';
+             (2560 / avg).toFixed(1) + '×</b> · 散热按平均值、去耦电容按峰值算 · <b>点任意一根柱</b>看这一刻';
     },
     cam: {p: [13, 11, 19], t: [0, 4.4, 0]}
   };
@@ -1083,6 +1887,8 @@ function buildPgate(){
   // switch cell（header）
   const sw = bx(1.5, 0.85, 1.5, -6.6, 3.55, 0, C_WARN, {edge:0xa06c10, eop:0.8});
   g.add(sw);
+  tag(sw, 'switch cell（header switch）<br>它就是那颗<b>物理断电器</b>：sleep=1 时把整个域从 VDD 上摘下来<br>' +
+      '注意它是"接在电源轨上的开关"，不是逻辑门 —— 所以断电后域内电压会慢慢漏掉');
   g.add(bx(0.34, 0.55, 0.34, -6.6, 4.36, 0, C_VDD, {tr:true, op:0.9}));
 
   // 被门控的域
@@ -1108,11 +1914,16 @@ function buildPgate(){
   // isolation cell（域边界）
   const iso = bx(0.85, 0.66, 1.5, 3.3, 0.33, 0.6, 0x8fa6bb, {edge:0x6f8ea6, eop:0.9});
   g.add(iso);
+  tag(iso, 'isolation cell · 隔离单元<br>domain 断电后，它的输出会<b>浮空变成 X</b>，' +
+      '这个 X 顺着信号线传到下游常开域，会让下游也跟着乱<br>' +
+      'isolation 的作用是把输出<b>钳在 0（或 1）</b>，哪怕域内已经没电');
   g.add(bx(3.4, 0.16, 0.16, 5.5, 0.52, 0.6, C_VDD, {tr:true, op:0.75}));
 
   // retention FF
   const ret = bx(0.95, 0.6, 0.95, -3.4, 0.45, 2.4, 0x7a5cd6, {edge:0x57419b, eop:0.85});
   g.add(ret);
+  tag(ret, 'retention FF · 保持寄存器<br>它有一路<b>常开的影子电源</b>：主电源断了，' +
+      '它靠极小的一条通路记住 1 bit<br>代价是面积与漏电 —— 所以只给"必须记住"的状态用');
 
   // 浮空标记（输出 X）
   const mX = matDyn(C_HOT, {tr:true, op:0.0});
@@ -1186,12 +1997,30 @@ function buildDvfs(){
 
   function draw(){
     while(dyn.children.length) dyn.remove(dyn.children[0]);
+    const DESC = [
+      '峰值档 · 电压最高、频率最高<br>功耗是 Standby 的 <b>10 倍</b> —— 这也是为什么手机打个游戏就烫',
+      '标称档 · 日常运行<br>注意它已比 Turbo 低 47%：<b>V 从 1.05→0.90、f 从 2.4→1.8</b>，两个一起降才有这个效果',
+      '低功耗档 · 看视频/听歌<br>降到这里之后，<b>静态功耗开始占主导</b>，再降频收益就很小了',
+      '待机档 · 屏幕关着<br>只剩 <b>200 mW</b>，其中大部分是常开域的漏电，动态几乎为零'
+    ];
     MODES.forEach(function(M, i){
       const hi = i === pick;
-      dyn.add(pBar(M.p, -4.5 + i * 3.0, 0, M.c, 0, 2.4, 2.0,
-                   {edge:0x8fb0c9, eop:0.3, tr:!hi, op:hi ? 1 : 0.35}));
+      const bar = pBar(M.p, -4.5 + i * 3.0, 0, M.c, 0, 2.4, 2.0,
+                   {edge:0x8fb0c9, eop:0.3, tr:!hi, op:hi ? 1 : 0.35});
+      dyn.add(bar);
+      const h = M.p * MW;
+      const hit = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({visible:false}));
+      hit.scale.set(2.8, h + 0.6, 2.4);
+      hit.position.set(-4.5 + i * 3.0, (h + 0.6) / 2, 0);
+      dyn.add(hit);
+      tag(hit, '<b>' + M.n + '</b> · ' + M.v.toFixed(2) + ' V / ' + M.f + ' GHz<br>' +
+          '功耗 <b>' + M.p + ' mW</b> · 相对 Turbo <b>' + Math.round(M.p / 2000 * 100) + '%</b><br>' +
+          DESC[i],
+        {click:1, onClick:(function(k){ return function(){ pick = k; draw(); }; })(i)});
     });
-    dyn.add(pLine(2000, 0, 0x7a5cd6, 13));
+    const ln = pLine(2000, 0, 0x7a5cd6, 13);
+    dyn.add(ln);
+    tag(ln, 'Turbo 基准线 <b>2000 mW</b><br>看四档柱高对比：降档不是线性的，<b>V²·f 一起降才快</b>');
   }
   draw();
 
@@ -1349,6 +2178,9 @@ function setScene(key){
   scNameEl.textContent = SCENES[key].title;
   scCapEl.textContent = SCENES[key].cap;
   renderControls(sc);
+  /* onEnter 必须在 renderControls 之后调：滑块等控件元素是它现场创建的，
+     提前调会和 STA 一样踩「findSlider 拿到 null、同步静默失效」的坑。 */
+  if(typeof sc.onEnter === 'function') sc.onEnter();
   const fr = frameFor(sc, sc.cam);
   flyTo(fr.p, fr.t);
 
@@ -1392,6 +2224,7 @@ window.addEventListener('resize', resize);
 
 let prev = performance.now();
 let statClock = 0;
+let hoverClock = 0;
 
 function animate(now){
   const dt = Math.min(now - prev, 60);
@@ -1411,6 +2244,11 @@ function animate(now){
 
   controls.update();
   renderer.render(scn, camera);
+
+  /* 悬停拾取有 90ms 节流：raycast + 改 DOM 每个 pointermove 都做会掉帧，
+     而且手指划过时提示闪得看不清。 */
+  hoverClock += dt;
+  if(hoverClock > 90){ hoverClock = 0; updateHover(); }
 
   statClock += dt;
   if(statClock > 220){
@@ -1471,6 +2309,34 @@ requestAnimationFrame(function(t){ prev = t; animate(t); });
       a: 1,
       s: 's-alpha',
       e: '随机向量的翻转率远高于真实工作负载（真实数据有很强的相关性）。报出来的功耗偏高，会逼着设计做不必要的降频或加面积。signoff 必须用真实场景波形。'
+    },
+    {
+      q: '28nm 及以下工艺做时序/功耗签核时，SS 角的最坏工作点通常出现在哪个温度？',
+      o: ['125℃（高温）', '85℃', '−40℃（低温）', '0℃'],
+      a: 2,
+      s: 's-leak',
+      e: '这就是温度反转。低温下阈值电压升高、驱动电流减小，延迟反而变大，所以 SS 角的最坏点在 −40℃ 附近。正确做法是角成对配：FF+高温看漏电与 hold，SS+低温看 setup 与驱动。只跑 125℃ 的 SS 角会漏掉真正的最坏情况。'
+    },
+    {
+      q: 'power gating 中 isolation cell 和 retention FF 分别解决什么问题？',
+      o: ['都解决断电后状态丢失', 'isolation 防止输出浮空污染下游，retention 保住域内状态', 'isolation 省漏电，retention 省动态', '两者都只在唤醒瞬间起作用'],
+      a: 1,
+      s: 's-pgate',
+      e: 'isolation 装在域边界，把断电域的输出钳到固定电平——不加的话输出浮空成 X，顺着信号线传到下游常开域会让下游也乱。retention FF 在域内部，靠常开影子电源记住关键寄存器的值。一个保护下游，一个保护自己。'
+    },
+    {
+      q: '一颗芯片平均功耗 300 mW、瞬时峰值 1.2 W（PAR=4×），这个比值偏大的直接代价是什么？',
+      o: ['散热方案要按 1.2 W 设计，成本明显上升', '电源网络与 decap 必须按 1.2 W 铺，面积按最坏情况付', '平均功耗会随之上浮', '没有额外代价，只要散热够就行'],
+      a: 1,
+      s: 's-peak',
+      e: '散热按平均（热惯性大，微秒级尖峰烤不热硅片），所以散热不用按 1.2 W 做；但供电网络、switch cell 尺寸、去耦电容都必须扛住 1.2 W 的瞬时电流，这部分面积和成本是按最坏情况付的。PAR 太大的正解不是降峰值，而是把 burst 摊平（错峰启动、限制同时翻转的模块）。'
+    },
+    {
+      q: 'multi-Vt 策略里，为什么优先把非关键路径换成 HVT 而不是把关键路径换成 ULVT？',
+      o: ['ULVT 库通常不提供', '非关键路径数量占绝大多数，换下来的漏电收益总量远大于少数关键路径', 'ULVT 会显著增加面积', '关键路径换 ULVT 不影响时序'],
+      a: 1,
+      s: 's-leak',
+      e: '关键路径通常只占单元总数的百分之几，就算全换 ULVT，省下的漏电也有限；而非关键路径占绝大多数，从 LVT 退到 HVT 漏电只有原来的 6%，收益总量大得多，而且时序余量本来就够。这就是 leakage-aware Vt swapping 的基本原则：按时序余量分配，不是按重要性分配。'
     }
   ];
 
