@@ -73,6 +73,31 @@ html,body{margin:0;padding:0;background:var(--bg);color:var(--tx);
   background:linear-gradient(90deg,#2fbf8f,#d9901e,#d9534f)}
 .hint{position:absolute;left:24px;bottom:74px;z-index:3;pointer-events:none;
   font:400 10.5px/1 var(--mono);color:#a3b4c6;letter-spacing:.06em}
+/* 悬停说明气泡。
+   ⚠ 类名必须叫 .hotTip，绝不能叫 .tip —— 正文里那些提示卡片的 class 是
+   "card tip"，而类选择器按 token 匹配，`.tip` 会连它们一起命中，把
+   position:absolute / opacity:0 / white-space:nowrap 灌进正文卡片。
+   后果极隐蔽：卡片被抽离文档流且完全透明（看不出少了一块），内部的 nowrap
+   还会把 section 撑到 1000px+ 宽，被 .doc 的 overflow-x:hidden 裁掉右半边。
+   已有五门课踩过这个坑，见 3D-交互骨架坑表.md。 */
+.hotTip{position:absolute;z-index:6;pointer-events:none;opacity:0;
+  transform:translate(-50%,-142%);transition:opacity .12s;
+  font:500 11.5px/1.5 var(--mono);color:#0f2438;white-space:normal;
+  background:rgba(255,255,255,.97);border:1px solid #c3d4e4;border-radius:9px;
+  padding:7px 11px;box-shadow:0 4px 16px rgba(24,44,66,.14);max-width:300px;
+  text-align:left;line-break:auto;overflow-wrap:break-word}
+.hotTip.on{opacity:1}
+.hotTip::after{content:'';position:absolute;left:50%;top:100%;transform:translateX(-50%);
+  border:6px solid transparent;border-top-color:rgba(255,255,255,.97)}
+#stage.grabbable #cv{cursor:grab}
+/* 讲义里的「这一场怎么玩」卡片：告诉学员点哪、拖哪、看什么。
+   光有场景导语（cap）学员不知道能上手。 */
+.card.play{border-color:rgba(47,127,208,.34);background:#f5f9fe}
+.card.play h4{color:#2f7fd0}
+.card.play ol{margin:0;padding-left:19px;font-size:13.5px;line-height:1.75}
+.card.play li{margin-bottom:5px}
+.card.play li:last-child{margin-bottom:0}
+.card p:last-child,.card ul:last-child,.card ol:last-child{margin-bottom:0}
 .loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
   font:500 12px/1 var(--mono);color:var(--mut);letter-spacing:.14em;z-index:2}
 
@@ -202,8 +227,9 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
 
     <div class="scenePick" id="scenePick"></div>
     <div class="ctrls" id="ctrls"></div>
-    <div class="hint">拖拽旋转 · 滚轮缩放 · 右键平移</div>
+    <div class="hint">拖拽旋转 · 滚轮缩放 · 右键平移 · 悬停看数值</div>
     <div class="legend" id="legend"></div>
+    <div class="hotTip" id="tip"></div>
   </aside>
 
   <!-- ============ 文档 ============ -->
@@ -219,6 +245,16 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
       <div class="kicker">01 / 定义与定位</div>
       <h2>综合到底在做什么</h2>
       <p class="lead">综合（synthesis）= <strong>把寄存器传输级描述，在给定工艺库与约束下，映射成门级网表</strong>。它不是「翻译」，因为同一个 <code>a+b</code> 有几十种门级实现：串行进位还是超前进位、几级逻辑、多大驱动的单元，全由综合工具权衡。</p>
+
+      <div class="card play">
+        <h4>这一场怎么玩</h4>
+        <ol>
+          <li><strong>从左往右看五段</strong>：RTL → elaborate → GTECH → map → netlist。灰阶越深表示越接近真实硬件。</li>
+          <li><strong>逐个点这五段</strong>，下方会报三件事：<em>这一段手上有什么</em>、<em>还没有什么</em>、<em>点它该查什么</em>。</li>
+          <li>重点对比第 1 段和第 5 段：同样是「一份描述」，前者没有面积没有延迟，后者每个门都对应库里的一个具体单元。</li>
+          <li>看完一段再点一次可以取消选中，选中时上方那条红线会跟着移动。</li>
+        </ol>
+      </div>
 
       <table>
         <thead><tr><th>输入</th><th>内容</th><th>缺了会怎样</th></tr></thead>
@@ -246,12 +282,53 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <span>CTS / routing</span>
       </div>
       <p>注意它在 DFT 之前：综合出的是<strong>纯功能网表</strong>，scan chain 是后面才插进去的。所以综合阶段的时序分析里没有 scan mux，插完 DFT 后时序会变差一点，这个差值要在预算里留出来。</p>
+
+      <h3>低功耗设计多一份输入：power intent（UPF）</h3>
+      <p>如果这颗芯片有电源域（power domain）——比如一块常开的 always-on 逻辑加几块可以断电的运算块——那综合的输入就不止四样，还要加一份 <strong>UPF</strong>（Unified Power Format，IEEE 1801）。它描述的不是「要跑多快」，而是「谁能断电」：</p>
+      <table>
+        <thead><tr><th>UPF 里写什么</th><th>命令</th><th>综合据此做什么</th></tr></thead>
+        <tbody>
+          <tr><td>电源域划分</td><td><code>create_power_domain PD_CPU</code></td><td>按域决定每个单元用哪种电源轨</td></tr>
+          <tr><td>域内电源网络</td><td><code>create_supply_net VDD_CPU</code></td><td>决定是否需要 level shifter / isolation cell</td></tr>
+          <tr><td>断电时的隔离策略</td><td><code>set_isolation</code> / <code>set_isolation_control</code></td><td><strong>自动插入 isolation cell</strong>（钳位到 0/1，防浮空信号传出去）</td></tr>
+          <tr><td>跨域电平匹配</td><td><code>set_level_shifter</code></td><td>域间电压不同时插 level shifter</td></tr>
+          <tr><td>保持寄存器</td><td><code>set_retention</code></td><td>断电域里的关键状态用 retention flop（带备份电源）</td></tr>
+        </tbody>
+      </table>
+      <p><strong>为什么这件事必须在综合做，不能到 PR 再补</strong>：isolation cell、level shifter、retention flop 都是<b>真实的门</b>，占面积、占时序预算、还改变网表结构。等 PR 阶段才发现要插几百个 isolation，面积和时序全部要重算。<strong>UPF 给的是一份「结构需求」，它和 SDC 给的「性能需求」是同一层级的东西</strong>。</p>
+
+      <div class="card tip">
+        <h4>怎么判断这颗芯片要不要 UPF</h4>
+        <p>只要出现下面任一情况就必须有：① 有多个电源电压；② 有可以断电的模块（DVFS、待机断电）；③ 有常开域（RTC、唤醒逻辑）。<strong>只有单一电源、全程不断电的设计才不需要</strong>——这也是为什么很多小芯片完全没碰过 UPF，一上 SoC 项目就完全看不懂综合脚本。</p>
+      </div>
+
+      <h3>还有一类「看不见的输入」：synthetic library</h3>
+      <p>写 <code>a * b</code> 或 <code>a + b</code> 时，库里并没有一个叫「32 位乘法器」的单元。这类**运算器是由工具现搭出来的**，它用的模板库叫 <strong>synthetic library</strong>（Synopsys 里叫 <strong>DesignWare</strong>，Genus 对应 <code>DP</code> 数据通路库）。</p>
+      <table>
+        <thead><tr><th>RTL 写法</th><th>工具选什么实现</th><th>差多少</th></tr></thead>
+        <tbody>
+          <tr><td><code>y &lt;= a + b;</code>（32 位）</td><td>行波进位 / 进位选择 / 超前进位，按周期预算自动挑</td><td>面积差 1.5~2 倍，延迟差一个量级</td></tr>
+          <tr><td><code>y &lt;= a * b;</code>（16×16）</td><td>阵列乘法 / Booth 编码 / 流水乘法</td><td>关键路径可差 300 ps 以上</td></tr>
+          <tr><td><code>y &lt;= a / b;</code></td><td>一般不给好实现，靠迭代除法，极慢</td><td><strong>别在 RTL 里用运行时除法</strong></td></tr>
+        </tbody>
+      </table>
+      <p><strong>为什么这件事值得单独说</strong>：同一个 <code>a+b</code>，工具默认会选「够快就行」的折中实现。如果你知道这条路径是关键的，可以用 <code>set_dp_smartgen_options</code> / <code>set_implementation</code> 强制指定超前进位；反过来，非关键路径强制指定小面积实现能省一大块。<strong>不知道有这层选择的人，会以为乘法器的延迟是「工艺决定的」——其实一半是综合选项决定的。</strong></p>
     </section>
 
     <section id="s-steps" data-scene="steps">
       <div class="kicker">02 / 三步走</div>
       <h2>elaborate → GTECH → map</h2>
       <p class="lead">几乎所有综合工具内部都是这三段。理解这三段，才知道报错该在哪一段查。</p>
+
+      <div class="card play">
+        <h4>这一场怎么玩</h4>
+        <ol>
+          <li><strong>点任意一段</strong>（elaborate / GTECH / map），下方会报它的<em>做什么</em>、<em>产物</em>、<em>该查什么错</em>，同时滑块会跳到对应位置。</li>
+          <li>拖滑块从头走一遍，注意三段各自「手上有什么」的变化——尤其是 GTECH 段，它是唯一能看清「逻辑深不深」的窗口。</li>
+          <li>把三段的「该查」抄下来：这三行就是综合阶段 90% 报错的归属地。</li>
+          <li>点已选中的那段可以取消选中，回到当前滑块位置的说明。</li>
+        </ol>
+      </div>
 
       <h3>第一段：elaborate（ elaboration / 展开）</h3>
       <p>把 RTL 读进来，展开 <code>generate</code>、展开 <code>parameter</code>、展开 <code>function</code>，把层次结构拍平成一张完整的<strong>通用布尔网络</strong>。这一段只做语法与结构，不碰工艺。</p>
@@ -279,12 +356,73 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <h4>顺序不能颠倒</h4>
         <p><code>source constraints.sdc</code> 必须在 <code>compile</code> <strong>之前</strong>。约束是优化的目标函数，编译之后再加约束只是「测量」，不会改善任何东西。这是新手最常犯的错：跑完发现违例，补一句约束重跑 <code>report_timing</code>，然后疑惑为什么数字没变。</p>
       </div>
+
+      <h3>把这三段写成能跑的脚本</h3>
+      <p>上面那份是骨架。真实项目的综合脚本会长下面这样——<strong>每一段都对应前面讲的某一步，没有一行是装饰</strong>。看懂它，你就能读懂任何一个项目的 synth.tcl。</p>
+
+      <pre><code><span class="c"># ========== 0. 环境：这一步错了不会报错，只会给你错的结果 ==========</span>
+<span class="k">set</span> search_path      [list ./rtl ./lib ./scripts .]
+<span class="k">set</span> target_library   ss_0p99v_125c.db   <span class="c"># map 的目标库（慢角）</span>
+<span class="k">set</span> link_library     "* $target_library" <span class="c"># link 时查的库，* 表示含已读入的</span>
+<span class="k">set</span> symbol_library   smic28.sdb
+
+<span class="c"># ========== 1. elaborate：读 + 展开 + 查缺失 ==========</span>
+<span class="k">read_verilog</span>  [glob rtl/*.v]
+<span class="k">current_design</span> top
+<span class="k">link</span>                              <span class="c"># 展开层次、把实例接到库单元</span>
+<span class="k">check_design</span> &gt; rpt/check_design.rpt <span class="c"># latch / 多驱动 / 悬空端口</span>
+<span class="k">report_design</span> -library            <span class="c"># 有没有 unresolved / black box</span>
+
+<span class="c"># ========== 2. 约束：必须在 compile 之前 ==========</span>
+<span class="k">source</span> constraints.sdc
+<span class="k">check_timing</span> &gt; rpt/check_timing.rpt <span class="c"># 未约束路径在这里现形</span>
+<span class="k">report_clock</span> -skew               <span class="c"># 时钟定义对不对</span>
+
+<span class="c"># ========== 3. compile：只有这一步在真优化 ==========</span>
+<span class="k">set_app_var</span> compile_seqmap_propagate_constants true
+<span class="k">compile_ultra</span> -gate_clock -no_autoungroup
+<span class="c">#   -gate_clock          ：自动插时钟门控（省动态功耗）</span>
+<span class="c">#   -no_autoungroup      ：别自动打平层次，可调试性优先</span>
+<span class="c">#   -retime              ：寄存器重定时（慎用，见第 06 节）</span>
+<span class="c">#   -boundary_optimization：跨边界优化（和 ungroup 二选一）</span>
+
+<span class="c"># ========== 4. 验收 + 输出 ==========</span>
+<span class="k">report_qor</span>      &gt; rpt/qor.rpt
+<span class="k">write</span> -hierarchy -format verilog -output netlist/top.v
+<span class="k">write_sdc</span> netlist/top.sdc         <span class="c"># 工具可能补过约束，必须一起交</span>
+<span class="k">write_sdf</span> netlist/top.sdf         <span class="c"># 后仿用</span></code></pre>
+
+      <table>
+        <thead><tr><th>常见错</th><th>表现</th><th>根因</th></tr></thead>
+        <tbody>
+          <tr><td>只设了 <code>target_library</code>，忘了 <code>link_library</code></td><td><code>link</code> 报一堆 unresolved reference</td><td>link 查的是 link_library，两者不是同一个变量</td></tr>
+          <tr><td><code>link_library</code> 里没写 <code>*</code></td><td>已经读进来的库反而找不到</td><td><code>*</code> 表示「内存里已加载的库」，漏了就等于不认</td></tr>
+          <tr><td><code>read_verilog</code> 漏了子模块文件</td><td>不报错，quietly 变成 black box</td><td>只有 <code>report_design -library</code> 才看得出来</td></tr>
+          <tr><td>先 compile 后 source sdc</td><td>时序报告有违例，但重跑结果不变</td><td>约束没参与优化，只是事后测量</td></tr>
+          <tr><td><code>compile</code> 而非 <code>compile_ultra</code></td><td>面积大 15~30%，时序也差</td><td>ultra 才开跨边界优化与更激进的 mapping</td></tr>
+        </tbody>
+      </table>
+
+      <div class="card warn">
+        <h4><code>-retime</code> 和 <code>-boundary_optimization</code> 都是「改变结构」的开关</h4>
+        <p>它们能让时序变好，但<strong>网表和 RTL 就不再一一对应</strong>。后果不是「麻烦一点」，而是三件具体的事：① 形式验证（formal）可能过不了；② DFT 插入后 scan chain 的对应关系要重算；③ 出问题无法把网表里的门对回 RTL 那一行。<strong>研发阶段默认关掉，量产版本在 PPA 压不下去时才开，而且要同步通知验证和后端</strong>。</p>
+      </div>
     </section>
 
     <section id="s-lib" data-scene="lib">
       <div class="kicker">03 / 读库</div>
       <h2>.lib 里一个 cell 有四个数</h2>
       <p class="lead">综合的所有决策都建立在库上。看懂了库，就明白了工具的每一个选择——为什么这里选了 X1 而不是 X4，为什么同一个门有两个版本。</p>
+
+      <div class="card play">
+        <h4>这一场怎么玩</h4>
+        <ol>
+          <li>画面是 <strong>3 档 Vt × 4 个负载</strong>共 12 根柱子，柱高就是延迟。</li>
+          <li><strong>拖第一个滑块</strong>改输出负载，看整排柱子一起长高——同一档 Vt、同一个门，延迟能差好几倍。</li>
+          <li><strong>拖第二个滑块</strong>改输入转换时间，看柱子又变一轮：延迟是 (Vt, 负载, 转换) 三元函数，<strong>不是三个独立的数</strong>。</li>
+          <li><strong>点任意一根柱子</strong>，下方报出它的精确延迟、以及它是当前转换下「名义点」的多少倍。悬停任意柱子也能看到同样的数。</li>
+        </ol>
+      </div>
 
       <table>
         <thead><tr><th>字段</th><th>含义</th><th>怎么用</th></tr></thead>
@@ -314,12 +452,89 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <h4>库必须和 corner 配对</h4>
         <p><code>ss_0p99v_125c</code> 这套库里的延迟表本身就是慢角数据，不能再叠加 derate 之外的人为放大。混用 <code>ss</code> 库跑 hold 分析、或者把 <code>ff</code> 库当通用库，得到的所有数字都是废的。<strong>综合至少要跑 ss 和 ff 两套库</strong>：ss 看 setup，ff 看 hold。</p>
       </div>
+
+      <h3>operating condition：一个库名其实是三个数的组合</h3>
+      <p>库文件名里的 <code>ss_0p99v_125c</code> 不是随便起的，它是<strong>工艺角（process）+ 电压（voltage）+ 温度（temperature）</strong>三个变量的一个取值点，简称 <strong>PVT corner</strong>：</p>
+      <table>
+        <thead><tr><th>字段</th><th>本例</th><th>含义</th><th>往哪边挪更慢</th></tr></thead>
+        <tbody>
+          <tr><td>process（工艺角）</td><td><code>ss</code>（slow-slow）</td><td>晶体管慢、阈值偏高</td><td><code>ss</code> 最慢，<code>ff</code> 最快，<code>tt</code> 典型</td></tr>
+          <tr><td>voltage（电压）</td><td><code>0p99v</code></td><td>标称 1.0 V 减去 1% 的压降</td><td>电压越低越慢</td></tr>
+          <tr><td>temperature（温度）</td><td><code>125c</code></td><td>结温 125 ℃</td><td>先进工艺里高温更慢（迁移率下降主导）</td></tr>
+        </tbody>
+      </table>
+      <p>逻辑综合通常只跑一个 <strong>setup 角（ss / 低压 / 高温）</strong>，因为综合只关心能不能跑快。但有两个例外必须提：① <strong>hold 角（ff / 高压 / 低温）</strong>要到 PR 之后才有意义，因为 hold 违例取决于真实时钟树；② <strong>先进工艺还有温度反转（temperature inversion）</strong>：在 28nm 以下，某些低温点反而更慢，只看 125℃ 会漏掉真正的慢角。所以签核的 corner 列表通常是 5~12 个组合，而不是一个。</p>
+
+      <div class="card tip">
+        <h4>同一条路径在不同角下的延迟能差多少</h4>
+        <p>28nm 量级，<code>ss_0p99v_125c</code> 与 <code>ff_1p10v_m40c</code> 之间，同一条路径的延迟差异可以到 <strong>1.8~2.2 倍</strong>。这就是为什么「综合报 +200 ps 余量」完全不代表安全：换个角，余量就没了。</p>
+      </div>
+
+      <h3>wire load：库里的一个老古董，现在通常该关掉</h3>
+      <p>综合阶段还没有布线，<strong>它不知道线有多长</strong>。早期工艺的解决办法是在库里写一张 <strong>wire load model（WLM）</strong>：按扇出数（fanout）估算线长与线电容。比如 <code>wire_load("5K_hvratio")</code> 表里写「扇出 1~5 时电阻 0.2 Ω、电容 3 fF」。</p>
+      <table>
+        <thead><tr><th>模式</th><th>怎么估线延迟</th><th>什么时候用</th></tr></thead>
+        <tbody>
+          <tr><td><code>set_wire_load_mode top</code></td><td>整个设计用顶层那一档 WLM</td><td>老工艺、小设计</td></tr>
+          <tr><td><code>set_wire_load_mode enclosed</code></td><td>用包住这条线的最小模块的 WLM</td><td>层次化设计（默认）</td></tr>
+          <tr><td><strong>物理感知（physical aware）</strong></td><td>用真实 floorplan / 预估位置算线长</td><td><strong>现代项目的主流做法</strong></td></tr>
+          <tr><td><code>set_wire_load_mode none</code></td><td>完全不算线延迟</td><td>只做逻辑评估时</td></tr>
+        </tbody>
+      </table>
+      <p><strong>为什么现在要关掉它</strong>：WLM 是按扇出统计的粗略模型，在 28nm 以下误差可以到 50%。现代流程用的是<strong>物理感知综合</strong>——先把 macro 位置和大致布局读进来（<code>read_floorplan</code> / DEF），让工具按真实坐标估线长；或者干脆在综合后立刻做一次快速 placement 再回标延迟（<code>DC 的 -physical</code> / Genus 的 physical synthesis）。如果你在 28nm 以下还在用 WLM，那你的综合时序数字基本不可信。</p>
+
+      <h3>multi-Vt 与 level shifter 不是一回事</h3>
+      <p>这两个词经常被混在一起，但它们解决完全不同的问题：</p>
+      <table>
+        <thead><tr><th></th><th>multi-Vt</th><th>level shifter</th></tr></thead>
+        <tbody>
+          <tr><td>解决什么</td><td>同一个电压下，<strong>速度 vs 漏电</strong>的取舍</td><td>两个<strong>不同电压域</strong>之间的信号电平不匹配</td></tr>
+          <tr><td>是不是同一个库里的</td><td>是，同一个库的 LVT/SVT/HVT 三套</td><td>是单独的单元，由 UPF 触发插入</td></tr>
+          <tr><td>占用什么</td><td>不占额外面积（同 footprint 不同 Vt）</td><td><strong>额外面积 + 额外延迟</strong>（一级门）</td></tr>
+          <tr><td>什么时候决定</td><td>综合的每次优化决策里（<code>set_leakage_optimization</code>）</td><td>UPF 的 <code>set_level_shifter</code>，在综合阶段插入</td></tr>
+        </tbody>
+      </table>
+      <p>换句话说：<strong>multi-Vt 是「同一个域内换鞋」，level shifter 是「跨域换电压」</strong>。有多个电源域的设计，两者会同时出现；单一电源的设计只会有 multi-Vt，永远不会有 level shifter。</p>
+
+      <div class="card warn">
+        <h4>Vt 混用有个隐蔽的代价：库的延迟表是分 Vt 的</h4>
+        <p>把某条路径从 SVT 换成 LVT，不是简单地把延迟乘 0.75——<strong>LVT 单元的输入电容、驱动能力、甚至面积 footprint 都可能不同</strong>，所以换完之后上一级的负载变了，整条路径要重算。这也是为什么工具做的是全局迭代而不是逐门替换。你在 <code>report_timing</code> 里看到的「换了 LVT 反而没快多少」，往往就是这个原因。</p>
+      </div>
+
+      <h3>LCU：库里那几百个门到底怎么组织的</h3>
+      <p><strong>LCU（library cell unit / logic cell unit）</strong>指的是标准单元库里每一个具体的门级单元。一个真实的库大约有 800~1500 个 LCU，它不是「几百种功能」，而是<strong>几十种功能 × 十几档驱动强度 × 三档 Vt</strong> 的笛卡尔积：</p>
+      <table>
+        <thead><tr><th>维度</th><th>典型取值</th><th>为什么要有这么多</th></tr></thead>
+        <tbody>
+          <tr><td>功能（function）</td><td>INV / BUF / NAND2~4 / NOR2~4 / AND / OR / AOI / OAI / MUX / DFF / SDFF / LATCH</td><td>覆盖所有常见布尔函数，AOI/OAI 这类复合门比拆成两级更快</td></tr>
+          <tr><td>驱动强度（drive）</td><td>X1 / X2 / X4 / X8 / X16 / X32</td><td>X1 省面积，X32 能驱动长线；选错就是面积浪费或转换时间超标</td></tr>
+          <tr><td>阈值（Vt）</td><td>LVT / SVT / HVT</td><td>同驱动下速度与漏电的取舍</td></tr>
+          <tr><td>特殊变体</td><td>带 enable 的 DFF / 带 scan 的 SDFF / 带 reset 的</td><td>DFT 要 scan 版本，门控要 enable 版本</td></tr>
+        </tbody>
+      </table>
+      <p>算一下：<code>20 功能 × 6 驱动 × 3 Vt ≈ 360</code>，再乘上各种特殊变体，就接近一千。<strong>综合工具的「优化」到底在干什么，一句话就能说清：在这个 1000 项的候选集合里，为每个逻辑节点挑一个最合适的</strong>——挑大了浪费面积和功耗，挑小了转换时间超标。所谓 upsize / Vt-swap，就是在换这个选择。</p>
+
+      <div class="card warn">
+        <h4>为什么库文件那么大，为什么必须用厂商给的</h4>
+        <p>一个 <code>.lib</code> 文本文件通常几十到几百 MB，因为<strong>每个 LCU 都要存：所有输入引脚 × 所有输出引脚 × 每个转换点 × 每个负载点的延迟表</strong>，再加 setup/hold 表、功耗表、内部功耗表。它不是「配置」，它是<strong>流片厂实测出来的物理数据</strong>。<br>
+        所以自己改库是绝对不行的：改一个数字，你的时序报告就和硅片脱钩了。<strong>库的可信度等于流片厂的可信度</strong>，这也是为什么换 foundry 要重新做整套 PPA 评估。</p>
+      </div>
     </section>
 
     <section id="s-constraint" data-scene="constraint">
       <div class="kicker">04 / 约束</div>
       <h2>SDC：告诉工具什么叫「够快」</h2>
       <p class="lead">没有约束的综合等于没有目标。工具会按「所有路径都尽量快」去优化，结果面积翻倍、功耗爆炸，而且方向未必对——因为真正的瓶颈可能根本不在它优化的地方。</p>
+
+      <div class="card play">
+        <h4>这一场怎么玩</h4>
+        <ol>
+          <li>上方是一条 2000 ps 的预算条，被切成四段：<strong>Tcq → input_delay → 组合逻辑 → setup+uncertainty</strong>。</li>
+          <li><strong>拖滑块</strong>改 input_delay，看中间那段「留给你 RTL 的预算」被挤压成什么样。</li>
+          <li><strong>点任意一段</strong>，下方会报这段是什么、<strong>能不能动</strong>、动它的代价是什么——其中只有两段是你能改的。</li>
+          <li>把 input_delay 拖到很大，看组合逻辑段被压到接近 0：这就是「约束设太狠，工具直接放弃」的样子。</li>
+        </ol>
+      </div>
 
       <table>
         <thead><tr><th>约束</th><th>命令</th><th>写错的后果</th></tr></thead>
@@ -340,12 +555,112 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <h4>先把例外路径清完，再编译</h4>
         <p>复位、测试模式、静态配置寄存器、跨域同步器——这些路径不该被优化。如果漏写 <code>set_false_path</code>，工具会花大量面积去加速它们，同时把真正关键路径的资源抢走。<strong>先跑一次 <code>report_timing -max_paths 100</code>，把 top 违例逐条确认「是不是真路径」</strong>，这个动作比调 effort 有用得多。</p>
       </div>
+
+      <h3>三个最常被写错的例外约束</h3>
+      <p>例外约束（timing exception）是 SDC 里<strong>风险最高的一类</strong>：写对了省下大量面积，写错了等于把真实违例藏起来。<code>set_false_path</code>、<code>set_multicycle_path</code>、<code>set_clock_groups</code> 三条命令能盖掉几乎所有的时序问题——这正是它们危险的原因。</p>
+
+      <h4>① <code>set_false_path</code>：它不优化，也不检查</h4>
+      <p>语义是「这条路径逻辑上永远不会发生真实的数据传递，不用分析」。典型正确用法只有三种：</p>
+      <ul>
+        <li>复位/测试模式的<strong>静态信号</strong>：<code>set_false_path -from [get_ports test_mode]</code></li>
+        <li>已经用同步器处理过的<strong>异步跨域</strong>（注意：是同步器的<b>输出侧</b>之后，不是输入侧）</li>
+        <li><strong>不存在的功能路径</strong>，比如某个 mux 分支在功能模式下永远选不中</li>
+      </ul>
+      <p>最常见的<strong>错误</strong>用法是「为了让 WNS 变绿而加」。判断标准很简单：<strong>如果这条路径真的跑起来会出错吗？</strong>会出错就不是 false path，是真实路径——把它标成 false 只是把问题推到硅片上。</p>
+      <pre><code><span class="c"># 正确：复位信号从端口进来，功能模式下恒为 0</span>
+<span class="k">set_false_path</span> -from [get_ports rst_n]
+
+<span class="c"># 正确：异步跨域，同步器之后不再分析（同步器自身仍在原时钟域分析）</span>
+<span class="k">set_false_path</span> -from [get_clocks clk_a] -to [get_clocks clk_b]
+
+<span class="c"># 危险：为了让时序过而写（这是把违例藏起来，不是修掉）</span>
+<span class="c"># set_false_path -from [get_pins u_core/reg_*/Q]  ← 看见这种就要问为什么</span></code></pre>
+
+      <h4>② <code>set_multicycle_path</code>：成对写，否则 hold 会炸</h4>
+      <p>语义是「这条路径允许多个周期完成」。比如一个 32 位乘法器，设计上确实是 2 个周期出结果，那 setup 就应该按 2 个周期算。</p>
+      <p><strong>最大的坑是只写 setup 不写 hold</strong>。默认的 hold 检查会跟着 setup 一起被放开 N−1 个周期，导致 hold 检查被<strong>移到错误的边沿</strong>，真实 hold 违例被完全漏掉。所以标准写法一定是成对的：</p>
+      <pre><code><span class="c"># 慢到快：数据 2 周期到达（setup 放 1 个周期，hold 拉回原位）</span>
+<span class="k">set_multicycle_path</span> 2 -setup -from [get_cells mul_reg*] -to [get_cells acc_reg*]
+<span class="k">set_multicycle_path</span> 1 -hold  -from [get_cells mul_reg*] -to [get_cells acc_reg*]
+
+<span class="c"># 快时钟 → 慢时钟（跨时钟域多周期传递）</span>
+<span class="k">set_multicycle_path</span> 3 -setup -from [get_clocks clk_fast] -to [get_clocks clk_slow]
+<span class="k">set_multicycle_path</span> 2 -hold  -from [get_clocks clk_fast] -to [get_clocks clk_slow]
+<span class="c"># 注意 -hold 的值是 setup 值 − 1，不是 1：跨时钟域时边沿关系不同</span></code></pre>
+      <table>
+        <thead><tr><th>关系</th><th><code>-setup N</code></th><th><code>-hold</code> 该写多少</th><th>为什么</th></tr></thead>
+        <tbody>
+          <tr><td>同频同相（同域）</td><td>N</td><td><code>N−1</code></td><td>hold 检查要拉回到第 0 个边沿</td></tr>
+          <tr><td>慢 → 快（倍数 M）</td><td>N</td><td><code>N−1</code></td><td>同上，都按源时钟的边沿对齐</td></tr>
+          <tr><td>快 → 慢（倍数 M）</td><td>N</td><td><code>N−M</code> 或按工具建议</td><td>目标时钟更慢，边沿位置要按周期比换算</td></tr>
+        </tbody>
+      </table>
+      <div class="card warn">
+        <h4>写完必须验一遍：<code>report_timing -hold</code></h4>
+        <p>multicycle 写错的表现非常隐蔽：<strong>setup 报告一片绿，hold 报告也一片绿</strong>，因为 hold 被放到了根本不该检查的边沿上。唯一的验证办法是<strong>看报告里的 required time 是不是你预期的那个边沿</strong>——不是看 slack 是不是正的。这一点每年都有人踩。</p>
+      </div>
+
+      <h4>③ <code>set_clock_groups</code>：异步时钟域的正确写法</h4>
+      <p>两个时钟如果物理上完全异步（来自不同晶振、不同 PLL 且无固定相位关系），它们之间的路径不该被分析。旧写法是给每一对时钟写两条 <code>set_false_path</code>（A→B 和 B→A），<strong>新写法是一句 <code>set_clock_groups -asynchronous</code></strong>，它自动双向生效：</p>
+      <pre><code><span class="c"># 现代写法（推荐）：一句话覆盖双向</span>
+<span class="k">set_clock_groups</span> -asynchronous \
+  -group [get_clocks clk_core] \
+  -group [get_clocks clk_ddr]
+
+<span class="c"># 组内时钟互相同步、组间完全不分析</span>
+<span class="c"># 多组可以继续加 -group，一句覆盖所有两两组合</span>
+<span class="k">set_clock_groups</span> -asynchronous \
+  -group [get_clocks {clk_core clk_core_div2}] \
+  -group [get_clocks clk_ddr] \
+  -group [get_clocks clk_usb]
+
+<span class="c"># 旧写法（等价但冗长，容易漏一个方向）</span>
+<span class="c"># set_false_path -from [get_clocks clk_core] -to [get_clocks clk_ddr]</span>
+<span class="c"># set_false_path -from [get_clocks clk_ddr] -to [get_clocks clk_core]</span></code></pre>
+      <p><strong>为什么推荐 <code>-group</code> 而不是逐对 false_path</strong>：有 5 个异步时钟域时，逐对写法需要 5×4=20 条（漏一条就是一个隐藏违例），而 clock group 只要 5 个 <code>-group</code>。更重要的是<strong>可读性</strong>：评审时一眼能看出「哪些域是异步的」，而 20 条 false_path 没人会逐条核对。</p>
+
+      <div class="card warn">
+        <h4>用了 clock group，同步器还是要写</h4>
+        <p>异步域之间不做时序分析，<strong>不代表可以不安同步器</strong>。这两件事是分开的：clock group 只是让 STA 不去算那条路径；而真实的亚稳态风险必须靠 2-FF 同步器、异步 FIFO 或握手协议解决。<strong>把 domain 标成异步，却忘了加同步器，是流片后最难查的一类间歇性错误</strong>——它在实验室可能一直不复现。</p>
+      </div>
+
+      <h3>SDC 的书写顺序也有讲究</h3>
+      <p>SDC 是按行顺序执行的 Tcl，<strong>后面的命令能覆盖前面的</strong>。推荐顺序：</p>
+      <pre><code><span class="c"># 1. 先定义所有时钟（含 generated clock）</span>
+<span class="k">create_clock</span> -name clk_core -period 2.0 [get_ports clk]
+<span class="k">create_generated_clock</span> -name clk_div2 -source [get_ports clk] -divide_by 2 [get_pins u_div/Q]
+
+<span class="c"># 2. 再定义 IO 约束（依赖时钟名）</span>
+<span class="k">set_input_delay</span>  0.6 -clock clk_core [remove_from_collection [all_inputs] [get_ports clk]]
+<span class="k">set_output_delay</span> 0.8 -clock clk_core [all_outputs]
+<span class="k">set_load</span>         0.05 [all_outputs]
+
+<span class="c"># 3. 然后时钟组（依赖所有时钟都已定义）</span>
+<span class="k">set_clock_groups</span> -asynchronous -group [get_clocks clk_core] -group [get_clocks clk_ddr]
+
+<span class="c"># 4. 最后例外路径（最具体，放最后以免被前面的覆盖）</span>
+<span class="k">set_false_path</span> -from [get_ports rst_n]
+
+<span class="c"># 5. 收尾自检</span>
+<span class="k">check_timing</span>    <span class="c"># 未约束、无时钟、无输入延迟的端口全在这里</span>
+<span class="k">report_clocks</span>   <span class="c"># 时钟定义对不对、有没有意外的 generated clock</span></code></pre>
+      <p>顺序错了的典型症状：<strong>把 <code>set_clock_groups</code> 写在 <code>create_clock</code> 之前</strong>——此时 <code>get_clocks</code> 返回空集合，命令不报错但什么也没做，于是那两个域之间的路径全都没被豁免，综合会拼命去优化一堆本来不用管的跨域路径。<strong>这类「静默失效」是 SDC 最难查的一类问题</strong>：工具不报错、不警告，只是结果不对。所以每条例外约束写完都要用 <code>report_timing -from ... -to ...</code> 反查一次，确认它真的生效了。</p>
     </section>
 
     <section id="s-logic" data-scene="logic">
       <div class="kicker">05 / 逻辑级数</div>
       <h2>决定频率的不是门，是「几级门」</h2>
       <p class="lead">先进工艺里一级 FO4（fanout-of-4 反相器）延迟大约 20~30 ps。所以「这条路径有几级逻辑」几乎就决定了它能跑多快——这是综合阶段最重要的一个数，也是唯一回到 RTL 才有救的数。</p>
+
+      <div class="card play">
+        <h4>这一场怎么玩</h4>
+        <ol>
+          <li>画面是一条每级 25 ps 的逻辑链，上方有一条 <strong>1000 ps 的红线</strong>（1 GHz 的预算）。</li>
+          <li><strong>拖上方蓝色把手</strong>左右改级数，看累计延迟什么时候越过红线。</li>
+          <li><strong>点任意一级</strong>，下方会报出「到这一级为止累计多少 ps」，以及从第几级开始就守不住了。</li>
+          <li>重点：把手拖到 30 级以上后，无论怎么调，工具都救不回来——这就是「必须回 RTL」的那条界线。</li>
+        </ol>
+      </div>
 
       <table>
         <thead><tr><th>关键路径级数</th><th>组合延迟估算（28nm, 25ps/级）</th><th>对应周期上限</th><th>典型场景</th></tr></thead>
@@ -368,12 +683,45 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <h4>综合报「已尽力」的时候</h4>
         <p>如果综合反复跑都是同一个量级的违例（比如稳定在 −800 ps），调 effort、换 Vt、加大面积都只能改善几十 ps，说明<strong>病根在逻辑级数，不在优化力度</strong>。这时候正确的动作是回 RTL 加一级流水，而不是继续在综合里磨。判断方法：看 <code>report_timing</code> 里逻辑级的延迟占比，超过 70% 就是架构问题。</p>
       </div>
+
+      <h3>critical path：只有一条路径决定频率</h3>
+      <p>一个设计里有几十万条路径，但<strong>决定这颗芯片能跑多快的只有最慢的那一条</strong>——它叫 critical path（关键路径）。这个概念的三个推论，几乎解释了后端一半的工作方式：</p>
+      <ul>
+        <li><strong>优化是串行的</strong>：修好最慢的那条，第二名就变成新的关键路径。所以「修完一条又冒一条」不是你修错了，而是这个游戏的本质。<code>report_timing -max_paths 100</code> 一次看 100 条，就是为了知道「修完这批还剩多少」。</li>
+        <li><strong>WNS 只描述一条路径</strong>：WNS（worst negative slack）是那一条最差路径的 slack。它从 −80 ps 变成 −70 ps，可能只是第一名换了个人，整体一条都没变好。要看整体得看 <strong>TNS</strong>（所有违例 slack 之和）和<strong>违例路径数</strong>。</li>
+        <li><strong>slack 的定义</strong>：<code>slack = required_time − arrival_time</code>。required 是「数据最晚必须什么时候到」（由时钟周期、setup、uncertainty 决定），arrival 是「实际什么时候到」（由 Tcq + 组合延迟 + 线延迟决定）。<strong>负 slack 就是违例</strong>，正的余量就是这个设计的安全垫。</li>
+      </ul>
+      <table>
+        <thead><tr><th>指标</th><th>含义</th><th>什么时候看它</th></tr></thead>
+        <tbody>
+          <tr><td>WNS</td><td>最差一条路径的 slack</td><td>判断「有没有违例」</td></tr>
+          <tr><td>TNS</td><td>所有负 slack 之和</td><td>判断「整体有多烂」，修 WNS 时看它有没有跟着降</td></tr>
+          <tr><td>违例路径数</td><td>slack &lt; 0 的端点数量</td><td>判断要修多久：100 条以内可手工，上千条要改架构</td></tr>
+          <tr><td>逻辑级数</td><td>关键路径上的门级数</td><td>判断「是优化不够还是架构问题」</td></tr>
+        </tbody>
+      </table>
+
+      <div class="card tip">
+        <h4>「关键路径会漂移」是个有用的信号</h4>
+        <p>如果每跑一次综合，关键路径都在<strong>不同的模块之间跳</strong>，说明设计整体均衡，只是差一口气，调 effort 或换 Vt 有机会过。<br>
+        如果关键路径<strong>始终钉在同一个模块同几条路径上</strong>，那不是综合问题——那个模块的 RTL 结构就是慢的，改综合脚本是浪费时间。</p>
+      </div>
     </section>
 
     <section id="s-opt" data-scene="opt">
       <div class="kicker">06 / 优化手段</div>
       <h2>五种武器，各有各的代价</h2>
       <p class="lead">综合真正能动的只有五件事。知道每件事的「买什么、花什么」，才不会被工具的数字牵着走。</p>
+
+      <div class="card play">
+        <h4>这一场怎么玩</h4>
+        <ol>
+          <li>画面是五个开关，每个对应一种优化手段。打开一个，累计能省下的 ps 会往上走。</li>
+          <li><strong>点任意一项</strong>，下方会报它的<em>能砍多少 ps</em>、<em>代价是什么</em>、<em>什么时候该用</em>、<em>有什么副作用</em>——五项里有两项是免费的，先吃干净再考虑花钱的。</li>
+          <li>按「免费 → 花面积 → 花漏电」的顺序全打开，记下最终能省多少、总代价是什么。</li>
+          <li>注意 upsize 那项：它自身变快，但会给<strong>上一级</strong>加负载——这是唯一一项可能让结果变差的。</li>
+        </ol>
+      </div>
 
       <table>
         <thead><tr><th>手段</th><th>买到的</th><th>花的代价</th><th>副作用</th></tr></thead>
@@ -398,12 +746,71 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         ④ 最后插 buffer（有延迟成本，容易越修越糟）；<br>
         ⑤ retiming 慎用（验证成本高）。</p>
       </div>
+
+      <h3>还有三个「RTL 侧」的手段，工具默认不开</h3>
+      <p>上面那五种是工具在门级做的事。还有三类优化<strong>改变的是逻辑结构本身</strong>，收益往往比门级优化大一个量级，但默认关闭或需要显式指定——因为它们会破坏「网表 ↔ RTL」的对应关系。</p>
+
+      <h4>① resource sharing（资源共享）：用时间换面积</h4>
+      <p>两个不同的操作如果<strong>互斥</strong>（不会同时发生），可以共用一个硬件单元。最典型的例子是一个状态机里两个分支各有一个加法器：</p>
+      <pre><code><span class="c">// 不共享：两个 32 位加法器，面积 ×2</span>
+<span class="k">always</span> @(<span class="k">posedge</span> clk)
+  <span class="k">if</span> (mode) y &lt;= a + b;
+  <span class="k">else</span>      y &lt;= c + d;
+
+<span class="c">// 共享后：一个加法器 + 一套 mux，面积约 ×0.6</span>
+<span class="c">// 代价：输入多了两级 mux，延迟增加约 40 ps</span>
+<span class="k">always</span> @(<span class="k">posedge</span> clk) <span class="k">begin</span>
+  opa &lt;= mode ? a : c;
+  opb &lt;= mode ? b : d;
+  y   &lt;= opa + opb;   <span class="c">// 这一个加法器被两条路径共用</span>
+<span class="k">end</span></code></pre>
+      <p>工具会不会自动做？<strong>默认倾向不共享</strong>（面积换时序永远排在时序后面）。强制开启用 <code>set_resource_allocation</code>（DC）/ <code>set_dp_smartgen_options</code>（Genus），或者在 RTL 里手工写成上面第二种。<strong>判据</strong>：两个操作互斥 + 各自不关键 → 值得共享；任一操作在关键路径上 → 不要共享，多出来的 mux 会把余量吃光。</p>
+
+      <h4>② register retiming（寄存器重定时）：把寄存器穿过逻辑挪位置</h4>
+      <p>两级之间一边 300 ps 一边 100 ps，可以把中间的寄存器<strong>往前推</strong>，变成 200/200。功能完全等价（组合逻辑不变），但结构变了。</p>
+      <table>
+        <thead><tr><th>好处</th><th>代价</th></tr></thead>
+        <tbody>
+          <tr><td>自动平衡相邻两级的延迟</td><td>网表与 RTL <strong>不再对应</strong>，一行 RTL 可能对应几个不同的寄存器</td></tr>
+          <tr><td>通常能砍 10~20% 的关键路径</td><td>形式验证（formal）要专门处理，可能过不了</td></tr>
+          <tr><td>不用改 RTL，对后期救火很有效</td><td>DFT 插入后 scan chain 对应关系要重算</td></tr>
+        </tbody>
+      </table>
+      <p>命令是 <code>compile_ultra -retime</code> / <code>set_optimize_registers true</code>。<strong>什么时候值得用</strong>：设计已经冻结、只差最后一口气、且团队有能力处理后续验证。<strong>什么时候不要用</strong>：还在迭代期、或者这块逻辑要供给别人做 DFT——省下的 20% 远远抵不上验证与沟通成本。</p>
+
+      <h4>③ boundary optimization（跨边界优化）：ungroup 的温和版</h4>
+      <p>第 08 节会讲 <code>ungroup</code> 把层次彻底打平。但很多时候你只希望工具<strong>在边界上做优化，同时保留层次名字</strong>——这就是 boundary optimization：</p>
+      <pre><code><span class="c"># 温和版：允许跨边界优化，但保留层次结构（推荐）</span>
+<span class="k">compile_ultra</span> -boundary_optimization
+
+<span class="c"># 激进版：彻底打平（层次消失，可调试性最差）</span>
+<span class="k">ungroup</span> -all
+<span class="k">compile_ultra</span>
+
+<span class="c"># 保护某个模块不动</span>
+<span class="k">set_dont_touch</span> [get_designs u_analog]</code></pre>
+      <p>差别是<strong>「工具能不能把边界两侧的门视作同一个逻辑锥」</strong>。开 boundary optimization，工具可以跨边界常量传播、合并等价门、把驱动挪过边界，但网表里仍然保留 <code>u_core/</code> 这样的前缀，出问题还能对回 RTL。这是<strong>大多数项目的正确选择</strong>——纯 ungroup 只在 PPA 压不下去的最后阶段才考虑。</p>
+
+      <div class="card warn">
+        <h4>这三个手段都属于「改变结构」，要一起评估</h4>
+        <p>resource sharing 改变运算单元数量、retiming 改变寄存器位置、boundary optimization 改变层次归属——三者都会让<strong>形式验证、DFT、ECO</strong> 的对应关系失效。真实项目的做法是：<strong>研发阶段全关</strong>（保证可验证），版本冻结后在<strong>独立分支</strong>上打开做 PPA 冲刺，并与验证、DFT、后端约定好「这一版不做门级对 RTL 的一一对应」。</p>
+      </div>
     </section>
 
     <section id="s-tradeoff" data-scene="tradeoff">
       <div class="kicker">07 / 三角权衡</div>
       <h2>面积、时序、功耗，只能挑两个</h2>
       <p class="lead">综合的 effort 旋钮本质上是在这个三角里选一个点。工具没有「全都要」的选项——你必须说清楚哪个是硬指标，哪个可以退。</p>
+
+      <div class="card play">
+        <h4>这一场怎么玩</h4>
+        <ol>
+          <li>三根柱子分别是<strong>面积 / 时序 / 功耗</strong>，柱高就是这一项得了多少分。<span style="color:#d9534f">红</span>=被牺牲、<span style="color:#d9901e">橙</span>=勉强够用、<span style="color:#18a07a">绿</span>=保住了。</li>
+          <li><strong>拖滑块</strong>在三种策略之间切换，看三根柱子的分数怎么此消彼长。</li>
+          <li><strong>点任意一根柱子</strong>，下方会报出<em>这一项为什么是这个分</em>，以及该策略适合什么项目。</li>
+          <li>核心观察：没有哪一种策略能让三根柱子都很高——<strong>这就是「只能挑两个」</strong>。</li>
+        </ol>
+      </div>
 
       <table>
         <thead><tr><th>设定</th><th>工具行为</th><th>结果</th></tr></thead>
@@ -421,12 +828,70 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <h4>别用综合的面积数字做决策</h4>
         <p>综合阶段的面积是<strong>纯单元面积</strong>，不含布线资源、不含 CTS 的时钟树 buffer、不含 DFT 的 scan 逻辑、不含 ECO spare cell。真实版图面积通常是综合数字的 <strong>1.4~1.8 倍</strong>。拿综合数字去估算 die size，会低估 40% 以上。</p>
       </div>
+
+      <h3>状态机编码：一个「免费的」优化，方向却和直觉相反</h3>
+      <p>状态机（FSM）是综合阶段少数几个<strong>工具会自动重编码</strong>的结构。同一个状态机，用不同的编码方式，面积和速度能差 30% 以上。三种主流编码：</p>
+      <table>
+        <thead><tr><th>编码</th><th>状态数 n 用几位</th><th>译码逻辑</th><th>适合什么</th></tr></thead>
+        <tbody>
+          <tr><td><strong>binary</strong>（二进制）</td><td><code>log2(n)</code></td><td>需要完整译码器，级数随位数增长</td><td>状态多、面积敏感</td></tr>
+          <tr><td><strong>one-hot</strong>（独热）</td><td><code>n</code></td><td><strong>几乎不用译码</strong>：一位就是一个状态</td><td>状态少、速度优先、FPGA</td></tr>
+          <tr><td><strong>gray</strong>（格雷）</td><td><code>log2(n)</code></td><td>相邻状态只变一位</td><td><strong>跨时钟域</strong>的计数器/指针</td></tr>
+        </tbody>
+      </table>
+      <p><strong>one-hot 为什么可能更快</strong>：判断「当前是不是 IDLE」在 binary 编码下要比较所有位（<code>state == 3'b000</code> 是一个 3 输入 NOR），在 one-hot 下只要取一位（<code>state[0]</code>）。状态转移的目标逻辑也从「算下一个二进制值」变成「把某一位置 1」。<strong>代价是触发器数量</strong>：8 个状态从 3 个 FF 变成 8 个 FF。</p>
+      <p>所以取舍很清楚：<strong>状态少（&lt;16）+ 速度紧 → one-hot；状态多 + 面积紧 → binary</strong>。工具默认会自己选（<code>set_fsm_encoding_style</code> / <code>set_fsm_encoding</code> 可强制），但如果你在 RTL 里已经手工写了 <code>localparam IDLE = 3'b000;</code>，工具可能会沿用它而不重编码——<strong>想让它优化，就别在 RTL 里把编码定死</strong>，只写状态名。</p>
+
+      <div class="card tip">
+        <h4>gray 编码只为一件事：跨时钟域</h4>
+        <p>格雷码的物理意义是<strong>相邻两个值只差一位</strong>。所以当一个多位的值被异步采样时，最多只有一位在跳变，采到的要么是旧值要么是新值，<strong>不会出现「半个旧值半个新值」的乱码</strong>。这就是异步 FIFO 的读写指针必须用 gray 码的原因。<br>
+        <strong>但要注意</strong>：gray 码只解决「采样值不合法」，不解决亚稳态本身。同步器（2-FF）仍然必须有。<strong>gray 编码 + 同步器</strong>才是完整方案。</p>
+      </div>
+
+      <h3>effort 旋钮到底改变了什么</h3>
+      <p>「面积优先 / 时序优先」在命令上往往只是一个 <code>set_max_area</code> 或 <code>compile_ultra -area_high_effort</code>，但它实际改变的是<strong>工具愿意尝试多少种等价实现</strong>：</p>
+      <table>
+        <thead><tr><th>档位</th><th>工具做什么</th><th>运行时间</th><th>典型收益</th></tr></thead>
+        <tbody>
+          <tr><td>默认</td><td>一轮 map + 局部 upsize</td><td>1×</td><td>基准</td></tr>
+          <tr><td><code>-area_high_effort</code></td><td>多轮重构，激进共享逻辑</td><td>2~3×</td><td>面积 −8~15%，时序可能变差</td></tr>
+          <tr><td><code>-timing_high_effort</code></td><td>多轮 upsize + Vt 混合 + 重构</td><td>3~5×</td><td>WNS 改善 5~15%，面积 +10~20%</td></tr>
+          <tr><td><code>compile_ultra_innovus</code> / 物理感知</td><td>带真实布局信息优化</td><td>5~10×</td><td>相关性最好，是量产主流</td></tr>
+        </tbody>
+      </table>
+      <p><strong>关键认知</strong>：effort 从「默认」升到「high」通常只能榨出个位数百分比，<strong>而改一次 RTL 结构能带来 30%+</strong>。所以调 effort 是最后一步，不是第一步。</p>
+
+      <div class="card warn">
+        <h4><code>set_max_area 0</code> 不是「面积要 0」，是「尽量小」</h4>
+        <p>这是 SDC 里最常被误解的一条命令。语义上它是一个<strong>面积上限</strong>约束，而 0 是一个不可能达到的目标——工具的解释就是「<em>无上限地压面积</em>」，等价于把面积权重调到最大。<br>
+        真正危险的地方在于：<strong>它会让工具在面积与时序之间无条件偏向面积</strong>。你可能只是想「顺手压一下面积」，结果时序全线告急，而且工具不会告诉你这是你那条命令造成的。<br>
+        <strong>正确做法</strong>：要么不设（用 effort 档位控制），要么设一个<strong>真实可达的数</strong>（比如 <code>set_max_area 52000</code>），让工具知道「这是硬指标，超了就继续优化，没超就别为面积牺牲时序」。</p>
+      </div>
+      <table>
+        <thead><tr><th>写法</th><th>工具的理解</th><th>后果</th></tr></thead>
+        <tbody>
+          <tr><td>不设 <code>set_max_area</code></td><td>只在满足时序前提下顺便省面积</td><td><strong>推荐默认</strong></td></tr>
+          <tr><td><code>set_max_area 52000</code></td><td>面积硬上限 52000，超了就要继续压</td><td>合理，有明确目标</td></tr>
+          <tr><td><code>set_max_area 0</code></td><td>无限压面积（目标不可达）</td><td><strong>时序全线变差</strong>，且难排查</td></tr>
+        </tbody>
+      </table>
     </section>
 
     <section id="s-naming" data-scene="naming">
       <div class="kicker">08 / 层次与命名</div>
       <h2>ungroup 换来优化自由度，也换走了可调试性</h2>
       <p class="lead">综合默认会保留 RTL 的层次结构。但层次边界会<strong>挡住跨模块的逻辑优化</strong>——边界两侧的门没法被合并、没法共享、没法互相 upsize。</p>
+
+      <div class="card play">
+        <h4>这一场怎么玩</h4>
+        <ol>
+          <li>画面上是两个模块 <code>u_core</code> / <code>u_dma</code>，各自 4 个门。蓝框就是<strong>模块边界</strong>。</li>
+          <li><strong>点任意一个门</strong>，下方报它会显示成什么层级名（<code>u_core/U12</code>），以及打平之后它能和谁合并。</li>
+          <li><strong>点蓝色边界</strong>，报它<em>冻结了什么优化</em>——这是这一节的核心。</li>
+          <li>打开右侧<strong>「ungroup 打平层次」</strong>，看蓝框消失、中间那条红线出现：那条线就是「打平之后工具才看得见、而且根本不需要存在」的重复逻辑。</li>
+          <li>打平后再点门：提示会变成「已打平，可以和对面等价的门合并了」。<strong>注意边界的提示会消失</strong>——打平之后它已经不存在了。</li>
+        </ol>
+      </div>
 
       <table>
         <thead><tr><th>做法</th><th>优化自由度</th><th>可调试性</th><th>什么时候用</th></tr></thead>
@@ -452,6 +917,16 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
       <h2>五项不查，等于没做</h2>
       <p class="lead">综合跑完看到 <code>compile</code> 没有 error 就往下走，是最危险的。下面五项每一项都对应一类真实翻车。</p>
 
+      <div class="card play">
+        <h4>这一场怎么玩</h4>
+        <ol>
+          <li>五块底板，红顶 = 还没查清。默认状态只有 <strong>QoR</strong> 和 <strong>area</strong> 是绿的，其余三项都是红的。</li>
+          <li><strong>点任意一块</strong>，下方报四件事：<em>查什么</em>、<em>命令是什么</em>、<em>为什么排在这个位置</em>、<em>不通过怎么修</em>。</li>
+          <li>先点第一块 <code>unconstrained</code>：为什么它会排第一，是这一节最该记住的一点。</li>
+          <li>最后打开右侧<strong>「清完未约束路径 + DRV」</strong>，看五块全绿的样子——这才是能交给 PR 的状态。</li>
+        </ol>
+      </div>
+
       <table>
         <thead><tr><th>检查</th><th>命令</th><th>看什么</th></tr></thead>
         <tbody>
@@ -471,12 +946,52 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <h4>DRV 违例在综合阶段就要清</h4>
         <p>max_transition 超限会让下游延迟计算失真（库的查找表在边界外是外插值），max_fanout 超限会让真实延迟远超估计。这些在综合阶段看着「不影响 WNS」，但到 PR 会变成大量真实违例。<strong>综合报告里 DRV 违例应该是 0 才往下走</strong>。</p>
       </div>
+
+      <h3>design rule 的三条：各自在防什么</h3>
+      <p>DRV 不是一个笼统的「规则」，它是三条具体的物理约束，每条对应一种真实的电路失效机理：</p>
+      <table>
+        <thead><tr><th>规则</th><th>限制什么</th><th>超了会怎样（物理上）</th><th>怎么修</th></tr></thead>
+        <tbody>
+          <tr><td><code>max_transition</code></td><td>信号从 0 到 1 的转换时间上限</td><td>转换太慢，下一级栅极长时间停在中间电平 → <strong>短路电流大、延迟失控、库表外插失真</strong></td><td>upsize 驱动、插 buffer、减小负载</td></tr>
+          <tr><td><code>max_capacitance</code></td><td>一个输出能驱动的总电容上限</td><td>负载太重，输出根本充不满 → 转换时间爆表，且驱动管可能过流</td><td>拆网络、插 buffer 分段、upsize</td></tr>
+          <tr><td><code>max_fanout</code></td><td>一个输出最多接多少个输入</td><td>扇出太多，等效负载过大；CTS 之后时钟树扇出超限会直接导致 skew 失控</td><td>插入 buffer 树、复制驱动单元</td></tr>
+        </tbody>
+      </table>
+      <p>三条经常是<strong>连锁的</strong>：扇出超标 → 电容超标 → 转换时间超标。所以修的时候通常从 <code>max_fanout</code> 入手（拆树），另两条自然跟着好。反过来先修 transition 往往事倍功半。</p>
+
+      <div class="card tip">
+        <h4>库的查找表有边界，超出就不可信</h4>
+        <p><code>.lib</code> 里的延迟表只覆盖一定范围的输入转换与输出负载（比如转换 5~300 ps、负载 0.5~30 fF）。<strong>超出范围时工具只能外插</strong>，算出来的延迟可能差 2 倍以上。所以 DRV 违例不只是「难看」——它意味着<strong>这一段的时序数字本身就不成立</strong>。这也是「DRV 必须清零才能信 WNS」的真正原因。</p>
+      </div>
+
+      <h3>check_design 查的那几项，为什么都在综合阶段处理</h3>
+      <table>
+        <thead><tr><th>问题</th><th>怎么来的</th><th>为什么必须在综合清</th></tr></thead>
+        <tbody>
+          <tr><td><strong>latch 推断</strong></td><td><code>always @(*)</code> 里 if 缺 else、case 缺 default</td><td>latch 对毛刺敏感、无法扫描测试、时序分析复杂。到 PR 会成为无法收敛的局部热点</td></tr>
+          <tr><td><strong>multiple driver</strong></td><td>同一根线被两个 always 块驱动</td><td>这是 RTL 的功能 bug，综合不报错但会生成非法网表，<strong>硅片上就是短路</strong></td></tr>
+          <tr><td><strong>floating net / 未连接端口</strong></td><td>模块例化时端口漏接</td><td>浮空输入会被随机解读，仿真可能不复现</td></tr>
+          <tr><td><strong>组合环</strong></td><td>组合逻辑自己连回自己</td><td>无法做静态时序分析（没有起点终点），工具会给出无意义的结果</td></tr>
+        </tbody>
+      </table>
+      <p><strong>latch 是这四项里最常见也最贵的</strong>。它几乎都是同一个原因：组合逻辑的 always 块分支没写全。判断方法是在 RTL 里搜所有 <code>always @(*)</code> 和 <code>always_comb</code>，确认每个 if 都有 else、每个 case 都有 default。<strong>综合报的 latch 数量应该是 0</strong>——不是「很少」，是 0。</p>
     </section>
 
     <section id="s-flow" data-scene="flow">
       <div class="kicker">10 / 流程与命令</div>
       <h2>一次完整的综合</h2>
       <p class="lead">把前面九节串成一条命令流。真实项目还会有多 corner、多场景、增量编译，但骨架就是这个。</p>
+
+      <div class="card play">
+        <h4>这一场怎么玩</h4>
+        <ol>
+          <li>六块踏板，从左到右就是一次完整综合的六步。上方六块方块是每一步的<strong>产物</strong>。</li>
+          <li><strong>拖滑块</strong>从 ① 推到 ⑥，看踏板逐块点亮、产物逐块出现。</li>
+          <li><strong>点任意一步</strong>，下方报它的<em>命令</em>、<em>产物</em>、<em>为什么必须在这一步做</em>、以及<strong>漏了会怎样</strong>——六条「漏了会怎样」就是六种典型翻车。</li>
+          <li>重点点第 ④ 步 <code>sdc</code>：它是唯一一步「顺序错了不报错、但结果全错」的。</li>
+          <li>点完一步后滑块会跟着跳过去，方便你从那个位置继续往后推。</li>
+        </ol>
+      </div>
 
       <pre><code><span class="c"># ===== 1. 环境准备 =====</span>
 <span class="k">set</span> target_library  "ss_0p99v_125c.db"     <span class="c"># 映射目标（慢角）</span>
@@ -540,6 +1055,22 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
           <tr><td>ECO</td><td>Engineering Change Order</td><td>定稿后的增量改动</td></tr>
           <tr><td>Retiming</td><td>—</td><td>把寄存器穿过组合逻辑挪位置</td></tr>
           <tr><td>Ungroup</td><td>—</td><td>打平层次边界，换取跨模块优化</td></tr>
+          <tr><td>PVT</td><td>Process / Voltage / Temperature</td><td>工艺角的三个变量，<code>ss_0p99v_125c</code> 就是一组取值</td></tr>
+          <tr><td>Corner</td><td>—</td><td>一个 PVT 组合，签核要跑多个</td></tr>
+          <tr><td>WLM</td><td>Wire Load Model</td><td>按扇出估线长的老模型，28nm 以下应改用物理感知</td></tr>
+          <tr><td>UPF</td><td>Unified Power Format (IEEE 1801)</td><td>描述电源域与断电策略，触发 isolation/level shifter 插入</td></tr>
+          <tr><td>Power intent</td><td>—</td><td>UPF 描述的「谁能断电」，与 SDC 同级的设计输入</td></tr>
+          <tr><td>Isolation cell</td><td>—</td><td>断电域输出钳位到 0/1，防浮空信号传出去</td></tr>
+          <tr><td>Level shifter</td><td>—</td><td>跨电压域的电平转换单元，占面积与一级延迟</td></tr>
+          <tr><td>Retention flop</td><td>—</td><td>带备份电源的寄存器，断电时保住状态</td></tr>
+          <tr><td>False path</td><td>—</td><td>逻辑上不会发生的数据传递，不优化也不检查</td></tr>
+          <tr><td>Multicycle path</td><td>—</td><td>允许多个周期完成，setup/hold 必须成对写</td></tr>
+          <tr><td>Clock group</td><td>—</td><td>把异步时钟分组，组间不做时序分析（替代逐对 false path）</td></tr>
+          <tr><td>Critical path</td><td>—</td><td>最慢的那条路径，只有它决定频率</td></tr>
+          <tr><td>Resource sharing</td><td>—</td><td>互斥操作共用一个硬件单元，面积换延迟</td></tr>
+          <tr><td>Boundary optimization</td><td>—</td><td>允许跨层次边界优化但保留层次名，ungroup 的温和版</td></tr>
+          <tr><td>One-hot / Gray</td><td>—</td><td>状态机与跨域计数器的两种编码，前者省译码、后者防乱码</td></tr>
+          <tr><td>Black box</td><td>—</td><td>link 时没找到实现的模块，静默通过会导致面积少算</td></tr>
         </tbody>
       </table>
     </section>
@@ -548,7 +1079,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
       <div class="kicker">12 / 自测</div>
       <h2>检验一下</h2>
       <div class="quiz" id="quiz"></div>
-      <div class="score" id="score">已完成 0/6</div>
+      <div class="score" id="score">已完成 0/10</div>
     </section>
 
     <footer>
@@ -685,22 +1216,277 @@ function tBar(ps, x, z, color, base, w, d, o){
   return bx(w || 1.0, h, d || 1.0, x, (base || 0) + h / 2, z, color, o || {});
 }
 
+/* ================= 三层交互骨架 =================
+   与 power / signoff 同构，三件事：
+     一、悬停：tag(obj,label) 挂 userData.label，updateHover 每 90ms 射线拾取
+     二、拖拽：beginDrag/moveDrag/endDrag 投到 Plane(y=planeY)
+     三、点击：自己记 pointerdown 坐标，up 位移 <6px 才算
+   事件一律挂在 stageEl 的**捕获阶段**，抢在 OrbitControls 之前。
+   逐条坑见 .workbuddy/memory/3D-交互骨架坑表.md，改之前先读。 */
+const tipEl = document.getElementById('tip');
+const ray = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+const pointer = {x: 0, y: 0, inside: false};
+
+function labelOf(obj){
+  let o = obj;
+  while(o){
+    if(o.userData && o.userData.label) return o.userData.label;
+    o = o.parent;
+  }
+  return '';
+}
+function rootOf(obj, flag){
+  let o = obj, hit = null;
+  while(o){
+    if(o.userData && o.userData[flag]) hit = o;
+    o = o.parent;
+  }
+  return hit;
+}
+/* 从命中列表里找第一个"带 flag 的祖先"。
+   不能只看 hits[0]：物体上方常有边线、指引线、刻度线叠着，
+   最前面那个未必是可拖/可点的本体，只看第一个会出现"点不动"的假故障。 */
+function pickRoot(hits, flag){
+  for(let i = 0; i < hits.length; i++){
+    const r = rootOf(hits[i].object, flag);
+    if(r) return r;
+  }
+  return null;
+}
+function pickAt(cx, cy){
+  const rect = canvas.getBoundingClientRect();
+  if(rect.width === 0 || rect.height === 0) return [];
+  ndc.x = ((cx - rect.left) / rect.width) * 2 - 1;
+  ndc.y = -((cy - rect.top) / rect.height) * 2 + 1;
+  ray.setFromCamera(ndc, camera);
+  const sc = activeKey ? built[activeKey] : null;
+  if(!sc) return [];
+  return ray.intersectObject(sc.group, true);
+}
+/* 屏幕坐标 → NDC，拖拽/拾取共用 */
+const _ndcTmp = new THREE.Vector2();
+function ndcOf(cx, cy){
+  const rect = canvas.getBoundingClientRect();
+  _ndcTmp.x = ((cx - rect.left) / rect.width) * 2 - 1;
+  _ndcTmp.y = -((cy - rect.top) / rect.height) * 2 + 1;
+  return _ndcTmp;
+}
+
+canvas.addEventListener('pointermove', function(e){
+  pointer.x = e.clientX; pointer.y = e.clientY; pointer.inside = true;
+});
+canvas.addEventListener('pointerleave', function(){
+  pointer.inside = false; tipEl.classList.remove('on');
+  stageEl.classList.remove('grabbable');
+});
+
+/* 每帧由 animate 调用：拖动中不刷新悬停，免得跟拖拽抢提示 */
+function updateHover(){
+  if(!pointer.inside || drag.on) return;
+  const sc = activeKey ? built[activeKey] : null;
+  if(sc && typeof sc.onHover === 'function') sc.onHover();
+  const hits = pickAt(pointer.x, pointer.y);
+  /* 优先报"能操作的那个"：命中列表最前面常是压在上面的装饰面
+     （底板、预算线、参考线），此时报"底板"等于什么也没说。
+     先找可点/可拖的根，找不到才回落到最近一个带说明的物体。 */
+  const act = pickRoot(hits, 'click') || pickRoot(hits, 'drag');
+  let txt = act ? labelOf(act) : '';
+  if(!txt){
+    for(let i = 0; i < hits.length; i++){
+      txt = labelOf(hits[i].object);
+      if(txt) break;
+    }
+  }
+  stageEl.classList.toggle('grabbable', hits.length > 0 && !!pickRoot(hits, 'drag'));
+  if(!txt){ tipEl.classList.remove('on'); return; }
+  const r = canvas.getBoundingClientRect();
+  /* label 里带 <b style="color:..."> 是为了在提示里标出关键数值的颜色，
+     用 textContent 会把这些标签当纯文本显示出来（"<b style=...>620 ps</b>"）。
+     label 全是课件自己写的常量、没有任何外部输入，所以这里放心用 innerHTML。 */
+  tipEl.innerHTML = txt;
+  /* 靠近左右边缘时不能让标签居中弹出，否则会被画布裁掉一半。
+     先量一次宽度，再决定左右偏移。 */
+  tipEl.classList.add('on');
+  const tw = tipEl.offsetWidth || 0;
+  let lx = pointer.x - r.left;
+  if(lx - tw / 2 < 6) lx = tw / 2 + 6;
+  else if(lx + tw / 2 > r.width - 6) lx = r.width - tw / 2 - 6;
+  tipEl.style.left = lx + 'px';
+  tipEl.style.top  = (pointer.y - r.top) + 'px';
+}
+
+/* ---------------- 交互二：拖拽层 ----------------
+   把射线投到 y = planeY 的水平面求新坐标；拖动期间必须关掉 OrbitControls，
+   否则同一个 pointerdown 会同时触发相机旋转。 */
+const drag = {on: false, obj: null, planeY: 0.3, grab: null};
+const _plane = new THREE.Plane();
+const _hitPt = new THREE.Vector3();
+const _ray2 = new THREE.Raycaster();
+/* 拖拽/点击时把"最后落在物体所站平面上的世界坐标"存这里，供场景回调读取。
+   回调只收到 root 对象，拿不到原始射线，所以必须由骨架转存。 */
+const hitInfo = {x: 0, y: 0, z: 0, valid: false};
+
+/* 给物体挂悬停说明（可选带拖拽/点击回调），链式返回便于直接塞进 add() */
+function tag(obj, label, opt){
+  obj.userData.label = label;
+  if(opt){
+    if(opt.drag) obj.userData.drag = true;
+    if(opt.onDrag) obj.userData.onDrag = opt.onDrag;
+    if(opt.onDragEnd) obj.userData.onDragEnd = opt.onDragEnd;
+    if(opt.onDragStart) obj.userData.onDragStart = opt.onDragStart;
+    if(opt.click) obj.userData.click = true;
+    if(opt.onClick) obj.userData.onClick = opt.onClick;
+  }
+  return obj;
+}
+
+function beginDrag(e){
+  const hits = pickAt(e.clientX, e.clientY);
+  if(!hits.length) return false;
+  const root = pickRoot(hits, 'drag');
+  if(!root) return false;
+  /* 先问场景"这一下真的能拖吗"。
+     有些物体只是"条件可拖"（按在空白处该是点击、按在可拖件上才是拖）。
+     不给场景否决权的话，beginDrag 一成功就把 drag.on 置真，而点击判定里的
+     `_down.valid = !drag.on` 立刻变假 —— 可拖物体就永远点不了。 */
+  if(typeof root.userData.onDragStart === 'function'){
+    if(root.userData.onDragStart(root) === false) return false;
+  }
+  const p = root.position;
+  drag.on = true;
+  drag.obj = root;
+  drag.planeY = p.y;
+  /* 抓取基准必须和 moveDrag 用同一个坐标系（拖拽平面），不能拿物体表面交点。
+     表面点在物体顶面、平面交点在物体中心，差半个厚度，一按下去物体会"跳"。 */
+  _plane.set(new THREE.Vector3(0, 1, 0), -p.y);
+  _ray2.setFromCamera(ndcOf(e.clientX, e.clientY), camera);
+  const gp = new THREE.Vector3();
+  if(!_ray2.ray.intersectPlane(_plane, gp)) gp.copy(hits[0].point);
+  drag.grab = {x: p.x, z: p.z, hit: gp};
+  controls.enabled = false;
+  tipEl.classList.remove('on');
+  canvas.style.cursor = 'grabbing';
+  return true;
+}
+
+function moveDrag(e){
+  if(!drag.on) return;
+  const rect = canvas.getBoundingClientRect();
+  ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+  _ray2.setFromCamera(ndc, camera);
+  _plane.set(new THREE.Vector3(0, 1, 0), -drag.planeY);
+  if(!_ray2.ray.intersectPlane(_plane, _hitPt)) return;
+  hitInfo.x = _hitPt.x; hitInfo.y = _hitPt.y; hitInfo.z = _hitPt.z; hitInfo.valid = true;
+  drag.obj.position.x = drag.grab.x + (_hitPt.x - drag.grab.hit.x);
+  drag.obj.position.z = drag.grab.z + (_hitPt.z - drag.grab.hit.z);
+  if(typeof drag.obj.userData.onDrag === 'function') drag.obj.userData.onDrag(drag.obj);
+}
+
+function endDrag(){
+  if(!drag.on) return;
+  const o = drag.obj;
+  drag.on = false; drag.obj = null; drag.grab = null;
+  controls.enabled = true;
+  canvas.style.cursor = '';
+  if(o && typeof o.userData.onDragEnd === 'function') o.userData.onDragEnd(o);
+}
+
+/* 屏幕点 → 目标物体所站平面上的世界坐标，写进 hitInfo */
+function recordHit(cx, cy, obj){
+  hitInfo.valid = false;
+  if(!obj) return;
+  _ray2.setFromCamera(ndcOf(cx, cy), camera);
+  _plane.set(new THREE.Vector3(0, 1, 0), -obj.position.y);
+  if(_ray2.ray.intersectPlane(_plane, _hitPt)){
+    hitInfo.x = _hitPt.x; hitInfo.y = _hitPt.y; hitInfo.z = _hitPt.z;
+    hitInfo.valid = true;
+  }
+}
+
+/* 必须用 capture 阶段抢在 OrbitControls 之前命中：它的 pointerdown
+   在构造时就挂到 canvas 上，比这里的监听先注册；同元素同阶段按注册顺序执行，
+   所以只能在祖先的捕获阶段拦，拦到就 stopPropagation，让相机完全不响应。 */
+stageEl.addEventListener('pointerdown', function(e){
+  if(e.target !== canvas || e.button !== 0) return;
+  const hits = pickAt(e.clientX, e.clientY);
+  recordHit(e.clientX, e.clientY, pickRoot(hits, 'click') || pickRoot(hits, 'drag'));
+  if(beginDrag(e)){ e.preventDefault(); e.stopPropagation(); }
+}, true);
+/* pointer 必须无条件跟踪最新位置：拖拽中也要更新。
+   updateHover 已经用 `if(drag.on) return` 挡住，不会抢提示，
+   但场景回调（"这次拖拽移动了多少"）需要真实坐标。 */
+window.addEventListener('pointermove', function(e){
+  pointer.x = e.clientX; pointer.y = e.clientY; pointer.inside = true;
+  if(drag.on) moveDrag(e);
+}, true);
+window.addEventListener('pointerup', function(){ if(drag.on) endDrag(); }, true);
+window.addEventListener('pointercancel', function(){ if(drag.on) endDrag(); }, true);
+window.addEventListener('blur', function(){ if(drag.on) endDrag(); });
+
+/* ---------------- 交互三：点击（只认"没怎么动"的那一下） ----------------
+   OrbitControls 也会吃掉左键拖动，所以不能直接拿 click 判断——
+   要自己记下 pointerdown 位置，up 时位移 <6px 才算点击，
+   否则学员转个相机就会误触发动作。 */
+const _down = {x: 0, y: 0, valid: false};
+stageEl.addEventListener('pointerdown', function(e){
+  if(e.target !== canvas || e.button !== 0) return;
+  _down.x = e.clientX; _down.y = e.clientY; _down.valid = !drag.on;
+}, true);
+stageEl.addEventListener('pointerup', function(e){
+  if(e.target !== canvas || e.button !== 0 || !_down.valid) return;
+  _down.valid = false;
+  if(Math.hypot(e.clientX - _down.x, e.clientY - _down.y) > 6) return;
+  const hits = pickAt(e.clientX, e.clientY);
+  if(!hits.length) return;
+  const o = pickRoot(hits, 'click');
+  if(o && typeof o.userData.onClick === 'function') o.userData.onClick(o);
+}, true);
+
 /* ---------------- 场景 1：综合在做什么 ---------------- */
 function buildOverview(){
   const g = new THREE.Group();
   g.add(bx(18, 0.24, 7.4, 0, -0.32, 0, C_SLATE, {edge:C_EDGE2, eop:0.9}));
 
-  /* 五段管线：RTL 只是文本，netlist 已经是具体的门 */
-  const stages = [
-    {x:-7.2, c:C_RTL,  h:1.0, op:0.55},
-    {x:-3.6, c:C_GEN,  h:1.9, op:0.70},
-    {x: 0.0, c:C_GEN,  h:2.8, op:0.85},
-    {x: 3.6, c:C_CELL, h:3.4, op:0.95},
-    {x: 7.2, c:C_CELL, h:2.2, op:0.80}
+  /* 五段管线：RTL 只是文本，netlist 已经是具体的门。
+     逐段可点：学员最想知道的是「这一步我手上有什么/还没有什么」，
+     所以每段报的是「这一段的产物」和「这一段能查出什么错」，
+     而不是复述段名。 */
+  const stageInfo = [
+    {n: 'RTL', x: -7.2, c: C_RTL, h: 1.0, op: 0.55,
+     has: '.v / .sv 源码，只有行为',
+     not: '没有面积、没有延迟、没有门',
+     check: '语法、latch 推断、位宽与时钟域'},
+    {n: 'elaborate', x: -3.6, c: C_GEN, h: 1.9, op: 0.70,
+     has: '展开后的结构化网表（含 generate / parameter）',
+     not: '还是与工艺无关的通用描述',
+     check: '缺模块、重复定义、条件编译没生效'},
+    {n: 'GTECH', x: 0.0, c: C_GEN, h: 2.8, op: 0.85,
+     has: 'AND / NAND / DFF / MUX 等通用门',
+     not: '面积时序数字还没有物理意义',
+     check: '逻辑级数、组合环、意外的 latch'},
+    {n: 'map', x: 3.6, c: C_CELL, h: 3.4, op: 0.95,
+     has: '库里具体的标准单元（同一个 AND 有 4 种驱动）',
+     not: '还没布线，互连延迟只是估算',
+     check: '驱动不足、面积超预算、DRV 违例'},
+    {n: 'netlist', x: 7.2, c: C_CELL, h: 2.2, op: 0.80,
+     has: 'netlist.v + .sdc + .sdf，交给后端',
+     not: '物理信息要靠 P&R 补',
+     check: 'WNS / TNS / unconstrained 五项'}
   ];
-  stages.forEach(function(s){
-    g.add(bx(2.3, s.h, 2.7, s.x, s.h / 2, 0, s.c,
-      {tr:true, op:s.op, edge:0x8fb0c9, eop:0.4}));
+  const sel = {i: -1};
+  const blocks = [];
+  stageInfo.forEach(function(s, i){
+    const b = bx(2.3, s.h, 2.7, s.x, s.h / 2, 0, s.c,
+      {tr:true, op:s.op, edge:0x8fb0c9, eop:0.4});
+    g.add(b); blocks.push(b);
+    tag(b, '<b>' + (i + 1) + ' / ' + s.n + '</b> · 手上有什么：' + s.has +
+        '<br>还没有：' + s.not +
+        '<br>点它看这一段该查什么', {
+      click: 1,
+      onClick: function(){ sel.i = (sel.i === i ? -1 : i); }
+    });
   });
   /* 段间箭头：用细长条，1px 线在白底几乎看不见 */
   for(let i = 0; i < 4; i++){
@@ -716,15 +1502,38 @@ function buildOverview(){
   /* 左侧 RTL 只有一块平板：还没被翻译，没有面积也没有延迟 */
   g.add(bx(1.9, 0.10, 2.2, -7.2, 1.02, 0, 0x6f9ec8, {tr:true, op:0.9}));
 
+  /* 选中态：被点的那一段加一圈亮边（用 scale 微放大一个空心框）。
+     不直接改 material.opacity —— 那会跟 toggle 的可见性逻辑打架。 */
+  const hi = bx(2.5, 0.08, 2.9, -7.2, 0, 0, C_HOT2, {tr:true, op:0.0});
+  g.add(hi);
+
+  function apply(){
+    if(sel.i < 0){ hi.material.opacity = 0; }
+    else {
+      const s = stageInfo[sel.i];
+      hi.material.opacity = 0.85;
+      hi.position.set(s.x, s.h + 0.14, 0);
+    }
+  }
+  apply();
+
   return {
     group: g,
     legend: '<div style="color:#2f7fd0">■ 行为描述（RTL，无面积无延迟）</div>' +
             '<div style="color:#7a5cd6">■ 中间表示（展开 / 通用门）</div>' +
             '<div style="color:#18a07a">■ 已映射的门级网表</div>',
     stat: function(){
-      return '输入 <b>RTL + .lib + .sdc</b> · 输出 <b>netlist.v + .sdc + .sdf</b> · ' +
-             '五段管线 · 综合定下<b>约 70% 的时序命运</b>';
+      if(sel.i < 0){
+        return '输入 <b>RTL + .lib + .sdc</b> · 输出 <b>netlist.v + .sdc + .sdf</b> · ' +
+               '五段管线 · 综合定下<b>约 70% 的时序命运</b> · <b>点任意一段</b>看它该查什么';
+      }
+      const s = stageInfo[sel.i];
+      return '<b>' + (sel.i + 1) + ' / ' + s.n + '</b> · 该查：<b>' + s.check + '</b>' +
+             '<br>手上：' + s.has + ' · 还不是：' + s.not;
     },
+    onEnter: function(){ sel.i = -1; apply(); },
+    /* 选中状态每帧跟着 stat 一起刷（sel 变更后要等下一次 paint 才反映） */
+    tick: function(){ apply(); },
     cam: {p: [5.5, 9.0, 16.5], t: [0, 1.6, 0]}
   };
 }
@@ -739,22 +1548,28 @@ function buildSteps(){
   const G3 = new THREE.Group(); G3.position.x = 5.4;  g.add(G3);
 
   /* 第一段：RTL 只有 3 个大的行为块，平铺成一排（不是阶梯，阶段之间才可比） */
+  const g1Hits = [];
   for(let i = 0; i < 3; i++){
-    G1.add(bx(1.5, 1.5, 3.2, -1.9 + i * 1.9, 0.75, 0, C_RTL,
-      {tr:true, op:0.9, edge:0x1f5f9e, eop:0.45}));
+    const b = bx(1.5, 1.5, 3.2, -1.9 + i * 1.9, 0.75, 0, C_RTL,
+      {tr:true, op:0.9, edge:0x1f5f9e, eop:0.45});
+    G1.add(b); g1Hits.push(b);
   }
   /* 第二段：展开成通用布尔网络（3×3 小门，每个都比 RTL 块小得多） */
+  const g2Hits = [];
   for(let i = 0; i < 9; i++){
     const c = i % 3, r = Math.floor(i / 3);
-    G2.add(bx(1.35, 0.62, 1.5, -2.3 + c * 2.3, 0.31, -2.2 + r * 2.2, C_GEN,
-      {tr:true, op:0.88, edge:0x5a3fb0, eop:0.45}));
+    const b = bx(1.35, 0.62, 1.5, -2.3 + c * 2.3, 0.31, -2.2 + r * 2.2, C_GEN,
+      {tr:true, op:0.88, edge:0x5a3fb0, eop:0.45});
+    G2.add(b); g2Hits.push(b);
   }
   /* 第三段：映射到库里具体的 cell，宽窄不一（驱动强度不同） */
+  const g3Hits = [];
   const sizes = [1.0, 1.5, 2.0, 0.8, 1.2, 1.8, 0.9, 1.4, 1.6, 1.1, 1.7, 1.3];
   for(let i = 0; i < 12; i++){
     const c = i % 4, r = Math.floor(i / 4);
-    G3.add(bx(sizes[i], 0.50, 1.1, -2.7 + c * 1.85, 0.25, -2.0 + r * 2.0, C_CELL,
-      {tr:true, op:0.9, edge:0x0f7a5c, eop:0.4}));
+    const b = bx(sizes[i], 0.50, 1.1, -2.7 + c * 1.85, 0.25, -2.0 + r * 2.0, C_CELL,
+      {tr:true, op:0.9, edge:0x0f7a5c, eop:0.4});
+    G3.add(b); g3Hits.push(b);
   }
 
   /* 两条地面分界带：让「三段」在视觉上真的是三段，而不是一堆块 */
@@ -763,11 +1578,44 @@ function buildSteps(){
   });
 
   const st = {s: 2};
+  /* 三段各自的说明。点任意一段 = 推进到那一段并选中，
+     这样「拖滑块」和「点块」是同一件事，不会互相打架。 */
+  const STEP_INFO = [
+    {n: '① elaborate', what: '展开 generate / parameter / function，把层次摊平',
+     out: '结构化网表（还是行为级）',
+     err: 'latch 推断、位宽不匹配、缺模块、重复定义',
+     col: '#2f7fd0'},
+    {n: '② GTECH', what: '翻译成 AND/NAND/DFF/MUX 等与工艺无关的通用门',
+     out: '通用布尔网络',
+     err: '组合环、逻辑级数过深、意外的 latch 残留',
+     col: '#7a5cd6'},
+    {n: '③ map', what: '映射到库里具体 cell（同一个 AND 有 4 种驱动），再做优化',
+     out: 'netlist.v（有真实面积与延迟）',
+     err: '驱动不足 / DRV 违例 / 面积超预算 / 时序不收敛',
+     col: '#18a07a'}
+  ];
+  const sel = {i: -1};
+
   function apply(){
     G2.visible = st.s >= 1;
     G3.visible = st.s >= 2;
   }
   apply();
+
+  [G1, G2, G3].forEach(function(G, i){
+    const h = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({visible:false}));
+    h.scale.set(5.6, 3.2, 7.6);
+    h.position.set(0, 1.2, 0);
+    G.add(h);
+    tag(h, '<b>' + STEP_INFO[i].n + '</b> · ' + STEP_INFO[i].what +
+        '<br>产物：' + STEP_INFO[i].out +
+        '<br>该查：<b>' + STEP_INFO[i].err + '</b><br>点它跳到这一段', {
+      click: 1,
+      onClick: function(){ st.s = i; sel.i = i; apply(); syncSlider && syncSlider(i); }
+    });
+  });
+
+  let syncSlider = null;
 
   return {
     group: g,
@@ -776,17 +1624,23 @@ function buildSteps(){
       fmt: function(v){ return ['① elaborate', '② GTECH', '③ map'][v]; },
       on: function(v){ st.s = v; apply(); }
     }],
+    onEnter: function(){
+      /* 滑块是 renderControls 现场造的，必须等它建完才能拿到 */
+      const ins = ctrlsEl.querySelectorAll('input[type=range]');
+      syncSlider = function(v){
+        if(ins[0]){ ins[0].value = v; ins[0].nextElementSibling.textContent = ['① elaborate', '② GTECH', '③ map'][v]; }
+      };
+    },
+    stat: function(){
+      /* 点过某一段就报那一段，没点过就报滑块当前那一段 */
+      const i = sel.i >= 0 ? sel.i : st.s;
+      const a = STEP_INFO[i];
+      return '<b>' + a.n + '</b> · ' + a.what + '<br>产物：' + a.out +
+             ' · 该查：<b style="color:' + a.col + '">' + a.err + '</b>';
+    },
     legend: '<div style="color:#2f7fd0">■ RTL 行为块（3 个）</div>' +
             '<div style="color:#7a5cd6">■ 展开后的通用布尔网络（9 个通用门）</div>' +
             '<div style="color:#18a07a">■ 映射后的库单元（12 个，驱动大小不一）</div>',
-    stat: function(){
-      if(st.s === 0) return 'elaborate：展开 generate / parameter / function · ' +
-        '此时<b>只查语法与结构</b> · latch 推断必须在这一段清零';
-      if(st.s === 1) return 'GTECH：翻译成 AND/NAND/DFF/MUX 等<b>与工艺无关</b>的门 · ' +
-        '唯一能看「逻辑级数」的窗口 · 面积时序数字还没有物理意义';
-      return 'map：映射到库里<b>具体 cell</b>（同一个 AND 有 4 种驱动）· ' +
-        '再做 upsize / buffer / 重构 · 这时才有真实的面积与延迟';
-    },
     cam: {p: [2.5, 10.5, 17.5], t: [0, 0.8, 0]}
   };
 }
@@ -815,12 +1669,26 @@ function buildLib(){
   /* 柱阵按 Vt 分三行（z），按负载分四列（x）；每行柱子都从同一块底板长出 */
   const X0 = -5.1, DX = 3.4;
   const bars = [];
-  VOLTS_K.forEach(function(v){
+  const sel = {vt: -1, ld: -1};
+  const st = {j: 1, s: 1};
+  /* 点柱子会改滑块，需要一个把值写回控件的通道；实际函数在 onEnter 里赋值 */
+  let syncSlider = null;
+  /* 每根柱子的身份，apply() 里按当前 slew 重刷 tags ——
+     不重刷的话改了「输入转换」滑块，悬停到的还是旧的 40 ps 那个数。 */
+  const barMeta = [];
+  const nom = delay(1.0, 4, 40);
+  VOLTS_K.forEach(function(v, ri){
     LOADS.forEach(function(ld, j){
-      const d = delay(v.k, ld, SLEWS[1]);
-      const b = tBar(d * BAR_K / 0.0035, X0 + j * DX, v.z, v.c);
-      bars.push(b);
+      const b = tBar(delay(v.k, ld, SLEWS[1]) * BAR_K / 0.0035, X0 + j * DX, v.z, v.c);
+      bars.push(b); barMeta.push({v: v, ld: ld, ri: ri, j: j});
       g.add(b);
+      tag(b, '', {
+        click: 1,
+        onClick: function(){
+          st.j = j; sel.vt = ri; sel.ld = j; apply();
+          if(syncSlider) syncSlider(j, st.s);
+        }
+      });
     });
   });
 
@@ -828,7 +1696,6 @@ function buildLib(){
   const slice = bx(2.4, 0.06, 10.0, X0 + DX, 0.02, 0, C_GEN, {tr:true, op:0.55});
   g.add(slice);
 
-  const st = {j: 1, s: 1};
   function apply(){
     slice.position.x = X0 + st.j * DX;
     /* 转换时间变了要重算柱高——这也正好演示「同一负载下转换慢会怎样」 */
@@ -840,6 +1707,18 @@ function buildLib(){
         b.scale.y = h;
         b.position.y = h / 2;
       });
+    });
+    /* 标签跟着当前 slew 重算：延迟是 (Vt, 负载, 转换) 三元的函数，
+       只改柱高不改标签，悬停到的还是 40 ps 时的旧数。 */
+    barMeta.forEach(function(m, i){
+      const d = delay(m.v.k, m.ld, SLEWS[st.s]);
+      const ratio = d / delay(1.0, 4, SLEWS[st.s]);
+      const on = (sel.vt === m.ri && sel.ld === m.j);
+      bars[i].userData.label = '<b>' + m.v.n + ' × ' + m.ld + ' fF</b> · 转换 ' +
+        SLEWS[st.s] + ' ps · 延迟 <b>' + d.toFixed(1) + ' ps</b>' +
+        '<br>是名义点（SVT / 4 fF / 同转换 ≈ ' +
+        delay(1.0, 4, SLEWS[st.s]).toFixed(1) + ' ps）的 <b>' + ratio.toFixed(2) + '×</b>' +
+        (on ? '<br><b style="color:#2f7fd0">已选中这一格</b>' : '<br>点它把负载与 Vt 一起选中');
     });
   }
   apply();
@@ -861,15 +1740,35 @@ function buildLib(){
     legend: '<div style="color:#18a07a">■ LVT 低阈值（快，漏电 ×10）</div>' +
             '<div style="color:#2f7fd0">■ SVT 标准（默认）</div>' +
             '<div style="color:#d9901e">■ HVT 高阈值（慢 35%，漏电 ×0.1）</div>',
+    onEnter: function(){
+      /* 两个滑块：0=负载 1=转换。点柱子要同时把这两个值写回去。 */
+      const ins = ctrlsEl.querySelectorAll('input[type=range]');
+      syncSlider = function(j, s){
+        if(ins[0]){ ins[0].value = j; ins[0].nextElementSibling.textContent = LOADS[j] + ' fF'; }
+        if(ins[1]){ ins[1].value = s; ins[1].nextElementSibling.textContent = SLEWS[s] + ' ps'; }
+      };
+    },
     stat: function(){
       const ld = LOADS[st.j], sw = SLEWS[st.s];
       const a = Math.round(delay(0.75, ld, sw)),
             b = Math.round(delay(1.00, ld, sw)),
             c = Math.round(delay(1.35, ld, sw));
       const lo = delay(1.0, 1, 10), hi = delay(1.0, 20, 200);
+      /* 选中某格时，先报那一格的确切数 —— 这是点一下最想拿到的信息 */
+      if(sel.vt >= 0){
+        const v = VOLTS_K[sel.vt];
+        const d = delay(v.k, LOADS[sel.ld], sw);
+        const nomNow = delay(1.0, 4, sw);
+        return '选中 <b style="color:' + (sel.vt === 0 ? '#18a07a' : sel.vt === 1 ? '#2f7fd0' : '#d9901e') +
+               '">' + v.n + ' × ' + LOADS[sel.ld] + ' fF</b> · 延迟 <b>' +
+               d.toFixed(1) + ' ps</b> · 是同转换下名义点的 <b>' + (d / nomNow).toFixed(2) +
+               '×</b><br>换 Vt 只动这一项：LVT ' + Math.round(delay(0.75, LOADS[sel.ld], sw)) +
+               ' / SVT ' + Math.round(delay(1.0, LOADS[sel.ld], sw)) +
+               ' / HVT ' + Math.round(delay(1.35, LOADS[sel.ld], sw)) + ' ps';
+      }
       return '负载 <b>' + ld + ' fF</b> · 转换 <b>' + sw + ' ps</b> · LVT <b>' + a +
              ' ps</b> · SVT <b>' + b + ' ps</b> · HVT <b>' + c + ' ps</b> · 两维都拉满 vs 都拉最小，延迟差 <b>' +
-             Math.round(hi / lo) + '×</b>';
+             Math.round(hi / lo) + '×</b> · <b>点某根柱子</b>看这一格';
     },
     cam: {p: [10.5, 10.0, 15.0], t: [0, 1.8, 0]}
   };
@@ -883,6 +1782,22 @@ function buildConstraint(){
   const PERIOD = 2000, TCQ = 100, SETUP = 100, UNC = 50;
   const dyn = new THREE.Group(); g.add(dyn);
 
+  /* 每段可点，报的是「这一段是什么、能不能动、动了会怎样」。
+     学员看到一根 2000 ps 的轴，最容易误判的是「input_delay 是我自己设的，
+     那我设小一点预算不就宽了吗」—— 这一段的代价必须点开才看得见。 */
+  const SEGS = [
+    {n: 'Tcq', tip: '触发器时钟到输出的延迟', can: '动不了，工艺与库决定',
+     why: '想改只能换更快（更贵）的库或换工艺节点', ps: 100},
+    {n: 'input_delay', tip: '外部器件到本芯片输入端的延迟', can: '你自己设的',
+     why: '设小了等于骗自己预算宽；设大了逻辑被压死。要按真实外部器件填，不是按愿望填', ps: 0},
+    {n: '组合逻辑', tip: '留给你 RTL 的预算', can: '被前面两段挤出来的余量',
+     why: '这一段除以 25 ps（一级 FO4）就是还能塞几级逻辑', ps: 0},
+    {n: 'setup + uncertainty', tip: '触发器建立时间 + 时钟不确定度', can: 'uncertainty 可调，但别乱调',
+     why: 'uncertainty 压掉的是留给时钟树抖动与串扰的余量；为了过时序把它设 0 是自欺'}
+  ];
+  const sel = {i: -1};
+  let syncSlider = null;
+
   let inpd = 400;
   function draw(){
     while(dyn.children.length) dyn.remove(dyn.children[0]);
@@ -890,15 +1805,34 @@ function buildConstraint(){
     /* 一条 2000 ps 的横轴，按段染色。段块做成有厚度的方柱（不是扁片），
        浅色底下扁平的长条几乎看不出体积，也就不像一根「时间轴」。 */
     const Y = 1.15, H = 1.9, D = 2.0;
-    dyn.add(tSeg(0, TCQ, Y, 0, H, D, C_MET2, {edge:0x2f5d86, eop:0.45}));
-    dyn.add(tSeg(TCQ, TCQ + inpd, Y, 0, H, D, C_WARN2, {edge:0xb07010, eop:0.45}));
-    dyn.add(tSeg(TCQ + inpd, TCQ + inpd + Math.max(logic, 0), Y, 0, H, D,
+    const segs = [];
+    segs.push(tSeg(0, TCQ, Y, 0, H, D, C_MET2, {edge:0x2f5d86, eop:0.45}));
+    segs.push(tSeg(TCQ, TCQ + inpd, Y, 0, H, D, C_WARN2, {edge:0xb07010, eop:0.45}));
+    segs.push(tSeg(TCQ + inpd, TCQ + inpd + Math.max(logic, 0), Y, 0, H, D,
       logic > 600 ? C_CELL : C_HOT2, {edge:0x0f7a5c, eop:0.45}));
-    dyn.add(tSeg(PERIOD - SETUP - UNC, PERIOD, Y, 0, H, D, 0x8b9cb0, {}));
+    segs.push(tSeg(PERIOD - SETUP - UNC, PERIOD, Y, 0, H, D, 0x8b9cb0, {}));
+    segs.forEach(function(b, i){
+      dyn.add(b);
+      const info = SEGS[i];
+      const val = i === 0 ? TCQ : (i === 1 ? inpd : (i === 2 ? Math.max(logic, 0) : SETUP + UNC));
+      tag(b, '<b>' + info.n + ' · ' + val + ' ps</b><br>' + info.tip +
+          '<br><b>能不能动：</b>' + info.can + '<br>' + info.why +
+          '<br>点它看这一段的取舍', {
+        click: 1,
+        onClick: function(){ sel.i = (sel.i === i ? -1 : i); }
+      });
+    });
     /* 周期终点：一条竖板，越过它就是这个周期装不下 */
     dyn.add(bx(0.16, H + 1.0, D + 1.0, TX0 + PERIOD * TX, Y + 0.5, 0, C_HOT2, {tr:true, op:0.85}));
     /* 底板：让这根轴「站在」某个东西上 */
     dyn.add(bx((PERIOD) * TX + 0.5, 0.08, D + 0.5, TX0 + PERIOD * TX / 2, 0.16, 0, 0xb9cbdb, {tr:true, op:0.8}));
+    /* 选中高亮：在选中段上方架一条亮片 */
+    if(sel.i >= 0){
+      const b = segs[sel.i];
+      const hl = bx(b.scale.x + 0.1, 0.10, D + 0.3, b.position.x, Y + H / 2 + 0.20, 0,
+        C_GEN, {tr:true, op:0.9});
+      dyn.add(hl);
+    }
   }
   draw();
 
@@ -909,17 +1843,31 @@ function buildConstraint(){
       fmt: function(v){ return v + ' ps'; },
       on: function(v){ inpd = v; draw(); }
     }],
+    onEnter: function(){
+      const ins = ctrlsEl.querySelectorAll('input[type=range]');
+      syncSlider = function(v){
+        if(ins[0]){ ins[0].value = v; ins[0].nextElementSibling.textContent = v + ' ps'; }
+      };
+    },
     legend: '<div style="color:#4a7ba8">■ Tcq 100 ps（工艺决定，动不了）</div>' +
             '<div style="color:#d9901e">■ input_delay（外部器件的延迟）</div>' +
             '<div style="color:#18a07a">■ 留给组合逻辑的预算</div>' +
             '<div style="color:#d9534f">— 2000 ps 周期终点</div>',
     stat: function(){
       const logic = PERIOD - TCQ - inpd - SETUP - UNC;
+      if(sel.i >= 0){
+        const info = SEGS[sel.i];
+        const val = sel.i === 0 ? TCQ : (sel.i === 1 ? inpd :
+                    (sel.i === 2 ? Math.max(logic, 0) : SETUP + UNC));
+        return '<b>' + info.n + ' = ' + val + ' ps</b> · ' + info.tip +
+               '<br><b>能不能动：</b>' + info.can + '<br>' + info.why;
+      }
       const lv = Math.round(logic / 25);
       const risk = logic > 1200 ? '低' : (logic > 800 ? '中' : '高');
       const col = logic > 1200 ? '#18a07a' : (logic > 800 ? '#d9901e' : '#d9534f');
       return 'input_delay <b>' + inpd + ' ps</b> · 可用组合时间 <b>' + logic +
-             ' ps</b>（≈ <b>' + lv + ' 级</b> FO4）· 风险 <b style="color:' + col + '">' + risk + '</b>';
+             ' ps</b>（≈ <b>' + lv + ' 级</b> FO4）· 风险 <b style="color:' + col + '">' + risk +
+             '</b> · <b>点任意一段</b>看它的取舍';
     },
     cam: {p: [1.6, 7.4, 12.2], t: [0, 1.0, 0]}
   };
@@ -932,7 +1880,51 @@ function buildLogic(){
 
   const dyn = new THREE.Group(); g.add(dyn);
   const TARGET = 1000;   /* 目标周期 1 GHz */
+  const LV_MIN = 5, LV_MAX = 60;
   let lv = 30;
+  /* 把手：拖它改级数。做法照 power/signoff 已验证的那套 ——
+     给把手一条**独立横向轨道**，读自己的 position.x 反算级数。
+     ⚠ 不要用受约束轴（比如让它贴着时间轴终点跟着 total 走），
+     那个自由度被 total 绑死；也不要用 hitInfo 世界坐标增量
+     （斜俯视机位下屏幕右拖会让世界 z 减小，方向反了）。
+     轨道：x ∈ [-6.6, 6.6]，左端 = 5 级，右端 = 60 级。 */
+  const RAIL_X0 = -6.6, RAIL_LEN = 13.2, RAIL_Y = 4.0;
+  function lvToX(v){ return RAIL_X0 + (v - LV_MIN) / (LV_MAX - LV_MIN) * RAIL_LEN; }
+  function xToLv(x){
+    const raw = LV_MIN + (x - RAIL_X0) / RAIL_LEN * (LV_MAX - LV_MIN);
+    return Math.max(LV_MIN, Math.min(LV_MAX, Math.round(raw)));
+  }
+  let syncSlider = null;
+
+  /* 轨道与把手放在 dyn 外面：draw() 每次清空 dyn 重建，
+     把手如果在 dyn 里会被一起删掉，拖着拖着就没了。 */
+  const railG = new THREE.Group(); g.add(railG);
+  railG.add(bx(RAIL_LEN + 1.2, 0.06, 0.20, RAIL_X0 + RAIL_LEN / 2, RAIL_Y - 0.22, 0,
+    0x8fb4d6, {op:0.8}));
+  const knob = new THREE.Mesh(boxGeo, matDyn(0x2f7fd0, {r:0.4}));
+  knob.scale.set(0.62, 0.9, 0.62);
+  knob.position.set(lvToX(lv), RAIL_Y, 0);
+  railG.add(knob);
+  tag(knob, '级数把手 · 左右拖我<br>1 GHz 最多容 <b>' +
+      Math.floor((TARGET - 250) / 25) + ' 级</b>，现在是 <b>' + lv + ' 级</b>', {
+    drag: 1,
+    onDragStart: function(){
+      /* 只允许横向轨道拖动，y/z 由骨架按指针位移一起改也没关系 ——
+         但必须锁回轨道高度，否则拖几次把手会飘到时间轴里。 */
+      return true;
+    },
+    onDrag: function(){
+      /* 读把手自己的 x 反算级数（横向轨道 = 与相机角度无关）；
+         越界就贴边停住，不要让把手跑出轨道。 */
+      const x = Math.max(RAIL_X0, Math.min(RAIL_X0 + RAIL_LEN, knob.position.x));
+      knob.position.x = x;
+      knob.position.y = RAIL_Y;
+      knob.position.z = 0;
+      lv = xToLv(x);
+      draw();
+      if(syncSlider) syncSlider(lv);
+    }
+  });
 
   function draw(){
     while(dyn.children.length) dyn.remove(dyn.children[0]);
@@ -941,10 +1933,22 @@ function buildLogic(){
     const ok = total <= TARGET;
     /* 时间轴：做成有体积的方柱（同 constraint 那根），三色分段 + 目标竖板 */
     const Y = 1.15, H = 1.9, D = 2.0;
-    dyn.add(tSeg(0, 100, Y, 0, H, D, C_MET2, {edge:0x2f5d86, eop:0.45}));
-    dyn.add(tSeg(100, 100 + logicPs, Y, 0, H, D,
-      ok ? C_CELL : C_HOT2, {edge:0x0f7a5c, eop:0.45}));
-    dyn.add(tSeg(100 + logicPs, total, Y, 0, H, D, 0x8b9cb0, {}));
+    const seg0 = tSeg(0, 100, Y, 0, H, D, C_MET2, {edge:0x2f5d86, eop:0.45});
+    const seg1 = tSeg(100, 100 + logicPs, Y, 0, H, D,
+      ok ? C_CELL : C_HOT2, {edge:0x0f7a5c, eop:0.45});
+    const seg2 = tSeg(100 + logicPs, total, Y, 0, H, D, 0x8b9cb0, {});
+    dyn.add(seg0); dyn.add(seg1); dyn.add(seg2);
+
+    tag(seg0, '<b>Tcq 100 ps</b> · 触发器时钟到输出<br>工艺与库决定，综合动不了它');
+    tag(seg1, '<b>组合逻辑 ' + logicPs + ' ps</b> · ' + lv + ' 级 × 25 ps<br>' +
+        (ok ? '还在 1000 ps 以内' : '<b style="color:#d9534f">已经越过 1000 ps 目标</b>') +
+        '<br>这一段才是综合能优化的部分', {
+      click: 1,
+      onClick: function(){ sel.i = (sel.i === 1 ? -1 : 1); }
+    });
+    tag(seg2, '<b>setup + uncertainty 150 ps</b> · ' + total + ' ps<br>' +
+        'setup 是触发器自身要求，uncertainty 留的是时钟抖动与串扰余量');
+
     /* 底板 */
     dyn.add(bx(Math.max(total, TARGET) * TX + 0.6, 0.08, D + 0.5,
       TX0 + Math.max(total, TARGET) * TX / 2, 0.16, 0, 0xb9cbdb, {tr:true, op:0.8}));
@@ -957,19 +1961,39 @@ function buildLogic(){
     const PER = 12;
     for(let i = 0; i < n; i++){
       const c = i % PER, r = Math.floor(i / PER);
-      dyn.add(bx(1.00, 0.62, 1.00, -6.2 + c * 1.08, 0.31, -2.6 - r * 1.20,
-        ok ? C_CELL : C_HOT2, {tr:true, op:0.85, edge:0x0f7a5c, eop:0.3}));
+      const b = bx(1.00, 0.62, 1.00, -6.2 + c * 1.08, 0.31, -2.6 - r * 1.20,
+        ok ? C_CELL : C_HOT2, {tr:true, op:0.85, edge:0x0f7a5c, eop:0.3});
+      dyn.add(b);
+      /* 每一级可悬停：报「这是第几级、到它为止累计多少 ps」。
+         学员最想知道的是「从第几级开始就守不住了」。 */
+      const cum = 100 + (i + 1) * 25 + 150;
+      tag(b, '<b>第 ' + (i + 1) + ' 级</b> · 到这一级累计 <b>' + cum + ' ps</b>' +
+          (cum > TARGET ? '<br><b style="color:#d9534f">第 ' +
+            Math.ceil((TARGET - 250) / 25) + ' 级之后就越过 1000 ps 了</b>'
+           : '<br>仍在 1000 ps 以内'), {
+        click: 1,
+        onClick: function(){ lv = i + 1; draw(); knob.position.x = lvToX(lv); if(syncSlider) syncSlider(lv); }
+      });
     }
   }
+  const sel = {i: -1};
   draw();
 
   return {
     group: g,
     controls: [{
-      type: 'range', label: '关键路径级数', min: 5, max: 60, step: 1, value: lv,
+      type: 'range', label: '关键路径级数', min: LV_MIN, max: LV_MAX, step: 1, value: lv,
       fmt: function(v){ return v + ' 级'; },
-      on: function(v){ lv = v; draw(); }
+      on: function(v){ lv = v; draw(); knob.position.x = lvToX(v); }
     }],
+    /* 把手：拖它改级数，与滑块是同一个变量 */
+    onEnter: function(){
+      const ins = ctrlsEl.querySelectorAll('input[type=range]');
+      syncSlider = function(v){
+        if(ins[0]){ ins[0].value = v; ins[0].nextElementSibling.textContent = v + ' 级'; }
+      };
+      knob.position.x = lvToX(lv);
+    },
     legend: '<div style="color:#4a7ba8">■ Tcq 100 ps</div>' +
             '<div style="color:#18a07a">■ 组合逻辑（25 ps/级）</div>' +
             '<div style="color:#8b9cb0">■ setup + uncertainty 150 ps</div>' +
@@ -978,12 +2002,15 @@ function buildLogic(){
       const logicPs = lv * 25, total = 100 + logicPs + 150;
       const ghz = Math.round(1000 / total * 100) / 100;
       const ok = total <= 1000;
+      const maxLv = Math.floor((TARGET - 250) / 25);
       return '逻辑 <b>' + lv + ' 级</b> · 组合延迟 <b>' + logicPs +
              ' ps</b> · 实际周期 <b>' + total + ' ps</b> · 频率 <b>' + ghz +
              ' GHz</b> · <b style="color:' + (ok ? '#18a07a' : '#d9534f') + '">' +
-             (ok ? '达得到 1 GHz' : '达不到了，得切流水线') + '</b>';
+             (ok ? '达得到 1 GHz' : '达不到了，得切流水线') + '</b>' +
+             '<br>1 GHz 最多容 <b>' + maxLv + ' 级</b>（' + (maxLv * 25) +
+             ' ps）· 拖上方蓝色把手或点任意一级试试';
     },
-    cam: {p: [1.8, 7.6, 12.6], t: [0, 1.2, 0.6]}
+    cam: {p: [1.8, 8.6, 13.6], t: [0, 1.6, 0.6]}
   };
 }
 
@@ -994,13 +2021,29 @@ function buildOpt(){
 
   /* 每种手段各能砍掉多少 ps，以及它花的代价 */
   const OPS = [
-    {k: 'restruct', n: '逻辑重构', save: 250, cost: '免费',         area: 0,    c: C_CELL},
-    {k: 'lvt',      n: '降 Vt',    save: 150, cost: '漏电 ×10',     area: 0,    c: C_HOT2},
-    {k: 'upsize',   n: 'upsize',  save: 120, cost: '面积 +18%',     area: 18,   c: C_RTL},
-    {k: 'pinswap',  n: 'pin swap',save:  60, cost: '免费',          area: 0,    c: C_GEN},
-    {k: 'buffer',   n: '插 buffer',save:  50, cost: '面积 +8%、多一级', area: 8, c: C_WARN2}
+    {k: 'restruct', n: '逻辑重构', save: 250, cost: '免费',         area: 0,    c: C_CELL,
+     how: '提公因子、合并同类项、改布尔表达式',
+     risk: '会让网表与 RTL 差得远一点，debug 稍麻烦；但不动面积、不动漏电，先做它',
+     when: '永远第一个开。免费又能砍最多，先把它的收益吃干净再说别的'},
+    {k: 'lvt',      n: '降 Vt',    save: 150, cost: '漏电 ×10',     area: 0,    c: C_HOT2,
+     how: '把关键路径上的 cell 换成 LVT（低阈值）',
+     risk: '静态漏电涨约 10 倍。只换关键路径上的几个门，别全设计换',
+     when: '重构已经吃干净、还差一口气时用。只换关键路径，控制在 5% 面积以内'},
+    {k: 'upsize',   n: 'upsize',  save: 120, cost: '面积 +18%',     area: 18,   c: C_RTL,
+     how: '换成驱动更强的同种 cell（AND2_X1 → AND2_X4）',
+     risk: '自身变快，但输入电容变大——给**上一级**加了负载，可能把上游拖慢',
+     when: '驱动不足 / 转换时间超标时用。注意它会让上游的延迟变差，不是纯赚'},
+    {k: 'pinswap',  n: 'pin swap',save:  60, cost: '免费',          area: 0,    c: C_GEN,
+     how: '交换等价输入脚（AND 的 A/B、MUX 的 I0/I1）',
+     risk: '几乎无风险，但收益也小，只对互连延迟敏感的那几条线有效',
+     when: '布线之后发现某条线绕太远才做。综合阶段收益有限'},
+    {k: 'buffer',   n: '插 buffer',save:  50, cost: '面积 +8%、多一级', area: 8, c: C_WARN2,
+     how: '在长线上插一级 buffer 把驱动拆开',
+     risk: '自己就多一级延迟（25 ps）。线不长的时候插 buffer 是净亏',
+     when: '只在线特别长、转换时间超标时才有正收益。别当万能用'}
   ];
   const st = {restruct: true, lvt: false, upsize: false, pinswap: false, buffer: false};
+  const sel = {i: -1};
 
   const bars = [];
   /* 满标 = 最大那一项（250 ps）对应 5.2 单位高，五根柱子才能拉开差距 */
@@ -1013,7 +2056,18 @@ function buildOpt(){
     g.add(b);
     g.add(edgeBox(2.0, 0.02, 1.6, x, 0, 0, 0x9fb4c8, 0.7));
     bars.push(b);
+    tag(b, '<b>' + o.n + '</b> · 能砍 <b>' + o.save + ' ps</b> · 代价：<b>' + o.cost + '</b>' +
+        '<br>怎么做的：' + o.how +
+        '<br>什么时候用：' + o.when +
+        '<br>点它开关这一项', {
+      click: 1,
+      onClick: function(){
+        st[o.k] = !st[o.k]; sel.i = (sel.i === i ? -1 : i); apply();
+        if(syncToggle) syncToggle(i, !!st[o.k]);
+      }
+    });
   });
+  let syncToggle = null;
 
   function apply(){
     OPS.forEach(function(o, i){
@@ -1032,6 +2086,15 @@ function buildOpt(){
         on: function(v){ st[o.k] = v; apply(); }
       };
     }),
+    /* 点柱子 = 开关这一项，得把 chip 的状态同步回去，
+       否则按钮看起来还是「关」，柱子却已经亮了。 */
+    onEnter: function(){
+      const chips = ctrlsEl.querySelectorAll('button.chip');
+      syncToggle = function(i, on){
+        const c = chips[i];
+        if(c) c.classList.toggle('on', !!on);
+      };
+    },
     legend: '<div style="color:#18a07a">■ 逻辑重构（免费，首选）</div>' +
             '<div style="color:#d9534f">■ 降 Vt（漏电 ×10）</div>' +
             '<div style="color:#2f7fd0">■ upsize（面积 +18%，输入电容也涨）</div>' +
@@ -1044,10 +2107,19 @@ function buildOpt(){
         save += o.save; area += o.area;
         if(o.k === 'lvt') lvt = true;
       });
+      /* 选中某一项时先报它的做法与风险 —— 点开最想知道的是「这个能不能用、什么时候用」 */
+      if(sel.i >= 0){
+        const o = OPS[sel.i];
+        const on = !!st[o.k];
+        return '<b>' + o.n + (on ? '（已开）' : '（已关）') + '</b> · 能砍 <b>' + o.save +
+               ' ps</b> · 代价 <b>' + o.cost + '</b><br>做法：' + o.how +
+               '<br>风险：' + o.risk + '<br>什么时候用：<b>' + o.when + '</b>';
+      }
       const delay = Math.max(200, 1000 - save);
       return '砍掉 <b>' + save + ' ps</b> · 延迟 <b>1000 → ' + delay +
              ' ps</b> · 面积 <b>+' + area + '%</b> · 漏电 <b>' +
-             (lvt ? '×10' : '×1') + '</b> · 注意：各手段<b>收益会重叠</b>，实际小于相加';
+             (lvt ? '×10' : '×1') + '</b> · 注意：各手段<b>收益会重叠</b>，实际小于相加' +
+             ' · <b>点柱子</b>看每一件的代价';
     },
     cam: {p: [3.0, 9.4, 15.6], t: [0, 2.4, 0]}
   };
@@ -1060,11 +2132,18 @@ function buildTradeoff(){
 
   /* 三种策略下的三项得分（0~100，越高越好；面积/功耗的分数是「省得好」） */
   const MODES = [
-    {n: '面积优先', s: [100, 78, 90], tip: '面积 −20%，余量被吃光，漏电低'},
-    {n: '时序优先', s: [ 62, 100, 55], tip: '时序达标，面积 +30%，漏电 ×3'},
-    {n: '功耗优先', s: [ 70, 72, 100], tip: '漏电 −60%，时序变紧，要降频'}
+    {n: '面积优先', s: [100, 78, 90], tip: '面积 −20%，余量被吃光，漏电低',
+     why: '允许多打一级逻辑换更小的 cell、少放 bufffer。代价是时序余量几乎归零，后面任何一次 ECO 都可能破防',
+     who: '大批量、成本敏感、频率不高的芯片'},
+    {n: '时序优先', s: [ 62, 100, 55], tip: '时序达标，面积 +30%，漏电 ×3',
+     why: '靠 upsize + 降 Vt 硬拽时序，面积和漏电一起涨。这是「先保功能再谈其他」的做法',
+     who: '首版样片、频率是硬指标、面积还有余量的项目'},
+    {n: '功耗优先', s: [ 70, 72, 100], tip: '漏电 −60%，时序变紧，要降频',
+     why: '多用 HVT、少用 LVT，再加 clock gating。代价是同样级数下延迟变长，要么降频要么加流水线',
+     who: '电池供电、待机功耗是卖点、算力可以靠核数堆的场景'}
   ];
   const st = {m: 1};
+  const sel = {i: -1};
 
   const dyn = new THREE.Group(); g.add(dyn);
   function draw(){
@@ -1075,8 +2154,17 @@ function buildTradeoff(){
       const h = s[i] * 0.048;                 /* 100 分 → 4.8 单位高 */
       /* 颜色看「得分」，不是看柱高——100 分和 55 分柱高只差不到一倍，容易全判成绿的 */
       const c = s[i] >= 85 ? C_CELL : (s[i] >= 70 ? C_WARN2 : C_HOT2);
-      dyn.add(bx(2.0, h, 2.0, x, h / 2, 0, c,
-        {tr:true, op:0.92, edge:0x8fb0c9, eop:0.4}));
+      const b = bx(2.0, h, 2.0, x, h / 2, 0, c,
+        {tr:true, op:0.92, edge:0x8fb0c9, eop:0.4});
+      dyn.add(b);
+      tag(b, '<b>' + nm + ' · ' + s[i] + ' 分</b> · 策略「' + MODES[st.m].n + '」<br>' +
+          (s[i] >= 85 ? '这一项是<b style="color:#18a07a">保住的</b>'
+           : s[i] >= 70 ? '这一项<b style="color:#d9901e">勉强够用</b>'
+           : '<b style="color:#d9534f">这一项被牺牲了</b> —— 这就是「挑两个」的代价') +
+          '<br>点它看这项为什么是这个分', {
+        click: 1,
+        onClick: function(){ sel.i = (sel.i === i ? -1 : i); }
+      });
       /* 地板方块：让每根柱子有「站在哪」的参照 */
       dyn.add(edgeBox(2.2, 0.02, 2.2, x, 0.02, 0, 0xb9cbdb, 0.75));
     });
@@ -1106,9 +2194,18 @@ function buildTradeoff(){
             '<div style="color:#7a5cd6">— 85 分及格线</div>',
     stat: function(){
       const m = MODES[st.m];
+      if(sel.i >= 0){
+        const nm = ['面积', '时序', '功耗'][sel.i];
+        const ok = m.s[sel.i] >= 85;
+        return '「<b>' + m.n + '</b>」策略下 <b>' + nm + ' = ' + m.s[sel.i] + ' 分</b> · ' +
+               (ok ? '<b style="color:#18a07a">这一项保住了</b>' : '<b style="color:#d9534f">这一项是代价</b>') +
+               '<br>' + m.why + '<br>适合：' + m.who;
+      }
       return '策略 <b>' + m.n + '</b> · 面积 <b>' + m.s[0] + '</b> / 时序 <b>' +
-             m.s[1] + '</b> / 功耗 <b>' + m.s[2] + '</b> · ' + m.tip;
+             m.s[1] + '</b> / 功耗 <b>' + m.s[2] + '</b> · ' + m.tip +
+             ' · <b>点任意一根柱子</b>看这项为什么是这个分';
     },
+    onEnter: function(){ sel.i = -1; },
     cam: {p: [4.5, 9.0, 14.0], t: [0, 2.0, 0]}
   };
 }
@@ -1122,30 +2219,105 @@ function buildNaming(){
   const cells = new THREE.Group(); g.add(cells);
   const bridge = new THREE.Group(); g.add(bridge);
 
-  /* 两个模块边界，各装 4 个 cell */
-  const BOX = [[-3.9, -1.6], [3.9, -1.6]];
-  BOX.forEach(function(b){
-    frame.add(edgeBox(5.6, 0.03, 5.0, b[0], 0.02, b[1] + 0.0, C_RTL, 0.85));
+  /* 两个模块边界，各装 4 个 cell。命名照真实 RTL：u_core / u_dma，
+     子模块里那 4 个门在网表里的名字是 u_core/u_alu/U12 这种层级名。 */
+  const MOD = [
+    {n: 'u_core', b: [-3.9, -1.6], role: '运算与状态机',
+     cost: '和 u_dma 之间那两条握手逻辑本可以和对面共用一套，现在只能各做一套'},
+    {n: 'u_dma', b: [3.9, -1.6], role: '搬数与握手',
+     cost: '反过来一样：它和 u_core 之间重复逻辑也被边界挡住了'}
+  ];
+  const hits = [];
+  MOD.forEach(function(m, mi){
+    frame.add(edgeBox(5.6, 0.03, 5.0, m.b[0], 0.02, m.b[1], C_RTL, 0.85));
+    /* 边界本身也要能悬停/点击：它挡住了什么，是这一节的核心 */
+    const hit = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({visible:false}));
+    hit.scale.set(6.0, 0.5, 5.4); hit.position.set(m.b[0], 0.10, m.b[1]);
+    frame.add(hit); hits.push(hit);
+    tag(hit, '<b>模块边界 · ' + m.n + '</b>（' + m.role + '）' +
+        '<br>边界把这一块封成黑盒：综合器<b>不会</b>去动它内部的结构，' +
+        '也不会拿它和外面的门做合并、共享、驱动互调。' +
+        '<br>为什么这么设计：否则网表就再也对不回 RTL，出了问题没法定位。' +
+        '<br><b>代价：</b>' + m.cost +
+        '<br>点它单独看这一块锁住了什么', {
+      click: 1,
+      onClick: function(){ sel.m = (sel.m === mi ? -1 : mi); sel.c = -1; apply(); }
+    });
   });
-  const pos = [];
-  for(let m = 0; m < 2; m++){
-    for(let i = 0; i < 4; i++){
-      const x = BOX[m][0] - 1.8 + (i % 2) * 3.6;
-      const z = BOX[m][1] - 1.6 + Math.floor(i / 2) * 3.2;
-      cells.add(bx(1.5, 0.34, 1.5, x, 0.18, z, C_CELL, {tr:true, op:0.9, edge:0x0f7a5c, eop:0.4}));
-      pos.push([x, z, m]);
-    }
-  }
-  /* 跨模块那条「本该被优化掉的连线」：只有打平之后工具才看得到 */
-  bridge.add(bx(3.4, 0.10, 0.10, 0, 0.55, 0.0, C_HOT2, {tr:true, op:0.9}));
 
+  /* 8 个 cell：每个报「它属于谁、打平后能和谁合并」。
+     ⚠ 别在 for 里用 ci++ 然后在 onClick 闭包里读 ci —— 闭包读的是最终值，
+       8 个格子的点击会全部指向最后一格。索引必须是每轮独立的 const。 */
+  const CELLS = [
+    {m: 0, nm: 'U12', fn: 'mux2',  note: '选择器的两个分支里有一支恒为 0，跨模块看才能吃掉'},
+    {m: 0, nm: 'U13', fn: 'and2',  note: '和 u_dma 的 U22 是同一个表达式，打平才能合并成一个门'},
+    {m: 0, nm: 'U14', fn: 'dff',   note: '状态寄存器，工具不会动它，只能改 RTL'},
+    {m: 0, nm: 'U15', fn: 'or2',   note: '和 U22 共用输入，打平后可以提公因子'},
+    {m: 1, nm: 'U21', fn: 'mux2',  note: '数据通路选择，跨边界看不到它在选什么'},
+    {m: 1, nm: 'U22', fn: 'and2',  note: '与 u_core 的 U13 逻辑等价 —— 这是打平收益最大的一对'},
+    {m: 1, nm: 'U23', fn: 'dff',   note: '握手寄存器，两侧各一份就是重复'},
+    {m: 1, nm: 'U24', fn: 'buf',   note: '驱动加强用，打平后可能被对面更强的门吸收'}
+  ];
+  CELLS.forEach(function(info, k){
+    const m = info.m, i = k % 4;
+    const x = MOD[m].b[0] - 1.8 + (i % 2) * 3.6;
+    const z = MOD[m].b[1] - 1.6 + Math.floor(i / 2) * 3.2;
+    const cell = bx(1.5, 0.34, 1.5, x, 0.18, z, C_CELL, {tr:true, op:0.9, edge:0x0f7a5c, eop:0.4});
+    cells.add(cell);
+    tag(cell, '<b>' + MOD[m].n + '/' + info.nm + '</b> · ' + info.fn +
+        '<br>网表里的层级名就长这样：<b>模块名/实例名</b>，' +
+        '所以报出来的路径能一路对回 RTL。' +
+        '<br>' + info.note +
+        '<br>现在是<b>保留层次</b>：它被 ' + MOD[m].n + ' 的边界锁住，' +
+        '对面那个等价的门<b style="color:#d9534f">不能</b>互换、不能合并', {
+      click: 1,
+      onClick: function(){ sel.c = (sel.c === k ? -1 : k); sel.m = -1; apply(); }
+    });
+  });
+
+  /* 跨模块那条「本该被优化掉的连线」：只有打平之后工具才看得到。
+     3.4 单位 ≈ 2000 ps 周期里的一整段绕线，够把 setup 吃掉一半。 */
+  const br = bx(3.4, 0.10, 0.10, 0, 0.55, 0.0, C_HOT2, {tr:true, op:0.9});
+  bridge.add(br);
+  tag(br, '<b>跨模块重复逻辑</b> · 两侧各实现了一遍同样的功能' +
+      '<br>这条线要走 <b>3.4</b> 个场景单位才接得上（约等于一整级的走线延迟）。' +
+      '<br>打平之后工具才「看得见」它：两侧的门可以合并成一个，' +
+      '这条线<b>根本不需要存在</b>。' +
+      '<br>保留层次时，工具连它是否存在都不知道 —— 这是层次最贵的代价');
+
+  const sel = {m: -1, c: -1};
   const st = {flat: false};
+  /* 选中亮片：材质建一次，改色走 material.color.setHex。
+     ⚠ 不要每次 apply() 都 hi.material = matDyn(...) —— 那是每点一次新建一个
+       material，点几十次就攒几十个不回收的 GPU 资源。 */
+  const hi = bx(1.7, 0.06, 1.7, 0, 0.42, 0, C_HOT2, {tr:true, op:0.0});
+  hi.material = matDyn(C_HOT2, {tr:true, op:0.85});
+  g.add(hi);
+
   function apply(){
     frame.visible = !st.flat;
     bridge.visible = st.flat;
-    cells.children.forEach(function(c){
-      c.position.y = st.flat ? 0.18 : 0.18;
-    });
+    /* 命中盒必须真正退出拾取：three r160 的 raycast 只看 layers，**不看**
+       object.visible（本课的隐形命中盒正是靠 material.visible 不挡射线才成立的）。
+       所以这里不能用 visible=false —— 打平之后它仍会挡在 cell 上面，
+       点哪个格子都只会点到边界，表现为「格子点不动」。
+       放进 layer 1 就够了：默认 raycaster 只测 layer 0。 */
+    hits.forEach(function(h){ h.layers.set(st.flat ? 1 : 0); });
+    hi.visible = false;
+    if(sel.m >= 0){
+      hi.visible = true;
+      hi.material.color.setHex(C_HOT2);
+      hi.material.opacity = st.flat ? 0.5 : 0.85;
+      hi.position.set(MOD[sel.m].b[0], 0.42, MOD[sel.m].b[1]);
+      hi.scale.set(6.0, 0.06, 5.4);
+    } else if(sel.c >= 0 && cells.children[sel.c]){
+      const c = cells.children[sel.c];
+      hi.visible = true;
+      hi.material.color.setHex(C_WARN2);
+      hi.material.opacity = 0.9;
+      hi.position.set(c.position.x, 0.42, c.position.z);
+      hi.scale.set(1.7, 0.06, 1.7);
+    }
   }
   apply();
 
@@ -1153,17 +2325,40 @@ function buildNaming(){
     group: g,
     controls: [{
       type: 'toggle', label: 'ungroup 打平层次', value: false,
-      on: function(v){ st.flat = v; apply(); }
+      /* 打平时必须清掉边界选中：边界已经不可见，若 sel.m 还留着，
+         stat() 会一直走「边界冻结」分支，之后点格子也盖不回来（点格子只改 sel.c，
+         sel.m 优先级更高）。这类「选中态与可见性脱钩」是改造里最容易漏的一处。 */
+      on: function(v){ st.flat = v; if(v) sel.m = -1; apply(); }
     }],
-    legend: '<div style="color:#2f7fd0">— 模块边界（挡住跨模块优化）</div>' +
-            '<div style="color:#18a07a">■ 标准单元</div>' +
+    legend: '<div style="color:#2f7fd0">— 模块边界（挡住跨模块优化），可点单块打平</div>' +
+            '<div style="color:#18a07a">■ 标准单元，层级名 = 模块名/实例名</div>' +
             '<div style="color:#d9534f">■ 打平后才能合并的那条逻辑</div>',
     stat: function(){
+      if(sel.m >= 0){
+        const m = MOD[sel.m];
+        return '选中边界 <b>' + m.n + '</b> · ' + m.role +
+               '<br>边界冻结了：跨边界的合并 / 共享 / 驱动互调 全都不做' +
+               '<br>所以那 4 个门的名字能一路对回 RTL —— <b>代价是优化自由度</b>';
+      }
+      if(sel.c >= 0){
+        const info = CELLS[sel.c];
+        return '选中 <b>' + MOD[info.m].n + '/' + info.nm + '</b> · ' + info.fn +
+               '<br>' + info.note +
+               (st.flat ? '<br><b style="color:#18a07a">已打平：这个门可以和对面等价的门合并了</b>'
+                        : '<br><b style="color:#d9534f">保留层次：它被边界锁住，动不了</b>');
+      }
       return st.flat
         ? 'ungroup <b>已打平</b> · 跨模块逻辑可合并 / 共享 / 互调驱动 · ' +
           '优化自由度 <b>高</b> · 代价：网表与 RTL <b>不再一一对应</b>，难调试'
         : '保留层次 <b>默认</b> · 边界冻结，两侧的门<b>不能合并</b> · ' +
           '优化自由度 <b>低</b> · 好处：网表能对回 RTL，好 debug';
+    },
+    onEnter: function(){
+      sel.m = -1; sel.c = -1; apply();
+    },
+    tick: function(){
+      /* 打平之后选中边界仍然要能看见（提示它还挡着什么），只是减淡 */
+      if(sel.m >= 0) hi.material.opacity = st.flat ? 0.5 : 0.85;
     },
     cam: {p: [5.6, 10.4, 14.4], t: [0, 0.4, 0]}
   };
@@ -1174,40 +2369,129 @@ function buildQor(){
   const g = new THREE.Group();
   g.add(bx(14.4, 0.24, 7.2, 0, -0.32, 0, C_SLATE, {edge:C_EDGE2, eop:0.9}));
 
-  const ITEMS = ['unconstrained', 'QoR', 'DRV', 'area', 'check_design'];
-  const tops = [];
-  ITEMS.forEach(function(nm, i){
+  /* 五项按「先查什么」排序，顺序本身就是这一节要教的东西：
+     unconstrained 排第一不是因为最严重，而是因为它会让后面四项全部失真。 */
+  const ITEMS = [
+    {n: 'unconstrained', cmd: 'report_constraint -all_violators\ncheck_timing',
+     what: '312 条路径没有任何约束，综合器根本不知道要给它们优化',
+     why: '它排第一是因为它会<b>污染</b>后面每一项：不检查的路径不影响 WNS，' +
+          '所以 WNS 看起来很漂亮；但它们照样占面积、照样在芯片里跑。' +
+          '你现在看到的绿，是「没被检查」而不是「通过了」。',
+     fix: '回去补 SDC：漏了某个时钟域、漏了 generated clock、' +
+          '或者 set_input_delay 只覆盖了部分端口',
+     bad: '<b style="color:#d9534f">312 条</b> · WNS 里的 +12 ps 是<b>假象</b>',
+     ok: '<b style="color:#18a07a">0 条</b> · 所有路径都在约束覆盖内'},
+    {n: 'QoR', cmd: 'report_qor',
+     what: '这次综合的整体质量：逻辑级数、critical path 分布、cell 计数',
+     why: '看的是<b>趋势</b>不是单点。同一个设计上一次 QoR 多少、这次多少，' +
+          '差 5% 以上就要问为什么 —— 是改了 RTL，还是约束松了。',
+     fix: '对比上一版：逻辑级数涨了说明约束变松或 effort 降了',
+     bad: '未对比基线 —— 单看一个数没有意义',
+     ok: 'WNS <b>+12 ps</b> · TNS <b>0</b> · 逻辑级数 22'},
+    {n: 'DRV', cmd: 'report_constraint -drv\nreport_net_fanout',
+     what: 'design rule violation：max_transition / max_capacitance / max_fanout',
+     why: 'DRV 违例在综合阶段看起来「只是警告」，但到布线阶段会变成' +
+          '真实的延迟与串扰，甚至会签核不过。综合阶段修便宜，后端修很贵。',
+     fix: '插 buffer、upsize 驱动、拆高扇出网络',
+     bad: '<b style="color:#d9534f">48 违例</b>（转换 31 / 扇出 17）',
+     ok: 'DRV <b>0</b>'},
+    {n: 'area', cmd: 'report_area -hierarchy',
+     what: '总面积，以及按层级拆开的分布',
+     why: '看<b>谁占了最多</b>。如果某个子模块占了 40% 面积而你没想到，' +
+          '那才是真正该回去改 RTL 的地方。总面积只是结果。',
+     fix: '回 RTL 找占大头的子模块，不要在综合阶段硬靠 upsize 压',
+     bad: '面积超预算 <b>8%</b>（但这一项不会让时序失败）',
+     ok: '面积 <b>−3%</b> · 无异常大头'},
+    {n: 'check_design', cmd: 'check_design',
+     what: '结构性检查：latch、多驱动、未连接端口、组合环',
+     why: '放在最后不是最不重要，而是它是<b>兜底</b>：' +
+          '前面四项就算都好看，一个意外的 latch 也能让这颗芯片在某个工艺角下彻底失效。',
+     fix: 'latch 几乎都是 RTL 的 if/case 没写全，回 RTL 补 else / default',
+     bad: 'latch <b style="color:#d9534f">2</b> 个 · 多驱动 <b style="color:#d9534f">1</b> 处',
+     ok: 'latch <b>0</b> · 多驱动 <b>0</b> · 组合环 <b>0</b>'}
+  ];
+
+  const tops = [], bases = [];
+  ITEMS.forEach(function(it, i){
     const x = -5.2 + i * 2.6;
-    g.add(bx(2.2, 0.36, 3.0, x, 0.18, 0, 0xffffff, {edge:C_EDGE2, eop:0.95}));
+    const b = bx(2.2, 0.36, 3.0, x, 0.18, 0, 0xffffff, {edge:C_EDGE2, eop:0.95});
+    g.add(b); bases.push(b);
+    /* 红顶改成独立材质：五项各自要能单独变绿，走 mat() 缓存会串色 */
     const t = bx(1.9, 0.26, 2.7, x, 0.49, 0, C_HOT2, {tr:true, op:0.9});
+    t.material = matDyn(C_HOT2, {tr:true, op:0.9});
     g.add(t); tops.push(t);
+
+    /* 可点区域盖住整块（底板 + 红顶），否则点红顶侧面容易落空 */
+    const hit = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({visible:false}));
+    hit.scale.set(2.4, 0.9, 3.2); hit.position.set(x, 0.42, 0);
+    g.add(hit);
+    tag(hit, '', {
+      click: 1,
+      onClick: function(){ sel.i = (sel.i === i ? -1 : i); apply(); }
+    });
   });
 
+  const sel = {i: -1};
   const st = {fixed: false};
+  /* 每一项的「现在是什么状态」：只有 1(QoR) 和 3(area) 在默认状态下算过 */
+  function okOf(i){
+    if(st.fixed) return true;
+    return i === 1 || i === 3;
+  }
   function apply(){
     tops.forEach(function(t, i){
-      /* 只修「未约束路径」这一项，其余保持：红色 = 还没查清 */
-      const ok = st.fixed ? true : (i === 1 || i === 3);
-      t.material = mat(ok ? C_CELL : C_HOT2, {tr:true, op:0.9});
+      const ok = okOf(i);
+      t.material.color.setHex(ok ? C_CELL : C_HOT2);
+      t.material.opacity = (sel.i === i) ? 1.0 : 0.9;
+    });
+    hi.visible = sel.i >= 0;
+    if(sel.i >= 0){
+      hi.position.set(-5.2 + sel.i * 2.6, 0.74, 0);
+    }
+  }
+  const hi = bx(2.0, 0.07, 2.8, 0, 0.74, 0, C_RTL, {tr:true, op:0.9});
+  hi.material = matDyn(C_RTL, {tr:true, op:0.9});
+  g.add(hi);
+  apply();
+
+  /* 标签必须在 apply() 里跟状态一起刷：它带着「现在查没查清」这个信息 */
+  function relabel(){
+    tops.forEach(function(t, i){
+      const it = ITEMS[i], ok = okOf(i);
+      t.userData.label =
+        '<b>' + it.n + '</b>' + (i === 0 ? ' · <b style="color:#d9534f">这一项排第一</b>' : '') +
+        '<br>查什么：' + it.what +
+        '<br>命令：<b>' + it.cmd.split('\n')[0] + '</b>' +
+        '<br>现在是：' + (ok ? it.ok : it.bad) +
+        '<br>点它看这一项为什么排在这个位置';
     });
   }
-  apply();
 
   return {
     group: g,
     controls: [{
       type: 'toggle', label: '清完未约束路径 + DRV', value: false,
-      on: function(v){ st.fixed = v; apply(); }
+      on: function(v){ st.fixed = v; apply(); relabel(); }
     }],
     legend: '<div style="color:#18a07a">■ 已确认（数对得上）</div>' +
             '<div style="color:#d9534f">■ 还没查 / 有问题，不能往下走</div>',
     stat: function(){
+      if(sel.i >= 0){
+        const it = ITEMS[sel.i];
+        return '<b>' + it.n + '</b> · 查什么：' + it.what +
+               '<br>命令：<b>' + it.cmd.replace('\n', ' &nbsp;/&nbsp; ') + '</b>' +
+               '<br><b>为什么排这个位置：</b>' + it.why +
+               '<br><b>不通过怎么修：</b>' + it.fix +
+               '<br>现状：' + (okOf(sel.i) ? it.ok : it.bad);
+      }
       return st.fixed
         ? 'unconstrained <b>0</b> · WNS <b>+12 ps</b> · TNS <b>0</b> · ' +
           'DRV <b>0</b> · latch <b>0</b> · <b style="color:#18a07a">可以交 PR 了</b>'
         : 'unconstrained <b style="color:#d9534f">312 条</b> · WNS <b>+12 ps</b>（假象）· ' +
-          'DRV <b style="color:#d9534f">48 违例</b> · <b style="color:#d9534f">未验收</b>';
+          'DRV <b style="color:#d9534f">48 违例</b> · <b style="color:#d9534f">未验收</b>' +
+          '<br>点任意一项看它该查什么、为什么排在这个位置';
     },
+    onEnter: function(){ sel.i = -1; apply(); relabel(); },
     cam: {p: [5.0, 9.6, 13.6], t: [0, 0.4, 0]}
   };
 }
@@ -1217,45 +2501,97 @@ function buildFlow(){
   const g = new THREE.Group();
   g.add(bx(18, 0.24, 6.4, 0, -0.32, 0, C_SLATE, {edge:C_EDGE2, eop:0.9}));
 
+  /* 每一步：命令 + 产物 + 「这一步漏了会怎样」。
+     重点是顺序 —— sdc 必须在 compile 之前，这个关系是整节的主线。 */
   const STEPS = [
-    {n: 'env',   c: C_MET2},
-    {n: 'read',  c: C_RTL},
-    {n: 'link',  c: C_GEN},
-    {n: 'sdc',   c: C_WARN2},
-    {n: 'compile', c: C_CELL},
-    {n: 'report', c: C_CELL}
+    {n: '① env', c: C_MET2, cmd: 'set target_library\nset link_library\nset_app_var search_path',
+     out: '设计环境', out2: '库路径与目标库确定下来',
+     why: '选错库，后面全废：延迟表、面积、可用 Vt 档全都跟着库走。' +
+          '这一步错了不会报错，只会安静地给你一个错的结果。',
+     miss: '<b style="color:#d9534f">不会报错</b>，但面积与时序全部不可信'},
+    {n: '② read', c: C_RTL, cmd: 'read_verilog *.v\ncurrent_design top\ncheck_design',
+     out: '行为级网表', out2: 'RTL 读进来，还是行为描述',
+     why: '先 check_design 再往下走：latch、多驱动、未连接端口在这一步最便宜。' +
+          '等 compile 完了再回来看，已经花掉几十分钟。',
+     miss: 'latch 会一路带到网表里，到签核才发现代价最高'},
+    {n: '③ link', c: C_GEN, cmd: 'link\nreport_design -library',
+     out: '展开后的层次', out2: '模块实例接上具体实现',
+     why: 'link 就是把层次展开、把每个实例对应到库里真正的单元。' +
+          '<b>缺失文件在这一步暴露</b>：它不报「找不到模块」，它会给你一个空的 black box。',
+     miss: 'black box 会静默通过综合，面积少算一大块'},
+    {n: '④ sdc', c: C_WARN2, cmd: 'source constraints.sdc\ncheck_timing\nreport_clock',
+     out: '约束文件', out2: '时钟、IO 延迟、例外路径',
+     why: '约束必须在 compile <b>之前</b>。约束不是「事后检查用的尺子」，' +
+          '它是<b>优化目标</b> —— compile 时工具照它决定优化什么。' +
+          'compile 之后再 source，只是测量，不是优化。',
+     miss: 'compile 完才 source：你会看到一堆违例，但工具从没为它们优化过'},
+    {n: '⑤ compile', c: C_CELL, cmd: 'compile_ultra -gate_clock\n(-retime -boundary_optimization)',
+     out: '门级网表', out2: 'GTECH → map，真正的优化在这里',
+     why: '前四步都是准备，只有这一步在真优化。所以前四步错一步，这里就在优化一个错的目标。',
+     miss: '约束缺失时它照样跑完，产出「没有优化过」的网表'},
+    {n: '⑥ report', c: C_CELL, cmd: 'report_qor\nreport_timing -delay max\nreport_constraint -all_violators\nreport_area',
+     out: '五项验收', out2: 'QoR / 时序 / constraint / DRV / area',
+     why: '五项缺一不可，且<b>先看 unconstrained</b>：' +
+          '它不为 0 时，WNS 那个漂亮数字不代表任何东西。',
+     miss: '只看 WNS 就交付 —— 最常见的翻车方式'}
   ];
-  const pads = [];
+  const pads = [], outs = [], hits = [];
   STEPS.forEach(function(s, i){
     const x = -7.5 + i * 3.0;
     g.add(bx(2.4, 0.30, 2.6, x, 0.15, 0, 0xffffff, {edge:C_EDGE2, eop:0.9}));
+    /* 独立材质：原来走 mat(C_CELL) 共享缓存，第 5、6 步同色，
+       改一个的 opacity 另一个跟着变，滑块拖到 4 时第 6 步会「半亮」。 */
     const p = bx(2.1, 0.20, 2.3, x, 0.40, 0, s.c, {tr:true, op:0.9});
+    p.material = matDyn(s.c, {tr:true, op:0.9});
     g.add(p); pads.push(p);
     if(i < 5){
       g.add(bx(0.5, 0.08, 0.16, x + 1.45, 0.35, 0, 0x9fb4c8, {}));
     }
-  });
-  /* 每一步产出的东西：越往后越具体 */
-  const out = [];
-  for(let i = 0; i < 6; i++){
-    const x = -7.5 + i * 3.0;
+    /* 产出块：越往后越具体 */
     const o = bx(0.9 + i * 0.12, 0.24, 0.9, x, 1.0 + i * 0.10, 2.6,
       i >= 4 ? C_CELL : C_RTL, {tr:true, op:0.55 + i * 0.07});
-    g.add(o); out.push(o);
-  }
+    g.add(o); outs.push(o);
 
+    const hit = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({visible:false}));
+    hit.scale.set(2.6, 1.2, 2.9); hit.position.set(x, 0.6, 0);
+    g.add(hit); hits.push(hit);
+    tag(hit, '', {
+      click: 1,
+      onClick: function(){ sel.i = (sel.i === i ? -1 : i); st.i = i; apply(); if(syncSlider) syncSlider(i); }
+    });
+  });
+
+  const sel = {i: -1};
   const st = {i: 5};
   function apply(){
     pads.forEach(function(p, i){
-      p.material.opacity = i <= st.i ? 0.95 : 0.20;
+      /* 未推进到的步骤是暗的；推进过的是亮的；选中再额外加亮 */
+      const done = i <= st.i;
+      p.material.opacity = done ? (i === sel.i ? 1.0 : 0.95) : 0.20;
       p.material.transparent = true;
     });
-    out.forEach(function(o, i){
-      o.visible = i <= st.i;
-    });
+    outs.forEach(function(o, i){ o.visible = i <= st.i; });
+    hi.visible = sel.i >= 0;
+    if(sel.i >= 0) hi.position.set(-7.5 + sel.i * 3.0, 0.66, 0);
   }
+  const hi = bx(2.3, 0.07, 2.5, 0, 0.66, 0, C_HOT2, {tr:true, op:0.9});
+  hi.material = matDyn(C_HOT2, {tr:true, op:0.9});
+  g.add(hi);
   apply();
 
+  function relabel(){
+    hits.forEach(function(h, i){
+      const s = STEPS[i];
+      h.userData.label =
+        '<b>' + s.n + '</b> · 产物：' + s.out2 +
+        '<br>命令：<b>' + s.cmd.split('\n')[0] + '</b>' +
+        '<br>' + s.why +
+        '<br><b>漏了会怎样：</b>' + s.miss +
+        '<br>点它跳到这一步';
+    });
+  }
+
+  let syncSlider = null;
   return {
     group: g,
     controls: [{
@@ -1271,6 +2607,13 @@ function buildFlow(){
             '<div style="color:#d9901e">■ 约束（必须在 compile 之前）</div>' +
             '<div style="color:#18a07a">■ compile_ultra + 五项验收</div>',
     stat: function(){
+      if(sel.i >= 0){
+        const s = STEPS[sel.i];
+        return '<b>' + s.n + '</b> · 产物：' + s.out2 +
+               '<br>命令：<b>' + s.cmd.replace(/\n/g, ' &nbsp;/&nbsp; ') + '</b>' +
+               '<br>' + s.why +
+               '<br><b style="color:#d9534f">漏了会怎样：</b>' + s.miss;
+      }
       const txt = [
         'set target_library / link_library —— <b>选错库，后面全废</b>',
         'read_verilog + current_design + <b>check_design</b>：先查 latch / 多驱动',
@@ -1279,7 +2622,16 @@ function buildFlow(){
         'compile_ultra -gate_clock：GTECH → map，真正的优化在这里发生',
         'report_qor / timing / constraint / area：<b>五项验收缺一不可</b>'
       ];
-      return 'step <b>' + (st.i + 1) + '/6</b> · ' + txt[st.i];
+      return 'step <b>' + (st.i + 1) + '/6</b> · ' + txt[st.i] +
+             '<br><b>点任意一步</b>看它的命令、产物、以及漏了会怎样';
+    },
+    onEnter: function(){
+      sel.i = -1; apply(); relabel();
+      const ins = ctrlsEl.querySelectorAll('input[type=range]');
+      syncSlider = function(i){
+        if(ins[0]){ ins[0].value = i; ins[0].nextElementSibling.textContent =
+          ['① 环境', '② 读设计', '③ link', '④ 约束', '⑤ compile', '⑥ 报告'][i]; }
+      };
     },
     cam: {p: [1.0, 10.0, 15.6], t: [0, 0.8, 0]}
   };
@@ -1422,6 +2774,9 @@ function setScene(key){
   scNameEl.textContent = SCENES[key].title;
   scCapEl.textContent = SCENES[key].cap;
   renderControls(sc);
+  /* onEnter 必须在 renderControls 之后调：滑块等控件元素是它现场创建的，
+     提前调会踩「findSlider 拿到 null、同步静默失效」的坑。 */
+  if(typeof sc.onEnter === 'function') sc.onEnter();
   const fr = frameFor(sc, sc.cam);
   flyTo(fr.p, fr.t);
 
@@ -1465,6 +2820,7 @@ window.addEventListener('resize', resize);
 
 let prev = performance.now();
 let statClock = 0;
+let hoverClock = 0;
 
 function animate(now){
   const dt = Math.min(now - prev, 60);
@@ -1484,6 +2840,11 @@ function animate(now){
 
   controls.update();
   renderer.render(scn, camera);
+
+  /* 悬停拾取有 90ms 节流：raycast + 改 DOM 每个 pointermove 都做会掉帧，
+     而且手指划过时提示闪得看不清。 */
+  hoverClock += dt;
+  if(hoverClock > 90){ hoverClock = 0; updateHover(); }
 
   statClock += dt;
   if(statClock > 220){
@@ -1519,8 +2880,8 @@ requestAnimationFrame(function(t){ prev = t; animate(t); });
     },
     {
       q: '同一个 NAND2 在库里延迟能从 12 ps 变到 180 ps，主要原因是？',
-      o: ['库文件写错了', '延迟是「输入转换时间 × 输出负载」的二维查找表，两个维度都会大幅影响结果', '工具在随机取值', '温度变化导致的'],
-      a: 1,
+      o: ['库文件写错了', '工具在随机取值', '延迟是「输入转换时间 × 输出负载」的二维查找表，两个维度都会大幅影响结果', '温度变化导致的'],
+      a: 2,
       s: 's-lib',
       e: 'NLDM 用二维查找表描述延迟。输入转换慢、输出负载大，延迟就长，差 15 倍完全正常。这也是为什么线长一变（负载变了）时序就跟着变。'
     },
@@ -1533,17 +2894,45 @@ requestAnimationFrame(function(t){ prev = t; animate(t); });
     },
     {
       q: '综合反复跑都是同一个量级的违例（比如稳定在 −800 ps），调 effort 只改善几十 ps，说明？',
-      o: ['工具版本太旧', '病根在逻辑级数，不是优化力度——该回 RTL 加流水线', '库用错了', '需要更多 CPU'],
-      a: 1,
+      o: ['工具版本太旧', '库用错了', '病根在逻辑级数，不是优化力度——该回 RTL 加流水线', '需要更多 CPU'],
+      a: 2,
       s: 's-logic',
       e: '如果各种优化手段都只能改善几十 ps，说明瓶颈是本质串行的依赖链。判断方法：看 report_timing 里逻辑级延迟占比，超过 70% 就是架构问题，只能改 RTL。'
     },
     {
       q: '综合报 WNS = +12 ps 一片绿，最该先确认什么？',
-      o: ['面积够不够小', '有没有 unconstrained 路径——未约束的路径不参与分析，也就不会出现在 WNS 里', '功耗是否达标', '命名规则是否统一'],
-      a: 1,
+      o: ['面积够不够小', '功耗是否达标', '命名规则是否统一', '有没有 unconstrained 路径——未约束的路径不参与分析，也就不会出现在 WNS 里'],
+      a: 3,
       s: 's-qor',
       e: '未约束路径根本没被检查，所以不会拉低 WNS。可能看到 +12 ps 一片绿，同时有 312 条路径从未被分析过。这就是为什么 report_timing -unconstrained 必须排在第一项检查。'
+    },
+    {
+      q: '为了让 WNS 变绿，把一条真实数据路径写成 set_false_path，会发生什么？',
+      o: ['违例从报告里消失，但路径在芯片上依然跑不动——问题被推到了硅片上', '工具会报错拒绝执行', '这条路径会被优化得更快', '综合时间会变短'],
+      a: 0,
+      s: 's-constraint',
+      e: 'false path 的语义是「这条路径逻辑上永远不会传数据」，所以既不优化也不检查。把一个真实路径标成 false，只是让报告变好看，物理上该慢还是慢。判断标准：如果这条路径真跑起来会出错，它就不是 false path。'
+    },
+    {
+      q: '写了 set_multicycle_path 3 -setup，却忘了配套写 -hold，最直接的后果是？',
+      o: ['工具会警告说缺 hold 约束', 'setup 会变差', '功能会出错', 'hold 检查被移到错误的边沿，真实 hold 违例被完全漏掉，而两份报告都显示绿的'],
+      a: 3,
+      s: 's-constraint',
+      e: '只写 setup 时，默认的 hold 检查会跟着被放开 N−1 个周期，落到一个没有意义的边沿上。于是 setup 报告绿、hold 报告也绿，但真实的 hold 违例从没被检查过。验证办法不是看 slack，而是看报告里的 required time 是不是你预期的那个边沿。'
+    },
+    {
+      q: '一个模块要从 1.0 V 域跨到 1.8 V 域，同时又用了 HVT 单元省漏电。这两件事分别需要什么？',
+      o: ['两者都只需要换 Vt 就能解决', '跨电压域需要 level shifter（UPF 触发插入），选 HVT 只是同域内的速度/漏电取舍——两者不是一回事', '两者都靠 UPF 自动处理，不需要额外单元', 'HVT 会自动解决电平不匹配'],
+      a: 1,
+      s: 's-lib',
+      e: 'level shifter 解决的是「不同电压域之间的电平不匹配」，由 UPF 的 set_level_shifter 在综合阶段插入，占面积和一级延迟。multi-Vt 解决的是「同一个电压域内速度与漏电的取舍」，不占额外面积。单一电源的设计永远不会有 level shifter。'
+    },
+    {
+      q: '写 set_max_area 0 的真实含义是？',
+      o: ['面积必须精确等于 0', '把面积约束清空、不再限制', '让工具按默认策略压面积', '无限压面积（目标不可达），工具会无条件偏向面积而牺牲时序'],
+      a: 3,
+      s: 's-tradeoff',
+      e: '面积上限设成 0 是一个不可能达到的目标，工具的理解就是「无上限地压面积」，等价于把面积权重调到最大。结果可能是时序全线告急，而且它不会告诉你这是那条命令造成的。正确做法是不设，或者设一个真实可达的数。'
     }
   ];
 
