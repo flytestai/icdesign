@@ -55,7 +55,45 @@
     const msg=i?'reg2out 在 CTS 后回升，布线后又下降。切回 in2reg 看看是否同趋势。':'in2reg 从 −48 到 −186 ps，先回查 CTS 新出现的端点、时钟传播和接口预算。布线后改善 12 ps，仍未过零。';
     return [svg(239,g,msg),msg];
   }
+  function pin(x,y,w,s,on){
+    return box(x,y,w,32,on?ink:pale)+text(x+w/2,y+21,s,on?'white':ink,13);
+  }
+  function branch(d,x,y,on){
+    const c=on?teal:'#9cb0bd';
+    return line(d,c,on?3:1.5)+line('M'+(x-6)+' '+(y-4)+' l6 4 -6 4',c,2);
+  }
+  function loads(i){
+    const far=i===1;
+    let g=text(180,24,far?'沿有效弧继续走到 D 脚':'只看 Q 所在的这一根网',ink,15);
+    g+=pin(8,95,55,'Q',true)+branch('M63 111 H119',119,111,true);
+    g+=pin(119,95,95,'A   BUF   Y',true);
+    g+=line('M214 111 H249 M249 48 V174',far?teal:'#9cb0bd',far?3:1.5);
+    for(let j=0;j<4;j++){
+      const y=48+42*j;
+      g+=branch('M249 '+y+' H281',281,y,far)+pin(281,y-16,71,'R'+j+'/D',far);
+    }
+    g+=text(180,218,far?'可达终点  4 个 D 脚':'直接负载  1 个 A 脚',teal,16);
+    const msg=far?'穿过 BUF 的 A→Y 弧，下一根网分成四支。改动这个 Buffer 后要复查全部四个接收端。':'沿绿色线走，遇到 BUF/A 就停。后面四个 D 脚由 BUF/Y 直接驱动。';
+    return [svg(235,g,msg),msg];
+  }
+  function cones(i){
+    const fromA=i===1, fromB=i===0;
+    let g=text(180,23,['从 R/D 向左找数据来源','从 A/Q 向右找受影响的终点','SEL 固定为 0，只选 I0'][i],ink,15);
+    g+=pin(8,52,63,'A/Q',true)+pin(8,122,63,'B/Q',fromB);
+    g+=branch('M71 68 H140',140,68,true)+branch('M71 138 H140',140,138,fromB);
+    g+=box(140,48,84,110,ink)+text(155,73,'I0','white')+text(155,143,'I1','white')+text(193,108,'MUX','white');
+    g+=text(182,43,i===2?'SEL=0':'SEL',orange,12);
+    g+=branch('M224 103 H285',285,103,true)+pin(285,87,67,'R/D',true);
+    g+=branch('M101 68 V203 H140',140,203,fromA)+box(97,64,8,8,teal,4);
+    g+=pin(140,187,84,'A  BUF  Y',fromA)+branch('M224 203 H285',285,203,fromA)+pin(285,187,67,'S/D',fromA);
+    if(i===2) g+=line('M111 130 l14 16 m0 -16 l-14 16',orange,3);
+    g+=text(180,248,['两路数据源  A、B','两个终点  R/D、S/D','B 仍接在 I1，当前模式不选它'][i],teal,14);
+    const msg=['只看数据支路。SEL 可切换时，A 和 B 都可能影响 R。反查 R 不需要走向 S。','A 同时送往 MUX 和 BUF。改分叉前的公共段，R 和 S 两边都要复查。','假设 case 分析禁用了 I1 的数据弧。橙色叉号表示这次追踪在此停止，物理连线仍保留。'][i];
+    return [svg(264,g,msg),msg];
+  }
   const demos={
+    loads:['同一个 Q，为什么会数出 1 和 4？',['直接负载','可达终点'],loads],
+    cones:['沿同一段电路追两次',['从 R/D 反查','从 A/Q 顺查','固定 SEL=0'],cones],
     objects:['从数据库入口找到对象',['引脚','网络','端口','技术层','库单元'],objects],
     crossing:['同一片热点，换三种看法',['看拥塞','选框内实例','追穿越网'],crossing],
     slack:['对齐同一条路径的两行时间',['按图中读数','刚好到达','迟到 80 ps'],slack],

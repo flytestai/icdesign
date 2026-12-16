@@ -917,28 +917,111 @@ foreach name {sum_path TR_highlight_timing_path} { ;# 检查两个辅助命令�
 | To Startpoint Slack | 送到当前发射级的上游裕量 | 回到该级的数据输入查前一级路径，确认视图和最差分支 |
 | From Endpoint Slack | 从当前接收级再出发的下游裕量 | 从接收寄存器输出追下一级。若是宏、端口或断开的模式，可能没有对应值 |
 
-#### 第三步 · 用 Fanin / Fanout 检查同一批路径
+#### 第三步 · 用 all_fanin 和 all_fanout 找到受影响的整组路径
 
-**从终点往前看 Fanin，问谁把数据送到这里。从起点往后看 Fanout，问同一个源还要送给谁。** 固定视图和时钟，按同一范围分别高亮最差路径、相邻位和一条不同分支。时序报告会受例外与检查类型限制，完整逻辑连接还需交叉查看原理图或连通关系。
+**看到一个 D 脚违例，想知道数据从哪来，就从 D 往回追。准备改一个 Q 后面的驱动，想知道还会影响谁，就从 Q 往后追。** 能沿有效时序弧追到的上游或下游范围，常叫逻辑锥。下面用一段小电路练习。箭头始终表示数据传输方向，切换按钮只改变你在查的范围。
 
-**跟着命令追上下游。** 看接收寄存器的 D 脚，沿输入往回找发射源。看发射寄存器的 Q 脚，沿输出往前找终点。下面两个名字分别举例，先从同一条有效报告换入真实的 D、Q 脚，不能凭名字假设这两个寄存器相连。
+:::querylab cones
+A/Q 和 B/Q 经二选一 MUX 送到 R/D，A/Q 还有一支经 BUF 送到 S/D。反查 R/D 看来源，顺查 A/Q 看两支。若选择信号固定为 0，B 的数据弧可能被剪掉。
+:::
+
+1. **先点“从 R/D 反查”。** A 和 B 是两个候选数据源。选择信号 SEL 也可能是时序起点。图里只展示数据支路，实机看到控制脚时要核对它在当前模式下能否变化。
+2. **再点“从 A/Q 顺查”。** 现在能看到 R/D 和 S/D。若 R 这支 Hold 差 15 ps，S 这支 Setup 只剩 8 ps，给分叉前的公共段增加 20 ps，假定两个角都增加同样延时，S 的 Setup 会降到 −12 ps。先评估只在通往 R 的分支补延时，再对两个角重新出报告。
+3. **最后点“固定 SEL=0”。** 这时只选 A，B 那条数据弧可能被常量分析挡住。B 的物理连线还在。查到的对象变少，先问分析条件改了什么。
+
+**两种常用查法别混在一起。** 对同一只寄存器 R，查 R/D 和 R/Q 是看它的前一级、后一级。想复核同一条 A→R 路径，就分别查 R/D 和 A/Q，再对照路径报告。不能把 R/D 到 R/Q 当成一段普通组合逻辑穿过去。
+
+#### 先学会读参数，再复制命令
+
+下面以 [Cadence Innovus Stylus Common UI 23.13 命令参考](https://studylib.net/doc/28421573/invs-stylus-tcr) 的 all_connected、all_fanin、all_fanout 为准。这两个追踪命令返回对象集合。查一条具体路径的延时和 Slack 要用 report_timing。
+
+| 想知道什么 | 往上游查 all_fanin | 往下游查 all_fanout |
+|---|---|---|
+| 从哪儿开始查 | `-to` 指定目标，例如 R/D | `-from` 指定源，例如 A/Q |
+| 只看时序边界 | `-startpoints_only` 查有效起点 | `-endpoints_only` 查有效终点 |
+| 先查附近几级 | `-levels 3` 向前追三层门 | `-levels 3` 向后追三层门 |
+| 按时序图的延时弧限制深度 | `-pin_levels 2` 向前追两条弧的范围 | `-pin_levels 2` 向后追两条弧的范围 |
+| 要实例还是引脚 | `-only_cells` 返回实例 | 同左，实例数不等于接收脚数 |
+| 想看到模块边界 | `-hpin` 在结果中保留层次引脚 | 同左，不能据此计算新增门数 |
+| 固定分析条件 | `-view func_ss` 指定设计已有的分析视图 | 同左，两次对比时固定其余条件 |
+| 查看默认遍历在哪被挡住 | `-trace_through` 按类别放开遍历 | 同左，只影响这次查询 |
+| 先核对本机选项 | `all_fanin -help` | `all_fanout -help` |
+
+`-levels` 与 `-pin_levels` 二选一。沿 Q → BUF/A → BUF/Y → D，既有线网连接，也有单元内部的输入到输出弧。一级门不等于一条延时弧，不能靠数斜杠、数引脚或乘固定倍数换算。指定对象时优先用明确的 Pin 或 Port 集合。手里只有 Net 时，先找出驱动脚和接收脚，按问题选一端。不同 UI 对直接传 Net 的支持需查帮助。
+
+#### 上机 1 · 从一个小范围开始
+
+下面四段按顺序在同一个 Innovus 会话里练习。把 A、R、S、BUF 和 MUX 换成实际层次名。先从已有时序报告里选一条真实路径，核对它属于哪个视图。若你的对象叫 u_core/u_reg_0/D，替换第一行中的 R/D 即可。
 
 ```tcl
-set dst {mcore0/mctrl0/r_reg_ramoen_3/DFF/D} ;# 用路径报告中的接收数据脚替换。
-set src {mcore0/a0/r_reg_pwd/DFF/Q} ;# 用同一条路径上的发射数据输出脚替换。
-if {[sizeof_collection [get_pins $dst]] != 1} {error "核对接收脚"} ;# 目标必须唯一。
-if {[sizeof_collection [get_pins $src]] != 1} {error "核对发射脚"} ;# 源端也必须唯一。
-report_fanin -to $dst ;# 往回读扇入报告，检查哪些输入可能影响 D。
-report_fanout -from $src ;# 往下读扇出报告，检查 Q 的分支及其去向。
-set starts [all_fanin -to $dst -startpoints_only] ;# 取得当前时序图可追到的起点集合。
-set ends [all_fanout -from $src -endpoints_only] ;# 取得当前时序图可到达的终点集合。
-puts [sizeof_collection $starts] ;# 看有多少个候选起点。
-puts [sizeof_collection $ends] ;# 看有多少个可达终点，不等于 Q 所接那根网的直接扇出。
+set dst [get_pins {R/D}] ;# 从接收寄存器的数据输入脚向前追。
+set src [get_pins {A/Q}] ;# 从发射寄存器的数据输出脚向后追。
+if {[sizeof_collection $dst] != 1} {error "请核对 R 的接收脚"} ;# 空集或多匹配时停止。
+if {[sizeof_collection $src] != 1} {error "请核对 A 的输出脚"} ;# 避免一次展开多个逻辑锥。
+set view_name func_ss ;# 替换为当前工程已加载并可分析的视图名。
+set upstream [all_fanin -to $dst -levels 3 -view $view_name] ;# 按门级向前查看三层范围内的对象。
+puts [get_object_name $upstream] ;# 先看实际引脚名，找到离 D 最近的门。
+set by_arc [all_fanin -to $dst -pin_levels 2 -view $view_name] ;# 独立按延时弧重查同一目标。
+puts [get_object_name $by_arc] ;# 比较两次在哪里停下，不要求数量相等。
+set near [all_fanout -from $src -levels 1 -only_cells -view $view_name] ;# 向下看附近实例。
+puts [get_object_name $near] ;# 回原理图确认它们分别承担复用还是缓冲。
 ```
 
-例如 Q 只接一颗 Buffer 的 A 脚，Buffer 输出接 4 个寄存器的 D 脚。Q 所在网上直接负载只有 **1 个**，沿有效组合逻辑继续走，可能到达 **4 个**时序终点。拿 `get_nets -of_objects` 确认哪一根网，拿 `report_fanout` 看分支，最后回 `report_timing` 核对具体路径的裕量。若工具里查不到某个命令，先检查当前 UI 和命令帮助。时序图会受模式、禁用弧和常量传播影响，不能据此断言物理上断线。
+**查直接连接时，换一个问题。** `-levels 1` 限制门级范围，返回集合里的对象不一定都是直接接收脚。现在只想数 A/Q 这根网上接了几个负载。对照[第 15 课的直接扇出](/lesson/03-44-innovus-lesson13/#concept)，逐个分清驱动和接收角色。
 
-参考 [Cadence 的 Tempus 与 Innovus 调试示例](https://studylib.net/doc/28537395/debug-unconstraint-path) 以及 [Stylus 23.13 时序图查询](https://studylib.net/doc/28421573/invs-stylus-tcr)。
+```tcl
+set wire [get_nets -of_objects $src] ;# 找到 A/Q 所属的那根网。
+if {[sizeof_collection $wire] != 1} {error "先核对网名与层次"} ;# 本练习只分析单根网。
+set contacts [all_connected -leaf $wire] ;# 列出扁平连接点，包含驱动和接收对象。
+puts [get_object_name $contacts] ;# 对照方向逐个辨认，不能把集合大小当成负载数。
+```
+
+图中 A/Q 所在网有 A/Q、MUX/I0、BUF/A 三个连接点。A/Q 是驱动，另外两个是接收脚，直接扇出为 2。时序终点 R/D、S/D 也恰好有两个，但**名字完全不同**。多驱动、双向端口、层次连接要查方向和模式，不能统一用总数减一。
+
+#### 上机 2 · 看端点，再回到最差路径
+
+```tcl
+set starts [all_fanin -to $dst -levels 8 -startpoints_only -view $view_name] ;# 只取八级范围内追到的合法起点。
+set ends [all_fanout -from $src -levels 8 -endpoints_only -view $view_name] ;# 只取相同门级范围内的合法终点。
+puts [list starts [sizeof_collection $starts] [get_object_name $starts]] ;# 将上游数量和名称一起打印。
+puts [list ends [sizeof_collection $ends] [get_object_name $ends]] ;# 分别核对 R 和另一只寄存器 S。
+set boundary [all_fanout -from $src -levels 3 -hpin -view $view_name] ;# 查看经过模块边界时的层次脚。
+puts [get_object_name $boundary] ;# 设计已展平时不一定有额外层次脚。
+report_timing -to $dst -view $view_name -path_type full_clock -max_paths 3 ;# 在同一视图核对发射点、捕获点与实际裕量。
+```
+
+**换一种问法 · 同一只寄存器的前后级分别是谁？** 保留上一步的 R/D，这次把顺查起点换成 R 自己的 Q。两份名单属于相邻的两段时序路径。
+
+```tcl
+set r_out [get_pins {R/Q}] ;# 与前面的 R/D 配对，确认是同一只寄存器。
+if {[sizeof_collection $r_out] != 1} {error "请核对 R 的输出脚"} ;# 确认库中实际使用的输出名称。
+set after_r [all_fanout -from $r_out -levels 8 -endpoints_only -view $view_name] ;# 查 R 再发射后，数据会送往哪里。
+puts [list before_R [get_object_name $starts] after_R [get_object_name $after_r]] ;# 将前后两级分开记录。
+```
+
+八级是本次搜索上限。要找更远的起点，在可控的小逻辑锥里增大深度或去掉深度限制。工具报告的起点可能是输入端口或与发射寄存器相关的合法起点，具体脚名以实际集合和完整时钟报告为准。图里的 Q 表示数据流出的位置。集合没有按 Slack 从差到好排序的保证，也不代表每对起终点之间都存在有效路径。
+
+#### 上机 3 · 为什么换了一个 View 就少了一支？
+
+先确认两次用的是同一组对象和搜索深度，然后对照模式、MUX 选择脚和禁用弧。以下只改变查询允许穿过的弧，不改约束。
+
+```tcl
+set probe [all_fanin -to $dst -levels 8 -startpoints_only -view $view_name -trace_through case_disable] ;# 试着穿过被 case 分析禁用的弧。
+set found [remove_from_collection $probe $starts] ;# 与上一步同视图、同深度的默认结果求差。
+puts [get_object_name $found] ;# 核对多出来的是哪个起点，再对照 MUX 的选择信号。
+```
+
+| 遍历选项 | 何时用 |
+|---|---|
+| case_disable | 怀疑模式常量让 MUX 少了一路时，检查 case 分析禁用的弧 |
+| user_disable | 排查显式 set_disable_timing 禁用的弧 |
+| clocks | 检查施加时钟约束的边界，见[第 19 课](/lesson/03-48-innovus-lesson17/#practice) |
+| loop_snipped | 23.13 可检查为处理环路而被截断的弧，旧版本先查帮助 |
+| all | 在局部做宽范围对照。查到的新连接仍要按原模式验证 |
+
+**判读结果。** 若补回 B 相关起点，检查该模式下 SEL 的 case 值以及对应弧。若仍为空，复核连接、深度、起点定义和其他禁用原因。`-trace_through` 控制允许经过哪类弧，和 `report_timing -through` 指定路径必须经过某一点的用途不同。不要为了让两份结果一样就删除约束。
+
+**回到正在排查的 bank0 案例。** 把 R 换成 rd 的接收位，把 S 换成 chk 分支。先看最差位，再抽一位相邻位验证是否共用同一个驱动，最后回版图查实际走线。
 
 | 追踪对象 | 版图上要找的证据 | 证据成立后试什么 |
 |---|---|---|
@@ -1009,6 +1092,11 @@ puts [sizeof_collection $ends] ;# 看有多少个可达终点，不等于 Q 所�
 :::
 
 :::quiz
+想查谁能把数据送到 D，用哪个方向？|用 all_fanin -to 指定 D。只要有效起点时加 -startpoints_only，查看中间门时去掉它。
+怎样判断一只共享驱动加延时会影响哪些分支？|从输出用 all_fanout -from 配合 -endpoints_only 查下游，再对各支分别报告 Setup 和 Hold。
+限制八级后没看到远端寄存器，能断定它没连吗？|不能。检查深度、视图、起止对象和禁用弧，再用网表连接核对。
+-levels 和 -pin_levels 可以同时指定吗？|本课采用的 Stylus 命令中二者互斥，前者按门级，后者按延时弧。
+让查询穿过 case 禁用弧后多出一个起点，是否必须修它？|先核对所选模式和该弧被禁用的原因。扩大遍历只帮助诊断，不能据此认定存在有效的负裕量路径。
 周期 1 ns，读出弧 800 ps，寄存器 Setup 40 ps，不确定度 50 ps，宏外还能花多少？|只剩 110 ps。若外部逻辑与线实际用 150 ps，读 Setup 为 −40 ps。
 写侧最早到 75 ps，SRAM 需要旧值保持到 95 ps，应该减掉读出的 800 ps 吗？|不用。写 Hold 是 75 − 95 = −20 ps，读出弧属于另一个方向。
 同一条路径为什么可能 Setup 和 Hold 都违例？|慢角看新值在下一拍前是否来得及，快角看它会不会过早破坏当前拍的旧值。两个工况检查的边界不同。
@@ -1016,7 +1104,6 @@ puts [sizeof_collection $ends] ;# 看有多少个可达终点，不等于 Q 所�
 340 ÷ 100 得到 3.4，能据此认定某一颗单元有问题吗？|不能。要分开检查时序弧、负载、输入边沿和互连延迟，找出差值由哪一级贡献。
 reg2reg 和 ram_in 被框出来，哪组 WNS 最差？|本图中 in2out 约 −495 ps，比 ram_in 的 −454 ps 更差。比较影响范围还要查 TNS 与违例端点。
 组合延时 1,120 ps，分为 920 和 200 ps，单级预算 850 ps，能通过吗？|第一段仍差 70 ps。要改切点，并确认流水级改变后的功能、控制和数据对齐。
-为什么 Q 只有一个直接负载，却能查到四个时序终点？|经过缓冲或组合门还可继续向下追踪。直接扇出与时序图的可达终点统计范围不同。
 统计报告的两行相减与 Slack 相差 6.2 ps，第一步做什么？|先核对视图、表头、单位和统计设置。如果 Slack 单独统计，不能直接把两个统计边界相减当成最终值。
 原始裕量 −20 ps，临时收紧 100 ps 后优化到 −80 ps，撤掉调整预计是多少？|同一路径、其他条件不变时预计 +20 ps。要回到原约束重跑，核实最差路径是否换了。
 两个时钟端点都推迟 200 ps，内部同沿路径一定改善吗？|等量延后时相对偏差不变。若只推迟捕获端，Setup 变宽松，Hold 会变紧。

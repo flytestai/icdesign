@@ -277,19 +277,33 @@ CCOpt 配置还涉及 Route Type / NDR、Clock Buffer / Inverter / Clock Gating 
 
 **数值不要照抄** Cadence 手册示例中的 100ps Transition、50ps Skew、M5 / M7 等仅用于说明命令语法，不是你的 40nm PDK 推荐值。正式参数必须来自项目约束、库和工艺规则。
 
+#### 从 CLK 追六级，为什么数量和 CTS 的 Sink 数对不上？
+
+`all_fanout` 可以帮你沿时序图找分支。`-levels 6` 只看到给定门级范围，`-only_cells` 取回实例。路径上有 Buffer、反相器、门控单元，多个时钟脚也可能属于同一实例。这份实例名单不能用来替代整棵树的 Sink 统计。
+
+先恢复建树后的数据库，在小模块选择真实时钟输入端口。以下示例按 Stylus 语法，端口名 CLK 需要替换。大型设计先缩小深度或选一支门控时钟的输出。
+
+```tcl
+set root_clk [get_ports {CLK}] ;# 选择当前模块的时钟输入端口。
+if {[sizeof_collection $root_clk] != 1} {error "请核对唯一时钟端口"} ;# 防止端口缺失或范围过大。
+set clk_cells [all_fanout -from $root_clk -levels 6 -only_cells] ;# 先记录默认遍历能到达的实例。
+puts [sizeof_collection $clk_cells] ;# 这是本次找到的实例数，不是整棵树的接收脚数。
+set clk_cross [all_fanout -from $root_clk -levels 6 -only_cells -trace_through clocks] ;# 允许跨越施加时钟约束的脚。
+set extra [remove_from_collection $clk_cross $clk_cells] ;# 只保留扩大遍历范围后多出的实例。
+puts [lrange [get_object_name $extra] 0 4] ;# 最多显示五个名字，回图核对经过哪个时钟边界。
+```
+
+**怎么判断结果？** 如果新增实例集中在一个生成时钟下面，先核实该时钟定义和树的归属。两次结果相同，也可能是这个深度内没有遇到此类边界。`clocks` 不会自动穿过 case 分析或显式禁用的弧。回到下方树报告查实际 Sink，用 Skew Group 报告核对哪些脚参加平衡。若界面不同，按项目 UI 选用对应命令。
+
 ### 十一、CTS 完成后常见报告命令
 
 ```tcl
-# 报告 Clock Tree 结构和统计信息
 # 报告所选时钟树的实例、Sink 或时序统计。
 report_ccopt_clock_trees -file reports/clock_trees.rpt
-# 报告 Skew Group 的 Insertion Delay / Skew
 # 输出各平衡组的成员、目标和偏斜指标。
 report_ccopt_skew_groups -file reports/skew_groups.rpt
-# 打开 Clock Tree Debugger
 # 打开 Clock Tree Debugger 核对时钟树。
 gui_ctd_open
-# CTS 完成后运行 Post-CTS Timing Analysis
 # 输出时钟树后的默认类型时序检查，并核对使用的 View。
 timeDesign -postCTS -expandedViews -outDir reports/postCTS
 ```
@@ -357,6 +371,7 @@ Cadence 建议即使 Setup Slack 已关闭，也要检查 Skew Group 最大 Inse
 
 
 :::quiz
+从 CLK 追六级得到的实例数，为什么不能当作整棵树的 Sink 数？|深度有限，实例里有中间级，单个实例也可能含多个引脚。树接收点回到 CTS 报告核实。
 图中 24 个 FF 接同一时钟，能凭虚线长短读出 Skew 吗？|不能。需检查实际时钟网络、负载和到达时间。
 只有 FF2 的时钟推迟 20 ps，FF1→FF2 和 FF2→FF3 的 Setup 怎样变？|其他量固定时前一段多 20 ps，后一段少 20 ps，因为 FF2 先作捕获端再作发射端。
 高脉宽 160 ps，最小要求 200 ps，上升和下降转换都合格，还有问题吗？|高脉宽仍差 40 ps。边沿耗时和电平持续时间是两项独立检查。
