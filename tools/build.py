@@ -428,6 +428,10 @@ def render_block(name, arg, body):
         if arg not in ("port", "density", "groups", "edges", "skew"):
             raise ValueError("未知布局与时序练习")
         return f'<div class="place-case" data-demo="{arg}">{esc(" ".join(body).strip())}</div>'
+    if name == "conflictlab":
+        if arg not in ("cppr", "branch", "skew"):
+            raise ValueError("未知互卡练习")
+        return f'<div class="timing-conflict" data-demo="{arg}">{esc(" ".join(body).strip())}</div>'
     if name == "querylab":
         if arg not in ("objects", "crossing", "slack", "stages"):
             raise ValueError("未知 Innovus 查询练习")
@@ -1346,6 +1350,8 @@ def build_lesson(L, plan, by_id, code_comment_overrides):
             names.extend(['path-lab.css', 'path-lab.js'])
         if 'class="place-case"' in article:
             names.extend(['place-case.css', 'place-case.js'])
+        if 'class="timing-conflict"' in article:
+            names.extend(['timing-conflict.css', 'timing-conflict.js'])
         if 'class="query-lab"' in article:
             names.extend(['query-lab.css', 'query-lab.js'])
         if 'class="drv-lab"' in article:

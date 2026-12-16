@@ -6,7 +6,7 @@ title: 第 33 课时｜OptCTS 优化实战：时钟树与数据路径联合优�
 en: Lesson 31: OptCTS Optimization Practice
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: CTS 建立时钟树以后，时钟已经能够到达各个寄存器，但这不代表所有数据路径都满足时序。Post-CTS Optimization 要根据真实时钟到达时间继续优化数据路径、电气规则和必要的时钟偏斜。
+summary: 用四个寄存器比较提前发射与推迟捕获，算出 Useful Skew 可借多少，验证 OptCTS 前后的真实收益和代价。
 ---
 
 ## 第 33 课时｜OptCTS 优化实战：时钟树与数据路径联合优化 {#l33}
@@ -242,49 +242,59 @@ optDesign -postCTS -hold \
 
 **不要盲目清零** 项目可能允许把少量 Hold 违例留到 Post-Route；不能为了让报告显示 0 而不计代价地插入大量 Delay Buffer。
 
-### 六、Useful Skew：让时钟到达时间帮助关键路径
+### 六、Useful Skew 实战 · 中间的 B 迟到，向哪一段借时间？
 
-:::fig stage3-l31-5.png | 图 5：Setup 优化可能提前 Launch Clock 或延后 Capture Clock，但 Hold 可能变差。
+看四个寄存器连成的三段路径。A 从 FF1 到 FF2，B 从 FF2 到 FF3，C 从 FF3 到 FF4。路径 B 的起跑信号来自时钟②，终点采样信号来自时钟③。**让 FF2 早点发，或者让 FF3 晚点收，都能给 B 多一点时间。区别是前者动了 A 的终点，后者动了 C 的起点。**
+
+#### 6.1 先算两侧还能借多少
+
+延续[第 23 课单个时钟脚的练习](/lesson/03-52-innovus-lesson21/#concept)，这次同时考虑两个时钟脚。以下均为单周期同沿示例，单位 ps，假设各分析视图里相对变化一致，其他时钟与数据延时保持不变。**图里的正负号是到达时间变化，表里的正负号是 Slack。** 箭头方向沿数据传播，下面的 CLK 线仅表示供钟关系。
+
+:::conflictlab skew
+B 的 Setup 差 40 ps，Hold 余 55 ps。只提前②会压缩 A 的 Setup，只推迟③会压缩 C 的 Setup。提前 20 ps 并推迟 25 ps 时，六项最小裕量为 5 ps。
 :::
 
-传统 Clock Tree Balancing 倾向于让同一 Skew Group 的 Sink 到达时间尽量接近。Useful Skew 则利用数据路径的时序裕量，允许某些时钟 Sink 在合法范围内提前或延后。
+**先不看答案，试四次。** 每次回到原始状态看变化。原始 Setup 为 A +25、B −40、C +30，原始 Hold 为 A +12、B +55、C +18。
 
-#### 6.1 Setup 方向的直观理解
+| 独立试验 | B 的 Setup / Hold | 邻级代价 |
+|---|---|---|
+| ② 提前 40 | 0 / +15 | FF2 更早采 A，A 的 Setup 从 +25 变成 −15 |
+| ③ 推迟 40 | 0 / +15 | FF3 更晚发 C，C 的 Setup 从 +30 变成 −10 |
+| ② 提前 20，③ 推迟 25 | +5 / +10 | A、C 的 Setup 各剩 +5，三条路径的六项暂时都非负 |
+| ② 提前 30，③ 推迟 30 | +20 / −5 | A 的 Setup 也变成 −5。B 的 Setup 虽好看，方案不能接受 |
 
-- 提前 Launch Clock，可能让数据更早出发。
-- 延后 Capture Clock，可能给数据更多 Setup 时间。
-- 但同样的时钟移动可能让相关路径 Hold 变差。
+**用一行不等式提前判断有没有解。** 记 x 为②提前量、y 为③推迟量，两者都取非负数。对同沿路径，捕获减发射的差值增加多少，Setup 就多多少，Hold 就少多少。这里仅改变相对时钟到达时间。
 
-#### 6.2 Post-CTS Incremental Useful Skew 示例
+- B 要补 40 ps，所以 x + y 至少 40。B 的 Hold 只余 55 ps，所以 x + y 不得超过 55。
+- A 的 Setup 留给 x 的上限是 25 ps，C 的 Setup 留给 y 的上限是 30 ps。
+- 合起来就是 **40 ≤ x + y ≤ 55，x ≤ 25，y ≤ 30**。若每项还要至少留 5 ps，x 不能超过 20，y 不能超过 25，B 又要求总和至少 45。因此本例只有 x = 20、y = 25 满足这项额外要求。
+
+#### 6.2 为什么同一路径互卡时，不能照搬这个办法？
+
+换回[第 17 课原图](/lesson/03-46-innovus-lesson15/#concept)，假设两角的相对偏斜都增加 Δ，其他项不变。Setup 变成 −4 + Δ，Hold 变成 −13 − Δ。要两项都非负，Δ 得同时满足 **至少 +4 ps、至多 −13 ps**。这两个条件没有交集。
+
+所以，单纯移动两端的相对时间解决不了这个例子。动手前先看数据是否真的同路、两角变化是否异常、公共时钟段是否有可修正的悲观量。实际优化还可能改变时钟斜率、库检查、数据延时和 CPPR，必须读取新报告，不能把“Setup 改善多少，Hold 必然恶化多少”当作所有 ECO 的规律。
+
+#### 6.3 工具里怎样落实
+
+| 目标 | 可以评估的物理动作 | 容易漏掉的检查 |
+|---|---|---|
+| 让时钟②早到 | 查该支是否绕行、扇出过重，评估重分支、换驱动或缩短走线 | FF2 同时是 A 的捕获端，查看其全部扇入 Setup 和全部扇出 Hold |
+| 让时钟③晚到 | 在允许修改的局部分支评估时钟缓冲或重新分配到达目标 | FF3 同时是 C 的发射端，检查全部扇出 Setup 和全部扇入 Hold |
+| 两端分担 | 让 CCOpt 在受约束的候选范围内做联合优化，分别测量优化后的实际到达时间 | 若两支共用一个上游缓冲，动它可能让两端一起变，B 得不到预期的相对差 |
+
+“做短、做长”说的是时钟实际到达时间。物理线短了，若负载增大或转换变慢，时钟也可能没有提前。不要把图上的 20 ps 直接填进某个 insertion_delay 参数。先查目标类型、单位和符号，再核对 full_clock 的实际回显。参考 [Cadence 对 Useful Skew 的说明](https://support1.cadence.com/public/docs/content/20460803.html)。
+
+**读懂现有项目里的增量选项。** 以下沿用课程的 Innovus Legacy 写法。先从同一基线另存实验数据库，确保本版命令帮助与项目流程支持。默认只查看设置。开启优化只表示允许工具搜索候选，不保证工具照着上面的两个数字调树。
 
 ```tcl
-# 先在备份数据库中确认本机 20.10 支持这些选项
-# 增量 Post-CTS 优化中启用 Useful Skew
-# 配置优化中有用偏斜的使用。
-setOptMode -usefulSkew true -usefulSkewCCOpt true
-# 第 1 行　执行时钟树后优化，具体范围取决于当前模式。
-# 第 2 行　把结果归档到指定报告目录。
-optDesign -postCTS -incr \
-    -outDir reports/postcts_incr_useful_skew
+getUsefulSkewMode ;# 在支持该命令的版本中记录当前借用范围。
+# setOptMode -usefulSkew true -usefulSkewCCOpt true ;# 核实本版选项后，在独立试验中启用有用偏斜。
+# setUsefulSkewMode -maxAllowedDelay 0.5ns ;# 原流程的语法示例，限制借用范围，绝非本题建议值。
+# optDesign -postCTS -incr -outDir reports/postcts_incr_useful_skew ;# 仅在试验副本执行，保留独立输出。
 ```
 
-Cadence Innovus 19.11 用户指南列出了上述增量 Post-CTS Useful Skew 命令序列。不同版本和项目 Flow 的默认值可能不同，执行前以本机帮助为准。
-
-#### 6.3 控制 Slack Borrowing 的范围
-
-```tcl
-# 示例：限制 Useful Skew 可借用的最大延迟
-# 数值是教学示例，必须按项目评估
-# 指定有用偏斜的启用范围或允许借用量。
-setUsefulSkewMode -maxAllowedDelay 0.5ns
-# 查看当前 Useful Skew 设置
-# 查询当前有用偏斜的范围和设置。
-getUsefulSkewMode
-```
-
-Innovus 19.11 文档说明，`setUsefulSkewMode -maxAllowedDelay` 可以限制从相邻寄存器借用的 Slack；文档描述的默认允许延迟为 1 ns。借用过多可能导致其他路径或其他签核工具出现 Setup / Hold 风险。
-
-**Useful Skew 原则** 不是把 Capture Clock 一味延迟。每个 Sink 都有 Constraint Window；优化必须同时检查 Setup、Hold、Skew、Insertion Delay 和其他相关 Path Group。
+若项目已采用完整 CCOpt，先从日志查已有策略。若只完成了建树，再判断是否需要单独的 Post-CTS 优化。验收时以各模式和角的传播时钟、真实数据路径和完整检查结果为准。
 
 ### 七、DRV Optimization：修复 Transition / Cap / Fanout
 
@@ -368,8 +378,7 @@ Cadence Innovus 19.11 用户指南给出的增量面积回收示例是先设置 
 
 ### 九、OptCTS 实际操作闭环：每次只做一个主要改变
 
-:::fig stage3-l31-2.png | 图 7：保存基线 → 检查时序 → 定位路径 → 选择优化 → 重新报告 → 比较结果。（同前文 图 2）
-:::
+**四寄存器对照实验。** 先按[第 23 课的报告步骤](/lesson/03-52-innovus-lesson21/#practice)分别查 A、B、C 的全时钟路径。对每条路径记录起点和终点、分析视图、时钟到达时间、数据延时、CPPR 与两类 Slack。再从同一保存点分别试提前发射、推迟捕获或联合优化。每一版用原始条件重报，核对工具实际改了哪些时钟支路。
 
 - 恢复第 32 课验收通过的 Post-CTS 数据库副本。
 - 记录 Run ID、Top、SDC、MMMC、Liberty、RC Corner 和 Innovus 20.10 补丁版本。
@@ -608,6 +617,12 @@ puts "OPTCTS REVIEW FINISHED: $run_id"
 **做法**：已经基本收敛时用 incremental 模式，只动受影响的局部。全量优化只在时序大面积不达标时用。
 :::
 
+
+:::quiz
+修 B 的 Setup，提前②与推迟③各自最容易挤压谁？|两者都压缩 B 的 Hold。提前②还会压缩 A 的 Setup，推迟③还会压缩 C 的 Setup。
+如果六项都要至少剩 5 ps，本例应怎样分担？|②提前 20 ps，③推迟 25 ps。B 的 Setup 为 +5、Hold 为 +10，A 和 C 的 Setup 各 +5 ps。
+原图 −4 和 −13 ps 为什么不能只靠相同的 Δ 修掉？|Setup 要求 Δ 至少为 +4 ps，Hold 要求 Δ 至多为 −13 ps。在两角等量偏移、其余项固定的模型下无解。
+:::
 
 :::check
 - 能说清 CTS 与 OptCTS 的分工
