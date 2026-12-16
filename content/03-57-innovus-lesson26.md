@@ -6,7 +6,7 @@ title: 第 28 课时｜Clock Tree 报告分析与 QoR 评估
 en: Lesson 26: Clock Tree Report Analysis and QoR
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: 这四个指标不能混为一谈。例如，一棵树的 Sink Arrival 都是 1.2 ns 左右，Latency 看起来比较大，但如果不同 Sink 之间只差 20 ps，那么 Skew 仍然很小。
+summary: 结合 CCOpt 报告与 full_clock 时序路径，辨认插入延迟、偏斜和实际到达时间，复核 SRAM 读写四项检查。
 ---
 
 ## 第 28 课时｜Clock Tree 报告分析与 QoR 评估 {#l28}
@@ -306,7 +306,34 @@ report_ccopt_pin_insertion_delays \
 
 该报告默认分析 CCOpt Primary Half Corner。可以通过 -delay_corner、-check_type 和 -delay_type 选择其他 half corner。
 
-**正负号注意** 该命令输出的 CCOpt Pin Insertion Delay 中，正值表示产生 Advance，负值表示产生 Delay。不要把这里的正负号直接当成普通 STA Clock Arrival 的正负号。
+#### 9.1 属性写了 +45 ps，怎样证明 SRAM 真的早到了？
+
+把 `report_ccopt_pin_insertion_delays` 当作查找异常接收脚的入口。再看对应视图的 full_clock 报告。先查 Pin Insertion Delay 设置、Skew Group 归属及角，再查 CK 实际到达时刻。**+45 ps 的平衡属性、时钟脚的绝对到达时间和两只时钟脚的相对变化，是三个不同读数。**
+
+**做一次前后对照。** 下面用同一时钟、同一边沿、同一分析视图的网络延迟说明计算，均为教学假设，单位 ps。若直接抄完整时钟到达时间，先对齐发射和捕获的参考沿，别把下一拍的周期也算成树延迟。
+
+| 观察点 | 原版 | 候选 | 候选减原版 |
+|---|---|---|---|
+| 写侧寄存器 CK | 300 | 290 | −10 |
+| SRAM CK | 300 | 255 | −45 |
+| 读侧寄存器 CK | 300 | 295 | −5 |
+
+- 对 reg2mem，捕获减发射从 0 变成 255 − 290 = −35 ps。只看这一项，写 Setup 少 35 ps，写 Hold 有机会多 35 ps。
+- 对 mem2reg，捕获减发射变成 295 − 255 = +40 ps。读 Setup 有机会多 40 ps，读 Hold 会更紧。
+- SRAM 的 CK 确实早了 45 ps，但两边寄存器也动了。不能把四项变化都填成 45 ps。若三者同样早 45 ps，内部路径的相对时间就没有变化。
+
+**跟做 · 每个检查都留一份证据。** 下面假设当前已恢复建树后的候选、有效时钟已传播，且已按[第 15 课](/lesson/03-44-innovus-lesson13/#practice)建立并验证两组。若项目组名不同，用真实组名替换；也可用确定的起终点查询。
+
+```tcl
+foreach group {demo_reg2mem demo_mem2reg} { ;# 依次取送入宏、从宏读出两种路径。
+    foreach check {setup hold} { ;# 对每个方向都查最大与最小延时。
+        puts [list group $group check $check] ;# 在日志里分隔四段输出。
+        report_timing -path_group $group -check_type $check -path_type full_clock -nworst 3 -max_paths 10 ;# 从完整时钟路径读两端实际延迟。
+    } ;# 当前路径组两类检查结束。
+} ;# 再按项目流程分视图补齐功能、测试及早晚角，留存原始报告。
+```
+
+每份报告都记 View、端点、有效时钟、Launch/Capture 实际延迟、CPPR、数据延迟、库检查值与最终 Slack。若候选的最差端点换了，另报原来的那一对。快慢角、上升下降沿与 OCV 取值可能不同，上表的理论变化不能替代四组实测。
 
 ### 十、Clock Tree Debugger：图形化分析时钟树
 
@@ -591,6 +618,10 @@ puts "CTS QOR REVIEW FINISHED: $run_id"
 **做法**：接受这个自动更新，但**要核对更新后的值是否合理**（有没有突然变很大）。
 :::
 
+
+:::quiz
+宏 CK 早到 45 ps，读侧寄存器也早到 5 ps，读路径的相对时间增加多少？|同一参考下捕获减发射增加 40 ps。各检查仍应分别回读实际报告。
+:::
 
 :::check
 - 能说出四个核心指标并解释各自意义

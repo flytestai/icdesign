@@ -6,7 +6,7 @@ title: 第 15 课时｜Placement 基础：标准单元全局布局
 en: Lesson 15: Standard Cell Placement and Scan Reordering
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: 从全局布局、合法化与扫描链重排，到一条网的 Fanout、Load、Slew。用可调波形理解四项常查限制。
+summary: 从全局布局、合法化与扫描链重排到负载波形。实操拆分 reg2mem、mem2reg，检查路径组权重和优化结果。
 ---
 
 ## 第 15 课时｜Placement 基础：标准单元全局布局 {#l15}
@@ -406,7 +406,22 @@ setPathGroupOptions reg2out -effortLevel low ;# 输出组同样要满足项目�
 
 **接口路径很差怎么办？** 先检查输入输出延迟、参考时钟和例外约束。若接口预算正确且确实关键，就有理由提高该组的优化力度。`low` 不能把 −80 ps 改成合格，`high` 也不能补上缺失的约束。看不到路径时先排查端口集合、连通性和约束覆盖。
 
-工程里也会单列 reg2mem、mem2reg、mem2mem 和 reg2cg。最后一类常用来关注寄存器到时钟门控使能端的检查。分组有重叠时要核对本版本对重叠端点和优先级的处理。
+#### 同一颗 SRAM，为什么要拆成 reg2mem 和 mem2reg？
+
+假设设计里有一颗同步存储器 `u_sram`。先用一位数据练习。下面是两个方向，各自都有独立的时序检查。
+
+| 路径组 | 从哪里出发 | 到哪里检查 | 对应问题 |
+|---|---|---|---|
+| reg2mem，送入宏 | 发射寄存器的有效时钟沿，经 Q 和数据逻辑 | SRAM 的 DIN、ADDR、WE 等有时序检查的输入脚 | SRAM 采样前来得及吗？采样后旧值守得住吗？ |
+| mem2reg，从宏读出 | SRAM 的有效读时钟沿，经 CK→Q 读出弧和数据逻辑 | 接收寄存器的 D 脚 | 读出的数据能否赶上接收端？新值是否过早到达？ |
+
+**不要把 reg2mem 直接翻译成“写数据”。** 读请求送到 SRAM 的地址和控制也可能属于这个方向。读写分离的双口宏要按实际端口、有效时钟和库时序弧分开看。异步读宏没有本例的同步读出弧，需按实际路径建组。
+
+**分组以后怎么调？** `group_path` 决定看哪些路径，`effortLevel` 影响优化投入，`weight` 是相对权重。权重 2 不等于多给 2 ps，也不能保证获得两倍收益。组多时先检查重叠，特别是 `all_registers` 是否已把宏收进去。只有本版命令或项目封装明确支持相应 priority 语义时才设置，不能因为组多就随意附加 `-priority`。对照 [Innovus 19.11 路径组说明](https://qn1-next.xuetangonline.com/17315629791804.pdf#page=1184)。
+
+**自动调权怎么试？** 先把同类路径合并，固定网表、视图和起始数据库。脚本按组记录 WNS、TNS、违例端点数和运行时间。若一个组连续两轮超出本组预算且主要瓶颈可由布局改善，只提高这一组一档，设权重上限和最大试验轮数。若关键邻组跌破预算、拥塞变差或本组没有改善，恢复上次配置。这个办法需要项目脚本实现。对只有一条异常路径的情况，先查真实原因，避免让所有组同时加权。
+
+此外，mem2mem、reg2cg 等分组需要根据宏连接和门控检查单独确认。
 
 #### 从“带几个”到“带不带得动” · 四项常查规则
 
@@ -690,6 +705,37 @@ puts [info commands set_max_net_length] ;# 仅查询命令是否存在，空结�
 
 即使命令存在，还要查限制面向哪类网络、优化器是否使用它、用哪份报告验收。布局阶段主要看估计长度，布线后用实际走线重查。最后在各目标视图核对报告里的实际上限、测量值和超出量，保留修改前后的记录。[Innovus User Guide 的交互约束模式说明](https://qn1-next.xuetangonline.com/17315629791804.pdf#page=197)
 
+#### 8.1 选做 · 单独检查 SRAM 的写入与读出路径
+
+**跟做 · 先找一对能报出路径的对象，再建组。** 以下为 Innovus Legacy 风格的单比特例子。假设 W 寄存器用 CK 发射，宏用 CK 采样 DIN0 并同步读出，R 寄存器用 D 接收。名称是占位示例。先在 full_clock 报告和当前网表中核对它们，尤其要确认读路径的开始时钟脚。不要只凭 Q 的名字猜时序起点。
+
+```tcl
+set w_ck [get_pins {u_wreg/CK}] ;# 写侧发射寄存器的时钟脚。
+set m_d  [get_pins {u_sram/DIN0}] ;# 宏上带有效时序检查的写数据输入。
+set m_ck [get_pins {u_sram/CK}] ;# 根据读出弧确定 SRAM 读时钟脚。
+set r_d  [get_pins {u_rreg/D}] ;# 读出路径末端的接收数据脚。
+foreach var {w_ck m_d m_ck r_d} { ;# 按变量名逐个检查，避免把集合当字符串列表拆开。
+    if {[sizeof_collection [set $var]] != 1} {error "核对唯一引脚 $var"} ;# 空集或多匹配都先停止。
+    puts [get_object_name [set $var]] ;# 打印真实层次名，便于和路径报告对照。
+} ;# 引脚存在仍需确认当前模式下路径有效。
+report_timing -from $w_ck -to $m_d -check_type setup -path_type full_clock -max_paths 1 ;# 先看一条写入路径。
+report_timing -from $m_ck -to $r_d -check_type setup -path_type full_clock -max_paths 1 ;# 确认读出经过目标 Q 脚。
+report_path_groups ;# 先查已有组名和划分，避免与项目现有分组重复。
+reportPathGroupOptions ;# 保存原始 effort、weight 和调整项。
+```
+
+若任一查询没有路径，核对当前模式、时钟、例外和禁用弧。遇到项目已经建好的同类组就复用它。下面只在授权工程的试验副本中、确认无重名且对象范围正确后运行。建立后用 `report_path_groups` 和定向报告复核。
+
+```tcl
+group_path -name demo_reg2mem -from $w_ck -to $m_d ;# 先将一条寄存器到宏的路径单独归类。
+group_path -name demo_mem2reg -from $m_ck -to $r_d ;# 单列同步读出到寄存器的路径。
+report_timing -path_group demo_reg2mem -check_type hold -path_type full_clock -max_paths 3 ;# 确认写侧 Hold 检查命中目标端点。
+report_timing -path_group demo_mem2reg -check_type setup -path_type full_clock -max_paths 3 ;# 确认读侧 Setup 检查命中目标端点。
+# setPathGroupOptions demo_mem2reg -effortLevel high ;# 先独立试高力度，观察整体代价。
+# setPathGroupOptions demo_mem2reg -weight 2 ;# 另开同基线试验，先核实本版范围及该优化阶段是否采用权重。
+reportPathGroupOptions ;# 核对实际设置，不能把命令写入脚本就当作已经生效。
+```
+
 #### 8.2 启动 Placement
 
 先回看本课的命名前缀和路径分组。已有项目脚本时只检查设置，不要重建同名组。记录当前 Run ID、活动视图和一条关键路径，优化后按相同条件对比。如果本设计没有输入直通输出的路径，就记录空组的原因，并选择一条实际存在的路径练习。
@@ -803,6 +849,8 @@ Pre-CTS 通常使用理想时钟。即使同沿发射、捕获且时钟到达相
 
 
 :::quiz
+reg2mem 只有写数据吗？|同步读地址、控制或写使能也可能属于寄存器到宏的路径，取决于库检查和实际分组。
+提高 weight 能让负裕量自动转正吗？|权重影响优化取舍，不会直接改变正式时序预算。重跑后比较同视图的目标组和邻组。
 三个接收脚各为 10 fF，线电容 70 fF，Fanout 和 Load 各是多少？|直接扇出为 3，总负载约 100 fF，即 0.100 pF。扇出约束另看是否加权。
 同一波形从 20%–80% 改量 10%–90%，转换时间变大能说明电路变慢吗？|不能。量测区间变宽了，应按相同库阈值比较。
 输入脚的 fanout_load 依次为 1、1、2，直接接收脚数与加权值相同吗？|直接计数为 3，加权为 4，不要把权重当作 pF。

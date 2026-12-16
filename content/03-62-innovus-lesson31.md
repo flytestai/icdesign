@@ -6,7 +6,7 @@ title: 第 33 课时｜OptCTS 优化实战：时钟树与数据路径联合优�
 en: Lesson 31: OptCTS Optimization Practice
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: 用四个寄存器比较提前发射与推迟捕获，算出 Useful Skew 可借多少，验证 OptCTS 前后的真实收益和代价。
+summary: 练习 Useful Skew 的可借范围，比较提前发射与推迟捕获，再验证同一 SRAM 时钟对读写四项裕量的影响。
 ---
 
 ## 第 33 课时｜OptCTS 优化实战：时钟树与数据路径联合优化 {#l33}
@@ -295,6 +295,31 @@ getUsefulSkewMode ;# 在支持该命令的版本中记录当前借用范围。
 ```
 
 若项目已采用完整 CCOpt，先从日志查已有策略。若只完成了建树，再判断是否需要单独的 Post-CTS 优化。验收时以各模式和角的传播时钟、真实数据路径和完整检查结果为准。
+
+#### 6.4 SRAM 的 CK 提前，能同时救读 Setup 和写 Hold 吗？
+
+**可以有这个效果。关键是 SRAM 在两条路径里扮演了不同角色。** 写侧寄存器把数据送进宏时，SRAM 是接收者。宏把读数据送出来时，SRAM 又是发射者。假设两个方向共用同一只 CK 脚，两端触发器的时钟不动，宏内外数据延时、库要求和不确定度暂时不变。
+
+沿用[第 17 课](/lesson/03-46-innovus-lesson15/#concept)的两个缺口。写 Hold 差 20 ps，读 Setup 差 40 ps。再假设写 Setup 剩 70 ps，读 Hold 剩 55 ps。先把滑块调到“提前 20”，再试“提前 45”和“提前 80”。提前量 d 为正时，图里 CK 的到达时间变化显示为 −d。
+
+:::memorylab clock
+将同一只 SRAM CK 提前 45 ps，写侧 Setup/Hold 变成 +25/+25 ps，读侧变成 +5/+10 ps。继续提前到 80 ps 会产生新的写 Setup、读 Hold 违例。
+:::
+
+| 检查 | 为什么变 | 提前 d 后的裕量 |
+|---|---|---|
+| reg2mem Setup | SRAM 提前采样，写数据的截止时间更早 | 70 − d |
+| reg2mem Hold | SRAM 需要旧值保持到的时刻也提前了 | −20 + d |
+| mem2reg Setup | 宏更早发出读数据，到接收 FF 的时间更充裕 | −40 + d |
+| mem2reg Hold | 新读数据可能太早到达接收 FF | 55 − d |
+
+**先算能不能借，再决定动不动树。** 要补齐两个缺口，至少提前 max(20, 40) = 40 ps。为了不制造新违例，至多提前 min(70, 55) = 55 ps。本例可行范围是 **40～55 ps**。若每项至少保留 5 ps，范围缩到 **45～50 ps**。如果同一宏还有一条读 Hold 只剩 25 ps，就不可能只靠整体提前来补 40 ps 的读 Setup。
+
+**面试里问“reg2mem Hold 怎么修”，可以这样答。**
+
+“我先看是单个写数据位太快，还是整颗 SRAM 的地址、控制和数据都卡在这个时钟脚上。个别短路径我先评估给独有支路加延时，再查写 Setup。多位同时紧，而且读 Setup 也差，我会算一下把 SRAM 的 CK 提前能借多少。提前有利于写 Hold 和读 Setup，代价是写 Setup 和读 Hold。若留不出安全范围，我就分开优化数据路径，不会硬调时钟树。”
+
+**什么时候这个模型不能直接套？** 独立读写时钟的双口 RAM，改写时钟未必影响读时钟。多周期、异相、跨时钟和带输出流水级的宏，要先确认真正的发射、捕获沿和库弧。时钟调节还可能影响同一分支上的其他 SRAM、门控、扫描或 MBIST。调整前按[第 21 课](/lesson/03-50-innovus-lesson19/#practice)核对符号，调整后按[第 28 课](/lesson/03-57-innovus-lesson26/#practice)检查传播时钟。
 
 ### 七、DRV Optimization：修复 Transition / Cap / Fanout
 
@@ -619,6 +644,8 @@ puts "OPTCTS REVIEW FINISHED: $run_id"
 
 
 :::quiz
+提前共用的 SRAM CK，哪两项有利、哪两项更紧？|在其他量不变时，写 Hold、读 Setup 改善，写 Setup、读 Hold 变紧。
+为什么调树前要找同一 SRAM 最紧的读 Hold？|若它只余 25 ps，而读 Setup 需要提前 40 ps，单靠同时提前这只 CK 无法满足两者。
 修 B 的 Setup，提前②与推迟③各自最容易挤压谁？|两者都压缩 B 的 Hold。提前②还会压缩 A 的 Setup，推迟③还会压缩 C 的 Setup。
 如果六项都要至少剩 5 ps，本例应怎样分担？|②提前 20 ps，③推迟 25 ps。B 的 Setup 为 +5、Hold 为 +10，A 和 C 的 Setup 各 +5 ps。
 原图 −4 和 −13 ps 为什么不能只靠相同的 Δ 修掉？|Setup 要求 Δ 至少为 +4 ps，Hold 要求 Δ 至多为 −13 ps。在两角等量偏移、其余项固定的模型下无解。

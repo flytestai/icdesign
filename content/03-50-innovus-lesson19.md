@@ -6,7 +6,7 @@ title: 第 21 课时｜CCOpt Spec 与 CTS 参数配置
 en: Lesson 19: CCOpt Spec and CTS Parameter Configuration
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: 上一课生成过 CCOpt Spec，本课讲怎么配。除 NDR、Route Type、Shielding 外，补充：2W1S/2W2S/4W2S 命名怎么读、加宽与加距各解决什么问题、主干用 2W2S 而末端只需 2W1S 的原因、clock gating 的原理与代价，以及 Stop/Ignore/Non-stop 三种特殊 pin 的区别。
+summary: 生成和检查 CCOpt Spec，配置 NDR、Route Type、时钟目标，分清 SRAM 脚的 SDC 网络延迟与 insertion_delay。
 ---
 
 ## 第 21 课时｜CCOpt Spec 与 CTS 参数配置 {#l21}
@@ -537,7 +537,36 @@ create_ccopt_clock_tree_spec -file 只把 Spec 写到文件；source 才会把�
 | Cell Properties | Buffer / Inverter / Clock Gate 列表是否符合项目要求 |
 | Timing Targets | Transition / Skew 等目标是否与执行模式一致 |
 
-#### 10.2 查询加载后的配置
+#### 10.2 SRAM 时钟想早到，究竟填正还是负？
+
+**先把目标说成一句话。** “在其他寄存器时钟基本不动的条件下，希望 SRAM 的 CK 脚比原来早到 45 ps。” 这是到达时间的变化量。把它写成哪种设置，取决于你在改哪个对象、按什么基准计时。
+
+| 你看到的设置 | 表达的量 | 先确认什么 |
+|---|---|---|
+| `set_clock_latency -source` | 时钟到达设计时钟源之前的延迟假设 | 共享同一源的两端可能一起移动，不能据此认定只调整了 SRAM |
+| `set_clock_latency` 不带 `-source`，指定宏 CK 脚 | 理想时钟网络下这个引脚的延迟值 | 核对同一时钟、相同边沿与角的基准值。这里填的是设定值，不是自动在原值上加减 |
+| CCOpt 的 `insertion_delay`，指定某个 Pin | 平衡时认为时钟到该脚之后还需经历的延迟 | 按本课使用的 Innovus 19.11 语义，正值促使脚上时钟早到，负值促使晚到 |
+| CCOpt 的 `target_insertion_delay`，指定 Skew Group | 整个平衡组的目标 | 改这一项可能影响一组接收点，范围不同 |
+
+**为什么两个正数也能得到提前？** 假设当前网络参考目标为 300 ps，原先宏脚跟随 300 ps。希望它变成 255 ps，提前 45 ps。按 19.11 指南中的单时钟、同一分析条件下的转换示例，生成 Spec 时，引脚属性按参考网络延迟减去该引脚的网络延迟计算。于是 300 − 255 = **+45 ps**。在这个例子里，SDC 的引脚值是 **+255 ps**，CCOpt 的脚属性是 **+45 ps**。
+
+如果原工程以 0 为同一参考，并允许用负引脚网络延迟表达提前，才可能看到 −45 ps。原基准为 300 ps 时，直接改为 −45 ps 就不是提前 45 ps 了。已有的宏模型、层次抽象和项目生成脚本也可能提供偏移，先查生成结果。**800 ps 的 CK→Q 是读出弧，不能直接填成宏的内部时钟延迟。**
+
+**读脚本 · 两条途径择一。** 数值只对应刚才的模型，假设 SDC 时间单位为 ns，目标为单时钟 SRAM，且没有其他引脚例外。改变约束前先备份并核实当前模式。下列会改变设计或约束的语句默认注释，不能把两套设置同时套到一个脚上。
+
+```tcl
+set mem_pin [get_pins {u_sram/CK}] ;# 先确认本例使用的宏时钟脚。
+if {[sizeof_collection $mem_pin] != 1} {error "请核对 SRAM 时钟脚"} ;# 不允许误选多个 Bank。
+puts [get_object_name $mem_pin] ;# 将完整实例路径和引脚名与网表核对。
+# set_clock_latency 0.255 $mem_pin ;# 途径 A，已有 0.300 ns 参考时，在目标约束模式中设该脚的网络延迟。
+# create_ccopt_clock_tree_spec -file reports/mem_trial.spec ;# A，重新生成候选 Spec，先查该脚与其时钟组的配置。
+# set_ccopt_property -pin u_sram/CK insertion_delay 0.045ns ;# 途径 B，若采用直接脚属性且未由 A 配置，示意正 45 ps。
+# get_ccopt_property -pin u_sram/CK insertion_delay ;# 按本机版本回读生效值，并检查是否有角或边沿专属设置。
+```
+
+在原有 CCOpt 脚本里找到生成、加载 Spec 以及后续覆盖设置的位置。先读日志，再决定改哪一处。建树后切换到传播时钟，按[第 28 课](/lesson/03-57-innovus-lesson26/#practice)核对实际到达差，不把理想网络延迟再叠加一遍。参考 [Innovus 19.11 引脚插入延迟的正负号](https://qn1-next.xuetangonline.com/17315629791804.pdf#page=494) 和 [SDC 到 CCOpt Spec 的转换](https://qn1-next.xuetangonline.com/17315629791804.pdf#page=502)。
+
+#### 10.3 查询加载后的配置
 
 ```tcl
 # 查询当前 Route Type 绑定
@@ -752,6 +781,10 @@ ccopt_design -check_prerequisites
 **正确做法**：只在 **Top / Trunk** 这些长距离、易受干扰的段落加屏蔽；leaf 段线太短，加屏蔽收益极小。
 :::
 
+
+:::quiz
+宏 CK 参考 300 ps，想提前 45 ps，引脚网络延迟一定要填负数吗？|本例目标为 255 ps，仍是正数。在指南所述转换条件下，对应引脚 insertion_delay 为 +45 ps。
+:::
 
 :::check
 - 能说清 CCOpt Spec、Route Type、NDR 三者的层次关系
