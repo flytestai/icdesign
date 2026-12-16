@@ -463,6 +463,15 @@ puts "DETAILED ROUTE FLOW FINISHED: $run_id"
 
 **重要** Iteration 0 / 1 / 2–19 / default 的分阶段命令是教学与 Debug 观察流程。项目推荐 Flow 可能使用 routeDesign 或 globalDetailRoute Supercommand；不要在同一数据库中不加判断地重复运行两套完整布线流程。
 
+**实机对照 ·** 从违规树选一条间距问题。保存规则、对象与坐标后再放大到版图。
+
+:::fig stage3-lab-aust-violation-browser.png | AUST 的真实 Violation Browser。①展开 Geometry 下的规则树。②在 Violation 列表选一条。③读取 Description/BBox。④启用 Auto Zoom 回到版图。图中展示 Metal Short。
+17,31
+70,39
+26,56
+12,76
+:::
+
 :::lab 上机练一遍
 1. 恢复 groute 数据库，记录 Top、Run ID、Innovus 20.10 版本。
 2. 保存 groute_before_detail.enc。

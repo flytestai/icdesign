@@ -3,7 +3,7 @@ id: 03-48-innovus-lesson17
 no: 51
 stage: 3
 title: 第 19 课时｜CTS 基础与时钟树结构
-en: Lesson 17: CTS Basics and Clock Tree Structure
+en: Lesson 19: CTS Basics and Clock Tree Structure
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
 summary: Placement 阶段已经把标准单元放到了 Core 内，但时钟网络还没有形成最终的物理分配树。时钟需要到达设计中大量触发器、锁存器和 Macro Clock Pin。
@@ -31,9 +31,15 @@ summary: Placement 阶段已经把标准单元放到了 Core 内，但时钟网�
 
 ### 一、为什么需要 CTS？
 
-Placement 阶段已经把标准单元放到了 Core 内，但时钟网络还没有形成最终的物理分配树。时钟需要到达设计中大量触发器、锁存器和 Macro Clock Pin。若用一个普通驱动单元直接驱动所有时钟负载，会出现过大的 Fanout、总电容、Transition 和延迟。
+:::fig sta-sinks.png | 沿着时钟连接找终点。①左侧 Clock 为共同入口。②找下方较近的一只 FF。③再找右上角的 FF。虚线用来表示连接关系，图中没有画出实际布线和中间缓冲级。
+11,56
+32,77
+93,14
+:::
 
-CTS 的目标是根据时钟约束、Sink 位置、库单元能力和布线资源，插入并组织时钟 Buffer / Inverter 等单元，形成可实现的时钟网络，使时钟到达时间、Skew、Transition、Capacitance 和功耗满足项目目标。
+**先数一数。** 图上 4 排、每排 6 只触发器，一共 24 个时钟接收端。它们听同一个时钟，入口相同，却不一定在同一时刻听到上升沿。虚线没有标电阻、电容和驱动能力，仅凭线条长短无法算出到达时间。
+
+如果只让一个驱动直接带 24 个 CK 引脚，接收脚和连线的总电容可能让边沿太慢。CTS 会结合位置、负载、允许的 Buffer 或 Inverter、时钟极性和布线资源分级驱动。比较各条支路时，要同时看延迟差、转换时间和数据路径裕量。
 
 | 阶段 | 时钟网络状态 | 主要关注 |
 |---|---|---|
@@ -114,31 +120,32 @@ Insertion Delay = Σ Clock Cell Delay + Σ Clock Net Delay
 
 Latency 是时序分析中时钟到达时间的概念。它可能包含 SDC 中定义的 Source Latency / Network Latency，也可能在 Propagated Clock 模式下由实际时钟网络传播计算。必须结合 set_clock_latency、set_propagated_clock 和 Innovus Analysis Mode 判断当前报告使用哪一种模型。
 
-#### 4.3 Clock Skew（时钟偏斜）
+#### 4.3 同一拍，先到谁家？
 
-为方便教学，本课采用如下符号定义：
+:::fig sta-skew.png | ①上半图找中间的 FF2。②左下三条波形中 FF2 的上升沿靠右。③右下 FF2 的上升沿靠左。虚线用来对齐同一拍的边沿，图中没有时间刻度。
+58,24
+20,74
+64,84
+:::
 
-Skew(A→B) = Clock Arrival(B) − Clock Arrival(A)
+图上方有两条独立的寄存器路径。第一条从 FF1 通过 comb1 到 FF2，第二条从 FF2 通过 comb2 到 FF3。下方对比的是三只寄存器的本地时钟波形。沿同一拍从左到右找上升沿，先出现的时钟先到，不能把三行当成 Q 输出数据。
 
-示例：Sink A 到达时间为 0.82 ns，Sink B 为 0.91 ns，则 B 比 A 晚 0.09 ns，按本课定义 Skew = +0.09 ns。
+本课约定 **Skew ＝ 捕获支路延迟 − 发射支路延迟**。先定数据方向，再相减。比较的是同一参考沿的支路延迟，不把下一拍的整周期算进来。不同工具可能使用不同符号，先读列头。
 
-**符号约定提醒** 不同报告、工具和教材对 Skew 的正负定义可能不同。看报告时要确认它计算的是 Capture − Launch 还是 Launch − Capture，不能只凭正负号判断。
+### 五、为什么把 FF2 的时钟推迟，有人受益、有人吃亏？
 
-### 五、Clock Skew 对 Setup / Hold 的影响
+假设 FF1 和 FF3 时钟都在 100 ps 到达。给两幅波形配一组教学数字，先按左图令 FF2 在 150 ps 到达，再按右图令 FF2 在 50 ps 到达。这些数是为了手算而设，不能直接从原图量出。
 
-对于寄存器到寄存器路径，定义本课的时钟偏斜：
+| 波形和路径 | 发射 → 捕获（ps） | Skew | 相对零偏斜，其他量固定 |
+|---|---|---|---|
+| 左下，FF1 → FF2 | 100 → 150 | ＋50 ps | Setup 多 50 ps，Hold 少 50 ps |
+| 左下，FF2 → FF3 | 150 → 100 | −50 ps | Setup 少 50 ps，Hold 多 50 ps |
+| 右下，FF1 → FF2 | 100 → 50 | −50 ps | Setup 少 50 ps，Hold 多 50 ps |
+| 右下，FF2 → FF3 | 50 → 100 | ＋50 ps | Setup 多 50 ps，Hold 少 50 ps |
 
-Skew = Capture Clock Arrival − Launch Clock Arrival
+**关键在 FF2 的双重身份。** 对前半段，FF2 是接收方，晚一点采样就给 comb1 多一点时间。对后半段，FF2 是发送方，晚一点发出就给 comb2 少一点时间。图中两种情况的全局最大到达差都是 50 ps，两条局部路径的风险却正好反过来。
 
-| Skew 情况 | 对 Setup 的常见影响 | 对 Hold 的常见影响 |
-|---|---|---|
-| Capture Clock 较晚（正 Skew） | 可用 Setup 时间增加，可能有利于 Setup | 捕获沿变晚，Hold 要求更严格，可能不利于 Hold |
-| Capture Clock 较早（负 Skew） | 可用 Setup 时间减少，可能不利于 Setup | 捕获沿变早，可能有利于 Hold |
-| 接近零 Skew | 两端时钟到达较接近 | 仍需检查数据路径最小 / 最大延迟及 OCV |
-
-这只是同步寄存器路径的简化解释。实际时序还受到 Clock Uncertainty、OCV / AOCV、CPPR、Generated Clock、Clock Gating、不同 Corner 和路径例外影响。
-
-CTS 的目标不是盲目追求零 Skew 传统 CTS 常做 Global Skew Balancing；CCOpt 还可以结合数据路径时序做 Useful Skew Scheduling。某些路径需要合理的非零 Skew，帮助整体时序收敛。
+**动手复核**　回到[第 17 课的双滑块练习](/lesson/03-46-innovus-lesson15/#concept)，保持周期 1000 ps，只把捕获支路从 150 调到 170 ps。练习只显示 FF1 → FF2。再想一步，若 FF3 时钟不动，FF2 → FF3 的 Setup 会少 20 ps，Hold 会多 20 ps。这也是 Useful Skew 需要检查相邻路径和多个视图的原因。
 
 ### 六、Clock Transition、Fanout 与 Capacitance
 
@@ -155,6 +162,25 @@ CTS 的目标不是盲目追求零 Skew 传统 CTS 常做 Global Skew Balancing�
 CTS 通过逐级插入 Buffer / Inverter，把大负载拆分成多个较小负载。每一级 Buffer 都需要满足库单元驱动能力、最大 Transition、Capacitance、Fanout 和物理布线约束。
 
 **Buffer 数量不是越多越好** Buffer 太少可能造成 Transition / Cap / Delay 违规；Buffer 太多又会增加面积、时钟功耗、局部拥塞和额外时钟路径延迟。
+
+#### 同一个波形，为什么要量两种时间？
+
+**看边沿。** 上升时，信号从库规定的低阈值跨到高阈值，耗时就是这次的上升转换时间。下降沿反过来量。不同库的阈值可能不同。Data Transition 看数据路径，Clock Transition 看时钟路径。时钟沿影响大量时序单元的采样和延迟，工程里经常对它要求更严。
+
+接上[第 15 课约束示例](/lesson/03-44-innovus-lesson13/#practice)，假设时钟上限 200 ps，数据上限 400 ps。测到同样的 260 ps，时钟路径超了 60 ps，数据路径还有 140 ps 余量。这里还假定没有更严的有效库限制。CTS 的目标值和库允许的上限也要分别核对。
+
+**看脉冲。** Minimum Pulse Width（最小脉宽，常写为 `min_pulse_width`）检查信号的高电平或低电平持续时间是否足够。笔记里的 `min_pluse` 是拼写错误。最小脉宽通常单独放在时序检查中，不能只看最大转换时间报告。
+
+| 同一时钟引脚的教学测量 | 实测 | 要求 | 判断 |
+|---|---|---|---|
+| 上升边沿的转换时间 | 60 ps | 最多 200 ps | 通过 |
+| 下降边沿的转换时间 | 70 ps | 最多 200 ps | 通过 |
+| 高脉宽 | 160 ps | 至少 200 ps | 差 40 ps |
+| 低脉宽 | 840 ps | 至少 250 ps | 通过 |
+
+**自己算一拍。** 在脉宽测量的参考阈值处，第一个上升沿在 100 ps，下降沿在 260 ps，下一个上升沿在 1100 ps。高脉宽为 260 − 100 ＝ 160 ps，低脉宽为 1100 − 260 ＝ 840 ps。周期虽然是 1 ns，高电平只占 16%。两个边沿都够快，脉冲依然可能太窄。
+
+**排查顺序**　先查时钟源的波形定义和占空比，再比较门控、分频和时钟树前后的上升与下降延迟。确认违例出现在哪个引脚、哪个边沿和哪个视图。建树后检查传播时钟的实际脉宽，别靠放宽转换时间上限处理脉宽违例。
 
 ### 七、H-Tree 与 Balanced Clock Tree
 
@@ -291,6 +317,14 @@ Cadence 建议即使 Setup Slack 已关闭，也要检查 Skew Group 最大 Inse
 - 目标 Max Transition、Skew、Insertion Delay 和 Clock Power 预算已有项目依据。
 - 已备份 Placement 基线，准备好单独的 CTS 输出数据库目录。
 
+**实机对照 ·** 先沿高亮路径分出起始侧和终点侧，再对照完整时钟报告。高亮颜色本身不能证明对象属于哪棵树。
+
+:::fig stage3-project-clock-path-trace.png | 《04 innovus项目》原始 Innovus 版图。①跟踪高亮路径的起始侧。②看水平长段经过的区域。③回看转折与端点附近，再与 Full Clock 报告核对。
+8,74
+55,69
+86,73
+:::
+
 :::lab 上机练一遍
 1. 1. 恢复 Placement accepted.enc，确认 Top Name 和 Placement 状态。
 2. 2. 在真实 Innovus 主界面定位 Clock 菜单，并记录菜单位置。
@@ -305,29 +339,10 @@ Cadence 建议即使 Setup Slack 已关闭，也要检查 Skew Group 最大 Inse
 验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
 :::
 
-:::pitfall 以为 skew 越小越好
-**现象**：CTS 参数里把 target_skew 设到很小（比如 20ps），觉得越整齐越好。
+:::pitfall 只看全局 Skew 就判断局部时序
+全局指标反映指定平衡组内的到达分布。局部判断要找一对真正有数据传输关系的寄存器，分清谁发谁收。不能由全局差值直接推出某条路径的裕量。
 
-**事实**：skew 压得越小，工具要做的工作越多：加更多 buffer、绕更长的线、耗更多功耗。而且**压 skew 会推高 insertion delay**——因为要让所有分支都等最慢的那个。
-
-**后果**：功耗和面积上去了,时钟树变长，insertion delay 变大反而让 setup 更难满足；而且可能永远做不收敛。
-
-**理解**：skew 和 insertion delay 是**一对要权衡的目标**。工程上是「达标即可」，不是「越小越好」。具体目标看项目规范和时钟频率。
-:::
-
-:::pitfall 分不清 Global Skew 和 Local Skew，用错地方
-**现象**：看报告说 skew 是 80ps，不知道这个数字是好是坏。
-
-**事实**：两个 skew 的口径和用途完全不同。
-
-| | 含义 | 谁关心 |
-|---|---|---|
-| **Global Skew** | 同一时钟域任意两个 sink 的最大差 | **CTS 工具**主要优化它 |
-| **Local Skew** | 同一域内**有逻辑关联**的两个 sink 之差 | **时序分析**关心它 |
-
-**为什么重要**：连个没什么关系的远端触发器之间 skew 大，对时序毫无影响。所以 CTS 阶段盯着 global skew，时序分析看 local skew。
-
-**后果**：拿 global skew 数字去判断时序好坏，会误判——global 大不代表时序差，global 小也不代表时序好。
+追求过紧的平衡目标可能增加缓冲级、面积或功耗。两端一起晚到同样多，简化模型里的偏斜不变，不能只看插入延迟变大就断定 Setup 变差。
 :::
 
 :::pitfall 以为时钟树只是「插 buffer」
@@ -340,6 +355,13 @@ Cadence 建议即使 Setup Slack 已关闭，也要检查 Skew Group 最大 Inse
 **正确认识**：CTS 的本质是**拓扑规划 + 延迟均衡**，buffer 和线型（NDR）是执行手段。
 :::
 
+
+:::quiz
+图中 24 个 FF 接同一时钟，能凭虚线长短读出 Skew 吗？|不能。需检查实际时钟网络、负载和到达时间。
+只有 FF2 的时钟推迟 20 ps，FF1→FF2 和 FF2→FF3 的 Setup 怎样变？|其他量固定时前一段多 20 ps，后一段少 20 ps，因为 FF2 先作捕获端再作发射端。
+高脉宽 160 ps，最小要求 200 ps，上升和下降转换都合格，还有问题吗？|高脉宽仍差 40 ps。边沿耗时和电平持续时间是两项独立检查。
+时钟限制 200 ps，数据限制 400 ps，同样的 260 ps 分别怎样判断？|若这两个是有效上限，时钟超出 60 ps，数据还剩 140 ps。
+:::
 
 :::check
 - 能说出 CTS 在流程中的位置，以及它要解决的核心问题

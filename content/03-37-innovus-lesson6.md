@@ -494,6 +494,14 @@ saveFPlan 和 saveDesign 的具体使用方式需结合当前流程脚本；本�
 
 **排错顺序** 先检查端口名与边界 → 再检查 layer / width / depth / spacing → 再检查 placement status → 最后检查自动分配与合法化报告。
 
+**实机对照 ·** 在同一个 Pin Editor 中对照导入前后的第一个、最后一个总线位。记录错位的对象，回查文件顺序。
+
+:::fig innovus-l05-pin-editor-real.png | 真实 Innovus Pin Editor，用于核对顶层 IO。①选择目标端口。②核对信号层与边界。③查看 Snap，对改动后的实际位置重新检查。
+18,52
+81,18
+64,76
+:::
+
 :::lab 上机练一遍
 1. 在 Verilog 顶层端口列表中确认全部端口名称、方向和位宽。
 2. 创建 top.io，至少为一个边上的 addr[3:0] 定义顺序、layer、width、depth、offset 和 place_status。

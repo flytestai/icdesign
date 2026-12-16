@@ -136,6 +136,18 @@ def main():
             fail.append(f"课程缺少实训任务或交付要求：{lid}")
         if lid != build.INNOVUS_GUIDE and not re.search(r'href="/lesson/03-01-innovus-plan/#leon-[a-z]+"', html):
             fail.append(f"课程缺少 leon 项目脚本入口：{lid}")
+        if lid != build.INNOVUS_GUIDE:
+            sections = re.findall(r'class="s3-part" id="(\w+)"', html)
+            if sections != ["concept", "practice", "quiz", "interview"]:
+                fail.append(f"课内分区不完整：{lid}")
+            for cls in ("scene", "lab", "check", "s3-test", "ch-next"):
+                if html.count(f'class="{cls}"') != 1:
+                    fail.append(f"组件重复或缺失：{lid} / {cls}")
+            practice = html.partition('id="practice"')[2].partition('id="quiz"')[0].split('选读 ·')[0]
+            if "data-fig-steps" not in practice or html.count('class="s3-recall"') < 4:
+                fail.append(f"缺少编号图或课后题：{lid}")
+            if html.count('class="s3-talk"') != 2 or ':::quiz' in html:
+                fail.append(f"题目未正确渲染：{lid}")
     guide_html = lesson_html(build.INNOVUS_GUIDE)
     if guide_html.count('<details class="leon-source">') != 10:
         fail.append("导读应提供 10 段 leon 脚本逐行注释")
@@ -143,6 +155,7 @@ def main():
     if pack.is_file():
         with ZipFile(pack) as project:
             required = {
+                "lesson.py", "cases/lessons.txt", "cases/extensions.csv", "steps/init.tcl", "steps/floorplan.tcl",
                 "README.md", "powerplan-reference.md", "flow.tcl", "review.py",
                 "rtl/stage3_block.v", "inputs/top.sdc", "cases/floorplan-review-template.md",
                 "cases/project-review-cases.csv",

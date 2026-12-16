@@ -645,6 +645,14 @@ write_db ./output/floorplan_01.enc
 
 #### 九、课后练习与知识检测
 
+**实机对照 ·** 选一条普通行与一条宏边短行。沿图中编号找到行的起止点，再回读 Core 边界。
+
+:::fig innovus-doc-11.png | 真实 Innovus 版图。①在右侧找到 Row 显示。②放大 Core 内的平行行。③沿宏边找实际行段的终点。
+89,53
+62,62
+28,47
+:::
+
 :::lab 在 Innovus 里做一次完整的 Floorplan
 按顺序做完，每一步都要在 Layout Window 里核对结果再往下：
 

@@ -6,7 +6,7 @@ title: 第 2 课时｜设计导入与数据库初始化
 en: Lesson 2: Import Design
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: 本课把前端的门级网表、物理库、时序库和约束正确导入 Innovus。除了六类文件与导入流程，重点是学会用 get_db 查数据库——这是后端每天都要用的第一套命令：三种基本形式（取对象/取属性/走路径）、属性与 bbox 访问、-dbu 为什么用于精确比较、-if 过滤为什么比全量取回再筛快得多，以及五个最容易踩的坑（glob 不是正则、层次实例 area 不等于 bbox 面积等）。
+summary: 导入设计后，从 D 脚追到实例、网络和版图位置。用 get_cells、dbGet 与 get_db 核实对象数、层表和真实属性。
 ---
 
 ## 第 2 课时｜设计导入与数据库初始化 {#l2}
@@ -84,6 +84,26 @@ summary: 本课把前端的门级网表、物理库、时序库和约束正确�
 
 特别注意：.lib 和 .sdc 通常不是直接填写在 LEF 栏中，而是通过 MMMC 配置文件关联。MMMC 将 Library Set、RC Corner、Delay Corner、Constraint Mode 和 Analysis View 组织起来。
 
+**导入以后，报告里的名字怎么对应到版图？**
+
+一行 `mcore0/a0/r_reg_pwd/DFF/D` 看起来像文件路径。最后的 D 是数据输入脚，去掉末尾的 /D 就是这个例子里的寄存器实例。这个层次里叫 DFF 的实例，实际引用的库单元可能叫 DFF_X1。先分清要找哪一个对象，命令就好选了。
+
+| 想问什么 | 设计对象 | 举例 | 常用查询 |
+|---|---|---|---|
+| 信号从哪里进出当前设计 | Port，顶层端口 | clk_in | get_ports |
+| 哪一个具体器件 | Instance，实例 | mcore0/a0/r_reg_pwd/DFF | get_cells |
+| 器件的哪一个接线脚 | Pin，实例引脚 | …/DFF/D | get_pins |
+| 哪条连接把引脚串在一起 | Net，网络 | clk2x | get_nets |
+| 这个实例用的是什么型号 | Library cell，库单元 | DFF_X1 | 查实例的 .base_cell.name |
+
+**读图方法**　先在下图切到“引脚”，再切到“技术层”。Legacy 数据库常从 `top` 看当前设计，从 `head` 看技术与库信息。图中分开画出两个常用查询入口，实际在 Shell 中可以直接从 `top.insts` 开始。点号表示沿着对象关系再走一步。
+
+:::querylab objects
+查实例脚走 top → insts → instTerms，查线网走 top → nets，查库和层表分别看 head.libCells、head.layers。
+:::
+
+**先查，再选，最后验证。** `get_cells` 把结果交给脚本，`selectInst` 或 `select_obj` 让你在界面上看到对象。版图上亮了一大片，先核对返回数量和对象类型。若设计刚导入还没有布局坐标，先用 Design Browser 核对名字与连接，等载入已布局的数据库再看位置。
+
 #### 三、启动 Innovus 并打开 Import Design
 
 **3.1 进入项目运行目录**
@@ -119,7 +139,7 @@ innovus
 界面状态说明：学习者提供的主界面截图底部显示 Not in Memory，表示该会话当时没有设计数据库载入内存。因此该截图用于认识菜单和界面区域，不代表设计已导入成功。
 
 :::term get_db | 查数据库
-Innovus 查询设计数据库的统一入口，配合 `set_db` 做修改。核心是「先拿对象，再点属性」：`get_db insts *mem*` 拿对象、`get_db $obj .name` 取属性。返回 Tcl list（不是 collection），所以 llength/lindex/foreach 直接可用。
+Innovus 查询设计数据库的统一入口，配合 `set_db` 做修改。核心是「先拿对象，再点属性」：`get_db insts *mem*` 拿对象、`get_db $obj .name` 取属性。查询实例列表时用 llength、lindex 或 foreach 处理。get_cells 的时序集合用 sizeof_collection 计数。
 :::
 
 :::term DBU | Database Unit 数据库单位
@@ -253,78 +273,147 @@ Tools → Design Browser
 
 在 Design Browser 中查看 Ports、Nets、StdCells 等设计对象，展开节点查看对象列表。
 
-| 对象 | 含义 |
-|---|---|
-| Ports | 设计输入输出端口 |
-| Nets | 设计连接网络 |
-| StdCells | 标准单元实例 |
+**6.4 用一个 DFF 把常用命令串起来**
 
-**6.4 用 get_db 查数据库：后端每天都要用的第一套命令**
+第一次上机，做完下面前三步就够了。后面查层表和属性的写法可以等看 Floorplan、Placement 报告时回来查。示例名沿用训练笔记，`leon` 或其他网表的层次会不同。先在 Design Browser 找到真实名字，再替换代码中的样例。
 
-设计导入之后，你要开始「问设计问题」：这个设计有多少实例？某个 SRAM 摆在哪个坐标？哪些单元面积超过 100？这些全靠 `get_db`。
+**第一步 · 拿着报告里的 D 脚，找出所属实例和连线**
 
-> **`get_db` 是 Innovus 查询设计数据库的统一入口（配合 `set_db` 做修改），也是替代老式 `dbget` 的推荐写法。核心就一句话：先拿到对象，再点属性。**
-
-**6.4.1 三种基本形式**
-
-:::fig db-three-forms.png | 图 2-6 三种基本形式的原始截图（带高亮和逐行注释）。下面把同样的代码列出来，方便你直接复制。
-:::
+把 `get_pins` 理解成查接线脚，把 `-of_objects` 理解成“跟这些对象有关的”。下面沿同一个 D 脚分别查它属于哪个器件、接在哪条网上。选择设计中确实接了线的普通叶子寄存器 D 脚。
 
 ```tcl
-# (1) 按对象类型取对象（名字用 glob 匹配，* 是通配）
-get_db insts *mem*        ;# 所有名字里带 mem 的实例，返回句柄列表
-get_db nets *clk*         ;# 网络
-get_db insts              ;# 该类型的全部对象
-
-# (2) 对拿到的对象取属性（属性名前面加点）
-# 通过数据库对象接口读取所选属性。
-get_db [get_db insts *mem*] .name
-get_db [get_db insts *mem*] .name .area .bbox   ;# 一次取多个，返回扁平列表
-
-# (3) 从设计对象走属性路径
-get_db [current_design] .insts      ;# 所有实例
-# 通过数据库对象接口读取所选属性。
-get_db [current_design] .place_blockage
+set pin_name {mcore0/a0/r_reg_pwd/DFF/D} ;# 换成当前报告里一个完整的 D 脚名。
+set pin [get_pins $pin_name] ;# 取回引脚集合，先不改变版图选择。
+if {[sizeof_collection $pin] != 1} {error "需要唯一的 D 脚"} ;# 空集或多匹配都停下查名字。
+set owner [get_cells -of_objects $pin] ;# 从引脚反查所属实例。
+set wire [get_nets -of_objects $pin] ;# 从同一个引脚反查所接网络。
+puts [get_object_name $owner] ;# 本例预期为 mcore0/a0/r_reg_pwd/DFF。
+if {[sizeof_collection $wire] > 0} {puts [get_object_name $wire]} ;# 只在有连接时显示网名。
+puts [sizeof_collection $wire] ;# 普通已连接叶子脚通常对应一条网，异常先核对连接与层次。
 ```
 
-**三种形式的分工**
+**自己试一次**　把第一行换成 `proc0/cmem0/dtags0/u0/id0/CK2`。如果这个脚存在，先预判所属实例是 `proc0/cmem0/dtags0/u0/id0`，再看工具回显。脚名里带 CK 只提供线索，是否真是时钟脚还要看库定义和时钟报告。
 
-| 形式 | 你在问什么 | 例子 |
+**第二步 · 从找一个改为找一批，再剔除已经检查过的对象**
+
+| 模式 | 能匹配 | 不能匹配 | 原因 |
+|---|---|---|---|
+| U_* | U_、U_A、U_12_reg | X_U_A | 前缀固定，星号允许零个或多个字符 |
+| *FF* | DFF、FF2 | ff2 | 两侧任意，示例按大小写匹配 |
+| U_??_reg | U_09_reg、U_AB_reg | U_9_reg、U_100_reg | 两个问号正好占两个字符 |
+
+```tcl
+set top_cells [get_cells *] ;# 搜索当前作用域，不能据此断言已查遍所有层次。
+set by_prefix [get_cells -hierarchical {U_*}] ;# 递归按实例名找 U_ 开头的候选。
+set by_name [get_cells -hierarchical {*FF*}] ;# 只搜名字，不保证都是寄存器。
+set pair [get_cells -hierarchical {U_??_reg}] ;# 在同一命名规则下缩小到两字符编号。
+puts [sizeof_collection $by_prefix] ;# 数候选实例，不要用 llength 数集合句柄。
+set pending [remove_from_collection $by_prefix $pair] ;# 取得差集，原集合和网表都保留。
+puts [sizeof_collection $pending] ;# 若原来有 10 个且恰好排除 3 个，预期剩 7 个。
+puts [lrange [get_object_name $pair] 0 4] ;# 小集合转名称后取前五个做抽查。
+set clocks [get_ports {clk*}] ;# 只按名字查顶层端口，不能据此认定所有时钟。
+set clk_net [get_nets {clk2x}] ;# 查当前作用域里指定的网络。
+```
+
+`-hierarchical` 有的版本写成 `-hier`。先检查本机帮助对层次匹配和完整路径的说明。已知完整路径时优先直接查询。想按属性筛选用 `-filter`，笔记里写的 `-filler ""` 不能表达这个意思。也别拿实例名里的 FF 代替库单元类型。要查 Filler，先查项目填充单元清单与本版属性。
+
+```tcl
+set leaves [get_cells -hierarchical * -filter {is_hierarchical == false}] ;# 若本版本支持该属性，筛掉层次容器。
+puts [sizeof_collection $leaves] ;# 统计叶子实例，结果仍可能包含宏或物理单元。
+```
+
+**第三步 · 在版图上选中，回读检查选对了没有**
+
+下表每行是独立动作。Legacy 与 Stylus Common UI 的命令名称、可接受参数会有区别，按当前会话选择一套。单独验证时先清空上一次选择，避免把两次结果一起读出。下列操作只用于查询和选中，不移动单元。
+
+| 要在 GUI 看什么 | Legacy 命令 | 要核对的现象 |
 |---|---|---|
-| **①** | 「有哪些这种对象」 | `get_db insts *mem*` → 列出所有 mem 实例 |
-| **②** | 「这个对象的某个属性是什么」 | `... .name` → 它的名字 |
-| **③** | 「从这个对象往下走」 | `[current_design] .insts` → 设计里的所有实例 |
-
-**关键：返回值是 Tcl list，不是 collection**
-
-> 所以 `llength`、`lindex`、`foreach` 直接可用，也能再喂回 `get_db`。
-
-这一点很重要，它意味着你可以像操作普通列表一样操作查询结果：
+| 网络 | `selectNet clk2x` | 查看该网的连接对象，布线前可能只有连接提示 |
+| 输入脚 | `selectPin mcore0/mctrl0/r_reg_ramoen_3/DFF/D` | 放大到引脚级，核对末尾 /D |
+| 单个实例 | `selectInst mcore0/a0/r_reg_pwd/DFF` | 属性窗口 Name 与报告里的实例名一致 |
+| 一个层次的成员 | `selectModule mcore0/a0` | 观察该层次成员是否分散，先确认层次仍保留 |
 
 ```tcl
-# 统计有多少个 mem 实例
-# 从设计数据库读取匹配对象或属性，保存到 mems。
-set mems [get_db insts *mem*]
-# 打印所示变量、提示或查询结果，供练习时核对。
-puts "共有 [llength $mems] 个 mem"
-
-# 取第一个
-# 读取或整理列表、对象或文本，将结果保存到 first。
-set first [lindex $mems 0]
-
-# 逐个处理
-# 从列表逐个取出元素并执行循环体。
-foreach m $mems {
-    # 打印所示变量、提示或查询结果，供练习时核对。
-    puts [get_db $m .name]
-}
+set hit [get_cells {mcore0/a0/r_reg_pwd/DFF}] ;# 重新定位唯一实例。
+if {[sizeof_collection $hit] != 1} {error "请缩小或修正实例名"} ;# 必须只找到一个。
+set exact_name [get_object_name $hit] ;# 从集合里读出实例名。
+selectInst $exact_name ;# Legacy 按名字选中，避免把集合句柄当名字传入。
+puts [dbGet selected.name] ;# 对照高亮对象和完整实例名，留意旧选择。
 ```
 
-**如果你的工具版本返回的是 collection**（某些版本对某些类型如此），要用 `sizeof_collection` / `foreach_in_collection` 而不是 `llength` / `foreach`。**判断方法：直接 `llength` 试一下，报错就是 collection。**
+在 Common UI 里可以把查询到的数据库对象直接交给 `select_obj`。下面是独立练习。若上一段工具只支持 Legacy，就在该会话保留上一段结果。
 
-**6.4.2 属性访问：点号后面跟属性名**
+```tcl
+set matches [get_db insts {mcore0/a0/r_reg_pwd/DFF}] ;# 用完整实例名查数据库对象列表。
+if {[llength $matches] != 1} {error "请在 Design Browser 核对实例名"} ;# 检查数据库列表长度。
+set inst [lindex $matches 0] ;# 拿到单个实例，供后面的属性练习使用。
+select_obj $inst ;# 在 GUI 选中当前实例。
+puts [get_db $inst .base_cell.name] ;# 读出这个实例实际引用的库单元型号。
+puts [get_db selected .name] ;# 回读选中对象名称，核对选择范围。
+# get_db selected .* ;# 需要排查属性时再对单个选中对象展开，结果可能很长。
+```
 
-:::fig db-prop-access.png | 图 2-7 常用的六个属性查询。注意 `.area` 那行的注释——层次实例的 area 是下层叶子面积之和，不是 bbox 面积。
+**三种返回值怎么处理？** `get_cells` 等返回时序集合，用 `sizeof_collection` 计数。`get_object_name` 用来取名字，适合输出和传给按名称选择的命令。Common UI 的 `get_db insts` 通常返回 Tcl 对象列表，用 `llength` 和 `lindex`。不要根据终端打印出的样子猜类型。
+
+**第四步 · Legacy 里查工艺层，先筛类型再计数**
+
+`head.layers.name` 给的是层名，不会直接告诉你可以给普通信号用几层。假设屏幕上只有 M1、VIA1、M2，总共三项，布线金属只有两层。如果项目又保留 M2 给特殊用途，普通信号实际可用的范围还会缩小。
+
+```tcl
+puts [dbGet head.layers.name] ;# 先查看技术数据库里有哪些层。
+set metals [dbGet -e -p head.layers.type routing] ;# 按类型筛出布线层，回到层对象并排除空指针。
+puts [llength $metals] ;# 数布线层对象，留意项目可用层范围还要另查。
+foreach layer $metals { ;# 每次只处理一个层，避免宽度和层名对错行。
+    puts [dbGet $layer.name] ;# 先打印层名。
+    puts [dbGet $layer.?] ;# 查看当前版本下可用的属性，再决定查哪一项。
+} ;# 层表检查结束。
+```
+
+| 笔记中的查询 | 想查的含义 | 如何避免读错 |
+|---|---|---|
+| `dbGet head.layers.width` | 层的标称线宽 | 不等于 minWidth，也不代表选中线段的实际宽度 |
+| `dbGet head.layers.maxWidth` | 层级最大宽度限制 | 未定义、缺失或特殊返回值先查技术文件 |
+| `dbGet head.layers.minSpacing` | 基本最小间距 | 宽线、长平行段、端部可能有更严格的条件 |
+
+先确认上表属性在这一版的层对象里存在。下例逐层带名字打印，查不到时保留提示。默认输出的单位要与数据库设置核对。布线层数、设计允许的上下限、特定网络的布线规则是三个问题。
+
+```tcl
+foreach layer $metals { ;# 沿用上一步得到的布线层对象列表。
+    set layer_name [dbGet $layer.name] ;# 先保存正在查询的层名。
+    foreach attr {width maxWidth minSpacing} { ;# 逐项查笔记里的属性。
+        if {[catch {dbGet ${layer}.$attr} value]} {set value "查询失败，请查属性表"} ;# 捕获 Tcl 错误，绝不用零填空。
+        puts [list $layer_name $attr $value] ;# 打印层名、属性名和实际返回值。
+    } ;# 查完这一层的三个属性。
+} ;# 逐层输出完毕。
+```
+
+**第五步 · Common UI 里查位置、库型号和端口**
+
+先看 `get_db insts`、`get_db nets` 两类对象的数量，再把范围收窄到一个实例。`.*` 适合第一次认识对象，日常脚本只取要用的属性。下例与上面的 Legacy 层表查询相互独立。
+
+```tcl
+puts [llength [get_db insts]] ;# 统计当前设计里的实例列表。
+puts [llength [get_db nets]] ;# 统计网络列表，先不要把所有网名刷到屏幕。
+set out_names [get_db ports -regexp {^out.*}] ;# 用正则找名字以 out 开头的端口，先确认本版选项写法。
+if {[llength $out_names]} {puts [get_db $out_names .name]} ;# 核对名字，方向还需要另查。
+set cells [get_cells {proc0/cmem0/ddata0/u0/id0}] ;# 用笔记中的另一条实例路径做练习。
+if {[sizeof_collection $cells] != 1} {error "请替换为本设计的唯一实例"} ;# 防止空匹配或输出过大。
+get_db $cells .* ;# 支持集合桥接的 Common UI 中，可以展开这个实例的全部属性。
+```
+
+默认通配符 `out*` 与正则 `^out.*` 都可以表达以 out 开头。要找中间含 out 的名字，可用通配符 `*out*` 或正则 `.*out.*`。正则中的点表示任意单个字符，星号修饰前面的内容。要判断方向，以端口方向属性为准，不能根据名字作决定。
+
+**实操验收**　写下一条完整的“实例名、库型号、D 脚、数据网、选中对象数”记录。再给同伴一份只保留 D 脚的报告，看他能否找回同一实例和网络。查询接口可对照 [Cadence 的 dbGet 入门](https://community.cadence.com/cadence_blogs_8/b/di/posts/getting-started-with-dbget) 和 [Innovus Stylus 23.13 命令参考](https://studylib.net/doc/28421573/invs-stylus-tcr)。
+
+#### 查表进阶 · 属性、过滤与实例清单
+
+**复用前面的单实例结果**　在 Common UI 中先执行第 3 步的 `set inst` 那组命令。之后可以查单个对象，也可以沿属性路径找到库型号。
+
+**属性访问 · 点号后面跟属性名**
+
+下列注释采用独立的存储器实例举例。若还在查看刚才的寄存器，名称、坐标和面积会不同。
+
+:::fig db-prop-access.png | 图 2-6 常用的六个属性查询。注意 `.area` 那行的注释——层次实例的 area 是下层叶子面积之和，不是 bbox 面积。
 :::
 
 ```tcl
@@ -351,7 +440,7 @@ get_db $inst .*                      ;# 所有属性（慎用！arcs 能刷屏�
 
 **`-dbu` 选项：拿数据库整数单位**
 
-:::fig db-dbu.png | 图 2-8 -dbu 让坐标类属性返回数据库整数单位（database unit），而不是 μm。
+:::fig db-dbu.png | 图 2-7 -dbu 让坐标类属性返回数据库整数单位（database unit），而不是 μm。
 :::
 
 ```tcl
@@ -361,20 +450,15 @@ get_db -dbu $inst .bbox     ;# 返回数据库整数单位，不是 μm
 **什么时候要 `-dbu`** 做**精确对齐判断**时。因为 μm 是浮点数，比较两个坐标是否相等会踩浮点误差：
 
 ```tcl
-# 危险：浮点比较
-# 按条件执行对应 Tcl 分支。
-if {[get_db $a .bbox.ll.x] == [get_db $b .bbox.ll.x]} { ... }
-
-# 安全：整数比较
-# 按条件执行对应 Tcl 分支。
-if {[get_db -dbu $a .bbox.ll.x] == [get_db -dbu $b .bbox.ll.x]} { ... }
+set llx [get_db -dbu $inst .bbox.ll.x] ;# 读出当前实例左下角的整数横坐标。
+puts $llx ;# 与另一个已布局实例对照时，两边都按相同 DBU 读取。
 ```
 
 **数据库单位是什么** 版图上坐标的最小分辨率（比如 1 DBU = 0.001 μm）。所有几何都对齐到整数 DBU 上，所以用整数比较不会错。
 
-**6.4.3 过滤：比取全量再筛快得多**
+**过滤：比取全量再筛快得多**
 
-:::fig db-filter.png | 图 2-9 四种过滤方式：-if 属性条件、-expr Tcl 表达式、-regexp 正则匹配、-u 去重。注释把每个选项的用途写清楚了。
+:::fig db-filter.png | 图 2-8 四种过滤方式：-if 属性条件、-expr Tcl 表达式、-regexp 正则匹配、-u 去重。注释把每个选项的用途写清楚了。
 :::
 
 ```tcl
@@ -435,9 +519,9 @@ set macros [get_db insts -if {.is_macro == true}]
 | `.area > 100` | `[llength [get_db $obj .pins]] > 5` |
 | 简单、快 | 灵活、稍慢 |
 
-**6.4.4 常用对象类型**
+**常用对象类型**
 
-:::fig db-types.png | 图 2-10 常用对象类型对照表。左边是 get_db 里的类型名，右边是含义。
+:::fig db-types.png | 图 2-9 常用对象类型对照表。左边是 get_db 里的类型名，右边是含义。
 :::
 
 | 类型 | 含义 |
@@ -467,15 +551,16 @@ get_db -help
 get_db $inst .*
 ```
 
-**6.4.5 实战模板：统计 + 导出 CSV**
+**实战模板：统计 + 导出 CSV**
 
-:::fig db-practice.png | 图 2-11 一段可直接用的脚本：列出某层次下所有 SRAM、统计个数与总面积、导出 CSV、找出所有实例化到的库单元。这就是真实工作里最常写的那类小工具。
+:::fig db-practice.png | 图 2-10 一段可直接用的脚本：列出某层次下所有 SRAM、统计个数与总面积、导出 CSV、找出所有实例化到的库单元。这就是真实工作里最常写的那类小工具。
 :::
 
 ```tcl
 # 列出某层次下所有 SRAM，统计个数与总面积
 # 从设计数据库读取匹配对象或属性，保存到 mems。
-set mems [get_db insts mem_icm_ic_data_inst/*]
+set mems [get_db insts mem_icm_ic_data_inst/*] ;# 教学假设这个范围内全是 SRAM，实机按库型号与清单核对。
+if {![llength $mems]} {error "请先核对 SRAM 层次"} ;# 找不到实例就停止导出。
 # 将本行指定的值保存到变量 tot。
 set tot 0.0
 # 第 1 行　从列表逐个取出元素并执行循环体。
@@ -494,7 +579,7 @@ puts "count=[llength $mems] total_area=$tot"
 
 # 导出 CSV: name, cell, llx, lly, urx, ury
 # 打开文件，将通道句柄保存到 fh。
-set fh [open mems.csv w]
+set fh [open mems.csv {WRONLY CREAT EXCL}] ;# 只新建文件，已有同名结果时停止。
 # 从列表逐个取出元素并执行循环体。
 foreach i $mems {
     # 把列表元素分别赋给对应变量。
@@ -520,114 +605,10 @@ puts [lsort [get_db -u [get_db insts *] .base_cell.name]]
 
 **为什么这段脚本有用** 交付前经常要核对「这个块里放了多少 SRAM、总共占多少面积、都在什么位置」。手点 GUI 要几十分钟，脚本十秒出结果，还能存成 CSV 给同事。
 
-**6.4.6 五个容易踩的坑**
+**读库时的两个检查**
 
-**① `.*` 别乱打**
-
-> 实例的 `arcs` 属性会列出**全部时序弧**，一个实例就上百行。
-
-```tcl
-get_db $inst .*        ;# 慎用！输出可能几百行，刷满终端
-```
-
-**替代做法**：先想清楚要哪个属性，直接点名要。
-
-**② glob 不是正则**
-
-> `*mem*` 能匹配，`^mem.*` 不行，除非加 `-regexp`。
-
-```tcl
-get_db insts *mem*          ;# ✅ glob：名字里含 mem
-get_db insts ^mem.*         ;# ❌ 没有匹配（glob 里 ^ 不是行首）
-get_db -regexp insts {^mem.*}   ;# ✅ 加 -regexp 才是正则
-```
-
-| 写法 | 语法 | `^mem.*` 的含义 |
-|---|---|---|
-| 默认 | glob | 字面找 `^mem` 开头的字符串（`.`, `*` 在 glob 里含义不同） |
-| `-regexp` | 正则 | 真正的「以 mem 开头」 |
-
-**③ 层次实例的 `.area` 不等于 bbox 面积**
-
-> 层次实例的 area 是**下层叶子面积之和**；叶子宏的 area 才等于 bbox 乘积。
-
-```text
-一个 macro 实例：
-  .area  = width × height（bbox 乘积）  ✅
-
-一个层次模块（里面有几百个单元）：
-  .area  = 里面所有叶子单元面积的总和
-  .bbox  = 覆盖整个模块的那个大矩形
-  bbox 乘积 ≠ .area（因为模块内部有空白）
-```
-
-**什么时候会踩这个** 算「这片区域被占了多少面积」时，如果对层次模块用 bbox 乘积，会高估很多（把空白也算进去了）。**要用 `.area` 而不是 bbox 乘积。**
-
-**④ 返回空列表不报错**
-
-> 属性查询对空列表返回空，脚本里记得 `llength` 检查，别直接 `lindex` 取不到就崩。
-
-```tcl
-# 危险：如果没有匹配，lindex 返回空，后面就崩了
-# 从设计数据库读取匹配对象或属性，保存到 first。
-set first [lindex [get_db insts *nonexist*] 0]
-puts [get_db $first .name]      ;# ← 这里报错
-
-# 安全：先检查
-# 从设计数据库读取匹配对象或属性，保存到 list。
-set list [get_db insts *nonexist*]
-# 按条件执行对应 Tcl 分支。
-if {[llength $list] > 0} {
-    # 读取或整理列表、对象或文本，将结果保存到 first。
-    set first [lindex $list 0]
-    # 打印所示变量、提示或查询结果，供练习时核对。
-    puts [get_db $first .name]
-} else {
-    # 结束当前 Tcl 代码体或多行构造。
-    # 打印所示变量、提示或查询结果，供练习时核对。
-    puts "没有匹配的实例"
-}
-```
-
-**⑤ get_db 只读**
-
-> 改属性用 `set_db`，改完记得 commit 类操作或按流程重新保存。
-
-```tcl
-# 读：用 get_db
-# 从设计数据库读取匹配对象或属性，保存到 x。
-set x [get_db $inst .bbox.ll.x]
-
-# 写：用 set_db
-# 设置指定数据库属性，读回核对生效范围。
-set_db $inst .place_status fixed
-
-# 改完按流程保存
-# 保存数据库快照与恢复所需的配套数据。
-saveDesign ./data/after_edit.enc
-```
-
-**别指望 get_db 能改东西** 它是查询命令，写属性要用 `set_db`。用错了不会报错，只是什么也没发生——这种静默失败很难查。
-
-**6.4.7 get_db 和 dbget 的关系**
-
-你在别处看到的 `dbget`（小写）和 `dbGet`（驼峰）是**老式写法**，两者语法略有不同：
-
-| | 老式 `dbget` / `dbGet` | 新式 `get_db` |
-|---|---|---|
-| 取属性 | `dbget $inst.name`（点号连写） | `get_db $inst .name`（点号前有空格） |
-| 过滤 | 靠 `-p` / `-p2` 等参数，不直观 | `-if` / `-expr` / `-regexp`，语义清晰 |
-| 返回 | 有时是对象句柄，有时是字符串 | **统一是 Tcl list** |
-| 推荐度 | 老项目还在用 | **新代码推荐** |
-
-**课程里两者都会出现**：因为很多公司 flow 是几年甚至十几年前写的，里面全是 `dbget`。你能读懂老代码、也能写新代码，才实用。
-
-**一个判断口诀**：
-
-```text
-看到 dbget / dbGet → 老写法，读得懂就行（点号连写、参数是 -p 系列）
-自己写新脚本     → 用 get_db（点号前空格、过滤用 -if）
-```
+- 空结果先核实顶层、层次名、大小写与对象类型。数据库列表取第一个元素前先判长度。不要用 `llength` 是否报错来鉴别集合。
+- `get_db` 用于读取属性，`set_db` 才涉及写入。遇到属性不存在、不可写、受当前阶段限制等情况要看工具信息。本课练习只读数据库，不修改任何实例位置。
 
 #### 七、Tcl 脚本方式导入设计
 
@@ -730,6 +711,14 @@ Warning 与 Error：Warning 不等于 Error。部分纯物理单元可能没有�
 
 #### 九、本课实操考核
 
+**实机对照 ·** 导入后先展开顶层。记录模块名并与映射网表相对照，若出现别的顶层先暂停。
+
+:::fig innovus-lab-design-browser.png | 真实 Innovus Design Browser。①确认 Top。②展开 Modules。③核对实际成员，避免沿用 RTL 中已经变化的路径。
+27,9
+12,51
+52,68
+:::
+
 :::lab 完整走一遍导入流程
 1. 对照综合交付清单和网表层次核对顶层名，导入后再用 `dbGet top.name` 回读；
 2. 找到 technology LEF 和 standard cell LEF，记住它们的路径；
@@ -775,6 +764,13 @@ Warning 与 Error：Warning 不等于 Error。部分纯物理单元可能没有�
 :::
 
 
+:::quiz
+报告给了寄存器 D 脚，怎么找所属实例和数据网？|先用 get_pins 取得唯一引脚，再分别用 get_cells 和 get_nets 的 -of_objects 反查对象。
+U_??_reg 能匹配 U_100_reg 吗？|不能。两个问号只能匹配两个字符。若允许任意长度，可改用星号。
+删除集合里的三个成员会删掉网表里的实例吗？|remove_from_collection 产生差集。它改变查询结果，原始设计保留。
+head.layers.name 返回 13 项，是不是能绕 13 层信号线？|还要筛出 routing 层，核对项目可用层范围及特定网络限制。
+:::
+
 :::check
 - 能列出导入设计要准备的六类文件，并说出各自作用
 - 能解释 tech LEF 必须先读的原因（层定义依赖）
@@ -782,6 +778,7 @@ Warning 与 Error：Warning 不等于 Error。部分纯物理单元可能没有�
 - 导入后能逐条读 warning，识别 missing LEF / missing LIB / unmatched clock 三类
 - 能用 dbGet top.name 确认顶层模块名
 - 能用三个数量（Ports/StdCells/Nets）验证导入是否真的成功
+- 能从 D 脚反查所属实例和数据网，并读回唯一选中的实例名
 - 会跑 checkDesign -netlist 并解释主要告警
 - 能保存数据库并 source 读回
 :::

@@ -517,6 +517,15 @@ puts "OPTCTS REVIEW FINISHED: $run_id"
 
 **命令选择说明** 若第 32 课使用完整 ccopt_design，额外 Setup Optimization 通常不需要；若使用 ccopt_design -cts，则按项目 Flow 评估 optDesign -postCTS。Hold / DRV 是否修复，以报告和项目标准为准。不要把模板中的所有优化命令全部取消注释后一次执行。
 
+**实机对照 ·** 先选功能模式下改善的路径，再找扫描模式下退化的路径。记录两者是否经过同一段数据网络。
+
+:::fig stage3-project-timing-debug-window.png | 《04 innovus项目》原始 Innovus Timing Debug 界面。①从顶部菜单打开调试工具。②核对调试窗口顶部的范围。③从路径列表选一条明确的路径。④到版图复核其物理走向。
+28,24
+71,47
+65,82
+21,37
+:::
+
 :::lab 独立验收一项数据路径优化
 可先用实训包的 CTS 基线、候选与修正版报告演练。保持同一 Mode、Corner 和单位，逐个比较 WNS、TNS 与违例数量；解释为什么功能模式的改善无法抵消扫描 Hold 的新违例。
 

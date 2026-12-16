@@ -693,6 +693,14 @@ ccopt_design -check_prerequisites
 
 你提供的截图只显示主菜单栏，没有载入设计或展开下拉菜单。因此本课只标注真实菜单入口，不伪造实际 Route Type 表单、Clock Tree Spec 对话框或真实时钟布线窗口。
 
+**实机对照 ·** 用已有时钟单元做回读演练。把实例名和库 Master 分开，核对允许清单中究竟应该填写哪一个。
+
+:::fig stage3-project-clock-cell-properties.png | 《04 innovus项目》中的真实 Attribute Editor。①读 Name，定位该单元实例。②读 Cell Type，确认库 Master。③核对位置、方向与状态，结合 Clock Tree 报告判断它在哪条分支上。
+63,23
+63,35
+64,58
+:::
+
 :::lab 上机练一遍
 1. 恢复 Placement 数据库，记录 Top Name、Run ID 和 Innovus 版本。
 2. 运行 dbGet head.rules.name，确认当前数据库是否已有 CTS NDR。

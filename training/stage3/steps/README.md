@@ -2,14 +2,10 @@
 
 为实际运行的节点建立同名 Tcl 文件，例如 `init.tcl`、`floorplan.tcl` 或 `pg_build.tcl`。驱动会提前完成导入或恢复。`$stage3_reports` 是本次报告目录，`$stage3_root` 是项目根路径。脚本应引用实际库单元、路由层、检查设置与项目预算。
 
-导入后的 `init.tcl` 可以先从以下检查开始。确认日志、Top、对象数和实际视图后，再把最后一行加入上机脚本并在新会话保存。其他节点按实训表操作，每次保存均保留检查证据。
+包内提供 `init.tcl` 和 `floorplan.tcl`。导入检查默认不放行。核实当前版本的命令选项与日志，再在练习副本启用末行。Floorplan 需要先准备自己的 `inputs/floorplan.local.tcl`，其中只写经审核的建图、摆宏、管脚和约束命令，不重复执行导入、保存或退出。
 
-```tcl
-puts "Top: [dbGet top.name]"
-puts "Ports: [llength [dbGet top.terms.name]]"
-checkDesign -netlist
-check_timing -verbose
-# set stage3_stage_accepted 1
-```
+其余节点可在 `steps/` 中提供同名 Tcl。没有该文件时，驱动转到 `inputs/节点名.local.tcl` 读取经授权的本机项目脚本。脚本应负责阶段执行、日志与检查，在人工确认后才可标记验收。若两处都没有脚本则在恢复数据库之前停止。不要把其他工程的删除命令直接复制到共享目录。
+
+第 34 课改动仅用于对照时，保留第 32 课基线。需要带入已批准的 ECO 时，在 `project.local.tcl` 定义 `stage3_route_input` 为经复核的 .enc 入口路径。恢复前请检查 Run ID 和快照来源，恢复后驱动将核对 Top。
 
 最终交付脚本只能在授权项目环境生成实际版图、网表、寄生与报告。若无许可，使用桌面训练数据，按实际情况登记 `NOT RUN`。

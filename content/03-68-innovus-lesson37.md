@@ -119,7 +119,7 @@ python review.py compare cases/route_eco_base.csv cases/route_eco_retry.csv
 Hold 报告显示 0 违例、All Paths 也为 0，能放行吗？|要先核对该 View 的预期覆盖和约束，确认实际应该被分析的路径都被纳入。
 :::
 
-[进入第 40 课 · DFM 与填充复验](/lesson/03-71-innovus-lesson40/#l40)
+
 
 ### 延伸参考 · 其他 OptRoute 问题与命令
 

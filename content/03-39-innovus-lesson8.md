@@ -78,7 +78,7 @@ Halo 是与 Macro 关联的放置保护区域；普通 Placement Blockage 是独
 
 **图里的五步流程** 就是本课后面实操的骨架：先摆好 Macro（上一课），再设 Halo（第二节）、打 Blockage（第三、四节）、规划通道（第五节），最后用拥塞图验收（四之二节的 overflow 判据）。往下学的时候，可以随时回到这张图确认自己处在哪一步。
 
-**为什么电源规划也出现在这张图里** Halo 和 Blockage 的尺寸不是拍脑袋定的——macro 周围要留出电源 rail 和 strap 的位置，通道里也经常要穿电源线。所以这张图把电源网络画进了平面示意，提醒你：约束的宽度和位置，要和后面的 Powerplan（第 9~13 课）一起考虑，不然 powerplan 一做，Halo 里全是电源线，等于白留。
+**为什么电源规划也出现在这张图里** Halo 和 Blockage 的尺寸不是拍脑袋定的——macro 周围要留出电源 rail 和 strap 的位置，通道里也经常要穿电源线。所以这张图把电源网络画进了平面示意，提醒你：约束的宽度和位置，要和后面的 Powerplan（第 13–14 课）一起考虑，不然 powerplan 一做，Halo 里全是电源线，等于白留。
 
 ### 二、Macro Halo：原理、尺寸与设置
 
@@ -100,7 +100,7 @@ Halo 与 Macro 绑定：如果 Macro 移动，Halo 会跟随 Macro 移动。它�
 | Bottom | Macro 下侧预留距离 | 5 μm |
 | Top | Macro 上侧预留距离 | 5 μm |
 
-**命令参数顺序** addHaloToBlock 的四边参数顺序为 Left、Right、Bottom、Top。本课使用四边相同的 5 μm，避免初学时混淆非对称参数。
+**命令核对**　本节采用 leon 示例的 Legacy 调用形式。先用本机帮助确认对象和方位参数，示例四边均取 5 µm。非对称设置请在副本中回读四边距离，不能用对称例子推断参数顺序。
 
 #### 2.3 Halo 数值应该设置多少？
 
@@ -115,16 +115,22 @@ Halo 与 Macro 绑定：如果 Macro 移动，Halo 会跟随 Macro 移动。它�
 #### 2.4 Tcl 添加 Halo
 
 ```tcl
-# 给 u_sram0 添加四边对称 5um 的 Placement Halo
-# 5um 仅为教学示例，实际值按项目规划决定
-# 给目标宏设置摆放 Halo，坐标按项目方向核对。
-addHaloToBlock {5 5 5 5} -cell {u_sram0} -ori R0
-# 给两个 SRAM 添加相同 Halo
-# 给目标宏设置摆放 Halo，坐标按项目方向核对。
-addHaloToBlock {5 5 5 5} -cell {u_sram0 u_sram1} -ori R0
+help addHaloToBlock ;# 查看本版本接受的实例和四边参数，核对后再执行下一段。
 ```
 
-addHaloToBlock 的官方示例使用四边距离、目标实例和参考方向。Halo 的值应结合当前 Macro Orientation 与实际设计空间确认。
+本例以扩展练习的 u_sram1 和 u_sram2 为目标。先确认这两只实例存在、已经放置且没有旧 Halo。仅在试验副本执行，已有约束时先核实变更权限。
+
+```tcl
+foreach macro {u_sram1 u_sram2} { ;# 逐个检查待操作的宏名称。
+    set actual [dbGet -e [dbGet top.insts.name $macro -p].name] ;# 按名称回读实际实例。
+    if {$actual ne $macro} {error "Check macro $macro"} ;# 对象不匹配时停止。
+} ;# 先完成完整清单核对。
+foreach macro {u_sram1 u_sram2} { ;# 在已核对的副本上逐个设置。
+    addHaloToBlock 5 5 5 5 $macro ;# 按本课示例给四边各留 5 微米。
+} ;# 完成后逐边量距并核对方向。
+```
+
+Halo 的值应结合当前 Macro Orientation 与实际设计空间确认。
 
 #### 2.5 删除 Halo
 
@@ -165,6 +171,8 @@ createPlaceBlockage -type partial -density 50 \
 ```
 
 **特别容易混淆** 不要把 Innovus 的 -density 50 理解成“阻挡 50% 的面积”。它限制的是区域内允许的最大放置密度。
+
+**先决定框放在哪。** 假设一条通道靠左是 SRAM 出口，右侧要留给普通逻辑。只有出口拥塞时，先在左侧试小范围的 Partial。若整个通道真正缺的是轨道，先查金属层、PG 和路由阻挡，别把标准单元全挤去另一端。记录坐标与适用阶段，留给[第 16 课的四格限密实验](/lesson/03-45-innovus-lesson14/#practice)复查。
 
 #### 3.2 创建 Soft Placement Blockage
 
@@ -275,7 +283,7 @@ place 时不能放，后面可以 → soft
 |---|---|---|
 | mem 周围的 halo 区域 | hard 或 halo | 这块地永远要给 mem 出线留空间 |
 | 某个模块暂时不想被占 | soft | place 时先空着，后面工具可以优化进去 |
-| 电源 stripe 密集区 | hard | 走了电源线，就放不了 cell |
+| 电源 stripe 密集区 | 先查实际受限对象 | 高层电源线下方可能仍有合法 Row，按接入和工艺要求处理 |
 | 想让某区域稀疏一点 | partial + 百分比 | 降密度，缓解拥塞 |
 | 不想让工具在这放 mem | macro_only | stdcell 可以进来填缝 |
 
@@ -293,7 +301,7 @@ Congestion（拥塞）= 想走的线 超过了 能走的轨道
 
 用一张图理解：
 
-:::fig proj-image27.png | 图 8-5 Congestion Map。颜色越深表示该区域越拥塞，红色是重灾区。这张图是判断 FP 好坏的第一个依据。
+:::fig proj-image27.png | 图 8-5 Congestion Map。先核对图例和方向，再用需求与容量判读风险，不能直接套用密度图色卡。
 :::
 
 **颜色怎么读** 从浅到深，代表「需求 / 供给」的比值越来越高：
@@ -438,7 +446,7 @@ Channel 几何净宽 = G − Halo_A − Halo_B
 - 选择 Floorplan → Edit Floorplan → Edit Halo。
 - 在 Edit Halo 窗口选择 Placement Halo。
 - Specify Halo For 选择 Selected Blocks/Pad 或 All Macros。
-- 选中目标 SRAM，例如 u_sram0。
+- 选中目标 SRAM，例如 u_sram1。
 - Top、Bottom、Left、Right 分别输入 5 μm（本课练习值）。
 - 点击 Apply 查看效果，确认后点击 OK。
 - 放大 Layout Window，检查 Halo 是否包围 Macro 四周。
@@ -473,9 +481,9 @@ Channel 几何净宽 = G − Halo_A − Halo_B
 | 流程步骤 | 本课对应操作 / 命令 | 所属小节 |
 |---|---|---|
 | 1. 初始 Floorplan（Macro 已摆好） | 上一课完成的摆放结果 | 第 7 课 |
-| 2. 设置 Halo | `addHaloToBlock {5 5 5 5} -cell {...}` | 2.4 |
+| 2. 设置 Halo | `addHaloToBlock 5 5 5 5 $macro` | 2.4 |
 | 3. 定义 Blockage | `createPlaceBlockage` + `createRouteBlk` | 3.2 / 4.2 |
-| 4. 规划电源环 / Rail | Powerplan 流程（预告） | 第 9~13 课 |
+| 4. 规划电源环 / Rail | Powerplan 流程（预告） | 第 13–14 课 |
 | 5. 预留 Channel | 宏间距 G − 两侧 Halo 的净宽计算 | 5.1 |
 | 6. 拥塞检查与迭代 | `checkFPlan` / `checkPlace`，后续看 congestion map | 7 / 4.2 节 |
 
@@ -488,13 +496,7 @@ Channel 几何净宽 = G − Halo_A − Halo_B
 # Innovus 20.10 Legacy Tcl - Halo / Blockage
 # 教学示例：实际项目请替换实例名、坐标和金属层
 # ==========================================
-# 1. 给两个 SRAM 添加四边 5um Placement Halo
-# 第 1 行　给目标宏设置摆放 Halo，坐标按项目方向核对。
-# 第 2 行　给主命令传入 -cell 这一配置项。
-# 第 3 行　给主命令传入 -ori 这一配置项。
-addHaloToBlock {5 5 5 5} \
-    -cell {u_sram0 u_sram1} \
-    -ori R0
+# 1. 假设已按 2.4 节完成两颗宏的 Halo，避免重复添加。
 # 2. 在 SRAM 之间建立 Soft Placement Blockage
 # 第 1 行　在指定区域建立放置阻挡。
 # 第 2 行　填写以左下和右上为边界的矩形。
@@ -574,8 +576,16 @@ deleteHaloFromBlock -allBlock
 - 通道净宽是否满足 Pin Access、Via、PG Straps 和 Buffer 需求。
 - 运行 checkPlace / checkFPlan，并在后续 Global Route 查看拥塞结果。
 
+**实机对照 ·** 按图中位置逐次检查两个宏之间的入口、中段、出口。叠加 Halo 后重新量最窄处。
+
+:::fig innovus-doc-26.png | 真实 Innovus 版图。①找当前布局视图。②辨认两个 Macro 之间的窄区。③沿通道追到出口并记录实际坐标。
+28,13
+59,48
+70,31
+:::
+
 :::lab 上机练一遍
-1. 给 u_sram0 添加四边各 5 μm 的 Placement Halo，并在 Layout Window 中确认。
+1. 给 u_sram1 添加四边各 5 μm 的 Placement Halo，并在 Layout Window 中确认。
 2. 在两个 SRAM 之间创建一个 Soft Placement Blockage，并记录坐标。
 3. 在同一区域选择 M3 / M4 创建 Routing Blockage。
 4. 说明 -exceptpgnet 的作用，以及什么时候不应该使用它。
@@ -626,6 +636,10 @@ deleteHaloFromBlock -allBlock
 3. 只有在少数离散位置 → 才值得定向修。
 :::
 
+
+:::quiz
+限密 60% 能保证一个区域只容纳 60 只单元吗？|看面积和规则适用阶段。单元宽度不同，不能把密度比例直接当成单元数量。
+:::
 
 :::check
 - 能用一句话判断四种 Blockage 该选哪个

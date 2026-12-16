@@ -105,6 +105,16 @@ Overflow = 120 - 100 = 20 tracks
 
 **记忆口诀** Density 看房子挤不挤；Congestion 看道路够不够。
 
+#### 用 Place 基线判断 CTS 后为什么更挤
+
+调出[第 16 课的 CH-01 记录](/lesson/03-45-innovus-lesson14/#practice)，锁定网格、色标、方向和有效面积口径。分别高亮新插的时钟单元、Hold 修复单元和原有逻辑。先查同一个窗口，再看邻区。若留白跨阶段生效，核对它占了多少连续 Site，切勿直接清空全部 Padding。
+
+| 结果变化 | 优先排查 | 候选方案与回归 |
+|---|---|---|
+| 局部变密且新增时钟单元集中 | 时钟分支负载、合法位置、留白范围 | 由 CTS 流程评估分配，复查偏斜、延迟和最小脉宽 |
+| 密度接近原值但走线溢出上升 | 时钟 NDR、屏蔽、PG 或宏出口占用 | 分层比较可用容量，不能只调目标密度 |
+| 原区改善但邻区过载 | 留白或限密把需求推到了旁边 | 从相同快照缩小范围重试，复查合法化与 Setup、Hold |
+
 ### 三、Clock Buffer 的物理分布检查
 
 :::fig stage3-l23-3.png | 图 3：左侧是较均匀的局部分支，右侧是 Buffer 集中并可能挤占通道的示意。
@@ -209,11 +219,11 @@ Cadence 用户指南强调，Clock Net 使用较宽线宽、较大间距和屏�
 **检查方法** 结合 Route Type、NDR、PG Network、Routing Blockage 和 Early Global Route 的结果判断，不要只凭版图颜色推断某层已经完全不可用。
 
 :::term Congestion Hotspot | 拥塞热点
-congestion map 上颜色最深的局部区域，表示那里线路需求远超供给。它是 route 阶段 short 的「预报」，看到它就应该在进 route 前处理掉。
+在指定层和方向上，走线需求接近或超过容量的局部区域。要用真实读数定位，再查是否已经影响布线和时序。
 :::
 
-:::term Cell Padding | 单元留白
-给特定单元或模块周边增加额外的空白，防止它和邻居挤得太近。常用来保护 clock buffer 周围的空间，让它的出线有路可走。
+:::term Cell Padding | 库单元留白
+按库单元型号给引用它的实例预留放置空间。只想处理几只实例时，先评估 Instance Padding。若约束跨阶段保留，应复查时钟单元的合法位置和接入。
 :::
 
 ### 六、Placement Legalization：refinePlace 与 checkPlace
@@ -324,12 +334,17 @@ reportCongestion -3d
 
 具体选项以 Innovus 20.10 本机 man reportCongestion 为准。
 
-#### 8.3 如何理解 Congestion Marker？
+#### 8.3 CTS 后多缺了 5 个单位，先查谁？
 
-- Marker 显示某个 GCell 的布线资源需求超过可用资源。
-- 水平和垂直方向可能有不同的 Overflow。
-- 单个热点可能比全局平均值更危险。
-- 热点常出现在 Macro Channel、Pin Cluster、PG Stripe 周围。
+取第 16 课保存的窗口，固定观察范围、方向、网格、估算方式和层范围。先查工具把已布时钟线记入需求还是从容量扣除，再比较两列原始数。下表是同一基线的两种独立假设。
+
+| H 方向 | 需求 / 可用 | 从哪里开始查 |
+|---|---|---|
+| CTS 前 | 33/33 | 已经没有余量，先标记附近可绕行的层 |
+| CTS 后，情况 A | 38/33 | 需求增加 5。叠加新时钟缓冲、数据路径绕行和穿越网，按端点分组 |
+| CTS 后，情况 B | 33/28 | 容量减少 5。检查新时钟主干、宽线间距、屏蔽及占用层 |
+
+两版都缺 5，处理动作却不同。先对照 CTS 前后同一处实际对象，再在独立副本做单变量试验。若改到时钟资源，回查 Skew、插入延迟、Transition、Setup 和 Hold。不能靠隐藏 Clock 图层证明资源已经释放。
 
 **非常重要** Early Global Route 会写入估算路线并改变数据库状态。先保存独立 Checkpoint，不要覆盖唯一的 Post-CTS / Hold Fix 成果。
 
@@ -472,6 +487,14 @@ puts "POST-CTS PHYSICAL REVIEW FINISHED: $run_id"
 
 **阶段边界** Post-CTS 物理质量检查通过，不代表 Detailed Routing 的几何 DRC 已经通过。正式布线后仍需继续检查 Short、Spacing、Via、Antenna 和 SI。
 
+**实机对照 ·** 读取同一窗口的横向和纵向资源。再把新增 Clock Buffer 位置叠加到自己的设计中。
+
+:::fig stage3-lab-cadence-congestion-values.png | Cadence 文档中的真实拥塞读数。①先看色阶。②V=51/50 表示纵向需求 51、容量 50；H=26/26 表示横向刚好满足。③V=52/50 的位置还多缺一条轨道。
+22,36
+79,31
+79,71
+:::
+
 :::lab 上机练一遍
 1. 恢复 Post-CTS 数据库，记录 Top Name、Run ID、Innovus 版本。
 2. 保存 before_physical_review.enc。
@@ -504,14 +527,8 @@ puts "POST-CTS PHYSICAL REVIEW FINISHED: $run_id"
 **做法**：一定要看**分布图**（clock buffer 的密度热图）。判断标准是「有没有局部集中」，而不是总数。
 :::
 
-:::pitfall 把 CTS 后密度上升当成「正常现象」不管
-**现象**：CTS 后密度从 50% 涨到 62%，觉得「插了 buffer 嘛，涨一点正常」。
-
-**事实**：从 50% 涨到 62% 意味着**余量被吃掉了一大半**。进 route 之后还要插更多东西（修 DRC、修天线），没有空间会立刻卡住。
-
-**后果**：route 阶段发现绕不通、short 大量出现，而这时已经很难通过挪单元解决（挪了要重跑时序）。
-
-**判断标准**　以当前项目的有效行面积、窗口与密度预算为准。若课内把 65% 和 80% 分别用作汇总与局部练习值，仍需同时查看最差窗口、布线容量和时序。
+:::pitfall 只看到密度从 50% 增至 62%
+同一分母下，占用增加 12 个百分点，剩余空间从 50% 变成 38%，相当于用掉原先可用余量的 24%。但如果增量全挤在宏出口，一小块区域可能已无连续空位。检查局部窗口、实际布线容量与时序后再判断。
 :::
 
 :::pitfall clock 线和 PG stripe 抢高层轨道，到 route 才发现
@@ -537,6 +554,10 @@ puts "POST-CTS PHYSICAL REVIEW FINISHED: $run_id"
 **记住**：**blockage 是止痛药，不是治病的。**
 :::
 
+
+:::quiz
+同一有效面积下，密度从 50% 升至 62%，占用了原空余面积的多少？|占用增加 12 个百分点，用掉原来空余面积的 12÷50＝24%。还要检查新增单元位置。
+:::
 
 :::check
 - 能解释 CTS 后为什么必须再做一次布局整理

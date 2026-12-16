@@ -605,6 +605,14 @@ timeDesign -postRoute -hold
 
 **命令边界** 本课使用 Innovus 19.11 Legacy Tcl 用户指南中的命令名称和流程示例。你的 20.10 补丁、License、MMMC、PDK、Quantus Techfile 和项目 Flow 可能不同。不要把可选命令全部取消注释一次执行。
 
+**实机对照 ·** 先从路径报告定位变化最大的网络。在版图回读金属层和包围框，再对照新旧寄生。
+
+:::fig stage3-lab-aust-wire-attributes.png | AUST 真实 Attribute Editor。①回到版图选择局部线段。②核对 Net Name 与 Bounding Box。③核对 Routing Layer 和 Wire Status。图中是来源工程的 Y[3]。
+44,43
+61,34
+61,54
+:::
+
 :::lab 上机练一遍
 1. 恢复 Detailed Route 数据库，记录 Top、Run ID、Innovus 20.10 版本。
 2. 保存 postroute_before_opt.enc。

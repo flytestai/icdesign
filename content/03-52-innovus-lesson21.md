@@ -3,10 +3,10 @@ id: 03-52-innovus-lesson21
 no: 55
 stage: 3
 title: 第 23 课时｜Post-CTS 优化与 Hold 修复
-en: Lesson 21: Post-CTS Optimization and Hold Fixing
+en: Lesson 23: Post-CTS Optimization and Hold Fixing
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: 上一课 CTS 建好真实时钟树，本课修 hold。除 Hold Buffer 与 Delay Cell 选择外，补充：串扰在什么条件下产生、shielding 为什么用 VSS 且只做主干、clock transition 超标的三步修法、Clock Tree Debugger 与电路图两个视图的分工。
+summary: 从传播时钟报告排查 Hold，计算 Useful Skew 的可行范围，判断延迟单元和局部时钟树调整会影响哪些路径。
 ---
 
 ## 第 23 课时｜Post-CTS 优化与 Hold 修复 {#l23}
@@ -47,62 +47,69 @@ Hold 修复的直观理解：如果数据像一辆车一样太快到达终点，
 **本课核心** Hold 修复不是让所有路径越慢越好，而是在满足 Hold 的同时，尽量不损害 Setup，并控制面积、功耗和拥塞。
 
 :::term Hold Violation | 保持时间违例
-数据**来得太早**，在时钟沿之后还继续变化，把本该被采到的值冲掉了。本质是「数据跑得比时钟快」——数据路径太短或时钟路径太长。
+在指定捕获沿需要旧数据保持稳定的时间内，新数据已经可能到达。实际是否采错取决于芯片和当时的条件，负裕量说明无法保证正确采样。
 :::
 
 :::term Hold Buffer | 保持缓冲器
-串在数据路径上用来**增加延迟**的 buffer。让数据到得晚一点，从而满足 hold 要求。它不改变逻辑功能，只是加延迟。
+放在数据路径上，希望增加最小延迟的缓冲器。插入后还会改变负载和线长，需用报告验证实际效果。
 :::
 
 :::term Delay Cell | 延迟单元
-专门用来制造延迟的单元，比普通 buffer 的可控性更好（有各种延迟档位）。修 hold 时常用，但面积和漏电比 buffer 大。
+库中用于增加路径延迟的单元。可用档位、面积、漏电以及在不同角下的延迟都要查当前库。
 :::
 
-### 二、Setup 与 Hold：数据到达时间窗口
+### 二、先看违例出在哪个沿，再选修法
 
-:::fig stage3-l21-2.png | 图 2：Setup 窗口在捕获沿之前，Hold 窗口在捕获沿之后。
+:::fig stage3-l21-2.png | 图 2 · 看捕获沿两侧。Setup 追最慢的到达，Hold 追最快的变化。
 :::
 
-| 检查 | 要求 | 容易理解的说法 |
+[第 17 课](/lesson/03-46-innovus-lesson15/#concept)里，一条教学路径的 Setup 为 −30 ps，Hold 为 −10 ps。来到 Post-CTS，先用传播时钟核实各自的视图、端点和边沿。只看全局最差值，甚至不能确定两项违例是否发生在同一条路径上。
+
+| 报告里看到什么 | 先查哪里 | 可以试什么 |
 |---|---|---|
-| Setup | 数据必须在捕获时钟沿之前足够早地稳定 | 不能太晚到 |
-| Hold | 数据必须在捕获时钟沿之后继续稳定一段时间 | 不能太早变化 |
+| Setup 差，Cell Delay 占比高 | 逻辑深度、输入转换、输出负载及可用单元 | 评估换快单元或调整驱动。逻辑过深时与设计方讨论结构或流水级 |
+| Setup 差，Net Delay 占比高 | 放大检查远端负载、宏绕行、拥塞、线层和过孔 | 比较挪近关键单元、长线分段或调整走线。加宽可能增加电容，需重提寄生再判断 |
+| Hold 差，数据路径很短 | 查最小 CK→Q、最短组合逻辑和布线 | 比较在违例分支插入延迟单元或调整已有驱动 |
+| 两者都紧，或违例集中在一个时钟分支 | 查传播状态、实际偏斜、分析视图、约束和不确定度 | 先确认约束正确，再评估数据和时钟两侧的影响 |
 
-#### 2.1 Setup 的简化关系
-
-对于同一周期的寄存器到寄存器路径，可用下面的简化关系理解：
-
-Launch Clock Late + Data Path Late ≤ Capture Clock Early + Period − Setup Time
-
-Setup Slack = Capture Clock Early + Period − Setup Time − Launch Clock Late − Data Path Late
-
-#### 2.2 Hold 的简化关系
-
-Hold 检查比较早到达的数据与较晚到达的捕获时钟：
-
-Launch Clock Early + Data Path Early ≥ Capture Clock Late + Hold Time
-
-Hold Slack = Launch Clock Early + Data Path Early − Capture Clock Late − Hold Time
-
-**公式适用范围** 以上是帮助理解的简化单周期公式。真实 Innovus STA 还会考虑 early / late library、OCV / AOCV、CPPR、Clock Uncertainty、时钟关系和多周期约束。
+降低目标频率需要规格允许。多周期例外必须有[功能证据和边沿核验](/lesson/03-49-innovus-lesson18/#concept)。相邻寄存器直连很常见，最小延迟检查满足时可以保留。不要为了预防 Hold 统一拉远所有相邻寄存器。
 
 ### 三、Clock Skew 为什么会造成 Hold Violation？
 
 :::fig stage3-l21-3.png | 图 3：捕获时钟晚到 120 ps 的简化示例。
 :::
 
-本课沿用上一课的符号约定：
+图中的 120 ps 是偏斜示例。假设 FF1 的 CK 在 100 ps 到，FF2 的 CK 在 220 ps 到，按捕获减发射得到 ＋120 ps。若最早数据到达 230 ps，保持要求为 20 ps，另留 10 ps 不确定度，则最早允许变化是 250 ps，实际早了 20 ps。
 
-Skew = Capture Clock Arrival − Launch Clock Arrival
+此时若再把捕获时钟推迟 10 ps，最早允许变化会变成 260 ps，Hold 变为 −30 ps。先查为什么这一支晚到，尤其注意把捕获和发射对象看反的情况。再回看[三寄存器图](/lesson/03-48-innovus-lesson17/#concept)，确认这个点还向谁发射数据。
 
-| Skew 情况 | Setup 常见影响 | Hold 常见影响 |
+#### 前后都有余量时，能给这条路径借多少时间？
+
+把 A → B → C 看成两段接力。B 既接收 A 的数据，也要向 C 发射下一段数据。让 B 的时钟晚到，A 有更多时间把结果送到 B，B 留给 C 的时间却少了。同时，新数据可能在 B 还没采完旧值时就赶到了。这就解释了为什么一个树枝的改动会同时影响四项检查。
+
+:::placecase skew
+B 晚到 50 ps 时，A → B 的 Setup 从 −40 变为 +10 ps，Hold 从 +60 变为 +10 ps。B → C 的 Setup 从 +75 变为 +25 ps，Hold 从 +20 变为 +70 ps。
+:::
+
+**先在纸上算一个可行区间。** 假设只改变 B 的时钟到达，延后量为 Δ，单位 ps。A、C 不动，数据延时和其他条件固定。这个简化例子在快慢视图里使用相同偏移量。
+
+| 要守住的检查 | 调整后裕量 | 要求非负时 |
 |---|---|---|
-| Capture Clock 较晚（正 Skew） | 通常有利于 Setup | 通常不利于 Hold |
-| Capture Clock 较早（负 Skew） | 通常不利于 Setup | 通常有利于 Hold |
+| A → B Setup | −40 + Δ | 至少晚 40 ps |
+| A → B Hold | +60 − Δ | 最多晚 60 ps |
+| B → C Setup | +75 − Δ | 最多晚 75 ps |
+| B → C Hold | +20 + Δ | 这次晚到对它有利 |
 
-原因：Hold 检查使用 Launch Clock Early 和 Capture Clock Late。Capture Clock 越晚，右侧的 Hold Required Time 越大，数据路径就需要提供更多最小延迟。
+四个条件一起满足，得到 **40 ≤ Δ ≤ 60 ps**。若每项至少留 10 ps，示例只剩 50 ps 这个点。再加一条 B → D，原先 Setup 只剩 25 ps，那么 Δ 不能大于 25 ps，与至少 40 ps 的要求冲突。此时单靠推迟 B 已经无解。
 
-**记忆方法** 捕获时钟晚到，Setup 可能更宽松，但 Hold 可能更严格。不要只看 Skew 的正负号，要先确认报告采用的定义。
+**在项目里怎么做？**
+
+1. 高亮 B 的所有相关扇入和扇出，在各模式、各角导出 Setup 与 Hold，特别查最短直连支路。检查 B 所在时钟分支是否还带着其他寄存器。
+2. 先查数据绕行和单元驱动。移动局部逻辑可能缩短 A → B，却拉长 B → C，先在副本对比两边。同一批单元如果被围栏或固定宏夹住，回到 Floorplan 检查空间。
+3. 项目允许时才用 CCOpt 的 Useful Skew 策略或审核过的局部时钟树调整。图里的 Δ 是希望观察到的相对到达变化，不能直接当作某个工具参数的正负号。改完用实际传播时钟回读同一分支及邻级。
+4. 复查全视图时序、时钟转换时间、插入延迟、功耗和布线。若没有交集，先评估数据路径优化；若根因是过深的逻辑，再用[第 17 课的流水级示例](/lesson/03-46-innovus-lesson15/#concept)与前端讨论切点。
+
+**记住一个判断。** 借 Skew 会重新分配相邻路径的时间。加流水级会改变电路和功能延迟。时序例外描述原先已有的功能关系。这三件事需要的证据不同。参考 [Cadence 的 Useful Skew 介绍](https://support1.cadence.com/public/docs/content/20460803.html)。
 
 ### 四、Hold Violation 是怎样产生的？
 
@@ -184,16 +191,17 @@ Hold 修复需要的不是“越弱越慢越好”的 Buffer。Cadence 建议确
 :::fig stage3-l21-7.png | 图 7：Hold 改善与 Setup 退化之间的权衡。
 :::
 
-Hold 修复增加数据路径延迟。最小延迟增加有助于 Hold，但最大延迟也可能增加，因此 Setup Slack 可能减少。
+**接着第 17 课做一次修复评审。** 假设已确认是同一对端点，且在对应最慢、最快视图里获得下列变化。各行均相对上一行，所有时间单位为 ps。
 
-| 项目 | Hold 修复后可能发生的变化 |
-|---|---|
-| Hold WNS / TNS | 通常改善，负值绝对值减少 |
-| Hold Violating Paths | 数量通常减少 |
-| Setup WNS | 优化器会尽量保护，但仍需复查 |
-| Setup TNS | 默认情况下可能变差 |
-| Area / Power | 插入 Buffer / Delay Cell 后可能增加 |
-| Congestion | 新增单元可能增加局部密度和布线压力 |
+| 方案 | Setup Slack | Hold Slack | 接下来怎么判断 |
+|---|---|---|---|
+| 原始结果 | −30 | −10 | 两项都不满足 |
+| 减少绕行，最大延迟少 60、最小延迟也少 5 | −30 ＋ 60 ＝ ＋30 | −10 − 5 ＝ −15 | Setup 有余量，Hold 更紧 |
+| 在违例分支加延迟，最大延迟多 22、最小延迟多 18 | 30 − 22 ＝ ＋8 | −15 ＋ 18 ＝ ＋3 | 两项暂时非负，继续复查其他视图 |
+
+**插在哪？** 如果驱动同时送给 A 和 B，只有 B 的 Hold 违例，A 的 Setup 又只剩 5 ps，先评估分叉后去 B 的支路。在分叉前增加 22 ps 最大延迟可能把 A 拉到 −17 ps。如果多个端点都需要延迟且 Setup 裕量足够，再比较公共段方案。改支路也会改变上游负载，不能省略对 A 的复查。
+
+这些变化量是教学假设。实际工程要对比前后路径、Setup 和 Hold 各组 WNS/TNS、违例数、转换时间、电容、摆放合法性、面积与功耗。布线提取后重新验证。[OpenROAD 修复流程说明](https://openroad.readthedocs.io/en/latest/main/openroad/rsz/README.html)也讨论了传播时钟下的两类检查，本课执行命令仍以 Innovus 工程为准。
 
 #### 7.1 控制 Setup TNS 是否允许退化
 
@@ -562,6 +570,14 @@ puts "POST-CTS HOLD REVIEW FINISHED: $run_id"
 
 **完整 CCOpt 流程提醒** 如果[第 22 课](/lesson/03-51-innovus-lesson20/#l22)选择完整 ccopt_design，额外的 Post-CTS Setup 优化通常不是必需的；但仍应检查 Hold，并按项目流程执行 optDesign -postCTS -hold。
 
+**实机对照 ·** 先固定违例起点和终点。分别查最早和最晚到达的路径，保留修改前后的两组报告。
+
+:::fig stage3-project-report-timing-console.png | 《04 innovus项目》中的真实 Innovus 命令提示。①查看本机 report_timing 选项。②用 from/to 锁定端点。③核对 path type、View 与 setup/hold 的报告方式。
+16,8
+39,25
+77,64
+:::
+
 :::lab 上机练一遍
 1. 恢复[第 22 课](/lesson/03-51-innovus-lesson20/#l22) Post-CTS Checkpoint，确认 Top Name、Run ID 和数据库状态。
 2. 保存 before_hold_fix.enc，记录当前数据库版本。
@@ -580,48 +596,8 @@ puts "POST-CTS HOLD REVIEW FINISHED: $run_id"
 验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
 :::
 
-:::pitfall 用降频来解决 hold 违例
-**现象**：hold 大面积违例，想着「降低时钟频率应该能缓解」。
-
-**事实**：hold 与频率**完全无关**。从公式看：
-
-```text
-hold: Tlaunch + Tck2q + Tdatapath > Tcapture + Thold + Tuncertainty
-                                        注意：没有 Tcycle
-setup: Trequire = Tcapture + Tcycle − Tsetup
-                              ↑ 只有 setup 有这个
-```
-
-hold 比较的是「下一个数据」和「当前捕获沿」，两边都含 Tcycle，减掉了。
-
-**后果**：降频对 hold 一点用没有，反而让 setup 变松、掩盖了真正的 hold 问题。
-
-**沿用第 17 课的同沿模型**：调整周期通常不能修复同沿 Hold。可从最短数据路径、发射和捕获时钟到达、约束与不确定性查起，再选数据路径加延迟或有依据的时钟树调整。
-:::
-
-:::pitfall 修 hold 时只盯着 hold，最后把 setup 修坏了
-**现象**：hold 修到全绿，回头一看 setup 大面积违例了。
-
-**事实**：修 hold 的做法是**在数据路径上加延迟**（插 buffer）。而 setup 要的是数据**早点**到——两者是直接冲突的方向。
-
-**后果**：hold 修好、setup 坏掉；再去修 setup、hold 又坏。来回拉锯，越修越差。
-
-**正确顺序**：
-1. 先修 DRV（transition/cap/fanout）；
-2. 再修 hold（加延迟）；
-3. **最后回头看 setup**，因为前两步都会消耗 setup 余量。
-
-**判断标准**：修 hold 之后必须重新看 setup 的 WNS/TNS，不能只看 hold 绿了就完事。
-:::
-
-:::pitfall 在时钟路径上加 buffer 修某个 sink 的 hold
-**现象**：某个触发器的 hold 违例，顺手在它的时钟路径上加了个 buffer（让它晚点采样）。
-
-**事实**：改时钟路径会影响**整棵树**的平衡。你给一个 sink 加延迟，工具为了平衡会调整其他分支，可能造成新的 skew 问题。
-
-**正确做法**：修 hold 优先在**数据路径**上加延迟（这是局部操作，不影响时钟树）。只有确认是时钟树本身分配不均（某些 sink 天生偏早）时，才用 `set_clock_balance_points` 做定点调整。
-
-**记住**：**数据路径的修改是局部的，时钟路径的修改是全局的。**
+:::pitfall 直接把时钟延迟加到捕获端
+同沿 Hold 已经很紧时，捕获端再晚到可能让问题加重。先检查最小数据路径和公共时钟分支，评估对相邻端点的影响。若项目允许时钟树调整，要把这个端点作为发射端和捕获端分别复查。
 :::
 
 :::pitfall 只看 WNS 判断「修好了」
@@ -642,8 +618,16 @@ hold 比较的是「下一个数据」和「当前捕获沿」，两边都含 Tc
 :::
 
 
+:::quiz
+A 到 B 的 Setup 差 40 ps，B 到 D 的 Setup 只余 25 ps，只推迟 B 能解决吗？|本例不能。B 至少要晚 40 ps，却至多能晚 25 ps，区间没有交集。
+B 时钟晚 50 ps，前段 Setup 改善了，还要看什么？|前段 Hold、后段 Setup 和 Hold，以及同支路其余端点和各视图的实际时钟变化。
+最短数据路径增加 18 ps，原 Hold 为 −15 ps，其他条件不变，修完是多少？|＋3 ps。还要看最慢视图中增加了多少延迟以及 Setup 是否仍满足。
+只有分支 B 违反 Hold，A 的 Setup 仅剩 5 ps，优先评估哪个位置？|先看分叉后去 B 的支路，避免公共段改动直接影响 A。仍要复查上游负载和 A。
+寄存器紧挨着直接相连，必须拉开吗？|不必。根据真实最小延迟、时钟关系和所有相关视图的裕量决定。
+:::
+
 :::check
-- 能用公式说明为什么 hold 与频率无关、为什么 CTS 后 hold 才成为真问题
+- 能说明同沿 Hold 为什么不含完整周期，为什么建树后必须用传播时钟复验
 - 能说清 hold 违例的本质（数据太早）与 setup 的方向差异
 - 知道修 hold 该在数据路径而非时钟路径动手，并说出原因
 - 能说出正确的修复顺序（DRV → hold → setup）及排序理由

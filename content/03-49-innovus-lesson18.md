@@ -3,10 +3,10 @@ id: 03-49-innovus-lesson18
 no: 52
 stage: 3
 title: 第 20 课时｜CTS 前置条件与时钟约束检查
-en: Lesson 18: CTS Prerequisites and Clock Constraint Checks
+en: Lesson 20: CTS Prerequisites and Clock Constraint Checks
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: CTS 不是打开数据库就直接运行 ccopt_design。正式运行前，至少要确认以下五项。
+summary: 核对 CTS 前的时钟定义、分析视图与例外，按功能波形验证多周期 Setup、Hold 和 False Path 的适用范围。
 ---
 
 ## 第 20 课时｜CTS 前置条件与时钟约束检查 {#l20}
@@ -68,8 +68,8 @@ SDC 里用来定义主时钟的命令。要写清三件事：时钟名（`-name`
 主时钟经过分频、倍频或边沿变换产生的时钟，例如 div_clk。用 `create_generated_clock` 描述源点及边沿关系。普通 ICG 先核对主时钟能否传播和门控检查是否存在。
 :::
 
-:::term Clock Uncertainty | 时钟不确定性
-给时钟加的一个「保险余量」，覆盖 jitter（抖动）、skew 余量、以及模型误差。setup 和 hold 各有自己的 uncertainty，写小了时序会假通过，写大了会过度悲观。
+:::term Clock Uncertainty | 时钟不确定度
+Jitter 描述时钟边沿相对理想位置的时间波动。Uncertainty 是项目在时序检查中留出的预算，可能包含抖动、尚未建模的偏斜和其他裕量。Setup 和 Hold 可以有不同的预算。
 :::
 
 ### 二、SDC 主时钟：create_clock
@@ -78,37 +78,28 @@ create_clock 是整个 CTS 流程的基础命令之一。它告诉工具时钟�
 
 #### 2.1 主时钟定义示例
 
-假设设计中有一个外部输入时钟：Clock Port = clk_sys；Clock Period = 2 ns；Frequency = 500 MHz；Duty Cycle = 50%。
+先在时钟源上选两个连续的同向边沿。第一次上升在 0 ns，下一次上升在 10 ns，周期就是 10 ns。频率 f＝1/T，若周期用 ns，频率用 MHz，就算 1000 ÷ 10 ＝ 100 MHz。中间的下降沿决定高电平结束的时刻。若占空比为 50%，它在 5 ns。上升到下降仅经过半个周期。
+
+现在换成项目示例的 2 ns 主时钟。以下命令假设当前时间单位是 ns，输入端口确实名为 clk_sys。
 
 ```tcl
-# 创建主时钟
-# 第 1 行　在指定端口或对象上创建基础时钟。
-# 第 2 行　给主命令传入 -name 这一配置项。
-# 第 3 行　给主命令传入 -period 这一配置项。
-# 第 4 行　给出时钟有效边和反向边的时间。
-# 第 5 行　查询具体设计对象，并把查询结果作为前一选项的参数。
-create_clock \
-    -name clk_sys \
-    -period 2.0 \
-    -waveform {0.0 1.0} \
-    [get_ports clk_sys]
+create_clock -name clk_sys -period 2.0 -waveform {0.0 1.0} [get_ports clk_sys] ;# 在输入端定义 500 MHz 主时钟，第 0 ns 上升、第 1 ns 下降、第 2 ns 再次上升。
 ```
 
-#### 2.2 每个参数是什么意思？
-
-| 参数 | 含义 |
-|---|---|
-| -name clk_sys | 时钟名称 |
-| -period 2.0 | 时钟周期为 2 ns |
-| -waveform {0.0 1.0} | 上升沿 0 ns，下降沿 1 ns |
-| [get_ports clk_sys] | 指定时钟输入端口 |
-
-:::fig stage3-l18-1.png | 图 1：500 MHz 主时钟波形教学示意，周期 2 ns，占空比 50%。
+:::fig stage3-l18-1.png | 图 1 · 先找相邻上升沿的距离，再看高电平宽度。周期 2 ns，占空比 50%。
 :::
 
-频率计算：
+#### 2.2 从时钟定义找到发射沿和捕获沿
 
-f = 1 / T = 1 / 2 ns = 500 MHz
+`-name` 是时钟对象名，`get_ports` 找到的是物理设计中的端口。两者可以同名，含义不同。`-waveform` 定义源时钟的上升和下降时刻，实际触发边沿由接收单元决定。
+
+| 时钟源边沿 | 常规同沿上升触发路径 | 上升发射、下降捕获路径举例 |
+|---|---|---|
+| 0 ns | 发射新值，同时检查这一拍的保持 | 发射新值 |
+| 1 ns | 下降沿，通常不会让正沿 DFF 采样 | 可能是用于 Setup 的捕获沿 |
+| 2 ns | 下一上升沿检查 Setup | 下一个发射沿 |
+
+同一个 2 ns 周期，有效边沿之间可用的时间未必都是 2 ns。实际检查时先确认路径两端的时钟、极性、相位与时序例外，再读 Arrival 和 Required。
 
 #### 2.3 CTS 还需要关注哪些时钟约束？
 
@@ -130,6 +121,52 @@ set_max_transition 0.10 [get_clocks clk_sys]
 | set_clock_latency | 描述时钟到达时间假设 |
 
 **数值提醒** 以上数值只是演示，不能直接当成 40nm PDK 的实际约束。CTS 会根据活动 SDC 提取最大转换时间和时钟网络延迟目标。
+
+#### 2.4 抖动、偏斜和不确定度，怎么避免重复扣时间？
+
+看同一个时钟脚，连续几次实际边沿相对预期位置有波动，这是 Jitter。比较同一个源边沿传到两个时钟脚的时间差，这是 Skew。分析时另外扣掉的项目预算是 Uncertainty。第 17 课用的 Usetup 和 Uhold 分别为 50、10 ps，本节命令的 0.05、0.02 ns 则是另一个工程示例，分别等于 50、20 ps。
+
+Pre-CTS 可能先给尚未实现的树留出偏斜预算。Post-CTS 使用传播时钟后，先核对项目方法里哪些分量已被实际时钟路径覆盖，再决定需要保留的抖动和其他裕量。不要直接把整项归零，也不要把同一分量扣两次。
+
+#### 2.5 一条慢路径，可以直接给它两拍吗？
+
+在波形上先圈出第 0、1、2 拍。假设时钟周期 2 ns，第 0 拍送出一个结果。如果第 1 拍下游就要使用它，这条路径现在就要满足单周期要求。改 SDC 不会让接收寄存器自动停一拍。若协议和 RTL 已保证源在中间一拍保持有效，接收端只在第 2 拍接收，才有依据讨论两周期 Setup。
+
+:::placecase edges
+同钟同沿，发射边沿固定在 0 ns。单周期 Setup 看 2 ns，改成两周期后看 4 ns。要保留原同沿 Hold，需要核对配对设置。
+:::
+
+**抓住截图中容易抄错的地方。** 第一行指定了 `-setup`，第二行只重复了数字 2，缺少明确的 `-hold`。不能把它当作配套的保持约束。图中两个通配符可能覆盖多组寄存器，先展开名单，逐条确认使能关系。
+
+| 同时钟、同上升沿示例 | Setup 检查 | Hold 检查 | 要求的功能证据 |
+|---|---|---|---|
+| 每拍接收 | 0 → 2 ns | 0 → 0 ns | 默认单周期 |
+| 只设 Setup 2 | 0 → 4 ns | 常见默认关系变为 0 → 2 ns | 先核对最小延时报告是否意外收紧 |
+| Setup 2 配 Hold 1 | 0 → 4 ns | 0 → 0 ns | 只在第 0、2、4 拍等使能，中间一拍不采该结果 |
+| Setup 3 配 Hold 2 | 0 → 6 ns | 0 → 0 ns | 原例在第 0、3、6 拍更新和接收，中间两拍不采该结果 |
+
+边沿间隔不是净数据预算，还要考虑时钟到达、CK→Q、库要求和不确定度。这里的 N 与 N−1 配对仅针对同钟同沿、要恢复原同沿 Hold 的例子。工具也可能平移发射和捕获沿来显示等价关系。不同频率、相位、边沿或 `-start`、`-end` 条件需要重新推导。[AMD UG903 多周期边沿说明](https://docs.amd.com/r/en-US/ug903-vivado-using-constraints/set_multicycle_path-Syntax)
+
+**先选唯一的一对对象。** 下面是常见 SDC 形式，假设项目确认了各只有一个匹配的简单寄存器。实际工程要按本版命令帮助确认对象类型和目标约束模式。两条改约束的命令默认注释，审查通过后才能成对试验。
+
+```tcl
+set src [get_cells {u_ctrl/launch_reg}] ;# 用已经确认发射使能的源寄存器替换。
+set dst [get_cells {u_ctrl/capture_reg}] ;# 换成只隔拍接收该结果的目的寄存器。
+if {[sizeof_collection $src] != 1 || [sizeof_collection $dst] != 1} {error "需要唯一的起点和终点"} ;# 范围不明就停止。
+puts [list [get_object_name $src] [get_object_name $dst]] ;# 记录所选实例，逐个核对功能。
+# set_multicycle_path 2 -setup -from $src -to $dst ;# 只对已批准的两拍功能关系设置建立检查。
+# set_multicycle_path 1 -hold -from $src -to $dst ;# 本例将保持检查配回原同沿。
+```
+
+**实操怎么收尾？** 先保存原报告，再用同一模式、同一视图和同一对端点对比 Setup 与 Hold 的全时钟路径。核对实际边沿、例外命中对象、原本应单周期的相邻位、其他模式的覆盖和未约束路径。若 RTL、波形、验证结果或设计负责人不能确认中间那拍不会用数据，保留单周期检查。
+
+#### 2.6 Multi-cycle 和 False Path 有什么不同？
+
+- **多周期路径仍要算。** 数据会被接收，功能规定它可以晚几拍到。所以需要说明究竟在哪一拍采样。
+- **False Path 在指定范围内排除时序检查。** 例如某功能模式下，互斥选择条件保证这条组合路径不可能被激活。先检查模式约束能否准确表达，再讨论是否需要例外。切换到测试模式可能重新有效。
+- **慢、难修、跨时钟都不能单独证明路径为假。** 异步跨域还要审查 CDC 结构、同步器、握手和必要的物理约束。错误地扩大例外范围会让真实问题从报告里消失。
+
+面试时可以这样答：“我先问下一拍会不会用。如果要用，我回到数据路径和时钟路径找原因。如果隔拍才用，我拿使能波形确认采样关系，再检查 Setup 和 Hold 的实际边沿。只有证明这条路径在指定模式下无需做相应检查，我才申请例外。” [AMD UG903 时序例外分类](https://docs.amd.com/r/2026.1-English/ug903-vivado-using-constraints/About-Timing-Exceptions)
 
 ### 三、Generated Clock：派生时钟
 
@@ -792,6 +829,14 @@ get_ccopt_property clock_gating_cells
 
 **官方建议** 如果在生成 Spec 之后才修改重要的 Sink Type，原有 Spec 就可能不再符合最新配置，需要重新生成和复查。不要随意手工修改生成的 Spec 文件。
 
+**实机对照 ·** 先核对时钟门控实例的层次名，再与约束中使用的对象比对。图中层次只用于演示查找位置。
+
+:::fig innovus-lab-design-browser.png | 真实 Innovus Design Browser。①确认 Top。②展开 Modules。③核对实际成员，避免沿用 RTL 中已经变化的路径。
+27,9
+12,51
+52,68
+:::
+
 :::lab 上机练一遍
 1. 恢复 Placement accepted.enc，确认 Top Name 和数据库状态。
 2. 打开真实 Innovus 20.10 的 Clock 菜单，记录菜单入口。
@@ -853,6 +898,14 @@ get_ccopt_property clock_gating_cells
 **做法**：CTS 目标要同时看 setup view 和 hold view。跑完必须逐 view 检查 skew 和 latency 是否都在范围内。
 :::
 
+
+:::quiz
+Setup 写 2，再重复一行 2，能恢复原同沿 Hold 吗？|不能据此确认。示例同钟同沿恢复原 Hold 时配套使用 Hold 1，再复核实际检查边沿。
+时序差 200 ps，能用 False Path 吗？|差多少不能证明路径无效。必须有功能或模式证据支持例外并核实覆盖范围。
+10 ns 周期、50% 占空比的时钟，频率和高电平宽度分别是多少？|100 MHz 和 5 ns。频率按相邻同向边沿计算。
+同一源边沿到两个 CK 引脚时间不同，和同一个 CK 的边沿随周期波动有什么区别？|前者是 Skew，后者是 Jitter。Uncertainty 是项目给时序分析的预算。
+每拍都要采的数据，能因 Setup 差 30 ps 就声明多周期吗？|不能。先要有功能使能或协议证据，还要复核适用对象和 Setup、Hold 两种边沿。
+:::
 
 :::check
 - 能写出正确的 create_clock，说清周期/波形各自的作用

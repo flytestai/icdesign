@@ -601,6 +601,14 @@ setOptMode -usefulSkewCCOpt standard
 
 **命令边界** Interactive ECO 命令的参数和后续布线行为受 Innovus 版本、UI 模式、数据库状态和 ECO 类型影响。Post-Mask ECO 另有命令限制；本课示例不适用于直接修改 Post-Mask 数据库。执行前核对本机 man ecoAddRepeater、man ecoChangeCell、man ecoDeleteRepeater、man ecoPlace、man ecoRoute。
 
+**实机对照 ·** 动手做 ECO 前先锁定实例和 Master。保留原始位置与上游分支，作为恢复依据。
+
+:::fig stage3-project-clock-cell-properties.png | 《04 innovus项目》中的真实 Attribute Editor。①读 Name，定位该单元实例。②读 Cell Type，确认库 Master。③核对位置、方向与状态，结合 Clock Tree 报告判断它在哪条分支上。
+63,23
+63,35
+64,58
+:::
+
 :::lab 上机练一遍
 1. 恢复 Post-CTS 数据库，记录 Top、Run ID、Innovus 20.10 版本和当前布线状态。
 2. 保存 before_clock_eco.enc。

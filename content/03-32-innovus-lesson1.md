@@ -438,6 +438,14 @@ restoreDesign data/floorplan_01.enc.dat 当前tile名称
 
 #### 十一、课后练习
 
+**实机对照 ·** 第一次启动后，核对日志窗口中的时间和工作路径。把第一条异常及其前面的命令抄进记录。
+
+:::fig innovus-lab-log-viewer.png | 真实 Innovus Log Viewer。①确认日志来自当前会话。②查保存、恢复或导入命令。③检查实际路径与 Warning。
+12,8
+40,31
+38,66
+:::
+
 :::lab 启动会话与核对日志
 1. 在自己的 `run/` 目录确认 `pwd`、`which innovus`，按实验环境启动 Innovus。
 2. 记录版本、会话状态和日志位置。空白会话出现 `Not in Memory` 属于可预期结果。

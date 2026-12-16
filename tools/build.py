@@ -38,6 +38,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+import stage3_course
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONTENT = os.path.join(ROOT, "content")
@@ -69,11 +70,8 @@ INNOVUS_GUIDE = "03-01-innovus-plan"      # 阶段三导读（主线起点）
 # 每课时就是一门课、一个章，不再拆成多门并列课。
 INNOVUS_MAINLINE = (
     # (模块名, 课表课时, 主课 id 列表)
-    # 2026-12-04 课程重排（方案B）：预算课提前、UPF 紧随收尾、FP 综合交接
-    # 收尾整个 FP+PP 阶段。PowerPlan 模块现在含第 9~14 共 6 个课时。
     ("Innovus 的使用", 2, ["03-32-innovus-lesson1", "03-33-innovus-lesson2"]),
-    # 与课表对齐：floorplan 10 课时 = 课时 3~12（含 Powerplan 实操 9~12）；
-    # powerplan 2 课时 = 课时 13~14（UPF 多域 + 综合交接）。
+    # 第 3–12 课完成 Floorplan，第 13–14 课完成单域供电规划与验收。
     ("Floorplan", 10, ["03-34-innovus-lesson3", "03-35-innovus-lesson4",
                        "03-36-innovus-lesson5", "03-37-innovus-lesson6",
                        "03-38-innovus-lesson7", "03-39-innovus-lesson8",
@@ -426,6 +424,42 @@ def render_sandbox(arg):
 
 
 def render_block(name, arg, body):
+    if name == "placecase":
+        if arg not in ("port", "density", "groups", "edges", "skew"):
+            raise ValueError("未知布局与时序练习")
+        return f'<div class="place-case" data-demo="{arg}">{esc(" ".join(body).strip())}</div>'
+    if name == "querylab":
+        if arg not in ("objects", "crossing", "slack", "stages"):
+            raise ValueError("未知 Innovus 查询练习")
+        return f'<div class="query-lab" data-demo="{arg}">{esc(" ".join(body).strip())}</div>'
+    if name == "drvlab":
+        if arg not in ("edge", "margin", "clock"):
+            raise ValueError("未知 Place 电气或时序练习")
+        return f'<div class="drv-lab" data-demo="{arg}">{esc(" ".join(body).strip())}</div>'
+    if name == "pathlab":
+        if arg not in ("hotspot", "timing", "families"):
+            raise ValueError("未知路径练习")
+        if arg == "families":
+            details = ('<details><summary>查看逐行注释的 trace.tcl 和原始样本</summary>'
+                       + render_code("tcl", body) + '</details>')
+            return f'<div class="path-lab" data-demo="families"><div class="pt-work"></div>{details}</div>'
+        return f'<div class="path-lab" data-demo="{arg}">{esc(" ".join(body).strip())}</div>'
+    if name == "reviewlab":
+        if arg not in ("hier", "mbist", "groups", "budget"):
+            raise ValueError("未知布局复核练习")
+        return f'<div class="review-lab" data-demo="{arg}">{esc(" ".join(body).strip())}</div>'
+    if name == "conglab":
+        if arg not in ("map", "bus", "trace"):
+            raise ValueError("未知拥塞练习")
+        return f'<div class="cong-lab" data-demo="{arg}">{esc(" ".join(body).strip())}</div>'
+    if name == "densitylab":
+        if arg not in ("map", "space", "tiles", "legend"):
+            raise ValueError("未知密度练习")
+        return f'<div class="density-lab" data-demo="{arg}">{esc(" ".join(body).strip())}</div>'
+    if name == "stalab":
+        return '<div class="sta-lab" role="group" aria-label="建立和保持裕量练习">初始周期 1000 ps、捕获支路 150 ps。Setup 为 −30 ps，Hold 为 −10 ps。可按下文手算。</div>'
+    if name == "scanlab":
+        return '<div class="scan-lab" aria-label="四级扫描链练习">按 A → B → C → D 移入 1、0，第二拍 B 为 1。换成 A → C → B → D 再试，第二拍 C 为 1。</div>'
     if name == "leon-source":
         if not re.fullmatch(r"0[0-9]-[a-z]+\.tcl\.txt", arg):
             raise ValueError(f"无效的 leon 脚本注释文件：{arg}")
@@ -1214,6 +1248,7 @@ def render_code_comment_overrides(replacements):
 
 def build_lesson(L, plan, by_id, code_comment_overrides):
     chs = L["chapters"]
+    is_period = int(L["stage"]) == 3 and L["id"] != INNOVUS_GUIDE
     lest = sum(int(c.get("est", 1)) for c in chs)   # 本课总预计学习时长（分钟）
     nb = (plan.get("neighbors") or {}).get(L["id"]) or {}
     kind = nb.get("kind") or "main"
@@ -1235,10 +1270,17 @@ def build_lesson(L, plan, by_id, code_comment_overrides):
         dup_title = (str(c["title"]).strip() == str(L.get("title", "")).strip()
                      and len(chs) == 1)
         h2 = "" if dup_title else f"<h2>{esc(c['title'])}</h2>"
+        content_html = c['html']
+        if is_period:
+            number = int(c["id"][1:])
+            cases = _CTX["stage3_cases"]
+            bank = _CTX["interviews"][cases[number][0] - 1]
+            content_html = stage3_course.render(number, c['raw'], md, cases[number],
+                                                bank, cases.get(number - 1), BLOCK_RE)
         # 每章底部的「学完这章，继续下一章」按钮已移除；仅最后一章保留跳转按钮
         art.append(f"""<section class="ch" id="{c['id']}" data-ch="{c['id']}" data-title="{esc(c['title'])}">
   <div class="ch-h"><span class="ch-n">{i+1:02d}</span>{h2}<span class="ch-ai" data-ai="{c['id']}"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
-  {c['html']}
+  {content_html}
   {last_html if is_last else ''}
 </section>""")
 
@@ -1292,6 +1334,31 @@ def build_lesson(L, plan, by_id, code_comment_overrides):
             f'<link rel="stylesheet" href="/assets/figure-steps.css?v={versions[files[0]]}">\n'
             f'<script src="/assets/figure-steps.js?v={versions[files[1]]}" defer></script>\n'
         )
+    if is_period:
+        names = ['stage3-course.css', 'stage3-course.js']
+        if 'class="density-lab"' in article:
+            names.extend(['density-lab.css', 'density-lab.js'])
+        if 'class="cong-lab"' in article:
+            names.extend(['cong-lab.css', 'cong-lab.js'])
+        if 'class="review-lab"' in article:
+            names.extend(['review-lab.css', 'review-lab.js'])
+        if 'class="path-lab"' in article:
+            names.extend(['path-lab.css', 'path-lab.js'])
+        if 'class="place-case"' in article:
+            names.extend(['place-case.css', 'place-case.js'])
+        if 'class="query-lab"' in article:
+            names.extend(['query-lab.css', 'query-lab.js'])
+        if 'class="drv-lab"' in article:
+            names.extend(['drv-lab.css', 'drv-lab.js'])
+        if 'class="sta-lab"' in article:
+            names.extend(['sta-lab.css', 'sta-lab.js'])
+        if 'class="scan-lab"' in article:
+            names.extend(['scan-lab.css', 'scan-lab.js'])
+        for name in names:
+            ver = hashlib.sha256((Path(WEB) / 'assets' / name).read_bytes()).hexdigest()[:12]
+            url = f'/assets/{name}?v={ver}'
+            figure_assets += (f'<link rel="stylesheet" href="{url}">' if name.endswith('.css')
+                              else f'<script src="{url}" defer></script>')
     html = PAGE.format(
         doctitle="IC后端", title=L.get('title',''),
         desc=re.sub(r"[`*]", "", L.get("summary", "")),
@@ -1714,7 +1781,7 @@ def iv_paras_html(t):
     return "".join("<p>%s</p>" % inline(p.strip()) for p in paras)
 
 
-def build_interview():
+def read_interview():
     src = os.path.join(CONTENT, "_interview.md")
     text = open(src, encoding="utf-8").read()
     meta, _ = parse_front(text)
@@ -1764,6 +1831,11 @@ def build_interview():
         if key in seen:
             raise ValueError(f"面试题重复收录：{it['q'][:40]}（round={it['round']}）")
         seen.add(key)
+    return meta, items
+
+
+def build_interview():
+    meta, items = read_interview()
     counts = {}
     for it in items:
         counts[it["stage"]] = counts.get(it["stage"], 0) + 1
@@ -2154,6 +2226,7 @@ def build_stage3_download():
     target = Path(WEB) / "downloads" / "stage3-innovus-lab.zip"
     target.parent.mkdir(parents=True, exist_ok=True)
     files = (
+        "lesson.py", "cases/lessons.txt", "cases/extensions.csv", "steps/init.tcl", "steps/floorplan.tcl",
         "README.md", "powerplan-reference.md", "flow.tcl", "project.example.tcl", "review.py", "inputs/top.sdc",
         "rtl/stage3_block.v", "steps/README.md", "cases/handoff-sample.csv",
         "cases/floorplan-review-template.md", "cases/project-review-cases.csv",
@@ -2178,6 +2251,8 @@ def main():
     by_id = {L["id"]: L for L in lessons}
     plan = study_plan(lessons)
     _CTX["by_id"], _CTX["plan"] = by_id, plan
+    _CTX["stage3_cases"] = stage3_course.read_cases()
+    _CTX["interviews"] = read_interview()[1]
     gloss, index = build_data(lessons)
     gloss.extend(load_doc_glossary(gloss))
     code_comment_overrides = json.loads((Path(CONTENT) / "_code-comment-overrides.json").read_text(encoding="utf-8"))

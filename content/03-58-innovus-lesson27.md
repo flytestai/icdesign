@@ -845,6 +845,14 @@ puts "CCOPT CLOCK TREE OPTIMIZATION FINISHED: $run_id"
 
 **执行安全提醒** 脚本中的 NDR、Layer、Buffer 名称和目标值都是占位符。不要原样执行。先核对 PDK、Liberty、SDC、MMMC、项目 Flow，并且只在独立数据库分支中做试验。
 
+**实机对照 ·** 对比优化前后同一分支的库单元和位置，再从报告补齐延迟、偏斜和功耗。
+
+:::fig stage3-project-clock-cell-properties.png | 《04 innovus项目》中的真实 Attribute Editor。①读 Name，定位该单元实例。②读 Cell Type，确认库 Master。③核对位置、方向与状态，结合 Clock Tree 报告判断它在哪条分支上。
+63,23
+63,35
+64,58
+:::
+
 :::lab 上机练一遍
 1. 恢复 Pre-CTS 数据库，记录 Top Name、Run ID、Innovus 20.10 版本和活动 MMMC Views。
 2. 保存 preCTS_baseline.enc。

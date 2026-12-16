@@ -508,6 +508,14 @@ puts "CLOCK TREE ECO REVIEW TEMPLATE FINISHED: $run_id"
 
 **重要** 模板默认不会自动执行物理 ECO。先诊断，再由项目负责人批准修改；完成物理修复和布线更新后，再取消注释相应报告与保存步骤。
 
+**实机对照 ·** 从异常脚沿版图回看绕行，配合树报告定位最近的共享节点。写下改动这个节点会影响哪些终点。
+
+:::fig stage3-project-clock-path-trace.png | 《04 innovus项目》原始 Innovus 版图。①跟踪高亮路径的起始侧。②看水平长段经过的区域。③回看转折与端点附近，再与 Full Clock 报告核对。
+8,74
+55,69
+86,73
+:::
+
 :::lab 诊断共享时钟分支并写修复决策
 1. 恢复 Post-CTS 数据库，确认 Top Name、Run ID 和 Innovus 20.10 版本。
 2. 保存 before_clock_eco.enc。

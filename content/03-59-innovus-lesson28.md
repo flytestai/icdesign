@@ -539,6 +539,14 @@ puts "POST-CTS QUALIFICATION FINISHED: $run_id"
 
 **脚本使用说明** 该模板不会自动执行 Hold Fix 或 DRV Fix。只有确认违例根因、项目 Flow 和数据库备份后，才取消注释相应步骤。若采用完整 ccopt_design，额外 Setup 优化通常不需要；但报告和验收仍然必须完成。
 
+**实机对照 ·** 先核对命令对应的分析阶段，再对照验收矩阵读取每个视图的结果。
+
+:::fig stage3-project-postcts-report-console.png | 《04 innovus项目》原始 Innovus 命令窗口。①查看 timeDesign 的选项。②区分 Post-CTS、Post-Route 和 Pre-CTS。③要报 Hold 时，核对相应的选项。
+36,22
+71,51
+68,36
+:::
+
 :::lab 上机练一遍
 1. 恢复 Post-CTS 数据库，记录 Top Name、Run ID、Innovus 20.10 版本。
 2. 保存 postCTS_before_qualification.enc。

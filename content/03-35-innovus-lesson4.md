@@ -645,6 +645,14 @@ checkFPlan -outFile ../reports/fplan_check.rpt -reportUtil
 
 **重要提醒** Innovus 最终尺寸可能因 Site 和 Manufacturing Grid 对齐而发生变化。不要只看输入值，还要检查数据库中的最终尺寸。
 
+**实机对照 ·** 分别恢复两个候选，使用相同缩放观察边距和核心区，再从本机回读精确尺寸。
+
+:::fig innovus-lab-loaded-design.png | 真实 Innovus 已加载设计界面。①核对当前打开的设计。②抽查一侧 IO。③切换右栏显示对象，再检查同一处 Row、Macro 和约束。
+16,6
+32,49
+93,38
+:::
+
 :::lab 上机练一遍
 1. 标准单元面积为 10,000 μm²，目标利用率 50%，没有宏单元和 Halo，Core 面积是多少？
 2. Ratio (H/W) 设置为 2，意味着什么？

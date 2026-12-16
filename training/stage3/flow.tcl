@@ -41,7 +41,8 @@ foreach path [list $checkpoint "$checkpoint.dat"] {
 }
 set stage3_hook [file join $stage3_root steps "$stage3_step.tcl"]
 if {![file isfile $stage3_hook]} {
-    error "Missing exercise stage script: $stage3_hook. See steps/README.md."
+    set stage3_hook [file join $stage3_root inputs "$stage3_step.local.tcl"] ;# 没有随包节点时查找本机授权脚本。
+    if {![file isfile $stage3_hook]} {error "Missing $stage3_hook. See steps/README.md."} ;# 缺脚本时停止。
 }
 file mkdir $checkpoint_dir $stage3_reports
 
@@ -52,6 +53,10 @@ if {$stage3_step eq "init"} {
     init_design
 } else {
     set restore_file [file join $checkpoint_dir "$incoming.enc"]
+    if {$stage3_step eq "route_base" && [info exists stage3_route_input]} { ;# 只允许布线节点选择已批准的优化版本。
+        set restore_file [file normalize $stage3_route_input] ;# 读取操作者批准的入口。
+    }
+    puts "Restore input: $restore_file" ;# 记录来源，交接时对照 Run ID。
     if {![file exists $restore_file]} {error "Missing accepted input checkpoint: $restore_file"}
     if {[llength [info commands stage3_restore]]} {
         stage3_restore $restore_file
