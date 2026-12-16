@@ -91,7 +91,49 @@
     const msg=['只看数据支路。SEL 可切换时，A 和 B 都可能影响 R。反查 R 不需要走向 S。','A 同时送往 MUX 和 BUF。改分叉前的公共段，R 和 S 两边都要复查。','假设 case 分析禁用了 I1 的数据弧。橙色叉号表示这次追踪在此停止，物理连线仍保留。'][i];
     return [svg(264,g,msg),msg];
   }
+  function common(i){
+    const tap=i===0?'U1/Z':'U0/Z', sink=i===0?'FF2':'FF3';
+    const blue='#3257a0',off='#8b9ba5';
+    const node=(x,y,s,c)=>box(x-34,y-15,68,30,c)+text(x,y+5,s,'white',13);
+    const ring=(x,y)=>'<circle cx="'+x+'" cy="'+y+'" r="7" stroke="#fff" stroke-width="2" fill="'+teal+'"/>';
+    let g=text(180,20,'只画时钟路径 · 数据从 FF1 送往 '+sink,ink,14);
+    g+=text(39,48,'CLK',ink)+line('M39 98 H102 V109 H146',i===0?teal:blue,4);
+    g+=line('M39 52 V98',teal,4);
+    g+=line('M146 109 V155',i===0?teal:blue,4);
+    g+=line('M146 155 L193 120 V68 H284',blue,3);
+    g+=line('M146 155 H284',i===0?orange:off,3);
+    g+=line('M39 98 V242 H284',i===1?orange:off,3);
+    g+=node(39,75,'U0/Z',teal)+node(146,109,'U1/Z',i===0?teal:blue);
+    g+=node(239,68,'UL/Z',blue)+node(239,155,'UC/Z',i===0?orange:off)+node(239,242,'UX/Z',i===1?orange:off);
+    g+=node(318,68,'FF1/CK',blue)+node(318,155,'FF2/CK',i===0?orange:off)+node(318,242,'FF3/CK',i===1?orange:off);
+    g+=text(316,45,'发射端',blue,12)+text(316,i===0?132:219,'捕获端',orange,12);
+    g+=ring(39,98)+ring(146,155);
+    g+=i===0?line('M146 163 V184',teal)+text(146,199,'最后公共点 U1/Z',teal,13):line('M46 92 L77 64',teal)+text(132,57,'最后公共点 U0/Z',teal,13);
+    g+=text(64,286,'绿色 · 共用',teal)+text(180,286,'蓝色 · 发射',blue)+text(295,286,'橙色 · 捕获',orange);
+    const msg='FF1 和 '+sink+' 最后共用 '+tap+'。'+(i===0?'两侧都经过 U1，再分别走 UL 和 UC。':'到 FF3 的时钟从 U0 输出就转向 UX，不经过 U1。');
+    return [svg(301,g,msg),msg];
+  }
+  function latch(i){
+    const rows=[
+      ['Common point','已遮挡',0],['Analysis View','setup',0],
+      ['Other End Arrival Time','30.351',1],['+ Time Borrowed','2.174',1],
+      ['+ Phase Shift','0.000',1],['+ CPPR Adjustment','0.010',2],
+      ['− Uncertainty','0.350',2],['= Required Time','32.184',3],
+      ['− Arrival Time','32.184',3],['= Slack Time','0.000',3]
+    ];
+    let g=box(7,6,346,34,ink)+text(180,28,'MET  ·  Latch Borrowed Time Check','#fff',14);
+    rows.forEach(([name,value,part],j)=>{
+      const y=45+30*j, active=i===part, color=active?'#fff':ink;
+      g+=box(7,y,346,28,active?teal:j%2?'#f1f6fa':'#fff',3);
+      g+=text(16,y+19,name,color,14,'start')+text(340,y+19,value,color,14,'end');
+    });
+    g+=text(180,364,'原图字段重排 · 时间单位未显示',ink,12);
+    const msg=['原图只露出字段名。setup 是分析视图，无法据此知道公共引脚的位置。','借时为 2.174，来自锁存器透明窗口。还要检查后一级的可用时间。','CPPR 加回 0.010，不确定度扣除 0.350。两项已经计入报告，不要重复相加。','报告显示 32.184 − 32.184 = 0.000。逐行复算有 0.001 的末位差，需查更高精度报告。'][i];
+    return [svg(376,g,msg),msg];
+  }
   const demos={
+    common:['哪一个引脚是最后公共点？',['FF1 → FF2','FF1 → FF3'],common],
+    latch:['原报告高清对照',['① 公共点','② 借时','③ 修正','④ 裕量'],latch],
     loads:['同一个 Q，为什么会数出 1 和 4？',['直接负载','可达终点'],loads],
     cones:['沿同一段电路追两次',['从 R/D 反查','从 A/Q 顺查','固定 SEL=0'],cones],
     objects:['从数据库入口找到对象',['引脚','网络','端口','技术层','库单元'],objects],

@@ -492,7 +492,29 @@ all 约 −495 ps。reg2reg 约 −316 ps，ram_in 约 −454 ps，in2out 约 �
 
 点选“140 / 70 ps”，再自己算一遍。两项补偿分别为 7 和 14 ps，得到 +3 和 +1 ps。这里改变的是模型里的共同段假设，不能据此承诺改树就能获得相同收益。真实改树会牵动分支延迟、负载、转换时间和其他端点。
 
-**回到报告核对。** 在 full_clock 里从源头逐级比较 Launch 和 Capture 的时钟单元、引脚及边沿，找到最后一个共同点，再核对 CPPR 或 Clock Pessimism 修正行。若最终 Slack 已含修正，别再加一次。CPPR 不会消除真实线延迟、库要求或抖动。参见 [AMD UG906 公共时钟段的计算](https://docs.amd.com/r/en-US/ug906-vivado-design-analysis/Clock-Pessimism-Removal) 和 [Intel Timing Analyzer 指南](https://www.intel.com/programmable/technical-pdfs/683243.pdf#page=17)。
+#### 5.8.1 Last Common Point · 两路时钟从哪儿开始分开？
+
+取一条 FF1 发数据、FF2 收数据的路径。数据是从 FF1/Q 经过组合逻辑到 FF2/D。现在先把数据线放到一边，**只看时钟怎样到达 FF1/CK 和 FF2/CK**。前者叫发射时钟（Launch），后者叫捕获时钟（Capture）。
+
+两路时钟从同一个源出发，先通过同一批缓冲器，随后各走各的分支。在普通、同源同边沿的树形时钟网络里，沿两条时钟路径从源头开始对照，分开之前最后共同经过的引脚，就是要找的 **Last Common Point（最后公共点）**。两路一起经过的整段叫 Common Path（公共路径）。
+
+:::querylab common
+FF1 和 FF2 共用 U0/Z、U1/Z，在 U1/Z 后分开。把捕获端换成 FF3，两路只共同经过 U0/Z。图中只画时钟，未画数据路径。
+:::
+
+**跟图做一次。** 先选 FF1 → FF2，用手指从 CLK 顺着两条线走。到 U1/Z 时还在同一个实例的同一个引脚上，此后分别经过 UL/Z 和 UC/Z。现在只把捕获端换成 FF3。FF3 的时钟从 U0/Z 就离开了，最后公共点也跟着变成 U0/Z。**公共点属于这对发射和捕获路径。** 只报一个时钟名，无法给整棵树指定唯一的最后公共点。
+
+| 在报告里找什么 | 回答的问题 | 本图第一对寄存器 |
+|---|---|---|
+| Common point | 最后共同经过哪只脚？ | U1/Z |
+| Common path | 哪一段延迟两路共用？ | CLK 到 U1/Z 的那段 |
+| CPPR Adjustment | 工具消除了多少重复的悲观量？ | 需要看早晚延迟和分析条件，单看树形图算不出 |
+
+**为什么要找这个点？** 假设做 Setup 检查时，工具把同一段电路在发射侧按 105 ps 计算，在捕获侧按 95 ps 计算。这样发射晚了、捕获早了，留给数据的时间就凭空少了 10 ps。如果这 10 ps 在当前模型下可以全部消除，原先 −6 ps 的裕量就变成 +4 ps。电路里的信号没有因此跑快，改变的是分析对共用部分的计时方式。
+
+实际设计可能有反相、生成时钟、门控或重汇合。逐行对齐能找到候选点，最后还要核对两侧边沿、分析视图与工具采用的公共点。到[第 22 课实操](/lesson/03-51-innovus-lesson20/#practice)用真实报告区分公共点名称、修正量和最后的 Slack。
+
+参见 [AMD UG906 公共时钟段的计算](https://docs.amd.com/r/en-US/ug906-vivado-design-analysis/Clock-Pessimism-Removal) 和 [Intel Timing Analyzer 指南](https://www.intel.com/programmable/technical-pdfs/683243.pdf#page=17)。
 
 接下来用[第 23 课的三种互卡图](/lesson/03-52-innovus-lesson21/#concept)判断，要查的是数据支路、库单元，还是时钟网络。
 
@@ -1092,6 +1114,8 @@ puts [get_object_name $found] ;# 核对多出来的是哪个起点，再对照 M
 :::
 
 :::quiz
+FF1 和 FF2 在 U1/Z 分开，换成 FF1 和 FF3 后还一定是 U1/Z 吗？|不一定。要看新的两条时钟路径。图中 FF3 在 U0/Z 就已分开。
+Common point 和 CPPR Adjustment 分别回答什么？|前者给出两条时钟路径最后共用的位置，后者给出本次分析修正的时间量。
 想查谁能把数据送到 D，用哪个方向？|用 all_fanin -to 指定 D。只要有效起点时加 -startpoints_only，查看中间门时去掉它。
 怎样判断一只共享驱动加延时会影响哪些分支？|从输出用 all_fanout -from 配合 -endpoints_only 查下游，再对各支分别报告 Setup 和 Hold。
 限制八级后没看到远端寄存器，能断定它没连吗？|不能。检查深度、视图、起止对象和禁用弧，再用网表连接核对。

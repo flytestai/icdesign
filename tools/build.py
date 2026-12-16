@@ -437,7 +437,7 @@ def render_block(name, arg, body):
             raise ValueError("未知存储器路径练习")
         return f'<div class="memory-lab" data-demo="{arg}">{esc(" ".join(body).strip())}</div>'
     if name == "querylab":
-        if arg not in ("objects", "crossing", "slack", "stages", "loads", "cones"):
+        if arg not in ("objects", "crossing", "slack", "stages", "loads", "cones", "common", "latch"):
             raise ValueError("未知 Innovus 查询练习")
         return f'<div class="query-lab" data-demo="{arg}">{esc(" ".join(body).strip())}</div>'
     if name == "drvlab":

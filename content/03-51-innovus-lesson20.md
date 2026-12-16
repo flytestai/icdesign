@@ -366,31 +366,80 @@ CTS 后时序结果可能与 Pre-CTS 有差异。若负 Slack 突然明显变差
 - 是否启用了正确的 CPPR / OCV / AOCV。
 - 是否有错误的 Source Latency 或跨时钟约束。
 
-#### 跟做 · 从完整时钟路径里找到 CPPR
+#### 跟做 · 在报告里找 Last Common Point，核算 CPPR
 
-回到[第 17 课的 100 ps 公共时钟段](/lesson/03-46-innovus-lesson15/#concept)。这一次，先弄清报告里哪些时钟单元真的共用，再看工具已经修正了多少。请使用已建树、时钟传播和分析视图都已确认的快照。
+[第 17 课的时钟树](/lesson/03-46-innovus-lesson15/#concept)上，两条时钟到 U1/Z 才分开。现在用报告找这个位置。先在已建树的工程中确认传播时钟、分析视图、检查类型和时间单位。下面的 FF1、FF2 是练习名，截图另有一条锁存器路径，两者不能混用。
 
-**第一步，固定观察对象。** 从时序汇总选一条同一时钟下的 reg2reg 路径，记下 View、检查类型、起点、终点和时间单位。下面摘取 leon 报告命令的常用选项，每类先看少量完整路径。两份报告的最差路径可能不同，比较前要匹配端点和边沿。
+**第一步 · 让 Innovus 把公共点打印出来。** 注意拼写是 `cppr_point`。先用本机帮助核实版本和 UI 支持情况。下面是查看一份完整报告的最短写法。
 
 ```tcl
-report_timing -path_type full_clock -net -check_type setup -max_paths 3 ;# 展开发射和捕获时钟，观察建立检查的晚数据与早捕获。
-report_timing -path_type full_clock -net -check_type hold -max_paths 3 ;# 单独查看保持检查，核对早数据和晚捕获对应的实际边沿。
+report_timing -help ;# 核实本版支持的 debug 选项和完整时钟路径格式。
+report_timing -debug cppr_point -path_type full_clock ;# 在报告中查看公共点，同时展开两侧时钟路径。
 ```
 
-**第二步，把两条时钟路径逐行对齐。** 从源头开始比完整实例路径、引脚与边沿。若发射侧为 CLK → U0/Z → U1/Z → UL/Z → FF1/CK，捕获侧为 CLK → U0/Z → U1/Z → UC/Z → FF2/CK，最后共同经过的候选点是 U1/Z。即使 UL 和 UC 的 Cell Type 都是 CLKBUF，也不能把两个实例当成同一个。公共点最终以工具判定为准。
+`-debug cppr_point` 控制公共点信息的显示。`-path_type full_clock` 展开发射和捕获两条时钟路径，方便逐行复核。**多打印一行不会改变时钟树，也不会替你打开 CPPR 分析。** 参见 [Cadence 报告表头说明中的 Common point 示例](https://www.scribd.com/document/983634410/Explanation-of-Various-Terms-Reported-in-the-Header-Section-of-Report-timing-Output-2)。
 
-**第三步，看修正项出现在哪里。** 在完整报告的时钟路径、要求时间或汇总区找 CPPR、Clock Pessimism Removal 等字段。报告可能把修正并入其他项。以下为手算核对表，字段排列和正负号以本机报告为准。
+**第二步 · 把同一对寄存器固定下来。** 全局最差的 Setup 和 Hold 很可能来自两条不同的路径。先从真实报告换入发射时钟脚和捕获数据脚，再核对两次报告的有效边沿与中间逻辑。示例假设同一对触发器有有效检查，Setup、Hold 分别使用项目对应的有效视图。
 
-| 记录项 | 第 17 课示例 | 在自己的报告里怎样核对 |
-|---|---|---|
-| 公共段 | 到 U1/Z 为止 | 核对共同节点和边沿，不把分叉后的线延迟一起算进去 |
-| 早晚差 | 0.105 ns − 0.095 ns ＝ 0.010 ns | 先把 ns 换成 ps，确认是 10 ps |
-| 修正前后 | −6 ps → +4 ps | 看修正是否已包含在 Required Time 或 Slack 中，最终值只取一次 |
-| 实际处理 | 本例 Setup 转为非负 | 继续核对该路径 Hold、其他视图和项目所需裕量 |
+```tcl
+set launch_ck [get_pins {FF1/CK}] ;# 取发射触发器时钟脚，用实际库名替换 CK。
+set capture_d [get_pins {FF2/D}] ;# 时序路径的目标是捕获数据脚，报告中另查对应的 FF2/CK。
+if {[sizeof_collection $launch_ck] != 1} {error "核对发射时钟脚"} ;# 防止空集合或误选多只寄存器。
+if {[sizeof_collection $capture_d] != 1} {error "核对捕获数据脚"} ;# 确认目标唯一再出报告。
+report_timing -from $launch_ck -to $capture_d -check_type setup -debug cppr_point -path_type full_clock -net -max_paths 1 ;# 查看这一对的建立检查与公共点。
+report_timing -from $launch_ck -to $capture_d -check_type hold -debug cppr_point -path_type full_clock -net -max_paths 1 ;# 对照保持检查，另记视图、边沿与实际修正。
+```
 
-**第四步，遇到 0 或没找到字段。** 先确认显示的是完整时钟路径，再检查时钟是否传播、是否确有可修正的公共段、两边是否存在有效的早晚差异、当前视图的 CPPR 设置及报告格式。字段没显示不能直接推断功能关闭。不要为了让数字更好看而切换签核条件。
+**第三步 · 对齐时钟路径。** 在两段 Clock Path 中从上往下对照完整层次名、引脚和转换方向。下面是教学示例，不是对截图遮挡内容的猜测。
 
-**交付练习**　用一行记录写下“分析视图、Setup 或 Hold、发射与捕获端、最后共同节点、修正量、最终 Slack”。未找到证据的项填“待核实”，不要用本课算例代填。
+| 沿时钟传播顺序 | Launch 到 FF1/CK | Capture 到 FF2/CK | 怎么判断 |
+|---|---|---|---|
+| ① 时钟源 | CLK | CLK | 先对齐参考边沿 |
+| ② 公共缓冲器 | U0/Z | U0/Z | 仍然共用 |
+| ③ 最后公共点 | U1/Z | U1/Z | 记录完整引脚名，再和 Common point 行对照 |
+| ④ 分支 | UL/Z | UC/Z | 即使型号相同，已经是不同实例 |
+| ⑤ 接收时钟的脚 | FF1/CK | FF2/CK | 分别记录两侧到达时间 |
+
+#### 读原图 · Common point、借时和 0.000 怎么看？
+
+:::fig stage3-last-common-latch.png | 原始报告，点击可放大。① 公共点名称已遮挡。② 此次借时。③ CPPR 修正。④ 最终裕量。下方可切换高清排版逐项核对。
+53,33
+51,52.5
+51,62.5
+51,82.5
+:::
+
+:::querylab latch
+按原图显示精度，30.351 + 2.174 + 0.000 + 0.010 − 0.350 = 32.185。报告的 Required Time 和 Arrival Time 均为 32.184，Slack Time 显示 0.000。手算与报告末位差 0.001。
+:::
+
+1. **先看标题和边沿。** `MET Latch Borrowed Time Check` 表示这条锁存器借时检查在报告中通过。两行 `trailing edge` 表明这里标出的是下降沿。`Analysis View: setup` 中 setup 是视图名称。橙条挡住了 Common point 的值，凭这张图无法认出具体引脚。
+2. **再看借时。** 锁存器在透明窗口内允许输入变化传到输出。这里的 `Time Borrowed = 2.174` 表示本次借用的时间，后一级可能因此少了可用时间，要接着查下一级路径。它和 CPPR 的来源不同。
+3. **找到修正量。** `CPPR Adjustment = +0.010` 已经参与本报告的要求时间计算。原图未显示时间单位。只有确认单位为 ns 时，0.010 才等于 10 ps。它既不表示公共段总延迟，也不表示两端的 Skew。
+4. **最后看结果。** 报告给出 Required Time 和 Arrival Time 都是 32.184。按显示值相减为 0.000，与 Slack Time 一致。这道借时检查没有显示出正余量，不能由此推断后一级通过或整个设计已收敛。
+
+**自己拿计算器按一遍，会多出 0.001。** 按截图每行显示的三位小数，30.351 + 2.174 + 0.000 + 0.010 − 0.350 = **32.185**。与报告中的 **32.184** 差一个末位。各行独立取舍小数就可能出现这样的差别，单凭截图无法确认具体原因。保留报告原值，回到同一视图用更高显示精度的原始报告核对，检查是否还有未展开的项。不要把 Slack 改成 +0.001，也不要再加一次 0.010。
+
+#### 换到 PrimeTime，怎样查同一个位置？
+
+有些 PT 报告格式会直接列出公共点。不要假定每个版本的默认 `report_timing` 都有固定名称的 Last Common Point 行。先读完整时钟路径。需要专门核实公共节点以及 CRPR（Clock Reconvergence Pessimism Removal）时，可用 `report_crpr`。在这个触发器例子里，两端都传时钟脚。
+
+```tcl
+report_timing -from [get_pins {FF1/CK}] -to [get_pins {FF2/D}] -path_type full_clock_expanded -delay_type max -max_paths 1 ;# PT 中展开最大延时路径和时钟来源。
+report_crpr -from [get_pins {FF1/CK}] -to [get_pins {FF2/CK}] -setup ;# PT 专项报告使用发射和捕获时钟脚，查看建立检查的公共节点。
+```
+
+若同一脚可由多个时钟驱动，按本机帮助进一步指定实际时钟和边沿。参考 [PrimeTime User Guide 的 report_crpr 用例](https://picture.iczhiku.com/resource/eetop/SykdfdRlrLPEQBBX.pdf#page=299)。跨工具比较时先对齐时钟、边沿、场景、寄生参数及分析设置。
+
+**三个常见现象，分开处理。**
+
+| 现象 | 优先检查 |
+|---|---|
+| 找不到 Common point 行 | 先看本机帮助、报告选项和完整时钟路径是否展开。字段没打印不代表没有公共段 |
+| Common point 显示 NA | 核实是否有可比较的时钟源、传播路径及有效公共节点，确认是否为预期检查 |
+| 有公共点，修正却为 0 | 查该段早晚差、边沿、CPPR 配置、分析模型和显示精度。不能仅凭零值判定时钟树异常 |
+
+**交付练习**　写下 View、检查类型、发射与捕获边沿、最后公共引脚、修正量及单位、最终 Slack。只用这张图时，公共引脚填“已遮挡”，时间单位填“待核实”。到[第 28 课](/lesson/03-57-innovus-lesson26/#concept)再判断移动哪个缓冲器可能改变两端的相对时间。
 
 #### 9.4 Post-CTS 优化命令
 
@@ -618,8 +667,11 @@ saveDesign data/pre_cts_backup.enc
 
 
 :::quiz
+Innovus 看公共点要写 copy_point 还是 cppr_point？|写 report_timing -debug cppr_point -path_type full_clock。先核对本机帮助，显示公共点和启用分析是两回事。
+原图的 2.174 和 0.010 哪个是公共路径修正？|0.010 是 CPPR Adjustment，2.174 是 Time Borrowed。原图没有显示时间单位。
+手算得到 32.185，能把截图的 Slack 改成 +0.001 吗？|不能。原始报告的要求时间和到达时间都显示 32.184，Slack 显示 0.000。应核对更高精度的报告。
+用 PT 的 report_crpr 检查这对触发器时，捕获端给 D 还是 CK？|本例的专项检查用 FF2/CK。普通数据时序报告的终点才是 FF2/D。
 发射侧 UL 和捕获侧 UC 都是 CLKBUF，它们构成公共时钟段吗？|同型号不足以判定共用。要核对完整实例、引脚、连线、边沿和工具判定的公共点。
-Post-CTS 报告中没有显示 CPPR 数值，先查哪几项？|先看完整时钟路径、传播状态、公共段和早晚差，再核对活动视图设置及报告格式。
 :::
 
 :::check
