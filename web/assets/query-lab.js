@@ -131,7 +131,51 @@
     const msg=['原图只露出字段名。setup 是分析视图，无法据此知道公共引脚的位置。','借时为 2.174，来自锁存器透明窗口。还要检查后一级的可用时间。','CPPR 加回 0.010，不确定度扣除 0.350。两项已经计入报告，不要重复相加。','报告显示 32.184 − 32.184 = 0.000。逐行复算有 0.001 的末位差，需查更高精度报告。'][i];
     return [svg(376,g,msg),msg];
   }
+  function ecf(i){
+    const [launch,capture]=[[0,0],[260,190],[270,190]][i];
+    const skew=capture-launch, slack=40+skew;
+    const sign=v=>v<0?'−'+(-v):v>0?'+'+v:'0';
+    const color=slack<0?orange:teal;
+    let g=text(180,23,['理想时钟 · 两端同时到达','ECF · 初步树预估','正式 CTS · 传播时钟'][i],ink,15);
+    g+=text(180,45,'同一对寄存器的网络延迟（ps）',ink,12);
+    for(let v=0;v<=300;v+=100){
+      const x=94+0.7*v;
+      g+=line('M'+x+' 70 V151',pale,1)+text(x,65,String(v),ink,11);
+    }
+    [launch,capture].forEach((v,j)=>{
+      const y=79+j*42,c=j?teal:'#305a9f';
+      g+=text(9,y+15,j?'FF2 捕获':'FF1 发射',ink,13,'start');
+      g+=box(94,y,Math.max(3,v*.7),20,c,2)+text(348,y+15,String(v),c,14,'end');
+    });
+    g+=text(180,174,'捕获 − 发射 = '+capture+' − '+launch+' = '+sign(skew)+' ps');
+    g+=box(10,187,340,45,slack<0?'#fff1e5':'#e2f5ef');
+    g+=text(180,215,'Setup Slack   40 '+(skew<0?'− '+(-skew):'+ 0')+' = '+sign(slack)+' ps',color,16);
+    const msg=['示例把两端的网络延迟都设为零。固定数据路径下，建立裕量还剩 40 ps。','捕获端比发射端早 70 ps，提前暴露了 30 ps 的缺口。现在查路径和单元位置。','偏斜为 −80 ps，最终差 40 ps。ECF 的预估只偏差 10 ps，但路径仍需修复。'][i];
+    return [svg(244,g,msg),msg];
+  }
+  function gatepaths(i){
+    const muted='#9aadb9', colors=[0,1,2].map(j=>i===j?[orange,'#305a9f',teal][j]:muted);
+    const block=(x,y,w,label,c)=>box(x,y,w,32,c)+text(x+w/2,y+21,label,'white',13);
+    const arrow=(d,x,y,c)=>line(d,c,3)+line('M'+(x-6)+' '+(y-5)+' l6 5 -6 5',c,2);
+    const [en,ck,out]=colors;
+    let g=text(180,22,'门控时钟 · 同一只 ICG 的三条连接',ink,15);
+    g+=block(62,51,84,'控制 FF',ink)+text(157,58,'Q',ink,12);
+    g+=arrow('M146 67 H192 V119 H211',211,119,en);
+    g+=text(21,178,'CLK',ink,12)+arrow('M40 174 H211',211,174,ck);
+    g+=arrow('M51 174 V67 H62',62,67,ck)+text(76,103,'CK',ink,12);
+    g+=box(211,100,82,94,ink)+text(228,124,'EN','white')+text(228,179,'CK','white')+text(270,151,'GCK','white');
+    g+=text(251,91,'ICG',ink,13);
+    g+=line('M293 146 H325 V225 H53',out,3);
+    [53,177,301].forEach(x=>{
+      g+=line('M'+x+' 225 v22 m-5 -6 l5 6 5 -6',out,2)+block(x-44,248,88,'下游 FF/CK',ink);
+    });
+    g+=text(140,211,['使能要按时稳定','核对门控检查的参考沿','检查下游负载和线长'][i],colors[i],14);
+    const msg=['橙色是控制寄存器发出的使能数据，终点是 EN。先核对译码逻辑和线延迟。','蓝色时钟分别到发射寄存器和 ICG 的 CK。预估两端到达差，有助于提前发现门控风险。','绿色是门控后的时钟。向控制寄存器移动 ICG 可能让这些下游分支更长。'][i];
+    return [svg(293,g,msg),msg];
+  }
   const demos={
+    ecf:['为什么布局过了，建树后却没过？',['理想时钟','ECF 预估','正式 CTS'],ecf],
+    gatepaths:['一眼分清 EN、CK 和 GCK',['使能数据','参考时钟','下游时钟'],gatepaths],
     common:['哪一个引脚是最后公共点？',['FF1 → FF2','FF1 → FF3'],common],
     latch:['原报告高清对照',['① 公共点','② 借时','③ 修正','④ 裕量'],latch],
     loads:['同一个 Q，为什么会数出 1 和 4？',['直接负载','可达终点'],loads],

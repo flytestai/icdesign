@@ -122,7 +122,18 @@ CCOpt 的第一个阶段：把物理位置相近、可以共用 buffer 的 sink 
 
 ### 四、运行前：加载 Post-CTS 约束并确认时序模式
 
-CTS 需要使用目标 Post-CTS 的约束，但在调用 CCOpt 之前，时钟仍应处于 Ideal Clock 分析模式。
+下面沿用经典 CCOpt 项目，在调用前准备目标约束并检查所需的理想时钟分析模式。即使有 ECF 初步树和引脚延迟，也不能据此断定已启用最终传播时钟。
+
+#### ECF 交接 · 初步树已经有 Buffer，为什么还要做 CTS？
+
+初步树解决“布局时要给时钟留多少空间、哪些路径可能变差”。正式 CTS 还要落实分支结构、缓冲级数、平衡、布线和电气检查。以经典 ECF → `ccopt_design` 为例，正式建树时可以移除初步时钟单元并重新构建。**要追踪的是目标和结果，不要求新树继续使用原先的实例名。**
+
+1. **恢复后先核对。** 检查与[第 18 课交接记录](/lesson/03-47-innovus-lesson16/#concept)对应的 Run ID、模式、Spec、时钟源、Skew Group 和引脚延迟。若从独立会话恢复，抽几个已记录的 Sink，对照日志确认目标仍在。
+2. **审查旧脚本。** 在布局与正式建树之间，如果看到 `delete_ccopt_clock_tree_spec`、`reset_ccopt_config` 或 `reset_cts_config`，先查它会清掉什么。不能把普通流程中“删掉再建”的片段原样套进 ECF。若确需重定义时钟，应依照本版本支持的流程重新建立并验证相关目标。
+3. **只走工程选定的一条正式建树流程。** 完整 CCOpt 与仅做 CTS 的命令范围不同。早期启用了 Useful Skew 也不能说明 `ccopt_design -cts` 自动包含全部并发优化。使用新版 PODV2 流程时，先核对工程要求的 `clock_opt_design` 入口，避免串跑两套流程。
+4. **建树后确认。** 用本课下方的树、Skew Group 与时序报告复核传播时钟。回看同一条 reg2reg 和同一条 reg2ICG 路径，检查实际到达、Setup、Hold 和拥塞。早期虚拟平衡量不能再手工叠加到传播时钟上。
+
+**增量布局也要保留上下文。** [Innovus 23.10 用户指南第 795～796 页](https://www.scribd.com/document/1053937677/795-796)说明，在对应的 ECF 流程中，增量布局可以复用已有早期树并调整虚拟延迟。中途删除 Spec 可能丢失已有 Useful Skew 信息。若第一次运行就没有有效树，不能指望只跑增量自动补齐。
 
 #### 4.1 为什么需要 Post-CTS SDC？
 
@@ -352,9 +363,9 @@ timeDesign -postCTS -hold \
 
 | 项目 | Pre-CTS | Post-CTS |
 |---|---|---|
-| Clock Model | Ideal Clock | Propagated Clock |
-| Clock Arrival | 理想假设 / 指定 Latency | 真实 Clock Buffer + Wire Delay |
-| Clock Skew | 未体现真实时钟树 Skew | 体现实际时钟到达差异 |
+| Clock Model | 理想时钟，可带 ECF 标注 | 传播时钟 |
+| Clock Arrival | 理想假设、指定 Latency 或早期树估计 | 真实 Clock Buffer + Wire Delay |
+| Clock Skew | 可估计偏斜，仍需正式建树复核 | 体现实际时钟到达差异 |
 | Setup / Hold | 阶段性预估 | 基于实际时钟网络重新评估 |
 
 CTS 后时序结果可能与 Pre-CTS 有差异。若负 Slack 突然明显变差，优先检查：
@@ -667,6 +678,7 @@ saveDesign data/pre_cts_backup.enc
 
 
 :::quiz
+经典 ECF 流程进 CTS 前为什么不直接重置 CCOpt？|重置可能清掉引脚插入延迟等早期优化结果。先查当前规范、有效角和关键引脚，按版本支持的流程承接。
 Innovus 看公共点要写 copy_point 还是 cppr_point？|写 report_timing -debug cppr_point -path_type full_clock。先核对本机帮助，显示公共点和启用分析是两回事。
 原图的 2.174 和 0.010 哪个是公共路径修正？|0.010 是 CPPR Adjustment，2.174 是 Time Borrowed。原图没有显示时间单位。
 手算得到 32.185，能把截图的 Slack 改成 +0.001 吗？|不能。原始报告的要求时间和到达时间都显示 32.184，Slack 显示 0.000。应核对更高精度的报告。

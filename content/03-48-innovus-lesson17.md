@@ -43,7 +43,7 @@ summary: Placement 阶段已经把标准单元放到了 Core 内，但时钟网�
 
 | 阶段 | 时钟网络状态 | 主要关注 |
 |---|---|---|
-| Placement / Pre-CTS | 通常采用 Ideal Clock 或项目指定的理想时钟模型 | 数据路径、布局、预估时序 |
+| Placement / Pre-CTS | 可采用 Ideal Clock，ECF 可提前建初步树并标注延迟 | 数据路径、布局、预估时序 |
 | CTS / CCOpt | 插入 Clock Buffer / Inverter，形成实际时钟树 | Insertion Delay、Skew、Transition、Clock Tree Area |
 | Post-CTS Optimization | 基于 Propagated Clock 优化 Setup / Hold 与 DRV | 真实时钟到达时间、Skew、Setup / Hold |
 | Route / Post-Route | 时钟与数据网络进一步详细布线并提取寄生 | 实际 RC、SI、DRC、最终时序 |
@@ -87,6 +87,22 @@ summary: Placement 阶段已经把标准单元放到了 Core 内，但时钟网�
 一个时钟树可以有多个时钟、多个 Generated Clock、多个 Clock Gate 和多个 Skew Group。CTS 需要根据 SDC 和时钟逻辑结构识别哪些 Pin 属于 Clock Tree Graph，哪些是需要平衡的 Sink。
 
 **不要混淆** Clock Gate 的输入时钟 Pin 可能位于树的中间；它的输出继续驱动下游 Sink。Clock Gate 不是普通数据逻辑门，必须由正确的时钟约束和门控检查支持。
+
+#### 门控实战 · reg2ICG 到底在查哪根线？
+
+集成时钟门控单元 ICG 像一个控制下游时钟是否放行的开关。时钟从 `ICG/CK` 进入，使能数据从 `ICG/EN` 进入，放行后的时钟从 `ICG/GCK` 输出。不同库可能把这些脚叫 CLK、E、GCK 等，先查库定义。
+
+:::querylab gatepaths
+控制寄存器的 Q 经逻辑送到 ICG/EN，时钟源经时钟分支送到 ICG/CK。ICG/GCK 驱动下游寄存器的时钟脚。EN 属于使能检查，不能当作时钟树接收脚来估到达时间。
+:::
+
+**从图上分三次看。**
+
+1. 选“使能数据”。从控制寄存器 Q 到 EN 是数据路径。使能必须在库规定的时钟检查窗口内稳定，避免产生错误的时钟脉冲。先看报告里的 gating setup 或 hold、有效边沿和模式。
+2. 选“参考时钟”。比较发射寄存器的 CK 和门控单元的 CK。使能线长度没变，若参考时钟比预计早到，某些门控建立检查也会变紧。具体关系以这颗 ICG 的库弧为准。ECF 提前估计的是相关时钟脚的到达时间。
+3. 选“下游时钟”。从 GCK 出来的分支去驱动一簇寄存器。把 ICG 往上游移动，也许缩短了 EN 走线，却可能增加下游线长、缓冲级数或通道拥塞。
+
+**怎么决定要不要挪 ICG？** 对比原位置和一个候选位置。先看 EN 的数据延迟，再查两侧时钟到达差、下游分布与转换时间。若真正的瓶颈在使能译码级数，单纯移动门控单元帮助有限。功能、扫描使能和测试模式都要复核，不能把功能模式下关闭的分支当作所有模式都不工作。
 
 ### 三、Top / Trunk / Leaf：时钟网络层级
 
@@ -371,6 +387,7 @@ Cadence 建议即使 Setup Slack 已关闭，也要检查 Skew Group 最大 Inse
 
 
 :::quiz
+ICG 的 EN 和 CK 哪个接收使能数据？|EN 接收使能数据，CK 提供门控检查的参考时钟。还要看 GCK 分支上各个接收端。
 从 CLK 追六级得到的实例数，为什么不能当作整棵树的 Sink 数？|深度有限，实例里有中间级，单个实例也可能含多个引脚。树接收点回到 CTS 报告核实。
 图中 24 个 FF 接同一时钟，能凭虚线长短读出 Skew 吗？|不能。需检查实际时钟网络、负载和到达时间。
 只有 FF2 的时钟推迟 20 ps，FF1→FF2 和 FF2→FF3 的 Setup 怎样变？|其他量固定时前一段多 20 ps，后一段少 20 ps，因为 FF2 先作捕获端再作发射端。

@@ -594,9 +594,28 @@ setOptMode -usefulSkewCCOpt standard
 | standard | 允许 Post-CTS 优化对时钟树网络做局部修改 |
 | extreme | 并发优化时钟树和数据路径以改善 Setup；仅完整 ccopt_design 支持，运行时间显著增加 |
 
-Cadence 建议使用 extreme 前先确保 Ideal Mode Timing 质量较好，并考虑 Early Clock Flow。<Cite ref='turn221153view1'/>
+#### 开了 ECF，就一定会借时间吗？
 
-**重要提醒** Useful Skew 不是单纯把某个时钟故意延迟。所有调整都受每个 Sink 的 Delay Window、Setup / Hold、Skew Group 和 Insertion Delay 约束限制。
+ECF 决定是否在布局阶段提前搭树。Pre-CTS Useful Skew 决定布局优化能否利用时钟到达差重新分配时间。上面表格中的 `usefulSkewCCOpt` 管正式 CCOpt 阶段。三者要分开记录。
+
+下面按 [Innovus 19.11 用户指南第 488 页](https://qn1-next.xuetangonline.com/17315629791804.pdf#page=488)做四组对照，假设 Useful Skew 总开关允许，流程和其余设置一致。
+
+| ECF | Pre-CTS Useful Skew | 布局优化阶段能看到什么 |
+|---|---|---|
+| 关 | 关 | 不建早期树，也不进行这一阶段的有用偏斜优化 |
+| 关 | 开 | 不建早期树，使用该版本的传统预时钟偏斜方法 |
+| 开 | 关 | 建初步树，观察时钟单元和拥塞影响，关闭主动借时 |
+| 开 | 开 | 建初步树，允许 CCOpt 在理想模式下尝试有用偏斜 |
+
+**想分清收益来自哪里，先选两行。** 第一行对第三行，研究早期建树的影响。第三行对第四行，研究允许提前借时的额外影响。第二行对第四行虽然都允许借时，算法也变了，不能把差别全归给拥塞估计。
+
+```tcl
+setDesignMode -earlyClockFlow true ;# Legacy 试验，第三、四行均提前建树。
+setOptMode -usefulSkewPreCTS false ;# 本次选第三行，从同一基线另跑第四行时将本项改为 true。
+place_opt_design ;# 需先完成 CTS 设置，本段替代原先的布局调用。
+```
+
+在 Common UI 中核对 `design_early_clock_flow`、`opt_useful_skew_pre_cts` 和总开关 `opt_useful_skew`。参数允许优化，不保证每个接收端都获得非零调整。检查同一端点的引脚目标与实际延迟，连同前一级、后一级、短路径和其他角一起比较，再决定是否保留。
 
 ### 十、Useful Skew 的 Delay Window：为什么不能任意移动时钟？
 
@@ -938,6 +957,10 @@ puts "CCOPT CLOCK TREE OPTIMIZATION FINISHED: $run_id"
 **做法**：优化前后做**四项对比**（skew、latency、buffer 数、面积），确认是「真的变好」而不是「拆东墙补西墙」。
 :::
 
+
+:::quiz
+只想验证早期树对拥塞的影响，怎样选两组？|两组都关 Pre-CTS Useful Skew，其他条件保持相同，只切换 ECF，再看同一区域的时钟资源、溢出与正式 CTS 后结果。
+:::
 
 :::check
 - 能说出三个优化目标及其冲突关系，懂得做取舍

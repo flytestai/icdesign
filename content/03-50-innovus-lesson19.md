@@ -512,6 +512,35 @@ set_ccopt_property target_skew 50ps \
 :::fig stage3-l19-7.png | 图 7：CCOpt Spec 文件片段示意图；不是 Innovus 实际运行生成的文件。
 :::
 
+#### 哪些设置要提前到 Place 之前？
+
+用[第 15 课的 ECF 分支](/lesson/03-44-innovus-lesson13/#practice)时，要把这一节的准备工作提前。**必须先准备好 CTS 配置**，至于是否需要手工导出一份 Spec 文件，要看工程如何管理内存中的时钟树规范。
+
+| 在工程里核对 | 漏掉后可能看到什么 |
+|---|---|
+| MMMC 模式、主时钟、生成时钟、门控和例外 | 一个门控组没有被追到，或者出现错误的跨时钟检查 |
+| 允许的 Buffer、Inverter、ICG 与禁止使用清单 | 工具可选的驱动不足，或者早期树和正式树用了不同的库单元 |
+| 时钟可用层、项目 NDR 与 Top、Trunk、Leaf 的 Route Type | 早期估算按普通线宽，正式树却需要更宽的通道 |
+| Skew Group、特殊接收脚、转换时间和偏斜要求 | 错误的接收端参与平衡，估出的延迟不具可比性 |
+
+**读懂两套脚本。** 以下沿用 leon 练习里的时钟缓冲器名，只展示配置位置。先用本机库和已审批清单替换。假设时钟和分析视图已加载，尚未创建 Spec。已由主流程管理这些属性时，直接审阅原脚本。下面两段只选其一，在布局优化之前执行。
+
+```tcl
+set clk_bufs {CLKBUFX6 CLKBUFX8 CLKBUFX12 CLKBUFX16} ;# Legacy 例子，只列示项目允许用于时钟的缓冲器。
+set_ccopt_property buffer_cells $clk_bufs ;# 交给 CCOpt，其他时钟单元和路线设置按项目加载。
+create_ccopt_clock_tree_spec ;# 直接在当前会话创建规范，已加载时跳过本行。
+```
+
+```tcl
+set clk_bufs {CLKBUFX6 CLKBUFX8 CLKBUFX12 CLKBUFX16} ;# Stylus 例子，先检查真实库中是否有这些单元。
+set_db cts_buffer_cells $clk_bufs ;# 这里使用 Common UI 的时钟缓冲器属性。
+create_clock_tree_spec ;# 在这一套界面中建立规范，不再执行上一段 Legacy 命令。
+```
+
+笔记里的 `cts_buffer_list`、`cts_inverter_list` 要核对本机属性。上述 Common UI 示例采用 `cts_buffer_cells`，反相器清单对应 `cts_inverter_cells`。是否允许反相器由时钟策略决定。不要套用未核对单位的 0.1、0.3 或任意金属宽度，也不要假设每条时钟线都要用同一个 NDR。
+
+**临时 Spec 和工程 Spec 怎么分？** 早期 [Cadence ECF 应用说明](https://studylib.net/doc/27484466/ecf) 描述过没有预存规范时，工具临时生成并在布局结束时清理规范的情况。日志里工具清理临时对象，和工程师中途手动重置已承接优化结果的配置，是两件不同的事。后者可能使引脚平衡信息丢失。使用导出文件的工程，下面演示另一种方式，不能接着上面重复创建。
+
 在完成 Route Type、NDR、Clock Cells、Transition / Skew 设置和时钟约束之后，生成 Clock Tree Specification。
 
 ```tcl
@@ -783,6 +812,7 @@ ccopt_design -check_prerequisites
 
 
 :::quiz
+ECF 必须先手工导出一份 Spec 文件吗？|要先把 CTS 配置准备好。规范可以由工程在内存建立或经核实后加载，不一定要手工导出文件。
 宏 CK 参考 300 ps，想提前 45 ps，引脚网络延迟一定要填负数吗？|本例目标为 255 ps，仍是正数。在指南所述转换条件下，对应引脚 insertion_delay 为 +45 ps。
 :::
 

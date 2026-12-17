@@ -6,7 +6,7 @@ title: 第 18 课时｜Placement 收尾、Pre-CTS 验收与 CTS 交接
 en: Lesson 18: Placement Closeout and CTS Handoff
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: 用五项指标验收 Place，检查理想时钟下的 Hold 风险，对比跨阶段 WNS，复核数据库恢复和交接。
+summary: 用五项指标验收 Place，比较普通布局与 ECF 的预估误差、Hold 风险和跨阶段 WNS，复核数据库恢复和交接。
 ---
 
 ## 第 18 课时｜Placement 收尾、Pre-CTS 验收与 CTS 交接 {#l18}
@@ -412,6 +412,27 @@ Place 阶段先确认最小延时视图、时钟关系、I/O 的 min 约束和�
 
 这组数字只用于练习。若只看两个阶段的 WNS，最差端点可能已经换了。复盘时同时保存**同一路径的变化**和**全组新出现的违例**。额外记录各阶段实际耗时、排队时间和线程数，下一轮据此安排提交。`make postroute` 是项目构建目标示例，使用前先看本项目的 Makefile、依赖和输出目录。
 
+#### ECF 版提前报了更多违例，应该退回普通版吗？
+
+先分清两件事。**预估准不准**，比较每个版本同一条路径从 Place 到 Post-CTS 差了多少。**设计有没有改善**，比较两版正式 CTS 后的路径、整组统计和物理代价。下面另开一组教学实验，B 版允许工具优化数据路径，和[第 15 课固定数据延迟的算例](/lesson/03-44-innovus-lesson13/#concept)分开记录。
+
+| 同一条路径，单位 ps | A 普通布局 | B 早期建树 |
+|---|---|---|
+| Place Setup Slack | +40 | −12 |
+| 正式 CTS 后 Setup Slack | −40 | −18 |
+| 两个阶段的绝对差 | 80 | 6 |
+| 正式 CTS 后 Hold Slack | +24 | −3 |
+
+**先做判断。** B 的 Setup 预测差距从 80 缩到 6 ps，建树后的 Setup 也改善了 22 ps。可它仍差 18 ps，而且 Hold 新增 3 ps 违例。可以把 B 留作继续排查的候选，不能说时序已通过，更不能只凭这条路径宣布整块设计受益。
+
+**实操记录单**　用相同的布局前数据库、工具版本、视图和项目约束启动两版。每版保留以下三组证据。
+
+1. **时钟与时序。** 保存 ECF 开关、Useful Skew 设置、Spec 来源、早期树日志以及有无延迟标注。记录固定起终点、有效边沿、数据路径和门控检查，同时比较各组 WNS、TNS 与违例端点数。遇到路径被改写或端点消失要单列说明。
+2. **物理资源。** 用相同图例、网格和层范围叠看两版热点。对同一条宏间通道记录横向和纵向溢出、局部密度、时钟单元数、时钟线长与引脚可达性。新热点若恰在 ICG 下游，按[第 19 课](/lesson/03-48-innovus-lesson17/#concept)区分使能路径和时钟分支。
+3. **正式结果。** 两版都跑到相同 CTS 检查点，按相同的 Post-CTS 约束比较。条件允许再追到 Post-Route，复核实际布通情况、DRC、提取后的 Setup/Hold、功耗、面积和全流程用时。没有测到的项写“未评估”。
+
+**没有 ECF 证据时怎么办？** 核对启动界面、开关设置是否晚于布局调用、Spec 和接收点是否有效、是否只恢复了旧数据库或只跑了增量步骤。先查日志，再决定重跑哪一步。
+
 ### 六、优化收敛：不能只看 WNS
 
 Cadence 建议在 Pre-CTS 优化过程中跟踪每个活动 Path Group 的 WNS / TNS 收敛、实例物理移动、Routing Congestion 和 DRV 修复收敛。
@@ -460,6 +481,27 @@ in2reg 的 Setup WNS 从 −48 ps 到 −186 ps，再到 −174 ps。第一次�
 - 对照 Tcl 报告，放大查看违反 Marker、Density Hotspot 和关键路径位置。
 
 原始截图没有载入设计，也没有展开任何菜单对话框。因此本课只标注真实菜单入口，不伪造 checkPlace、Timing Report 或 CTS 设置窗口。实际子菜单名称以 Innovus 20.10 本机界面为准。
+
+#### 7.2 实操 · 同一条路径分别出报告
+
+恢复 A 和 B 版各自的布局结果，在各自会话运行下面的只读查询。例子假设功能视图里有一条由上升沿触发的 FF1 → FF2 路径。把层次名换成第 15 课记录的真实对象。门控检查要另选 EN 端点，并核对报告标题中的检查类型。
+
+```tcl
+set src_ck [get_pins {FF1/CK}] ;# 找发射端的时钟脚，替换为设计中的实际引脚。
+set dst_d [get_pins {FF2/D}] ;# 固定接收端，不能直接比较两份最差路径榜首。
+if {[sizeof_collection $src_ck] != 1 || [sizeof_collection $dst_d] != 1} {error "请核对起终点"} ;# 查不到或多匹配时停止。
+report_timing -from $src_ck -to $dst_d -path_type full_clock -check_type setup -max_paths 1 ;# 读取当前分析条件下的建立检查。
+report_timing -from $src_ck -to $dst_d -path_type full_clock -check_type hold -max_paths 1 ;# 在有效的最小延迟视图下另查保持检查。
+reportCongestion -overflow ;# 按 Legacy 项目当前可用的布线估计检查溢出。
+```
+
+若只看到理想时钟延迟，回查优化日志中的 ECF 标注、保存时点和当前分析模式。报告中没有逐级时钟网络，不代表本轮没有建过初步树。缺少布线估计时先按项目流程生成估计，不能把空报告登记为零。
+
+**记录交接信息。** 下方“完整 Tcl”参考模板会读取变量 `run_clock_model`。先按日志核实本轮设置，再在同一会话中填写模型、开关和证据来源。不要把上一轮的值沿用到新数据库。
+
+```tcl
+# set run_clock_model {ECF on, preCTS useful skew off, Clock DAG checked in B.log} ;# 仅示范格式，改为本轮实查结果后再启用。
+```
 
 ### 八、完整 Tcl：Placement Final Review 验收脚本
 
@@ -586,8 +628,9 @@ puts $mf "top: $top_name"
 puts $mf "instance_count: [dbGet top.numInsts]"
 # 打印所示变量、提示或查询结果，供练习时核对。
 puts $mf "timing_stage: Pre-CTS"
-# 打印所示变量、提示或查询结果，供练习时核对。
-puts $mf "clock_assumption: Ideal Clock / project declared latency"
+set clk_model "未核实，交接前补齐" ;# 无证据时保留缺项，不把 ECF 版自动登记成普通理想时钟。
+if {[info exists run_clock_model]} {set clk_model $run_clock_model} ;# 由本次运行脚本提供已核实的时钟模型和开关状态。
+puts $mf "clock_assumption: $clk_model" ;# 交接时与日志、Spec 和活动视图一起复核。
 # 打印所示变量、提示或查询结果，供练习时核对。
 puts $mf "checkpoint: $chk_dir/accepted.enc"
 # 打印所示变量、提示或查询结果，供练习时核对。
@@ -708,7 +751,7 @@ placement_cts_handoff/
 - 每个活动 Setup View 的 WNS / TNS 和 Violating Paths 已审阅。
 - Max Transition / Max Capacitance / Max Fanout 等 DRV 达到当前阶段要求，例外已记录。
 - check_timing 和 Analysis Coverage 中的缺失约束、未测试检查和 Unconstrained Endpoints 已解释。
-- Pre-CTS Ideal Clock 假设、时钟 Latency / Uncertainty 和 Analysis View 已写入 Manifest。
+- Pre-CTS 时钟假设、ECF 与 Useful Skew 状态、时钟 Latency / Uncertainty 和 Analysis View 已写入 Manifest。
 - ENC、Netlist、DEF、SDC、MMMC、CTS Spec、模式和报告已归档。
 - 新会话恢复验证成功，报告与当前数据库一致。
 - 每个 Waiver 有范围、责任人、原因和批准；每个 NOT RUN 都明确标记。
@@ -789,6 +832,7 @@ placement_cts_handoff/
 
 
 :::quiz
+ECF 把预测差距从 80 ps 缩到 6 ps，就能签收吗？|还不能。实例中正式 CTS 后 Setup 仍差 18 ps，Hold 又差了 3 ps，还要查其他路径、拥塞与代价。
 同一组 WNS 在 CTS 后下降 138 ps，能证明同一条路径慢了 138 ps 吗？|不能。先固定视图并对比两个阶段的端点，分别跟踪原最差路径和新最差路径。
 理想时钟下两端同时到达，新数据最早 30 ps 到，旧数据要保持 40 ps。Hold 结果如何？|30 − 40 = −10 ps。先核查约束和短路径，建树后复查。
 预算为 WNS ≥ −100 ps，−80 ps 已经算签核通过吗？|只满足这次阶段预算，仍有 80 ps 负裕量。还要查其他组、视图和物理风险。
