@@ -6,7 +6,7 @@ title: 第 27 课时｜多时钟域、Generated Clock 与 Clock Gating
 en: Lesson 27: Multi-Clock, Generated Clock and Gating
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: 不同模块可能使用不同的时钟频率、相位和工作模式。
+summary: 从 PLL 输出追到分频器 Q，结合双波形核对父时钟、二分频、相位和门控检查，区分多时钟与异步跨域。
 ---
 
 ## 第 27 课时｜多时钟域、Generated Clock 与 Clock Gating {#l27}
@@ -57,94 +57,48 @@ Clock Domain 是由一个时钟约束所描述的时序区域。同一个 Clock 
 
 **关键区别** set_clock_groups 是时序约束，不是 CTS 的物理建树命令。错误地声明异步，可能把本来需要检查的跨时钟路径屏蔽掉。
 
-### 二、Primary Clock 与 Generated Clock
+### 二、沿着 PLL 的输出找到二分频时钟
 
-:::fig stage3-l25-2.png | 图 2：主时钟经过分频器产生派生时钟。
+假设在当前模块的分析边界，PLL 输出 UPLL0/CLKOUT 已经是已知的 100 MHz 参考。这里只把它作为主时钟起点。若上层还需要跟踪 PLL 与参考输入的相位关系，先检查已有的派生时钟定义和工具自动推导结果，避免重新定义覆盖它。
+
+**顺着电路读。** UPLL0/CLKOUT 接到分频触发器 UF0 的 CK。这个触发器把反相输出反馈给 D，每次有效上升沿 Q 都翻转一次。UF0/Q 再接下游寄存器的 CK。先假设复位释放后，图内第一个主时钟上升沿让 Q 从 0 变成 1。
+
+:::querylab sdcdivide
+CLKP 每 10 ns 上升一次。CLKPDIV2 在 0、20 ns 上升，在 10、30 ns 下降。若初始极性相反，上升沿改在 10 和 30 ns，周期仍为 20 ns。
 :::
 
-Primary Clock 通常来自芯片外部的时钟输入，或者在设计中被指定为基础时钟。Generated Clock 是由另一个时钟经过分频、倍频、相位调整等电路产生的时钟。
+**用手指沿着橙色竖线点三次。** 从 0 到 10 ns，分频输出只翻转了一次。到 20 ns 才出现第二个上升沿。所以 100 MHz 二分频后是 50 MHz。切到另一种初始极性，观察哪一拍发射、哪一拍接收。真实 CK→Q 延迟要看传播路径，不能直接用理想波形代替。
 
-#### 2.1 定义 Primary Clock
+### 三、Generated Clock 的定义和核对
 
-```tcl
-# 定义主时钟：名字、周期 2ns（500MHz）、占空比 50%
-# 第 1 行　在指定端口或对象上创建基础时钟。
-# 第 2 行　给主命令传入 -name 这一配置项。
-# 第 3 行　给主命令传入 -period 这一配置项。
-# 第 4 行　查询具体设计对象，并把查询结果作为前一选项的参数。
-create_clock \
-    -name clk_sys \
-    -period 10.0 \
-    [get_ports clk_sys]
-```
-
-这里 clk_sys 的周期是 10 ns，对应频率 100 MHz。
-
-#### 2.2 定义 Generated Clock
+以下约束对应图中第一种边沿关系，假设时间单位为 ns，分频器在该模式下始终按二分频运行，并且两个引脚名在网表中各匹配一个对象。
 
 ```tcl
-# 定义派生时钟：必须指明源时钟和分频比
-# 第 1 行　定义与源时钟相关的生成时钟。
-# 第 2 行　给主命令传入 -name 这一配置项。
-# 第 3 行　指定时钟或信号的来源端点。
-# 第 4 行　按给定倍率降低生成时钟频率。
-# 第 5 行　关联生成时钟所参考的源时钟。
-# 第 6 行　查询具体设计对象，并把查询结果作为前一选项的参数。
-create_generated_clock \
-    -name clk_div2 \
-    -source [get_pins u_div2/CK] \
-    -divide_by 2 \
-    -master_clock [get_clocks clk_sys] \
-    [get_pins u_div2/Q]
+create_clock -name CLKP -period 10 -waveform {0 5} [get_pins UPLL0/CLKOUT] ;# 在本例分析起点建立 10 ns 的基础时钟，5 ns 下降。
+create_generated_clock -name CLKPDIV2 -source [get_pins UPLL0/CLKOUT] -master_clock [get_clocks CLKP] -divide_by 2 [get_pins UF0/Q] ;# 从已知参考推导二分频，把派生时钟挂到真正送出时钟的 Q 脚。
 ```
 
-| 参数 | 作用 |
-|---|---|
-| -name | 派生时钟名称 |
-| -source | 派生时钟的源时钟 Pin |
-| -divide_by 2 | 二分频 |
-| -master_clock | 指定主时钟 |
-| u_div2/Q | 派生时钟输出 Pin |
+| 从命令中找 | 这个例子里是什么 | 查错方法 |
+|---|---|---|
+| `-source` | 参考时钟经过的物理点 UPLL0/CLKOUT | 沿连接确认它确实能到 UF0/CK，具体也可选符合工具要求的分频器输入时钟脚 |
+| `-master_clock` | 时钟对象 CLKP | 一个源点能到达多个时钟时，明确本模式以谁为准 |
+| `-divide_by 2` | 频率除以 2，周期乘以 2 | 用相邻两个同向沿复算 20 ns |
+| 命令最后的对象 | UF0/Q | 核实下游真把它当时钟用，别挂在普通数据输出上 |
 
-**Pin 名称提醒** CK、Q 是教学示例 Pin 名称。实际要根据你的 Liberty、网表和寄存器实例确认。Generated Clock 必须正确关联 Master Clock，不能随便定义成一个独立时钟。
-
-### 三、Generated Clock：分频、倍频与相位关系
-
-:::fig stage3-l25-3.png | 图 3：100 MHz 主时钟经二分频后得到 50 MHz 派生时钟。
-:::
-
-假设主时钟周期为 10 ns：
-
-F_master = 1 / 10 ns = 100 MHz
-
-二分频后：
-
-T_generated = 2 × 10 ns = 20 ns
-
-F_generated = 1 / 20 ns = 50 MHz
-
-#### 3.1 为什么只写 divide_by 还不够？
-
-实际 Generated Clock 可能存在相位偏移、非对称边沿、反相或多边沿关系。需要根据真实分频器 / 倍频器的工作方式，正确描述 Master Clock、Source、边沿和相位关系。
-
-#### 3.2 多时钟源时要特别注意 Master Clock
-
-如果同一个 Pin 可能有多个时钟到达，必须确保 Generated Clock 绑定到正确的 Master Clock。否则工具可能选择错误的源时钟，导致时钟路径和时序关系不正确。
+**动手排一次错。** 若报告显示 20 ns，却发现第一拍与预期错开 10 ns，先查复位后的初值、反相和分频电路的有效沿。按电路确定是否需要显式描述边沿或相位。若不同模式可以选择多个父时钟，核对各自的模式条件和同点多时钟设置。相位不确定时，需与设计人员确认启动协议和跨域处理，不要直接挑时序好看的那一拍。
 
 ```tcl
-# 查看当前设计中的 Clock 定义
-# 列出当前约束中的时钟及其定义。
-report_clocks
+report_clocks ;# 在目标视图核对 CLKP、CLKPDIV2 的周期、波形、源点和派生关系，再看跨域路径的实际发射与捕获沿。
 ```
 
-**不要把 ICG 当成分频器** Clock Gating 只是允许或屏蔽时钟脉冲，通常不改变主时钟的基本周期；Generated Clock 的 divide_by / multiply_by 则用于描述真正的频率或边沿变换。
+普通 ICG 允许或屏蔽脉冲。即使一次仿真正好每隔一拍放行一次，也不能据此把它当作固定二分频器。[二分频的两种参考源写法](https://docs.amd.com/r/2026.1-English/ug903-vivado-using-constraints/Example-One-Simple-Division-by-2?contentId=opJDOjwSc0FPWuKqe1f9eg)
 
 :::term Clock Domain | 时钟域
-由同一个时钟驱动的所有逻辑。跨时钟域的信号需要同步处理（否则亚稳态），后端要保证同域内平衡好、跨域关系不被打乱。
+同一时钟控制的时序逻辑集合。两个域有确定的边沿关系时可按关系做时序分析，异步跨域需配合对应的同步结构与 CDC 检查。
 :::
 
 :::term Clock Gating Cell | 门控单元
-用来「关掉某个模块的时钟」的单元（本质是个受控的与门/锁存器+与门）。模块不工作时关掉时钟，省下整条时钟线的翻转功耗——时钟网络通常占芯片总功耗的 20%~40%。
+根据使能放行或屏蔽时钟脉冲，减少下游不必要的翻转。节省多少功耗取决于负载、活动率和门控开销。
 :::
 
 :::term Gating Check | 门控检查
@@ -632,6 +586,7 @@ puts "MULTI-CLOCK CTS REVIEW FINISHED: $run_id"
 
 
 :::quiz
+两种二分频都是 50 MHz，就能共用相同的首个捕获沿吗？|还要核对父时钟、有效沿与复位初值。本例首个上升沿可能相差 10 ns。
 SE 选择 D 时，一定是正常工作模式吗？|不一定。典型扫描捕获也会从 D 采集响应，还要看测试控制和时钟脉冲。
 移位时门控后整支没有时钟，第一步查什么？|沿门控输入和输出核对传播，检查测试旁路、有效极性及模式约束。
 :::

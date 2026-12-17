@@ -6,7 +6,7 @@ title: 第 20 课时｜CTS 前置条件与时钟约束检查
 en: Lesson 20: CTS Prerequisites and Clock Constraint Checks
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: 检查 SDC、MMMC 和时钟接收脚。对照驱动档位、阈值电压与供电电压，结合 PPA 和 CCOpt 过滤结果选时钟单元。
+summary: 读懂 SDC 的七项检查，手算 25% 占空比和时钟不确定度。用虚拟时钟核对 I/O 最早、最晚时间，再检查 MMMC、接收脚与时钟单元。
 ---
 
 ## 第 20 课时｜CTS 前置条件与时钟约束检查 {#l20}
@@ -41,21 +41,27 @@ CTS 不是打开数据库就直接运行 ccopt_design。正式运行前，至少
 | Clock Cells | CTS 可用的 Buffer、Inverter、Clock Gate 已确认 |
 | Clock Plan | Clock Source、Sink、时钟域和目标已明确 |
 
-#### 1.1 为什么要先检查 SDC？
+#### 1.1 拿到 SDC，先读哪几行？
 
-假设设计中有两个时钟：clk_sys 是系统主时钟；clk_div2 是由分频触发器产生的二分频时钟。如果只定义 clk_sys，没有定义 clk_div2，工具就可能无法正确识别分频后的时钟域。
+SDC 全称 **Synopsys Design Constraints**，是把设计要求写给分析与实现工具的一组约束。网表告诉工具“谁连着谁”，SDC 补上“谁在什么时候发出、最迟什么时候必须收到”。部分流程还有面积、功耗等设计目标，支持范围看所用工具。CTS 前先把下面七项对清。
 
-- Clock Tree 的生成
-- Clock Sink 的识别
-- Skew Group 的划分
-- Setup / Hold 分析
-- CTS 后的时钟延迟计算
+| 检查顺序 | 在文件或报告里找 | 先问一句 |
+|---|---|---|
+| ① 单位 | 当前会话和库的时间、电容单位 | 0.05 是 50 ps 吗？只有以 ns 计时才成立 |
+| ② 电气上限 | `set_max_fanout`、`set_max_transition` | 时钟与数据的限值分别作用在哪些对象？扇出负载是否按库权重计？ |
+| ③ 输入驱动 | `set_driving_cell` 或 `set_input_transition` | 上游由哪个单元驱动，或者入口边沿有多快？时钟入口和数据口分开核实 |
+| ④ 输出负载 | `set_load` | 当前边界外还有多少接收脚和互连电容？避免与提取值重复 |
+| ⑤ 时钟 | `create_clock`、`create_generated_clock` | 名称、源点、周期、相位和有效沿对得上电路吗？ |
+| ⑥ 例外 | `set_multicycle_path`、`set_false_path` | 谁能证明这条路径可以晚几拍检查，或者确实无需做这项检查？ |
+| ⑦ 接口 | `set_input_delay`、`set_output_delay` | 输入何时到、输出给谁采，最早和最晚两种情况是否都覆盖？ |
+
+**区分两件事。** 输入转换时间描述一个电压边沿从低到高要多久，输入延迟描述这个边沿相对参考时钟何时抵达端口。只填前者，STA 仍然不知道数据什么时候来。输出负载和输出延迟也分别回答“带多重”和“何时得送到”。
 
 #### 1.2 CTS 前和 CTS 后的时钟模式
 
 | 阶段 | 时钟模式 | 说明 |
 |---|---|---|
-| Pre-CTS | Ideal Clock | 时钟网络尚未建立，通常使用理想时钟模型 |
+| Pre-CTS | Ideal Clock | 常用理想模型，若开启 ECF 需核对已有的早期时钟估计 |
 | Post-CTS | Propagated Clock | 已经建立实际时钟树，分析会考虑 Buffer 和 Clock Wire 的传播延迟 |
 
 **重要原则** CTS 前通常保持项目要求的 Ideal Clock 分析模式。CTS 完成后，再使用实际传播时钟进行分析。
@@ -72,61 +78,50 @@ SDC 里用来定义主时钟的命令。要写清三件事：时钟名（`-name`
 Jitter 描述时钟边沿相对理想位置的时间波动。Uncertainty 是项目在时序检查中留出的预算，可能包含抖动、尚未建模的偏斜和其他裕量。Setup 和 Hold 可以有不同的预算。
 :::
 
-### 二、SDC 主时钟：create_clock
+### 二、从一行 create_clock 读出完整波形
 
-create_clock 是整个 CTS 流程的基础命令之一。它告诉工具时钟从哪里进入、时钟名称、周期、上升沿和下降沿。
-
-#### 2.1 主时钟定义示例
-
-先在时钟源上选两个连续的同向边沿。第一次上升在 0 ns，下一次上升在 10 ns，周期就是 10 ns。频率 f＝1/T，若周期用 ns，频率用 MHz，就算 1000 ÷ 10 ＝ 100 MHz。中间的下降沿决定高电平结束的时刻。若占空比为 50%，它在 5 ns。上升到下降仅经过半个周期。
-
-现在换成项目示例的 2 ns 主时钟。以下命令假设当前时间单位是 ns，输入端口确实名为 clk_sys。
+下面按 ns 计时。不同小节为独立教学例子，在练习副本中选用对应约束，别把多个例子的时钟重复加载到项目 SDC 中。图中端口名为 SCLK，标准查询写成 `get_ports`。时钟对象另外取名 SYSCLK。
 
 ```tcl
-create_clock -name clk_sys -period 2.0 -waveform {0.0 1.0} [get_ports clk_sys] ;# 在输入端定义 500 MHz 主时钟，第 0 ns 上升、第 1 ns 下降、第 2 ns 再次上升。
+create_clock -name SYSCLK -period 20 -waveform {0 5} [get_ports SCLK] ;# 在 SCLK 上定义 SYSCLK，周期 20 ns，0 ns 上升，5 ns 下降。
 ```
 
-:::fig stage3-l18-1.png | 图 1 · 先找相邻上升沿的距离，再看高电平宽度。周期 2 ns，占空比 50%。
+:::querylab sdcwave
+SYSCLK 在 0 和 20 ns 上升，在 5 和 25 ns 下降。高电平 5 ns，低电平 15 ns。频率 50 MHz，占空比 25%。
 :::
 
-#### 2.2 从时钟定义找到发射沿和捕获沿
+#### 2.1 两个时间点怎么读？
 
-`-name` 是时钟对象名，`get_ports` 找到的是物理设计中的端口。两者可以同名，含义不同。`-waveform` 定义源时钟的上升和下降时刻，实际触发边沿由接收单元决定。
+先找相邻两个上升沿。周期 T ＝ 20 − 0 ＝ 20 ns，频率 f ＝ 1/T ＝ 1000 ÷ 20 ＝ **50 MHz**。再从第一个上升沿量到下降沿，高电平持续 5 − 0 ＝ 5 ns，占空比就是 5 ÷ 20 ＝ **25%**。
 
-| 时钟源边沿 | 常规同沿上升触发路径 | 上升发射、下降捕获路径举例 |
-|---|---|---|
-| 0 ns | 发射新值，同时检查这一拍的保持 | 发射新值 |
-| 1 ns | 下降沿，通常不会让正沿 DFF 采样 | 可能是用于 Setup 的捕获沿 |
-| 2 ns | 下一上升沿检查 Setup | 下一个发射沿 |
+切到 `{3 8}`，下降沿在 8 ns，高电平只持续 8 − 3 ＝ 5 ns。**Waveform 给的是边沿发生的时刻。** 本例的两个数字依次表示上升和下降，别把第二个数字直接当成高电平宽度。[create_clock 波形与对象参数](https://docs.amd.com/r/2024.1-English/ug835-vivado-tcl-commands/create_clock)
 
-同一个 2 ns 周期，有效边沿之间可用的时间未必都是 2 ns。实际检查时先确认路径两端的时钟、极性、相位与时序例外，再读 Arrival 和 Required。
+#### 2.2 为什么不能随手填 50%？
 
-#### 2.3 CTS 还需要关注哪些时钟约束？
+回到 `{0 5}`。在同源、无额外相移或例外时，上升发射到下一上升捕获有 20 ns，上升发射到下降捕获只有 5 ns，下降发射到下一上升捕获有 15 ns。若误写成 `{0 10}`，第二种关系会凭空多出 5 ns。还要检查高低脉宽，实际数据预算需继续计入 CK→Q、偏斜、库检查和不确定度。
+
+#### 2.3 抖动、偏斜和不确定度，分别看哪里？
+
+- **Jitter 看同一点的多拍。** 如果某个 CK 的上升沿原本应在 20.00 ns 到达，这次在 20.03 ns 到达，这一沿偏了 30 ps。PLL 和电源噪声都可能影响边沿，抖动也可能有周期性分量。
+- **Skew 看同一拍的两点。** 同一参考沿到发射端用 240 ps，到捕获端用 310 ps，这一对的偏斜为 ＋70 ps。
+- **Uncertainty 看 STA 还要额外预留多少。** 依据项目方法给未覆盖的抖动、树偏斜估计和其他误差留余量。它没有固定的两项相加公式，也不能把已计入传播延迟或 OCV 的影响再完整扣一遍。
 
 ```tcl
-# 设置时钟不确定性（教学示例）
-# 为对应时钟设置 Setup 或 Hold 的不确定度。
-set_clock_uncertainty -setup 0.05 [get_clocks clk_sys]
-# 为对应时钟设置 Setup 或 Hold 的不确定度。
-set_clock_uncertainty -hold  0.02 [get_clocks clk_sys]
-# 设置时钟最大转换时间（教学示例）
-# 为指定时钟或数据对象设置最大过渡时间。
-set_max_transition 0.10 [get_clocks clk_sys]
+set_clock_uncertainty -setup 0.30 [get_clocks SYSCLK] ;# 沿用前面定义的 SYSCLK，建立检查另外预留 0.30 ns，也就是 300 ps。
+set_clock_uncertainty -hold 0.05 [get_clocks SYSCLK] ;# 保持检查另留 0.05 ns，也就是 50 ps，两项独立使用。
 ```
 
-| 约束 | 作用 |
-|---|---|
-| set_clock_uncertainty | 影响时序预算 |
-| set_max_transition | 限制时钟网络转换时间 |
-| set_clock_latency | 描述时钟到达时间假设 |
+:::querylab sdcbudget
+其他条件相同，Setup 余量由 380 减至 80 ps。Hold 余量由 80 减至 30 ps。两种检查各扣自己的预算，时钟周期仍为 20 ns。
+:::
 
-**数值提醒** 以上数值只是演示，不能直接当成 40nm PDK 的实际约束。CTS 会根据活动 SDC 提取最大转换时间和时钟网络延迟目标。
+**为什么两项都是扣分？** Setup 要新数据更早稳定，要求时间提前，余量按要求减到达来算。Hold 要旧数据更久不变，要求时间推迟，余量按到达减要求来算。两种检查都是余量变少，时钟源频率没有改变。[Setup 与 Hold 的计算方向](https://docs.amd.com/r/2023.1-English/ug1388-acap-system-integration-validation-methodology/Reviewing-Timing-Slack)
 
-#### 2.4 抖动、偏斜和不确定度，怎么避免重复扣时间？
+#### 2.4 建树以后还要不要留 300 ps？
 
-看同一个时钟脚，连续几次实际边沿相对预期位置有波动，这是 Jitter。比较同一个源边沿传到两个时钟脚的时间差，这是 Skew。分析时另外扣掉的项目预算是 Uncertainty。第 17 课用的 Usetup 和 Uhold 分别为 50、10 ps，本节命令的 0.05、0.02 ns 则是另一个工程示例，分别等于 50、20 ps。
+先查原预算由什么组成。在理想时钟下可能替尚未建好的树估一笔偏斜。切换到传播时钟后，时钟支路的到达差已经进入报告。保留哪些分量由项目签核方法决定，不能整项清零。去[第 28 课对账练习](/lesson/03-57-innovus-lesson26/#concept)试算一次。不同模式和时钟对可能有不同预算，示例数值不作为工艺标准。
 
-Pre-CTS 可能先给尚未实现的树留出偏斜预算。Post-CTS 使用传播时钟后，先核对项目方法里哪些分量已被实际时钟路径覆盖，再决定需要保留的抖动和其他裕量。不要直接把整项归零，也不要把同一分量扣两次。
+**下面切换到独立的 2 ns 例子。** 只讨论时序例外如何改变检查边沿。
 
 #### 2.5 一条慢路径，可以直接给它两拍吗？
 
@@ -136,7 +131,7 @@ Pre-CTS 可能先给尚未实现的树留出偏斜预算。Post-CTS 使用传播
 同钟同沿，发射边沿固定在 0 ns。单周期 Setup 看 2 ns，改成两周期后看 4 ns。要保留原同沿 Hold，需要核对配对设置。
 :::
 
-**抓住截图中容易抄错的地方。** 第一行指定了 `-setup`，第二行只重复了数字 2，缺少明确的 `-hold`。不能把它当作配套的保持约束。图中两个通配符可能覆盖多组寄存器，先展开名单，逐条确认使能关系。
+**容易抄错的地方。** 重复写两次 Setup 2，不能恢复原同沿 Hold。若使用通配符，还要先展开名单，逐条确认使能关系。
 
 | 同时钟、同上升沿示例 | Setup 检查 | Hold 检查 | 要求的功能证据 |
 |---|---|---|---|
@@ -168,78 +163,68 @@ puts [list [get_object_name $src] [get_object_name $dst]] ;# 记录所选实例�
 
 面试时可以这样答：“我先问下一拍会不会用。如果要用，我回到数据路径和时钟路径找原因。如果隔拍才用，我拿使能波形确认采样关系，再检查 Setup 和 Hold 的实际边沿。只有证明这条路径在指定模式下无需做相应检查，我才申请例外。” [AMD UG903 时序例外分类](https://docs.amd.com/r/2026.1-English/ug903-vivado-using-constraints/About-Timing-Exceptions)
 
-### 三、Generated Clock：派生时钟
+### 三、主时钟、派生时钟和虚拟时钟，怎么选？
 
-在实际芯片中，时钟并不一定全部来自外部输入端口。有些时钟通过分频器、PLL、时钟选择器、Clock Gate 或其他时钟逻辑电路产生。这些时钟通常需要使用 create_generated_clock 定义。
+| 问题 | 用什么 | 本课示例 |
+|---|---|---|
+| 设计内从哪里开始跟踪这个基础时钟？ | Primary Clock，主时钟 | `create_clock` 绑定 SCLK 端口 |
+| 这个时钟从已有的时钟变换而来吗？ | Generated Clock，派生时钟 | 分频器的 Q 驱动下游 CK，用 `create_generated_clock` 保留边沿关系 |
+| 只需一个设计边界外的计时参考吗？ | Virtual Clock，虚拟时钟 | `create_clock` 不挂任何端口或引脚，供 I/O 约束引用 |
 
-#### 3.1 为什么需要 Generated Clock？
+#### 3.1 分频器的 CK 和 Q 为什么要分开看？
 
-假设设计中有一个二分频电路，主时钟周期 2 ns，经过二分频后，派生时钟周期为 4 ns。
+二分频电路每收到一个有效沿，Q 翻转一次。要经历两次翻转才得到下一个同向沿。若 clk_sys 周期为 2 ns，clk_div2 就是 4 ns。分频器的 CK 接收上游时钟，它的 Q 又可能成为下游时钟源。只写一个独立的 4 ns 主时钟，可能丢失与原时钟的关系。普通门控放行或阻断时钟脉冲，不等于固定二分频。
 
-:::fig stage3-l18-2.png | 图 2：主时钟经过分频触发器产生 Generated Clock 的结构示意图。
+:::fig stage3-l18-2.png | 沿上游 CK 找到分频触发器，再从 Q 追到下游寄存器。核对生成点和父时钟，避免误算跨域路径。
 :::
 
-| 时钟 | 周期 | 频率 |
-|---|---|---|
-| clk_sys | 2 ns | 500 MHz |
-| clk_div2 | 4 ns | 250 MHz |
+完整的二分频写法和多源时钟选择放在[第 27 课的双波形练习](/lesson/03-56-innovus-lesson25/#concept)。
 
-#### 3.2 Generated Clock 的 SDC 写法
+#### 3.2 片外芯片的时钟，在自己网表里找不到怎么办？
+
+假设外部寄存器送数据到 DIN，片内寄存器用 CORE_CLK 接收。我们只拿到了芯片内部网表，却知道外部器件在什么时刻发数据。此时可以用 **VCLK** 代表外部参考。STA 能用它量时间，布局里找不到 VCLK 的 CK 接收脚，CTS 也不会为它插缓冲器。
+
+:::querylab sdcio
+输入由片外参考 VCLK 发射，片内 CORE_CLK 接收。输出由 CORE_CLK 发射，外部参考 VCLK 捕获。虚线是参考关系，不是芯片内部连线。
+:::
+
+这里单独用一个 **10 ns 同步接口**。假设两侧约定同频同相、时钟板级相对偏差为零，数据在上升沿传输，忽略额外延迟项。真实工程需要依接口规范建模，两个时钟周期相同不能证明它们同步。若外部接口与内部时钟没有固定关系，要先确认 CDC 方案，不能靠创建虚拟时钟建立物理同步。
 
 ```tcl
-# 先定义主时钟
-# 第 1 行　在指定端口或对象上创建基础时钟。
-# 第 2 行　给主命令传入 -name 这一配置项。
-# 第 3 行　给主命令传入 -period 这一配置项。
-# 第 4 行　查询具体设计对象，并把查询结果作为前一选项的参数。
-create_clock \
-    -name clk_sys \
-    -period 2.0 \
-    [get_ports clk_sys]
-# 再定义二分频时钟
-# 第 1 行　定义与源时钟相关的生成时钟。
-# 第 2 行　给主命令传入 -name 这一配置项。
-# 第 3 行　指定时钟或信号的来源端点。
-# 第 4 行　关联生成时钟所参考的源时钟。
-# 第 5 行　按给定倍率降低生成时钟频率。
-# 第 6 行　查询具体设计对象，并把查询结果作为前一选项的参数。
-create_generated_clock \
-    -name clk_div2 \
-    -source [get_pins u_div/CK] \
-    -master_clock [get_clocks clk_sys] \
-    -divide_by 2 \
-    [get_pins u_div/Q]
+create_clock -name CORE_CLK -period 10 -waveform {0 5} [get_ports CLK] ;# 片内主时钟有真实的输入端口 CLK。
+create_clock -name VCLK -period 10 -waveform {0 5} ;# 外部参考不指定源对象，不需要创建名为 VCLK 的物理端口。
+set_input_delay -clock [get_clocks VCLK] -max 2.00 [get_ports DIN] ;# 片外最慢数据在参考沿后 2.00 ns 到达输入口。
+set_input_delay -clock [get_clocks VCLK] -min 0.40 [get_ports DIN] ;# 最快数据在参考沿后 0.40 ns 到达，供保持分析。
+set_output_delay -clock [get_clocks VCLK] -max 1.20 [get_ports DOUT] ;# 给片外走线和接收器建立时间预留 1.20 ns。
+set_output_delay -clock [get_clocks VCLK] -min -0.10 [get_ports DOUT] ;# 此例外部保持要求比最短板线延迟多 0.10 ns。
 ```
 
-#### 3.3 参数解释
+#### 3.3 把接口数字从规格书算回来
 
-| 参数 | 含义 |
-|---|---|
-| -name clk_div2 | 新时钟名称 |
-| -source | 派生时钟的源时钟 Pin |
-| -master_clock | 指定主时钟 |
-| -divide_by 2 | 二分频 |
-| get_pins u_div/Q | Generated Clock 所在的输出 Pin |
+| 看哪个边界 | 已知条件，单位 ns | 对应约束 |
+|---|---|---|
+| DIN 最晚到达 | 外部最慢 CK→Q 1.40 ＋ 最长板线延迟 0.60 | 输入 max ＝ 2.00 |
+| DIN 最早变化 | 外部最快 CK→Q 0.25 ＋ 最短板线延迟 0.15 | 输入 min ＝ 0.40 |
+| DOUT 最晚可送 | 最长板线延迟 0.70 ＋ 外部 Setup 0.50 | 输出 max ＝ 1.20 |
+| DOUT 最早可变 | 最短板线延迟 0.15 − 外部 Hold 0.25 | 输出 min ＝ −0.10 |
 
-如果多个时钟定义在同一个 Pin 上，可能还需要使用 -add 和明确的 -master_clock，不能简单覆盖已有时钟定义。
-
-#### 3.4 一个非常重要的 CTS 知识点
-
-CCOpt 需要识别哪个时钟是主时钟、哪个时钟是分频产生的时钟、分频器输入属于哪棵时钟树、分频器输出是否产生另一棵时钟树，以及哪些 Sink 应该被平衡。
-
-**重要** 如果没有正确识别顺序逻辑分频器输出的 Generated Clock，CTS 可能把分频器当成普通 Sink，而不是正确识别它的时钟生成关系。组合逻辑 MUX 输出也不一定要单独定义为 Generated Clock，必须结合实际时钟路径和模式约束判断。
+**负数怎么理解？** 片外接收器在 0 ns 采样后，要到 0.25 ns 才允许新数据到达。最快的线只帮忙拖了 0.15 ns，所以 DOUT 至少要等到 0.10 ns 才能变。下一拍在 10 ns 捕获，DOUT 最迟要在 10 − 1.20 ＝ 8.80 ns 稳定。负号来自约束的记法，物理走线仍有正延迟。[虚拟时钟参考](https://docs.amd.com/r/en-US/ug1387-acap-hardware-ip-platform-dev-methodology/Using-a-Virtual-Clock) · [输出延迟的计算](https://docs.amd.com/r/en-US/ug1387-acap-hardware-ip-platform-dev-methodology/Defining-Output-Delays)
 
 ### 四、SDC 时钟约束检查实战
 
-定义主时钟和派生时钟后，还需要检查整个设计的时钟定义是否完整。
+#### 实操 · 用三份结果复核接口
 
-#### 4.1 查看当前时钟列表
+在独立练习副本里加载上面的 10 ns 接口例子。先确认设计确有对应端口、DIN 后有接收寄存器、DOUT 前有发射寄存器，且对应视图已经激活。真实工程应换成实际端口和库单位。以下是常见 Innovus Legacy 查询写法，先用本机帮助核实选项。
 
 ```tcl
-# 查看当前设计所有时钟
-# 列出当前约束中的时钟及其定义。
-report_clocks
+report_clocks ;# 查 CORE_CLK 与 VCLK 的周期和波形，确认只有前者绑定 CLK。
+report_timing -from [get_ports DIN] -check_type setup -path_type full_clock -max_paths 1 ;# 找输入建立路径，核对外部参考和 2.00 ns 的最晚输入。
+report_timing -to [get_ports DOUT] -check_type hold -path_type full_clock -max_paths 1 ;# 找输出保持路径，核对外部参考与最早允许变化的时刻。
 ```
+
+把另外两个方向也查完。输入切到 Hold，找 0.40 ns 的最早输入。输出切到 Setup，查下一捕获沿和 1.20 ns 的外部预算。报告可能把输出约束转成要求时间并显示相反的算术符号，先看运算方向。若没有路径，按端口匹配、活动视图、时钟传播和路径例外依次排查。没有报告不能算通过。
+
+#### 4.1 对照时钟报告的字段
 
 | 报告字段 | 需要确认 |
 |---|---|
@@ -907,6 +892,9 @@ get_ccopt_property clock_gating_cells
 
 
 :::quiz
+周期 20 ns，波形为 {3 8}，高电平宽度和频率各是多少？|8 − 3 ＝ 5 ns，占空比 25%，频率 50 MHz。
+为什么 VCLK 没有对应的 CK 接收脚？|这个时钟没有绑定设计对象，给外部接口提供计时参考，不参与片内时钟树布线。
+输出 min 为 −0.10 ns 说明物理延迟为负吗？|本例最短板线走 0.15 ns，外部需要保持 0.25 ns，所以片内端口要等 0.10 ns 才可以变化。
 把 RVT X2 换成 LVT X2，电源电压也要跟着改吗？|没有这个推论。变的是阈值版本。核对库和供电域兼容性，复查快角 Hold、漏电与边沿。
 Setup 写 2，再重复一行 2，能恢复原同沿 Hold 吗？|不能据此确认。示例同钟同沿恢复原 Hold 时配套使用 Hold 1，再复核实际检查边沿。
 时序差 200 ps，能用 False Path 吗？|差多少不能证明路径无效。必须有功能或模式证据支持例外并核实覆盖范围。

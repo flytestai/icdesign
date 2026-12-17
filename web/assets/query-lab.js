@@ -263,7 +263,81 @@
     const msg=['最早和最晚的是 P3、P4。它们之间没有画出数据路径。检查 FF1 到 FF2 的时序要看 P1 和 P2。','FF2 早到 80 ps，局部偏斜从 +70 变为 −10 ps。其他条件不变，这条路径的 Setup 少 80 ps，Hold 多 80 ps。全局跨度不变。','四个 CK 同时晚到 20 ps。每个点的延迟都增加，但全局跨度和这对寄存器的偏斜都没变。','只把最晚的 P4 提前 40 ps。全局跨度降到 110 ps，FF1 到 FF2 的偏斜仍为 +70 ps。'][i];
     return [svg(294,g,msg),msg];
   }
+  // 两行波形共用同一条时间轴，便于核对边沿。单位为 ns。
+  function sdcWave(divider,i){
+    const rise=divider?0:[0,0,3][i], high=divider?5:[5,10,5][i];
+    const x=t=>30+10*t;
+    function trace(y,period,start,width,color){
+      let path='M14 '+y;
+      if(start===width && period===2*width)path='M14 '+(y-31)+'H30v31';
+      for(let t=start;t<31;t+=period){
+        path+='H'+x(t)+'v-31H'+x(Math.min(31,t+width));
+        if(t+width<=31)path+='v31';
+      }
+      return line(path+'H340',color,2.5);
+    }
+    const marks=divider?[0,5,10,15,20,25,30]:[rise,rise+high,rise+20,rise+20+high];
+    let g=marks.map(t=>line('M'+x(t)+' 34V185',pale,1)+text(x(t),202,t)).join('');
+    g+=text(337,221,'ns',ink,12);
+    let msg;
+    if(divider){
+      const offset=i?10:0;
+      g+=text(180,21,'CLKP   ·   周期 10 ns   ·   100 MHz',ink,14)
+        +trace(77,10,0,5,ink)
+        +text(180,110,'CLKPDIV2   ·   周期 20 ns   ·   50 MHz',teal,14)
+        +trace(166,20,offset,10,teal);
+      for(let t=0;t<=30;t+=10){
+        g+=line('M'+x(t)+' 39v41',orange,2);
+        g+=box(x(t)-3,(t-offset)%20===0?132:163,6,6,orange,1);
+      }
+      msg=i?'若图内首个上升沿移到 10 ns，下一个在 30 ns，频率仍是 50 MHz。这个假设用于比较相位，不能只根据频率套用左图的约束。':'橙色标出主钟上升沿。分频输出在 0 ns 上升，10 ns 下降，20 ns 再上升。这里只画理想边沿，未画 CK→Q 和线延迟。';
+    }else{
+      g+=text(180,22,'SYSCLK   ·   20 ns   ·   50 MHz',ink,15)
+        +trace(88,20,rise,high,teal)
+        +box(x(rise),106,high*10,28,teal,0)+box(x(rise+high),106,(20-high)*10,28,ink,0)
+        +text(x(rise+high/2),125,'高 '+high,'white',12)+text(x(rise+10+high/2),125,'低 '+(20-high),'white',12)
+        +line('M'+x(rise)+' 147v8h200v-8',orange)
+        +text(x(rise+10),176,'占空比 '+high+' ÷ 20 ＝ '+high*5+'%',orange,14);
+      msg=['相邻上升沿在 0 和 20 ns，下降沿在 5 和 25 ns。上升到下降只有 5 ns，下降到下一上升有 15 ns。','只把下降沿移到 10 ns。高、低电平各占一半，相邻上升沿仍隔 20 ns。','上升在 3 ns，下降在 8 ns。高电平宽度是 8 减 3，整个波形晚了 3 ns，周期和占空比都没变。'][i];
+    }
+    return [svg(230,g,msg),msg];
+  }
+  function virtualIO(i){
+    const input=i===0;
+    const left=input?'片外发送':'片内发送',right=input?'片内接收':'片外接收';
+    const pin=input?'DIN':'DOUT',a=input?14:194,b=input?194:14;
+    let g=box(b-6,10,164,193,'#e4f5f1')+text(b+76,32,'设计内部',teal)
+      +text(a+76,32,'外部器件',ink)+line('M180 6V208','#8ca6b3',1);
+    for(const [x,title,c,clock] of [[a,input?left:right,ink,'VCLK'],[b,input?right:left,teal,'CORE_CLK']]){
+      g+=box(x+24,52,104,43,c)+text(x+76,78,title,'white')
+        +box(x+15,151,122,31,c)+text(x+76,172,clock,'white',14);
+      const path='M'+(x+76)+' 151V95m-5 7 5 -7 5 7';
+      g+=clock==='VCLK'?'<path d="'+path+'" stroke="'+ink+'" fill="none" stroke-width="2" stroke-dasharray="5 4"/>':line(path,c);
+    }
+    g+=line('M142 73H218m-7 -5 7 5 -7 5',orange,2.5)
+      +box(151,88,58,22,'#fff2e8')+text(180,104,pin,orange,12)
+      +text(180,226,input?'输入到达窗口   0.40 ～ 2.00 ns':'输出约束   min −0.10 / max 1.20 ns',orange,14);
+    const msg=input?'数据从片外进入 DIN。虚线代表外部发射参考，片内寄存器用实际的 CORE_CLK 采样。':'数据从片内经过 DOUT 送到外部。虚线表示片外采样参考。两种情况下，CTS 都不会给 VCLK 建树。';
+    return [svg(244,g,msg),msg];
+  }
+  function clockBudget(i){
+    // 整数 ps 做减法，避免小数显示误差。
+    const setup=i<2, raw=setup?380:80, reserve=[0,300,0,50][i];
+    const left=raw-reserve, used=300*left/raw;
+    const name=setup?'Setup':'Hold';
+    let g=text(180,25,name+' · '+(setup?'新数据最晚何时要到？':'旧数据最早何时能变？'),ink,15)
+      +text(180,55,setup?'要求时间提前   '+reserve+' ps':'要求时间推迟   '+reserve+' ps',orange,14)
+      +box(30,75,300,23,teal,0)+box(30+used,75,300-used,23,orange,0)
+      +text(30,120,'剩余 '+left+' ps',teal,13,'start')+text(330,120,'预留 '+reserve+' ps',orange,13,'end')
+      +text(180,155,'Slack ＝ '+raw+' − '+reserve+' ＝ '+left+' ps',ink,16);
+    const msg=setup?'本例原有 380 ps 建立余量。增加建立不确定度会提前截止时间，时钟源仍然每 20 ns 跳一个周期。':'本例原有 80 ps 保持余量。增加保持不确定度要求旧数据多保持一段时间。两组条形按各自的原始余量归一化。';
+    return [svg(176,g,msg),msg];
+  }
   const demos={
+    sdcwave:['下降沿变了，频率会变吗？',['{0 5}','{0 10}','{3 8}'],i=>sdcWave(false,i)],
+    sdcdivide:['从主时钟的哪一拍开始？',['首个上升沿 0 ns','首个上升沿 10 ns'],i=>sdcWave(true,i)],
+    sdcio:['VCLK 在接口的哪一边？',['看输入 DIN','看输出 DOUT'],virtualIO],
+    sdcbudget:['预留时间以后还剩多少？',['Setup 原值','预留 300 ps','Hold 原值','预留 50 ps'],clockBudget],
     samplepath:['一条数据线，两条时钟支路',['沿 Q 找 D','查 Setup','查 Hold'],samplePath],
     treelevels:['数一数时钟到 CK 经过几级',['直连 24 点','分级 24 点','分级 8 点','分级 4 点'],treeLevels],
     clockboundary:['从哪里开始算网络延迟？',['片上时钟源','片外时钟源'],clockBoundary],
