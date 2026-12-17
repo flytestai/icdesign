@@ -6,7 +6,7 @@ title: 第 28 课时｜Clock Tree 报告分析与 QoR 评估
 en: Lesson 26: Clock Tree Report Analysis and QoR
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: 对照时钟树和偏斜组报告，核对全局与局部偏斜、最后公共点、CPPR 和建树前后的不确定度预算。
+summary: 核对偏斜组、公共点、CPPR 和建树前后的时钟预算。把脚后模型、实际到达与两端相对变化分开记录，复核读写时序。
 ---
 
 ## 第 28 课时｜Clock Tree 报告分析与 QoR 评估 {#l28}
@@ -317,6 +317,12 @@ report_ccopt_pin_insertion_delays \
 ```
 
 该报告默认分析 CCOpt Primary Half Corner。可以通过 -delay_corner、-check_type 和 -delay_type 选择其他 half corner。
+
+#### 先问报告这一列算到了哪里
+
+以组参考 300 ps、宏脚属性 ＋45 ps 为例。假设外部实际送到 CK 的延迟为 255 ps，另一只普通 CK 为 300 ps。只看外部脚，两点相差 45 ps。若在本例的平衡模型中把宏脚之后的 45 ps 也计入，得到 300 对 300，等效差为零。**这两种数字回答不同的问题。**
+
+读报告前把起止位置、是否包含脚后模型、所属组、角和边沿写在列名旁。不能一概断言所有 Skew Group 报告都算入或都排除脚属性。`report_ccopt_pin_insertion_delays` 查偏移分布，组报告查平衡结果，完整时钟路径查实际传播到 CK 的分段延迟。已经计入的项不要再加一遍。[Innovus 引脚延迟报告说明](https://qn1-next.xuetangonline.com/17315629791804.pdf#page=517)
 
 #### 9.1 属性写了 +45 ps，怎样证明 SRAM 真的早到了？
 
@@ -632,6 +638,7 @@ puts "CTS QOR REVIEW FINISHED: $run_id"
 
 
 :::quiz
+宏脚到达 255 ps，脚后模型为正 45 ps，与普通 300 ps 接收脚相差多少？|外部脚相差 45 ps，计入该模型的等效平衡差为 0。先核对报告的统计边界。
 建树后能直接把 300 ps 的不确定度全部归零吗？|要按预算来源核对。本例用实际支路替代了 180 ps 的预估偏斜，仍有 120 ps 需要保留。
 P4 和 P3 决定全局跨度，P2 提前 80 ps 且未变成最早。FF1 到 FF2 的 Setup 会怎样？|其他条件固定，全局跨度不变，局部偏斜减少 80 ps，这条路径的 Setup 少 80 ps，Hold 多 80 ps。
 公共段增加 20 ps，两端都恰好晚到 20 ps，原先 70 ps 的 Skew 变成多少？|仍为 70 ps。若只让捕获分支晚到 20 ps，才会变成 90 ps。

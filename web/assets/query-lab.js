@@ -333,7 +333,88 @@
     const msg=setup?'本例原有 380 ps 建立余量。增加建立不确定度会提前截止时间，时钟源仍然每 20 ns 跳一个周期。':'本例原有 80 ps 保持余量。增加保持不确定度要求旧数据多保持一段时间。两组条形按各自的原始余量归一化。';
     return [svg(176,g,msg),msg];
   }
+  // 按相同时间刻度画理想逻辑波形，不叠加工艺延迟。
+  function clockCells(i){
+    const clk=[0,1,0,1,0,1,0,1,0], inv=clk.map(a=>1-a);
+    const en=[1,1,0,0,0,1,1,1,1], slow=[0,1,1,0,0,1,1,0,0];
+    const [rows,msg]=[
+      [[['A',clk],['BUF / Y',clk]],'缓冲器把边沿传下去，保持逻辑极性。图中为便于比较省略了传播延迟，实际输出会晚一些。'],
+      [[['A',clk],['INV ①',inv],['INV ②',clk]],'沿第一条竖线看，一级反相后上升变下降，第二级再翻回去。逻辑同相不保证延迟、负载或功耗相等。'],
+      [[['CLK',clk],['EN',en],['GCLK',[0,1,0,0,0,0,0,1,0]]],'低电平透明的锁存器在第 3 个高脉冲开始时仍保存 0。即便 EN 随后变为 1，也要等低电平更新，下一个完整高脉冲才放行。'],
+      [[['I0 快',clk],['I1 慢',slow],['Y · S=0',clk]],'选择端固定为 0，输出跟随 I0。I1 仍可能在芯片其他位置工作。'],
+      [[['I0 快',clk],['I1 慢',slow],['Y · S=1',slow]],'选择端固定为 1，输出跟随 I1。这只说明稳态选择。运行中切换还要验证无毛刺协议。']
+    ][i];
+    const h=rows.length*56+46;
+    let g=text(180,21,'同一时间轴 · 省略传播延迟',ink,12);
+    for(let n=1;n<9;n++)g+=line('M'+(76+30*n)+' 32V'+(h-10),pale,1);
+    rows.forEach(([name,values],j)=>{
+      const y=65+j*56;
+      let d='';
+      values.forEach((a,k)=>{
+        const x=76+k*30, top=y-26*a;
+        if(!k)d='M'+x+' '+top;
+        const shift=i===2&&j===1&&k===5?15:0;
+        if(shift)d+='h15';
+        if(k&&a!==values[k-1])d+='V'+top;
+        d+='h'+(30-shift);
+      });
+      g+=text(39,y-8,name,ink,12)+line(d,j===0?ink:j===rows.length-1?teal:orange,2.3);
+    });
+    return [svg(h,g,msg),msg];
+  }
+  function pinOffset(i){
+    const offset=[0,45,-45][i], target=300, arrival=target-offset;
+    const end=25+arrival*.88, ref=25+target*.88;
+    const signed=offset>0?'+'+offset:String(offset);
+    let g=text(180,24,'组参考 300 ps · 同一角、同一边沿',ink,14);
+    g+=text(25,56,'普通接收脚',ink,13,'start')+box(25,65,ref-25,15,ink,2)
+      +text(25,108,'宏 CK 期望到达   '+arrival+' ps',teal,13,'start')+box(25,117,end-25,15,teal,2)
+      +line('M'+ref+' 43V148',orange,1.5);
+    if(offset)g+=line('M'+end+' 144H'+ref+'m'+(offset>0?-6:6)+' -4L'+ref+' 144l'+(offset>0?-6:6)+' 4',orange);
+    g+=text(180,173,'脚上到达 ＋ 脚后模型 ＝ 平衡参考',ink,13)
+      +text(180,202,arrival+' ＋ ('+signed+') ＝ 300 ps',teal,17);
+    const msg=['参考值固定，偏移为零时，宏脚和普通接收脚的目标都为 300 ps。','把宏内部的 45 ps 算进平衡，外面的 CK 要争取在 255 ps 到。此时正偏移对应提前。','负偏移把外部 CK 的目标推迟到 345 ps。这里的负值是平衡模型的偏移，实际导线没有负延迟。'][i];
+    return [svg(221,g,msg),msg];
+  }
+  function ctsBoundary(i){
+    const [mode,drive,balance,next,msg]=[
+      ['stop','检查','本点','停止','这只脚是边界。先保证时钟能驱动到这里，再按有效组的要求对齐这个点。'],
+      ['ignore','检查','不对齐本点','停止','橙点仍在时钟图里，只要求送到这里并处理电气问题。它不再作为普通平衡目标。'],
+      ['exclude','不作时钟目标','不对齐本点','排除','从 CTS 图中排除此点。灰线还在网表里，负载和其他电气规则仍需核查。'],
+      ['through','检查沿途','看下游','继续','沿合法时钟弧走到下游 CK，再检查哪些接收脚被纳入平衡组。'],
+      ['min','检查','尽早到达','最小延迟目标','给本点最小插入延迟意图，不能据此推断引脚延迟为零。回读实际组成员和树路径。']
+    ][i];
+    const muted='#b6c8cf', up=i===2?muted:ink, down=i===3?teal:muted;
+    let g=text(180,24,'sink_type   ·   '+mode,ink,16)
+      +text(38,81,'CLK',up)+line('M57 76H133',up,3)
+      +box(133,54,92,44,i===2?muted:i===0?teal:orange)+text(179,81,'引脚 P','#fff',14)
+      +line('M225 76H260V54H290 M260 76V98H290',down,3);
+    for(const y of [54,98])g+=box(290,y-15,57,30,down)+text(318,y+5,y===54?'CK1':'CK2',i===3?'white':ink);
+    for(const [j,label] of ['时钟驱动','平衡目标','追踪行为'].entries()){
+      const y=144+32*j;
+      g+=box(19,y-19,322,28,j%2?'#f2f7fa':'#e4f5f1')+text(33,y,label,ink,13,'start')
+        +text(326,y,[drive,balance,next][j],ink,14,'end');
+    }
+    return [svg(228,g,msg),msg];
+  }
+  function precheck(i){
+    const [tag,rows,msg]=[
+      ['A · 基线',['BUF  4     INV  0     ICG  1','Top / Trunk / Leaf   已分配','Leaf   100 ps   ·   Trunk   120 ps','候选 X8   ·   参考距离 180 µm','CORE / func    800 个平衡点','All good'],'先记下基线。这里只表示检查通过，不能推断偏斜或时序已过。'],
+      ['B · 收紧末级',['BUF  4     INV  0     ICG  1','Top / Trunk / Leaf   已分配','Leaf    80 ps   ·   Trunk   120 ps','候选 X8   ·   参考距离 150 µm','CORE / func    800 个平衡点','All good'],'只把 Leaf 目标从 100 改到 80 ps。本例参考距离缩短。正式建树后再查实际缓冲数量、功耗和违例。'],
+      ['C · 候选不足',['BUF  0     INV  0     ICG  1','未继续检查','未继续检查','没有可用驱动','待核对','停止 · 返回候选库检查'],'ICG 无法代替常规驱动候选。先查激活库、候选名、过滤原因和电源域。缺失的数据请记录为未检查。']
+    ][i];
+    let g=text(180,23,tag+'   ·   预检摘要示意',ink,14);
+    rows.forEach((r,k)=>{
+      const y=55+k*34, on=i===1&&(k===2||k===3)||i===2&&(k===0||k===5);
+      g+=box(12,y-20,336,30,on?'#fff0e5':'#eef5f8')+text(32,y,k+1,on?orange:teal,14)+text(55,y,r,on?orange:ink,13,'start');
+    });
+    return [svg(246,g,msg),msg];
+  }
   const demos={
+    ctscells:['同一个时钟，经过不同单元会怎样？',['BUF','两级 INV','ICG','MUX 选 0','MUX 选 1'],clockCells],
+    pinoffset:['正偏移为什么要早到？',['无偏移','+45 ps','−45 ps'],pinOffset],
+    ctsboundary:['在 P 点停下，还是继续往下追？',['stop','ignore','exclude','through','min'],ctsBoundary],
+    precheck:['换一份预检记录，哪几行变了？',['基线','改目标','候选耗尽'],precheck],
     sdcwave:['下降沿变了，频率会变吗？',['{0 5}','{0 10}','{3 8}'],i=>sdcWave(false,i)],
     sdcdivide:['从主时钟的哪一拍开始？',['首个上升沿 0 ns','首个上升沿 10 ns'],i=>sdcWave(true,i)],
     sdcio:['VCLK 在接口的哪一边？',['看输入 DIN','看输出 DOUT'],virtualIO],

@@ -6,7 +6,7 @@ title: 第 20 课时｜CTS 前置条件与时钟约束检查
 en: Lesson 20: CTS Prerequisites and Clock Constraint Checks
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: 读懂 SDC 的七项检查，手算 25% 占空比和时钟不确定度。用虚拟时钟核对 I/O 最早、最晚时间，再检查 MMMC、接收脚与时钟单元。
+summary: 核对 SDC、MMMC 和接口预算，切换四类时钟单元的波形与六种 sink_type，检查驱动档位、禁用范围和库过滤结果。
 ---
 
 ## 第 20 课时｜CTS 前置条件与时钟约束检查 {#l20}
@@ -393,19 +393,24 @@ clk_sys
 
 如果一个触发器既接收主时钟，又通过 Q 输出产生派生时钟，就必须正确识别输入和输出之间的时钟关系。否则可能导致分频器被错误识别为普通 Sink、时钟树在错误位置停止或生成的时钟树结构不符合预期。
 
-#### 6.3 Sink Type 六种类型
+#### 6.3 先区分追踪、驱动和平衡
 
-:::fig stage3-l18-4.png | 图 4：CCOpt Sink Type 分类示意图。
+从图里的时钟端口出发，走到一个模块入口 P。工具要分别决定三件事。还要向下找接收脚吗？到 P 的线需要按时钟网修复转换时间等问题吗？P 本身要不要和其他点对齐？这三件事可以有不同答案。
+
+:::querylab ctsboundary
+Stop 送到 P 并默认参与平衡。Ignore 仍送到 P，但不为它平衡。Exclude 将 P 排除出时钟树图。Through 继续追到下游。Min 希望 P 尽早收到时钟。
 :::
 
-| Sink Type | 含义 |
-|---|---|
-| auto | CCOpt 自动判断，默认类型 |
-| through | 穿过该 Pin 继续追踪时钟树 |
-| stop | 在该 Pin 停止向下追踪 |
-| ignore | 停止追踪且不平衡该 Pin 的插入延迟 |
-| min | 保持该 Pin 的最小插入延迟 |
-| exclude | 从 Clock Tree 中排除 |
+| sink_type | 到这里怎么办 | 还要核对什么 |
+|---|---|---|
+| `auto` | 默认由 CCOpt 根据电路、时序弧和约束推导 | 先看工具实际推导的边界，通常从这里开始 |
+| `stop` | 到此停止，处理时钟驱动，默认作为平衡端点 | 若是 IP 边界，确认内部时钟由谁继续处理 |
+| `ignore` | 到此停止，仍按时钟负载处理电气问题，跳过本点延迟平衡 | 本点是否真的不要求与其他点对齐？ |
+| `exclude` | 从时钟树图排除，不以它为时钟驱动修复或平衡目标 | 物理连接和负载可能仍在，共用网上还要查驱动与数据电气规则 |
+| `through` | 经过合法时钟弧继续向下追踪 | 本点按中间节点理解，核对下游实际被哪些组接收 |
+| `min` | 以尽可能小的插入延迟为目标 | 与单纯忽略平衡有区别。检查版本支持、实际到达及对相邻路径的影响 |
+
+以上是本课对时钟树图的简化说明。实际平衡还受各模式和 Skew Group 的成员、例外影响。切换按钮时看灰色线段，它们表示这次不再追踪的部分，网表连线仍存在。[Innovus 19.11 的 sink_type 属性](https://qn1-next.xuetangonline.com/17315629791804.pdf#page=1456)
 
 #### 6.4 查看 Clock Sink
 
@@ -419,17 +424,9 @@ get_ccopt_clock_tree_sinks
 get_ccopt_skew_groups *
 ```
 
-#### 6.5 特殊 Pin 设置示例
+#### 6.5 先确认对象，再考虑例外
 
-```tcl
-# 仅为教学示例
-# 第 1 行　指定该 Pin 的时钟追踪或平衡行为。
-# 第 2 行　给主命令传入 -pin 这一配置项。
-set_ccopt_property sink_type ignore \
-    -pin {u_clkmux/I1}
-```
-
-**特别重要** sink_type 必须在 create_ccopt_clock_tree_spec 之前确定。不要为了让 Sink 数量看起来正确，就随意把普通寄存器 Clock Pin 设置为 ignore 或 exclude。
+如果某个 MUX 输入只在功能模式下闲置，扫描模式却要用它，不能直接把输入全局设成 `ignore`。先查模式约束与自动生成的时钟图，再到[第 27 课的实操](/lesson/03-56-innovus-lesson25/#practice)核对引脚、穿透和分组。影响追踪的属性要在相应 Spec 提取前准备，已有 Spec 的工程要按流程重新提取并核对差异。
 
 ### 七、CTS Buffer / Inverter 单元选择
 
@@ -441,6 +438,23 @@ CTS 不是任意找一个 BUF 或 INV 就可以使用。必须从 40nm PDK 的 L
 | Clock Inverter | inverter_cells | 时钟反相及驱动 |
 | Clock Gating Cell | clock_gating_cells | 时钟门控结构 |
 | Delay Cell | delay_cells | 特定时钟延迟调整场景 |
+
+#### 四类时钟单元，先用波形认清分工
+
+:::querylab ctscells
+BUF 同相传递，单级 INV 翻转极性，两级恢复。低电平锁存型 ICG 依据锁住的使能放行完整脉冲。MUX 在选择稳定时转发一路输入时钟。
+:::
+
+| 单元 | 常见引脚示例 | 沿着波形看什么 |
+|---|---|---|
+| Clock Buffer | A/I → Y/Z | 输出逻辑极性不变。把长线分段或隔离大负载，改善 Slew，也会增加自身延迟 |
+| Clock Inverter | A/I → Y/Z 或 ZN | 上升变下降，再反一次恢复。必须检查整条枝路最终的有效沿 |
+| ICG 门控单元 | CK、EN、可选 TE → GCLK | 决定哪些完整时钟脉冲能通过。测试使能可能使功能 EN 失去控制作用 |
+| Clock MUX | I0、I1、S → Y | 决定送哪一路时钟。稳定选择功能钟或扫描钟，与运行中安全切换是两个检查 |
+
+**Buffer 还是一对 INV？** 假设一根长线中部有可用位置，两级反相器分开放，能让每一级只带一段线。若两级都挤在起点，后面仍有一整段长线。能否节省面积、功耗和延迟，要在相同负载和工艺角下比较库表与实际布线。不要为下降沿寄存器随手加一级 INV，这可能改掉设计要求的采样沿。
+
+**波形怎么验？** 同一个脉冲经过某级，上升沿延迟 60 ps，下降沿延迟 40 ps，原本高电平 500 ps 就剩 500 ＋ 40 − 60 ＝ 480 ps。周期若仍为 1 ns，占空比变为 48%。若该接收脚最小高脉宽是 490 ps，就差 10 ps。低脉宽也要单独查。即便 Slew 合格，脉宽也可能违例。
 
 #### 7.1 看懂单元名，再决定换什么
 
@@ -462,64 +476,52 @@ ELVT、ULVT、ULVTLL、LVTLL 等是部分库的命名。LL 的含义和不同系
 :::fig stage3-l18-5.png | 图 5：CTS 单元从候选列表到 CCOpt Filtering 的筛选流程。
 :::
 
-#### 7.2 配置 Buffer / Inverter
+#### 读懂库名和 leon 脚本里的禁用清单
+
+看到 `fast_vdd1v2_hvt/CLKBUFX6HVT`，先按斜杠区分库名和单元名。前半段暗示快角、1.2 V 和高阈值库，实际工作条件查当前 Liberty。后半段的 CLKBUF 表示时钟缓冲器，X6 是该系列驱动档，HVT 是高阈值版本。碰到 `INV_X1P7M_A12TL_C35`，先确认它是反相器，剩余字段按该库命名表解析。不能把 X1P7 当作 X2，也不能见到任意一个 L 就断言是 LVT。
+
+下面保留 leon 脚本的匹配方式用于阅读。改变候选范围的命令默认注释，先列出会命中的库单元，按项目许可在练习副本试验。
 
 ```tcl
-# 示例名称必须替换为真实 PDK 单元
-# 第 1 行　给 CCOpt 配置允许使用的时钟 Buffer 清单。
-# 第 2 行　为上一行的 Tcl 列表或多行参数提供这一项。
-# 第 3 行　为上一行的 Tcl 列表或多行参数提供这一项。
-# 第 4 行　为上一行的 Tcl 列表或多行参数提供这一项。
-set_ccopt_property buffer_cells {
-    <CLKBUF_X2>
-    <CLKBUF_X4>
-    <CLKBUF_X8>
-}
-# 第 1 行　给 CCOpt 配置允许使用的时钟反相器清单。
-# 第 2 行　为上一行的 Tcl 列表或多行参数提供这一项。
-# 第 3 行　为上一行的 Tcl 列表或多行参数提供这一项。
-set_ccopt_property inverter_cells {
-    <CLKINV_X2>
-    <CLKINV_X4>
-}
+# setDontUse *X1 true ;# 排除名字以 X1 结尾的匹配项，可能连数据单元一起影响，并不覆盖后缀为 X1HVT 的名字。
+# setDontUse *X20 true ;# 排除以 X20 结尾的匹配项，先确认重负载长线还有其他可用驱动。
+# setDontUse *DLY* true ;# 按名称匹配含 DLY 的单元，核对后续 Hold 和 ECO 阶段的使用策略。
 ```
 
-尖括号表示需要替换的占位符，不是实际单元名。
+| 为什么项目会限制它 | 过度限制会怎样 |
+|---|---|
+| X1 在重负载下可能边沿过慢 | 轻载末端用小单元可能更省面积和功耗，禁掉后工具可能被迫放大 |
+| X20 输入电容大，可能拖慢前级。快速翻转与大电流还要看串扰、EM 和 IR | 极长或重负载主干可能需要强驱动，先看实际 Slew、负载与电源条件 |
+| DLY 用来增加延迟，常留给 Hold 或 ECO。延迟仍随 PVT、输入边沿和负载变化 | 一直禁用可能减少后期修复选择。注释原命令不会自动解除数据库已有设置 |
 
-#### 7.3 查看当前 CTS 单元配置
+**查两份名单。** 通用的 dont-use 清单和 CCOpt 显式指定的候选可能有不同优先级。有些专用属性会覆盖通用限制。对照当前属性、单元过滤报告和预检中真正可用的驱动，再查建树后用到了什么。不要把这三条通配规则当作每个项目都要执行的步骤。[Innovus 19.11 专用候选属性示例](https://qn1-next.xuetangonline.com/17315629791804.pdf#page=1468)
+
+#### 7.2 配置前核实库名称
+
+以下是两份候选清单的写法示例。真实库名、电源域和可用工作角核实后再选择。只允许 Buffer 的方案不需要再启用反相器。
 
 ```tcl
-# 查看 CTS 当前使用的 buffer 列表
-# 查询实际 CCOpt 属性或该属性的帮助。
-get_ccopt_property buffer_cells
-# 查询实际 CCOpt 属性或该属性的帮助。
-get_ccopt_property inverter_cells
-# 查询实际 CCOpt 属性或该属性的帮助。
-get_ccopt_property clock_gating_cells
+# set_ccopt_property buffer_cells {CLKBUF_X2 CLKBUF_X4 CLKBUF_X8} ;# 按审批清单填写时钟缓冲器，名称需与加载的库匹配。
+# set_ccopt_property inverter_cells {CLKINV_X2 CLKINV_X4} ;# 若项目允许反相器，另核实 use_inverters 和最终极性。
 ```
 
-#### 7.4 检查为什么单元被过滤
+#### 7.3 查询候选清单，再看谁被过滤
 
 ```tcl
-# 查看某个单元被排除出时钟树的原因
-# 第 1 行　报告时钟库单元被排除的原因。
-# 第 2 行　限制候选单元类别。
-# 第 3 行　指定输入或输出文件，请结合主命令判断。
-report_ccopt_cell_filtering_reasons \
-    -cell_type buffer \
-    -file reports/cts_buffer_filter.rpt
-# 第 1 行　报告时钟库单元被排除的原因。
-# 第 2 行　限制候选单元类别。
-# 第 3 行　指定输入或输出文件，请结合主命令判断。
-report_ccopt_cell_filtering_reasons \
-    -cell_type inverter \
-    -file reports/cts_inverter_filter.rpt
-# 第 1 行　报告时钟库单元被排除的原因。
-# 第 2 行　限制候选单元类别。
-# 第 3 行　指定输入或输出文件，请结合主命令判断。
-report_ccopt_cell_filtering_reasons \
-    -cell_type clock_gate \
-    -file reports/cts_clock_gate_filter.rpt
+get_ccopt_property buffer_cells ;# 回读配置的缓冲器清单，和库中的完整名称核对。
+get_ccopt_property inverter_cells ;# 查反相器候选，别把列入候选当成已经使用。
+get_ccopt_property clock_gating_cells ;# 查门控候选，下一节再核对测试与电源条件。
+```
+
+#### 7.4 为什么清单里有名字，预检却没有可用驱动？
+
+在新的练习目录中输出报告，保留原版结果便于比较。参数名按当前工具帮助核对。
+
+```tcl
+file mkdir reports ;# 在当前练习目录中准备报告子目录。
+report_ccopt_cell_filtering_reasons -cell_type buffer -file reports/cts_buffer_filter.rpt ;# 看哪些 BUF 未通过候选筛选。
+report_ccopt_cell_filtering_reasons -cell_type inverter -file reports/cts_inverter_filter.rpt ;# 核实 INV 是否被库或物理条件过滤。
+report_ccopt_cell_filtering_reasons -cell_type clock_gate -file reports/cts_clock_gate_filter.rpt ;# 找出没有资格参与优化的 ICG。
 ```
 
 | 过滤原因 | 说明 |
@@ -548,29 +550,12 @@ Clock Gate 不只是一个普通逻辑单元。它具有时钟输入 Pin、Enabl
 #### 8.2 配置 Clock Gating Cell
 
 ```tcl
-# 示例：替换成实际 PDK 中合法的 ICG 单元
-# 第 1 行　给 CCOpt 配置时钟门控单元候选。
-# 第 2 行　为上一行的 Tcl 列表或多行参数提供这一项。
-# 第 3 行　为上一行的 Tcl 列表或多行参数提供这一项。
-# 第 4 行　为上一行的 Tcl 列表或多行参数提供这一项。
-set_ccopt_property clock_gating_cells {
-    <ICG_X1>
-    <ICG_X2>
-    <ICG_X4>
-}
+# set_ccopt_property clock_gating_cells {ICG_X1 ICG_X2 ICG_X4} ;# 用项目准许的门控单元名替换，再按实际流程启用并重新核对过滤结果。
 ```
 
 #### 8.3 检查 Clock Gate
 
-```tcl
-# 查看某个单元被排除出时钟树的原因
-# 第 1 行　报告时钟库单元被排除的原因。
-# 第 2 行　限制候选单元类别。
-# 第 3 行　指定输入或输出文件，请结合主命令判断。
-report_ccopt_cell_filtering_reasons \
-    -cell_type clock_gate \
-    -file reports/cts_clock_gate_filter.rpt
-```
+打开上节的 `reports/cts_clock_gate_filter.rpt`，挑一只候选门控单元，逐项确认下面的条件。
 
 - 是否存在合法的 Clock Gating Cell。
 - 是否有正确的 Liberty 时序弧。
@@ -892,6 +877,8 @@ get_ccopt_property clock_gating_cells
 
 
 :::quiz
+同样不希望 P 参与延迟平衡，为什么还要区分 ignore 和 exclude？|若仍需按时钟网驱动到 P，优先核对 ignore。若 P 确实不属于时钟树图，才考虑 exclude。两种情况都要查物理连接和 STA。
+两级 INV 一定比一只 Buffer 省功耗吗？|不一定。比较同负载、同角下的输入电容、实际线长、转换时间、功耗和脉宽。
 周期 20 ns，波形为 {3 8}，高电平宽度和频率各是多少？|8 − 3 ＝ 5 ns，占空比 25%，频率 50 MHz。
 为什么 VCLK 没有对应的 CK 接收脚？|这个时钟没有绑定设计对象，给外部接口提供计时参考，不参与片内时钟树布线。
 输出 min 为 −0.10 ns 说明物理延迟为负吗？|本例最短板线走 0.15 ns，外部需要保持 0.25 ns，所以片内端口要等 0.10 ns 才可以变化。

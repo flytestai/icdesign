@@ -6,7 +6,7 @@ title: 第 22 课时｜正式运行 CTS 与结果初步分析
 en: Lesson 20: Running CTS and Initial Result Analysis
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: CTS 的任务是把 Ideal Clock 变成实际的时钟网络。它会在时钟源和时钟 Sink 之间插入 Clock Buffer / Inverter，构建分支，并对时钟网络进行详细布线。
+summary: 在正式建树前读取 ccopt_design 预检日志，对照驱动、布线、边沿、距离、平衡组与结论，建树后再验收实际结果。
 ---
 
 ## 第 22 课时｜正式运行 CTS 与结果初步分析 {#l22}
@@ -187,16 +187,35 @@ saveDesign checkpoints/preCTS_before_ccopt.enc
 
 保存后确认数据库文件及配套文件完整，记录 Run ID、Top Name、SDC / MMMC 版本和配置脚本版本。
 
-#### 5.2 运行 CTS 前置检查
+#### 5.2 先预检，再从日志找六类信息
+
+**预检回答的是“能否按当前配置开始建树”。** 工具可以为部分参数推导默认值，但它不知道你的 IP 内部延迟、测试模式意图和项目功耗预算。先确认工程已载入正确的库、活动视图、时钟与本轮 Spec。使用 ECF 的工程要先核对已有配置，避免盲目清空重建。
 
 ```tcl
-# 检查 Setup / Library / Design 前置条件
-# 该命令只检查，不执行 CTS
-# 执行选定模式的 CCOpt 时钟实现流程。
-ccopt_design -check_prerequisites
+ccopt_design -check_prerequisites ;# 在 Innovus Legacy 中验证配置、库和设计，不执行正式建树。
+set ctsLog [getLogFileName] ;# 获取当前会话日志文件名，保留 Tcl 变量以便下一步操作。
+puts [file normalize $ctsLog] ;# 打印完整路径，确认读的是这一轮日志。
+# exec gvim -R $ctsLog & ;# 图形环境装有 gVim 时可取消注释，以只读方式在后台打开日志。
 ```
 
-该命令会执行与 CCOpt 正式启动前相同类别的设置、库和设计检查，但不会运行 CTS。
+**第一步，找到本轮的起点。** 在 Vim 或 gVim 普通模式按 `G` 到文件末尾，输入 `?Validating CTS configuration` 回车向前搜索。若先命中含 `done` 的末行，按 `n` 继续往前找开始行。确认上方最近的命令是本次预检，再往下读到对应的 `Validating CTS configuration done`。文件还在刷新时用 `:e!` 重读只读日志。
+
+**第二步，从下面六处各摘一条证据。** 这些是搜索线索，版本、运行模式和输出详细程度会改变标题。若本轮提前失败，未输出的项目写“未检查”。找不到标题时，回到执行命令处查它之后的说明、Warning 和 Error。
+
+| 顺序和搜索线索 | 记录什么 | 看到异常先查哪里 |
+|---|---|---|
+| ① Buffers / Inverters / Clock gates | 有效候选名称、类型、数量，哪些被过滤 | 名字是否命中，当前角有无库模型，电源域、单元高度及禁用清单 |
+| ② Top / Trunk / Leaf Routing info | 三类网络实际绑定的 Route Type、首选层和 NDR | Top 是否启用，规则是否只创建却没绑定，金属层是否可用 |
+| ③ Slew time target | 每类线的目标、时间单位和适用角 | 全局、局部覆盖、SDC 提取值或自动目标 |
+| ④ Fastest wire driving cells and distance | 驱动单元、参考距离、负载与布线条件 | 比较时保持层、RC 和角一致，距离估计不能当成所有线的硬上限 |
+| ⑤ Clock tree configuration for skew group | 组名、源点、接收点、偏斜和插入延迟目标 | 模式是否生效，生成时钟是否漏掉，特殊脚有没有截断下游 |
+| ⑥ All good 或本轮检查结论 | 完整结束状态、首条错误、尚未解释的警告 | 上次运行也可能有成功字样。定位本轮输出并看命令是否真正完成 |
+
+:::querylab precheck
+三份模拟记录。基线 Leaf 为 100 ps，第二轮只收紧到 80 ps，第三轮没有可用的常规驱动。模拟记录用于练习读法，实际数据取自本机日志。
+:::
+
+**第三步，做一次只改一个条件的对比。** 从同一份检查点和相同视图分别启动 A、B。记录版本、Run ID、六项原值、变化原因和是否可以继续。B 仅改第 21 课的 Leaf 目标。若日志仍显示 100 ps，先查设置位置、命令执行顺序与覆盖范围。若常规驱动候选为空，返回第 20 课的过滤报告。即便两轮都显示 All good，仍需正式建树后比较最差 Slew、Skew、Setup、Hold、面积与功耗。[Innovus 19.11 预检用途](https://qn1-next.xuetangonline.com/17315629791804.pdf#page=493)
 
 #### 5.3 可选：检查 CTS 设计定义
 
@@ -559,7 +578,7 @@ saveDesign "$chk_dir/preCTS_before_ccopt.enc"
 # 读回当前时序分析模式。
 getAnalysisMode
 # 3. Run prerequisite check only
-# 执行选定模式的 CCOpt 时钟实现流程。
+# 只执行配置、库与设计预检，不建树。
 ccopt_design -check_prerequisites
 # 4. Select ONE execution mode only.
 # Option A: standalone CTS, followed by separate postCTS optimization
@@ -604,7 +623,7 @@ puts "CTS RUN FINISHED: $run_id"
 2. 保存 checkpoints/preCTS_before_ccopt.enc。
 3. 确认 Post-CTS SDC 已加载，但时钟仍处于 Ideal Clock 模式。
 4. 确认 Setup / Hold Views、CPPR、OCV / AOCV 和 Post-CTS Uncertainty 正确。
-5. 运行 ccopt_design -check_prerequisites，保存检查 Log。
+5. 保存预检日志，按驱动、布线、边沿、距离、平衡组、结论六项记录基线与候选差异。
 6. 根据项目 Flow 选择 ccopt_design -cts 或 ccopt_design，只执行一种。
 7. 检查 CTS Log 是否正常结束，记录 Buffer / Inverter 插入和主要 Warning。
 8. 生成 report_ccopt_clock_trees 和 report_ccopt_skew_groups。
@@ -678,6 +697,7 @@ saveDesign data/pre_cts_backup.enc
 
 
 :::quiz
+为什么日志出现 All good 仍不能宣布 CTS 完成？|先确认这是当前轮次。预检只验证配置、库和设计，正式建树之后才有实际树结构、时序和电气验收结果。
 经典 ECF 流程进 CTS 前为什么不直接重置 CCOpt？|重置可能清掉引脚插入延迟等早期优化结果。先查当前规范、有效角和关键引脚，按版本支持的流程承接。
 Innovus 看公共点要写 copy_point 还是 cppr_point？|写 report_timing -debug cppr_point -path_type full_clock。先核对本机帮助，显示公共点和启用分析是两回事。
 原图的 2.174 和 0.010 哪个是公共路径修正？|0.010 是 CPPR Adjustment，2.174 是 Time Borrowed。原图没有显示时间单位。

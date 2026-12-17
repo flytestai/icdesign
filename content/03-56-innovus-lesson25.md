@@ -6,7 +6,7 @@ title: 第 27 课时｜多时钟域、Generated Clock 与 Clock Gating
 en: Lesson 27: Multi-Clock, Generated Clock and Gating
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: 从 PLL 输出追到分频器 Q，结合双波形核对父时钟、二分频、相位和门控检查，区分多时钟与异步跨域。
+summary: 核对二分频、门控和 MUX 的模式关系，在单个引脚练习 sink_type，区分指定出口与多棵派生树，复核 CTS 和 STA 边界。
 ---
 
 ## 第 27 课时｜多时钟域、Generated Clock 与 Clock Gating {#l27}
@@ -122,11 +122,22 @@ Clock Gating 的主要作用是在某些模块不需要工作时，暂时阻止�
 
 #### 4.2 为什么 ICG 里面有 Latch？
 
-ICG 通常使用锁存结构，让 EN 在安全时段被采样并保持稳定，避免 EN 在 CLK 高电平期间随意变化而在 GCLK 上产生毛刺。
+以低电平透明锁存器加 AND、使能高有效、测试旁路关闭为例。CLK 为低时，锁存器内部的使能可以跟随 EN，这时 AND 的输出被 0 压住。到了高电平，锁存器关上，把刚才的决定保持到这个脉冲结束。
 
-普通 AND 门直接把 CLK 与 EN 相与，若 EN 在 CLK 高电平时变化，可能产生窄脉冲或额外边沿。因此不能把普通 AND 门随意当作经过验证的 ICG。
+| 锁存的使能 | 时钟进入高电平后发生什么 |
+|---|---|
+| 1 | 放行本次高脉冲。即使外部 EN 随后拉低，本脉冲也能完整结束 |
+| 0 | 输出维持低电平。外部 EN 在高电平中途拉高，也不会凭空补出半个脉冲 |
 
-**工程原则** 优先使用 Liberty 中经过表征、带正确时钟门控时序弧的 ICG 单元，并确认综合与物理实现使用的是同一类合法单元。
+**可以放心让 EN 在任意时刻改变吗？** 仍要满足锁存器关窗附近的门控 Setup / Hold。绕过锁存器直接用 AND，EN 中途变化就可能截断脉冲。不同极性的 ICG、测试使能和内部时序弧以 Liberty 为准。关掉门控可以减少下游时钟翻转，上游时钟和数据逻辑仍可能活动。[切换第 20 课的 ICG 波形](/lesson/03-49-innovus-lesson18/#concept)
+
+#### 4.3 MUX 选择一路，能把两个源时钟全部设为互斥吗？
+
+ICG 决定这一拍通不通过，MUX 决定送谁的时钟。功能模式选 I0、扫描模式选 I1，稳态只选一路。但两个时钟源可能在 MUX 前同时运行，甚至有别的数据路径互相通信。先查模式选择信号、切换协议和 MUX 外的连接。
+
+- 每个场景选择固定时，用后面实操中的 `set_case_analysis` 分模式检查。只靠静态选择无法证明运行中无毛刺切换。
+- 若同一场景要同时分析两种选择，只对经验证互斥的时钟对象划组。必要时在输出上分别建立关联父时钟的派生时钟，把例外范围限定在共享段。
+- 逻辑互斥、物理互斥和异步描述不同关系。核对本版 `set_clock_groups` 选项和 SI 处理。不要照抄笼统的 `-exclusive`，也不能因为有 MUX 就切掉两个源之间所有检查。[有其他交互时如何限制互斥范围](https://docs.amd.com/r/2024.2-English/ug903-vivado-using-constraints/Logically-Exclusive-Clock-Groups-with-Interaction)
 
 #### 移位、捕获、功能运行，究竟是哪一种？
 
@@ -215,48 +226,53 @@ set_ccopt_property clock_gate_buffering_location above
 
 **不要盲目复制** 以上属性依据 Innovus 19.11 文档。20.10 补丁和项目 Flow 可能有差异，执行前先用本机 man set_ccopt_property 核对。
 
-### 七、Stop Pin、Ignore Pin、Exclude Pin：三种 Pin 类型
+### 七、实操 · 从一个输入脚检查时钟追踪边界
 
-:::fig stage3-l25-6.png | 图 6：Stop、Ignore、Exclude 的区别。
-:::
+先在[第 20 课的引脚实验](/lesson/03-49-innovus-lesson18/#concept)选择 Stop、Ignore、Exclude、Through 或 Min，写下预期。再在有权限的工程副本中挑一个确有设计依据的接口，保存原始 Spec 和树报告。以下采用 Innovus Legacy 写法，实例名是教学占位符，修改类指令默认注释。
 
-CCOpt 在提取 Clock Tree Graph 时，需要知道哪些 Pin 应该继续追踪，哪些 Pin 应该停止，哪些 Pin 不应该进入时钟树图。
-
-| 类型 | 是否属于 Clock Tree Graph | 是否作为平衡 Sink | 追踪行为 |
-|---|---|---|---|
-| Stop | 是 | 默认是 | 到该 Pin 为止，停止继续向下追踪 |
-| Ignore | 是 | 否 | 到该 Pin 为止，不将其作为 Skew Sink |
-| Exclude | 否 | 否 | 从 Clock Tree Graph 中排除，可从图中裁剪 |
-
-#### 7.1 Stop Pin
-
-Stop Pin 仍属于 Clock Tree Graph。工具会对到达该 Pin 的时钟网络进行 DRV Buffering，并默认将其作为需要平衡的 Sink，但不再继续向下追踪。
-
-#### 7.2 Ignore Pin
-
-Ignore Pin 仍属于 Clock Tree Graph。工具会进行到达该 Pin 的 DRV Buffering，但不会将它作为 Skew Group 的平衡 Sink，也不再继续向下追踪。
-
-#### 7.3 Exclude Pin
-
-Exclude Pin 不属于 Clock Tree Graph。若该 Pin 与其他时钟负载共享网络，仍可能物理连接到同一 Clock Net；CCOpt 会尝试从时钟图中裁剪该分支。
-
-#### 7.4 Legacy Tcl 设置示例
+#### 7.1 从一个脚开始，检查修改范围
 
 ```tcl
-# 这些设置应在生成 Clock Tree Spec 之前完成
-# Pin 名称仅为教学占位符
-# 指定该 Pin 的时钟追踪或平衡行为。
-set_ccopt_property -pin u_macro/CLK_OUT sink_type stop
-# 指定该 Pin 的时钟追踪或平衡行为。
-set_ccopt_property -pin u_special/CLK_IN sink_type ignore
-# 指定该 Pin 的时钟追踪或平衡行为。
-set_ccopt_property -pin u_shared/CLK_BRANCH sink_type exclude
-# 根据当前有效约束生成 Clock Tree Spec
-# 按当前时钟和属性生成 CCOpt 时钟树规范。
-create_ccopt_clock_tree_spec
+set p [get_pins {u_ip/CLK_IN}] ;# 用层次全名定位一个输入，不能对全部寄存器 CK 一起改。
+if {[sizeof_collection $p] != 1} {error "请确认只匹配一个输入脚"} ;# 零个或多个对象都停止实验。
+set pinName [get_object_name $p] ;# 取回实际名称，避免把集合句柄当成脚名。
+puts $pinName ;# 先和原理图、活动 Mode 及预期的传播方向对照。
+get_ccopt_property -pin $pinName sink_type ;# 记录用户设置或默认值，auto 时还要查实际提取结果。
+# set_ccopt_property -pin $pinName sink_type stop ;# 方案一，此处结束，并按有效分组参与平衡。
+# set_ccopt_property -pin $pinName sink_type ignore ;# 方案二，保留时钟驱动，不要求本点对齐。
+# set_ccopt_property -pin $pinName sink_type exclude ;# 方案三，此点不作为时钟图的一部分。
+# set_ccopt_property -pin $pinName sink_type through ;# 方案四，已确认存在合法传播弧，继续找下游接收脚。
+# set_ccopt_property -pin $pinName sink_type min ;# 方案五，有明确早到需求，先确认本版属性支持。
 ```
 
-**重要提醒** Ignore Pin 可能使 CTS 的时钟追踪停止，但不一定让 STA 的时钟传播也停止。Cadence 指出，在适用时可考虑 SDC set_clock_sense -stop_propagation，以保持 CTS 与时序模型一致。
+**五种写法互为备选。** 不要依次执行。选一种有依据的方案，在提取 Spec 前设置，并按现有流程重新提取和加载。比较新旧树报告里的该脚、下游 CK 数量、平衡组和 DRV。若只是某一个模式需要忽略，优先核对该模式单独的组例外。用 STA 完整时钟路径另查传播，不能由 CTS 的停止行为推断时序分析也停止。
+
+#### 7.2 一个输入、两个输出，怎么知道追到了哪一边？
+
+假设 u_ip 的输入为 CLK_IN，输出为 CLK_A 和 CLK_B。`through` 表达“继续追”，`trace_through_to` 还明确“从同一实例的哪个输出出去”。先查看网表、库弧和自动生成的 Spec，确认工具确实需要人工补充。
+
+```tcl
+# set_ccopt_property -pin u_ip/CLK_IN trace_through_to u_ip/CLK_A ;# 单出口试验，明确从同一实例的 CLK_A 继续追踪。
+# get_ccopt_property -pin u_ip/CLK_IN trace_through_to ;# 回读实际值，不要把重复赋值误认为追加多个出口。
+```
+
+同一作用域对这个单值属性连续指定 A 和 B，不能指望保留两条记录。若两个输出确实各自产生时钟，优先正确建立 SDC 派生关系并让工具抽取。下列是手工定义两棵生成树的结构示例，仅在项目要求且原 Spec 尚未定义它们时考虑。
+
+```tcl
+# create_ccopt_generated_clock_tree -name tree_A -source u_ip/CLK_A -generated_by u_ip/CLK_IN ;# A 树以输出 A 为源，由输入时钟驱动生成。
+# create_ccopt_generated_clock_tree -name tree_B -source u_ip/CLK_B -generated_by u_ip/CLK_IN ;# 单独定义 B 树，保留各自名称和根脚。
+```
+
+两棵物理生成树不能代替 STA 的周期、相位和父时钟约束。若本来只是同一时钟的透明扇出，不能为了凑齐两个出口把它编成两路分频。逐一核对父树、输出根脚、可达接收脚，以及两侧真实时序路径。[指定单出口](https://qn1-next.xuetangonline.com/17315629791804.pdf#page=1468) · [生成树和父树的关系](https://qn1-next.xuetangonline.com/17315629791804.pdf#page=504)
+
+#### 7.3 从旧 ICC 脚本迁移时，先问原来要做什么
+
+| 旧脚本常见关键词 | 到 Innovus 时先验证的意图 |
+|---|---|
+| `-float_pin` | 是在模拟脚后延迟，还是指定组目标？按第 21 课核实参考和符号，不直接复制数值 |
+| `-non_stop_pins` | 要不要穿过某个时钟弧？先看自动追踪，再考虑 through 或明确出口 |
+| `-stop_pin` | 是否到该点结束并把它作为平衡端点？ |
+| `-exclude_pin` | 还要不要按时钟网驱动到此？根据答案区分 ignore 与 exclude，再检查 STA 是否另有要求 |
 
 ### 八、Generated Clock 与 Clock Gating：最容易混淆的地方
 
@@ -323,28 +339,16 @@ set_case_analysis 1 [get_ports sel_div]
 
 以上对应一个选择器在不同 Mode 下切换直通时钟与分频时钟的简化场景。
 
-#### 9.3 为什么需要 Ignore Mux 的非活动输入？
+#### 9.3 非活动的 MUX 输入是否还要手动忽略？
 
-当某个 Mode 已经通过 set_case_analysis 选定一条时钟路径，另一条互斥输入不应被错误地当成当前 Mode 下需要平衡的有效时钟路径。
+先看自动提取的 Spec。若 Mode 0 已经正确选择 I0，就不需要重复添加规则。若确认两个模式共享同一张时钟树图，但某个组错误地包含了非活动输入，再考虑下面这类按组处理的方式。
 
 ```tcl
-# 以下是特定拓扑的示意命令，Pin 和 Skew Group 名称要替换
-# 在自动生成 Spec 后，按实际模式修正对应的 Ignore Pin
-# 第 1 行　按参数修改指定 Skew Group 的成员或属性。
-# 第 2 行　限定到指定的时钟平衡组。
-# 第 3 行　加入需要特殊追踪或忽略的 Pin。
-modify_ccopt_skew_group \
-    -skew_group clk/mode0 \
-    -add_ignore_pins {u_mux/I1}
-# 第 1 行　按参数修改指定 Skew Group 的成员或属性。
-# 第 2 行　限定到指定的时钟平衡组。
-# 第 3 行　加入需要特殊追踪或忽略的 Pin。
-modify_ccopt_skew_group \
-    -skew_group clk/mode1 \
-    -add_ignore_pins {u_mux/I0}
+# modify_ccopt_skew_group -skew_group clk/mode0 -add_ignore_pins {u_mux/I1} ;# Mode 0 选 I0，只在本组忽略 I1。
+# modify_ccopt_skew_group -skew_group clk/mode1 -add_ignore_pins {u_mux/I0} ;# Mode 1 选 I1，只在本组忽略 I0。
 ```
 
-Cadence 19.11 用户指南给出的多模式示例中，物理 Clock Tree Graph 是共享的，但生成了 ck/mode0 和 ck/mode1 两个 Skew Group，并在不同 Mode 中 Ignore 对应的非活动 Mux 输入。
+切回各模式，核对有效输入仍可达下游 CK，非活动输入未被错误平衡，且 MUX 外原本有效的时序路径没有消失。
 
 **不要直接照抄** 这是用于理解的特定拓扑示例。真实设计应先让 create_ccopt_clock_tree_spec 从活动 SDC / MMMC 约束自动生成规格，再检查是否需要人工调整。
 
@@ -548,44 +552,22 @@ puts "MULTI-CLOCK CTS REVIEW FINISHED: $run_id"
 **做法**：所有分频/倍频/门控后产生的时钟，都必须用 `create_generated_clock -source <源时钟> -divide_by N` 显式定义。
 :::
 
-:::pitfall 把 Stop Pin 和 Ignore Pin 混用
-**现象**：某个模块内部的时钟不想让顶层平衡，随手设了个 pin 类型，结果下游触发器没时钟了。
+:::pitfall 改了 sink_type，怎么还有时钟到下游？
+**原因** 物理网表、CTS 追踪图和 STA 传播模型分别回答电气连接、如何建树、如何算时序。Stop 设置不当可能让下游漏建或漏平衡，单凭它不能断定网线断开。
 
-**事实**：三种 pin 的行为完全不同：
-
-| 类型 | 行为 | 用错后果 |
-|---|---|---|
-| **Stop Pin** | 树到此停止，不再往下长 | 误设 → 下游没时钟，**功能失效** |
-| **Ignore Pin** | 完全忽略它，当不存在 | 误设 → 该 sink 不参与平衡，skew 变大 |
-| **Exclude Pin** | 从这个点往后排除 | 视具体实现 |
-
-**后果**：Stop Pin 设错是最严重的——下游直接没有时钟，芯片不工作，而且这种错误在版图上完全看不出来。
-
-**做法**：设之前先确认「这个点后面还要不要往内建树」。要停才用 Stop；只是不想参与平衡用 Ignore。
+**做法** 先查当前模式和时钟弧，再在 Spec 核对平衡组成员，最后用实际时钟路径查下游接收脚。缺少一项证据就先保留原版。
 :::
 
-:::pitfall 门控单元的 EN 端时序不检查
-**现象**：CTS 时只关注时钟线的 skew 和 transition，EN 端没管。
-
-**事实**：门控单元的 EN 必须在**时钟低电平期间稳定**。如果 EN 在时钟高电平中途翻转，输出会切出半截脉冲（毛刺）。
-
-**后果**：下游触发器收到一个宽度不足的时钟脉冲，可能采错值或进入亚稳态。这类问题**极难复现**（取决于 EN 翻转的时刻），仿真也容易漏。
-
-**做法**：跑 gating check（`report_ccopt_clock_tree ... -gating` 或专用命令），确认 EN 的 setup/hold 都满足。
+:::pitfall 把低电平透明误记成 EN 整个低电平都不能变
+**做法** 低电平透明型锁存器允许在透明阶段更新使能。重点核对关窗时刻附近的库检查、测试旁路、时钟极性和输出脉宽。
 :::
 
-:::pitfall 多时钟域只平衡域内，不管域间
-**现象**：每个时钟域内的 skew 都调得很好，但跨域路径时序不合格。
-
-**事实**：域内 skew 小不代表域间关系对。跨域路径的时序取决于两个域的**latency 之差**。
-
-**后果**：两个域各自都很整齐，但一个 latency 是 800ps、另一个是 1200ps，跨域路径就凭空多了 400ps 的不确定性。
-
-**做法**：多时钟域设计要额外关注 **balance group**——把有逻辑关联的时钟放进同一组，让它们的 latency 对齐（用 `create_clock_balance_group`）。
+:::pitfall 域内偏斜小，跨域就一定没问题吗？
+**做法** 先查两个时钟的同步关系和有效边沿。若二者有确定关系，800 ps 和 1200 ps 的延迟相差 400 ps，要结合数据方向、相位和实际路径判断影响，不能把 400 ps 自动当作抖动预算。若异步则复核 CDC 结构和例外范围。
 :::
-
 
 :::quiz
+MUX 输出只选一个时钟，能直接把两个源时钟全局互斥吗？|先检查 MUX 外是否还存在有效交互。按模式和实际互斥范围约束，切换安全也需单独验证。
 两种二分频都是 50 MHz，就能共用相同的首个捕获沿吗？|还要核对父时钟、有效沿与复位初值。本例首个上升沿可能相差 10 ns。
 SE 选择 D 时，一定是正常工作模式吗？|不一定。典型扫描捕获也会从 D 采集响应，还要看测试控制和时钟脉冲。
 移位时门控后整支没有时钟，第一步查什么？|沿门控输入和输出核对传播，检查测试旁路、有效极性及模式约束。
@@ -598,6 +580,6 @@ SE 选择 D 时，一定是正常工作模式吗？|不一定。典型扫描捕�
 - 能说清不定义 generated clock 会导致哪些错误
 - 能解释 clock gating 省功耗的原理与占比
 - 能说清 EN 端为什么要检查时序、检查什么
-- 能区分 Stop / Ignore / Exclude 三种 pin，知道 Stop 设错的严重后果
+- 能解释 Stop、Ignore、Exclude、Through 和 Min 的用途，并复核下游时钟和分组
 - 知道多时钟域要用 balance group 对齐域间 latency
 :::

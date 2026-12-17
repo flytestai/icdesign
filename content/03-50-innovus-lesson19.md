@@ -6,7 +6,7 @@ title: 第 21 课时｜CCOpt Spec 与 CTS 参数配置
 en: Lesson 19: CCOpt Spec and CTS Parameter Configuration
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: 生成和检查 CCOpt Spec，配置 NDR、Route Type、时钟目标，分清 SRAM 脚的 SDC 网络延迟与 insertion_delay。
+summary: 把 NDR 和 Route Type 配到不同树段，追查 Slew 目标来源。用 SRAM 对照图分清组目标、单脚偏移与实际到达时间。
 ---
 
 ## 第 21 课时｜CCOpt Spec 与 CTS 参数配置 {#l21}
@@ -102,64 +102,14 @@ Leaf（末端）：线很短，串扰影响有限 → 2W1S 就够
 
 **别乱加大 W 和 S** 线宽了会占更多布线资源。如果全线都用 4W2S，会把轨道吃光，信号线绕不通。**这是「局部加严」而不是「全面加严」的事。**
 
-#### 2.3 Clock Gating：门控时钟
+#### 2.3 门控与特殊引脚怎样影响布线？
 
-这是 CTS 阶段另一个必须认识的结构，因为它直接影响时钟树规模和功耗。
+一个 ICG 原来带两个相距很远的寄存器簇。若项目允许克隆，复制门控后能把两簇分别就近驱动，但 EN 和测试控制信号也要多带一份负载。对照克隆前后的时钟线长、门控检查、面积、功耗和测试连通性。具体波形见[第 20 课的四类单元](/lesson/03-49-innovus-lesson18/#concept)。
 
-```text
-clk gating 的工作原理（类似一个与门）：
-
-CLK  ──┬─────[AND]─────> 到一组触发器
-       │       ↑
-       │    [门控信号 EN]
-       │
-       └─────────────> 直接到（不门控的）不门控部分
-```
-
-**为什么需要它** 芯片里很多模块不是一直在工作的。一个模块不工作时，如果还给它送时钟，时钟线照样在充放电——**这部分功耗白花了**。门控就是「这组触发器现在不用，把时钟关掉」。
-
-| 好处 | 数字直观 |
-|---|---|
-| 省时钟功耗 | 时钟网络通常占芯片总功耗的 **20%～40%** |
-| 减少翻转 | 不工作的逻辑不翻转，动态功耗降 |
-
-**门控单元（ICG）在 CTS 里的两个麻烦**
-
-| 麻烦 | 说明 |
-|---|---|
-| 它是时钟路径上的一站 | ICG 本身的延迟要算进时钟树 |
-| 门控信号有时序要求 | 使能信号必须在时钟「关着」的时候切换，否则会切出半截脉冲 |
-
-**CTS 里常用的一条属性**（文档提到）：
-
-```tcl
-# 允许 CTS 通过 clone clock gate 来修复 DRV
-# 设置本轮时钟树综合的目标、库候选或路由属性。
-set_ccopt_property clone_clock_gates true
-
-# 允许通过 clone 来缩短 delay（减少平衡冲突）
-# 设置本轮时钟树综合的目标、库候选或路由属性。
-set_ccopt_property clustering_clone_cells_to_reduce_balancing_conflicts true
-```
-
-**`clone_clock_gates` 在干什么** 如果一个 ICG 驱动太多触发器（扇出过大），工具可以**复制一个一模一样的 ICG**，把负载分一半过去。这样每个 ICG 的负载都降下来，DRV 就修好了。
-
-#### 2.4 三种特殊 Pin 的设置
-
-时钟树上有几类特殊 pin，CTS 工具要专门处理：
-
-:::fig proj-image38.png | 图 21-1 三种特殊 Pin 的设置界面。Stop pin、Ignore pin、Non-stop pin 决定了时钟树「在哪儿停、哪儿跳过」。
+:::fig proj-image38.png | 特殊引脚界面示例。先认清停止、忽略与继续传递的意图。不同工具的名称和作用范围要分别核对。
 :::
 
-| Pin 类型 | 含义 | 什么时候用 |
-|---|---|---|
-| **Stop Pin** | 时钟树**到此为止**，不再往下长 | 这个 pin 后面自己有时钟树（如另一个模块的 root） |
-| **Ignore Pin** | **完全忽略**，当它不存在 | 这个 pin 不参与平衡计算 |
-| **Non-stop Pin** | **穿过不停**，继续往下长 | 中间的分支点，不是真正的终点 |
-
-**为什么需要区分** 默认工具会以为「所有时钟 pin 都是终点，都要做平衡」。但实际设计里有些 pin 不该参与平衡——比如某个模块内部自己有时钟树，你在顶层就只需要把时钟送到它的入口，不需要再往里平衡。
-
-**设错了会怎样** 例如把 Non-stop pin 误设成 Stop pin，工具会在那里停下，导致下游触发器没有时钟，功能直接失效。
+看到 Ignore，仍要检查到该点的电气质量。看到 Stop，要确认边界之后的树由谁负责。两种设置都不能单独证明下游断线。完整分类与试验步骤见[第 27 课](/lesson/03-56-innovus-lesson25/#practice)。
 
 :::term Leaf Net | 末端时钟网络
 时钟树最靠近 sink 的那一段（从最后一级 buffer 到触发器的 CK 脚）。线短、负载集中，对 transition 敏感但对电阻不敏感，所以通常只需 2W1S。
@@ -441,34 +391,31 @@ set_ccopt_property -pin u_mem0/CLK \
 
 target_max_trans 是 CCOpt CTS 用于约束时钟网络最大 Slew / Transition 的目标。它与时钟网络的驱动能力、Buffer 选择、线长和负载有关。
 
-#### 8.1 设置全局 Transition Target
+#### 默认值从哪里来？
+
+没有手填全部物理目标，工具仍可能开始工作，前提是网表、时钟约束、库、物理数据和分析视图可用。以 Innovus 19.11 的 Slew 目标为例，先核对当前范围的 `target_max_trans`。若为 `auto`，再看由 SDC 提取的 `target_max_trans_sdc`。两者都没有提供具体值时，CCOpt 才会计算默认目标。逐脚或分网络类型的配置也可能改变最终取值。[建树目标提取说明](https://qn1-next.xuetangonline.com/17315629791804.pdf#page=501)
+
+**试一轮 80 ps 有什么意义？** 用笔记的 16 nm、1 GHz 举例，周期 1000 ps，80 ps 占 8%。这个比值只便于理解数量级，不能拿它反推其他工艺，更不能直接套到本课程 40 nm 工程。先读库上限和 SDC 要求，比较两轮的实际 Slew、级数、线长、插入延迟与功耗。
 
 ```tcl
-# 示例值 100ps 仅用于展示命令语法
-# 设置时钟过渡时间目标，并回读实际属性。
-set_ccopt_property target_max_trans 100ps
+get_ccopt_property max_fanout ;# 先回读本轮时钟树的扇出设置，和预检基线一起保存。
+# set_ccopt_property max_fanout 16 ;# 独立试验示例，限制时钟树分支的扇出，16 取自 leon 示例。
+# set_ccopt_property -net_type leaf target_max_trans 80ps ;# 另一轮只改末级目标，避免同时改变扇出而无法归因。
 ```
 
-#### 8.2 对不同 Net Type 分别设置
+限制扇出常有助于拆分负载，却无法约束每一段线长。电容合规也不保证边沿合规。[第 22 课预检](/lesson/03-51-innovus-lesson20/#practice)记录工具打算怎么做，[第 24 课](/lesson/03-53-innovus-lesson22/#concept)核对它最终做到了什么。
+
+#### 8.1 先选试验范围，再回读
+
+下列前两种配置是不同的练习方案。用同一检查点复现第 22 课的 A、B 两轮时，选分段方案，保持 Trunk 为 120 ps，只改 Leaf。
 
 ```tcl
-# 示例：Leaf / Trunk 可以设置不同的目标
-# 设置时钟过渡时间目标，并回读实际属性。
-set_ccopt_property target_max_trans 100ps -net_type leaf
-# 设置时钟过渡时间目标，并回读实际属性。
-set_ccopt_property target_max_trans 120ps -net_type trunk
-```
-
-以上数值只是演示。实际 target_max_trans 必须结合 Liberty 最大转换时间、SDC、时钟频率、Buffer 库能力和项目 CTS 预算确定。
-
-#### 8.3 查看当前属性
-
-```tcl
-# 查看当前 target_max_trans 取值，以及这个属性的完整说明
-# 查询实际 CCOpt 属性或该属性的帮助。
-get_ccopt_property target_max_trans
-# 查询实际 CCOpt 属性或该属性的帮助。
-get_ccopt_property -help target_max_trans
+# set_ccopt_property target_max_trans 100ps ;# 方案一，设置全局参考，另查是否已有更具体的覆盖。
+# set_ccopt_property -net_type leaf target_max_trans 100ps ;# 方案二，A 轮末级为 100 ps，B 轮把此处改成 80 ps。
+# set_ccopt_property -net_type trunk target_max_trans 120ps ;# 方案二，两轮都保留同一个主干目标。
+get_ccopt_property target_max_trans ;# 查全局取值，若为 auto，继续查实际提取和日志。
+get_ccopt_property -net_type leaf target_max_trans ;# 单独核对 Leaf，和 A、B 日志记录的单位一起比较。
+get_ccopt_property -net_type trunk target_max_trans ;# 确认主干目标没有随末级一起变化。
 ```
 
 **别把它当成最终 DRV 报告** target_max_trans 是 CTS 算法目标，不等于 CTS 之后所有 Clock Net 已经通过 Max Transition Signoff。真正结果仍需在 CTS 完成后查看 Clock Tree 报告和时序 / DRV 检查。
@@ -576,6 +523,17 @@ create_ccopt_clock_tree_spec -file 只把 Spec 写到文件；source 才会把�
 | `set_clock_latency` 不带 `-source`，指定宏 CK 脚 | 理想时钟网络下这个引脚的延迟值 | 核对同一时钟、相同边沿与角的基准值。这里填的是设定值，不是自动在原值上加减 |
 | CCOpt 的 `insertion_delay`，指定某个 Pin | 平衡时认为时钟到该脚之后还需经历的延迟 | 按本课使用的 Innovus 19.11 语义，正值促使脚上时钟早到，负值促使晚到 |
 | CCOpt 的 `target_insertion_delay`，指定 Skew Group | 整个平衡组的目标 | 改这一项可能影响一组接收点，范围不同 |
+
+:::querylab pinoffset
+假设组参考固定 300 ps。脚属性为正 45 ps，外部 CK 争取在 255 ps 到达。脚属性为负 45 ps，则争取在 345 ps 到达。
+:::
+
+**把整组目标和单脚偏移分开。** 假设平衡组目标为 1 ns，脚后模型为 ＋0.10 ns，则外部 CK 目标约为 0.90 ns。若为 −0.10 ns，约为 1.10 ns。简化关系是“脚上到达 ＋ 脚后模型 ≈ 组参考”。组目标是优化意图，最终是否做到还受路径拓扑、约束和可用驱动影响。[Pin Insertion Delay 正负号与报告](https://qn1-next.xuetangonline.com/17315629791804.pdf#page=517)
+
+```tcl
+# set_ccopt_property -skew_group clk_core/func target_insertion_delay 1.0ns ;# 对已存在的目标组设定 1 ns 的平衡目标，先替换为实际组名。
+# get_ccopt_property -skew_group clk_core/func target_insertion_delay ;# 查同一组的配置目标，实际达到多少再看建树后的报告。
+```
 
 **为什么两个正数也能得到提前？** 假设当前网络参考目标为 300 ps，原先宏脚跟随 300 ps。希望它变成 255 ps，提前 45 ps。按 19.11 指南中的单时钟、同一分析条件下的转换示例，生成 Spec 时，引脚属性按参考网络延迟减去该引脚的网络延迟计算。于是 300 − 255 = **+45 ps**。在这个例子里，SDC 的引脚值是 **+255 ps**，CCOpt 的脚属性是 **+45 ps**。
 
@@ -713,7 +671,7 @@ get_ccopt_clock_trees *
 # 查询当前设计的 Skew Group 对象。
 get_ccopt_skew_groups *
 # 8. Run prerequisite check only - DOES NOT RUN CTS
-# 执行选定模式的 CCOpt 时钟实现流程。
+# 只执行配置、库与设计预检，不建树。
 ccopt_design -check_prerequisites
 ```
 
@@ -812,6 +770,7 @@ ccopt_design -check_prerequisites
 
 
 :::quiz
+组参考 300 ps，脚后模型为 −45 ps，期望外部 CK 什么时候到？|约 345 ps。345 加上负 45 才等于 300。改完要看真实到达时间。
 ECF 必须先手工导出一份 Spec 文件吗？|要先把 CTS 配置准备好。规范可以由工程在内存建立或经核实后加载，不一定要手工导出文件。
 宏 CK 参考 300 ps，想提前 45 ps，引脚网络延迟一定要填负数吗？|本例目标为 255 ps，仍是正数。在指南所述转换条件下，对应引脚 insertion_delay 为 +45 ps。
 :::
