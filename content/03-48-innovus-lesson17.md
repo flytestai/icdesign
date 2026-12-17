@@ -6,7 +6,7 @@ title: 第 19 课时｜CTS 基础与时钟树结构
 en: Lesson 19: CTS Basics and Clock Tree Structure
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: Placement 阶段已经把标准单元放到了 Core 内，但时钟网络还没有形成最终的物理分配树。时钟需要到达设计中大量触发器、锁存器和 Macro Clock Pin。
+summary: 从 24 个时钟接收脚看懂三级缓冲树，区分 Root、Trunk、Leaf 和 Sink。拆分源延迟和网络延迟，计算偏斜对前后两条路径的影响。
 ---
 
 ## 第 19 课时｜CTS 基础与时钟树结构 {#l19}
@@ -24,22 +24,24 @@ summary: Placement 阶段已经把标准单元放到了 Core 内，但时钟网�
 [打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-cts)
 :::
 
-:::goal 能解释 Clock Tree Synthesis 的作用及其在后端流程中的位置；能说出 Clock Source / Root、Clock Buffer、Clock Branch、Clock Gate 和 Clock Sink；能解释 Clock Latency、Insertion Delay 和 Clock Skew；能解释 Clock Transition、Fanout、Capacitance 与 Buffer Tree 的关系；能说出 Top / Trunk / Leaf Clock Nets 与 H-Tree 结构；能说出 Innovus 20.10 CCOpt / CTS 的典型配置和命令顺序；通过 Clock Tree Debugger 的入口认识后续真实时钟树调试界面。
+:::goal 学完这一课，能从时钟入口追到任意一个 CK，数清缓冲级数，拆出源延迟和网络延迟，再用一对有数据往来的寄存器解释 Setup 和 Hold 为什么会一松一紧。
 :::
-:::scene 到此为止，时钟一直是「理想」的——工具假设它同一瞬间到达所有寄存器。但真实芯片里，时钟从 pad 进来，要经过一级级 buffer，走很长的线，才能送到几十万个触发器。**每一级的延迟都不同，每个触发器的到达时间都不同。** CTS 就是专门建这套配送网络：让时钟又快又整齐地送到每一个点。这一课先认识时钟树长什么样。
+:::scene 同一个时钟发出的上升沿，为什么 FF1 已经开始送新数据，FF2 却还没采完旧数据？先看时钟在芯片里怎么走，再算两端差了多久。
 :::
 
 ### 一、为什么需要 CTS？
 
-:::fig sta-sinks.png | 沿着时钟连接找终点。①左侧 Clock 为共同入口。②找下方较近的一只 FF。③再找右上角的 FF。虚线用来表示连接关系，图中没有画出实际布线和中间缓冲级。
-11,56
-32,77
-93,14
+**先看一只寄存器。** D 是要存的值，CK 决定采样时刻，Q 输出存住的那一位。以普通上升沿 DFF 为例，D 在有效沿前后要稳定，时钟到后还要经过 CK→Q 延迟，Q 才可能改变。两次有效沿之间即使 D 再变，Q 也保持原值，除非异步置位或复位生效。同步复位要等有效沿。[回看第 17 课的采样窗口](/lesson/03-46-innovus-lesson15/#concept)
+
+**再看节拍。** 0 → 1 是上升沿，1 → 0 是下降沿。相邻两个上升沿相隔 10 ns，频率就是 1 ÷ 10 ns ＝ 100 MHz。同一时钟域的寄存器按约定的有效沿采样，各自的 CK 收到这一拍的时刻却可能有差别。
+
+:::querylab treelevels
+直连时一个输出带 24 个 CK。分级后 1、2、8 个缓冲器分三层，末级每个带 3 个 CK。换成 8 点和 4 点时都可用 1、2、4 个缓冲器，仍为三级。
 :::
 
-**先数一数。** 图上 4 排、每排 6 只触发器，一共 24 个时钟接收端。它们听同一个时钟，入口相同，却不一定在同一时刻听到上升沿。虚线没有标电阻、电容和驱动能力，仅凭线条长短无法算出到达时间。
+**先切到“分级 24 点”。** 橙色入口现在只需驱动第一个缓冲器。三角形是 Buffer，右边每个绿色小条代表一个 CK。每一级负责一部分负载，能改善边沿，也会引入自身延迟、功耗和面积。CTS（Clock Tree Synthesis，时钟树综合）要选驱动单元、定位置、分支和分配负载，让各端时钟在合适的时间到达，同时满足转换时间、电容和扇出等限制。
 
-如果只让一个驱动直接带 24 个 CK 引脚，接收脚和连线的总电容可能让边沿太慢。CTS 会结合位置、负载、允许的 Buffer 或 Inverter、时钟极性和布线资源分级驱动。比较各条支路时，要同时看延迟差、转换时间和数据路径裕量。
+**再切到“分级 8 点”。** 从入口到任一 CK，手指经过 3 个三角形，所以这一支有 3 级。全图却有 1 ＋ 2 ＋ 4 ＝ 7 个缓冲器。切到“分级 4 点”，改的是每个末级带几个 CK。**数层级看一条支路，数单元看整棵树，数接收点看 CK。** 导线分叉没有新增驱动级。真实树可能各支深度不同，报告是否计入反相器、门控或起始单元，要核对列定义。
 
 | 阶段 | 时钟网络状态 | 主要关注 |
 |---|---|---|
@@ -48,31 +50,10 @@ summary: Placement 阶段已经把标准单元放到了 Core 内，但时钟网�
 | Post-CTS Optimization | 基于 Propagated Clock 优化 Setup / Hold 与 DRV | 真实时钟到达时间、Skew、Setup / Hold |
 | Route / Post-Route | 时钟与数据网络进一步详细布线并提取寄生 | 实际 RC、SI、DRC、最终时序 |
 
-**重要区别** CTS 不是普通数据路径 Buffer 插入。时钟网络具有高活动率、严格的到达时间关系和专门的布线要求，必须按时钟约束和 Clock Sink 关系整体构建。
-
-:::term Clock Sink | 时钟终点
-时钟树的**叶子节点**，通常就是触发器的 CK 引脚（也包括 clock gating 单元的时钟端）。一棵树的 sink 数量直接决定树规模，几百个到几万个不等。
-:::
-
-:::term Insertion Delay | 插入延迟
-从时钟源点（通常是芯片的时钟输入 pad）到某个 sink 的**总延迟**。CTS 的目标之一就是让这个延迟可控、各分支之间接近。
-:::
-
-:::term Clock Skew | 时钟偏斜
-同一时钟域内，**不同 sink 之间到达时间的差值**。分 Global Skew（全局，任意两点间的最大差）和 Local Skew（局部，只在有逻辑关联的路径之间）。CTS 主要压 Global，时序分析更关心 Local。
-:::
-
-:::term Clock Latency | 时钟潜伏期
-时钟从源到 sink 的时间，可以细分为 Source Latency（源到树的根）和 Network Latency（根到 sink）。和 Insertion Delay 说的是同一件事的不同切法。
-:::
-
-:::term H-Tree | H 形树
-一种**对称的时钟树拓扑**：像字母 H 一样逐级二分，保证每个 sink 到根的距离相等。理论上能做到零 skew，实际受布局限制只能近似。
-:::
-
 ### 二、时钟树的基本结构：Source、Root、Branch、Sink
 
-:::fig stage3-l17-1.png | 图 1：Clock Source / Root、Trunk Buffer、Leaf Buffer 和 Clock Sink 的层级示意图。
+:::term Clock Sink | 时钟接收点
+回到上图的四点树。入口是 Root，共享主干是 Trunk，末级输出到 CK 的绿色连接叫 Leaf，CK 引脚本身才是 Sink。哪些接收点参与平衡由时钟定义和分组决定。
 :::
 
 | 术语 | 含义 | 常见对象 |
@@ -106,8 +87,7 @@ summary: Placement 阶段已经把标准单元放到了 Core 内，但时钟网�
 
 ### 三、Top / Trunk / Leaf：时钟网络层级
 
-:::fig stage3-l17-2.png | 图 2：Top / Trunk / Leaf Clock Net Type 的概念示意图。
-:::
+**树的级数和线的类别是两回事。** 三级驱动不代表第一级必定叫 Top。
 
 在 Innovus CCOpt 中，Top、Trunk 和 Leaf 是 Clock Tree Net Type，可用于配置不同的 Route Type / NDR / Routing Layer / Shielding。它们不是简单按版图上下位置硬切分的三个固定区域，而是由时钟树结构和 Fanout 规则识别。
 
@@ -117,24 +97,33 @@ summary: Placement 阶段已经把标准单元放到了 Core 内，但时钟网�
 | Trunk Net | 默认不属于 Leaf 的时钟树网络 | 中间主干分支，通常需要较低 RC、较强抗串扰能力 |
 | Top Net | 当配置 routing_top_min_fanout 后，超过指定传递 Sink Fanout 阈值的 Trunk Net 可分类为 Top | 用于超大扇出主干，配置更高层金属 / NDR 等 |
 
-Cadence User Guide 对 Leaf Net 的定义是：连接一个或多个 Clock Sink 的网络；默认 CCOpt 会插入 Buffer，使一个 Buffer 不同时驱动 Sink 和内部时钟树节点。Trunk Net 默认指非 Leaf 网络；Top Net 需要通过 Fanout 阈值配置。
-
 **工程提醒** 不同项目可能为 Leaf / Trunk / Top 使用不同宽度、间距、屏蔽和金属层。不要把某个教学例子的 M4 / M5 / M7 层分配照搬到你的 40nm PDK。
 
 ### 四、Clock Latency、Insertion Delay 与 Clock Skew
 
-:::fig stage3-l17-3.png | 图 3：Clock Root 到两个 Sink 的 Insertion Delay 与 Skew 示例。示例采用 Sink B 晚于 Sink A 为正 Skew 的符号约定。
+#### 4.1 用时钟定义点把路程分成两段
+
+:::term Clock Latency | 时钟延迟
+从时钟源发出一个有效沿，到某只寄存器的 CK 收到这个沿，经历的传播时间。先找定义点，再分段读数。
 :::
 
-#### 4.1 Insertion Delay（时钟插入延迟）
+:::querylab clockboundary
+片上例为 60 ＋ 250 ＝ 310 ps，片外例为 180 ＋ 130 ＝ 310 ps。时钟定义点之前是源延迟，之后到接收脚是网络延迟。
+:::
 
-Insertion Delay 表示时钟沿从 Clock Root 经过时钟 Buffer / Inverter 和 Clock Wire 传播到某个 Clock Sink 的延迟。它由单元延迟和互连延迟共同构成。
+1. 找时钟真正从哪里发出。可能是片上 PLL，也可能是板上的时钟源。
+2. 找 SDC 把时钟定义在哪个端口或引脚。源头走到定义点，叫 **Source Latency**。边界取决于定义位置，不能一律拿芯片边界切分。
+3. 从定义点经过缓冲器和连线走到 CK，叫 **Network Latency**。以源边沿为 0，两段相加就是这个 CK 的到达时间。若参考沿在第 10 ns，还要加上那 10 ns。[延迟定义参考 Intel Timing Analyzer `2.3.4.5](https://www.intel.com/programmable/technical-pdfs/683068.pdf#page=49)
 
-Insertion Delay = Σ Clock Cell Delay + Σ Clock Net Delay
+:::term Insertion Delay | 插入延迟
+CTS 报告通常从被追踪的 Root 算到 Sink，包含单元和互连延迟。若 Root 正好是时钟定义点，且分析口径相同，这段与 Network Latency 对应。Arrival 已含传播延迟时，不要再加一次。
+:::
 
-#### 4.2 Clock Latency（时钟延迟）
+#### 4.2 时钟走得越快，频率就越高吗？
 
-Latency 是时序分析中时钟到达时间的概念。它可能包含 SDC 中定义的 Source Latency / Network Latency，也可能在 Propagated Clock 模式下由实际时钟网络传播计算。必须结合 set_clock_latency、set_propagated_clock 和 Innovus Analysis Mode 判断当前报告使用哪一种模型。
+假设发射和捕获本来分别延迟 240、310 ps，两边同时缩短 100 ps，就变成 140、210 ps。到达差仍是 70 ps。同钟同沿、其他条件不变时，这条内部路径的可用时间并没有增加。
+
+少绕线、少带电容，常能降低动态功耗。靠换大驱动来缩短延迟，也可能加重上一级负载。片上变异（OCV）下还要区分公共段和独立分支，检查早晚角与公共路径悲观消除（CPPR）。判断最小周期要回到关键路径的建立检查，并核对库的最小周期、脉宽等限制。
 
 #### 4.3 同一拍，先到谁家？
 
@@ -146,7 +135,9 @@ Latency 是时序分析中时钟到达时间的概念。它可能包含 SDC 中�
 
 图上方有两条独立的寄存器路径。第一条从 FF1 通过 comb1 到 FF2，第二条从 FF2 通过 comb2 到 FF3。下方对比的是三只寄存器的本地时钟波形。沿同一拍从左到右找上升沿，先出现的时钟先到，不能把三行当成 Q 输出数据。
 
+:::term Clock Skew | 时钟偏斜
 本课约定 **Skew ＝ 捕获支路延迟 − 发射支路延迟**。先定数据方向，再相减。比较的是同一参考沿的支路延迟，不把下一拍的整周期算进来。不同工具可能使用不同符号，先读列头。
+:::
 
 ### 五、为什么把 FF2 的时钟推迟，有人受益、有人吃亏？
 
@@ -163,10 +154,24 @@ Latency 是时序分析中时钟到达时间的概念。它可能包含 SDC 中�
 
 **动手复核**　回到[第 17 课的双滑块练习](/lesson/03-46-innovus-lesson15/#concept)，保持周期 1000 ps，只把捕获支路从 150 调到 170 ps。练习只显示 FF1 → FF2。再想一步，若 FF3 时钟不动，FF2 → FF3 的 Setup 会少 20 ps，Hold 会多 20 ps。这也是 Useful Skew 需要检查相邻路径和多个视图的原因。
 
+#### 5.1 把偏斜放进公式
+
+只算同一时钟、上升沿发射、下一上升沿捕获的单周期路径。令 Δ ＝ Tcapture − Tlaunch，两者都是从同一参考沿量出的延迟。Tdata 只算 Q 到 D，U 是对应检查的不确定度。本例暂不展开 OCV 和 CPPR。
+
+| 检查 | 余量怎么算 | Δ 增加 20 ps，其他量固定 |
+|---|---|---|
+| Setup，新值赶下一拍 | T ＋ Δ − Tck2q(max) − Tdata(max) − Tsetup − Usetup | 多 20 ps |
+| Hold，旧值守住当前拍 | Tck2q(min) ＋ Tdata(min) − Δ − Thold − Uhold | 少 20 ps |
+
+余量为零表示刚好满足，负数才是违例。真实 STA 的两种检查可以取不同的早晚延迟，不能拿同一个报告里的全局差值直接代入。[核对 Setup 和 Hold 余量的符号](https://docs.amd.com/r/2023.1-English/ug1388-acap-system-integration-validation-methodology/Reviewing-Timing-Slack)
+
+**同一组的 Global Skew** 看最晚和最早差多少。**一条路径的 Local Skew** 看实际传数据的这一对，按捕获减发射保留方向。最晚和最早的两只 FF 之间未必有数据传输。到[第 28 课切换四条支路](/lesson/03-57-innovus-lesson26/#concept)，试着让全局差变小，看看目标路径有没有受益。
+
 ### 六、Clock Transition、Fanout 与 Capacitance
 
-:::fig stage3-l17-4.png | 图 4：单级驱动与多级 Clock Buffer Tree 的负载差异示意图。
-:::
+**Buffer 做什么？** 输入是 1，等它传播过去，输出还是 1。缓冲器能把原来集中在一个输出上的负载分给下游驱动器。反相器会翻转极性，用在时钟树上要验证最终的有效沿。普通信号缓冲器和时钟专用缓冲器可能有相同的逻辑功能，后者通常更关注上升和下降的对称性、占空比和负载范围。
+
+**选单元时同时看 PPA。** Power 看时钟翻转功耗与漏电，Performance 看 Setup、Hold、转换时间和频率目标，Area 看时钟单元总面积和可用布局空间。若输出边沿过慢，先分清是线长、电容大还是驱动弱，再考虑分支或换档。[第 20 课对照 X4 与 LVT 的含义](/lesson/03-49-innovus-lesson18/#concept)
 
 | 指标 | 含义 | 过大时的风险 |
 |---|---|---|
@@ -203,7 +208,9 @@ CTS 通过逐级插入 Buffer / Inverter，把大负载拆分成多个较小负�
 :::fig stage3-l17-5.png | 图 5：H-Tree 结构示意图。
 :::
 
-H-Tree 是常见的结构化时钟分配方式，通过分级、近似对称的分支长度和 Buffer 结构，使不同 Sink 获得相近的时钟传播延迟。
+:::term H-Tree | H 形树
+让主干像字母 H 一样对称地分支，把时钟分给不同区域。即使几何长度一样，负载、线层和驱动不同，延迟也可能不同。
+:::
 
 | 结构特点 | 优点 | 限制 |
 |---|---|---|
@@ -356,15 +363,15 @@ Cadence 建议即使 Setup Slack 已关闭，也要检查 Skew Group 最大 Inse
 :::
 
 :::lab 上机练一遍
-1. 1. 恢复 Placement accepted.enc，确认 Top Name 和 Placement 状态。
-2. 2. 在真实 Innovus 主界面定位 Clock 菜单，并记录菜单位置。
-3. 3. 在右侧 Net 显示控制中找到 Clock 网络显示选项（若当前设计已有 Clock Net）。
-4. 4. 从 SDC 中找出一个主时钟，记录 Clock Name、Period、Source Port 和 Waveform。
-5. 5. 从网表中找出一个时钟触发器，记录其 Clock Pin 名称。
-6. 6. 根据本课图示，画出该时钟从 Source 到至少两级 Buffer 再到 Sink 的概念路径。
-7. 7. 运行 get_ccopt_property -help *，只查看帮助，不修改任何 CCOpt 属性。
-8. 8. 记录项目库中可供 CTS 使用的 Buffer / Inverter / ICG 单元候选名称。
-9. 9. 整理当前尚未明确的 CTS 参数：Transition、Skew、NDR、Routing Layer 和 Clock Power Budget。
+1. 恢复 Placement accepted.enc，确认 Top Name 和 Placement 状态。
+2. 在真实 Innovus 主界面定位 Clock 菜单，并记录菜单位置。
+3. 在右侧 Net 显示控制中找到 Clock 网络显示选项（若当前设计已有 Clock Net）。
+4. 从 SDC 中找出一个主时钟，记录 Clock Name、Period、Source Port 和 Waveform。
+5. 从网表中找出一个时钟触发器，记录其 Clock Pin 名称。
+6. 根据本课图示，画出该时钟从 Source 到至少两级 Buffer 再到 Sink 的概念路径。
+7. 运行 get_ccopt_property -help *，只查看帮助，不修改任何 CCOpt 属性。
+8. 记录项目库中可供 CTS 使用的 Buffer / Inverter / ICG 单元候选名称。
+9. 整理当前尚未明确的 CTS 参数：Transition、Skew、NDR、Routing Layer 和 Clock Power Budget。
 
 验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
 :::
@@ -387,9 +394,11 @@ Cadence 建议即使 Setup Slack 已关闭，也要检查 Skew Group 最大 Inse
 
 
 :::quiz
+三级树有 1、2、4 个缓冲器，每个末级带两个 CK。全树有几个缓冲器和接收脚？|沿一条路经过三级。全树 7 个缓冲器，4 个末级各带两个 CK，共 8 个接收脚。
+源延迟 60 ps，网络延迟 250 ps，报告已给到达时间 310 ps。再加 250 ps 吗？|不加。以源边沿为零，310 ps 已含两段。
 ICG 的 EN 和 CK 哪个接收使能数据？|EN 接收使能数据，CK 提供门控检查的参考时钟。还要看 GCK 分支上各个接收端。
 从 CLK 追六级得到的实例数，为什么不能当作整棵树的 Sink 数？|深度有限，实例里有中间级，单个实例也可能含多个引脚。树接收点回到 CTS 报告核实。
-图中 24 个 FF 接同一时钟，能凭虚线长短读出 Skew 吗？|不能。需检查实际时钟网络、负载和到达时间。
+图中 24 个 FF 接同一时钟，能凭连线长短读出 Skew 吗？|不能。需检查实际时钟网络、负载和到达时间。
 只有 FF2 的时钟推迟 20 ps，FF1→FF2 和 FF2→FF3 的 Setup 怎样变？|其他量固定时前一段多 20 ps，后一段少 20 ps，因为 FF2 先作捕获端再作发射端。
 高脉宽 160 ps，最小要求 200 ps，上升和下降转换都合格，还有问题吗？|高脉宽仍差 40 ps。边沿耗时和电平持续时间是两项独立检查。
 时钟限制 200 ps，数据限制 400 ps，同样的 260 ps 分别怎样判断？|若这两个是有效上限，时钟超出 60 ps，数据还剩 140 ps。

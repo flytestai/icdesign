@@ -6,7 +6,7 @@ title: 第 28 课时｜Clock Tree 报告分析与 QoR 评估
 en: Lesson 26: Clock Tree Report Analysis and QoR
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: 结合 CCOpt 报告与 full_clock 时序路径，辨认插入延迟、偏斜和实际到达时间，复核 SRAM 读写四项检查。
+summary: 读 CCOpt 的树与偏斜组报告。切换四个 CK 的到达时间，区分 Global Skew 和 Local Skew，再通过最后公共点选择待查支路。
 ---
 
 ## 第 28 课时｜Clock Tree 报告分析与 QoR 评估 {#l28}
@@ -45,14 +45,6 @@ summary: 结合 CCOpt 报告与 full_clock 时序路径，辨认插入延迟、�
 
 **记忆口诀** Latency 看绝对到达时间；Skew 看不同 Sink 之间的相对差值；Insertion Delay 看时钟树网络本身的延迟。
 
-:::term Source Latency | 源潜伏期
-从**时钟源点**（通常是芯片时钟输入 pad）到**时钟树的根**之间的延迟。这段通常不在 CTS 控制范围内（由 pad 和前置逻辑决定），但会影响整体时序。
-:::
-
-:::term Network Latency | 网络潜伏期
-从**树的根**到**各个 sink** 的延迟。这是 CTS 真正负责的部分——插多少 buffer、走多长的线，都体现在这里。
-:::
-
 :::term Insertion Delay Histogram | 插入延迟直方图
 把所有 sink 的到达时间分布画成柱状图。**看的是分布形状**：集中在一个窄区间说明树很均衡；分散成几个峰说明有分支明显偏离。
 :::
@@ -64,21 +56,17 @@ summary: 结合 CCOpt 报告与 full_clock 时序路径，辨认插入延迟、�
 
 在理想时钟分析中，时钟延迟可以由 SDC 中的 Source Latency 和 Network Latency 描述。
 
-简化理解：
+以源参考沿为零，Clock Arrival ＝ Source Latency ＋ Network Latency。若源延迟为 0.40 ns，网络延迟为 0.85 ns，到达时刻为 1.25 ns。参考沿若在 10 ns，就读作 11.25 ns。
 
-Clock Arrival ≈ Source Latency + Network Latency
+:::term Source Latency | 源延迟
+从实际时钟源到 SDC 时钟定义点的延迟。可先在[第 19 课的片上、片外对照图](/lesson/03-48-innovus-lesson17/#concept)找到这个分界点，再核对报告从哪里起算。
+:::
 
-例如：Source Latency 为 0.40 ns，Network Latency 为 0.85 ns，则简化 Clock Arrival 为 1.25 ns。
+:::term Network Latency | 网络延迟
+从时钟定义点到接收脚的延迟。Pre-CTS 理想模式下可由约束给出。Post-CTS 传播模式下按实际时钟支路的单元与互连计算。
+:::
 
-#### 2.1 Source Latency 是什么？
-
-Source Latency 表示从时钟定义点到时钟源 / 时钟树根部之间的延迟，具体边界取决于 SDC 的时钟定义点。
-
-#### 2.2 Network Latency 是什么？
-
-Network Latency 表示从时钟定义点经过时钟网络到达 Sink 的网络延迟。Pre-CTS 理想时钟模式下，它可能由 SDC 假设；Post-CTS 传播时钟模式下，工具会根据实际时钟路径计算。
-
-#### 2.3 Insertion Delay 与 Network Latency 的关系
+#### Insertion Delay 与 Network Latency 的关系
 
 在常见 CTS 报告语境中，Insertion Delay 主要描述时钟树根部到 Sink 的网络延迟。它通常对应 Network Latency 的物理实现部分，但报告边界、Clock Root 定义和 Source Latency 设置必须一起看。
 
@@ -99,30 +87,25 @@ Cadence 用户指南举例：CTS 前 Source Latency = 1 ns、Network Latency = 3
 
 ### 四、Clock Skew：如何计算和理解？
 
-:::fig stage3-l26-3.png | 图 3：两个 Sink 的时钟到达时间相差 70 ps。数值为教学示例。
+#### 4.1 图上有四条时钟线，到底减哪两条？
+
+先把四条时钟支路 P1 到 P4 分别接到 FF1 到 FF4 的 CK。图中只给出 **FF1/Q → 组合逻辑 → FF2/D** 这一条数据路径。以下数字是为了练习手算补充的，同一平衡组、同一视图、同一参考沿，每个接收脚只取一个到达值。每个按钮都相对原始分布单独试验。
+
+:::querylab skewpair
+原始到达时间为 240、310、210、360 ps。全局跨度为 360 − 210 ＝ 150 ps。FF1 到 FF2 的有符号局部偏斜为 310 − 240 ＝ ＋70 ps。
 :::
 
-Clock Skew 表示同一个 Skew Group 内不同 Sink 的时钟到达时间差。
+1. **观察整组。** 原始分布里 P4 最晚、P3 最早，所以 Global Skew ＝ P4 − P3。换一棵树，先重新找极值。不能凭编号或线画得长就认定 P4 最慢。
+2. **观察一条数据路径。** FF1 发射，FF2 捕获，Local Skew ＝ P2 − P1。选“P2 提前”，FF2 从晚到 70 ps 变成早到 10 ps。两次 Global 都是 150 ps，Setup 却损失了 80 ps。若报告汇总最差局部偏斜，先确认它取有时序关系的哪些端点对、是否按绝对值统计。
+3. **试一个反例。** 选“P4 提前”，全局跨度更小，P1 和 P2 都没变。试着说出哪条数据路径得益。仅凭这四根时钟线，无法断定还有哪些路径受益。
 
-简化 Global Skew = Max Insertion Delay − Min Insertion Delay
+#### 4.2 工具在平衡什么？
 
-例如：Sink A = 0.24 ns，Sink B = 0.31 ns。
+单独建树时常看组内平衡。时钟与数据协同优化还可能利用 Useful Skew，把一部分可用时间留给关键路径。对照[Cadence 的 CCOpt 建树说明](https://support1.cadence.com/public/docs/content/20485809.html)，验收时要同时拿到树报告和实际路径的时序报告。
 
-Skew = 0.31 ns − 0.24 ns = 0.07 ns = 70 ps
+先锁定有效 Sink 集合、模式、角、边沿和单位，核对 Early / Late 及 CPPR。简化的组内极差只能描述这组数字的分散程度。不能把不同角的极值相减，也不能直接把它当作带 OCV 的路径偏斜。
 
-#### 4.1 Skew 越小越好吗？
-
-通常较小的 Skew 有利于时序，但不能脱离 Setup / Hold、Useful Skew、Clock Gating 和其他约束单独追求最小 Skew。CCOpt 可能利用允许的时钟延迟窗口进行 Useful Skew 调度，以改善关键数据路径。
-
-#### 4.2 不同分析条件不能混在一起
-
-- 同一 Skew Group 内比较。
-- 同一 Delay Corner 内比较。
-- 确认 Early / Late、Setup / Hold 的分析条件。
-- 确认同一时钟边沿和相同统计口径。
-- 不要把一个 Corner 的最大值和另一个 Corner 的最小值直接相减。
-
-#### 4.2 找到最后公共点后，能判断该调哪段树吗？
+#### 4.3 找到最后公共点后，能判断该调哪段树吗？
 
 沿用[第 22 课的 FF1 和 FF2](/lesson/03-51-innovus-lesson20/#practice)。它们到 U1/Z 为止走的是同一段时钟网络，之后分别走 UL 和 UC。现在想让 FF2 的时钟相比 FF1 晚到一些，给 FF1 → FF2 的 Setup 多留点时间。该看哪一段？
 
@@ -635,6 +618,7 @@ puts "CTS QOR REVIEW FINISHED: $run_id"
 
 
 :::quiz
+P4 和 P3 决定全局跨度，P2 提前 80 ps 且未变成最早。FF1 到 FF2 的 Setup 会怎样？|其他条件固定，全局跨度不变，局部偏斜减少 80 ps，这条路径的 Setup 少 80 ps，Hold 多 80 ps。
 公共段增加 20 ps，两端都恰好晚到 20 ps，原先 70 ps 的 Skew 变成多少？|仍为 70 ps。若只让捕获分支晚到 20 ps，才会变成 90 ps。
 宏 CK 早到 45 ps，读侧寄存器也早到 5 ps，读路径的相对时间增加多少？|同一参考下捕获减发射增加 40 ps。各检查仍应分别回读实际报告。
 :::

@@ -173,7 +173,101 @@
     const msg=['橙色是控制寄存器发出的使能数据，终点是 EN。先核对译码逻辑和线延迟。','蓝色时钟分别到发射寄存器和 ICG 的 CK。预估两端到达差，有助于提前发现门控风险。','绿色是门控后的时钟。向控制寄存器移动 ICG 可能让这些下游分支更长。'][i];
     return [svg(293,g,msg),msg];
   }
+  // 同一组寄存器分别看数据、捕获边沿和最早变化时刻。时间单位均为 ps。
+  function samplePath(i){
+    const launch=100, capture=150, period=1000;
+    const setup=i===1, edge=capture+(setup?period:0);
+    const arrival=launch+(setup?80+900:30+40);
+    const required=edge+(setup?-50-50:20+10);
+    const slack=setup?required-arrival:arrival-required;
+    let g=text(101,24,'UFF0 · 发射')+text(286,24,'UFF1 · 捕获');
+    for(const x of [68,253]){
+      g+=box(x,37,66,81,ink)+text(x+12,60,'D','white')+text(x+54,60,'Q','white')
+        +line('M'+x+' 87 l9 6 -9 6','white')+text(x+23,97,'CK','white',11);
+    }
+    g+=line('M134 55H253m-6 -4l6 4 -6 4',teal,2.5)+box(154,40,76,30,'#dcf3ee')
+      +text(192,60,'组合逻辑',teal)+text(192,85,setup?'900 ps':'40 ps',teal)
+      +text(22,151,'CLK')+line('M40 147H237V93H253 M52 147V93H68',orange,2.5)
+      +text(101,138,'100 ps',orange)+text(283,138,edge+' ps',orange);
+    if(!i){
+      g+=text(180,184,'最早到达 D ＝ 100 ＋ 30 ＋ 40 ＝ 170 ps',teal,14);
+      return [svg(201,g,'橙线为两条时钟支路，绿线从发射 Q 到捕获 D。'),'先看最快的数据。100 ps 时发射，经过 30 ps 才从 Q 出来，再走 40 ps 到 D。切到 Hold，检查它是否来得太早。'];
+    }
+    g+=text(180,173,'放大捕获窗口 · 单位 ps · 各图刻度不同',ink,12);
+    // 横轴只画捕获沿、要求时间和数据到达三个事件。
+    const start=Math.min(arrival,required,edge), end=Math.max(required,arrival,edge);
+    const pos=t=>48+(t-start)*264/(end-start);
+    g+=line('M23 210H338',ink,1.3);
+    for(const [t,name,c,above] of [[edge,'时钟',orange,true],[arrival,'数据',teal,false],[required,'要求',ink,true]]){
+      const px=pos(t);
+      g+=line('M'+px+' 202v16',c,3)+text(px,above?196:233,name+' '+t,c,12);
+    }
+    const msg=setup?'下一拍时钟在 1150 ps 到。扣掉建立时间和不确定度，1050 ps 前要稳定，实际最晚 1080 ps，晚了 30 ps。':'当前拍时钟在 150 ps 到。旧数据要守到 180 ps，新数据最快 170 ps 就到，早了 10 ps。';
+    g+=box(18,247,324,33,'#fff2e8')+text(180,269,(setup?'Setup   '+required+' − '+arrival:'Hold   '+arrival+' − '+required)+' ＝ '+slack+' ps',orange,15);
+    return [svg(293,g,msg),msg];
+  }
+  function treeLevels(i){
+    const direct=i===0, sinks=[24,24,8,4][i], leaves=i===1?8:4;
+    const slots=264, mid=171, y=(n,k)=>39+slots*(k+.5)/n;
+    const buffer=(x,cy,c)=>'<path d="M'+x+' '+(cy-7)+'v14l16 -7Z" fill="'+c+'"/>';
+    let g=text(21,22,'Root',ink,12)+text(323,22,'CK × '+sinks,teal);
+    const xs=[55,128,209], ns=[1,2,leaves];
+    if(!direct){
+      xs.forEach((x,j)=>{
+        g+=text(x+10,22,'第 '+(j+1)+' 级',ink,12);
+        for(let k=0;k<ns[j];k++){
+          const cy=y(ns[j],k), px=j?xs[j-1]+16:29;
+          const py=j?y(ns[j-1],Math.floor(k*ns[j-1]/ns[j])):mid;
+          g+=line('M'+px+' '+py+'H'+(px+x)/2+'V'+cy+'H'+x,ink,1.6)+buffer(x,cy,j===2?teal:ink);
+        }
+      });
+    }
+    for(let k=0;k<sinks;k++){
+      const cy=y(sinks,k), ly=y(leaves,Math.floor(k*leaves/sinks));
+      g+=line(direct?'M29 171L307 '+cy:'M225 '+ly+'H264V'+cy+'H307',direct?'#648da6':teal,1.4)
+        +box(307,cy-4,32,8,teal,2);
+    }
+    g+=box(10,165,19,12,orange,2);
+    const count=direct?0:1+2+leaves;
+    g+=text(180,327,'全树 '+count+' 个 Buffer   ·   单路 '+(direct?0:3)+' 级   ·   '+sinks+' 个接收脚',ink,14);
+    const msg=['入口直接带 24 个 CK。图上每条线表示连接，实际电容要看引脚和互连。','接收脚仍有 24 个。入口先带 1 个缓冲器，再分到 2 个、8 个。末级每个带 3 个 CK。','沿一条线经过 3 个三角形。全树 1 ＋ 2 ＋ 4 ＝ 7 个缓冲器，4 个末级各带 2 个 CK。','撤掉每对 CK 中的一个，保留相同驱动结构。接收脚剩 4 个，单路仍然经过 3 级。'][i];
+    return [svg(345,g,msg),msg];
+  }
+  function clockBoundary(i){
+    const [origin,ref,a,b]=i?['板上时钟','芯片端口',180,130]:['片上 PLL','定义引脚',60,250];
+    let g=text(180,24,'以同一个参考上升沿为起点',ink,14);
+    [[14,origin,orange],[133,ref,ink],[252,'FF / CK',teal]].forEach(([x,s,c])=>{
+      g+=box(x,47,94,38,c)+text(x+47,71,s,'white',14);
+    });
+    g+=line('M108 66h24m-6 -4 6 4 -6 4',orange)+line('M227 66h24m-6 -4 6 4 -6 4',teal)
+      +line('M61 94v9H180V94',orange)+line('M180 94v9H299V94',teal)
+      +text(120,123,'Source',orange)+text(240,123,'Network',teal)
+      +text(120,145,a+' ps',orange,16)+text(240,145,b+' ps',teal,16)
+      +box(30,166,a,13,orange,0)+box(30+a,166,b,13,teal,0)
+      +text(180,207,a+' ＋ '+b+' ＝ '+(a+b)+' ps',ink,16);
+    const msg=i?'本例在芯片端口定义时钟。板上源到端口占 180 ps，端口到 CK 占 130 ps。两例总时间相等，片内网络延迟却不同。':'本例在 PLL 下游的引脚定义时钟。若直接在 PLL 输出定义并以此为源，前段可以为零。';
+    return [svg(224,g,msg),msg];
+  }
+  function skewPair(i){
+    const ts=[[240,310,210,360],[240,230,210,360],[260,330,230,380],[240,310,210,320]][i];
+    const global=Math.max(...ts)-Math.min(...ts), local=ts[1]-ts[0];
+    let g=text(180,22,'数据只从 FF1 / Q 经逻辑传到 FF2 / D',teal)
+      +text(180,45,'同一组时钟到达时间 · ps',ink,12);
+    ts.forEach((t,k)=>{
+      const y=63+k*35,c=k<2?teal:orange;
+      g+=text(39,y+13,'P'+(k+1)+' · FF'+(k+1),c,12)+box(77,y,226,17,pale,3)
+        +box(77,y,t*.565,17,c,3)+text(328,y+13,t,c,14);
+    });
+    g+=box(12,208,336,33,'#fff0e5')+text(180,230,'Global   P4 − P3 ＝ '+ts[3]+' − '+ts[2]+' ＝ '+global+' ps',orange,14)
+      +box(12,248,336,33,'#ddf4ee')+text(180,270,'Local   P2 − P1 ＝ '+ts[1]+' − '+ts[0]+' ＝ '+(local>0?'+':'')+local+' ps',teal,14);
+    const msg=['最早和最晚的是 P3、P4。它们之间没有画出数据路径。检查 FF1 到 FF2 的时序要看 P1 和 P2。','FF2 早到 80 ps，局部偏斜从 +70 变为 −10 ps。其他条件不变，这条路径的 Setup 少 80 ps，Hold 多 80 ps。全局跨度不变。','四个 CK 同时晚到 20 ps。每个点的延迟都增加，但全局跨度和这对寄存器的偏斜都没变。','只把最晚的 P4 提前 40 ps。全局跨度降到 110 ps，FF1 到 FF2 的偏斜仍为 +70 ps。'][i];
+    return [svg(294,g,msg),msg];
+  }
   const demos={
+    samplepath:['一条数据线，两条时钟支路',['沿 Q 找 D','查 Setup','查 Hold'],samplePath],
+    treelevels:['数一数时钟到 CK 经过几级',['直连 24 点','分级 24 点','分级 8 点','分级 4 点'],treeLevels],
+    clockboundary:['从哪里开始算网络延迟？',['片上时钟源','片外时钟源'],clockBoundary],
+    skewpair:['全局数字能代表这条路径吗？',['原始分布','P2 提前','全部晚到','P4 提前'],skewPair],
     ecf:['为什么布局过了，建树后却没过？',['理想时钟','ECF 预估','正式 CTS'],ecf],
     gatepaths:['一眼分清 EN、CK 和 GCK',['使能数据','参考时钟','下游时钟'],gatepaths],
     common:['哪一个引脚是最后公共点？',['FF1 → FF2','FF1 → FF3'],common],

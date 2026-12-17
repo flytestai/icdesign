@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>IC后端</title>
-<meta name="description" content="结合 CCOpt 报告与 full_clock 时序路径，辨认插入延迟、偏斜和实际到达时间，复核 SRAM 读写四项检查。">
+<meta name="description" content="读 CCOpt 的树与偏斜组报告。切换四个 CK 的到达时间，区分 Global Skew 和 Local Skew，再通过最后公共点选择待查支路。">
 <link rel="icon" href="/assets/logo.svg?v=29c832286cd1" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/app.css?v=29c832286cd1">
 <script>
@@ -168,15 +168,15 @@
       <div class="hero-no">60</div>
       <h1>第 28 课时｜Clock Tree 报告分析与 QoR 评估</h1>
       <p class="hero-en">Lesson 26: Clock Tree Report Analysis and QoR</p>
-      <p class="hero-sum">结合 CCOpt 报告与 full_clock 时序路径，辨认插入延迟、偏斜和实际到达时间，复核 SRAM 读写四项检查。</p>
+      <p class="hero-sum">读 CCOpt 的树与偏斜组报告。切换四个 CK 的到达时间，区分 Global Skew 和 Local Skew，再通过最后公共点选择待查支路。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正文、代码和练习估算，实机操作与工具运行另计">阅读估算 ≈27 分钟</span>
+        <span class="pill" title="按正文、代码和练习估算，实机操作与工具运行另计">阅读估算 ≈28 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="27"><section class="ch" id="l28" data-ch="l28" data-title="第 28 课时｜Clock Tree 报告分析与 QoR 评估">
+    <article id="article" data-est-min="28"><section class="ch" id="l28" data-ch="l28" data-title="第 28 课时｜Clock Tree 报告分析与 QoR 评估">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l28"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <nav class="s3-nav" aria-label="课内导航"><a href="#concept">概念学习</a><a href="#practice">跟做实操</a><a href="#quiz">课后自测</a><a href="#interview">面试题</a></nav><div class="s3-part" id="concept"><h3 class="s3-title"><i>01</i>概念学习</h3><div class="s3-brief"><b>本课验收</b> 为同一终点提交时钟路径、偏斜组和物理位置三份对应证据。<small>承接上一课　能重现单模式故障，修复后再核对功能模式。</small></div><div class="goal"><span>本章目标</span>能读懂 Clock Tree 报告里的四个核心指标（latency、skew、transition、buffer 数）并说出各自的意义；能区分 Source Latency 与 Network Latency，知道 CTS 后为什么要更新 Source Latency；能手算 skew（同一 group 内最大到达时间减最小）；能看 histogram 判断延迟分布是否健康（是整体偏还是个别离群）；能判断一棵树「建得好不好」而不只是「有没有违例」。</div><div class="scene"><div class="scene-h">工作场景 · CTS 跑完了，报告有几十页。<strong>大部分人是先看「有没有红字」，没有就往下走。</strong> 但时钟树的质量远不止「不违例」——insertion delay 是不是太长、buffer 是不是插太多、skew 分布是整体偏还是个别离群。这一课教你把报告读成「树的体检报告」，而不是「有没有报错」。</div><div class="scene-b"></div></div><h3>先认识四个核心指标</h3>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l26-1.png" data-fig="stage3-l26-1.png"><img src="/fig/stage3-l26-1.png" width="1600" height="900" alt="图 1：Source Latency + Network / Insertion Delay 构成 Sink 的时钟到达时间示意。" loading="lazy" decoding="async"></a><figcaption>图 1：Source Latency + Network / Insertion Delay 构成 Sink 的时钟到达时间示意。</figcaption></figure>
@@ -184,39 +184,31 @@
 <p>这四个指标不能混为一谈。例如，一棵树的 Sink Arrival 都是 1.2 ns 左右，Latency 看起来比较大，但如果不同 Sink 之间只差 20 ps，那么 Skew 仍然很小。</p>
 <p><strong>记忆口诀</strong> Latency 看绝对到达时间；Skew 看不同 Sink 之间的相对差值；Insertion Delay 看时钟树网络本身的延迟。</p>
 <div class="term open">
-  <div class="term-h"><span class="term-en">Source Latency</span><span class="term-zh">源潜伏期</span></div>
-  <div class="term-b"><p>从<strong>时钟源点</strong>（通常是芯片时钟输入 pad）到<strong>时钟树的根</strong>之间的延迟。这段通常不在 CTS 控制范围内（由 pad 和前置逻辑决定），但会影响整体时序。</p></div>
-</div>
-<div class="term open">
-  <div class="term-h"><span class="term-en">Network Latency</span><span class="term-zh">网络潜伏期</span></div>
-  <div class="term-b"><p>从<strong>树的根</strong>到<strong>各个 sink</strong> 的延迟。这是 CTS 真正负责的部分——插多少 buffer、走多长的线，都体现在这里。</p></div>
-</div>
-<div class="term open">
   <div class="term-h"><span class="term-en">Insertion Delay Histogram</span><span class="term-zh">插入延迟直方图</span></div>
   <div class="term-b"><p>把所有 sink 的到达时间分布画成柱状图。<strong>看的是分布形状</strong>：集中在一个窄区间说明树很均衡；分散成几个峰说明有分支明显偏离。</p></div>
 </div><h3>Source Latency、Network Latency 与 Clock Arrival</h3>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l26-2.png" data-fig="stage3-l26-2.png"><img src="/fig/stage3-l26-2.png" width="1600" height="900" alt="图 2：Source Latency Update 前后，平均 Clock Arrival 保持一致的教学示意。" loading="lazy" decoding="async"></a><figcaption>图 2：Source Latency Update 前后，平均 Clock Arrival 保持一致的教学示意。</figcaption></figure>
 <p>在理想时钟分析中，时钟延迟可以由 SDC 中的 Source Latency 和 Network Latency 描述。</p>
-<p>简化理解：</p>
-<p>Clock Arrival ≈ Source Latency + Network Latency</p>
-<p>例如：Source Latency 为 0.40 ns，Network Latency 为 0.85 ns，则简化 Clock Arrival 为 1.25 ns。</p>
-<h4>2.1 Source Latency 是什么？</h4>
-<p>Source Latency 表示从时钟定义点到时钟源 / 时钟树根部之间的延迟，具体边界取决于 SDC 的时钟定义点。</p>
-<h4>2.2 Network Latency 是什么？</h4>
-<p>Network Latency 表示从时钟定义点经过时钟网络到达 Sink 的网络延迟。Pre-CTS 理想时钟模式下，它可能由 SDC 假设；Post-CTS 传播时钟模式下，工具会根据实际时钟路径计算。</p>
-<h4>2.3 Insertion Delay 与 Network Latency 的关系</h4>
+<p>以源参考沿为零，Clock Arrival ＝ Source Latency ＋ Network Latency。若源延迟为 0.40 ns，网络延迟为 0.85 ns，到达时刻为 1.25 ns。参考沿若在 10 ns，就读作 11.25 ns。</p>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Source Latency</span><span class="term-zh">源延迟</span></div>
+  <div class="term-b"><p>从实际时钟源到 SDC 时钟定义点的延迟。可先在<a href="/lesson/03-48-innovus-lesson17/#concept">第 19 课的片上、片外对照图</a>找到这个分界点，再核对报告从哪里起算。</p></div>
+</div>
+<div class="term open">
+  <div class="term-h"><span class="term-en">Network Latency</span><span class="term-zh">网络延迟</span></div>
+  <div class="term-b"><p>从时钟定义点到接收脚的延迟。Pre-CTS 理想模式下可由约束给出。Post-CTS 传播模式下按实际时钟支路的单元与互连计算。</p></div>
+</div>
+<h4>Insertion Delay 与 Network Latency 的关系</h4>
 <p>在常见 CTS 报告语境中，Insertion Delay 主要描述时钟树根部到 Sink 的网络延迟。它通常对应 Network Latency 的物理实现部分，但报告边界、Clock Root 定义和 Source Latency 设置必须一起看。</p>
 <p><strong>不要重复相加</strong> 如果 Post-CTS Timing 已经使用 Propagated Clock，不能再把报告里的 Clock Arrival 与 Insertion Delay 随意相加，否则可能重复计算时钟网络延迟。</p><h3>Clock Skew：如何计算和理解？</h3>
-<figure class="fig-img"><a class="fig-a" href="/fig/stage3-l26-3.png" data-fig="stage3-l26-3.png"><img src="/fig/stage3-l26-3.png" width="1600" height="900" alt="图 3：两个 Sink 的时钟到达时间相差 70 ps。数值为教学示例。" loading="lazy" decoding="async"></a><figcaption>图 3：两个 Sink 的时钟到达时间相差 70 ps。数值为教学示例。</figcaption></figure>
-<p>Clock Skew 表示同一个 Skew Group 内不同 Sink 的时钟到达时间差。</p>
-<p>简化 Global Skew = Max Insertion Delay − Min Insertion Delay</p>
-<p>例如：Sink A = 0.24 ns，Sink B = 0.31 ns。</p>
-<p>Skew = 0.31 ns − 0.24 ns = 0.07 ns = 70 ps</p>
-<h4>4.1 Skew 越小越好吗？</h4>
-<p>通常较小的 Skew 有利于时序，但不能脱离 Setup / Hold、Useful Skew、Clock Gating 和其他约束单独追求最小 Skew。CCOpt 可能利用允许的时钟延迟窗口进行 Useful Skew 调度，以改善关键数据路径。</p>
-<h4>4.2 不同分析条件不能混在一起</h4>
-<ul><li>同一 Skew Group 内比较。</li><li>同一 Delay Corner 内比较。</li><li>确认 Early / Late、Setup / Hold 的分析条件。</li><li>确认同一时钟边沿和相同统计口径。</li><li>不要把一个 Corner 的最大值和另一个 Corner 的最小值直接相减。</li></ul>
-<h4>4.2 找到最后公共点后，能判断该调哪段树吗？</h4>
+<h4>4.1 图上有四条时钟线，到底减哪两条？</h4>
+<p>先把四条时钟支路 P1 到 P4 分别接到 FF1 到 FF4 的 CK。图中只给出 <strong>FF1/Q → 组合逻辑 → FF2/D</strong> 这一条数据路径。以下数字是为了练习手算补充的，同一平衡组、同一视图、同一参考沿，每个接收脚只取一个到达值。每个按钮都相对原始分布单独试验。</p>
+<div class="query-lab" data-demo="skewpair">原始到达时间为 240、310、210、360 ps。全局跨度为 360 − 210 ＝ 150 ps。FF1 到 FF2 的有符号局部偏斜为 310 − 240 ＝ ＋70 ps。</div>
+<ol><li><strong>观察整组。</strong> 原始分布里 P4 最晚、P3 最早，所以 Global Skew ＝ P4 − P3。换一棵树，先重新找极值。不能凭编号或线画得长就认定 P4 最慢。</li><li><strong>观察一条数据路径。</strong> FF1 发射，FF2 捕获，Local Skew ＝ P2 − P1。选“P2 提前”，FF2 从晚到 70 ps 变成早到 10 ps。两次 Global 都是 150 ps，Setup 却损失了 80 ps。若报告汇总最差局部偏斜，先确认它取有时序关系的哪些端点对、是否按绝对值统计。</li><li><strong>试一个反例。</strong> 选“P4 提前”，全局跨度更小，P1 和 P2 都没变。试着说出哪条数据路径得益。仅凭这四根时钟线，无法断定还有哪些路径受益。</li></ol>
+<h4>4.2 工具在平衡什么？</h4>
+<p>单独建树时常看组内平衡。时钟与数据协同优化还可能利用 Useful Skew，把一部分可用时间留给关键路径。对照<a href="https://support1.cadence.com/public/docs/content/20485809.html">Cadence 的 CCOpt 建树说明</a>，验收时要同时拿到树报告和实际路径的时序报告。</p>
+<p>先锁定有效 Sink 集合、模式、角、边沿和单位，核对 Early / Late 及 CPPR。简化的组内极差只能描述这组数字的分散程度。不能把不同角的极值相减，也不能直接把它当作带 OCV 的路径偏斜。</p>
+<h4>4.3 找到最后公共点后，能判断该调哪段树吗？</h4>
 <p>沿用<a href="/lesson/03-51-innovus-lesson20/#practice">第 22 课的 FF1 和 FF2</a>。它们到 U1/Z 为止走的是同一段时钟网络，之后分别走 UL 和 UC。现在想让 FF2 的时钟相比 FF1 晚到一些，给 FF1 → FF2 的 Setup 多留点时间。该看哪一段？</p>
 <p>先做一个只改时钟到达时间的试算。假设同源、同沿，Skew 取捕获减发射，两端以同一参考沿计时，单位 ps。每行都从原版单独出发。</p>
 <div class="tbl"><table><thead><tr><th>单次试验</th><th>FF1/CK</th><th>FF2/CK</th><th>Skew</th><th>和原版比</th></tr></thead><tbody><tr><td>原版</td><td>240</td><td>310</td><td>+70</td><td>记录两端基线</td></tr><tr><td>公共段多 20，两侧等量变化</td><td>260</td><td>330</td><td>+70</td><td>两端一起晚到，相对时间没变</td></tr><tr><td>只给 UC 分支加 20</td><td>240</td><td>330</td><td>+90</td><td>这一对 Setup 多 20，Hold 少 20</td></tr><tr><td>只给 UL 分支加 20</td><td>260</td><td>310</td><td>+50</td><td>这一对 Setup 少 20，Hold 多 20</td></tr></tbody></table></div>
@@ -319,7 +311,7 @@
 <div class="pit"><div class="pit-h">常见坑 · CTS 后 Source Latency 自动更新了，以为是 bug</div><div class="pit-b"><p><strong>现象</strong>：CTS 前后对比报告，发现 source latency 从 500ps 变成了 800ps，觉得工具改了什么不该改的东西。</p>
 <p><strong>事实</strong>：这是<strong>正常且必要</strong>的行为。CTS 前 source latency 是「估计值」；CTS 后工具知道了真实的树延迟，会更新它以保证时序计算一致。</p>
 <p><strong>后果</strong>：如果不知道这件事，会去追查「谁改了 source latency」，白费时间；或者手动改回去，反而破坏一致性。</p>
-<p><strong>做法</strong>：接受这个自动更新，但<strong>要核对更新后的值是否合理</strong>（有没有突然变很大）。</p></div></div></details></div><div class="s3-part" id="quiz"><h3 class="s3-title"><i>03</i>课后自测</h3><p>先作答，再展开解析。第一题自动判断，其余题请口述后对照评分。本页练习不计入账号成绩。</p><div class="s3-meter"><output aria-live="polite">已掌握 0 / 7</output><button type="button" data-review>只看待复习</button><button type="button" data-reset>重做</button></div><div class="s3-test"><p><b>01 · 情境判断</b>　树报告同组极差 80 ps，某条路径两端到达差 18 ps。一定矛盾吗？</p><div class="s3-choices"><button type="button" data-choice="0">一定，两个数字必须相等</button><button type="button" data-choice="1">不一定，先对齐终点和分析条件</button></div><output aria-live="polite"></output><details><summary>参考答案与推理</summary><p>不一定，先对齐终点和分析条件。组极差可能来自另一对终点。还要确认模式、早晚角、边沿及公共路径修正。</p></details></div><details class="s3-recall"><summary><b>02</b> 为什么分开看源和网络延迟？</summary><p>要判断差异来自外部预算还是内部树。</p><button type="button" data-self="ok">已掌握</button> <button type="button" data-self="retry">再练一次</button></details><details class="s3-recall"><summary><b>03</b> 直方图孤立长尾如何追踪？</summary><p>取对应终点，沿树查看级数、负载和绕行。</p><button type="button" data-self="ok">已掌握</button> <button type="button" data-self="retry">再练一次</button></details><details class="s3-recall"><summary><b>04</b> 版图中要核对哪一段？</summary><p>从公共分叉点到异常脚的物理路径。</p><button type="button" data-self="ok">已掌握</button> <button type="button" data-self="retry">再练一次</button></details><details class="s3-recall"><summary><b>05</b> 为什么要看完整时钟路径？</summary><p>能区分数据慢和发射、捕获时钟差异。</p><button type="button" data-self="ok">已掌握</button> <button type="button" data-self="retry">再练一次</button></details><details class="s3-recall"><summary><b>06</b> 公共段增加 20 ps，两端都恰好晚到 20 ps，原先 70 ps 的 Skew 变成多少？</summary><p>仍为 70 ps。若只让捕获分支晚到 20 ps，才会变成 90 ps。</p><button type="button" data-self="ok">已掌握</button> <button type="button" data-self="retry">再练一次</button></details><details class="s3-recall"><summary><b>07</b> 宏 CK 早到 45 ps，读侧寄存器也早到 5 ps，读路径的相对时间增加多少？</summary><p>同一参考下捕获减发射增加 40 ps。各检查仍应分别回读实际报告。</p><button type="button" data-self="ok">已掌握</button> <button type="button" data-self="retry">再练一次</button></details></div><div class="s3-part" id="interview"><h3 class="s3-title"><i>04</i>面试题</h3><h3>如果面试官问我　树报告同组极差 80 ps，某条路径两端到达差 18 ps。一定矛盾吗？</h3><details class="s3-talk"><summary>练习口述</summary><p>我的判断是不一定，先对齐终点和分析条件。组极差可能来自另一对终点。还要确认模式、早晚角、边沿及公共路径修正。</p><p><b>追问</b>　怎样证明这个判断成立？</p><p>为同一终点提交时钟路径、偏斜组和物理位置三份对应证据。</p></details><h3>题库关联 · 第 97 题</h3><p>4. 在 STA 中 skew 是多少？</p><details class="s3-talk"><summary>参考回答和追问</summary><p>以下项目经历与数字仅供练习。请按自己实际完成的工作回答，区分上机结果和桌面案例。</p><p>这个问题问到了两套数字的关系。</p><p><strong>CTS 报告的 skew 是树的属性</strong>——global skew 35ps，全树最晚减最早的差。</p><p><strong>STA 里看的是路径属性</strong>——每条时序路径的 clock skew 是这条路径两端 flop 的实际到达差，加上 OCV/CRPR 之后各不相同：<strong>关键路径上 setup 方向的有效 skew 大概 20 到 50ps 波动</strong>，有的路径是正 skew（帮 setup）、有的是负 skew（吃 margin）——因为手工树的各分支 latency 天然有差异，加上 PVT 修正，STA 口径下每个 sink 的 clock arrival 都不一样。</p><p><strong>为什么两个数都重要</strong>：CTS skew 是&quot;这棵树做得好不好&quot;的验收，STA 的 per-path skew 才是&quot;这条路能不能收敛&quot;的实况——签核时我们看的是后者，前者是质量保证。</p><p>这题考的是&quot;树属性 vs 路径属性&quot;的理解深度，答出 OCV 后 per-path skew 各不相同就到位。</p></details><a href="/interview/">查看完整题库 →</a></div>
+<p><strong>做法</strong>：接受这个自动更新，但<strong>要核对更新后的值是否合理</strong>（有没有突然变很大）。</p></div></div></details></div><div class="s3-part" id="quiz"><h3 class="s3-title"><i>03</i>课后自测</h3><p>先作答，再展开解析。第一题自动判断，其余题请口述后对照评分。本页练习不计入账号成绩。</p><div class="s3-meter"><output aria-live="polite">已掌握 0 / 8</output><button type="button" data-review>只看待复习</button><button type="button" data-reset>重做</button></div><div class="s3-test"><p><b>01 · 情境判断</b>　树报告同组极差 80 ps，某条路径两端到达差 18 ps。一定矛盾吗？</p><div class="s3-choices"><button type="button" data-choice="0">一定，两个数字必须相等</button><button type="button" data-choice="1">不一定，先对齐终点和分析条件</button></div><output aria-live="polite"></output><details><summary>参考答案与推理</summary><p>不一定，先对齐终点和分析条件。组极差可能来自另一对终点。还要确认模式、早晚角、边沿及公共路径修正。</p></details></div><details class="s3-recall"><summary><b>02</b> 为什么分开看源和网络延迟？</summary><p>要判断差异来自外部预算还是内部树。</p><button type="button" data-self="ok">已掌握</button> <button type="button" data-self="retry">再练一次</button></details><details class="s3-recall"><summary><b>03</b> 直方图孤立长尾如何追踪？</summary><p>取对应终点，沿树查看级数、负载和绕行。</p><button type="button" data-self="ok">已掌握</button> <button type="button" data-self="retry">再练一次</button></details><details class="s3-recall"><summary><b>04</b> 版图中要核对哪一段？</summary><p>从公共分叉点到异常脚的物理路径。</p><button type="button" data-self="ok">已掌握</button> <button type="button" data-self="retry">再练一次</button></details><details class="s3-recall"><summary><b>05</b> 为什么要看完整时钟路径？</summary><p>能区分数据慢和发射、捕获时钟差异。</p><button type="button" data-self="ok">已掌握</button> <button type="button" data-self="retry">再练一次</button></details><details class="s3-recall"><summary><b>06</b> P4 和 P3 决定全局跨度，P2 提前 80 ps 且未变成最早。FF1 到 FF2 的 Setup 会怎样？</summary><p>其他条件固定，全局跨度不变，局部偏斜减少 80 ps，这条路径的 Setup 少 80 ps，Hold 多 80 ps。</p><button type="button" data-self="ok">已掌握</button> <button type="button" data-self="retry">再练一次</button></details><details class="s3-recall"><summary><b>07</b> 公共段增加 20 ps，两端都恰好晚到 20 ps，原先 70 ps 的 Skew 变成多少？</summary><p>仍为 70 ps。若只让捕获分支晚到 20 ps，才会变成 90 ps。</p><button type="button" data-self="ok">已掌握</button> <button type="button" data-self="retry">再练一次</button></details><details class="s3-recall"><summary><b>08</b> 宏 CK 早到 45 ps，读侧寄存器也早到 5 ps，读路径的相对时间增加多少？</summary><p>同一参考下捕获减发射增加 40 ps。各检查仍应分别回读实际报告。</p><button type="button" data-self="ok">已掌握</button> <button type="button" data-self="retry">再练一次</button></details></div><div class="s3-part" id="interview"><h3 class="s3-title"><i>04</i>面试题</h3><h3>如果面试官问我　树报告同组极差 80 ps，某条路径两端到达差 18 ps。一定矛盾吗？</h3><details class="s3-talk"><summary>练习口述</summary><p>我的判断是不一定，先对齐终点和分析条件。组极差可能来自另一对终点。还要确认模式、早晚角、边沿及公共路径修正。</p><p><b>追问</b>　怎样证明这个判断成立？</p><p>为同一终点提交时钟路径、偏斜组和物理位置三份对应证据。</p></details><h3>题库关联 · 第 97 题</h3><p>4. 在 STA 中 skew 是多少？</p><details class="s3-talk"><summary>参考回答和追问</summary><p>以下项目经历与数字仅供练习。请按自己实际完成的工作回答，区分上机结果和桌面案例。</p><p>这个问题问到了两套数字的关系。</p><p><strong>CTS 报告的 skew 是树的属性</strong>——global skew 35ps，全树最晚减最早的差。</p><p><strong>STA 里看的是路径属性</strong>——每条时序路径的 clock skew 是这条路径两端 flop 的实际到达差，加上 OCV/CRPR 之后各不相同：<strong>关键路径上 setup 方向的有效 skew 大概 20 到 50ps 波动</strong>，有的路径是正 skew（帮 setup）、有的是负 skew（吃 margin）——因为手工树的各分支 latency 天然有差异，加上 PVT 修正，STA 口径下每个 sink 的 clock arrival 都不一样。</p><p><strong>为什么两个数都重要</strong>：CTS skew 是&quot;这棵树做得好不好&quot;的验收，STA 的 per-path skew 才是&quot;这条路能不能收敛&quot;的实况——签核时我们看的是后者，前者是质量保证。</p><p>这题考的是&quot;树属性 vs 路径属性&quot;的理解深度，答出 OCV 后 per-path skew 各不相同就到位。</p></details><a href="/interview/">查看完整题库 →</a></div>
   <div class="ch-next"><button class="ch-next-btn" type="button" data-last="1">学完本课 · 下一课 →</button></div>
 </section></article>
 
@@ -340,7 +332,7 @@
 </div>
 <link rel="stylesheet" href="/assets/figure-steps.css?v=b06b799d9d08">
 <script src="/assets/figure-steps.js?v=a39bdcb44e3c" defer></script>
-<link rel="stylesheet" href="/assets/stage3-course.css?v=1e793b9853eb"><script src="/assets/stage3-course.js?v=858faf64ee68" defer></script><script src="/assets/shell.js?v=29c832286cd1"></script>
+<link rel="stylesheet" href="/assets/stage3-course.css?v=1e793b9853eb"><script src="/assets/stage3-course.js?v=858faf64ee68" defer></script><link rel="stylesheet" href="/assets/query-lab.css?v=5921d00fcfde"><script src="/assets/query-lab.js?v=9b827998b05f" defer></script><script src="/assets/shell.js?v=29c832286cd1"></script>
 <script src="/assets/tcl.js?v=29c832286cd1"></script>
 <script src="/assets/app.js?v=29c832286cd1"></script>
 <script src="/assets/aiwidget.js?v=29c832286cd1" defer></script>

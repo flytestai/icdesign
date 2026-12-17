@@ -6,7 +6,7 @@ title: 第 17 课时｜Placement 时序优化与 Setup / Hold 初步分析
 en: Lesson 17: Timing-driven Placement and Setup/Hold
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: 算清 SRAM 读写的 Setup 与 Hold 预算，从时序报告核对 PVT、OCV 与 CPPR，定位布局和逻辑问题。
+summary: 跟着一位数据从 D 到 Q，再走到下一只寄存器。切换 Setup 与 Hold 的捕获窗口，手算余量，再从报告定位违例。
 ---
 
 ## 第 17 课时｜Placement 时序优化与 Setup / Hold 初步分析 {#l17}
@@ -71,12 +71,8 @@ summary: 算清 SRAM 读写的 Setup 与 Hold 预算，从时序报告核对 PVT
 
 #### 1.2 一条数据路径，两条时钟路径
 
-:::fig sta-path.png | 沿箭头找延迟。①左下是同一时钟源。②到 UFF0 的 CK。③从 UFF0 的 Q 经组合逻辑到 UFF1 的 D。④沿下方时钟支路到 UFF1 的 CK。⑤在捕获端检查稳定窗口。
-14,68
-37,60
-63,35
-65,80
-87,58
+:::querylab samplepath
+UFF0 在 100 ps 发射。UFF1 当前拍 150 ps、下一拍 1150 ps 采样。最快数据 170 ps 到，早于保持要求 180 ps。最慢数据 1080 ps 到，迟于建立要求 1050 ps。
 :::
 
 图里 UFF0 是发射寄存器，下面记作 FF1。UFF1 是捕获寄存器，记作 FF2。读图时把手指放在 FF2 的 D 上。**现在要保护的是当前沿采到的旧值，下一拍要收到的是 FF1 刚发出的新值。** 两个检查都看这个 D 脚。
@@ -1114,6 +1110,7 @@ puts [get_object_name $found] ;# 核对多出来的是哪个起点，再对照 M
 :::
 
 :::quiz
+D 已经变成 1，为什么 Q 仍是 0？|先看有效沿是否到达、D 是否满足稳定窗口和控制脚状态。采样后还要经过 CK 到 Q 的传播延迟。
 FF1 和 FF2 在 U1/Z 分开，换成 FF1 和 FF3 后还一定是 U1/Z 吗？|不一定。要看新的两条时钟路径。图中 FF3 在 U0/Z 就已分开。
 Common point 和 CPPR Adjustment 分别回答什么？|前者给出两条时钟路径最后共用的位置，后者给出本次分析修正的时间量。
 想查谁能把数据送到 D，用哪个方向？|用 all_fanin -to 指定 D。只要有效起点时加 -startpoints_only，查看中间门时去掉它。
