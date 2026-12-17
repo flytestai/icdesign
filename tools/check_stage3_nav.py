@@ -156,6 +156,18 @@ def main():
                 fail.append(f"缺少编号图或课后题：{lid}")
             if html.count('class="s3-talk"') != 2 or ':::quiz' in html:
                 fail.append(f"题目未正确渲染：{lid}")
+            quiz = html.partition('id="quiz"')[2].partition('id="interview"')[0]
+            first, _, more = quiz.partition('<details class="s3-more">')
+            ids = re.findall(r'data-qid="([^"]+)"', quiz)
+            if first.count('data-qid=') != 6 or not more or len(ids) != len(set(ids)):
+                fail.append(f"自测分层或题目标识错误：{lid}")
+            for anchor in ("worked", "handoff", "diagnose", "full-lab"):
+                if html.count(f'id="{anchor}"') != 1:
+                    fail.append(f"学习指引锚点缺失或重复：{lid} / {anchor}")
+            if 'data-period="32"' in html:
+                hints = re.findall(r'<summary>[^<]*?第([一二三四五六七八])阶段：', practice)
+                if hints != list("一二三四五六七八"):
+                    fail.append("第 32 课考核前应有八个分步提示")
     guide_html = lesson_html(build.INNOVUS_GUIDE)
     if guide_html.count('<details class="leon-source">') != 10:
         fail.append("导读应提供 10 段 leon 脚本逐行注释")
