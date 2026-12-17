@@ -24,9 +24,11 @@ summary: 上一课我们已经学习了 Max Transition、Max Capacitance、Max F
 [打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-postcts)
 :::
 
-:::goal 能解释 CTS 之后为什么还要再动布局（插了成千上万个 clock buffer，密度和拥塞都变了）；能说出 clock buffer 分布不均会造成什么后果（局部密度爆掉、skew 变差）；会看 clock buffer 的物理分布而不是只看数量；能识别局部拥塞热点并判断该局部处理还是回上游改；能解释 clock 布线和 PG stripe 之间的资源冲突，以及怎么协调；能列出进 detailed route 前的物理质量验收项。
+:::scene 建树前好好的通道，为什么建树后堵了？
+时钟缓冲器要占摆放位置，时钟线和额外间距还会占走线资源。比较前后两张图时，先看是想过的线变多了，还是允许通过的位置变少了。
 :::
-:::scene CTS 往版图里插了成千上万个 clock buffer——这些新单元会打破你之前精心调好的布局。**密度分布变了、拥塞位置变了、原本宽松的区域可能突然爆掉。** 所以 CTS 之后必须再动一次布局：把挤的地方疏开、把 clock buffer 和 macro 的关系理顺、把拥塞热点提前处理掉。这一课就是 CTS 到 route 之间的最后一次「整理房间」。
+
+:::goal 在同一通道对齐建树前后的拥塞图，区分需求增加和容量下降。
 :::
 
 ### 一、为什么 CTS 后还要做 Placement 优化？
@@ -166,6 +168,8 @@ gui_ctd_open
 
 ### 四、Macro Channel：宏单元之间的通道为什么重要？
 
+**先看例子**　建树前横向需求 28、容量 32，空余 4。建树后需求仍为 28，容量只剩 24，反而缺 4。这个例子优先查资源被谁占用，先别急着挪数据逻辑。
+
 :::fig stage3-l23-4.png | 图 4：两个 SRAM Macro 之间的通道，可能同时承载 Clock Trunk、Data Net 和 Pin Access。
 :::
 
@@ -303,6 +307,8 @@ reportDensityMap -gridInMicron 20 -threshold 0.90
 
 ### 八、Congestion Map：Early Global Route 估算布线拥塞
 
+**跟做提示**　在两份数据库里打开相同层、方向、范围和色标。记录供需，再叠加时钟线、缓冲器和阻挡区。若热点本来就有，分开记原有缺口和新增缺口。
+
 :::fig stage3-l23-8.png | 图 8：Early Global Route 用 GCell 估算水平 / 垂直布线资源是否溢出。
 :::
 
@@ -375,7 +381,7 @@ Innovus 19.11 指南说明 congRepair 会使用 Global Route 加 Incremental Pla
 
 ### 十、真实 Innovus 20.10 GUI：菜单定位与操作步骤
 
-:::fig stage3-l23-10.png | 图 10：你提供的真实 Innovus 20.10 主界面截图，标注 Place / Clock / Route 菜单。原始状态显示 Not in Memory。
+:::fig stage3-l23-10.png | 图 10：真实 Innovus 20.10 主界面截图，标注 Place / Clock / Route 菜单。原始状态显示 Not in Memory。
 :::
 
 #### 10.1 实际操作步骤
@@ -391,7 +397,7 @@ Innovus 19.11 指南说明 congRepair 会使用 Global Route 加 Incremental Pla
 - 运行 reportCongestion -overflow 和 -hotSpot 检查拥塞。
 - 对热点放大，记录其附近的 Macro、Clock Buffer 和 PG Stripe。
 
-你提供的真实截图没有载入设计，因此本课只标注真实菜单位置，不伪造 Density Map 或 Congestion Map 的真实运行界面。
+这张空会话截图只用来找菜单入口。用建树前后的两份数据库，在同一坐标打开密度图和拥塞图。
 
 ### 十一、完整 Tcl：Post-CTS Placement / Congestion 检查模板
 
@@ -556,6 +562,7 @@ puts "POST-CTS PHYSICAL REVIEW FINISHED: $run_id"
 
 
 :::quiz
+两张图后一张更红，能直接说建树使拥塞恶化吗？|先确认色标、网格、方向和估算阶段一致，再比同一窗口的数值。自动缩放色标也会改变颜色。
 同一有效面积下，密度从 50% 升至 62%，占用了原空余面积的多少？|占用增加 12 个百分点，用掉原来空余面积的 12÷50＝24%。还要检查新增单元位置。
 :::
 

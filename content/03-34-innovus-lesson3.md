@@ -24,14 +24,13 @@ summary: Floorplan 中文叫布局规划，是在摆标准单元之前先规划�
 [打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-floorplan)
 :::
 
-这是 40nm Innovus 项目实操的第 3 课，也是 10 节 Floorplan 的第一课。
-
 #### 一、本课学完你能做什么
 
-:::goal 能说出 Die / Core / Core Margin / Row / Site 五个概念分别是什么、怎么嵌套；能解释 Site 为什么必须是整数倍、Row 为什么非站不可（包括 color 错引发双曝 DRC 的因果链）；能区分 Port / Pin / Terminal 三层并说清 Port 落地成 Terminal 的必要性；能算出给定面积的 Core Utilization 并判断 45%~50% 是否合理；能在 Innovus 里创建一次合法的 Floorplan 并核对 Die、Core、Row 是否正确。
+:::scene 单元明明在芯片里，为什么还会摆放非法？
+Die 是芯片外框，Core 是主要摆放区域。Core 里还要划出一排排 Row，每排按 Site 这个基本格子对齐。检查时从外框逐层放大到单元左下角。
 :::
 
-:::scene 你拿到一份门级网表，工具能读进来，但版图上是空的——因为还没有「地」。这一课就是给你划这块地：芯片多大（Die）、哪块能摆东西（Core）、周围留多宽（Margin）、单元站在哪（Row/ Site）。**划错了后面全错**：Die 给小了，route 绕不通；Core 给偏了，时序做不下来。而且这时候改动成本最低——等到 placement 之后才发现尺寸不对，就得推倒重来。
+:::goal 在版图上指出两道边界，解释一个单元为什么能放或不能放。
 :::
 
 #### 二、Floorplan 是什么
@@ -56,6 +55,8 @@ Floorplan 不只是画一个矩形，还需要考虑芯片面积、宏单元位�
 | **放多密** | Utilization 与 whitespace 控制 |
 
 #### 三、认识 Die、Core、Core Margin、Row、Site
+
+**先看例子**　假设外框宽 100 µm，左右分别留 6 和 4 µm，核心区宽度就剩 90 µm。如果行从 x＝6 开始，每格宽 0.2 µm，x＝6.3 虽在框里却卡在两格之间。
 
 :::fig stage3-l123-11.png | 图 3-2 五个概念的完整图示：Die（最外层）、I/O Boundary（外圈黄色）、Core Margin（绿色边距）、Core（核心区）、Row（行）与 Site（最小格子）。右侧是关键概念说明，底部是利用率公式和 40nm 的参考取值（Margin 10~40μm、Utilization 60%~80%）。
 :::
@@ -468,6 +469,8 @@ W = H = sqrt(15384.62) ≈ 124.03 um
 
 #### 五、Innovus GUI 实操：打开 Specify Floorplan
 
+**跟做提示**　先找到 Die 左下角，再量到 Core 左边和下边的距离。放大一行，把第一个合法格点当起点。若尺子读数对不上，检查量的是外框、核心边还是行起点。
+
 本课的实操目标是在 Innovus 中建立初始芯片布局，设置 Die 尺寸、Core 尺寸和利用率，并在 Layout Window 中查看结果。操作菜单以学习者提供的 Innovus 20.10 界面为准。
 
 **5.1 第一步：找到 Floorplan 菜单**
@@ -698,6 +701,10 @@ write_db ./output/floorplan_01.enc
 **做法**：除了总利用率，还要看**密度分布图**（Density Map），确认没有局部热点。
 :::
 
+
+:::quiz
+外框不变，左右留白各增加 2 µm，核心宽度怎么变？|两边各少用 2 µm，核心总宽少 4 µm。之后还要看整格对齐后的可用宽度。
+:::
 
 :::check
 - 能说出 Die / Core / Core Margin / Row / Site 五个概念各是什么，以及它们的包含关系

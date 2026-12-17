@@ -24,9 +24,11 @@ summary: 核对 SDC、MMMC 和接口预算，切换四类时钟单元的波形�
 [打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-cts)
 :::
 
-:::goal 能写出正确的 create_clock（周期、波形、名称）；能判断什么时候需要 create_generated_clock，以及它和主时钟的关系；能检查 SDC 里的时钟约束有没有问题（周期对不上、时钟名在网表里不存在、generated clock 的源没定义）；能说清 CTS 前必须确认的五项前置条件；能解释为什么 CTS 需要 MMMC 的多 view 支持；能筛出 CTS 可用的 clock buffer / inverter 列表，并知道为什么有些单元不能用于时钟树。
+:::scene 时钟周期是 20 ns，高电平一定持续 10 ns 吗？
+周期告诉你隔多久重复，波形告诉你什么时候上升和下降。SDC 把这些时间关系交给分析工具。读约束时先画出两个周期，再找采样用哪条边。
 :::
-:::scene 在正式建树前，先确认时钟约束、模式、接收脚和可用单元。即使 Tcl 成功执行，候选单元也可能在某个工作角被过滤掉。
+
+:::goal 画出一个真实时钟的边沿，再解释分频时钟和接口参考时钟的来源。
 :::
 
 ### 一、CTS 开始前必须具备哪些条件？
@@ -79,6 +81,8 @@ Jitter 描述时钟边沿相对理想位置的时间波动。Uncertainty 是项�
 :::
 
 ### 二、从一行 create_clock 读出完整波形
+
+**先看例子**　周期 20 ns，波形写成 {0 5}，上升沿在 0 和 20 ns，下降沿在 5 和 25 ns。高电平持续 5 ns，占空比 25%。若只从上升沿走到紧接着的下降沿，名义窗口只有 5 ns。
 
 下面按 ns 计时。不同小节为独立教学例子，在练习副本中选用对应约束，别把多个例子的时钟重复加载到项目 SDC 中。图中端口名为 SCLK，标准查询写成 `get_ports`。时钟对象另外取名 SYSCLK。
 
@@ -211,6 +215,8 @@ set_output_delay -clock [get_clocks VCLK] -min -0.10 [get_ports DOUT] ;# 此例�
 **负数怎么理解？** 片外接收器在 0 ns 采样后，要到 0.25 ns 才允许新数据到达。最快的线只帮忙拖了 0.15 ns，所以 DOUT 至少要等到 0.10 ns 才能变。下一拍在 10 ns 捕获，DOUT 最迟要在 10 − 1.20 ＝ 8.80 ns 稳定。负号来自约束的记法，物理走线仍有正延迟。[虚拟时钟参考](https://docs.amd.com/r/en-US/ug1387-acap-hardware-ip-platform-dev-methodology/Using-a-Virtual-Clock) · [输出延迟的计算](https://docs.amd.com/r/en-US/ug1387-acap-hardware-ip-platform-dev-methodology/Defining-Output-Delays)
 
 ### 四、SDC 时钟约束检查实战
+
+**跟做提示**　在时钟定义中圈出名字、周期、波形和绑定对象。对分频时钟沿源头追到主钟，对没有绑定引脚的虚拟时钟去找引用它的输入输出延迟。最后在报告中核对边沿。
 
 #### 实操 · 用三份结果复核接口
 
@@ -877,6 +883,7 @@ get_ccopt_property clock_gating_cells
 
 
 :::quiz
+把波形改为 {0 10} 而周期保持 20 ns，频率和占空比各怎么变？|频率仍是 50 MHz，占空比从 25% 变成 50%。使用下降沿的路径要重新核对采样窗口。
 同样不希望 P 参与延迟平衡，为什么还要区分 ignore 和 exclude？|若仍需按时钟网驱动到 P，优先核对 ignore。若 P 确实不属于时钟树图，才考虑 exclude。两种情况都要查物理连接和 STA。
 两级 INV 一定比一只 Buffer 省功耗吗？|不一定。比较同负载、同角下的输入电容、实际线长、转换时间、功耗和脉宽。
 周期 20 ns，波形为 {3 8}，高电平宽度和频率各是多少？|8 − 3 ＝ 5 ns，占空比 25%，频率 50 MHz。

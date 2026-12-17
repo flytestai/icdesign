@@ -24,9 +24,11 @@ summary: 核对偏斜组、公共点、CPPR 和建树前后的时钟预算。把
 [打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-cts)
 :::
 
-:::goal 能读懂 Clock Tree 报告里的四个核心指标（latency、skew、transition、buffer 数）并说出各自的意义；能区分 Source Latency 与 Network Latency，知道 CTS 后为什么要更新 Source Latency；能手算 skew（同一 group 内最大到达时间减最小）；能看 histogram 判断延迟分布是否健康（是整体偏还是个别离群）；能判断一棵树「建得好不好」而不只是「有没有违例」。
+:::scene 全树最早和最晚相差 180 ps，关键路径就损失了 180 ps 吗？
+全局偏斜描述同一平衡组中最早与最晚的间隔。分析一条数据路径，要选真正发数据和收数据的那一对时钟脚，并保留相减后的正负号。
 :::
-:::scene CTS 跑完了，报告有几十页。**大部分人是先看「有没有红字」，没有就往下走。** 但时钟树的质量远不止「不违例」——insertion delay 是不是太长、buffer 是不是插太多、skew 分布是整体偏还是个别离群。这一课教你把报告读成「树的体检报告」，而不是「有没有报错」。
+
+:::goal 从一组到达时间分别算出全局范围和指定路径的局部偏斜。
 :::
 
 ### 一、先认识四个核心指标
@@ -86,6 +88,8 @@ Cadence 用户指南举例：CTS 前 Source Latency = 1 ns、Network Latency = 3
 **操作注意** CCOpt 会自动执行 Source Latency Update。不要在 ccopt_design 后随意手工重复 set_clock_latency -source 或 update_io_latency。
 
 ### 四、Clock Skew：如何计算和理解？
+
+**先看例子**　同组四点分别在 180、240、310、360 ps 到达。全组跨度为 180 ps。若数据从第二点发往第三点，这条路径的偏斜是 310－240＝＋70 ps，首尾两点并不在这条数据路径上。
 
 #### 4.1 图上有四条时钟线，到底减哪两条？
 
@@ -288,6 +292,8 @@ report_ccopt_skew_groups \
 
 ### 九、report_ccopt_pin_insertion_delays：查看 Sink 插入延迟分布
 
+**跟做提示**　先从平衡组报告抄下最早和最晚的引脚名。再从详细时序报告找真正的发射和捕获引脚，核对同一视图、参考沿和公共路径修正，解释两份数值为什么不同。
+
 Cadence 19.11 用户指南说明，该命令报告 Clock Tree Sink 的 Pin Insertion Delay 分布，可用于定位过大 Skew 或大量异常插入延迟。
 
 ```tcl
@@ -372,7 +378,7 @@ gui_ctd_open
 - 在 Layout View 中交叉定位 Buffer、Macro 和 Sink。
 - 对照报告判断异常来自 Cell Delay、Wire Delay 还是 Clock Tree 结构。
 
-**GUI 说明** 你提供的真实截图没有载入设计，因此本课只标注 Clock / Timing 菜单；不会伪造实际 CTD 窗口。
+图中只标出 Clock 和 Timing 菜单。请载入建树后的设计再打开调试窗口。
 
 ### 十一、Clock Buffer 数量、Tree Area 与 Power
 
@@ -459,7 +465,7 @@ QoR 是 Quality of Results。判断 CTS 是否收敛，不能只看 ccopt_design
 
 ### 十四、真实 Innovus 20.10 GUI：菜单定位
 
-:::fig stage3-l26-11.png | 图 11：你提供的真实 Innovus 20.10 主界面，标注 Clock / Timing 菜单。原始状态显示 Not in Memory。
+:::fig stage3-l26-11.png | 图 11：真实 Innovus 20.10 主界面，标注 Clock / Timing 菜单。原始状态显示 Not in Memory。
 :::
 
 #### 14.1 实际操作步骤
@@ -475,7 +481,7 @@ QoR 是 Quality of Results。判断 CTS 是否收敛，不能只看 ccopt_design
 - 运行 report_ccopt_clock_tree_structure，检查层级、Cell、Slew 和 Cap。
 - 运行 timeDesign -postCTS，检查 Setup / Hold Timing。
 
-真实截图没有载入设计，也没有展开 CTD 或 Timing 报告窗口，因此只标注真实菜单位置，不伪造运行中的 Clock Tree 报告。
+这张空会话截图只用来找菜单入口。打开自己的时钟树报告，核对所选组的最早和最晚接收点。
 
 ### 十五、完整 Tcl：CTS 报告与 QoR 验收模板
 
@@ -638,6 +644,7 @@ puts "CTS QOR REVIEW FINISHED: $run_id"
 
 
 :::quiz
+仍是 240 和 310 ps 两个点，数据方向反过来会怎样？|局部偏斜变成 240－310＝−70 ps，全组跨度不变。检查方向改变后，要重新看这条路径的建立和保持余量。
 宏脚到达 255 ps，脚后模型为正 45 ps，与普通 300 ps 接收脚相差多少？|外部脚相差 45 ps，计入该模型的等效平衡差为 0。先核对报告的统计边界。
 建树后能直接把 300 ps 的不确定度全部归零吗？|要按预算来源核对。本例用实际支路替代了 180 ps 的预估偏斜，仍有 120 ps 需要保留。
 P4 和 P3 决定全局跨度，P2 提前 80 ps 且未变成最早。FF1 到 FF2 的 Setup 会怎样？|其他条件固定，全局跨度不变，局部偏斜减少 80 ps，这条路径的 Setup 少 80 ps，Hold 多 80 ps。

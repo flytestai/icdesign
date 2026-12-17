@@ -24,9 +24,11 @@ summary: 从 24 个时钟接收脚看懂三级缓冲树。沿一条数据路径�
 [打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-cts)
 :::
 
-:::goal 学完这一课，能从时钟入口追到任意一个 CK，数清缓冲级数，拆出源延迟和网络延迟，再用一对有数据往来的寄存器解释 Setup 和 Hold 为什么会一松一紧。
+:::scene 同一个时钟发出去，为什么两个寄存器听到的时间不同？
+时钟从入口沿主干走到分支，再到寄存器的 CK 脚。每条线和每级缓冲都要花时间。到一个点花了多久叫延迟，两个点相差多久叫偏斜。
 :::
-:::scene 同一个时钟发出的上升沿，为什么 FF1 已经开始送新数据，FF2 却还没采完旧数据？先看时钟在芯片里怎么走，再算两端差了多久。
+
+:::goal 从根走到两个时钟脚，算出这一对寄存器的偏斜。
 :::
 
 ### 一、为什么需要 CTS？
@@ -112,6 +114,8 @@ summary: 从 24 个时钟接收脚看懂三级缓冲树。沿一条数据路径�
 **工程提醒** 不同项目可能为 Leaf / Trunk / Top 使用不同宽度、间距、屏蔽和金属层。不要把某个教学例子的 M4 / M5 / M7 层分配照搬到你的 40nm PDK。
 
 ### 四、Clock Latency、Insertion Delay 与 Clock Skew
+
+**先看例子**　同一时钟沿到发射端用 240 ps，到捕获端用 310 ps。按捕获减发射，偏斜为 ＋70 ps。只看这项变化，新数据多了 70 ps 赶路，旧数据却要多守住 70 ps。
 
 #### 4.1 用时钟定义点把路程分成两段
 
@@ -252,7 +256,9 @@ Pdynamic ≈ α · Ctotal · VDD² · f
 
 ### 九、Innovus 20.10 GUI：Clock 菜单与 Clock Tree Debugger
 
-:::fig stage3-l17-7.png | 图 7：你提供的真实 Innovus 20.10 主界面，已标注 Clock 菜单和右侧 Net 显示区域。原始状态为 Not in Memory。
+**跟做提示**　先选有数据连接的一对寄存器。沿两个 CK 向上追，标出最后一个共同经过的点，再数各自分支的缓冲级数。若级数相同而到达时间不同，继续比较线长和负载。
+
+:::fig stage3-l17-7.png | 图 7：真实 Innovus 20.10 主界面，已标注 Clock 菜单和右侧 Net 显示区域。原始状态为 Not in Memory。
 :::
 
 #### 9.1 GUI 操作步骤
@@ -265,7 +271,7 @@ Pdynamic ≈ α · Ctotal · VDD² · f
 - 在 Clock Tree Debugger 中观察 Root、Buffer、Clock Gate、Sink 和 Insertion Delay 结构。
 - 从 Debugger 选中一个 Sink / Buffer，结合 Layout Window 交叉定位其物理位置。
 
-你提供的原始截图没有载入设计，也没有展开 Clock 菜单，所以本课只标注真实菜单位置，不伪造 Clock Tree Debugger 窗口。真实 CTD 需要在 CTS 结果数据库中打开。
+这张空会话截图只用来找菜单入口。用建树后的数据库打开 Clock Tree Debugger，选一个真实的 CK 回溯到根。
 
 **真实界面参考** Cadence Innovus User Guide 19.11 说明可以从主窗口 Clock 菜单打开 CCOpt Clock Tree Debugger；CTD 用树状图显示 Clock Tree，并可与 Layout View 交叉定位。
 
@@ -406,6 +412,7 @@ Cadence 建议即使 Setup Slack 已关闭，也要检查 Skew Group 最大 Inse
 
 
 :::quiz
+两个时钟脚都晚到 50 ps，偏斜会变吗？|变成 360－290＝70 ps。两边一起平移，差值没变。要判断这条路径的时序，还要看数据延迟和检查条件。
 为了增加公共路径，在分叉前串两个 Buffer 合理吗？|先看是否改善支路负载、非公共延迟和实际时序。两端等量变慢不会改变偏斜，还可能增加功耗。
 三级树有 1、2、4 个缓冲器，每个末级带两个 CK。全树有几个缓冲器和接收脚？|沿一条路经过三级。全树 7 个缓冲器，4 个末级各带两个 CK，共 8 个接收脚。
 源延迟 60 ps，网络延迟 250 ps，报告已给到达时间 310 ps。再加 250 ps 吗？|不加。以源边沿为零，310 ps 已含两段。

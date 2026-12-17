@@ -24,9 +24,11 @@ summary: 学习 Track、GCell、Global Route 与不同网络的布线职责。�
 [打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-route)
 :::
 
-:::goal 能说清 Route 在流程里的位置（CTS 之后为什么要布线、布完还要验什么）；能解释 Metal Layer 的方向性（为什么奇数层横向、偶数层纵向）；能说清 Track、GCell、Guide 三个层次各是什么；能区分 globalRoute / sroute / nanoroute 三个引擎的分工，以及顺序为什么不能乱；能读懂 congestion map 并判断能不能进 detail route；能用 short/open 的判据判断这一版布线行不行。
+:::scene 全局布线图上的一个红格，究竟缺多少条路？
+全局布线先把版图切成小格子，估算连接从哪边穿过。每个格边都要分方向比较需求和容量。后面详细布线才会落实到具体金属轨道和过孔。
 :::
-:::scene 时钟树建好了，现在要把**几十万根线**连起来——按网表说谁连谁，用金属和 Via 在立体结构里走通。这是后端最耗算力、最容易出问题的一步。**布不通的根因往往在很早的阶段**（FP 尺寸、macro 摆位、密度），但问题要到这一步才暴露。所以这一课不只讲「怎么布」，更讲「布不通时怎么回查」。
+
+:::goal 在一条格边上算出缺口，再判断附近是否有实际可走的绕行路径。
 :::
 
 ### 一、Routing 是什么？先看完整布线流程
@@ -117,6 +119,8 @@ add_tracks
 **工程原则** 不要把 Track 当成 GCell。Track 是实际布线可用的通道；GCell 是 Global Route 使用的粗略规划网格。
 
 ### 四、GCell Grid：Global Route 为什么要把芯片切成小格子？
+
+**先看例子**　横向要过 13 条线，只能过 10 条，缺 3 条。相邻一行刚好空 3 条，但两端若没有转向或换层空间，这 3 条余量仍然用不上。
 
 :::fig stage3-l33-4.png | 图 4：Global Route 在 GCell 网格中规划一条 Net 的大致路径。
 :::
@@ -320,6 +324,8 @@ Global Route 会生成全局路径规划。Detailed Router 会把这些路径作
 
 ### 八、Congestion Map：判断芯片哪里发生布线拥塞
 
+**跟做提示**　先记录输入版本、层范围和网格，再从报告定位一个格边。沿拥塞方向向两侧各看一格，画出可能的绕行路线。最后找出一处必须转向或换层的位置。
+
 :::fig stage3-l33-7.png | 图 7：拥塞图颜色表示 GCell 资源使用情况；中右区域是示意 Hotspot。
 :::
 
@@ -421,7 +427,7 @@ setNanoRouteMode -routeTopRoutingLayer Metal8
 
 ### 十二、Innovus 20.10：执行 Global Route 的实际操作
 
-:::fig stage3-l33-9.png | 图 9：你提供的真实 Innovus 20.10 主界面截图。标注 Route 菜单、All Colors 和右侧 Layer 面板；原始状态显示 Not in Memory。
+:::fig stage3-l33-9.png | 图 9：真实 Innovus 20.10 主界面截图。标注 Route 菜单、All Colors 和右侧 Layer 面板；原始状态显示 Not in Memory。
 :::
 
 #### 12.1 GUI 操作步骤
@@ -591,6 +597,10 @@ puts "GLOBAL ROUTE FINISHED: $run_id"
 
 :::pitfall 全局溢出达标就宣布通过
 Global Route 可以估计接入风险，但实际线形、过孔和相邻轨道的冲突仍需 Detailed Route 验证。完成后核对连通性、DRC 和提取后的时序。无论短路数量多少，都要跟踪处理并满足项目放行要求。
+:::
+
+:::quiz
+整块平均溢出很低，宏出口却连着五格都超量，先看哪里？|先查这五格和两端的替代通道。连续短缺比孤立热点更难借道，平均值会掩盖出口风险。
 :::
 
 :::check

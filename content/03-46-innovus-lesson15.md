@@ -47,12 +47,16 @@ summary: 跟着一位数据从 D 到 Q，再走到下一只寄存器。切换 Se
 5. 用 `place_timing` 节点保存选中的 `l17_timing_candidate.enc`，把报告交给[第 18 课](/lesson/03-47-innovus-lesson16/#l18)完成 Pre-CTS 门禁。
 
 
-:::goal 能解释 Setup Time、Hold Time、Arrival Time、Required Time 和 Slack；能说清 WNS、TNS、Violating Paths 与 Path Group 的含义；能识别 Startpoint、Endpoint 和 Critical Path；能解释 Cell Delay、Net Delay、Buffer Insertion 与 Cell Sizing 对时序的影响；使用 timeDesign -preCTS 生成 Pre-CTS 时序报告；通过 report_timing -net 阅读关键路径；能解释 Pre-CTS Hold 分析的局限，知道 Hold 修复主要在 CTS 后进行；使用 Timing-driven Placement / Pre-CTS Optimization 改善 Setup 路径。
+:::scene 同样是晚到 10 ps，为什么有时坏、有时好？
+建立检查看新数据能否赶上下一个采样沿，保持检查看旧数据能否撑过当前采样沿。Slack 就是离出错还剩多少时间。两项都希望非负，但减法方向相反。
 :::
-:::scene 上一课看布局有多挤，这节课看数据能否准时到达。先跟一位数据走过两只寄存器，算出最迟要到的时刻和最早允许变化的时刻，再用实际报告找出哪条路径需要处理。
+
+:::goal 手算一次建立和保持余量，再从报告里找出影响最大的一组路径。
 :::
 
 ### 一、STA 从一位数据开始
+
+**先看例子**　建立检查要求最晚 980 ps 到，实际 990 ps 到，余量为 980－990＝−10 ps。另一条保持检查要求最早 70 ps 才能变，实际 80 ps 才变，余量为 80－70＝＋10 ps。
 
 静态时序分析（Static Timing Analysis，STA）根据网表、时序库、时钟约束和互连延迟，检查被约束的路径是否满足时间要求。它不需要逐个输入组合跑功能仿真。路径没有被正确约束，报告就可能漏查。时序通过也不能代替功能验证。
 
@@ -653,6 +657,8 @@ Cell Sizing、Buffer Insertion 和 Placement Refinement 不是免费的优化。
 
 ### 八、实操 · 从 RPT 选一组路径，再找到最差的那一条
 
+**跟做提示**　先在报告上圈出检查类型、单位、起点和终点。遮住 Slack，用 Arrival 和 Required 自己算。若绝对值一样而正负相反，先查减法顺序，再看时钟和数据各花了多少时间。
+
 #### ① 确认报告与数据库是同一个版本
 
 回到 Place 运行目录。先找 RPT 里的 Summary，再找对应组的详细报告。笔记中的流程为每组保存最差 50 条。目录名、数量和命名都由项目决定。若只有 Summary，无法从汇总值反推出 50 条明细。先核对快照、时间戳、活动分析视图和时钟，再在分析副本重新生成。
@@ -1110,6 +1116,7 @@ puts [get_object_name $found] ;# 核对多出来的是哪个起点，再对照 M
 :::
 
 :::quiz
+只把数据路径加快 15 ps，原先 ＋10 ps 的保持余量会怎样？|假设最早数据也提前 15 ps，其他量不变，保持余量变为 −5 ps。优化建立时间后还要复查最短路径。
 D 已经变成 1，为什么 Q 仍是 0？|先看有效沿是否到达、D 是否满足稳定窗口和控制脚状态。采样后还要经过 CK 到 Q 的传播延迟。
 FF1 和 FF2 在 U1/Z 分开，换成 FF1 和 FF3 后还一定是 U1/Z 吗？|不一定。要看新的两条时钟路径。图中 FF3 在 U0/Z 就已分开。
 Common point 和 CPPR Adjustment 分别回答什么？|前者给出两条时钟路径最后共用的位置，后者给出本次分析修正的时间量。

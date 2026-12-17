@@ -24,9 +24,11 @@ summary: Global Route 只规划 Net 经过哪些 GCell；Detailed Route 才把�
 [打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-route)
 :::
 
-:::goal 能说清 Detailed Route 相比 Global Route 多做的那件事（把走廊变成具体 track 和 Via）；能解释 Pin Access 为什么会失败，以及它和 track 分配的关系；能说清 Iteration 0 和 Search & Repair 的区别（初次铺线 vs 反复修冲突）；能读懂 DRC 类型（short / spacing / notch / min area / via enclosure）分别是什么问题；能判断 DRC 该定向修还是回头改上游。
+:::scene 大路明明通了，为什么最后一个引脚还是接不上？
+详细布线要把每根线落在具体轨道上，接入引脚时还要放得下过孔。没接通叫开路，线或孔的形状、间距不合规则属于几何违规。两类问题要分别检查。
 :::
-:::scene Global Route 给了走廊，但版图上还一根线都没有。**Detailed Route 要真正落到「第几层、哪条 track、从哪儿打 Via」**。这一步最耗算力（几小时到几天），也最容易暴露出前面所有阶段积累的问题：pin 挤得接不进去、某片密度太高线走不动、macro 出线通道不够。这一课讲它怎么工作、以及 DRC 出来怎么处理。
+
+:::goal 从一个未接通引脚出发，检查接入点、过孔空间和相邻金属。
 :::
 
 ### 一、Detailed Route 是什么？
@@ -90,6 +92,8 @@ verify_drc -limit 1000000
 
 ### 三、Pin Access：为什么 Router 找不到 Pin 的入口？
 
+**先看例子**　一根线已经走到引脚旁边，两者却在不同层。如果唯一能放过孔的位置会碰到旁边的电源线，俯视图上再近也连不上。先找合法换层点。
+
 :::fig stage3-l34-2.png | 图 2：Pin 被 Blockage / PG Stripe 遮挡或没有对齐 Track，可能导致无法连接。
 :::
 
@@ -148,6 +152,8 @@ Global Route 规划 Net 大致经过哪些 GCell；Detailed Route 需要把 Net 
 **版本说明** 本课用 Track Assignment 描述 Detailed Route 中将路径映射到真实 Track 的概念。Innovus 具体内部阶段和界面字段随版本 / Router Flow 变化，不要把教学图理解成一个独立、必须手动运行的命令。
 
 ### 五、第一步：执行 Detailed Route Iteration 0
+
+**跟做提示**　先保留布线前数据库，执行详细布线并保存首次连通性和规则检查结果。定位同一引脚，逐层显示线、孔和阻挡，再看搜索修复后原开路消失没有、周围有无新增短路。
 
 Iteration 0 是初始详细布线。它会建立初始 Detailed Routing Database，但这一轮不执行 Search & Repair。
 
@@ -368,7 +374,7 @@ Cadence 用户指南指出，如果 Search & Repair 后仍有大量违规（例�
 
 ### 十一、真实 Innovus 20.10 GUI：Detailed Route 操作步骤
 
-:::fig stage3-l34-9.png | 图 9：使用你之前提供的真实 Innovus 20.10 主界面截图标注 Route 菜单。原始画布显示 Not in Memory。
+:::fig stage3-l34-9.png | 图 9：使用 Innovus 20.10 主界面截图标注 Route 菜单。原始画布显示 Not in Memory。
 :::
 
 #### 11.1 Iteration 0 实际操作
@@ -551,6 +557,10 @@ puts "DETAILED ROUTE FLOW FINISHED: $run_id"
 **好处**：参数错了可以退回重来；也可以对比不同轮数的效果。
 :::
 
+
+:::quiz
+几何检查清零，为什么还要看连通报告？|少一段线可能没有碰到任何相邻金属，却让两个本该相连的端点断开。两份报告回答不同问题。
+:::
 
 :::check
 - 能说清 detailed route 相比 global route 多做的工作

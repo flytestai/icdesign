@@ -91,9 +91,11 @@ puts [list $groupName missing $missing extra $extra] ;# 同时输出组名、遗
 
 **预期结果。** missing 是 `u_cpu/mem0`，extra 是 `u_dma/mem1`。把 actual 的第二个名字改回 `u_cpu/mem0` 再跑，两个列表应当都为空。这里只能证明输入的两份名单一致。实际验收还要查控制器连线、宏位置、测试时钟与模式覆盖。
 
-:::goal 完成 Placement 最终合法性检查，识别 Unplaced、Overlap、Off-grid 和 Pin Access 问题；通过 Early Global Route、Density Map 和 H / V Overflow 判断布局可布线性；按活动 Analysis View 检查 Pre-CTS Setup、WNS、TNS、DRV 和 Timing Coverage；能解释 Pre-CTS Ideal Clock 与 CTS 后 Propagated Clock 的区别；整理 Placement 数据库、优化后网表、DEF、约束、模式和检查报告；在新会话中恢复数据库，验证交接结果可复现；建立 CTS 前 Gate Review，明确已关闭问题、Waiver 和 NOT RUN 项。
+:::scene 最差时序已经转正，可以把设计交给 CTS 了吗？
+最差余量 WNS 只描述已检查的路径。交给时钟树综合之前，还要确认该检查的路径都在、单元摆放合法、信号能走通、驱动没有失控。
 :::
-:::scene Placement 做完了，要交给 CTS。**但「做完了」和「可以交」是两回事。** 这一课是 placement 的收尾关卡：四道验收门、每门查什么、什么算过、什么可以 waiver、什么必须硬性解决。过不了这一关就进 CTS，问题会在时钟树阶段被放大十倍——因为 CTS 会插入大量 buffer，把原本就紧的地方彻底挤爆。
+
+:::goal 把每项检查写成有证据的结论，分清可以交接和仍需复查的项目。
 :::
 
 :::fig plwrap-p1-overview.jpg | 图 18-1：Placement 收尾、Pre-CTS 验收与 CTS 交接课程总览。这一阶段为什么关键（影响时序收敛、决定布线可达性、关系 IR / EM 风险、直接影响 CTS 质量），阶段目标（收敛布局质量、稳定供电网络、清理物理违规、为 CTS 提供干净输入），核心流程（Floorplan / Powerplan 初版 → Placement 优化 → Placement 收尾 → Pre-CTS 验收 → CTS 交接）与重点关注指标（Density、Congestion、IR Drop、EM、DRC、时序 QoR）。目标不是「能跑 CTS」，而是「让 CTS 跑得稳、跑得准、少返工」。
@@ -151,6 +153,8 @@ Placement 阶段结束，不是只要标准单元“看起来放满了”就可�
 :::
 
 ### 二、CTS 前四道验收 Gate
+
+**先看例子**　昨天有 800 个被检查的终点，今天只剩 500 个，WNS 却从 −30 ps 变成 ＋5 ps。先找少掉的 300 个终点。只有范围相同，才谈得上优化了多少。
 
 :::fig stage3-l16-2.png | 图 18-4：CTS 前四道验收 Gate。每一道都需要报告证据。
 :::
@@ -467,7 +471,7 @@ in2reg 的 Setup WNS 从 −48 ps 到 −186 ps，再到 −174 ps。第一次�
 
 ### 七、Innovus 20.10 GUI：最终检查菜单定位
 
-:::fig stage3-l16-5.png | 图 18-8：你提供的真实 Innovus 20.10 主界面，标注 Place / Clock / Timing / Verify 菜单及 All Colors 显示区域。原始会话显示 Not in Memory。
+:::fig stage3-l16-5.png | 图 18-8：真实 Innovus 20.10 主界面，标注 Place / Clock / Timing / Verify 菜单及 All Colors 显示区域。原始会话显示 Not in Memory。
 :::
 
 #### 7.1 GUI 操作步骤
@@ -480,7 +484,7 @@ in2reg 的 Setup WNS 从 −48 ps 到 −186 ps，再到 −174 ps。第一次�
 - 在右侧 All Colors 中展开 Instance、Row、Blockage、Power、Net、Route 和 Layer，检查对象显示。
 - 对照 Tcl 报告，放大查看违反 Marker、Density Hotspot 和关键路径位置。
 
-原始截图没有载入设计，也没有展开任何菜单对话框。因此本课只标注真实菜单入口，不伪造 checkPlace、Timing Report 或 CTS 设置窗口。实际子菜单名称以 Innovus 20.10 本机界面为准。
+这张空会话截图只用来找菜单入口。载入摆放结果，打开检查报告，核对当前设计名和运行时间。
 
 #### 7.2 实操 · 同一条路径分别出报告
 
@@ -650,6 +654,8 @@ puts "PLACEMENT REVIEW FILES WRITTEN: $run_id"
 **脚本执行注意** VDD / VSS 仅为示例；不同项目可能有多个 Power Domain。report_analysis_coverage、report_constraint 等选项必须用本机 Innovus 20.10 help / man 核对。脚本运行成功只代表命令执行完毕，不代表四道 Gate 自动 PASS。
 
 ### 九、CTS Handoff：交给 CTS 的不只是一个 ENC
+
+**跟做提示**　列出应有的模式和检查项，逐行填入报告名与结果。没有跑的标为 NOT RUN。若保持分析仍采用理想时钟，注明假设并列出建树后要重查的短路径。
 
 :::fig plwrap-p5-handoff.jpg | 图 18-9：CTS 交接需要交什么。交接的本质是把「干净的物理设计输入」交给时钟树综合：设计数据（最新 netlist、DEF、floorplan / blockage 信息、电源网络状态）、时序与约束（SDC 完整一致、clock 定义准确、uncertainty 合理、I/O 约束明确、MMMC 场景齐全）、CTS 相关策略（skew target、latency 目标、buffer / inverter 可用库、NDR / route rule、clock gating 处理策略）、需要提前说明的风险（拥塞敏感区域、宏附近限制、特殊电源域、已知关键路径）。交接完成的标志：数据一致 → 约束确认 → 风险说明 → CTS 启动。交接越清楚，CTS 迭代越少。
 :::
@@ -832,6 +838,7 @@ placement_cts_handoff/
 
 
 :::quiz
+一个视图没有报告，另一个视图通过了，交接时能写全部通过吗？|不能。缺少报告的视图仍待核实。补跑或说明为何不适用并取得确认，再更新交接结论。
 ECF 把预测差距从 80 ps 缩到 6 ps，就能签收吗？|还不能。实例中正式 CTS 后 Setup 仍差 18 ps，Hold 又差了 3 ps，还要查其他路径、拥塞与代价。
 同一组 WNS 在 CTS 后下降 138 ps，能证明同一条路径慢了 138 ps 吗？|不能。先固定视图并对比两个阶段的端点，分别跟踪原最差路径和新最差路径。
 理想时钟下两端同时到达，新数据最早 30 ps 到，旧数据要保持 40 ps。Hold 结果如何？|30 − 40 = −10 ps。先核查约束和短路径，建树后复查。

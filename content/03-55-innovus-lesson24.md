@@ -24,9 +24,11 @@ summary: ECO 是 Engineering Change Order，工程变更。
 [打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-cts)
 :::
 
-:::goal 能说清 Clock Tree ECO 和「重跑一次 CTS」的区别，知道什么情况该用 ECO、什么情况必须重跑；能区分「改 Spec（改目标）」和「改物理树（动 buffer）」这两类动作，不会混着用；能判断局部 skew 异常该从哪查（是某分支太长，还是某个 sink 天生偏）；能说清为什么改一个 skew group 会影响别的分支（树是共享的）；能评估一次 ECO 的代价（面积、功耗、对别处的影响）。
+:::scene 只有一只时钟脚晚到，值得把整棵树重做吗？
+先查晚到的点是否有共同上游。只有一根末梢异常，就从它独有的线和负载查起。很多点一起晚到，再沿共同分支向上找。
 :::
-:::scene CTS 跑完了，整体看着还行，但有几个局部问题：某两条路径之间 skew 大、某个分支 insertion delay 明显偏长。**重跑整个 CTS 代价太大**（几小时算力、而且可能把已经好的地方弄坏）。这一课讲 ECO——只动有问题的那一小块，不动全局。核心难点是：**时钟树是共享的，你动一根分支，整棵树都要重新平衡**。
+
+:::goal 找到异常首次出现的分支，决定做局部修改还是回查整树配置。
 :::
 
 ### 一、什么是 Clock Tree ECO？
@@ -72,6 +74,8 @@ CCOpt 里把若干 sink 划成一组，要求组内成员之间 skew 小。不�
 :::
 
 ### 二、先诊断：局部 Skew / Insertion Delay 异常
+
+**先看例子**　48 个接收点里只有一个晚了 90 ps。它与旁边正常点共用前三级缓冲，直到末级才分开。先比较最后一段走线和负载，改根部可能让其余 47 个点也跟着变。
 
 :::fig stage3-l24-2.png | 图 2：对比两个 Sink 的时钟到达时间，先找出异常分支。
 :::
@@ -340,6 +344,8 @@ Innovus 19.10 命令参考说明，gui_ctd_highlight 可以从 Clock Root 高亮
 
 ### 十、ECO 前后报告：必须检查目标组和其他组
 
+**跟做提示**　固定视图和边沿，分别导出一个正常点与异常点的到达时间。从共同节点往下逐级相减，圈出差值突然放大的那一段。改后再核对同组其他点。
+
 :::fig stage3-l24-8.png | 图 8：目标 Skew Group 改善后，还要确认其他组和 Setup / Hold 没有被破坏。数值均为虚构示例。
 :::
 
@@ -413,7 +419,7 @@ timeDesign -postCTS -hold \
 
 ### 十二、真实 Innovus 20.10 GUI：菜单定位
 
-:::fig stage3-l24-9.png | 图 9：你提供的真实 Innovus 20.10 主界面，标注 ECO / Clock / Timing 菜单。原始状态显示 Not in Memory。
+:::fig stage3-l24-9.png | 图 9：真实 Innovus 20.10 主界面，标注 ECO / Clock / Timing 菜单。原始状态显示 Not in Memory。
 :::
 
 #### 12.1 实际操作步骤
@@ -428,7 +434,7 @@ timeDesign -postCTS -hold \
 - 使用 CTD 选择异常 Sink 并高亮 Clock Path。
 - 确认根因后再决定是否修改 Skew Group 定义或执行物理 Clock Repair。
 
-真实截图没有载入设计，也没有展开 ECO 下拉菜单，因此这里只标注真实菜单位置，不伪造实际 ECO 对话框或 Clock Tree Repair 结果。
+这张空会话截图只用来找菜单入口。在副本中定位要修改的时钟分支，先记下它的接收点再做 ECO。
 
 ### 十三、完整 Tcl：Clock Tree ECO 诊断与验收模板
 
@@ -594,6 +600,10 @@ puts "CLOCK TREE ECO REVIEW TEMPLATE FINISHED: $run_id"
 **后果**：局部修好了，全局变差，而你以为 ECO 是安全的。
 :::
 
+
+:::quiz
+原来一个点异常，复查发现同一支路的 12 个点都晚了，排查位置怎么变？|从单个末梢移到这 12 个点的共同上游，检查共享缓冲、负载和绕行。先找共同原因再决定改动范围。
+:::
 
 :::check
 - 能判断什么情况用 ECO、什么情况必须重跑 CTS

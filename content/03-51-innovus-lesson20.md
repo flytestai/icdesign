@@ -24,9 +24,11 @@ summary: 在正式建树前读取 ccopt_design 预检日志，对照驱动、布
 [打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-cts)
 :::
 
-:::goal 能解释 ccopt_design -cts 与完整 ccopt_design 的执行区别；能独立完成 CTS 运行前数据库备份和前置检查；能解释 Clustering、Virtual Balancing、Physical Implementation 三个内部阶段；在正确的 Post-CTS 约束和活动视图下执行 CTS；生成 Clock Tree、Skew Group 和 Post-CTS Timing 报告；检查 Clock Buffer 数量、Tree Level、Area、Insertion Delay 和 Skew；使用 CCOpt Clock Tree Debugger 进行树状检查和 Layout Cross-Probing；识别常见 CTS 失败原因，并学会从同一 Pre-CTS Checkpoint 恢复重跑。
+:::scene 日志最后写着 All good，为什么还要查时钟树？
+预检查告诉你建树条件是否满足。真正建完以后，还得确认该收到时钟的引脚都收到了，而且工具平衡的是预期那一组。把准备、执行和验收分开看。
 :::
-:::scene 前置条件确认完了，参数也配好了，现在真正按下「执行」。这一课讲三件事：**跑之前必须先备份**（CTS 失败率高，没备份就得从头做）、**工具内部在三个阶段做什么**（知道这个才能判断失败在哪一步）、**跑完怎么验**（光看「完成」两个字不算数）。CTS 是后端流程里最容易一次跑不对的一步，所以「能重跑」和「知道错在哪」比「一次做对」更实际。
+
+:::goal 对照建树前后的树名、接收点数量与实际时钟路径。
 :::
 
 ### 一、CTS 正式运行闭环
@@ -48,6 +50,8 @@ CTS 的任务是把 Ideal Clock 变成实际的时钟网络。它会在时钟源
 **先备份再执行** CTS 会改变数据库、插入 Buffer / Inverter、更新时钟网络并产生布线结果。任何正式运行前都应保存 Pre-CTS Checkpoint，确保失败后可以回到同一基线。
 
 ### 二、选择正确的 CTS 执行模式
+
+**先看例子**　计划里有 128 个时钟脚，报告列出 120 个平衡目标。先列出少掉的 8 个，看看是否属于另一组、被门控截断，或按设计不参与平衡。不要看到差值就补 8 个点。
 
 :::fig stage3-l20-2.png | 图 2：独立 CCOpt-CTS 与完整 CCOpt 的工作范围对比。
 :::
@@ -175,6 +179,8 @@ set_analysis_view \
 **非常重要** CCOpt / CCOpt-CTS 会自动把时钟切换到 Propagated Clock，并更新 Clock Root Source Latency。不要在 ccopt_design 之后再盲目执行 update_io_latency；Cadence 文档明确指出这样做不会得到有效结果。
 
 ### 五、运行前最后检查：数据库备份与 Prerequisite
+
+**跟做提示**　把建树前的库单元、布线规则、转换目标和分组抄成表。保存输入副本后再运行建树。完成后在同一视图抽一个 CK，沿报告找回对应根节点。
 
 #### 5.1 保存 Pre-CTS Checkpoint
 
@@ -528,7 +534,7 @@ gui_ctd_open
 
 Cadence User Guide 19.11 说明 CTD 使用树状视图展示 Clock Tree，纵轴表示 Insertion Delay，并支持与 Layout View 交叉定位。
 
-**真实界面说明** 你提供的真实 Innovus 截图没有 CTS 结果，因此本课不会伪造 CTD 的真实运行界面。当前图只是帮助理解 CTD 的布局和操作关系。
+图中只标出菜单位置。请在建树后打开 Clock Tree Debugger，对照自己的实际结果。
 
 ### 十一、CTS 结果异常：从第一条错误开始排查
 
@@ -697,6 +703,7 @@ saveDesign data/pre_cts_backup.enc
 
 
 :::quiz
+工具正常退出，最重要的一组寄存器没出现在报告里，下一步做什么？|先确认报告范围、活动模式和时钟定义，再沿缺失寄存器向上追查门控和停止点。目标覆盖没有解释清楚前，暂缓调偏斜。
 为什么日志出现 All good 仍不能宣布 CTS 完成？|先确认这是当前轮次。预检只验证配置、库和设计，正式建树之后才有实际树结构、时序和电气验收结果。
 经典 ECF 流程进 CTS 前为什么不直接重置 CCOpt？|重置可能清掉引脚插入延迟等早期优化结果。先查当前规范、有效角和关键引脚，按版本支持的流程承接。
 Innovus 看公共点要写 copy_point 还是 cppr_point？|写 report_timing -debug cppr_point -path_type full_clock。先核对本机帮助，显示公共点和启用分析是两回事。
@@ -718,7 +725,7 @@ Innovus 看公共点要写 copy_point 还是 cppr_point？|写 report_timing -de
 
 ### 附录 A：真实 Innovus 20.10 GUI 菜单定位
 
-本图使用你提供的真实 Innovus 20.10 主界面截图，仅增加 Clock / Route / Timing 菜单标注。原始截图底部显示 Not in Memory，因此只能用于识别菜单位置，不能作为已载入设计或已完成 CTS 的证据。
+本图使用 Innovus 20.10 主界面截图，仅增加 Clock / Route / Timing 菜单标注。原始截图底部显示 Not in Memory，因此只能用于识别菜单位置，不能作为已载入设计或已完成 CTS 的证据。
 
 :::fig stage3-l20-9.png | 图 A-1：真实 Innovus 20.10 主界面，Clock / Route / Timing 菜单位置标注。
 :::

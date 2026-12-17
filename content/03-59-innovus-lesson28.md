@@ -24,9 +24,11 @@ summary: CTS 完成不等于设计已经完成。验收需要回答六个问题�
 [打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-cts)
 :::
 
-:::goal 能说出 CTS 验收要查的七类项目，以及每类的合格判据；能确认当前时钟模型确实是 propagated 而不是 ideal（这一步错了后面全白验）；能核对所有时钟树的 sink 数量和 skew group 是否齐全；能按 MMMC 逐个 view 验证，知道只在 setup view 通过不算合格；能判断一个 CTS 结果是「可以进 route」还是「需要返工」；能整理出一份别人能接手的验收记录。
+:::scene 一个模式全绿，为什么还不能说建树后时序通过？
+模式描述芯片在做什么，分析角描述在什么环境下工作。把模式和环境组合为视图，再明确每个视图要检查建立、保持还是两者。先列应查清单，再填结果。
 :::
-:::scene CTS 优化做完了，现在要交出去进 route。**但「看起来没问题」和「真的合格」差得很远。** route 阶段会引入真实的寄生参数，CTS 里任何隐患都会在 route 后放大。这一课是 CTS 的最终关卡：七类项目、每类的判据、以及怎么确认自己验的是真的（而不是在 ideal clock 下自欺欺人）。
+
+:::goal 从预期检查清单找出缺失视图，并抽查一条真实时钟路径。
 :::
 
 ### 一、CTS 验收到底验收什么？
@@ -180,6 +182,8 @@ gui_ctd_open
 
 ### 五、Post-CTS Setup Timing：检查数据是否按时到达
 
+**跟做提示**　先用项目清单列出应跑的视图和检查类型，再逐份核对报告头、时钟传播状态与路径数。遇到空结果时先查对象和模式，不要把空白填成零。
+
 :::fig stage3-l28-4.png | 图 4：Launch Clock、Data Path、Capture Clock 一起决定 Setup Slack。
 :::
 
@@ -302,6 +306,8 @@ optDesign -postCTS -drv \
 **验收原则** 所有剩余 Clock DRV 都要有明确结论：已修复、项目批准的 Waiver，或有负责人和下一阶段处理计划。不能把未解释的 DRV 直接带入 Route。
 
 ### 八、MMMC 覆盖：Setup View 和 Hold View 都要检查
+
+**先看例子**　假设功能和扫描各要做一次建立、一次保持，共四格。拿到两份功能报告和一份扫描建立报告，真正缺的是扫描保持。即使前三格都有正余量，第四格仍是未知。
 
 :::fig stage3-l28-7.png | 图 7：MMMC 验收矩阵示意；真实 View 名称以项目配置为准。
 :::
@@ -447,7 +453,7 @@ Early Global Route 和 Congestion Map 可帮助判断局部资源是否充足。
 
 ### 十四、真实 Innovus 20.10 GUI：菜单定位与操作步骤
 
-:::fig stage3-l28-10.png | 图 10：使用你提供的真实 Innovus 20.10 主界面截图，标注 Clock / Timing / Place 菜单。原始状态显示 Not in Memory。
+:::fig stage3-l28-10.png | 图 10：使用 Innovus 20.10 主界面截图，标注 Clock / Timing / Place 菜单。原始状态显示 Not in Memory。
 :::
 
 - 启动 Innovus 20.10。
@@ -463,7 +469,7 @@ Early Global Route 和 Congestion Map 可帮助判断局部资源是否充足。
 - 点击 Place 菜单，运行 checkPlace 或打开 Violation Browser 检查合法性。
 - 保存最终数据库、报告和 Log。
 
-你提供的真实截图没有载入设计，也没有展开 Clock / Timing / Place 下拉菜单，因此这里只标注真实菜单位置，不伪造实际运行中的 CTD、Timing 报告或设计版图。
+这张空会话截图只用来找菜单入口。在建树后数据库里打开 Timing 报告，逐项对照活动视图。
 
 ### 十五、完整 Tcl：Post-CTS 验收与交接模板
 
@@ -617,6 +623,10 @@ report_clock_property [all_clocks] propagated
 **做法**：状态只写三种：**PASS（查过且过）/ WAIVER（查过不过但可接受，写理由）/ NOT RUN（没查）**。NOT RUN 是合法状态，撒谎不是。
 :::
 
+
+:::quiz
+扫描保持报告存在，但显示没有路径，能勾选通过吗？|先确认该模式是否应有移位路径、时钟是否生效、例外有没有误切。确认确实不适用后记录依据，否则仍属待查。
+:::
 
 :::check
 - 能列出 CTS 验收的七类项目及各自判据

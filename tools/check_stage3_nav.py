@@ -140,10 +140,18 @@ def main():
             sections = re.findall(r'class="s3-part" id="(\w+)"', html)
             if sections != ["concept", "practice", "quiz", "interview"]:
                 fail.append(f"课内分区不完整：{lid}")
-            for cls in ("scene", "lab", "check", "s3-test", "ch-next"):
+            for cls in ("scene", "goal", "lab", "check", "s3-test", "s3-jump", "ch-next"):
                 if html.count(f'class="{cls}"') != 1:
                     fail.append(f"组件重复或缺失：{lid} / {cls}")
             practice = html.partition('id="practice"')[2].partition('id="quiz"')[0].split('选读 ·')[0]
+            concept = html.partition('id="concept"')[2].partition('id="practice"')[0]
+            for part, cue in ((concept, "先看例子"), (practice, "跟做提示")):
+                index = re.findall(r'<details class="s3-index">(.*?)</details>', part, re.S)
+                targets = re.findall(r'class="s3-topic" id="(topic-\d+)"', part)
+                if len(index) != 1 or not targets or re.findall(r'href="#(topic-\d+)"', index[0]) != targets:
+                    fail.append(f"小节目录与正文不符：{lid} / {cue}")
+                if part.count(f"<strong>{cue}</strong>") != 1:
+                    fail.append(f"缺少重点讲解：{lid} / {cue}")
             if "data-fig-steps" not in practice or html.count('class="s3-recall"') < 4:
                 fail.append(f"缺少编号图或课后题：{lid}")
             if html.count('class="s3-talk"') != 2 or ':::quiz' in html:

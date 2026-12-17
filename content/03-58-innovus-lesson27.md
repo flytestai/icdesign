@@ -24,9 +24,11 @@ summary: 上一课学会看 Clock Tree 报告，本课把数字变成动作。�
 [打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-cts)
 :::
 
-:::goal 能说出 clock tree 优化的三个目标（降 skew、降 latency、降功耗）以及它们的冲突关系；能诊断 skew 是「某个分支太长」还是「整棵树分配不均」，两条路的修法完全不同；能用 bound sink 调整单个 sink 的延迟，并知道什么情况下该用；能写出 latency 超标的三步排查流程；能解释 useful skew 的原理，以及它的风险边界（不能滥用）；能判断一次优化是否真的更好（不只看 skew，还要看 latency 和功耗）。
+:::scene 偏斜降了一半，为何团队还想退回原方案？
+优化时钟树要同时看时序、功耗和面积。为了让到达时间更接近，可能多插了缓冲、挤占走线，或者让原来有余量的短路径变得过快。
 :::
-:::scene 报告读懂了，知道哪里不好，现在要动手改。但 clock tree 优化有个根本矛盾：**降 skew、降 latency、降功耗，这三件事互相打架**。想 skew 小就要多插 buffer 做平衡（功耗上升）；想 latency 短就要少插 buffer（可能平衡不好）。这一课讲怎么在这三个目标之间做取舍，以及具体怎么动手。
+
+:::goal 用同一张前后对照表判断一次时钟优化值不值得留。
 :::
 
 ### 一、Clock Tree 优化的三个目标
@@ -109,6 +111,8 @@ timeDesign -postCTS -hold \
 :::
 
 ### 三、降低 Clock Skew：先处理真正不平衡的分支
+
+**先看例子**　方案甲偏斜 80 ps，最差保持余量 ＋12 ps。方案乙偏斜 40 ps，保持变成 −6 ps，还多了 30 个缓冲。乙的到达时间更接近，却引入了新的保持违例。
 
 Clock Skew 的定义上一课刚讲过——同一个 Skew Group 内不同 Sink 的时钟到达时间差。优化前要先确认比较对象正确。
 
@@ -716,6 +720,8 @@ set_ccopt_property balance_mode cluster
 
 ### 十三、优化前后 QoR 对比：不能只看 Skew
 
+**跟做提示**　固定视图和统计范围，把两版偏斜、延迟、缓冲数量、功耗、建立与保持余量并排写下。先圈新违例，再说明得到的改善能否覆盖修复代价。
+
 :::fig stage3-l27-10.png | 图 10：优化前后多个 QoR 指标的对比示意，所有数值均为虚构教学数据。
 :::
 
@@ -745,7 +751,7 @@ set_ccopt_property balance_mode cluster
 
 ### 十四、真实 Innovus 20.10 GUI：菜单定位
 
-:::fig stage3-l27-11.png | 图 11：你提供的真实 Innovus 20.10 主界面截图，标注 Clock / Timing / Place 菜单。原始状态显示 Not in Memory。
+:::fig stage3-l27-11.png | 图 11：真实 Innovus 20.10 主界面截图，标注 Clock / Timing / Place 菜单。原始状态显示 Not in Memory。
 :::
 
 #### 14.1 实际操作步骤
@@ -761,7 +767,7 @@ set_ccopt_property balance_mode cluster
 - 点击 Place 菜单，观察 Buffer / Inverter 的物理分布和拥塞情况。
 - 在 Tcl Console 中执行项目批准的 CCOpt 配置与报告命令。
 
-你提供的真实截图没有载入设计，也没有展开 Clock / Timing 下拉菜单。因此本课只标注真实菜单位置，不伪造实际 Clock Tree Debugger 或真实优化结果。
+这张空会话截图只用来找菜单入口。在 Clock Tree Debugger 中对比同一分支优化前后的级数和负载。
 
 ### 十五、完整 Tcl：Clock Tree 优化实验模板
 
@@ -959,6 +965,7 @@ puts "CCOPT CLOCK TREE OPTIMIZATION FINISHED: $run_id"
 
 
 :::quiz
+两版时序都通过，怎样公平地比较时钟功耗？|用相同频率、电压、活动条件和统计范围比较，再核对时钟单元与时钟网各占多少，避免把测试条件变化当成优化收益。
 只想验证早期树对拥塞的影响，怎样选两组？|两组都关 Pre-CTS Useful Skew，其他条件保持相同，只切换 ECF，再看同一区域的时钟资源、溢出与正式 CTS 后结果。
 :::
 

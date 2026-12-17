@@ -24,9 +24,11 @@ summary: 先用修路来理解：一座城市已经有完整的道路网络，�
 [打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-cts)
 :::
 
-:::goal 能说出 Clock Tree ECO 和重跑 CTS 各自适用的场景；能先用 Buffer Tree 看清结构再动手，而不是直接改；能使用 ecoAddRepeater / ecoChangeCell / ecoDeleteRepeater 三条命令，并说出各自参数的作用；能预判一次 ECO 会影响哪些 skew group（因为分支共享）；能在 ECO 之后复验四项（skew、latency、setup/hold、DRV），确认没有按下葫芦浮起瓢。
+:::scene 只想修一个时钟脚，怎么连旁边的寄存器也变了？
+局部工程修改叫 ECO。修改点下游的接收点都可能受影响。先把树上分叉的位置画出来，才知道改一个缓冲器到底是在改一根末梢还是整条支路。
 :::
-:::scene 时序优化跑完了，大部分都好了，就剩几条路径。**重跑整个 CTS 要几小时，还可能把好的地方弄坏。** 这时候用 ECO：直接改物理树上的几个 buffer，几分钟见效。但 ECO 有个陷阱——时钟树是共享结构，你可能在修 A 的时候把 B 弄坏了。这一课讲三条 ECO 命令，以及动手前怎么预判影响范围。
+
+:::goal 比较公共分支与独立分支的影响范围，决定保留还是回退修改。
 :::
 
 ### 一、Clock Tree ECO 是什么？
@@ -172,6 +174,8 @@ displayBufTree
 
 ### 四、案例一：使用 ecoAddRepeater 增加 Clock Buffer
 
+**跟做提示**　先保存原树，列出候选位置下游的接收点和所属组。只在副本上做一次改动，再对照延迟、偏斜、电气限制以及建立和保持。若别组出现新违例，回到原树重新选点。
+
 :::fig stage3-l32-3.png | 图 3：通过增加 Repeater 将部分 Sink 从原 Driver 分离出来。
 :::
 
@@ -308,6 +312,8 @@ ecoDeleteRepeater \
 **删除原则** 先确认它确实冗余，再评估删除效果。不要为了减少 Buffer 数量而破坏时钟树结构。
 
 ### 七、案例四：共享 Clock Branch——一个 ECO 可能影响多个 Skew Group
+
+**先看例子**　一个缓冲器下接两支，左边 3 个接收点，右边 5 个。改分叉前的缓冲可能影响 8 个点，只改左支还要检查左边的 3 个点和上游负载。
 
 :::fig stage3-l32-6.png | 图 6：两个 Skew Group 共享一个上游 Buffer，修改上游会同时影响两组。
 :::
@@ -471,7 +477,7 @@ Pdynamic ≈ α × C × V² × f
 
 ### 十一、真实 Innovus 20.10 GUI：菜单定位和操作步骤
 
-:::fig stage3-l32-10.png | 图 10：你提供的真实 Innovus 20.10 主界面截图。原始状态显示 Not in Memory；本图只标注菜单位置。
+:::fig stage3-l32-10.png | 图 10：真实 Innovus 20.10 主界面截图。原始状态显示 Not in Memory；本图只标注菜单位置。
 :::
 
 #### 11.1 打开 Interactive ECO
@@ -496,7 +502,7 @@ Pdynamic ≈ α × C × V² × f
 | Del Repeater | 删除 Buffer / Inverter Pair | 选择 Only This Instance 或 Whole Buffer Tree |
 | Display Buffer Tree | 显示 Buffer Tree 拓扑 | 查看上下游连接和分支结构 |
 
-**截图说明** 你提供的真实截图没有载入设计，也没有展开 Interactive ECO 对话框。因此这里只标注真实主界面菜单，不伪造正在运行的 ECO 表单或芯片版图。
+这张空会话截图只用来找菜单入口。在设计副本里打开 ECO 操作界面，先核对实例全名和下游范围。
 
 ### 十二、完整 Tcl：Clock Tree ECO 教学模板
 
@@ -684,6 +690,10 @@ setOptMode -usefulSkewCCOpt standard
 **后果**：局部修好、全局变差，而你以为 ECO 是安全的。
 :::
 
+
+:::quiz
+改动只涉及一个实例，回归也只看它自己可以吗？|要覆盖下游接收点、相关时序路径和受负载改变影响的上游。修改对象的数量不能代替影响范围。
+:::
 
 :::check
 - 能判断什么时候用 ECO、什么时候必须重跑

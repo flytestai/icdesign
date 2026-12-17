@@ -24,9 +24,11 @@ summary: 用 Halo 和 Blockage 管理 Macro 周围的空间，按项目口径比
 [打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-floorplan)
 :::
 
-:::goal 深入理解 Macro Halo 的作用、设置方法与检查方式；能独立完成 Placement Blockage 的类型和应用场景；能独立完成 Routing Blockage 的创建与层级控制；学习宏单元之间的通道（Channel）规划方法；在 Innovus 20.10 中完成 GUI 与 Tcl 实操；通过实际布局案例分析拥塞与布线风险。
+:::scene 两块宏之间留了空隙，为什么还是放不下缓冲器？
+宏边的 Halo 随宏移动，区域 Blockage 用来限制某个位置。先分清它限制摆单元还是限制走线。屏幕上空着的一条带子，能摆多少、能走多少要分别算。
 :::
-:::scene 上一课把 macro 摆好了。但摆好只是「位置对」，还有一堆问题没解决：macro 周围能不能摆标准单元？两个 macro 中间那条缝能不能走线？某个区域电源线很密，能不能不放单元？这些都要靠**约束**告诉工具。这一课讲三类约束怎么用，以及最常见的失败——**拥塞**怎么量化判断。
+
+:::goal 量出宏间通道的可摆宽度，再单独判断信号能否穿过。
 :::
 
 :::term Soft Blockage | 软阻挡
@@ -291,6 +293,8 @@ place 时不能放，后面可以 → soft
 
 ### 四之二、Congestion：怎么量化「绕不通」
 
+**跟做提示**　在通道最窄处量一次原始间距，打开 Halo 和禁放区显示后再量一次。切到信号层检查轨道和电源占用。如果单元放得下却走不通，优先看引脚出口。
+
 前面反复说「拥塞」，但拥塞到底怎么衡量？文档给了一个可量化的判据，这是实战里最有用的一条。
 
 **4.7 Congestion 的本质**
@@ -374,6 +378,8 @@ route 阶段大量 short 和 open
 
 ### 五、宏间通道 Channel 规划
 
+**先看例子**　两宏边缘相距 14 µm，左宏向通道留 3 µm，右宏留 4 µm。若这两段都禁止摆放，最多剩 7 µm 可摆。金属能用几条轨道还得看该层的布线限制。
+
 Channel 是两个 Macro 之间、Macro 与 Core 边界之间，或 Macro 与其他物理对象之间预留的布线通道。通道宽度不足时，信号线、Via、PG Straps 和 Buffer 会争夺有限资源。
 
 :::fig stage3-l8-5.png | 图 8-10 两个 SRAM 之间的通道净宽计算示意
@@ -424,13 +430,13 @@ Channel 几何净宽 = G − Halo_A − Halo_B
 
 #### 6.1 操作前检查
 
-先确认设计数据库已载入、Floorplan 已建立、目标 Macro 已存在。你之前上传的主界面底部显示过 Not in Memory；如果当前仍是该状态，先导入 / 恢复数据库再操作。
+先确认设计数据库已载入、Floorplan 已建立、目标 Macro 已存在。主界面底部显示过 Not in Memory；如果当前仍是该状态，先导入 / 恢复数据库再操作。
 
 **操作前提** 不要在空白会话中添加 Halo 或 Blockage。先确认设计在内存中，并且已经有正确的 Die / Core 和 Macro 位置。
 
 #### 6.2 在真实界面中找到 Floorplan 菜单
 
-:::fig stage3-l8-7.png | 图 8-13 你提供的 Innovus 20.10 真实主界面，已标注 Floorplan 菜单和右侧 Blockage 显示区域。
+:::fig stage3-l8-7.png | 图 8-13 Innovus 20.10 真实主界面，已标注 Floorplan 菜单和右侧 Blockage 显示区域。
 :::
 
 - 确认底部不再显示 Not in Memory。
@@ -439,7 +445,7 @@ Channel 几何净宽 = G − Halo_A − Halo_B
 - 根据当前 20.10 界面选择 Edit Halo、Create Placement Blockage 或 Create Routing Blockage。
 - 在 Layout Window 中选中目标 Macro 或绘制 Blockage 区域。
 
-说明：你上传的截图是空白会话，只能标注真实存在的 Floorplan 菜单和 All Colors 面板。Edit Halo / Blockage 子菜单路径参考 Cadence Innovus Lab Manual 18.1；20.10 的具体菜单文字以你本机界面为准。
+说明：截图是空白会话，只能标注真实存在的 Floorplan 菜单和 All Colors 面板。Edit Halo / Blockage 子菜单路径参考 Cadence Innovus Lab Manual 18.1；20.10 的具体菜单文字以你本机界面为准。
 
 #### 6.3 GUI 添加 Halo
 
@@ -638,6 +644,7 @@ deleteHaloFromBlock -allBlock
 
 
 :::quiz
+移动宏后有一块空白留在原地，先查什么？|选中空白区的约束对象，查它是独立的区域限制还是附着在宏上的留白。先确认用途，再决定是否调整。
 限密 60% 能保证一个区域只容纳 60 只单元吗？|看面积和规则适用阶段。单元宽度不同，不能把密度比例直接当成单元数量。
 :::
 

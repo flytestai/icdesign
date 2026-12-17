@@ -27,11 +27,11 @@ summary: 上一课已经学习了通过 Pin Editor 或 editPin 把端口放到�
 :::fig stage3-l6-1.png | 图 6-1 从端口清单、Pin Group、约束文件到加载、检查和复用的完整流程
 :::
 
-**本课核心任务** 把上一课手工放置的 IO Pin 变成可复用、可维护的约束文件；掌握总线顺序、Pin Group 和自动化分配的基本方法。
-
-:::goal 能解释 IO Assignment File 的作用，以及它与 DEF、Floorplan 文件的区别；能说出 Block-level module pin 约束文件中的 version、iopin、edge、space、pin、layer、width、depth、offset、place_status；能说清 Pin Group 的用途，理解 Pin Group 与 Pin Guide 的区别；能独立完成 Bus Pin 的顺序控制和相邻摆放思路；能够通过 Innovus 20.10 的 File 菜单加载、保存 IO 文件；能解释 assignIoPins 的自动分配条件、fixed Pin 行为和合法性检查。
+:::scene 这次手工摆对了，下次读回还能一样吗？
+IO 文件把引脚的名字、边、层和位置保存下来。总线里每一位都有身份，核对时必须固定观察方向，否则从另一头读会把顺序看反。
 :::
-:::scene 上一课你用 editPin 摆好了 Pin。但真实项目里，Pin 的位置往往不是你自己定的——**是顶层（top）团队定好，以文件形式发给你**，因为你的模块要嵌进整个芯片，Pin 位置必须和顶层的走线接得上。这一课讲的就是怎么读这份「别人给你的约束文件」，以及怎么让它自动生效。
+
+:::goal 导出并重新读入 IO 文件，用三个位号验证总线顺序。
 :::
 
 :::term IO Assignment File | IO 分配文件
@@ -230,6 +230,8 @@ Pin Guide 可以指定矩形区域或边约束，也可以指定允许的金属�
 
 ### 四、Bus 顺序：为什么要认真规划？
 
+**先看例子**　同一条边从左到右依次是 D0、D1、D2、D3。读回后变成 D0、D2、D1、D3。总数没变，两端也对，只有检查中间位才能发现交叉。
+
 #### 4.1 先理解「顺序错了会怎样」
 
 第 5 课讲了 IO 排序的原则，这里从**物理后果**的角度再说一遍——因为很多问题不是边分错，而是**同边上的顺序排乱了**。
@@ -300,16 +302,16 @@ Pin Guide 可以指定矩形区域或边约束，也可以指定允许的金属�
 
 #### 5.1 操作前提
 
-先确认设计数据库已经载入，并且完成基本 Floorplan。你之前发来的 Innovus 20.10 截图曾显示 Not in Memory；如果当前仍是这个状态，先恢复或导入数据库，再执行 Load / Save IO File。
+先确认设计数据库已经载入，并且完成基本 Floorplan。示例中的 Innovus 20.10 截图曾显示 Not in Memory；如果当前仍是这个状态，先恢复或导入数据库，再执行 Load / Save IO File。
 
 **操作前提** 不要在空白数据库状态下加载项目 IO 约束。先确认当前设计是正确的 top module，且 Floorplan 边界已经存在。
 
 #### 5.2 在真实界面中找到 File 菜单
 
-:::fig stage3-l6-4.png | 图 6-5 你提供的 Innovus 20.10 实际主界面，红框标出 File 菜单入口
+:::fig stage3-l6-4.png | 图 6-5 Innovus 20.10 实际主界面，红框标出 File 菜单入口
 :::
 
-你上传的主界面中，File 菜单位于最左上角。点击 File 后，在下拉菜单中寻找 Load 和 Save 子菜单。下图是菜单路径示意，不是软件实际弹出菜单截图。
+示例主界面中，File 菜单位于最左上角。点击 File 后，在下拉菜单中寻找 Load 和 Save 子菜单。下图是菜单路径示意，不是软件实际弹出菜单截图。
 
 :::fig stage3-l6-5.png | 图 6-6 File → Load / Save → I/O File 操作路径示意
 :::
@@ -439,6 +441,8 @@ assignIoPins -pin {addr[*] data_in[*]} -moveFixedPin
 
 ### 八、合法性检查与结果保存
 
+**跟做提示**　导出前抄下首位、中间位、末位的坐标和层。在副本中重新读入后按相同坐标方向排序。若只有中间位跳号，先查位名排序和文件中的分组。
+
 #### 8.1 检查 Pin Assignment
 
 ```tcl
@@ -550,6 +554,10 @@ saveFPlan 和 saveDesign 的具体使用方式需结合当前流程脚本；本�
 **做法**：加载后必须跑一次 Pin 合法性检查 + 逐个边看版图，确认 Pin 数量、顺序、位置都对。
 :::
 
+
+:::quiz
+文件按名字排成 D1、D10、D2，哪里出了问题？|这是按字符顺序排的。提取数字位号按数值排序，再依接口约定决定递增或递减，最后核对版图坐标。
+:::
 
 :::check
 - 能说清 IO Assignment File 与 DEF、Floorplan 文件的区别

@@ -24,9 +24,11 @@ summary: Detailed Route 完成以后，芯片中的 Signal Net 已经有真实�
 [打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-routeopt)
 :::
 
-:::goal 能说清为什么布完线必须重新提取 RC（之前的寄生都是估算）；能解释一根线为什么会「影响到旁边那根线」（耦合电容）；能区分串扰的两种后果（delta delay 和 glitch）以及哪种更危险；能说清天线效应的物理机制（长金属收集电荷击穿栅氧）；能判断这一版布线在时序和串扰上是否达标。
+:::scene 同一条路径没有换门，布完线怎么慢了 70 ps？
+真实走线有电阻和电容，旁边信号的翻转也可能通过耦合影响它。比较路径时先固定起点、终点、经过的门和视图，再分开看单元延迟和连线延迟。
 :::
-:::scene 线布完了，但**之前所有的时序分析都是基于「估算的」寄生参数**。真实金属铺下去之后，电阻电容全变了——可能变好也可能变差。这一课要做三件事：用真实几何重新提取寄生、处理串扰、修天线。做完这一步，时序数字才算「接近真实」，虽然真正的签核还要等寄生提取后的 STA。
+
+:::goal 对齐布线前后的一条数据路径，定位延迟增加最多的一段。
 :::
 
 ### 一、Post-Route Optimization 是什么？
@@ -139,6 +141,8 @@ extractRC
 **版本说明** 上述 Engine / EffortLevel 说明依据 Innovus 19.11 用户指南。Innovus 20.10 的本机选项、许可证和可用 Engine 可能不同，执行前用 man setExtractRCMode / man extractRC 核对。
 
 ### 四、Crosstalk：为什么旁边的线会影响自己的信号？
+
+**先看例子**　路径总延迟从 610 增到 680 ps，其中单元部分只增 10 ps，连线部分增 60 ps。先查变化最大的网络是否绕远或换层，再看相邻线的翻转时间是否重叠。
 
 :::fig stage3-l35-3.png | 图 3：Aggressor 是干扰线，Victim 是受害线；耦合电容会改变 Victim 的延迟和波形。
 :::
@@ -309,6 +313,8 @@ Wire Spreading 可以拉开相邻 Net 的间距，降低 SI / Crosstalk 影响�
 
 ### 八、Post-Route Setup / Hold：使用真实 RC 修复剩余时序
 
+**跟做提示**　把同一条路径的两份报告逐级对齐，分别标出单元和网络增量。对增量最大的线查看实际走向、提取的寄生参数和耦合。若时钟到达也变了，单独记下。
+
 :::fig stage3-l35-7.png | 图 7：Post-Route 时序分析使用真实 Routed Data Path 和寄生模型。
 :::
 
@@ -428,7 +434,7 @@ Cadence 指南提醒：在这个阶段尽量不要引入不必要的拓扑改变
 
 ### 十一、真实 Innovus 20.10 GUI：Post-Route 菜单定位与操作
 
-:::fig stage3-l35-9.png | 图 9：使用你之前提供的真实 Innovus 20.10 主界面截图标注 Route / Timing 菜单。原始状态显示 Not in Memory。
+:::fig stage3-l35-9.png | 图 9：使用 Innovus 20.10 主界面截图标注 Route / Timing 菜单。原始状态显示 Not in Memory。
 :::
 
 #### 11.1 GUI 操作步骤
@@ -445,7 +451,7 @@ Cadence 指南提醒：在这个阶段尽量不要引入不必要的拓扑改变
 - 根据问题类型执行 optDesign -postRoute、-hold、Via / Wire Optimization 或 Antenna Repair。
 - 优化后重新提取 RC、重新 Timing，并保存新的 Checkpoint。
 
-真实截图没有载入设计，也没有展开 Post-Route Timing / RC Extraction / SI 窗口，因此本图只标注真实主界面菜单，不伪造运行中的真实报告或芯片版图。
+这张空会话截图只用来找菜单入口。读取已布线且已提取寄生的版本，对照报告定位变化最大的网络。
 
 ### 十二、完整 Tcl：Post-Route Optimization 教学模板
 
@@ -697,6 +703,10 @@ rcOut -spef xxx.spef
 - 用 SI-driven routing 让工具在布线时自己规避。
 :::
 
+
+:::quiz
+两条线平行走了很远，就能断定这 70 ps 都是串扰吗？|还要核对间距、耦合电容、翻转方向和时间窗口。比较相同条件下考虑与不考虑串扰的报告，才能估算这一部分影响。
+:::
 
 :::check
 - 能解释为什么布完线必须重新 extractRC

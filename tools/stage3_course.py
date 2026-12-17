@@ -16,15 +16,15 @@ ROUTES = {
  12: ((1,3),(2,4,5,9)), 13: ((1,2,5),(3,4,10)), 14: ((1,4),(2,3,5,7,10)),
  15: ((2,3,4,5,7,8),(1,11,12)), 16: ((2,3,6),(1,4,5,7,8,9,10,11)), 17: ((2,3,4,5,6,7),(1,8,10,12,14,11)),
  18: ((2,3,4,5,6,7),(1,8,10)), 19: ((1,2,3,4,5,6,7),(9,10)),
- 20: ((1,2,3,5,6,7,8),(4,9,10)), 21: ((1,2,4,6,8),(3,10,13)),
+ 20: ((1,2,3,5,6,7,8),(4,9,10)), 21: ((1,2,4,6,7,8),(3,10,13)),
  22: ((1,2,3),(4,5,6,7,8,9,10,14)), 23: ((1,2,3,4,5,7),(8,10,12,13)),
  24: ((1,2,3,4,5),(6,9,11,12,16)), 25: ((1,2,3,4),(6,8,9,10)),
  26: ((1,2,3,4),(10,12)), 27: ((1,2,3,4,5),(6,7,9,10,12)),
  28: ((1,2,4),(5,6,8,9,10,14,16)), 29: ((1,2,3,4,7),(10,14,15)),
  30: ((1,2,3,8),(4,5,6,7,10,14)), 31: ((1,11),(2,8,13,15)),
- 32: ((1,2),(15,12)), 33: ((1,2,4,5,6),(3,9,10,11)), 34: ((1,2,7,10),(3,4,11)),
- 35: ((1,2,3,4,5),(12,15,16,17)), 36: ((1,3,4,7,8),(2,6,10,11)),
- 37: ((1,2,3,4),(8,9,10,11)), 38: ((1,),(2,3,4)), 39: ((6,7),(1,2,3,4)),
+ 32: ((1,2),(12,15)), 33: ((1,2,4,5,6),(3,9,10,11)), 34: ((1,2,7,10),(3,4,11)),
+ 35: ((1,2,3,4,5),(15,16,12,17)), 36: ((1,3,4,7,8),(2,5,6,10,11)),
+ 37: ((1,2,3,4,6),(8,9,10,11)), 38: ((1,),(2,3,4)), 39: ((6,7),(1,2,3,4)),
  40: ((2,3,4,6),(1,9,13)), 41: ((1,2,3,5),(4,6,7,12))
 }
 SECTIONS = [('concept','概念学习'),('practice','跟做实操'),('quiz','课后自测'),('interview','面试题')]
@@ -115,22 +115,48 @@ def render(n, raw, md, case, interview, prev, block_re):
     active = concept + lab
     if len(set(active)) != len(active) or min(active) < 1 or max(active) >= len(chunks):
         raise ValueError(f'第 {n} 课的小节映射需要更新')
+    # 目标、场景等组件移走后，部分旧标题已没有正文。
+    topics = {}
+    for i in active:
+        title, _, body = chunks[i].partition('\n')
+        if body.strip():
+            title = re.sub(r'^(#{3,4} )[一二三四五六七八九十]+(?:之[一二三四五六七八九十]+)?、', r'\1', title)
+            topics[i] = title + '\n' + body
+
+    def chapter_index(indices, label, cue):
+        items, targets = [], []
+        for i in indices:
+            if i not in topics:
+                continue
+            title = topics[i].splitlines()[0].lstrip('# ')
+            title = re.sub(r'\s*\{#[^}]+\}$', '', title)
+            items.append(f'<li><a href="#topic-{i}">{e(title)}</a></li>')
+            if f'**{cue}**' in topics[i]:
+                targets.append(i)
+        if len(targets) != 1:
+            raise ValueError(f'第 {n} 课需要一处可见的{cue}')
+        return (f'<details class="s3-index"><summary>{label}目录 · {len(items)} 节</summary>'
+                f'<ol>{"".join(items)}</ol></details>', targets[0])
+
     def render_part(i):
-        # 原编号在重新分组后会跳号，保留标题文字。
-        return md(re.sub(r'^(#{3,4} )[一二三四五六七八九十]+(?:之[一二三四五六七八九十]+)?、', r'\1', chunks[i]))
+        if i not in topics:
+            return ''
+        return f'<div class="s3-topic" id="topic-{i}" tabindex="-1">{md(topics[i])}</div>'
+
+    concepts, example = chapter_index(concept, '概念', '先看例子')
+    practical, task = chapter_index(lab, '实操', '跟做提示')
     refs = []
     for i in range(1, len(chunks)):
         if i in concept or i in lab:
             continue
         title, _, text = chunks[i].partition('\n')
-        refs.append(f'<details class="s3-ref"><summary>{e(title.lstrip("# "))}</summary>{md(text)}</details>')
+        if text.strip():
+            refs.append(f'<details class="s3-ref"><summary>{e(title.lstrip("# "))}</summary>{md(text)}</details>')
     bank, q, yes, _, why, _, outcome = case
-    intro = f'<div class="s3-brief"><b>本课验收</b> {e(outcome)}'
-    if prev:
-        intro += f'<small>承接上一课　{e(prev[-1])}</small>'
-    intro += '</div>'
-    theory = intro + block('goal') + block('scene') + md(chunks[0]) + ''.join(map(render_part,concept))
-    exercise = block('本课实训') + (
+    shortcuts = (f'<nav class="s3-jump" aria-label="本课重点"><a href="#topic-{example}">读例题</a>'
+                 f'<a href="#topic-{task}">看跟做提示</a><a href="#quiz">试着回答</a></nav>')
+    theory = block('scene') + block('goal') + shortcuts + concepts + md(chunks[0]) + ''.join(map(render_part,concept))
+    exercise = block('本课实训') + practical + (
         f'<div class="s3-desk"><b>没有 Innovus 时</b>　{e(q)}'
         f'<p>先写下判断和依据，在自测第 1 题验证。下载后也可在实训包根目录运行 <code>python lesson.py {n}</code>。'
         '仅使用教学数据时，未实际执行的检查记为 NOT RUN。</p></div>'
@@ -139,7 +165,7 @@ def render(n, raw, md, case, interview, prev, block_re):
     ) + ''.join(map(render_part,lab))
     if screenshot:
         exercise += md(screenshot[0])
-    exercise += block('lab') + block('check')
+    exercise += block('lab') + f'<div class="s3-brief"><b>本课验收</b> {e(outcome)}</div>' + block('check')
     exercise += block('leon 项目脚本')
     if refs:
         exercise += '<h3>选读 · 工程细节与排错</h3>' + ''.join(refs)

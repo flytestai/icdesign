@@ -24,9 +24,11 @@ summary: 从报告区分三种 Setup 与 Hold 互卡，比较公共段插入、�
 [打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-postcts)
 :::
 
-:::goal 能解释为什么 CTS 之后 hold 才第一次成为真问题（时钟从 ideal 变真实）；能说清 hold 违例的本质是「数据来得太早」而不是「太晚」；能判断该用 hold buffer 还是 delay cell，以及各自代价；能说清修 hold 为什么会把 setup 弄坏，以及怎么避免；能按「先修 DRV、再修 hold、回头看 setup」的顺序做 Post-CTS 收敛；能用修复前后的 WNS/TNS/违例数对比判断是否真的变好。
+:::scene 给短路径补一点延迟，为什么另一条长路径反而超时？
+短路径需要新数据慢一点到，长路径却可能已经快赶不上时钟。如果两条路在终点前合并，改公共段就会同时改变两条路径。先找分叉和汇合位置。
 :::
-:::scene CTS 建完时钟树，时钟终于变成真实的了：每个触发器的时钟到达时间都不一样。**这时候一个之前一直隐身的敌人出现了——hold 违例。** place 阶段它一直不存在（因为时钟理想），现在突然大面积冒出来。这一课讲清 hold 是怎么来的、怎么修、以及修它为什么又会把 setup 弄坏。
+
+:::goal 找出建立与保持互相牵制的公共段，选一处影响较小的修复位置。
 :::
 
 ### 一、为什么 CTS 后还要做 Post-CTS Optimization？
@@ -151,6 +153,8 @@ report_timing -early
 report_timing -early / -late 的使用要结合当前分析模式和本机命令帮助；实际项目中优先保存完整 timeDesign 报告。
 
 ### 五、Hold 修复：插入 Buffer / Delay Cell
+
+**先看例子**　短路径保持余量 −12 ps，另一条长路径建立余量 ＋8 ps。假设在共用段增加 15 ps，两者变成 ＋3 和 −7 ps。若只给短路径独有的一段加延迟，长路径就有机会保住原来的余量。
 
 :::fig stage3-l21-5.png | 图 5：在数据路径上插入 Buffer / Delay Cell，增加最小数据延迟。
 :::
@@ -454,6 +458,8 @@ Cadence 用户指南给出的示例是 -200 ps，用来把 Post-CTS Hold Fix 的
 
 ### 十一、修复前后如何比较报告？
 
+**跟做提示**　把最差建立和保持报告的实例顺序并排写下，从终点往前找连续相同的部分。标出只属于短路径的候选点，修后按相同视图重查两条路径以及新增违例。
+
 :::fig stage3-l21-9.png | 图 9：Hold / Setup 指标对比示意。图中所有数字均为虚构教学数据。
 :::
 
@@ -498,7 +504,7 @@ report_timing -from $src -to $dst -check_type hold -path_type full_clock -nworst
 
 ### 十二、GUI：Innovus 20.10 菜单定位
 
-:::fig stage3-l21-10.png | 图 10：你提供的真实 Innovus 20.10 主界面，标注 Timing / Clock 菜单。原始状态显示 Not in Memory。
+:::fig stage3-l21-10.png | 图 10：真实 Innovus 20.10 主界面，标注 Timing / Clock 菜单。原始状态显示 Not in Memory。
 :::
 
 #### 12.1 实际界面操作步骤
@@ -512,7 +518,7 @@ report_timing -from $src -to $dst -check_type hold -path_type full_clock -nworst
 - 在报告中选择最差 Hold Path，记录 Startpoint、Endpoint、View、Path Group 和 Slack。
 - 完成 Hold Fix 后重新生成报告，比较修复前后结果。
 
-你提供的真实截图没有载入设计，也没有打开 Timing Report 对话框。因此本课只标注真实菜单位置，不伪造真实报告窗口或 Hold 修复结果。
+这张空会话截图只用来找菜单入口。重新读取修复前后的保持报告，按同一个终点比较最短路径。
 
 **真实界面限制** 实际 Timing Report / Debug 窗口的布局和可用菜单以你本机 Innovus 20.10 补丁、许可证和项目环境为准。
 
@@ -654,6 +660,7 @@ puts "POST-CTS HOLD REVIEW FINISHED: $run_id"
 
 
 :::quiz
+两份报告的起点和终点相同，就一定没有独立分支可改吗？|还要比对中间经过的引脚。两条路可能经过不同的选择器输入。若确实全程相同，再比较不同工艺条件下的延迟和时钟公共段。
 同一个 D 脚既报 Setup 又报 Hold，为什么不先限定同一发射脚？|最差起点可能不同。先固定终点看两类报告，再锁定同一起点检查中间支路。
 共用段插延时后 Hold 从 −15 变 +3，另一条 Setup 从 +12 变 −13，下一步做什么？|找合流点，评估将延时单元放到 Hold 支路独有的一段，再复查这条支路的 Setup 和所有相关负载。
 D8 换 D4 是固定修法吗？|不是。先核对库档位、负载和两个角实测变化。本例只是利用 D4 保留了足够的快角延迟。

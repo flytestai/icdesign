@@ -24,9 +24,11 @@ summary: 把 NDR 和 Route Type 配到不同树段，追查 Slew 目标来源。
 [打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-cts)
 :::
 
-:::goal 能解释 CCOpt Clock Tree Specification 和 Route Type 的关系；能说清 NDR 的双倍线宽、双倍间距和 Via 生成概念；配置 Leaf / Trunk / Top 三类 Clock Route Type；能解释 Preferred Routing Layer 是偏好范围而不是绝对硬限制；能解释 VSS Shielding 的作用、资源代价和检查方式；区分 target_max_trans 与 target_skew 的作用；生成、加载、检查 CCOpt Spec；完成一份可审阅的 CTS 配置 Tcl 模板。
+:::scene 为什么时钟主干要特别照顾，到了末端却可能换一种走法？
+主干影响很多分支，末端则要钻进密集的引脚区。非默认布线规则 NDR 描述线宽和间距，Route Type 把规则与选层偏好组合起来，再分配给不同树段。
 :::
-:::scene 上一课确认了前置条件都对，现在要告诉工具「怎么建这棵树」——用什么线宽、走哪几层、skew 目标多少、要不要加屏蔽。这些设置集合起来就是 CCOpt Spec。**这一课的价值在于：这些参数不是拍脑袋，每一个都对应一个物理后果**（线宽→电阻→延迟，间距→串扰，层→RC）。学完你能说出每个参数改大改小会怎样。
+
+:::goal 沿主干和叶段各查一次规则，再核对时钟边沿的目标值。
 :::
 
 ### 一、CCOpt Clock Tree Specification 是什么？
@@ -386,6 +388,8 @@ set_ccopt_property -pin u_mem0/CLK \
 
 ### 八、target_max_trans：时钟最大转换时间目标
 
+**先看例子**　假设叶段最大转换时间目标为 100 ps，某引脚实测 92 ps。把目标收紧到 80 ps 后，原方案离新目标差 12 ps。设置目标不会自动改变已经布好的线。
+
 :::fig stage3-l19-6.png | 图 6：target_max_trans 与 target_skew 的作用区别。
 :::
 
@@ -455,6 +459,8 @@ set_ccopt_property target_skew 50ps \
 **核心结论** target_max_trans 和 target_skew 不是同一种指标：前者约束单个时钟网络的最大边沿转换时间；后者约束不同 Sink 之间的时钟到达差异，并且在 ccopt_design 与 ccopt_design -cts 两种模式中的行为不同。
 
 ### 十、生成和检查 CCOpt Clock Tree Specification
+
+**跟做提示**　先记下主干、叶段各自的规则名和层范围，再检查生成的树配置引用了谁。若改了规则却没变化，先查是否挂到了目标树段、单位是否一致，再看重新建树的结果。
 
 :::fig stage3-l19-7.png | 图 7：CCOpt Spec 文件片段示意图；不是 Innovus 实际运行生成的文件。
 :::
@@ -707,7 +713,7 @@ ccopt_design -check_prerequisites
 - 点击 Timing 菜单，确认时序报告和 MMMC Browser 入口。
 - 在当前课时不运行 ccopt_design；先通过 Tcl 完成 Route Type 和 Spec 配置。
 
-你提供的截图只显示主菜单栏，没有载入设计或展开下拉菜单。因此本课只标注真实菜单入口，不伪造实际 Route Type 表单、Clock Tree Spec 对话框或真实时钟布线窗口。
+这张空会话截图只用来找菜单入口。打开自己的 Route Type 设置，核对线宽规则和层范围，再查树配置是否引用它。
 
 **实机对照 ·** 用已有时钟单元做回读演练。把实例名和库 Master 分开，核对允许清单中究竟应该填写哪一个。
 
@@ -770,6 +776,7 @@ ccopt_design -check_prerequisites
 
 
 :::quiz
+配置里有一条加宽规则，能证明每一条时钟线都更宽吗？|要看哪些树段引用了规则，再抽查布线结果。仅创建规则不能证明它已被使用。
 组参考 300 ps，脚后模型为 −45 ps，期望外部 CK 什么时候到？|约 345 ps。345 加上负 45 才等于 300。改完要看真实到达时间。
 ECF 必须先手工导出一份 Spec 文件吗？|要先把 CTS 配置准备好。规范可以由工程在内存建立或经核实后加载，不一定要手工导出文件。
 宏 CK 参考 300 ps，想提前 45 ps，引脚网络延迟一定要填负数吗？|本例目标为 255 ps，仍是正数。在指南所述转换条件下，对应引脚 insertion_delay 为 +45 ps。
