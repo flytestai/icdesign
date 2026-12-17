@@ -59,7 +59,35 @@
     const bad=rows.flatMap(([n,s,h])=>[s<0?n+' Setup':'',h<0?n+' Hold':''].filter(Boolean));
     return [svg(265,g,rows.map(row=>row.join(' ')).join('，')),bad.length?'仍需处理 '+bad.join('、')+'。'+(d>55?'继续提前会压缩读 Hold 和写 Setup。':'先确认最差端点和所在视图。'):'四项均非负，最小裕量 '+Math.min(...rows.flatMap(v=>v.slice(1)))+' ps。还要检查同支路的其他端点和测试模式。'];
   }
+  function region(i){
+    const x=i===2?200:70,y=i===2?105:85;
+    const titles=['未设置 · 观察原始分布','固定 Region · 原框内摆放','浮动 Region · 一种可能的结果'];
+    const positions=[
+      [[38,55],[239,75],[126,135],[287,195]],
+      [[78,95],[126,95],[78,135],[126,155]],
+      [[256,115],[208,115],[256,175],[208,155]]
+    ][i];
+    let g=text(180,22,titles[i],ink,15)+rect(20,40,320,195,'#eef4f8',2);
+    for(let row=55;row<230;row+=20)g+=wire('M20 '+row+' H340','#d3e0e9',1);
+    if(i===2){
+      g+='<rect x="70" y="85" width="100" height="100" fill="none" stroke="#6c8292" stroke-width="1.5" stroke-dasharray="5 4"/>';
+      g+=text(120,165,'初始框',ink)+wire('M132 102 H182 V122 H196 m-5 -5 l5 5 -5 5',red,2);
+    }
+    if(i)g+='<rect x="'+x+'" y="'+y+'" width="100" height="100" fill="#c8ece5" stroke="'+green+'" stroke-width="2"/>';
+    for(const [a,b] of [[81,115],[253,135],[26,115],[107,55],[172,195],[280,55],[45,215]]){
+      g+=rect(a,b,32,17,'#8799a6',2);
+    }
+    positions.forEach(([a,b],j)=>{g+=rect(a,b,36,17,green,2)+text(a+18,b+13,'ABCD'[j],'white',12)});
+    g+=rect(317,87,15,83,blue,2)+text(324,121,'接','white',12)+text(324,139,'口','white',12);
+    g+=rect(33,247,14,12,green,2)+text(54,258,'DSP 成员',ink,12,'start')+rect(141,247,14,12,'#8799a6',2)+text(162,258,'组外单元',ink,12,'start')+text(289,258,'坐标单位 µm',blue,12);
+    const bounds=i?'左下 ('+(x+30)+', '+(185-y)+')    右上 ('+(x+130)+', '+(285-y)+')':'未指定矩形边界';
+    g+=text(180,287,bounds,ink,14);
+    if(i)g+=text(180,311,i===1?'宽高 100 × 100 · 框的位置固定':'宽高 100 × 100 · 右移 130，下移 20',green,13);
+    const msg=['四个实例属于同一层次。没有设置区域时，位置可能分散，也可能本来就很集中。','A 在 B 左边，灰色单元也在框内。框的位置固定，内部实例仍可调整。','虚线是原框。实框靠近右侧接口，B 已经在 A 左边。灰色单元仍可共享空位。'][i];
+    return [svg(327,g,titles[i]+'，'+bounds+'。'+msg),msg];
+  }
   const demos={
+    region:['同一组实例，换三种放法',region,['设置前','固定 Region','加 -floating']],
     floor:['离宏越近，时序就越好吗？',floor,['原布局','靠近引脚','框得太紧']],
     budget:['读出要 800 ps，剩下的时间够用吗？',budget,['原始','缩短外部路径','更快的读出弧']],
     clock:['调整 SRAM 时钟，观察四项裕量',clock,['晚到 20','原始','提前 20','提前 45','提前 80']]

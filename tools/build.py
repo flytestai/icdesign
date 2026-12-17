@@ -433,7 +433,7 @@ def render_block(name, arg, body):
             raise ValueError("未知互卡练习")
         return f'<div class="timing-conflict" data-demo="{arg}">{esc(" ".join(body).strip())}</div>'
     if name == "memorylab":
-        if arg not in ("floor", "budget", "clock"):
+        if arg not in ("floor", "budget", "clock", "region"):
             raise ValueError("未知存储器路径练习")
         return f'<div class="memory-lab" data-demo="{arg}">{esc(" ".join(body).strip())}</div>'
     if name == "querylab":
