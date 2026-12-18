@@ -1345,6 +1345,8 @@ def build_lesson(L, plan, by_id, code_comment_overrides):
         )
     if is_period:
         names = ['stage3-course.css', 'stage3-course.js']
+        if '/fig/cts-ndr-width.svg' in article:
+            names.append('ndr-lab.js')
         if 'class="density-lab"' in article:
             names.extend(['density-lab.css', 'density-lab.js'])
         if 'class="cong-lab"' in article:

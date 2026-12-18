@@ -217,6 +217,8 @@ puts [file normalize $ctsLog] ;# 打印完整路径，确认读的是这一轮�
 | ⑤ Clock tree configuration for skew group | 组名、源点、接收点、偏斜和插入延迟目标 | 模式是否生效，生成时钟是否漏掉，特殊脚有没有截断下游 |
 | ⑥ All good 或本轮检查结论 | 完整结束状态、首条错误、尚未解释的警告 | 上次运行也可能有成功字样。定位本轮输出并看命令是否真正完成 |
 
+**接着核对第 21 课的练习。** 在本次预检的 Routing info 中，主干应对应 trunk_net，优先 M5～M6。叶段应对应 leaf_net，优先 M2～M4。两者都引用 2W2S_CTS。若日志只列出部分字段，回到[绑定与读回](/lesson/03-50-innovus-lesson19/#topic-4)补齐。若使用进阶模板，则按那一版配置核对。
+
 :::querylab precheck
 三份模拟记录。基线 Leaf 为 100 ps，第二轮只收紧到 80 ps，第三轮没有可用的常规驱动。模拟记录用于练习读法，实际数据取自本机日志。
 :::

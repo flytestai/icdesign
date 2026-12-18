@@ -3,7 +3,7 @@ id: 03-50-innovus-lesson19
 no: 53
 stage: 3
 title: 第 21 课时｜CCOpt Spec 与 CTS 参数配置
-en: Lesson 19: CCOpt Spec and CTS Parameter Configuration
+en: Lesson 21: CCOpt Spec and CTS Parameter Configuration
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
 summary: 把 NDR 和 Route Type 配到不同树段，追查 Slew 目标来源。用 SRAM 对照图分清组目标、单脚偏移与实际到达时间。
@@ -12,7 +12,7 @@ summary: 把 NDR 和 Route Type 配到不同树段，追查 Slew 目标来源。
 ## 第 21 课时｜CCOpt Spec 与 CTS 参数配置 {#l21}
 
 :::note 本课实训
-- 主任务（建议实操 25–35 分钟）：CCOpt Spec。
+- 主任务（建议实操 25–35 分钟）：手动设计 NDR、绑定树段并核对 CCOpt Spec。
 - 交付：已确认的 Buffer 列表、Route Type 与目标值。
 - 跟做范围：高级 Shielding 选择单独对照。
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
@@ -33,7 +33,7 @@ summary: 把 NDR 和 Route Type 配到不同树段，追查 Slew 目标来源。
 
 ### 一、CCOpt Clock Tree Specification 是什么？
 
-上一课我们已经用 create_ccopt_clock_tree_spec 生成过 CCOpt Spec。本课进一步学习：Spec 中的时钟树要按照什么规则布线，以及 CTS 允许使用哪些 Routing Rule。
+上一课我们已经用 create_ccopt_clock_tree_spec 生成过 手动设计 NDR、绑定树段并核对 CCOpt Spec。本课进一步学习：Spec 中的时钟树要按照什么规则布线，以及 CTS 允许使用哪些 Routing Rule。
 
 CCOpt 的配置主要由两部分组成：
 
@@ -47,226 +47,128 @@ CCOpt 的配置主要由两部分组成：
 :::fig stage3-l19-1.png | 图 1：NDR → Route Type → net_type 绑定 → CCOpt Spec → 前置检查。
 :::
 
-**核心概念** 定义 NDR 不等于它已经用于 Clock Net；创建 Route Type 不等于它已经分配给 Leaf / Trunk / Top。每一步都必须完成。
+### 二、手动设计 NDR，先算一对线要占多宽
 
-### 二、NDR：Non-Default Rule 非默认布线规则
+**先看例子**　M5 上两根线各宽 0.05 µm，中间空 0.05 µm，合起来占 0.15 µm。换成 2W2S 后，两根线加一道缝共占 0.30 µm。原来只剩 0.25 µm 的通道，还塞得下吗？
 
-默认 Routing Rule 使用工艺 LEF 中定义的默认线宽、线间距和 Via 规则。NDR 是针对特定网络设置不同于默认规则的布线约束。
+**先看截面。** W 是金属线本身的宽度，S 是两条相邻金属边缘之间的空隙。两根等宽平行线的中心距是 W + S，从最左边到最右边则是 2W + S。上例连两侧额外留空都还没算，就已经差了 0.05 µm。
 
-#### 2.1 为什么 Clock Net 常使用 NDR？
-
-- 增加线宽可降低单位长度电阻，有利于降低时钟主干的 RC 延迟。
-- 增加线间距可降低相邻网络之间的耦合电容和串扰影响。
-- 配合多切 Via / 更宽 Via 结构，可降低连接处电阻。
-- 对时钟主干进行屏蔽，可减少邻近 aggressor 对时钟到达时间的扰动。
-
-:::fig stage3-l19-2.png | 图 2：Default、2W1S、2W2S 的线宽和间距概念对比；非比例尺示意。
+:::fig cts-ndr-width.svg | 图 2　同一比例下比较两根平行线。中间的白缝量 S，彩色线条量 W。教学示意，单位为 µm。
 :::
 
-| 规则名称示例 | Width | Spacing | 典型用途 |
-|---|---|---|---|
-| Default | 1× | 1× | 普通信号网络 |
-| CTS_2W1S | 2× | 1× | Leaf Clock Net 的宽线示例 |
-| CTS_2W2S | 2× | 2× | Trunk / Top Clock Net 的宽线宽间距示例 |
+**为什么还要加宽？** 同一层、长度和厚度不变，加宽一般能降低线电阻。但金属面积变大也可能增加对地电容。拉开间距通常能减小相邻长平行线的耦合，代价是旁边留给其他网络的空间减少。若信号线被迫绕远，整块设计的时序反而可能变差。
 
-**重要提醒** 2W1S / 2W2S 只是规则命名示例，不是 Innovus 内置规则，也不是所有 40nm PDK 的固定推荐。实际线宽和间距必须依据工艺设计规则、金属层资源和项目布线预算。
+#### 拿一份工艺表练习
 
-#### 2.2 NDR 命名怎么读：2W2S 到底是什么意思
+普通走线先遵循技术 LEF 的默认规则。NDR（Non-Default Rule，非默认布线规则）为选定网络另定线宽、间距等要求。工艺库或项目 LEF 可能已提供合适的规则，先查现成定义，再决定是否手工创建。
 
-工程上给 NDR 起名有个通用惯例，学会读名字就不用每次都翻定义：
+| 层名 | 默认宽度 W（µm） | 最大宽度（µm） | 基础最小间距 S（µm） |
+|---|---:|---:|---:|
+| M1 | 0.05 | 4.5 | 0.05 |
+| M2 | 0.05 | 4.5 | 0.05 |
+| M3 | 0.05 | 4.5 | 0.05 |
+| M4 | 0.05 | 4.5 | 0.05 |
+| M5 | 0.05 | 4.5 | 0.05 |
+| M6 | 0.05 | 4.5 | 0.05 |
+| M7 | 0.50 | 12.0 | 0.50 |
+| M8 | 0.50 | 12.0 | 0.50 |
+| M9 | 2.00 | 35.0 | 2.00 |
 
-```text
-2W2S  =  2 倍 Width  +  2 倍 Spacing
-4W2S  =  4 倍 Width  +  2 倍 Spacing
-2W1S  =  2 倍 Width  +  1 倍 Spacing
+这组数来自课堂练习。M7～M9 较宽，项目可能留给电源网或长距离互连，实际分配要看顶层规划。这与 leon 示例中用 Metal1、Metal2 命名的层表要分开核对。M1 与 M2 默认值一样，本次却只改 M2～M6。**倍率只对指定范围有效。**
+
+**能算出来，不等于能布出来。** 基础间距只是起点。宽线、平行长度、线端、过孔和布线网格都可能增加占用。即便线宽没超过 maxWidth，也要按本项目工艺检查。
+
+### 三、在 Innovus 手动创建 2W2S_CTS
+
+**跟做提示**　用同一份已载入网表、技术库、SDC 和 CTS 基础配置的练习库。先保留原来的检查结果，再做改动。下面使用 Innovus 传统命令界面，层名按 M1～M9 举例。
+
+#### 第一步　按层名查表
+
+```tcl
+dbGet head.layers.name       ;# 列出全部层名，里面可能还有通孔层
+dbGet head.layers.width      ;# 查看默认宽度
+dbGet head.layers.maxWidth   ;# 查看最大宽度字段
+dbGet head.layers.minSpacing ;# 查看基础最小间距
 ```
 
-| 名字 | 线宽 | 间距 | 电阻 | 串扰 | 用在哪 |
-|---|---|---|---|---|---|
-| `1W1S`（默认） | 1× | 1× | 基准 | 基准 | 普通信号 |
-| `2W1S` | 2× | 1× | 降一半 | 不变 | Leaf（末端）时钟 |
-| `2W2S` | 2× | 2× | 降一半 | **明显改善** | Trunk（主干）时钟 |
-| `4W2S` | 4× | 2× | 降四分之三 | 明显改善 | Top（顶层）+ 特别关键 |
+不要把第一条输出的名字总数当作金属布线层数。想填表时，让每一行都带着层名，避免某列缺值后上下错位。
 
-**W 和 S 各解决什么问题**
+```tcl
+set metals [dbGet -e -p head.layers.type routing] ;# 只取类型为 routing 的层对象
+puts "Routing layers = [llength $metals]" ;# 统计布线层数，项目实际可用层另查
+foreach m $metals { ;# 每次读取同一个层对象的四个字段
+    puts [list [dbGet $m.name] [dbGet $m.width] [dbGet $m.maxWidth] [dbGet $m.minSpacing]] ;# 依次打印层名、默认宽、最大宽、基础间距
+} ;# 结束逐层查询
+```
 
-| 加什么 | 解决 | 不解决 |
+若显示 `Metal2` 而非 `M2`，下面的层范围也要改。遇到空字段或 `0x0`，回查技术 LEF 和本机属性说明，别把缺项填成 0。
+
+#### 第二步　记下改动前的状态
+
+```tcl
+dbGet head.rules.name ;# 先查库里已有的规则名，避免同名重建
+get_ccopt_property route_type -net_type trunk ;# 记录原来的主干配置
+get_ccopt_property route_type -net_type leaf ;# 记录原来的末端配置
+ccopt_design -check_prerequisites ;# 留存本次基线预检日志，先处理阻断错误
+```
+
+#### 第三步　给 M2 到 M6 配一条规则
+
+```tcl
+add_ndr -name 2W2S_CTS -width_multiplier {M2:M6 2} -spacing_multiplier {M2:M6 2} ;# M2 到 M6 含两端，宽度和间距分别取两倍
+dbGet head.rules.name ;# 应能找到 2W2S_CTS，这一步只确认名字存在
+```
+
+`M2:M6` 说的是覆盖范围，后面的 2 才是倍率。如果本机帮助要求另配过孔，按项目许可的 Via Rule 处理，不要随意生成或复用过孔。先在规则定义里抽查 M2、M6，再查范围外的 M7。若工程已有同名规则，先核实逐层数值及过孔方案，不能凭名字判断。
+
+**换你做。** 仍用这五层，改成 3W3S。M5 的 W 和 S 各是多少？M7 会跟着变吗？
+
+```tcl
+# add_ndr -name 3W3S_CTS -width_multiplier {M2:M6 3} -spacing_multiplier {M2:M6 3} ;# 独立练习，在副本中取消行首注释再试
+# dbGet head.rules.name ;# 查找新名字，先不改变树段绑定
+```
+
+按练习表，M5 的 W、S 都是 0.15 µm，两线一缝共 0.45 µm。M7 不受这条规则影响。若仍然引用 2W2S_CTS，新增的 3W3S_CTS 就只存在于规则列表中。
+
+### 四、把同一条 NDR 分给主干和叶段
+
+#### 第四步　创建两种走法
+
+```tcl
+create_route_type -name trunk_net -non_default_rule 2W2S_CTS -bottom_preferred_layer M5 -top_preferred_layer M6 ;# 主干优先用 M5 到 M6
+create_route_type -name leaf_net -non_default_rule 2W2S_CTS -bottom_preferred_layer M2 -top_preferred_layer M4 ;# 末端优先用 M2 到 M4
+```
+
+两条命令的 NDR 相同，差别是优选层。`trunk_net` 和 `leaf_net` 是你起的配置名。即使名字里带 trunk，工具也不会据此决定给谁用。本例用明确的层名，其他环境用数字层号前先核实映射。若已有同名 Route Type，回到干净的练习副本再试。
+
+#### 第五步　指定使用者并读回
+
+```tcl
+set_ccopt_property route_type -net_type trunk trunk_net ;# 主干使用刚才定义的 trunk_net
+set_ccopt_property route_type -net_type leaf leaf_net ;# 叶段使用刚才定义的 leaf_net
+get_ccopt_property route_type -net_type trunk ;# 期望读回 trunk_net
+get_ccopt_property route_type -net_type leaf ;# 期望读回 leaf_net
+ccopt_design -check_prerequisites ;# 重新预检，对比当前轮次的布线配置与警告
+```
+
+#### 第六步　拿什么证明已经生效？
+
+| 检查时机 | 看哪一项 | 不符合预期时怎么查 |
 |---|---|---|
-| 加 W（线宽） | 电阻↓ → 延迟↓ → 也更抗 EM | 串扰 |
-| 加 S（间距） | 耦合电容↓ → 串扰↓ | 电阻 |
+| 建规则后 | 规则名、覆盖层和倍率 | 找到名字但宽度不对，检查同名旧规则和真实层名 |
+| 绑定后 | 读回 Trunk、Leaf，核对本轮 Routing info | 两段读回相同名字时，查复制错的参数、后加载脚本及更具体的覆盖设置 |
+| 实际布线后 | 各挑一根线，查网络类型、实际层、线宽和与邻线的间距 | 遇到局部换层先看引脚接入、过孔、障碍和层偏好，再查 DRC、拥塞与时序 |
 
-**为什么主干用 2W2S、末端只要 2W1S**
+在日志里从本次 `Validating CTS configuration` 开始找 Top、Trunk、Leaf 的 Routing 信息。字段因版本而异，日志未展开的部分回看属性和规则定义。预检通过只说明可以继续检查和建树。实线要等实际布线后再量，量间距时还要看邻线类型和当地适用的工艺规则。
 
-```text
-Top / Trunk（主干）：线最长、负载最多、最容易受串扰影响 → 2W2S 甚至 4W2S
-Leaf（末端）：线很短，串扰影响有限 → 2W1S 就够
-```
-
-**别乱加大 W 和 S** 线宽了会占更多布线资源。如果全线都用 4W2S，会把轨道吃光，信号线绕不通。**这是「局部加严」而不是「全面加严」的事。**
-
-#### 2.3 门控与特殊引脚怎样影响布线？
-
-一个 ICG 原来带两个相距很远的寄存器簇。若项目允许克隆，复制门控后能把两簇分别就近驱动，但 EN 和测试控制信号也要多带一份负载。对照克隆前后的时钟线长、门控检查、面积、功耗和测试连通性。具体波形见[第 20 课的四类单元](/lesson/03-49-innovus-lesson18/#concept)。
-
-:::fig proj-image38.png | 特殊引脚界面示例。先认清停止、忽略与继续传递的意图。不同工具的名称和作用范围要分别核对。
-:::
-
-看到 Ignore，仍要检查到该点的电气质量。看到 Stop，要确认边界之后的树由谁负责。两种设置都不能单独证明下游断线。完整分类与试验步骤见[第 27 课](/lesson/03-56-innovus-lesson25/#practice)。
-
-:::term Leaf Net | 末端时钟网络
-时钟树最靠近 sink 的那一段（从最后一级 buffer 到触发器的 CK 脚）。线短、负载集中，对 transition 敏感但对电阻不敏感，所以通常只需 2W1S。
-:::
-
-:::term Trunk Net | 主干时钟网络
-时钟树中间的分支段，承载多个分支的负载。线较长，需要更好的电阻和串扰控制，常用 2W2S。
-:::
-
-:::term Top Net | 顶层时钟网络
-从时钟源到第一个分支点的那一段，承载整棵树的总电流。最需要抗串扰和抗 EM，常用 2W2S 甚至 4W2S。
-:::
-
-### 三、在 Innovus 中创建 NDR
-
-如果 PDK 的 Technology LEF 已经定义好 CTS NDR，可以直接使用现有规则；如果项目流程要求在 Innovus 中创建 NDR，可以使用 add_ndr。
-
-#### 3.1 先检查是否已有 NDR
-
-```tcl
-# 查看数据库中的 NDR / Routing Rule 名称
-# 读取 Innovus Legacy 数据库中的指定对象或属性。
-dbGet head.rules.name
-```
-
-若已经存在合适的规则，不要重复创建同名 NDR。若数据库中没有所需规则，再按工艺层名创建。
-
-#### 3.2 创建双倍线宽规则 CTS_2W1S
-
-```tcl
-# 教学示例：M4 到 M5 双倍线宽，默认间距
-# M4:M5 必须替换为本项目真实 Routing Layer 名称
-# 第 1 行　定义用于时钟或特定网络的非默认线宽与间距。
-# 第 2 行　为相关层指定线宽放大系数。
-# 第 3 行　给主命令传入 -generate_via 这一配置项。
-add_ndr -name CTS_2W1S \
-    -width_multiplier {M4:M5 2} \
-    -generate_via
-```
-
-#### 3.3 创建双倍线宽、双倍间距规则 CTS_2W2S
-
-```tcl
-# 教学示例：M5 到 M7 双倍线宽 + 双倍间距
-# 第 1 行　定义用于时钟或特定网络的非默认线宽与间距。
-# 第 2 行　为相关层指定线宽放大系数。
-# 第 3 行　为相关层指定间距放大系数。
-# 第 4 行　给主命令传入 -generate_via 这一配置项。
-add_ndr -name CTS_2W2S \
-    -width_multiplier {M5:M7 2} \
-    -spacing_multiplier {M5:M7 2} \
-    -generate_via
-```
-
-| 参数 | 含义 |
-|---|---|
-| -name | NDR 名称 |
-| -width_multiplier | 指定层范围内的线宽倍数 |
-| -spacing_multiplier | 指定层范围内的线间距倍数 |
-| -generate_via | 自动生成适配非默认线宽的 Via |
-
-为什么要 -generate_via？ 线宽改变后，默认 Via 可能不再适合新的线宽。Innovus 19.10 Text Command Reference 建议宽线 NDR 使用自动 Via 生成，以获得更合适的连接结果。
-
-#### 3.4 NDR 是 Soft 还是 Hard？
-
-NanoRoute 默认把 NDR spacing 当作 Soft 约束：有布线资源时尽量遵守；如果局部过于拥塞，可能为了完成布线而不完全遵守 NDR。
-
-可以用 setNanoRouteMode -routeStrictlyHonorNonDefaultRule true 强制严格遵守 NDR，但这可能造成更多绕线、拥塞或无法完成布线，不建议初学者全局盲目打开。
-
-```tcl
-# 仅了解该选项；不要在当前项目中未经评估就启用
-# setNanoRouteMode -routeStrictlyHonorNonDefaultRule true
-```
-
-### 四、Create Route Type：把 NDR、金属层和 Shielding 组合起来
-
-create_route_type 创建一个 Route Type 对象。Route Type 可以绑定：
-
-- Non-Default Rule（NDR）
-- Bottom / Top Preferred Routing Layer
-- Shield Net（例如项目实际 VSS）
-- Preferred Routing Layer Effort
-
-#### 4.1 创建 Leaf Route Type
-
-```tcl
-# 给末端时钟网络建一个 route type：2W1S + 高层 + 不加屏蔽
-# 第 1 行　把 NDR、优选层或屏蔽参数组合成路由类型。
-# 第 2 行　使用指定的非默认布线规则。
-# 第 3 行　设置优选布线金属层的下界。
-# 第 4 行　设置优选布线金属层的上界。
-create_route_type -name cts_leaf_rt \
-    -non_default_rule CTS_2W1S \
-    -bottom_preferred_layer M4 \
-    -top_preferred_layer M5
-```
-
-#### 4.2 创建 Trunk Route Type
-
-```tcl
-# 主干网络：2W2S，需要更好的串扰控制
-# 第 1 行　把 NDR、优选层或屏蔽参数组合成路由类型。
-# 第 2 行　使用指定的非默认布线规则。
-# 第 3 行　设置优选布线金属层的下界。
-# 第 4 行　设置优选布线金属层的上界。
-# 第 5 行　指定屏蔽线接入的网络。
-create_route_type -name cts_trunk_rt \
-    -non_default_rule CTS_2W2S \
-    -bottom_preferred_layer M5 \
-    -top_preferred_layer M7 \
-    -shield_net VSS
-```
-
-#### 4.3 创建 Top Route Type
-
-```tcl
-# 顶层网络：2W2S 及以上，最怕串扰，通常再加屏蔽
-# 第 1 行　把 NDR、优选层或屏蔽参数组合成路由类型。
-# 第 2 行　使用指定的非默认布线规则。
-# 第 3 行　设置优选布线金属层的下界。
-# 第 4 行　设置优选布线金属层的上界。
-# 第 5 行　指定屏蔽线接入的网络。
-create_route_type -name cts_top_rt \
-    -non_default_rule CTS_2W2S \
-    -bottom_preferred_layer M6 \
-    -top_preferred_layer M8 \
-    -shield_net VSS
-```
-
-以上 M4 / M5 / M6 / M7 / M8、VSS 和 NDR 名称全部是教学占位示例，不能直接复制到你的项目。
-
-| Route Type 参数 | 含义 | 工程检查 |
-|---|---|---|
-| -name | Route Type 对象名 | 名称必须唯一、便于追溯 |
-| -non_default_rule | 绑定已存在的 NDR | 确认 NDR 名称存在且层范围有效 |
-| -bottom_preferred_layer | 偏好使用的最低 Routing Layer | 确认层名在 Technology LEF 中存在 |
-| -top_preferred_layer | 偏好使用的最高 Routing Layer | 确认没有超出项目可用信号层范围 |
-| -shield_net | 指定屏蔽用的 Special Net | 确认 VSS / VDD 是项目真实 PG 网 |
-
-Preferred Layer 是 Soft Limit Innovus Text Command Reference 19.10 说明 bottom_preferred_layer 是 soft limit：必要时 NanoRoute 仍可能使用更低层以完成布线。top / bottom preferred layer 是偏好范围，不应理解成绝对硬性禁用范围。
+[接着看第 22 课的预检日志](/lesson/03-51-innovus-lesson20/#topic-5) · [查阅 Innovus 19.11 时钟布线章节](https://qn1-next.xuetangonline.com/17315629791804.pdf#page=489)
 
 ### 五、Preferred Routing Layer：为什么 Clock 要选择中高层？
 
 :::fig stage3-l19-3.png | 图 3：金属层、优选布线范围和水平 / 垂直方向示意图；不代表任何特定 40nm 工艺栈。
 :::
 
-Clock Trunk 通常需要较长距离分配。若完全使用低层金属，可能受到标准单元局部布线、Pin Access 和较高电阻的影响。
-
-Cadence Innovus User Guide 19.11 对时钟布线的建议包括：Trunk 使用双倍线宽、双倍间距和 Shielding，并在 PG 网格允许的情况下优先使用中高层；Leaf 通常使用双倍线宽并优先考虑中间层。
-
-| 网络类型 | 层选择思路 | 主要考虑 |
-|---|---|---|
-| Leaf | 偏好中间层，靠近 Sink | Pin Access、局部拥塞、短距离连接 |
-| Trunk | 偏好中高层 | 降低长距离主干电阻、串扰和插入延迟 |
-| Top | 按超大扇出主干和 PG 资源决定 | 主干长度、Via 数量、PG Stripe 冲突 |
+主干和叶段的第一版选层见上面的树段对照图。下面是另一套已有 CTS_2W2S 的选层实验，独立运行。
 
 #### 5.1 Preferred Routing Layer Effort
 
@@ -278,7 +180,7 @@ Cadence Innovus User Guide 19.11 对时钟布线的建议包括：Trunk 使用�
 # 第 3 行　设置优选布线金属层的下界。
 # 第 4 行　设置优选布线金属层的上界。
 # 第 5 行　给主命令传入 -preferred_routing_layer_effort 这一配置项。
-create_route_type -name cts_trunk_rt \
+create_route_type -name demo_effort_rt \
     -non_default_rule CTS_2W2S \
     -bottom_preferred_layer M5 \
     -top_preferred_layer M7 \
@@ -311,7 +213,7 @@ Shielding 是在敏感时钟网络附近布置电源 / 地线，降低相邻 agg
 # 第 4 行　设置优选布线金属层的上界。
 # 第 5 行　指定屏蔽线接入的网络。
 # 第 6 行　指定在目标线上采用哪一侧屏蔽。
-create_route_type -name cts_trunk_rt \
+create_route_type -name demo_shield_rt \
     -non_default_rule CTS_2W2S \
     -bottom_preferred_layer M5 \
     -top_preferred_layer M7 \
@@ -332,6 +234,15 @@ Innovus 19.10 的 create_route_type 命令参考包含 -shield_side {one_side | 
 
 **特别提醒** 不要把普通信号网名误当作 Shield Net。-shield_net 应使用项目真实可用的 Special Power / Ground Net，并确认电源网格、Via 和 tapping 条件。
 
+#### 门控与特殊引脚怎样影响布线？
+
+一个 ICG 原来带两个相距很远的寄存器簇。若项目允许克隆，复制门控后能把两簇分别就近驱动，但 EN 和测试控制信号也要多带一份负载。对照克隆前后的时钟线长、门控检查、面积、功耗和测试连通性。具体波形见[第 20 课的四类单元](/lesson/03-49-innovus-lesson18/#concept)。
+
+:::fig proj-image38.png | 特殊引脚界面示例。先认清停止、忽略与继续传递的意图。不同工具的名称和作用范围要分别核对。
+:::
+
+看到 Ignore，仍要检查到该点的电气质量。看到 Stop，要确认边界之后的树由谁负责。两种设置都不能单独证明下游断线。完整分类与试验步骤见[第 27 课](/lesson/03-56-innovus-lesson25/#practice)。
+
 :::term target_skew | 时序偏斜目标
 CTS 的目标 skew 值。设小会逼工具做更多平衡工作（插更多 buffer、绕更长线），设太大会导致时序难以收敛。工程上是「按项目规范达标」，不是越小越好。
 :::
@@ -340,55 +251,36 @@ CTS 的目标 skew 值。设小会逼工具做更多平衡工作（插更多 buf
 时钟信号的边沿爬升/下降时间上限。太严会逼工具插大量 buffer 导致树变长；太松则信号边沿缓，触发器采样可能出错。通常时钟路径要求比数据路径更严。
 :::
 
-### 七、Leaf / Trunk / Top：把 Route Type 分配给正确的网络
+### 七、看时钟线接到谁，再决定走哪几层
 
-:::fig stage3-l19-5.png | 图 5：Leaf / Trunk / Top 时钟网络和下游 Sink Fanout 的概念图。
+:::term Leaf Net | 末端时钟网络
+从寄存器 CK 往回找，直接连到接收点的最后一段时钟网络叫 Leaf。CK 是接收引脚，Leaf 是接到它的线。
 :::
 
-CCOpt 将时钟树网络按结构划分为 Leaf、Trunk 和可选的 Top。Leaf 是直接连接一个或多个 Clock Sink 的网络；Trunk 默认是非 Leaf 的时钟树网络；Top 需要配置 routing_top_min_fanout 才会启用。
+:::term Trunk Net | 主干时钟网络
+从末端驱动器再往上看，给下一级时钟驱动器送信号的主干通常归为 Trunk。
+:::
 
-#### 7.1 分配 Leaf / Trunk Route Type
+:::term Top Net | 顶层时钟网络
+配置 routing_top_min_fanout 后，下游累计接收点数超过阈值的主干可归为 Top。不能按离时钟源的远近直接判断。
+:::
 
-```tcl
-# 将 Route Type 绑定到对应的时钟网络类型
-# 按对应树级绑定时钟路由类型。
-set_ccopt_property route_type -net_type leaf cts_leaf_rt
-# 按对应树级绑定时钟路由类型。
-set_ccopt_property route_type -net_type trunk cts_trunk_rt
-```
+:::fig cts-ndr-tree.svg | 图 5　沿蓝色主干走到两个末级驱动器，绿色叶段分别接到四个 CK 引脚。图中每个三角形都是一个驱动器。教学示意。
+:::
 
-#### 7.2 启用 Top Route Type
+**数一次就懂。** 中间蓝线直接带两个驱动器输入，沿分支追到底一共覆盖四个 Sink。CCOpt 的 `routing_top_min_fanout` 看下游累计 Sink。仅凭直接负载为 2，或它恰好在最前面，都不能判成 Top。这个练习不单独指定 Top。
 
-```tcl
-# 只有在项目确实需要 Top Net 时才设置
-# 数值是教学占位符，不是通用推荐阈值
-# 设置本轮时钟树综合的目标、库候选或路由属性。
-set_ccopt_property routing_top_min_fanout <TOP_FANOUT_THRESHOLD>
-# 绑定 Top Route Type
-# 按对应树级绑定时钟路由类型。
-set_ccopt_property route_type -net_type top cts_top_rt
-```
+| 树段 | 这次怎么走 | 你要防什么 |
+|---|---|---|
+| Trunk 主干 | 优先 M5～M6，试用加宽加距 | 长距离传输要看 RC、耦合和绕行。高层还要与电源网协调 |
+| Leaf 末端 | 优先 M2～M4，先沿用同一条 NDR | 引脚多、间隙小，留意过孔、引脚接入和局部拥塞 |
+| Top 上层主干 | 保留项目设置，检查是否存在这类线 | 配置一个名字不会自动让树出现 Top 网络 |
 
-如果没有设置 routing_top_min_fanout，Top Route Type 即使已经定义，也不会被用于 Top Net，因为此时工具不会按该阈值分类出 Top Net。
+有的叶段带 24 或 36 个接收点，这只是负载例子。长主干即使直接扇出很小，也可能因为线长而有很大的电容。
 
-#### 7.3 Macro Clock Pin 的 Fanout Count
-
-默认每个 Clock Sink 按 1 个 Sink 计数。对 SRAM / ROM 等 Macro Clock Pin，若希望它在 Top Net Fanout 判断中代表 Macro 内部大量寄存器，可以根据项目模型调整 routing_top_fanout_count。
-
-```tcl
-# 教学示例：让某个 Macro Clock Pin 在 Top Net 判断中计为 1000 个 Sink
-# 必须先确认 pin 名称和 Macro 时钟模型
-# 第 1 行　设置本轮时钟树综合的目标、库候选或路由属性。
-# 第 2 行　示例项目中的顶级布线扇出阈值参数。
-set_ccopt_property -pin u_mem0/CLK \
-    routing_top_fanout_count 1000
-```
-
-不要随意提高 Macro Fanout 只有当 Macro 内部确实包含需要按一定权重折算的时钟负载，并且项目时钟模型认可这种计数时，才设置该属性。
+**试着判断。** 叶段塞不进寄存器之间，主干时序又很好。下一轮先保持主干不变，只把叶段改成项目允许的较窄规则或默认规则，比较同一片区域的接入违例、转换时间和最差时序余量。
 
 ### 八、target_max_trans：时钟最大转换时间目标
-
-**先看例子**　假设叶段最大转换时间目标为 100 ps，某引脚实测 92 ps。把目标收紧到 80 ps 后，原方案离新目标差 12 ps。设置目标不会自动改变已经布好的线。
 
 :::fig stage3-l19-6.png | 图 6：target_max_trans 与 target_skew 的作用区别。
 :::
@@ -459,8 +351,6 @@ set_ccopt_property target_skew 50ps \
 **核心结论** target_max_trans 和 target_skew 不是同一种指标：前者约束单个时钟网络的最大边沿转换时间；后者约束不同 Sink 之间的时钟到达差异，并且在 ccopt_design 与 ccopt_design -cts 两种模式中的行为不同。
 
 ### 十、生成和检查 CCOpt Clock Tree Specification
-
-**跟做提示**　先记下主干、叶段各自的规则名和层范围，再检查生成的树配置引用了谁。若改了规则却没变化，先查是否挂到了目标树段、单位是否一致，再看重新建树的结果。
 
 :::fig stage3-l19-7.png | 图 7：CCOpt Spec 文件片段示意图；不是 Innovus 实际运行生成的文件。
 :::
@@ -581,9 +471,9 @@ get_ccopt_skew_groups *
 
 **不要手工乱改生成文件** 优先通过 set_ccopt_property、create_route_type、sink_type 等命令调整配置，再重新生成 Spec。不要为了让文件看起来整齐而直接删除自动生成的 Clock Tree / Skew Group 行。
 
-### 十一、完整 CTS 参数配置 Tcl 模板
+### 十一、进阶对照，主干加屏蔽、末端改用 2W1S
 
-以下模板把本课内容整合起来。请在 Placement 候选数据库的副本中执行；先核对本机 help / man 和真实 PDK。模板只生成和检查配置，不运行 ccopt_design。
+这是一套独立的备选方案，使用 CTS_2W1S、CTS_2W2S 和另一组优选层。请从原始 Placement 副本开始，先核对本机命令、工艺和 VSS，避免覆盖前面做好的两条绑定。
 
 ```tcl
 # =========================================================
@@ -724,58 +614,27 @@ ccopt_design -check_prerequisites
 :::
 
 :::lab 上机练一遍
-1. 恢复 Placement 数据库，记录 Top Name、Run ID 和 Innovus 版本。
-2. 运行 dbGet head.rules.name，确认当前数据库是否已有 CTS NDR。
-3. 查看真实 Technology LEF，记录可用于 Clock Leaf / Trunk 的金属层名称。
-4. 根据项目金属层计划，建立一条 Leaf NDR 和一条 Trunk NDR。
-5. 创建 cts_leaf_rt 和 cts_trunk_rt Route Type。
-6. 如果项目确实需要 Top Net，再确定 routing_top_min_fanout 阈值并创建 cts_top_rt。
-7. 确认 VSS / VDD 是真实 Special PG Net，并判断 Trunk 是否需要 Shielding。
-8. 分别绑定 Leaf / Trunk / Top Route Type。
-9. 查看 target_max_trans 和 target_skew 的帮助，记录它们适用的执行模式。
-10. 生成 reports/ccopt.spec 并审阅 Clock Tree / Skew Group / Route Type 配置。
-11. 运行 ccopt_design -check_prerequisites，记录所有 Warning / Error。
-12. 保存 CTS Config Tcl、CCOpt Spec、Prerequisite Report 和 Innovus Log。
+1. 在练习库中填好工艺表，圈出受规则影响的第一个和最后一个层名。
+2. 保存预检基线，创建 2W2S_CTS，读回主干与叶段的两条绑定。保留配置脚本和新日志。
+3. 预测把叶段改成 3W3S 后哪里最容易拥塞。正式布线后再对照原方案各抽查一根线。
 
-验收标准：上面的每一步都能不看课独立完成，卡住时先回看对应小节。
+交付一张对照表，列出树段、Route Type、NDR、优选层、实测层宽及异常原因。尚未布线的栏写“待测”。
 :::
 
-:::pitfall 全线都用 4W2S，觉得「越宽越好」
-**现象**：为了让时钟质量好，把 leaf、trunk、top 全设成 4W2S。
-
-**事实**：4W2S 意味着线宽是默认的 4 倍、间距 2 倍，占用大量布线资源。
-
-**后果**：时钟线把轨道吃光，信号线没地方走，route 阶段 short 爆发。而且 leaf 段本来就短，加宽带来的电阻收益微乎其微，纯粹浪费。
-
-**正确做法**：
-- **Top / Trunk** → 2W2S（甚至 4W2S），因为线长、负载重、最怕串扰；
-- **Leaf** → 2W1S 就够，线短，加宽无意义。
-
-**记住**：**加严是局部的，不是全面的。**
+:::pitfall 能查到 2W2S_CTS，叶段就一定加宽了吗？
+先找 Leaf 当前指向的 Route Type，再看那个配置引用的是哪条 NDR。若名字都对，继续核实实际网络分类与布线结果。
 :::
 
-:::pitfall 把 Preferred Routing Layer 当成「只能用这几层」
-**现象**：设了 preferred layer 是 M5~M7，结果时钟线还是走了 M3，觉得设置没生效。
-
-**事实**：`preferred` 是**偏好**，不是硬限制。当偏好层被占满或绕不通时，工具会退到其他层。
-
-**后果**：你以为时钟全在高层、RC 可控，实际有线跑到了低层，电阻大、延迟大，skew 因此变差。
-
-**怎么确认**：设完之后用 `report_ccopt_clock_tree` 或看 route 结果，核对实际使用的层分布。要真正限制必须用 `set_ccopt_property -layer` 之类的强约束（具体命令看工具版本）。
+:::pitfall 叶段短暂走到 M5，一定是设置错误吗？
+优选层表达布线偏好。先定位越层位置，判断是否在绕障碍或接入引脚。大量偏离时再追查层映射、资源和项目的硬性限层。
 :::
 
-:::pitfall 加了 shielding 但没算资源代价
-**现象**：为了让时钟抗串扰，给所有时钟线都加 VSS shielding。
-
-**事实**：shielding 是「上下各打一条地线」，**一根时钟线要占 3 条轨道**。
-
-**后果**：时钟网络占用三倍资源，信号线严重不够，route 绕不通；而且屏蔽线本身也要接电源，增加 PG 负担。
-
-**正确做法**：只在 **Top / Trunk** 这些长距离、易受干扰的段落加屏蔽；leaf 段线太短，加屏蔽收益极小。
+:::pitfall 主干加宽又加屏蔽，为什么时序反而差了？
+检查相邻数据线的绕行和过孔，再比较时钟负载、转换时间和受影响路径。每轮只改一个条件，才能找出代价来自哪里。
 :::
-
 
 :::quiz
+M6 和 M7 的默认线宽分别为 0.05 和 0.50 µm。M2～M6 应用 2W2S 后是多少？|M6 变成 0.10 µm，M7 仍是 0.50 µm。规则的覆盖范围到 M6 为止。
 配置里有一条加宽规则，能证明每一条时钟线都更宽吗？|要看哪些树段引用了规则，再抽查布线结果。仅创建规则不能证明它已被使用。
 组参考 300 ps，脚后模型为 −45 ps，期望外部 CK 什么时候到？|约 345 ps。345 加上负 45 才等于 300。改完要看真实到达时间。
 ECF 必须先手工导出一份 Spec 文件吗？|要先把 CTS 配置准备好。规范可以由工程在内存建立或经核实后加载，不一定要手工导出文件。
@@ -784,8 +643,8 @@ ECF 必须先手工导出一份 Spec 文件吗？|要先把 CTS 配置准备好�
 
 :::check
 - 能说清 CCOpt Spec、Route Type、NDR 三者的层次关系
-- 能读懂 2W1S / 2W2S / 4W2S 命名，并说出 W 和 S 各解决什么问题
-- 能说明为什么 Top/Trunk 要 2W2S 而 Leaf 只要 2W1S
+- 能读懂 2W1S / 2W2S / 3W3S 命名，并说出 W 和 S 各解决什么问题
+- 能解释为什么同一条 NDR 可以配两种选层，并举例说明何时需要放宽叶段占用
 - 知道 Preferred Routing Layer 是偏好不是硬限制，会事后核对
 - 能说出 shielding 的资源代价，知道该加在哪一段
 - 能区分 target_max_trans 与 target_skew 的作用，知道设太严的后果

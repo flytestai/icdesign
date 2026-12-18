@@ -111,7 +111,7 @@ summary: 从 24 个时钟接收脚看懂三级缓冲树。沿一条数据路径�
 | Trunk Net | 默认不属于 Leaf 的时钟树网络 | 中间主干分支，通常需要较低 RC、较强抗串扰能力 |
 | Top Net | 当配置 routing_top_min_fanout 后，超过指定传递 Sink Fanout 阈值的 Trunk Net 可分类为 Top | 用于超大扇出主干，配置更高层金属 / NDR 等 |
 
-**工程提醒** 不同项目可能为 Leaf / Trunk / Top 使用不同宽度、间距、屏蔽和金属层。不要把某个教学例子的 M4 / M5 / M7 层分配照搬到你的 40nm PDK。
+**看图练习**　主干只接两个分支驱动器，下面共有四个 CK。直接负载数与下游 Sink 总数分别是多少？到[第 21 课的树段图](/lesson/03-50-innovus-lesson19/#topic-7)沿线数一遍，再给主干和末端分配布线规则。
 
 ### 四、Clock Latency、Insertion Delay 与 Clock Skew
 
