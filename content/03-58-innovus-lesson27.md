@@ -143,6 +143,19 @@ Clock Skew 的定义上一课刚讲过——同一个 Skew Group 内不同 Sink 
 
 Insertion Delay 可以理解为时钟从 Root 经过 Buffer / Inverter 和 Clock Net 到达 Sink 的网络延迟。
 
+#### 对比延迟之前，先确认接收点有没有变化
+
+先完成[第 21 课的树名查询与实例染色](/lesson/03-50-innovus-lesson19/#topic-10)。每次改完设计，保留一份按树名排序的接收点统计，用相同模式和视图对比。
+
+```tcl
+foreach clk [lsort [get_ccopt_clock_trees *]] { ;# 按树名排序，便于前后两次比较
+    set pins [get_ccopt_clock_tree_sinks * -in_clock_trees [list $clk]] ;# 取当前树的接收脚
+    puts "$clk [llength $pins] sinks" ;# 每棵树只输出一行
+} ;# 统计结束
+```
+
+例如改前是 A/CK、B/CK，改后是 A/CK、C/CK。两次都是两个脚，但 B 消失了，C 新加入。先比较完整名字和门控条件，再谈延迟优化。若名单一致、最慢分支却变长，回到[第 22 课的两列线长](/lesson/03-51-innovus-lesson20/#topic-6)，查该分支有没有绕行。
+
 #### 4.1 如果 Cell Delay 占比较大
 
 - 检查 Buffer / Inverter 是否驱动能力不足。
@@ -322,53 +335,6 @@ set_ccopt_property clustering_clone_cells_to_reduce_balancing_conflicts true
 | 2500 ps | 400 MHz |
 
 **实用心算** `1000 / 周期(ps) = 频率(GHz)`。所以 1000ps → 1GHz，500ps → 2GHz，2500ps → 0.4GHz。
-
-**4.10 获取 sink 信息：三个常用查询**
-
-```tcl
-# 得到所有 clock tree 的名字
-# 查询已存在的 CCOpt 时钟树。
-get_ccopt_clock_trees *
-
-# 得到 HCLK 这棵树的所有 sink
-# 读取匹配时钟树的 Sink 清单。
-get_ccopt_clock_tree_sinks * -in_clock_tree HCLK
-
-# 数一下 test_clk 有几个 sink
-# 统计输入列表中包含的元素数。
-llength [get_ccopt_clock_tree_sinks * -in_clock_trees test_clk]
-```
-
-| 命令 | 用途 |
-|---|---|
-| `get_ccopt_clock_trees *` | 确认工具有几棵树、都叫什么名 |
-| `get_ccopt_clock_tree_sinks` | 看某棵树下挂了哪些 sink |
-| `llength` + 上面 | **数 sink 数量**（评估树规模） |
-
-**为什么数 sink 数量有用** sink 数量直接决定树规模。sink 越多，树越大，latency 和 skew 越难控。**做 CTS 前先数一遍，能预判难度。**
-
-**组合成一个脚本（文档提到的练习）**
-
-```tcl
-# 自动统计每个 clock 的 sink 数量
-# 第 1 行　从列表逐个取出元素并执行循环体。
-# 第 2 行　读取或整理列表、对象或文本，将结果保存到 n。
-# 第 3 行　输出所示字符串或计算结果。
-foreach clk [get_ccopt_clock_trees *] {
-    set n [llength [get_ccopt_clock_tree_sinks * -in_clock_tree $clk]]
-    echo "$clk is $n sinks"
-}
-```
-
-**输出效果**：
-
-```text
-my_clk   is 1520 sinks
-div_clk  is 340 sinks
-test_clk is 880 sinks
-```
-
-**为什么要写成脚本** 时钟多了手查很慢，而且**每次改设计都要重查**。写成脚本 `source` 一下就出结果。
 
 :::term Clock Repair | 时钟修复
 在已有树上做局部物理修改（加/删/换 buffer）来改善 skew 或 latency。和「改目标重跑平衡」相对——它是直接动物理结构。

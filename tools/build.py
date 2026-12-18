@@ -510,6 +510,13 @@ def render_block(name, arg, body):
         return render_tclsh(arg, "")
     if name == "tclrun":
         return render_tclsh("", "\n".join(body).strip())
+    if name == "figset":
+        # 原始课堂图默认折叠，沿用现有图片放大和步骤标注。
+        figures = []
+        for row in filter(str.strip, body):
+            caption, _, marks = row.rpartition("|")
+            figures.append(render_fig(caption, marks.split()))
+        return f'<details class="s3-ref"><summary>{esc(arg)}</summary>{"".join(figures)}</details>'
     if name == "fig":
         return render_fig(arg, body)
     if name == "mainline":
@@ -1345,6 +1352,8 @@ def build_lesson(L, plan, by_id, code_comment_overrides):
         )
     if is_period:
         names = ['stage3-course.css', 'stage3-course.js']
+        if '/fig/cts-route-delta.svg' in article:
+            names.append('clock-routes.js')
         if '/fig/cts-ndr-width.svg' in article:
             names.append('ndr-lab.js')
         if 'class="density-lab"' in article:

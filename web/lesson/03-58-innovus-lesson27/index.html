@@ -170,13 +170,13 @@
       <p class="hero-en">Lesson 27: Clock Tree Optimization</p>
       <p class="hero-sum">上一课学会看 Clock Tree 报告，本课把数字变成动作。重点是 latency 超标的诊断流程：先找最长路径看有无兜圈、再看分段 net/cell delay、最后查是不是 buffer 插太多；并给出 bound sink 调 latency、clock balance group 对齐多时钟、clone ICG 缩短 delay 三条命令。</p>
       <div class="hero-meta">
-        <span class="pill" title="按正文、代码和练习估算，实机操作与工具运行另计">阅读估算 ≈42 分钟</span>
+        <span class="pill" title="按正文、代码和练习估算，实机操作与工具运行另计">阅读估算 ≈41 分钟</span>
         <span class="pill">课表学时 1</span>
         <span class="pill tag">Innovus</span><span class="pill tag">40nm</span><span class="pill tag">项目实操</span>
       </div>
     </div>
     <div id="done-state" class="done-state read"></div>
-    <article id="article" data-est-min="42"><section class="ch" id="l29" data-ch="l29" data-title="第 29 课时｜Clock Tree 优化：降低 Skew 与 Clock Power">
+    <article id="article" data-est-min="41"><section class="ch" id="l29" data-ch="l29" data-title="第 29 课时｜Clock Tree 优化：降低 Skew 与 Clock Power">
   <div class="ch-h"><span class="ch-n">01</span><span class="ch-ai" data-ai="l29"><button type="button" class="ch-ai-btn" data-mode="simple" title="AI 讲解：小学生也能懂" aria-label="AI 讲解：简单模式"><span>🧒</span><span class="aiw-txt">简单</span></button><button type="button" class="ch-ai-btn" data-mode="work" title="AI 讲解：按工作场景" aria-label="AI 讲解：工作模式"><span>💼</span><span class="aiw-txt">工作</span></button></span></div>
   <nav class="s3-nav" data-period="29" aria-label="课内导航"><a href="#concept">概念学习</a><a href="#practice">跟做实操</a><a href="#quiz">课后自测</a><a href="#interview">面试题</a></nav><div class="s3-part" id="concept"><h3 class="s3-title"><i>01</i>概念学习</h3><div class="scene"><div class="scene-h">工作场景 · 偏斜降了一半，为何团队还想退回原方案？</div><div class="scene-b"><p>优化时钟树要同时看时序、功耗和面积。为了让到达时间更接近，可能多插了缓冲、挤占走线，或者让原来有余量的短路径变得过快。</p></div></div><div class="s3-input"><b>从哪里接手</b>　第 28 课的原始报告和一份单参数试验 · <a href="/lesson/03-57-innovus-lesson26/#handoff">第 28 课</a></div><div class="goal"><span>本章目标</span>用同一张前后对照表判断一次时钟优化值不值得留。</div><nav class="s3-jump" aria-label="本课重点"><a href="#worked">读例题</a><a href="#practice">跟着做</a><a href="#diagnose">遇到问题</a><a href="#quiz">做 6 题</a></nav><div id="worked" class="s3-example"><p><strong>先看例子</strong>　方案甲偏斜 80 ps，最差保持余量 ＋12 ps。方案乙偏斜 40 ps，保持变成 −6 ps，还多了 30 个缓冲。乙的到达时间更接近，却引入了新的保持违例。</p></div><div data-walk="29"></div><details class="s3-index"><summary>概念目录 · 3 节必学 · 2 节进阶</summary><ol><li><a href="#topic-1">必学 · Clock Tree 优化的三个目标</a></li><li><a href="#topic-2">进阶 · 优化前先诊断：不要看到数字就直接改参数</a></li><li><a href="#topic-3">必学 · 降低 Clock Skew：先处理真正不平衡的分支</a></li><li><a href="#topic-4">必学 · 降低 Insertion Delay：区分 Cell Delay 和 Wire Delay</a></li><li><a href="#topic-7">进阶 · Clock Route Type 与 NDR：优化时钟主干和末端布线</a></li></ol></details><button type="button" class="s3-expand" data-label="概念">展开全部概念进阶</button><div class="s3-topic" id="topic-1" tabindex="-1"><h3>Clock Tree 优化的三个目标</h3>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l27-1.png" data-fig="stage3-l27-1.png"><img src="/fig/stage3-l27-1.png" width="1600" height="900" alt="图 1：Skew、Insertion Delay、Clock Power 三个目标要一起评估。" loading="lazy" decoding="async"></a><figcaption>图 1：Skew、Insertion Delay、Clock Power 三个目标要一起评估。</figcaption></figure>
@@ -208,6 +208,10 @@
 <p><strong>重要</strong> 不要仅为了让 Skew 数字变小而忽略真实 Sink、修改约束或放宽目标。每次 Skew 优化后都要重新检查 Setup 和 Hold。</p></div><div class="s3-topic" id="topic-4" tabindex="-1"><h3>降低 Insertion Delay：区分 Cell Delay 和 Wire Delay</h3>
 <figure class="fig-img"><a class="fig-a" href="/fig/stage3-l27-3.png" data-fig="stage3-l27-3.png"><img src="/fig/stage3-l27-3.png" width="1600" height="900" alt="图 3：Root 到 Sink 的时钟延迟由多个 Cell Delay 与 Wire RC Delay 组成。" loading="lazy" decoding="async"></a><figcaption>图 3：Root 到 Sink 的时钟延迟由多个 Cell Delay 与 Wire RC Delay 组成。</figcaption></figure>
 <p>Insertion Delay 可以理解为时钟从 Root 经过 Buffer / Inverter 和 Clock Net 到达 Sink 的网络延迟。</p>
+<h4>对比延迟之前，先确认接收点有没有变化</h4>
+<p>先完成<a href="/lesson/03-50-innovus-lesson19/#topic-10">第 21 课的树名查询与实例染色</a>。每次改完设计，保留一份按树名排序的接收点统计，用相同模式和视图对比。</p>
+<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">foreach clk [lsort [get_ccopt_clock_trees *]] { ;# 按树名排序，便于前后两次比较</span><span class="ln ">    set pins [get_ccopt_clock_tree_sinks * -in_clock_trees [list $clk]] ;# 取当前树的接收脚</span><span class="ln ">    puts &quot;$clk [llength $pins] sinks&quot; ;# 每棵树只输出一行</span><span class="ln ">} ;# 统计结束</span></code></pre></div>
+<p>例如改前是 A/CK、B/CK，改后是 A/CK、C/CK。两次都是两个脚，但 B 消失了，C 新加入。先比较完整名字和门控条件，再谈延迟优化。若名单一致、最慢分支却变长，回到<a href="/lesson/03-51-innovus-lesson20/#topic-6">第 22 课的两列线长</a>，查该分支有没有绕行。</p>
 <h4>4.1 如果 Cell Delay 占比较大</h4>
 <ul><li>检查 Buffer / Inverter 是否驱动能力不足。</li><li>检查上一级输入 Slew 是否过慢。</li><li>检查是否存在不必要的级数。</li><li>检查单元是否来自适合当前工艺 / 电压 / 温度的库。</li></ul>
 <h4>4.2 如果 Wire Delay 占比较大</h4>
@@ -290,15 +294,6 @@
 <div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">1 s   = 10^9 ps</span><span class="ln ">1 GHz = 1000 MHz</span><span class="ln "> </span><span class="ln ">已知周期 1000 ps，求频率：</span><span class="ln ">  频率 = 1 / 1000ps = 1 / (1000 × 10^-12 s) = 10^9 Hz = 1 GHz</span></code></pre></div>
 <div class="tbl"><table><thead><tr><th>周期</th><th>频率</th></tr></thead><tbody><tr><td>1000 ps</td><td>1 GHz</td></tr><tr><td>2000 ps</td><td>500 MHz</td></tr><tr><td>500 ps</td><td>2 GHz</td></tr><tr><td>2500 ps</td><td>400 MHz</td></tr></tbody></table></div>
 <p><strong>实用心算</strong> <code>1000 / 周期(ps) = 频率(GHz)</code>。所以 1000ps → 1GHz，500ps → 2GHz，2500ps → 0.4GHz。</p>
-<p><strong>4.10 获取 sink 信息：三个常用查询</strong></p>
-<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 得到所有 clock tree 的名字</span><span class="ln cmt"># 查询已存在的 CCOpt 时钟树。</span><span class="ln ">get_ccopt_clock_trees *</span><span class="ln "> </span><span class="ln cmt"># 得到 HCLK 这棵树的所有 sink</span><span class="ln cmt"># 读取匹配时钟树的 Sink 清单。</span><span class="ln ">get_ccopt_clock_tree_sinks * -in_clock_tree HCLK</span><span class="ln "> </span><span class="ln cmt"># 数一下 test_clk 有几个 sink</span><span class="ln cmt"># 统计输入列表中包含的元素数。</span><span class="ln ">llength [get_ccopt_clock_tree_sinks * -in_clock_trees test_clk]</span></code></pre></div>
-<div class="tbl"><table><thead><tr><th>命令</th><th>用途</th></tr></thead><tbody><tr><td><code>get_ccopt_clock_trees *</code></td><td>确认工具有几棵树、都叫什么名</td></tr><tr><td><code>get_ccopt_clock_tree_sinks</code></td><td>看某棵树下挂了哪些 sink</td></tr><tr><td><code>llength</code> + 上面</td><td><strong>数 sink 数量</strong>（评估树规模）</td></tr></tbody></table></div>
-<p><strong>为什么数 sink 数量有用</strong> sink 数量直接决定树规模。sink 越多，树越大，latency 和 skew 越难控。<strong>做 CTS 前先数一遍，能预判难度。</strong></p>
-<p><strong>组合成一个脚本（文档提到的练习）</strong></p>
-<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 自动统计每个 clock 的 sink 数量</span><span class="ln cmt"># 第 1 行　从列表逐个取出元素并执行循环体。</span><span class="ln cmt"># 第 2 行　读取或整理列表、对象或文本，将结果保存到 n。</span><span class="ln cmt"># 第 3 行　输出所示字符串或计算结果。</span><span class="ln ">foreach clk [get_ccopt_clock_trees *] {</span><span class="ln ">    set n [llength [get_ccopt_clock_tree_sinks * -in_clock_tree $clk]]</span><span class="ln ">    echo &quot;$clk is $n sinks&quot;</span><span class="ln ">}</span></code></pre></div>
-<p><strong>输出效果</strong>：</p>
-<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">my_clk   is 1520 sinks</span><span class="ln ">div_clk  is 340 sinks</span><span class="ln ">test_clk is 880 sinks</span></code></pre></div>
-<p><strong>为什么要写成脚本</strong> 时钟多了手查很慢，而且<strong>每次改设计都要重查</strong>。写成脚本 <code>source</code> 一下就出结果。</p>
 <div class="term open">
   <div class="term-h"><span class="term-en">Clock Repair</span><span class="term-zh">时钟修复</span></div>
   <div class="term-b"><p>在已有树上做局部物理修改（加/删/换 buffer）来改善 skew 或 latency。和「改目标重跑平衡」相对——它是直接动物理结构。</p></div>

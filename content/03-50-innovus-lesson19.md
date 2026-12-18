@@ -13,7 +13,7 @@ summary: 把 NDR 和 Route Type 配到不同树段，追查 Slew 目标来源。
 
 :::note 本课实训
 - 主任务（建议实操 25–35 分钟）：手动设计 NDR、绑定树段并核对 CCOpt Spec。
-- 交付：已确认的 Buffer 列表、Route Type 与目标值。
+- 交付：已确认的 Buffer 列表、Route Type 与目标值，以及按树统计的 Sink 清单。
 - 跟做范围：高级 Shielding 选择单独对照。
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
@@ -33,7 +33,7 @@ summary: 把 NDR 和 Route Type 配到不同树段，追查 Slew 目标来源。
 
 ### 一、CCOpt Clock Tree Specification 是什么？
 
-上一课我们已经用 create_ccopt_clock_tree_spec 生成过 手动设计 NDR、绑定树段并核对 CCOpt Spec。本课进一步学习：Spec 中的时钟树要按照什么规则布线，以及 CTS 允许使用哪些 Routing Rule。
+先看一棵树要送到哪些接收脚，再看主干和末端怎么走线。实操时用 [Spec 导出、读回与实例染色](/lesson/03-50-innovus-lesson19/#topic-10)核实 HCLK 和 FCLK 的接收范围。
 
 CCOpt 的配置主要由两部分组成：
 
@@ -350,7 +350,7 @@ set_ccopt_property target_skew 50ps \
 
 **核心结论** target_max_trans 和 target_skew 不是同一种指标：前者约束单个时钟网络的最大边沿转换时间；后者约束不同 Sink 之间的时钟到达差异，并且在 ccopt_design 与 ccopt_design -cts 两种模式中的行为不同。
 
-### 十、生成和检查 CCOpt Clock Tree Specification
+### 十、生成并读取 Spec，查询 Sink 并给实例染色
 
 :::fig stage3-l19-7.png | 图 7：CCOpt Spec 文件片段示意图；不是 Innovus 实际运行生成的文件。
 :::
@@ -384,21 +384,98 @@ create_clock_tree_spec ;# 在这一套界面中建立规范，不再执行上一
 
 **临时 Spec 和工程 Spec 怎么分？** 早期 [Cadence ECF 应用说明](https://studylib.net/doc/27484466/ecf) 描述过没有预存规范时，工具临时生成并在布局结束时清理规范的情况。日志里工具清理临时对象，和工程师中途手动重置已承接优化结果的配置，是两件不同的事。后者可能使引脚平衡信息丢失。使用导出文件的工程，下面演示另一种方式，不能接着上面重复创建。
 
-在完成 Route Type、NDR、Clock Cells、Transition / Skew 设置和时钟约束之后，生成 Clock Tree Specification。
+#### 先把 SDC 里的时钟变成 CCOpt 能追踪的树
+
+**先想一个问题。** SDC 里写了 HCLK，能说明所有预期寄存器都在这棵树上吗？时钟名只告诉你从哪里开始查。还要看当前模式下时钟能沿哪些门控、选择器和分支走到哪些 CK 脚。
+
+**第一步，区分写文件和加载。** 先在练习副本查询现有树。已有项目 Spec 或承接 ECF 的数据库先沿用现状，直接做第二步。以下采用传统 Innovus 命令，文件由当前时序约束、设计连接和 CCOpt 设置共同决定。
 
 ```tcl
-# 输出 Spec 文件供审阅
-# 按当前时钟和属性生成 CCOpt 时钟树规范。
-create_ccopt_clock_tree_spec -file reports/ccopt.spec
-# 查看文件内容，确认 Clock Tree / Skew Group / Properties
-# 在确认无误后加载一次
-# 在当前 Tcl 会话加载并执行指定脚本。
-source reports/ccopt.spec
+puts [get_ccopt_clock_trees *] ;# 先查当前会话是否已有时钟树定义
 ```
 
-create_ccopt_clock_tree_spec -file 只把 Spec 写到文件；source 才会把该 Tcl Spec 加载到当前 Innovus Session。不要重复 source 已加载的 Spec。
+仅在尚未定义树、项目要求导出脚本时使用下面两段。选择未占用的输出路径，避免覆盖已审阅的版本。
 
-#### 10.1 Spec 中通常包含什么？
+```tcl
+file mkdir reports ;# 确保目标目录存在
+create_ccopt_clock_tree_spec -file reports/ccopt.spec ;# 生成供检查的 Tcl 文件，此时还没有执行文件
+```
+
+打开文件核实源点、派生时钟、Skew Group 和例外。确认是本轮生成且可信的文件后，只加载一次。
+
+```tcl
+source reports/ccopt.spec ;# 执行已检查的定义，当前会话已有树时不要重复执行
+```
+
+**第二步，先查树名，再数接收脚。** 以下几段在同一会话依次执行。树名按实际输出替换，不要假设每个工程都有 HCLK 或 FCLK。
+
+```tcl
+set trees [get_ccopt_clock_trees *] ;# 取当前已定义的树名列表
+puts "Trees ([llength $trees]): $trees" ;# 同时打印数量和名字，Tcl 的 puts 必须小写
+set allSinks [get_ccopt_clock_tree_sinks *] ;# 不限制树名，取当前范围的接收脚
+puts "All sinks: [llength $allSinks]" ;# 先看数量，避免刷屏
+```
+
+```tcl
+set tree HCLK ;# 换成上一段打印出的真实树名
+if {[lsearch -exact $trees $tree] < 0} {error "Unknown tree: $tree"} ;# 树名不匹配时停下检查
+set sinks [get_ccopt_clock_tree_sinks * -in_clock_trees [list $tree]] ;# 只查选中树的接收脚
+puts "$tree sinks: [llength $sinks]" ;# 打印这棵树的接收脚数量
+foreach s [lrange $sinks 0 9] {puts $s} ;# 先逐行看前十个，少于十个就全部显示
+# foreach s $sinks {puts $s} ;# 需要完整清单时再取消行首注释
+```
+
+**读结果。** 看到 `u_cpu/r17/CK`，最后的 CK 是引脚，前面的 `u_cpu/r17` 是实例。两只时钟脚可能属于同一个宏。一棵树的接收脚数、着色后的实例数、实际参与平衡的脚数，要分开核对。若结果为空，先查 Spec 是否加载、树名、当前模式和门控条件。
+
+#### 第三步　按树给实例染色
+
+:::fig cts-sink-map.svg | 从接收脚找到实例。左侧有三个脚，右侧只有两个实例。下方的分布图用形状和颜色区分两棵树，数据为教学示例。
+:::
+
+在 GUI 中把普通 Net 的显示暂时关掉，保留标准单元和宏。下面的小工具只改变当前选择与显示。它跳过并记录无法映射的对象，先去重再一次性高亮。执行前保存需要保留的选择。
+
+```tcl
+proc paintClockSinks {tree color} { ;# 输入真实树名和当前调色板的颜色编号
+    set trees [get_ccopt_clock_trees *] ;# 获取当前已定义树名
+    if {[lsearch -exact $trees $tree] < 0} {error "Unknown tree: $tree"} ;# 避免误用示例名
+    set pins [get_ccopt_clock_tree_sinks * -in_clock_trees [list $tree]] ;# 获取这棵树的接收脚
+    set insts {} ;# 收集实例名
+    set skipped {} ;# 记录端口、非实例脚或查询失败项
+    foreach pin $pins { ;# 逐一检查接收脚
+        if {[catch {dbGetTermByInstTermName $pin} term] || $term in {{} 0x0}} { ;# 先确认能找到实例引脚对象
+            lappend skipped $pin ;# 保留原名以便检查
+            continue ;# 不把无效对象传给 dbGet
+        } ;# 完成对象检查
+        set name [dbGet $term.inst.name] ;# 从引脚回到所属实例
+        if {$name in {{} 0x0}} {lappend skipped $pin; continue} ;# 无所属实例时单独记录
+        lappend insts $name ;# 收集有效实例
+    } ;# 完成引脚映射
+    set insts [lsort -unique $insts] ;# 同一实例多个脚只着色一次
+    puts "$tree pins=[llength $pins] insts=[llength $insts] skipped=[llength $skipped]" ;# 比较三个计数
+    if {[llength $skipped]} {puts [lrange $skipped 0 9]} ;# 显示前十个未映射项
+    if {![llength $insts]} {return} ;# 空结果时不改变原选择
+    deselectAll ;# 清掉先前选择，避免把上一棵树一起染色
+    foreach inst $insts {selectInst $inst} ;# 累加选择这些实例
+    highlight -index $color ;# 用指定编号给当前选择着色
+} ;# 定义结束
+```
+
+```tcl
+paintClockSinks HCLK 1 ;# 先看第一棵树，核实调色板和选中数量
+# paintClockSinks FCLK 2 ;# 核实 FCLK 存在且编号对应所需颜色后，再单独执行
+```
+
+:::figset 展开课堂原图 · 从一棵树到四棵树
+cts-lab-hclk.png | ① 先看左上红色实例簇，再看中部与右侧零散点。|22,14 75,60
+cts-lab-fclk.png | ② 叠加蓝色后，观察底部和右侧分布。|35,86 79,48
+cts-lab-four.png | ③ 加入另外两组，留意左下绿色与右侧黄色。|11,88 93,78
+:::
+
+**独立练习。** 再选两个真实树名，用两个未占用的颜色编号重复。颜色以本机调色板为准。共享实例可能被后一次着色覆盖，发现数量对不上时，先核对未映射项和重复实例，再按名字做差集。图上的红色在这里表示选中分组，不能当成时序违例。
+
+[下一步在 CTD 里找同一只 CK](/lesson/03-51-innovus-lesson20/#topic-10) · [传统命令参考 19.10](https://studylib.net/doc/26271566/innovustcr)
+
+#### 10.1 读完 Spec，还要核对哪些生效配置？
 
 | 内容 | 检查重点 |
 |---|---|
@@ -634,6 +711,7 @@ ccopt_design -check_prerequisites
 :::
 
 :::quiz
+查到 120 个 Sink，版图只有 116 个着色实例，是漏了四个脚吗？|先看无法映射项，再查同一实例的多个时钟脚和重叠着色。应按完整引脚名查差集。
 M6 和 M7 的默认线宽分别为 0.05 和 0.50 µm。M2～M6 应用 2W2S 后是多少？|M6 变成 0.10 µm，M7 仍是 0.50 µm。规则的覆盖范围到 M6 为止。
 配置里有一条加宽规则，能证明每一条时钟线都更宽吗？|要看哪些树段引用了规则，再抽查布线结果。仅创建规则不能证明它已被使用。
 组参考 300 ps，脚后模型为 −45 ps，期望外部 CK 什么时候到？|约 345 ps。345 加上负 45 才等于 300。改完要看真实到达时间。
@@ -648,5 +726,5 @@ ECF 必须先手工导出一份 Spec 文件吗？|要先把 CTS 配置准备好�
 - 知道 Preferred Routing Layer 是偏好不是硬限制，会事后核对
 - 能说出 shielding 的资源代价，知道该加在哪一段
 - 能区分 target_max_trans 与 target_skew 的作用，知道设太严的后果
-- 会生成并检查 CCOpt Spec
+- 能生成并加载一次 Spec，查树名、逐行打印接收脚并给实例着色
 :::
