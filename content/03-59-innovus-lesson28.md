@@ -6,12 +6,13 @@ title: 第 30 课时｜CTS 完整验收与 Post-CTS 时序收敛
 en: Lesson 28: CTS Acceptance and Post-CTS Timing Closure
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: CTS 完成不等于设计已经完成。验收需要回答六个问题：
+summary: 看完整 CCOpt 各阶段的 Setup 变化，复核 Hold 和电气规则，用三次独立试验的报告判断哪组值得保留。
 ---
 
 ## 第 30 课时｜CTS 完整验收与 Post-CTS 时序收敛 {#l30}
 
 :::note 本课实训
+- [跟做 · 读 CCOpt Summary](/lesson/03-59-innovus-lesson28/#topic-5) · [比较三组 Setup 和 Hold](/lesson/03-59-innovus-lesson28/#topic-6)
 - 主任务（建议实操 30–40 分钟）：CTS 验收。
 - 交付：按 Setup/Hold View 填放行矩阵。
 - 跟做范围：把具体修复动作留到案例课。
@@ -58,24 +59,10 @@ CTS 完成不等于设计已经完成。验收需要回答六个问题：
 | CCOpt-CTS | ccopt_design -cts | 建树并做 Global Skew Balancing；不包含完整的并发数据路径优化 | 通常还要按项目 Flow 做 Post-CTS Setup / Hold / DRV 优化 |
 | 完整 CCOpt | ccopt_design | 时钟树与数据路径并发优化，包含 Post-CTS 风格的数据路径优化 | 仍必须生成报告并检查 Setup / Hold / DRV；额外 Setup 优化通常不需要 |
 
-```tcl
-# 查看本次 Run Log，确认实际执行的是哪一种流程
-# CCOpt-CTS：
-# 执行选定模式的 CCOpt 时钟实现流程。
-ccopt_design -cts
-# 完整 CCOpt（与上面二选一，不要连续运行两种）：
-# 执行选定模式的 CCOpt 时钟实现流程。
-ccopt_design
-```
-
-Cadence Innovus 19.11 用户指南说明：完整 CCOpt 通常不需要额外的 Post-CTS Setup Optimization；CCOpt-CTS 则与完整 CCOpt 不同，后续需要根据实际时序结果执行相应优化。
-
-**本课重要提醒** 先查看 Run Log 和项目脚本，不要因为本课有 optDesign 示例就对完整 CCOpt 数据库重复做无必要的 Setup 优化。
-
-**术语复习** Propagated Clock 第 18 课已首次定义；这里强调它在验收中的判据地位——模型不对，验的就是假数据。
+**本课直接读上次运行的日志和数据库。** 如果已经完成完整 CCOpt，通常无需再连续做一次相同目标的 Setup 优化。若确实需要比较两条路线，分别从相同的 Pre-CTS 基线启动。先核对传播时钟，再解读时序结果。
 
 :::term Propagated Clock | 传播时钟
-CTS 之后时钟沿真实路径传播、有实际延迟的模型。**验收必须在 propagated 下做**——如果还是 ideal，说明树根本没生效，验的是假数据。
+CTS 之后时钟沿真实路径传播、有实际延迟的模型。应当传播的物理时钟若仍是 ideal，先确认报告视图和传播设置。虚拟时钟等按项目约束另查。
 :::
 
 :::term MMMC Coverage | 多角覆盖
@@ -189,17 +176,33 @@ gui_ctd_open
 
 Setup 检查关注数据是否能在捕获寄存器的采样边沿之前到达。CTS 后真实 Clock Skew 会进入时序计算，因此某些路径可能比 Pre-CTS 更差。
 
-#### 5.1 生成 Setup 报告
+#### 5.1 从 Summary 看时序在哪一步变化
+
+接着[第 29 课的三次独立运行](/lesson/03-58-innovus-lesson27/#topic-17)。先打开 B 组日志，固定同一 Setup 视图和时间单位。**先沿一列追同一组，再横着看同一阶段谁最紧。** 日志中的列可能是 reg2reg、reg2cg、in2reg 等路径组，不能直接把它们当成 HCLK、FCLK 这样的时钟名。
+
+:::fig ccopt-summary-trace.svg | B 组单次运行的教学数据。纵轴是最差 Setup 余量，单位 ps。虚线为零。阶段名称做了简化，原始日志以本机输出为准。
+:::
+
+| 本轮阶段 | reg2reg | reg2cg | 先问什么 |
+|---|---:|---:|---|
+| Clustering | −120 | −48 | 初步分组后，哪些下游最紧？ |
+| Useful Skew Optimization | +12 | −8 | 调整时钟后，门控路径是否仍有缺口？ |
+| Implementation | −26 | −15 | 实现树和布线后，哪一段延迟变了？ |
+| Optimization | +18 | +9 | 末轮优化后，最紧的组换了吗？ |
+
+可以把前两行看成“搭树并分配时间”，后两行看成“落实到物理实现，再复查和修正”。Implementation 可能包括驱动调整、实际放置和时钟布线。只看阶段名无法断定是哪一步造成变化。
+
+**练习。** reg2reg 从 +12 变为 −26，回退 38 ps。先确认两行指的是不是同一个起点、终点和时钟沿。若端点相同，对比发射时钟、捕获时钟、数据单元和网络延迟，查是否发生绕线、增载或时钟调整。若端点不同，分别追踪两条路径，不能宣称某根线多了 38 ps。最后 reg2reg 回到 +18，而 reg2cg 只剩 +9，要把门控路径列为复查对象。
+
+#### 5.2 生成最终 Setup 报告
 
 ```tcl
-# 报 setup 时序（查慢角是否满足）
-# 第 1 行　输出时钟树后的默认类型时序检查，并核对使用的 View。
-# 第 2 行　把结果归档到指定报告目录。
-timeDesign -postCTS \
-    -outDir reports/postcts_setup
+timeDesign -postCTS -expandedViews -outDir reports/postcts_setup ;# 核查各个已启用建立视图，报告目录按运行隔离
 ```
 
-#### 5.2 重点看哪些字段？
+若已经在第 29 课保存了本次报告，直接打开相应目录。Summary 是阶段快照，验收以更新时序后、视图与约束一致的报告为依据。
+
+#### 5.3 重点看哪些字段？
 
 | 字段 | 含义 | 验收关注 |
 |---|---|---|
@@ -210,7 +213,7 @@ timeDesign -postCTS \
 | Launch / Capture Clock Path | 发射 / 捕获时钟路径 | Skew、Latency、时钟不确定度是否正确 |
 | Data Path Delay | 数据路径延迟 | 逻辑级数、Cell / Net Delay 是否异常 |
 
-#### 5.3 如果 Post-CTS Setup 突然变差
+#### 5.4 如果 Post-CTS Setup 突然变差
 
 - 先确认当前报告使用的是 Propagated Clock。
 - 检查是否是 Clock Gating Cell 的端点；真实 Skew 可能使门控端点的 Slack 发生变化。
@@ -226,42 +229,44 @@ timeDesign -postCTS \
 :::fig stage3-l28-5.png | 图 5：Hold 检查要求数据在捕获边沿后的保持窗口内保持稳定。
 :::
 
-Hold 检查关注数据是否变化得过早。CTS 后 Clock Skew 变成真实时钟路径的一部分，因此 Post-CTS 阶段常常会暴露新的 Hold 违例。
+#### 6.1 为什么 Setup 变好，Hold 却可能变差？
 
-#### 6.1 先报告 Hold
+假设一条同沿单周期路径原来 Setup 差 20 ps，Hold 仅剩 12 ps。让捕获时钟晚 25 ps，假设其他项不变、早晚分析中移动量相同，Setup 变为 +5 ps，Hold 就会变成 −13 ps。再看这只寄存器发往下一级的路径，它也晚出发了。
 
-```tcl
-# 报 hold 时序（查快角是否满足）
-# 第 1 行　输出时钟树后的 Hold 时序检查，并核对使用的 View。
-# 第 2 行　把结果归档到指定报告目录。
-timeDesign -postCTS -hold \
-    -outDir reports/postcts_hold_before
-```
-
-#### 6.2 再根据违例规模决定是否修复
+完整 CCOpt 的 Setup 收益不能保证 Hold 一并过关。工具是否考虑保持风险、是否执行专门的保持修复，取决于版本、活动视图与流程设置。不要从一份 Setup Summary 推断 Hold 已经检查过。也不能把个例里“接近 60%”当作常态。先对齐视图、检查类型和计数口径。例如同一报告中 600 个违例端点除以 1,000 个受检端点才是 60%，不能把导出的最差 600 条路径除以全芯片寄存器数。
 
 ```tcl
-# 仅在项目 Flow 需要 Post-CTS Hold Fix 时执行
-# 第 1 行　执行时钟树后的 Hold 优化。
-# 第 2 行　把结果归档到指定报告目录。
-optDesign -postCTS -hold \
-    -outDir reports/postcts_hold_fix
-# 修复后重新分析
-# 第 1 行　输出时钟树后的 Hold 时序检查，并核对使用的 View。
-# 第 2 行　把结果归档到指定报告目录。
-timeDesign -postCTS -hold \
-    -outDir reports/postcts_hold_after
+timeDesign -postCTS -hold -expandedViews -outDir reports/postcts_hold_before ;# 保存修复前的保持报告，检查是否覆盖所有必选视图
 ```
 
-#### 6.3 Hold 修复需要注意
+#### 6.2 在三次独立运行中选一组继续验证
 
-- Hold Fix 通常通过插入 Delay Buffer 或调整单元来增加数据路径延迟。
-- Hold 修复可能使 Setup TNS 变差，因此修复后要重新检查 Setup。
-- Hold Uncertainty 过大可能导致插入过多 Buffer。
-- 检查多周期路径、False Path 和 Setup / Hold 约束是否一致。
-- Hold 违例很多时，通常应在 Post-CTS 阶段尽早处理；少量残余问题是否允许留到 Post-Route，取决于项目验收规则。
+以下是假设的实验记录，沿用上一节 B 组的最终结果。为便于演算，假设 B 组其他 Setup 组都不比 +9 ps 更差。这里的 Setup 和 Hold 各取项目要求视图中的最差余量，两者可能来自不同角和不同路径。
 
-**不设通用零值** Post-CTS 是否要求 Hold 全部为零，由项目阶段标准决定。不能为了把数字清零而盲目插入大量 Delay Buffer；必须有明确目标、修复记录和后续 Route 计划。
+:::fig ccopt-run-tradeoff.svg | 教学数据。绿色表示该项余量非负，橙色表示负余量，不能由系数直接预测这些数值。
+:::
+
+| 试验 | 系数 | Setup 最差 | Hold 最差 | Hold 违例端点 | 时钟单元面积相对 A |
+|---|---:|---:|---:|---:|---:|
+| A | 1.0 | −44 ps | +14 ps | 0 | 基准 |
+| B | 1.5 | +9 ps | +4 ps | 0 | +2% |
+| C | 2.0 | +16 ps | −31 ps | 24 | +6% |
+
+先假设两种余量都要求至少 0 ps。A 还差 44 ps 的建立时间。C 的 Setup 比 B 多 7 ps，却有 24 个 Hold 违例端点。B 值得先复查。若 Hold 还要求预留 5 ps，B 也差 1 ps。下面可修改验收门槛或输入自己的报告值。控件只按两项余量筛选，不能替代签核。
+
+**没有一组同时过关怎么办？** 先查视图和传播时钟。若违例集中在少数很短的数据支路，评估在独占段增加适量延迟。若很多路径共享同一时钟分支，先比较它们在三个试验中的插入延迟和偏斜，再决定是否收紧可调范围。若三组几乎相同，检查回读值、Useful Skew 是否实际执行，以及[单脚窗口或组约束](/lesson/03-60-innovus-lesson29/#topic-9)是否先到上限。
+
+#### 6.3 单独验证 Hold 修复的代价
+
+先留一份修复前数据库。只有项目允许在当前阶段修复 Hold 且已确认根因时，才在独立副本中执行下段。三组基线对比要用同一阶段的结果。
+
+```tcl
+optDesign -postCTS -hold -outDir reports/postcts_hold_fix ;# 在副本中进行保持优化，记录新增和调整的单元
+timeDesign -postCTS -hold -expandedViews -outDir reports/postcts_hold_after ;# 复查保持余量、TNS、违例数与新增违例
+timeDesign -postCTS -expandedViews -outDir reports/postcts_setup_after ;# 复查建立余量，防止延迟单元吃掉原来的余量
+```
+
+**交接时再查四项。** 逐视图记录 WNS、TNS、违例数和对象清单。复查各组 Skew、插入延迟和时钟 DRV。核对面积、功耗和运行时间。检查放置与拥塞，再按项目阶段目标决定保留或回退。下一步[用 CTD 和 Worst Chain 查到具体接收脚](/lesson/03-60-innovus-lesson29/#topic-9)。
 
 ### 七、Clock DRV：Transition、Capacitance、Fanout 检查
 
@@ -588,7 +593,7 @@ report_clock_property [all_clocks] propagated
 ```
 或者在 `set_analysis_view` / 时序报告里确认 clock 是 propagated。
 
-**后果**：理想时钟下 hold 天然满足、setup 偏乐观。验出来的「全绿」毫无意义，实际问题全部留到 route 后才爆。
+**后果**　理想时钟模型可能漏掉实际分支到达差。即使理想时钟下 Hold 通过，传播后也要重查，理想模型本身也可能有违例。
 
 **记住**：**验收第一件事是确认「我验的是真实时钟」。**
 :::
@@ -596,7 +601,7 @@ report_clock_property [all_clocks] propagated
 :::pitfall 只在 setup view 下验，漏了 hold 的快角
 **现象**：setup 的 WNS/TNS 都达标，交付。
 
-**事实**：MMMC 里的 hold 通常在**快角**（FF）下查，而 setup 在慢角（SS）。两个是不同的 view。
+**事实**　快角常用于保持检查，慢角常用于建立检查。最差条件还与电压、温度、互连和时钟有关，实际要按项目规定的活动视图逐一验证。
 
 **后果**：慢角下完美，快角下 hold 大面积违例。因为快角单元延迟小，数据跑得更快、更容易冲掉 hold。
 
@@ -632,7 +637,7 @@ report_clock_property [all_clocks] propagated
 - 能列出 CTS 验收的七类项目及各自判据
 - 会确认当前时钟模型是 propagated 而不是 ideal
 - 能核对每棵树的 sink 数与预期一致（防漏树）
-- 知道 setup 查慢角、hold 查快角，必须逐 view 验
+- 能分别核对 Setup 和 Hold 的活动视图并逐项验收
 - 会用 PASS / WAIVER / NOT RUN 三种状态如实记录
 - 能判断结果属于「可进 route」还是「需返工」
 - 能整理出可交接的验收记录（含每项结论与已知风险）

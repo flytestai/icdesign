@@ -6,13 +6,13 @@ title: 第 31 课时｜CTS 异常综合排查实战
 en: Lesson 29: CTS Debugging Practice
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: 从最差路径追到相邻寄存器和门控检查，复算 Worst Chain 报告中的 9 ps，分清已知的时钟延迟和未知的调整窗口。
+summary: 复算 Worst Chain 报告里的 9 ps，对照 CCOpt 前后的原路径与当前最差链，在 CTD 区分时钟到达时间和 Setup Slack 着色。
 ---
 
 ## 第 31 课时｜CTS 异常综合排查实战 {#l31}
 
 :::note 本课实训
-- [跟做 · 从星号路径复算 9 ps，检查门控和相邻路径](/lesson/03-60-innovus-lesson29/#topic-9)
+- [CTD 读图 · 最晚到的接收脚，为什么还有充足余量？](/lesson/03-60-innovus-lesson29/#topic-9)
 - 主任务（建议实操 30–40 分钟）：CTS 故障复盘。
 - 交付：一次独立选因、证伪、修复或回退。
 - 跟做范围：只做一个分支；其余案例供轮换。
@@ -469,6 +469,38 @@ report_ccopt_worst_chain -check_type hold -file reports/chain_hold.rpt ;# 启用
 **练习**　如果中段 Setup 差 100 ps，捕获脚最多能晚 80 ps，发射脚又不能提前，单靠调时钟还差多少？答案是 20 ps。若报告只写 unknown，连 80 ps 这个前提都没有，应先补齐证据。回到[第 29 课拖动窗口](/lesson/03-58-innovus-lesson27/#topic-11)验证。
 
 参考 [Innovus 19.10 命令手册第 544 页](https://studylib.net/doc/26271566/innovustcr) 和 [Innovus 22.12 用户指南的 Worst Chain Reporting](https://studylib.net/doc/28620013/ugcom)。
+
+#### 4　完整 CCOpt 做完后，原来的最差链去哪了？
+
+回到[第 30 课 B 组教学数据](/lesson/03-59-innovus-lesson28/#topic-5)。假设起初最紧的是 HCLK 下两只寄存器之间的路径，末轮最紧的变成门控检查。优先确认两份报告的视图、路径组过滤、检查类型和时钟沿一致。组名变化只能提示要换检查对象，不能据此推断原路径已通过。
+
+1. **先找原路径。** 按优化前保存的起点、终点和视图重新报告，比较 Slack、Launch、Capture 和数据延迟。若对象改名或消失，先核对网表映射与时序例外。
+2. **再找当前最紧的链。** 在上面的当前报告中找星号路径。与 STA 最差路径对照，范围不同就先解释差异。CCOpt 完成后也可能有窗口字段未提供，不要把 unknown 补成 0。
+3. **最后看相邻段。** 检查这次调节有没有挤掉上游 Setup、下游 Setup 或本段 Hold 的余量。若端点属于门控分支，把使能检查和它带的寄存器一起带回报告。
+
+#### 5　CTD 的树高低不齐，如何判断好坏？
+
+:::fig ccopt-ctd-key.svg | CTD 读图练习，按教学数据绘制。三只脚属于同一棵 HCLK 树，纵向表示插入延迟，填色表示示例 Setup 余量。色阶只适用于本图。
+:::
+
+在 GUI 的 Clock 菜单打开 CCOpt Clock Tree Debugger。传统界面也可用下面的命令。先选定需要检查的树、平衡组和视图，确保对应时序已更新。
+
+```tcl
+ctd_win ;# 传统界面打开时钟树调试窗口，使用 Common UI 时从菜单进入
+```
+
+| 操作 | 回答的问题 | 本图的读数 |
+|---|---|---|
+| 用 Latency 纵轴找最晚脚 | 时钟走到哪里最久？ | C 为 520 ps |
+| 在 Color by 中找 Setup Slack，打开 Key 图例 | 哪只脚关联的建立余量最小？ | B 为 +9 ps，C 却有 +72 ps |
+| 选中 B，联动布局与时序报告 | B 为什么最紧？ | 查是数据慢、捕获早，还是门控检查在限制它 |
+| 换到保持检查，并回读组报告 | 同一调整是否伤到短路径或其他组？ | 这张 Setup 图没有 Hold 数据，必须另外查 |
+
+如果图中三只脚就是该组全部有效接收点，且统计口径相同，组内极差为 520 − 380 = 140 ps。它不能代替某条数据路径的 Local Skew。即使三只脚的 Setup 都通过，也要对照组目标、时钟边沿、负载和 Hold 结果。
+
+**换到 FCLK、SWCLKTCK、TRACECLKIN 再查一次。** 固定相同色阶再比较颜色。深浅由 Key 的数值范围决定，颜色一致可能只是落在同一档。若本机没有对应着色选项，沿树定位接收脚，再用 STA 报告读余量。窗口入口和着色功能可查 [Innovus 22.12 用户指南的 Clock Tree Debugger 章节](https://studylib.net/doc/28620013/ugcom)。
+
+**面试追问**　“用了 Useful Skew，还看 Skew 吗？”我会先按视图看 Setup、Hold 和关键路径，再查偏斜与插入延迟是否符合组目标。若一段时钟故意晚到，我会说明哪条路径获益、相邻路径付出多少，以及怎样验证门控和电气规则。
 
 ### 十、案例十：修复命令失败，如何读 Failed Reason
 

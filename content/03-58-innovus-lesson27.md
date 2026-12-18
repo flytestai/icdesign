@@ -6,12 +6,13 @@ title: 第 29 课时｜Clock Tree 优化：降低 Skew 与 Clock Power
 en: Lesson 27: Clock Tree Optimization
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: 沿最慢时钟分支区分线延迟和单元延迟，比较驱动、NDR 与功耗，再用两组 150 ps 案例练习 Useful Skew 和延迟窗口。
+summary: 从时钟树的延迟和偏斜出发，启动完整 CCOpt，固定 Useful Skew 力度，对比 1.0、1.5、2.0 三种插入延迟上限系数。
 ---
 
 ## 第 29 课时｜Clock Tree 优化：降低 Skew 与 Clock Power {#l29}
 
 :::note 本课实训
+- [启动 CCOpt · 分清优化力度和延迟上限，做三组对照](/lesson/03-58-innovus-lesson27/#topic-17)
 - [边看边算 · 同样调整 150 ps，F2 该提前还是推迟？](/lesson/03-58-innovus-lesson27/#topic-11)
 - 主任务（建议实操 25–35 分钟）：Skew / Latency / Power。
 - 交付：一个改动的 PPA 和 Setup/Hold 差分。
@@ -202,7 +203,7 @@ foreach clk [lsort [get_ccopt_clock_trees *]] { ;# 按树名排序，便于前�
 
 | 检查项 | 命令 | 看什么 |
 |---|---|---|
-| DRV | `report_ccopt_clock_tree` | transition / cap / fanout 是否超标 |
+| DRV | `report_ccopt_clock_trees` | transition / cap / fanout 是否超标 |
 | Latency | `report_clock_timing -type latency` | 实际 vs target |
 | Setup / Hold | `report_timing` | 时序是否收敛 |
 
@@ -627,14 +628,7 @@ cts-repeat-delay.png | ① F1 已到最早边界。② F2 还能往下，推迟 
 
 如果中段 Hold 只有 120 ps，调 150 会产生 −30 ps 的 Hold 违例。此时取 110 ps，中段 Setup 与 Hold 各剩 10 ps。若时钟窗口只允许调 80 ps，中段 Setup 仍差 20 ps，需要再优化数据路径。实际还要检查同一时钟脚的其他扇入、扇出和模式。[第 31 课用 Worst Chain 找限制](/lesson/03-60-innovus-lesson29/#topic-9) · [第 33 课同时调两个时钟脚](/lesson/03-62-innovus-lesson31/#topic-6)
 
-#### 工程设置 · 限制插入延迟增长
-
-```tcl
-get_ccopt_property auto_limit_insertion_delay_factor ;# 记录本机当前值，再决定是否做对照实验
-set_ccopt_property auto_limit_insertion_delay_factor 1.2 ;# 仅在试验副本中设置示例比例，比较重跑后的窗口与时序
-```
-
-这个比例约束插入延迟的自动上限，不表示每个接收脚都能推迟 20%。窗口过窄时，先找出是哪项限制生效。对照 [Innovus 19.11 用户指南的窗口示例](https://qn1-next.xuetangonline.com/17315629791804.pdf#page=511)核对。
+**继续上机**　窗口还有多大，取决于初始树、平衡组和接收脚的共同限制。[用同一个 Pre-CTS 库跑三组 Auto Limit 试验](/lesson/03-58-innovus-lesson27/#topic-17)，再回到这里解释哪一边的窗口先受限。
 
 ### 十一、Clock Power 优化：减少不必要的电容和缓冲
 
@@ -1023,3 +1017,94 @@ puts "CCOPT CLOCK TREE OPTIMIZATION FINISHED: $run_id"
 - 会做优化前后的四项对比（skew/latency/buffer/area）
 - 能按三步排查 latency 超标
 :::
+
+### 十六、启动完整 CCOpt · 三次试验只改一个系数
+
+**先做一个判断。** 如果把系数从 1.5 调到 2.0，所有寄存器的时钟都会变晚吗？不会。这个值给优化器更多延后时钟的空间。是否用得上，要看关键路径、相邻余量和各接收脚的限制。
+
+#### 第一步　分清三个设置
+
+| 要回答的问题 | 传统界面示例 | 如何理解 |
+|---|---|---|
+| 允许使用 Useful Skew 吗 | `setOptMode -usefulSkew true` | 总开关。打开后，内层设置仍可能限制调度 |
+| 优化器投入多少工作 | `setOptMode -usefulSkewCCOpt standard` | 控制 CCOpt 的调节力度。本次固定用 standard |
+| 时钟最多能往后调到哪里 | `auto_limit_insertion_delay_factor` | 参与计算自动插入延迟上限。用它做三组对照 |
+
+旧讲义写的是 `setOptMode -usefulskewCTS true`。不同版本、界面和项目封装的选项会变，先查 `man setOptMode`。本课以传统界面 19.11 为例，不把两种写法叠加。完整流程运行 `ccopt_design`，只建树的 `ccopt_design -cts` 是另一条路线。
+
+#### 第二步　算清 Auto Limit 到底限制谁
+
+假设工具初步计算出的全局最大插入延迟为 **400 ps**。忽略更具体的组和接收脚限制，先用“初始最大值 × 系数”估算上限。
+
+:::fig ccopt-auto-limit.svg | 教学示意。三次计算共用 400 ps 的基准。白点标出某个原本 320 ps 的接收脚，条形右端表示示例上限。
+:::
+
+| 试验 | 系数 | 简化上限 | 这只脚从 320 ps 到上限还有多少空间 |
+|---|---:|---:|---:|
+| A | 1.0 | 400 ps | 80 ps |
+| B | 1.5 | 600 ps | 280 ps |
+| C | 2.0 | 800 ps | 480 ps |
+
+这解释了两个常见疑问。**1.0 仍允许一部分脚往后调**，因为它们原来比最大值早。**1.5 也不代表每只脚各自乘 1.5**。假如这只脚自身窗口只允许晚 40 ps，三组最多也只能用这 40 ps。目标偏斜、各组上限、可用单元和布线还会改变实际结果。
+
+19.11 手册中此全局属性默认值为 1.5。这里的 1.0、1.5、2.0 是实验取点，不能直接命名为 low、medium、high。若要测试优化力度，再做另一组实验，固定系数只改变 `-usefulSkewCCOpt`。可对照 [自动上限说明](https://qn1-next.xuetangonline.com/17315629791804.pdf#page=495) 和 [力度选项](https://qn1-next.xuetangonline.com/17315629791804.pdf#page=575)。
+
+#### 第三步　给三次运行准备相同的输入
+
+在原始 Pre-CTS 库上留一个只读检查点。用三份独立工作目录，原始网表、摆放、库、RC、SDC、活动视图、时钟树约束、工具版本与运行资源保持一致。每次从这个检查点重新启动，不能把 A 做好的树带进 B。
+
+**可选的压力试验。** 如果原设计余量很大，可另建练习用的约束集。例如只把 HCLK 周期从 1.00 ns 调成 0.95 ns，其他条件不变。同沿单周期路径可用时间先减少 50 ps。也可另做一轮增加 Setup Uncertainty 的试验。不要在 A、B、C 之间换 SDC，也不要把压力约束当成交付约束。
+
+下面只演示如何在独立副本中更新一个模式。先准备好该模式所需的**完整、有序** SDC 清单，包括公共约束、接口、生成时钟和例外。若工程由 viewDefinition 统一加载，优先在副本里修改对应的文件清单并重新初始化，跳过下面这个替换示例。
+
+```tcl
+proc loadPracticeSdc {mode files} { ;# 只在练习副本中替换已核准模式的完整约束清单
+    if {$mode eq "" || ![llength $files]} {error "先填写模式和完整文件清单"} ;# 空值不允许修改
+    if {[lsearch -exact [all_constraint_modes -active] $mode] < 0} {error "模式未激活"} ;# 防止错选模式
+    foreach f $files { ;# 逐一检查，保持工程原有读取顺序
+        if {![file isfile $f] || ![file readable $f]} {error "无法读取 $f"} ;# 缺文件则停止
+    } ;# 所有文件都能读取后再更新
+    update_constraint_mode -name $mode -sdc_files $files ;# 重新绑定该模式，可能清除已有交互约束
+    report_analysis_views ;# 核对所有相关模式、角和活动视图
+    report_clocks ;# 检查 HCLK、FCLK 的周期和生成时钟关系
+} ;# 定义过程，不自动改变数据库
+# loadPracticeSdc func {common.sdc func_stress.sdc io.sdc} ;# 按工程清单修改后，才在副本中调用一次
+```
+
+`set_interactive_constraint_modes` 选择后续交互命令要写入的模式。直接在所有活动模式中 source 一份完整新 SDC，可能叠加旧定义或误改测试模式。更新模式还可能清掉已有交互约束，先把需要保留的设置写入受控脚本，再核对其他模式。[Cadence 对 MMMC 交互约束的说明](https://community.cadence.com/cadence_blogs_8/b/di/posts/how-to-purge-interactive-constraints-in-mmmc-mode)
+
+#### 第四步　启动一轮完整 CCOpt
+
+先确认项目已经加载匹配本轮 SDC 的 Clock Tree Spec、库单元、布线规则和活动 Setup/Hold 视图。若换过 SDC，按工程流程重新生成相关定义。下面各段在同一轮会话内依次使用。先跑 A，下次恢复原库后再把 A 改为 B 或 C。
+
+```tcl
+set trial A ;# 每次只选一组，其他两组分别从同一个 Pre-CTS 检查点启动
+set factor [dict get {A 1.0 B 1.5 C 2.0} $trial] ;# 按组取值，避免手改时把名称和数值配错
+set out [file join reports ccopt_$trial] ;# 为本组准备独立报告目录
+if {[file exists $out]} {error "本组目录已存在，请换新运行目录"} ;# 避免覆盖上一轮证据
+file mkdir $out ;# 创建本轮目录
+report_analysis_views ;# 对照预期 Setup 和 Hold 视图清单
+report_clocks ;# 核对周期、波形和有效时钟
+setOptMode -usefulSkew true ;# 在本例传统界面打开总开关
+setOptMode -usefulSkewCCOpt standard ;# 三组固定相同力度，先设置力度再设置上限
+puts [get_ccopt_property auto_limit_insertion_delay_factor] ;# 读取本机原值，帮助页不能代替取值
+set_ccopt_property auto_limit_insertion_delay_factor $factor ;# 只改变自动上限系数
+set actual [get_ccopt_property auto_limit_insertion_delay_factor] ;# 回读配置
+if {![string is double -strict $actual] || $actual != $factor} {error "上限系数未生效"} ;# 取值异常先排查
+puts [list $trial $actual $out] ;# 让日志能对应到试验编号和目录
+ccopt_design -check_prerequisites ;# 检查时钟树配置并人工审核警告
+```
+
+看到预检通过后再执行下一段。观察程序是否真正进入时钟树综合，关注实际使用的视图、目标、跳过步骤的原因和运行耗时。讲义提到的约 20 分钟只适用于当时的设计和机器。
+
+```tcl
+ccopt_design ;# 执行本轮完整 CCOpt，保留本次运行日志
+saveDesign [file join $out post_ccopt.enc] ;# 保存本轮建树结果，便于复查相同端点
+report_ccopt_clock_trees -file [file join $out trees.rpt] ;# 检查树结构、驱动数量和电气约束
+report_ccopt_skew_groups -summary -file [file join $out groups.rpt] ;# 记录各组实际延迟和偏斜
+report_ccopt_worst_chain -file [file join $out chain.rpt] ;# 保存当前最差链，与原来的链分别对照
+timeDesign -postCTS -expandedViews -outDir [file join $out setup] ;# 对照本轮各视图的建立检查
+timeDesign -postCTS -hold -expandedViews -outDir [file join $out hold] ;# 单独保存保持检查，尚未执行修复
+```
+
+**交付练习。** 每个目录保存配置、日志、数据库和报告，另记运行时间、时钟单元面积、功耗估算条件以及未通过项目。先去[第 30 课读阶段 Summary 和 Hold 报告](/lesson/03-59-innovus-lesson28/#topic-5)，再到[第 31 课对照原链、当前最差链和 CTD](/lesson/03-60-innovus-lesson29/#topic-9)。
