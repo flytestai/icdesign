@@ -14,7 +14,7 @@ summary: 核对二分频、门控和 MUX 的模式关系，在单个引脚练习
 :::note 本课实训
 - 主任务（建议实操 30–40 分钟）：多时钟与门控故障。
 - 交付：单一失败 Mode 的复现、修复和邻域验证。
-- [实操 · Clock Tree Graph 和 Skew Group 共用 MUX 分支](/lesson/03-56-innovus-lesson25/#topic-10)
+- [实操 · MUX 共用分支与 MMMC CTS 视图检查](/lesson/03-56-innovus-lesson25/#topic-10)
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
 
@@ -358,7 +358,7 @@ set_case_analysis 1 [get_ports sel_div]
 
 **不要直接照抄** 这是用于理解的特定拓扑示例。真实设计应先让 create_ccopt_clock_tree_spec 从活动 SDC / MMMC 约束自动生成规格，再检查是否需要人工调整。
 
-### 十、Clock Tree 和 Skew Group，为什么一个 CK 会出现在两个组里？
+### 十、共享时钟分支与 MMMC CTS，哪些视图真正参与了优化？
 
 **先用两支笔读图。** 第一支沿金属线走，圈出真实存在的驱动器、MUX 和 CK。第二支按当前的时钟来源，把需要一起比较到达时间的脚圈成一组。第一支画出物理连接，第二支画出平衡要求。
 
@@ -397,6 +397,70 @@ cts-groups-source.png | ① 蓝色底图覆盖时钟网络。② 红、绿两组
 **模式与组的区别。** MMMC 中，约束模式决定时钟及例外，延迟角决定库和互连条件，分析视图把两者配对。一个视图可以有多个组，一个脚也可能属于多个组。不能假定软件一定会把 MUX 移到某个最优位置。专做 CTS 与完整 CCOpt 对数据路径的处理也有区别，见[第 22 课的模式选择](/lesson/03-51-innovus-lesson20/#topic-2)。
 
 [继续看两份报告](/lesson/03-57-innovus-lesson26/#topic-6) · [Innovus 19.11 的时钟树图与平衡组说明](https://qn1-next.xuetangonline.com/17315629791804.pdf#page=499)
+
+#### MMMC CTS 实操　定义过的角，本轮都用到了吗？
+
+**用三张清单回答。** 先看工程有哪些分析视图，再看哪几项真的参加 Setup 和 Hold，最后核对 CTS 在哪些延迟角上设置了目标。只看到一串很长的名字，不能说明每一项都被优化了。
+
+一个模式说明芯片正在做什么，例如功能或扫描。一个延迟角决定采用的库、工艺、电压、温度与互连模型。一个分析视图把模式和延迟角配成一对。只有功能模式的设计，也能因为电压、温度和 RC 不同而拥有很多视图。MMMC 用来覆盖不同工作条件，也可能暴露单角遗漏的问题。
+
+| 读原图中的名字 | 按这一工程的命名习惯拆开 |
+|---|---|
+| `func_ss_typical_max_0p765v_m40_cworst_m40` | 功能模式、SS 库、0.765 V、−40 °C、Cworst 相关互连条件 |
+| `func_ff_typical_min_0p935v_125c_cbest_125` | 功能模式、FF 库、0.935 V、125 °C、Cbest 相关互连条件 |
+
+`cworst` 与 `rcworst` 可能指不同提取条件。工艺、电压和温度来自库配置，互连模型要查 RC Corner。不要仅凭名字认定电阻与电容同时最大，或者认为 SS 一定控制所有 Setup 路径。
+
+:::figset 对照原图 6～8 · 从全部视图到本轮启用清单
+sg-read-views.png | ① 全部候选视图中可见多种电压。② 同一温度还有不同 RC 条件。|56,12 78,49
+sg-read-before.png | ① 更新前 Setup 列表一项。② Hold 列表一项。|23,35 24,83
+sg-read-after.png | ① 更新后先读 Setup 命令及换行的输出。② 再找 Hold 命令和它的输出。|18,9 21,50
+:::
+
+:::fig sg-view-check.svg | 先列出已定义视图，再看实际参与 Setup、Hold 的视图，最后回读延迟角目标。用缩写展示，真实视图名见上表。
+:::
+
+#### 先记录基线，再换视图
+
+```tcl
+set views [all_analysis_views] ;# 取得工程已经定义的所有分析视图
+foreach v $views {puts $v} ;# 每行打印一个名称，puts 使用小写
+set setupBefore [all_setup_analysis_views] ;# 保存更新前的 Setup 名单
+set holdBefore [all_hold_analysis_views] ;# 保存更新前的 Hold 名单
+puts "Setup ([llength $setupBefore]): $setupBefore" ;# 核对数量与具体名字
+puts "Hold ([llength $holdBefore]): $holdBefore" ;# 拿另一张表对照，不要按屏幕换行计数
+```
+
+原图从一项 Setup、一项 Hold 扩大到两张多视图清单。练习时从同一份 Pre-CTS 副本开始，按项目签核矩阵选择视图。先审阅项目已有的更新脚本，或在练习库显式指定清单，二选一。下面的变更命令默认注释，脚本路径和示例名都要先核实。
+
+```tcl
+# source ./scripts/update_all_analysis_view.tcl ;# 方式一，确认文件可信且属于本项目后再加载
+# set_analysis_view -setup {func_ss func_tt} -hold {func_ff func_tt} ;# 方式二，替换为真实视图名后设置两张名单
+set setupAfter [all_setup_analysis_views] ;# 重新查询活动 Setup 视图
+set holdAfter [all_hold_analysis_views] ;# 重新查询活动 Hold 视图
+puts "Setup now: $setupAfter" ;# 检查原有必选项是否保留
+puts "Hold now: $holdAfter" ;# 核实快速条件没有误填到另一张表
+```
+
+**更新名单后别急着建树。** 查清已有 Spec 和分组是否仍覆盖这些模式。若新增了模式或修改了时钟定义，在干净副本上按项目流程更新并复核规范。不能在原会话反复加载同一份 Spec。
+
+#### 60 ps 的两个目标，各管什么？
+
+`target_max_trans` 管边沿切换耗时，`target_skew` 管同组接收点的平衡目标。两个值恰好都是 60 ps，物理含义完全不同。传统 CCOpt 部分按角属性省略作用范围时只设置主延迟角，不能由此推断工具永远只分析第一项 Setup 视图。
+
+```tcl
+get_ccopt_property -help target_max_trans ;# 核对本版支持的作用范围及单位
+get_ccopt_property -help target_skew ;# 先确认当前 CTS 模式是否使用这个目标
+# set_ccopt_property target_max_trans -delay_corner * 60ps ;# 仅当练习库各角确实共用转换目标时启用
+# set_ccopt_property target_skew -delay_corner * 60ps ;# 独立 CCOpt-CTS 的课堂平衡目标，不是通用签核值
+# get_ccopt_property target_max_trans -delay_corner SetupDC -late ;# 换成实际延迟角，读回 late 侧设置
+# get_ccopt_property target_skew -delay_corner HoldDC -early ;# 同样核实另一个角的 early 侧
+ccopt_design -check_prerequisites ;# 比较本轮预检和原基线，定位未覆盖的角与冲突
+```
+
+星号扩大属性设置范围，不会自动激活视图。不同角若有不同预算，逐角设定并读回，检查更具体的组、树段和引脚配置。完整 CCOpt 的平衡策略还要结合数据路径，不能仅凭写入了 60 ps 宣布目标达成。
+
+**验收。** 每个必选视图记下模式、Delay Corner、Setup 或 Hold 用途、实际读回的目标、预检结果与建树后的偏斜和违例数。只在相同视图里比较两次运行。[第 28 课继续读取 HCLK 报告](/lesson/03-57-innovus-lesson26/#topic-5) · [Innovus 19.11 延迟角属性说明](https://qn1-next.xuetangonline.com/17315629791804.pdf#page=542)
 
 ### 十一、Clock Tree Spec：推荐自动生成，再按需修正
 
@@ -588,6 +652,7 @@ puts "MULTI-CLOCK CTS REVIEW FINISHED: $run_id"
 :::
 
 :::quiz
+定义了十几个视图，再把目标设到所有延迟角，就能证明所有视图都参加 CTS 吗？|不能。查活动 Setup 和 Hold 清单、每个角的有效属性和本轮预检与结果报告。
 共享段加长 20 ps，为什么 SG1 和 SG2 的偏斜往相反方向变化？|两个组的独用分支一个晚到，一个早到。让共享接收脚一起晚到，它们会靠近前者、远离后者。
 一个点不需要参与延迟平衡，是否应该直接将它从时钟树排除？|先确认是否仍需按时钟处理电气约束，以及是否要追到下游。不平衡、停止追踪和完全排除是不同选择。
 MUX 输出只选一个时钟，能直接把两个源时钟全局互斥吗？|先检查 MUX 外是否还存在有效交互。按模式和实际互斥范围约束，切换安全也需单独验证。
@@ -597,6 +662,7 @@ SE 选择 D 时，一定是正常工作模式吗？|不一定。典型扫描捕�
 :::
 
 :::check
+- 能核对工程视图、活动视图和不同延迟角上的 CTS 目标
 - 能区分扫描移位与捕获，并解释为什么 SE 不能代替门控测试使能检查。
 - 能解释芯片为什么需要多个时钟域
 - 能写出 create_generated_clock 并指明源时钟与分频关系

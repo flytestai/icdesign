@@ -14,7 +14,7 @@ summary: 上一课学会看 Clock Tree 报告，本课把数字变成动作。�
 :::note 本课实训
 - 主任务（建议实操 25–35 分钟）：Skew / Latency / Power。
 - 交付：一个改动的 PPA 和 Setup/Hold 差分。
-- 跟做范围：同一次只动一个主要参数。
+- [读懂 CTS_ccl、CTS_cdb、CTS_cex 和 Refresh CTS](/lesson/03-58-innovus-lesson27/#topic-14)
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
 
@@ -684,9 +684,64 @@ set_ccopt_property balance_mode cluster
 
 **非常重要** 如果已经完成 CTS，不要在唯一 Post-CTS 数据库上盲目重新运行 CTS。调优试验应从正确的 Pre-CTS Checkpoint 或项目指定的可恢复分支开始。
 
-### 十三、优化前后 QoR 对比：不能只看 Skew
+### 十三、读 CTS 驱动器前缀，安全重跑并对比 QoR
 
 **跟做提示**　固定视图和统计范围，把两版偏斜、延迟、缓冲数量、功耗、建立与保持余量并排写下。先圈新违例，再说明得到的改善能否覆盖修复代价。
+
+#### 先认出是谁插的 Buffer
+
+在[第 28 课的 HCLK 路径](/lesson/03-57-innovus-lesson26/#topic-5)里，前几级有 `CTS_cdb`，后面多次出现 `CTS_ccl`。先读实例名，再读旁边的 Lib cell。前者提示工具为什么创建或保留它，后者告诉你用了哪款库单元。
+
+```tcl
+show_ccopt_cell_name_info ;# 输出本版 CCOpt 的命名说明，按中间的代码查来源
+```
+
+| 常见名字 | 从名字能读出什么 | 调整前先核实 |
+|---|---|---|
+| CTS_ccl | 聚类时为满足 Slew 目标创建的驱动 | 看输入边沿、下游电容和最远支路 |
+| CTS_cdb | 为平衡时钟延迟而加的驱动 | 看组内早晚分支和与它共享的路径 |
+| CTS_cex | 时钟树中已有且工具不能移除的单元 | 查原始网表、保护属性和工程用途 |
+
+工程可以改前缀，工具也可能在优化后调整驱动尺寸。`ccl` 能说明创建背景，不能证明当前仍有违例。`cdb` 也不等于可以删除的多余延迟。具体含义查 [Innovus 19.10 命令参考第 565 页](https://studylib.net/doc/26271566/innovustcr)。
+
+#### Refresh CTS　想比较两套参数，先选对起点
+
+**做公平的 A/B 实验。** 从同一个通过检查的 Pre-CTS 数据库分别启动 A、B。A 沿用当前参数，B 只改一个目标，各自保存日志和报告。能否在同一个进程内重载，由项目的恢复流程决定。若上一轮是完整 CCOpt，数据通路也可能变过，单删时钟缓冲器不会还原原始布局。
+
+**想研究拆树过程。** 另存一份一次性实验副本，保留原数据库和原有保护清单。先查哪些对象存在，再判断是否允许修改。下面第一段只查询对象并改变 GUI 的选择，不解除任何设计保护。
+
+```tcl
+set drivers [get_ccopt_clock_tree_cells *] ;# 列出当前树的单元，不能假设全是新插入的驱动
+set clockNets [get_ccopt_clock_tree_nets *] ;# 列出时钟网络，保留原名以便前后对比
+puts "Cells=[llength $drivers] Nets=[llength $clockNets]" ;# 核实数量，空结果时先查树定义
+deselectAll ;# 清除无关选择
+if {[llength $drivers]} {selectInst [lindex $drivers 0]} ;# 抽查一个实例，核对来源和状态
+if {[llength $drivers]} {puts [dbGet selected.pStatus]} ;# 查看该单元是否被固定
+if {[llength $drivers]} {puts [dbGet selected.isDontTouch]} ;# 查看是否禁止优化
+deselectAll ;# 切换选择类型前先清空
+if {[llength $clockNets]} {selectNet [lindex $clockNets 0]} ;# 只抽查一根时钟网
+if {[llength $clockNets]} {puts [dbGet selected.wires.status]} ;# 查看已有线段的状态
+deselectAll ;# 恢复空选择
+```
+
+**读懂旧脚本的四个动作。** 下面只作逐行解读，保留注释。若把全树选中后一次性操作，原来受保护的实例、宏时钟、电源域边界或人工固定的走线也可能受影响。
+
+```tcl
+# dbSet selected.pStatus placed ;# 对已审核的实例解除固定位置，后续布局可能移动它
+# dbSet selected.isDontTouch false ;# 取消所选对象的优化保护，作用取决于选的是实例还是网
+# dbSet selected.wires.status unknown ;# 改所选网络线段的状态，不等于删除金属或恢复过孔
+# delete_clock_tree_repeaters ;# 在允许拆树的实验副本上移除可删除的时钟缓冲器与反相器
+```
+
+传统 19.10 命令默认保留受 fixed 或 dont_touch 保护的中继单元。先把保护全部清掉会失去这一层保障。不要为了让 CTD 看起来干净就强制删除。删除中继也不会自动清空 Spec、SDC、门控单元或恢复原始数据路径。
+
+:::figset 查看原图 5 · 清理后该怎么查
+sg-read-refresh.png | ① 从上方找根。② 比较残留分支。③ 追到末端。图中仍能看见连接，单张截图无法证明已经恢复到 Pre-CTS。|21,11 60,37 79,84
+:::
+
+**重建前的停点。** 重新打开 CTD，对照前后驱动器清单、保护属性、线与过孔状态、时钟源、Sink 集合和活动视图。原有保护缺失或无法说明残留连接时，回到原始检查点。通过预检后再按第 22 课选定的一个模式建树。
+
+#### 比较两轮结果
 
 :::fig stage3-l27-10.png | 图 10：优化前后多个 QoR 指标的对比示意，所有数值均为虚构教学数据。
 :::
@@ -931,11 +986,13 @@ puts "CCOPT CLOCK TREE OPTIMIZATION FINISHED: $run_id"
 
 
 :::quiz
+删除时钟中继单元后能直接把它当成初始数据库吗？|不能。原始门控、布线状态、约束与数据路径可能已经改变。正式 A/B 对比从同一个干净检查点开始。
 两版时序都通过，怎样公平地比较时钟功耗？|用相同频率、电压、活动条件和统计范围比较，再核对时钟单元与时钟网各占多少，避免把测试条件变化当成优化收益。
 只想验证早期树对拥塞的影响，怎样选两组？|两组都关 Pre-CTS Useful Skew，其他条件保持相同，只切换 ECF，再看同一区域的时钟资源、溢出与正式 CTS 后结果。
 :::
 
 :::check
+- 能区分驱动器来源、拆树实验和可复现的重跑
 - 能说出三个优化目标及其冲突关系，懂得做取舍
 - 能诊断 skew 超标属于「分支太长」「分配不均」「个别 sink 远」还是「约束不合理」
 - 会根据诊断结果选加 buffer / 调 target / bound sink / 改目标

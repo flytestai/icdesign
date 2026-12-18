@@ -14,6 +14,7 @@ summary: 核对偏斜组、公共点、CPPR 和建树前后的时钟预算。把
 :::note 本课实训
 - 主任务（建议实操 25–35 分钟）：CTS 报告定位。
 - 交付：一个异常 Sink 的树结构、Skew Group 与 Latency 对照。
+- [读 Skew Group Report 并追到 HCLK 最慢的 CK](/lesson/03-57-innovus-lesson26/#topic-5)
 - [展开五类时钟树违例和直方图](/lesson/03-57-innovus-lesson26/#topic-6) · [三维延迟图](/lesson/03-57-innovus-lesson26/#topic-8)
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
@@ -149,33 +150,100 @@ cts-launch-source.png | ① UFF0 的 CK 是发射端。② 数据从 Q 经过组
 
 **复核顺序。** 在同一分析视图中固定起终点和参考沿，分别找出两条时钟支路、最后公共点、CPPR 修正、Uncertainty 和最终 Slack。公共段若被同一次分析按不同早晚延迟计算，CPPR 可消除符合条件的重复悲观量。它不等于抖动，也不会替你删除重复设置的 SDC 预算。[公共时钟路径悲观量说明](https://docs.amd.com/r/en-US/ug906-vivado-design-analysis/Clock-Pessimism-Removal)
 
-### 五、report_ccopt_skew_groups：读取 Skew Group 报告
+### 五、从 HCLK/func 的 66.7% 追到具体接收脚
 
-:::fig stage3-l26-4.png | 图 4：Skew Group Summary 的字段位置示意，全部数字均为虚构教学数据。
-:::
-
-先核实报告头的模式、角和时间单位，再圈出该组的最早、最晚接收脚。摘要用于快速定位，完整报告用于回查具体路径。
+**这组时钟哪里不齐？** 先看组里有谁，再看分布，最后查最早和最晚的引脚。以下使用 Innovus 传统命令界面。报告列可以配置，找不到某一张表时，先检查版本、输出选项和报告头。
 
 ```tcl
-file mkdir reports ;# 在本轮目录准备输出位置
-report_ccopt_skew_groups -summary -file reports/ccopt_skew_groups_summary.rpt ;# 先查各组摘要
-report_ccopt_skew_groups -file reports/ccopt_skew_groups.rpt ;# 保留完整平衡组报告
+file mkdir reports ;# 在本轮独立目录准备输出位置，避免覆盖上一版
+report_ccopt_skew_groups -summary -file reports/ccopt_skew_groups_summary.rpt ;# 先查摘要，确定需要追的组
+report_ccopt_skew_groups -file reports/ccopt_skew_groups.rpt ;# 保存完整报告，供回查具体路径
 ```
 
-#### 5.1 报告中重点看哪些字段？
+#### 第一步　Skew Group Structure，核对成员
 
-| 字段 | 含义 | 检查重点 |
-|---|---|---|
-| Active Sinks | 当前组有效 Sink 数量 | 是否漏掉或多出 Sink |
-| Min ID | 最小 Insertion Delay | 最早到达的 Sink |
-| Max ID | 最大 Insertion Delay | 最晚到达的 Sink |
-| Avg ID | 平均 Insertion Delay | 整体延迟水平 |
-| Skew | 组内时钟偏差 | 是否达到目标 |
-| Target Skew | 目标 Skew | 是否有 * 标记未满足 |
+在本轮报告中搜索 `HCLK/func`。Sources 是计算这个组内延迟的起点。Constrained Sinks 是受这组平衡约束管理的接收点。Ignore Sinks 是在该组被忽略的点，它们仍可能在物理时钟网上，或被别的组使用。
 
-Cadence 报告中的星号 * 表示相应的 Insertion Delay Target 或 Skew Target 未满足。报告还会列出 Min / Max 路径 ID 和对应 Sink Pin。
+| 组名 | Sources | Constrained Sinks 原字段 | Ignore Sinks |
+|---|---|---|---|
+| FCLK/func | 1 | `1,1101,0` | 0 |
+| HCLK/func | 1 | `1,2380,0` | 0 |
+| SWCLKTCK/func | 1 | `1,327,0` | 0 |
+| TRACECLKIN/func | 1 | `1,93,0` | 0 |
 
-**报告语义** report_ccopt_skew_groups 使用 CCOpt-CTS 引擎相同的时序模型；若要查看 STA Timing Clock 的报告，应结合 report_clock_timing / timeDesign 报告，而不是把两类报告混为一谈。
+截图中间一栏有多段数字。请保留分隔符，先在完整日志中查列说明，再与实际接收脚名单核对。不能去掉逗号当成一个大整数，也不能把中间的 2380 直接当成后面百分比的分母。
+
+:::figset 对照原图 1、2 · 看组名和窗口
+sg-read-structure.png | ① 找 HCLK/func。② 记录接收点原字段。③ 查 Ignore 列。|13,70 62,70 87,70
+sg-read-window.png | ① 找同名组。② 先读覆盖率。③ 再读右侧三项。|35,36 17,47 74,47
+:::
+
+#### 第二步　Skew Group Summary，分清目标和结果
+
+| 字段 | 读它时问什么 |
+|---|---|
+| Skew Target / Target Type | 目标是多少？Ignore 表示该项被忽略，Auto Computed 由工具计算，Explicit 由配置明确指定 |
+| Skew | 本行的实际偏斜是多少？按当前列定义与目标比较，目标未达到时留意星号和表注 |
+| Min / Avg / Max ID | ID 在这里指 Insertion Delay，分别是最小、平均和最大插入延迟 |
+| Std.Dev.ID | 全组插入延迟围绕平均值分得有多散？单位与延迟相同。它是插入延迟的标准差 |
+| Skew Window Occupancy | 用目标偏斜做窗口宽度，移动这个窗口，最多能装进多少比例的接收点？ |
+
+**截图高清重排。** 下表按课堂笔记把括号三项读作窗口内最小、平均和最大延迟。截图裁掉了列头与单位，使用时先与本版完整报告对齐。尤其不能把窗口内的最大值当成全组最晚值。
+
+| 组名 | 窗口覆盖率 | 窗口三项原值 |
+|---|---:|---|
+| FCLK/func | 100% | 0.198 / 0.225 / 0.249 |
+| HCLK/func | 66.7% | 0.422 / 0.455 / 0.488 |
+| SWCLKTCK/func | 80.1% | 0.204 / 0.229 / 0.262 |
+| TRACECLKIN/func | 100% | 0.048 / 0.055 / 0.061 |
+
+HCLK/func 最密集的窗口仍只覆盖约三分之二。剩下的脚可能在左边早到，也可能在右边晚到。要看全组极值和分布才知道往哪边查。用 0.488 减去 0.422 得到 0.066，这是这两项显示值的差。仅凭这两个数推不出全组偏斜、配置的窗口宽度或有多少条数据路径违例。
+
+:::fig sg-window-lab.svg | 用六个接收点练习。两组的平均值和极差相同，分布却不同。练习数据独立构造，不能用来反推截图的实际成员。
+:::
+
+**先自己试。** 取 60 ps 的窗口。第一组可从 428 ps 覆盖到 488 ps，包含四个点，4 ÷ 6 ≈ 66.7%。第二组左右各挤着三个点，最多只能覆盖三个。即使平均值和两端极值一样，第二组数据离平均值更远，标准差也更大。只改窗口宽度不会改变任何一条线的物理延迟。
+
+#### 第三步　Min/Max Path Pins，锁定一只 CK
+
+先找这一行的 Timing Corner、组名和最早、最晚路径的起终点，再回到完整报告搜索接收脚。下面以截图的 HCLK/func 为例。把 `dc` 替换为本工程实际 Delay Corner 名，保留大小写和下划线。这个例子中的 `0p765v` 和 `m40` 都是名称的一部分。
+
+```tcl
+set sg HCLK/func ;# 指定要追踪的平衡组
+set dc ss_typical_max_0p765v_m40_cworst_m40 ;# 示例延迟角，先与实际输出核对
+set clockPath [get_ccopt_skew_group_path -skew_group $sg -delay_corner $dc -check_type setup -delay_type late -longest] ;# 固定条件，取最大延迟路径的有序引脚列表
+if {![llength $clockPath]} {error "Empty clock path: $sg $dc"} ;# 没有路径就停止，检查组名和分析条件
+set max_pin [lindex $clockPath end] ;# 最后一个元素是这条路径的接收脚
+puts "Sink = $max_pin" ;# 与 Min/Max Path Pins 表中的名字交叉核对
+report_ccopt_skew_groups -skew_groups [list $sg] -to [list $max_pin] -delay_corners [list $dc] -late -file reports/HCLK_late.rpt ;# 限定组、接收脚、角和分析侧，写出明细
+```
+
+取最短支路时，在相同条件下把 `-longest` 换成 `-shortest`。查询一条路径用单数 `-delay_corner`，报告支持多个角，用复数 `-delay_corners`。`-late` 是开关，不能直接把角名写在它后面。若按视图筛选，使用 `-views` 代替 `-delay_corners`，不要同时传。最后对照报告头确认确实读的是 `setup.late` 那一段。
+
+#### 第四步　跟着 0.513 ns 读一条时钟路径
+
+:::fig sg-trace-delay.svg | 原图第 3 张的可读节点。按 Arrival 画出到达时间，省略若干中间行。蓝色标记驱动，绿色标记门控与最终接收脚。
+:::
+
+:::figset 对照原图 3 · 在明细里读 Incr 与 Arrival
+sg-read-trace.png | ① 看条件和起终点。② 对比本段增量与累计到达。③ 核对最后一行 CK。|34,4 39,29 45,95
+:::
+
+这条记录从 HCLK 到 `write_buff_reg_23_/CK`。Incr 是当前一步增加的延迟，Arrival 是走到这里的累计时间，不能把所有 Arrival 再加一次。末段门控输入约 0.423 ns，输出约 0.512 ns，跨门控增加约 89 ps。再走约 1 ps 到最终 CK，累计 **0.513 ns，也就是 513 ps**。它描述时钟走了多久，不代表该路径违反了 513 ps。
+
+截图里的 0.488 与这里的 0.513 可以同时出现。先核实两张图的组、角、单位与统计范围。只有这些都对得上，才能进一步判断该脚是否落在窗口之外。不要把两数相减就当作违例值。
+
+#### 为什么指定一个脚，还能看到好几条记录？
+
+| 维度 | 它区分什么 |
+|---|---|
+| Setup / Hold | 当前是哪种时序检查 |
+| Early / Late | 当前使用哪一侧的延迟模型 |
+| Min / Max Clock Path | 在已经选定的条件里，比较到达路径的最小值和最大值 |
+
+`setup.early` 表示建立检查相关的 early 时钟计算。常规同沿 OCV 建立检查通常用晚发射、晚数据、早捕获，保持检查通常相反。不能把整条时钟路径一律当成 early。`setup.late` 也能有 min 和 max 两条记录。PathID 是记录编号，报告条数由活动视图、可用条件、路径和筛选项决定。看到 8 不能推出每个脚固定有八条。
+
+**收尾。** 沿着慢支路认出 `CTS_ccl` 和 `CTS_cdb` 后，去[第 29 课核对驱动器来源](/lesson/03-58-innovus-lesson27/#topic-14)。窗口定义参考 [Innovus Stylus Common UI 22.12 用户指南](https://studylib.net/doc/28620013/ugcom)，此处 Tcl 选项参考 [Innovus 传统界面 19.10 命令手册](https://studylib.net/doc/26271566/innovustcr)。
 
 ### 六、report_ccopt_clock_trees，追到具体的违例引脚和线网
 
@@ -293,6 +361,18 @@ Max Level 表示从 Clock Tree Root 到最深分支的结构层级深度。它�
 :::
 
 打开上一节生成的 `ccopt_skew_groups_hist.rpt`，先判断大部分接收点集中在哪一段，再找少数早到或晚到的脚。两个明显分开的峰，可能对应两片物理区域或不同的支路结构。直方图没有给出位置，先查引脚名再回版图验证。
+
+#### Local Skew 直方图，先认符号再谈余量
+
+:::figset 对照原图 4 · 局部偏斜直方图
+sg-read-hist.png | ① 确认 Timing Corner 和组名。② 看区间起止与单位。③ 最右列是本例的接收点计数。|22,31 65,21 95,25
+:::
+
+从图里能辨认的两行练习读数。第一行 −0.030 到 −0.020 ns，换成 −30 到 −20 ps，对应 2 个 Sink。另一行 0.000 到 0.010 ns，对应 258 个 Sink。横向看一行代表一个区间，右栏数的是该区间内的对象。其余字迹有歧义的行不用于求和。要看完整分布，请以当前运行导出的 `report_ccopt_skew_groups -histograms` 及本版支持的列为准。
+
+**别把正号直接当违例。** 本课手算定义为捕获减发射。例如捕获晚到 20 ps，其余项不变，同沿单周期 Setup 多 20 ps，Hold 少 20 ps。若工具列按“消耗的 Setup 余量”记正负，方向就会反过来。先拿一条已知路径核对符号、检查类型和公共路径修正。最终是否违例由该路径 Slack 决定。
+
+只有同组、同一批到达值、同一参考和相同条件下，一对接收脚的时间差绝对值才不会大于这批数据的极差。带 OCV、跨组或不同参考的路径要单独核实。独立 CTS 侧重树和组的平衡，完整 CCOpt 还能结合数据路径做协同优化。
 
 #### 从三维图看延迟分布
 
@@ -661,6 +741,8 @@ puts "CTS QOR REVIEW FINISHED: $run_id"
 
 
 :::quiz
+HCLK 的窗口覆盖率为 66.7%，剩下 33.3% 都有 Setup 违例吗？|覆盖率描述时钟接收点分布。数据路径是否违例看对应视图的 Slack。
+报告中的 0.513 ns 表示什么？|这条记录从 HCLK 到选定 CK 的时钟路径延迟。它不是偏斜，也不是违例值。
 五张违例表各显示 10 项，能断定一共 50 个问题吗？|不能。先查列表上限和真实计数。同一段网络还可能同时出现多项违例。
 仍是 240 和 310 ps 两个点，数据方向反过来会怎样？|局部偏斜变成 240－310＝−70 ps，全组跨度不变。检查方向改变后，要重新看这条路径的建立和保持余量。
 宏脚到达 255 ps，脚后模型为正 45 ps，与普通 300 ps 接收脚相差多少？|外部脚相差 45 ps，计入该模型的等效平衡差为 0。先核对报告的统计边界。
@@ -671,6 +753,7 @@ P4 和 P3 决定全局跨度，P2 提前 80 ps 且未变成最早。FF1 到 FF2 
 :::
 
 :::check
+- 能解释覆盖率与 Std.Dev.ID，并按同一组、角和分析侧找到最大延迟接收脚
 - 能说出四个核心指标并解释各自意义
 - 能区分 Source Latency 与 Network Latency，知道 CTS 后为什么要更新前者
 - 能手算 skew，并知道要看哪个 group、哪个 corner
