@@ -6,7 +6,7 @@ title: 第 29 课时｜Clock Tree 优化：降低 Skew 与 Clock Power
 en: Lesson 27: Clock Tree Optimization
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: 上一课学会看 Clock Tree 报告，本课把数字变成动作。重点是 latency 超标的诊断流程：先找最长路径看有无兜圈、再看分段 net/cell delay、最后查是不是 buffer 插太多；并给出 bound sink 调 latency、clock balance group 对齐多时钟、clone ICG 缩短 delay 三条命令。
+summary: 上一课学会看 Clock Tree 报告，本课把数字变成动作。重点是 latency 超标的诊断流程：先找最长路径看有无兜圈、再看分段 net/cell delay、最后查是不是 buffer 插太多；并给出 bound sink 调 latency、clock balance group 对齐多时钟、评估复制 ICG 对负载和延迟的影响。
 ---
 
 ## 第 29 课时｜Clock Tree 优化：降低 Skew 与 Clock Power {#l29}
@@ -176,6 +176,17 @@ foreach clk [lsort [get_ccopt_clock_trees *]] { ;# 按树名排序，便于前�
 
 **经验** 如果绝大多数路径都正常，只有一个 Sink 的 Wire Delay 异常，应优先做局部诊断，而不是全局放大所有 Clock Buffer。
 
+#### 分支很慢，插一级还是复制一个驱动？
+
+一个门控单元（ICG）驱动相隔很远的两片寄存器。先量清延迟花在哪。若主要耗在一段长线，可以在中途加 Buffer 把线分段。若两个方向都有很多负载，可以评估复制 ICG，让两个同级单元分别驱动附近的接收脚。
+
+:::fig cts-clone-topology.svg | 一次只沿一条支路数级数。串联方案的 B 支路多走一级，复制方案中两片寄存器各经过一个 ICG。图中省略门控使能和测试控制线。
+:::
+
+**先看上游。** 复制后，上一级要同时驱动两个时钟输入，EN 和测试控制也多了负载。下游 Slew 可能改善，上游却可能变慢。还要比较两条支路的线电容、到达时间和相关路径余量。
+
+建树时可查本机是否支持 `clustering_clone_cells_to_reduce_balancing_conflicts`，它涉及聚类阶段的平衡冲突。这个开关不能保证负载恰好平分。已经建好树，需要对指定实例做实验时，跟着[第 34 课按区域复制驱动](/lesson/03-63-innovus-lesson32/#topic-13)操作。
+
 ### 四之一、Latency 超标的诊断流程：三步定位
 
 文档给了一套非常实用的诊断顺序，照着做就能定位。
@@ -301,16 +312,6 @@ create_clock_balance_group -objects {clk1 clk2 clk3} -name balance_group1
 
 **用途** 当多个时钟之间有逻辑关联（比如 clk1 发出的数据被 clk2 采样），它们的 latency 需要对齐，否则跨时钟域路径的时序对不上。
 
-**方法三：clone ICG 来缩短 delay**
-
-```tcl
-# 允许 CTS 通过 clone clock gate 来缩短 delay
-# 设置本轮时钟树综合的目标、库候选或路由属性。
-set_ccopt_property clustering_clone_cells_to_reduce_balancing_conflicts true
-```
-
-**原理** 一个 ICG 驱动太多负载，导致它所在的路径特别慢。复制一个 ICG 分走一半负载，这条路径就快了。
-
 **4.9 时钟频率与周期的换算（基础但常考）**
 
 ```text
@@ -320,7 +321,7 @@ set_ccopt_property clustering_clone_cells_to_reduce_balancing_conflicts true
 **单位换算**（这里最容易错）：
 
 ```text
-1 s   = 10^9 ps
+1 s   = 10^12 ps
 1 GHz = 1000 MHz
 
 已知周期 1000 ps，求频率：

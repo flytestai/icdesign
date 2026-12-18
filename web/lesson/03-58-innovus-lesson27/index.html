@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>IC后端</title>
-<meta name="description" content="上一课学会看 Clock Tree 报告，本课把数字变成动作。重点是 latency 超标的诊断流程：先找最长路径看有无兜圈、再看分段 net/cell delay、最后查是不是 buffer 插太多；并给出 bound sink 调 latency、clock balance group 对齐多时钟、clone ICG 缩短 delay 三条命令。">
+<meta name="description" content="上一课学会看 Clock Tree 报告，本课把数字变成动作。重点是 latency 超标的诊断流程：先找最长路径看有无兜圈、再看分段 net/cell delay、最后查是不是 buffer 插太多；并给出 bound sink 调 latency、clock balance group 对齐多时钟、评估复制 ICG 对负载和延迟的影响。">
 <link rel="icon" href="/assets/logo.svg?v=29c832286cd1" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/app.css?v=29c832286cd1">
 <script>
@@ -168,7 +168,7 @@
       <div class="hero-no">61</div>
       <h1>第 29 课时｜Clock Tree 优化：降低 Skew 与 Clock Power</h1>
       <p class="hero-en">Lesson 27: Clock Tree Optimization</p>
-      <p class="hero-sum">上一课学会看 Clock Tree 报告，本课把数字变成动作。重点是 latency 超标的诊断流程：先找最长路径看有无兜圈、再看分段 net/cell delay、最后查是不是 buffer 插太多；并给出 bound sink 调 latency、clock balance group 对齐多时钟、clone ICG 缩短 delay 三条命令。</p>
+      <p class="hero-sum">上一课学会看 Clock Tree 报告，本课把数字变成动作。重点是 latency 超标的诊断流程：先找最长路径看有无兜圈、再看分段 net/cell delay、最后查是不是 buffer 插太多；并给出 bound sink 调 latency、clock balance group 对齐多时钟、评估复制 ICG 对负载和延迟的影响。</p>
       <div class="hero-meta">
         <span class="pill" title="按正文、代码和练习估算，实机操作与工具运行另计">阅读估算 ≈46 分钟</span>
         <span class="pill">课表学时 1</span>
@@ -218,7 +218,12 @@
 <ul><li>检查 Clock Branch 是否绕过 Macro 或 Placement Blockage。</li><li>检查是否使用了合理的 Preferred Routing Layer。</li><li>检查主干线宽、间距、Shielding 和 Via 结构。</li><li>检查局部 Congestion 是否造成绕行。</li></ul>
 <h4>4.3 不要只看 Max ID</h4>
 <p>同时查看 Min ID、Max ID、Average ID、Skew 和具体路径。某个 Sink 的 Insertion Delay 较大，并不一定意味着整棵树都需要降低延迟。</p>
-<p><strong>经验</strong> 如果绝大多数路径都正常，只有一个 Sink 的 Wire Delay 异常，应优先做局部诊断，而不是全局放大所有 Clock Buffer。</p></div><details class="s3-topic" id="topic-7" tabindex="-1"><summary><small>进阶</small> Clock Route Type 与 NDR：优化时钟主干和末端布线</summary><figure class="fig-img"><a class="fig-a" href="/fig/stage3-l27-5.png" data-fig="stage3-l27-5.png"><img src="/fig/stage3-l27-5.png" width="1600" height="950" alt="图 5：Trunk 主干和 Leaf 末端可以使用不同 NDR / Layer / Shielding 规则。" loading="lazy" decoding="async"></a><figcaption>图 5：Trunk 主干和 Leaf 末端可以使用不同 NDR / Layer / Shielding 规则。</figcaption></figure>
+<p><strong>经验</strong> 如果绝大多数路径都正常，只有一个 Sink 的 Wire Delay 异常，应优先做局部诊断，而不是全局放大所有 Clock Buffer。</p>
+<h4>分支很慢，插一级还是复制一个驱动？</h4>
+<p>一个门控单元（ICG）驱动相隔很远的两片寄存器。先量清延迟花在哪。若主要耗在一段长线，可以在中途加 Buffer 把线分段。若两个方向都有很多负载，可以评估复制 ICG，让两个同级单元分别驱动附近的接收脚。</p>
+<figure class="fig-img"><a class="fig-a" href="/fig/cts-clone-topology.svg" data-fig="cts-clone-topology.svg"><img src="/fig/cts-clone-topology.svg" alt="一次只沿一条支路数级数。串联方案的 B 支路多走一级，复制方案中两片寄存器各经过一个 ICG。图中省略门控使能和测试控制线。" loading="lazy" decoding="async"></a><figcaption>一次只沿一条支路数级数。串联方案的 B 支路多走一级，复制方案中两片寄存器各经过一个 ICG。图中省略门控使能和测试控制线。</figcaption></figure>
+<p><strong>先看上游。</strong> 复制后，上一级要同时驱动两个时钟输入，EN 和测试控制也多了负载。下游 Slew 可能改善，上游却可能变慢。还要比较两条支路的线电容、到达时间和相关路径余量。</p>
+<p>建树时可查本机是否支持 <code>clustering_clone_cells_to_reduce_balancing_conflicts</code>，它涉及聚类阶段的平衡冲突。这个开关不能保证负载恰好平分。已经建好树，需要对指定实例做实验时，跟着<a href="/lesson/03-63-innovus-lesson32/#topic-13">第 34 课按区域复制驱动</a>操作。</p></div><details class="s3-topic" id="topic-7" tabindex="-1"><summary><small>进阶</small> Clock Route Type 与 NDR：优化时钟主干和末端布线</summary><figure class="fig-img"><a class="fig-a" href="/fig/stage3-l27-5.png" data-fig="stage3-l27-5.png"><img src="/fig/stage3-l27-5.png" width="1600" height="950" alt="图 5：Trunk 主干和 Leaf 末端可以使用不同 NDR / Layer / Shielding 规则。" loading="lazy" decoding="async"></a><figcaption>图 5：Trunk 主干和 Leaf 末端可以使用不同 NDR / Layer / Shielding 规则。</figcaption></figure>
 <p>CCOpt 把 Clock Net 分为 Top、Trunk、Leaf 三类。Route Type 把 NDR、Preferred Routing Layer 和 Shielding 组合在一起。</p>
 <div class="tbl"><table><thead><tr><th>Net Type</th><th>含义</th><th>常见考虑</th></tr></thead><tbody><tr><td>Trunk</td><td>树的主干分支</td><td>较宽线宽、较大间距、Shielding、较高金属层</td></tr><tr><td>Leaf</td><td>连接一个或多个 Clock Sink 的末端网络</td><td>控制 Sink Slew / Cap，同时避免过度占用资源</td></tr><tr><td>Top</td><td>超大扇出主干（需配置阈值）</td><td>按设计规模和顶层布线规划决定</td></tr></tbody></table></div>
 <h4>6.1 定义 Trunk Route Type</h4>
@@ -300,13 +305,10 @@
 <p><strong>方法二：多个时钟做平</strong></p>
 <div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 把有逻辑关联的几个时钟放一组，让它们的 latency 互相对齐</span><span class="ln cmt"># 建立需要共同平衡的时钟集合。</span><span class="ln ">create_clock_balance_group -objects {clk1 clk2 clk3} -name balance_group1</span></code></pre></div>
 <p><strong>用途</strong> 当多个时钟之间有逻辑关联（比如 clk1 发出的数据被 clk2 采样），它们的 latency 需要对齐，否则跨时钟域路径的时序对不上。</p>
-<p><strong>方法三：clone ICG 来缩短 delay</strong></p>
-<div class="code"><div class="code-h"><span class="code-lang">tcl</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln cmt"># 允许 CTS 通过 clone clock gate 来缩短 delay</span><span class="ln cmt"># 设置本轮时钟树综合的目标、库候选或路由属性。</span><span class="ln ">set_ccopt_property clustering_clone_cells_to_reduce_balancing_conflicts true</span></code></pre></div>
-<p><strong>原理</strong> 一个 ICG 驱动太多负载，导致它所在的路径特别慢。复制一个 ICG 分走一半负载，这条路径就快了。</p>
 <p><strong>4.9 时钟频率与周期的换算（基础但常考）</strong></p>
 <div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">频率 = 1 / 周期</span></code></pre></div>
 <p><strong>单位换算</strong>（这里最容易错）：</p>
-<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">1 s   = 10^9 ps</span><span class="ln ">1 GHz = 1000 MHz</span><span class="ln "> </span><span class="ln ">已知周期 1000 ps，求频率：</span><span class="ln ">  频率 = 1 / 1000ps = 1 / (1000 × 10^-12 s) = 10^9 Hz = 1 GHz</span></code></pre></div>
+<div class="code"><div class="code-h"><span class="code-lang">text</span><button class="copy" type="button">复制</button></div><pre><code><span class="ln ">1 s   = 10^12 ps</span><span class="ln ">1 GHz = 1000 MHz</span><span class="ln "> </span><span class="ln ">已知周期 1000 ps，求频率：</span><span class="ln ">  频率 = 1 / 1000ps = 1 / (1000 × 10^-12 s) = 10^9 Hz = 1 GHz</span></code></pre></div>
 <div class="tbl"><table><thead><tr><th>周期</th><th>频率</th></tr></thead><tbody><tr><td>1000 ps</td><td>1 GHz</td></tr><tr><td>2000 ps</td><td>500 MHz</td></tr><tr><td>500 ps</td><td>2 GHz</td></tr><tr><td>2500 ps</td><td>400 MHz</td></tr></tbody></table></div>
 <p><strong>实用心算</strong> <code>1000 / 周期(ps) = 频率(GHz)</code>。所以 1000ps → 1GHz，500ps → 2GHz，2500ps → 0.4GHz。</p>
 <div class="term open">
