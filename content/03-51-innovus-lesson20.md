@@ -14,6 +14,7 @@ summary: 在正式建树前读取 ccopt_design 预检日志，对照驱动、布
 :::note 本课实训
 - 主任务（建议实操 30–40 分钟）：首次 CTS。
 - 交付：l22_cts.enc、Sink 覆盖、时钟树与最差路径。
+- [读懂 CTS Log 与 Clock DAG 统计](/lesson/03-51-innovus-lesson20/#topic-14)
 - [对比 Guided 和 Routed 线长](/lesson/03-51-innovus-lesson20/#topic-6) · [打开 CTD 看结构与延迟](/lesson/03-51-innovus-lesson20/#topic-10)
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
@@ -94,35 +95,34 @@ ccopt_design
 Cadence Innovus User Guide 19.11 明确区分：ccopt_design -cts 是独立 CTS；不带 -cts 的 ccopt_design 执行 Clock Concurrent Optimization，并结合 Post-CTS 数据路径优化。
 
 :::term Clustering | 聚类
-CCOpt 的第一个阶段：把物理位置相近、可以共用 buffer 的 sink **分组**。目的是减少 buffer 总数、缩短连线，同时保证各组负载均衡。
+按距离、负载、门控和约束等条件，把适合共用末级驱动的接收脚分簇。一个物理簇和一个 Skew Group 的成员可以不同。
 :::
 
 :::term Virtual Balancing | 虚拟平衡
-第二个阶段：在**逻辑层面**规划树的结构（分几级、每级插几个 buffer、目标延迟多少），此时还没有落到具体的物理位置。
+在时钟图上先试算各处需要的延迟，评估各组能否同时满足平衡目标。虚拟延迟不等于已经插入对应的延迟单元。
 :::
 
 :::term Physical Implementation | 物理实现
-第三个阶段：把逻辑规划落实成真实的版图——放置 buffer、连金属线、打 Via。这一步才真正占用版图资源。
+把试算的延迟落实到可用的缓冲器、反相器及实际位置，进一步调整网络。是否已做最终时钟布线还要查执行模式和日志。
 :::
 
-### 三、理解 CTS 内部三个阶段
+### 三、读懂建树过程，先看工具在解决哪四个问题
 
-:::fig stage3-l20-3.png | 图 3：Clustering、Virtual Balancing 和 Physical Implementation 的概念流程。
+**想象一只驱动器要给 128 个 CK 送时钟。** 左右各有一片寄存器，中间隔着 SRAM。把所有引脚连成一张网，距离和电容都可能太大。给两边各加驱动器之后，又要考虑哪边先到、能不能按计划走线。
+
+| 你在日志里看到的工作 | 工具在解决什么问题 | 跑完查什么 |
+|---|---|---|
+| Clustering，节点聚类 | 哪些接收脚靠得近、允许共用末级驱动器？隔着宏的两个脚，直线距离近也可能绕得远 | 每簇的负载、位置与门控归属 |
+| Fixing Overloading，修过载 | 如果某个驱动器带不动，能不能拆分负载、换尺寸或加一级缓冲？ | 违规引脚和网是否减少，上一级是否被拖慢 |
+| Balancing Paths，平衡延迟 | 哪些接收脚要放在一起比较？哪些分支需要提早或推迟？ | 同一组的到达时间、偏斜、目标和代价 |
+| Clock Net Routing，时钟布线 | 规划的通道能否落到合法轨道、过孔和引脚上？ | 实线、连通性、DRC 和更新 RC 后的时序 |
+
+:::fig stage3-l20-3.png | 图 3　按实现过程看聚类、虚拟平衡、物理实现。上表按工程任务拆解，同一次实现中可以反复修过载和调偏斜。
 :::
 
-#### 3.1 Clustering（Sink 聚类）
+**为什么课本分三段，日志却有十几行？** 聚类先形成分支，虚拟平衡先估算各支路需要的延迟，再由物理实现把目标落实到可用单元、位置和走线。插入一个 Buffer 后，上一级的负载、下游的到达时间都会变，工具可能回头再次修复。日志中同一个动作出现多次很正常。
 
-工具根据 Clock Sink 的物理位置，将相邻 Sink 组织成 Cluster，并插入 Buffer，使时钟网络满足最大 Transition、Capacitance 和长度等 DRV 限制。完成 Clustering 后，最大 Insertion Delay 已经可以初步估算。
-
-#### 3.2 Virtual Delay Balancing（虚拟延迟平衡）
-
-工具在时序图上分析不同 Skew Group 的约束关系，先通过虚拟延迟评估在哪些节点增加延迟，才能满足 Skew / Insertion Delay 目标。这个阶段是算法内部分析，不需要用户手工逐级插入 Delay Cell。
-
-#### 3.3 Physical Implementation（物理实现）
-
-工具把虚拟延迟转换成真实的 Buffer / Inverter 和物理网络，再进行 Refinement，以弥补虚拟延迟与真实物理单元可实现延迟之间的差异。
-
-**理解即可，不要手工模拟** 这三个阶段是 CCOpt 内部算法流程。正常项目中由工具自动执行；工程师主要负责检查结果和排查约束冲突。
+**估算做得好，真实布线就一定更差吗？** PreRoute CTS 在这里指最终时钟布线前、仍使用估算互连的状态。估算可能偏快，也可能偏慢。真实路由器要安排轨道、处理过孔包围、线端间距和拥塞，还可能拆掉重走。这个过程常常耗时，是否最耗时要比较本次日志中各段的实际用时。对照[线长偏差实验](/lesson/03-51-innovus-lesson20/#topic-6)看一条总长缩短、最长支路却变长的网。
 
 ### 四、运行前：加载 Post-CTS 约束并确认时序模式
 
@@ -332,15 +332,9 @@ cts-lab-wire.png | ① 从下方沿黄线向上找分支。② 在拐角查是�
 
 [核对传统命令的使用条件，见 19.10 命令参考第 555 页](https://studylib.net/doc/26271566/innovustcr)
 
-#### 6.6 回到本轮建树日志
+#### 6.6 日志验收
 
-- Clock Tree Clustering 是否完成。
-- 是否出现 Buffer / Inverter Driver 选择问题。
-- 是否出现 Transition / Capacitance / Fanout 违规。
-- 是否出现 Route Type / NDR / Shielding 相关错误。
-- Skew Balancing 是否完成。
-- 完整 CCOpt 模式下，Useful Skew / Datapath Optimization 是否正常结束。
-- 命令是否以正常完成状态结束，而不是仅仅没有立即报错。
+从[本轮 CTS 日志检索表](/lesson/03-51-innovus-lesson20/#topic-14)挑出聚类、修过载、平衡和布线的记录。若没有生成合法驱动、存在 Route Type 或 Shielding 错误，先追第一条失败原因。
 
 保留 Innovus Log。对于完整 CCOpt，Log 中可能有多个阶段的 Slack Summary 和 Worst Chain 报告。若有多个 Worst Chain，Cadence 建议重点检查最后一次 Skew Adjustment 后、重新 Clustering 前的报告，以判断 Useful Skew 是否受到约束限制。
 
@@ -363,27 +357,17 @@ cts-lab-wire.png | ① 从下方沿黄线向上找分支。② 在拐角查是�
 :::fig stage3-l20-4.png | 图 4：Clock Tree 报告字段示意图。图中数字均为虚构教学数据，不是 Innovus 实际运行结果。
 :::
 
-#### 7.1 生成 Clock Tree 报告
+#### 7.1 同一份快照看两份报告
 
 ```tcl
-# 查看 Clock Tree 数量、Sink、Buffer、Area 等信息
-# 第 1 行　报告所选时钟树的实例、Sink 或时序统计。
-# 第 2 行　指定输入或输出文件，请结合主命令判断。
-report_ccopt_clock_trees \
-    -file reports/postCTS/clock_trees.rpt
+file mkdir reports/postCTS ;# 确保本轮的输出目录存在
+report_ccopt_clock_trees -file reports/postCTS/clock_trees.rpt ;# 查物理结构、驱动规模和电气违例
+report_ccopt_skew_groups -file reports/postCTS/skew_groups.rpt ;# 查哪些脚一起平衡、到达时间和偏斜
 ```
 
-#### 7.2 生成 Skew Group 报告
+先核对树上的驱动和接收脚，再看平衡组里有哪些有效成员。遇到一只脚属于多个组，跟着[第 27 课的 MUX 例子](/lesson/03-56-innovus-lesson25/#topic-10)分模式追一次。
 
-```tcl
-# 查看每个 Skew Group 的 Insertion Delay / Skew
-# 第 1 行　输出各平衡组的成员、目标和偏斜指标。
-# 第 2 行　指定输入或输出文件，请结合主命令判断。
-report_ccopt_skew_groups \
-    -file reports/postCTS/skew_groups.rpt
-```
-
-#### 7.3 重点检查哪些字段？
+#### 7.2 重点检查哪些字段？
 
 | 检查项 | 说明 | 异常时关注 |
 |---|---|---|
@@ -774,6 +758,7 @@ saveDesign data/pre_cts_backup.enc
 
 
 :::quiz
+平衡后 Slew 违例已清零，布完线还要查吗？|需要。最终线段、过孔和 RC 可能改变。先对照同一视图中出问题的脚，再看最差支路和整组偏斜。
 CTS_1195 总长几乎不变，能排除线路绕远吗？|最长路径从 20.170 增到 30.505 µm。先找到实际最远接收脚，再查该支路的 RC 和时序。
 建树结束后都要补跑 route_ccopt_clock_tree_nets 吗？|已完成真实时钟布线时跳过。只有工程确实跳过最终布线且引导数据仍有效时才考虑补跑。
 工具正常退出，最重要的一组寄存器没出现在报告里，下一步做什么？|先确认报告范围、活动模式和时钟定义，再沿缺失寄存器向上追查门控和停止点。目标覆盖没有解释清楚前，暂缓调偏斜。
@@ -788,7 +773,7 @@ Innovus 看公共点要写 copy_point 还是 cppr_point？|写 report_timing -de
 
 :::check
 - 能说清 `-cts` 与完整流程的区别，知道各自后续要做什么
-- 能说出 CTS 内部三个阶段各自的职责
+- 能在一次运行中找到聚类、修过载、平衡、实布的证据，并对比驱动数量变化
 - 知道跑 CTS 前必须备份，且每次重跑都从同一 checkpoint 开始
 - 能列出跑完必须检查的五个指标，并说出异常说明什么
 - 理解为什么失败后不能在上一次的坏结果上继续调
@@ -812,15 +797,49 @@ Innovus 看公共点要写 copy_point 还是 cppr_point？|写 report_timing -de
 - 点击 Route 菜单，熟悉后续 Clock Routing / NanoRoute 入口。
 - 点击 Timing 菜单，确认 Post-CTS Timing Report 和 MMMC Browser 入口。
 - 本课先通过 Tcl 运行 CTS 和报告命令；只有 CTS 完成后，Clock Tree Debugger 才能显示真实时钟树。
-### 上机补充：把建树日志和输出报告对应起来
+### 读懂 CTS Log，从聚类到 Clock DAG 统计
 
-开始运行前记下活动 Clock、Analysis View、所用 CCOpt 模式与初始化检查摘要。启动后从自己版本的日志找最近完成的工作，把关键文字映射成可核对的对象。
+#### 读 CTS Log　先定位一次运行，再挑一项指标追到底
 
-| 日志中的工作 | 输出中要找什么 | 查到不一致时 |
+在 Vim 打开本轮日志，输入 `/ccopt_design` 并回车。用 `n` 找下一处，`N` 回上一处。先确认命中的是这次真正执行的命令，核对时间、运行参数和设计名。如果同一个日志包含多轮运行，只比较这一轮的起止行。
+
+1. 搜 `Validating CTS configuration`，检查单元、布线和目标值。`All good` 只表示这一轮预检接受了当前配置。预检可能重复出现。
+2. 搜 `Synthesizing clock tree`，先找建树开始。用较短的词干可以同时找到复数和结束行。下面列的是课堂日志常见检索词，各版本的用词、顺序和出现次数可能不同。
+3. 搜 `Clock DAG stats at end of CTS`，读附近的统计。再向下确认建树结束标记、最终布线状态、整条命令的返回情况和未解决错误。例如 `Synthesizing clock trees done` 标志建树段结束。一个子步骤的 `done` 只代表该步骤结束。
+
+| 日志检索词 | 这一段在做什么 | 建议对比 |
 |---|---|---|
-| Clock 源、Sink 及分组追踪 | Clock Root、目标 Sink 数、Skew Group | 先核对 Generated Clock、库时钟 Pin 和所用 SDC |
-| 缓冲、门控处理、建树 | 树里新增的实例、ICG 归属、可用 Master 与布线规则 | 看库约束和项目的 ICG clone 设置 |
-| 加入时钟到达时间并执行报告 | 活动 View、Propagated Clock、Setup/Hold 与 DRV | 比较同模式的前后结果，检查报告是否引用当前快照 |
+| Merging duplicate siblings | 检查同一上游下可合并的重复分支，可能涉及门控克隆的合并 | ICG 数量、使能来源、合并后的负载 |
+| Clustering | 把适合一起驱动的接收脚分簇 | 末级驱动数、每簇负载 |
+| Fixing clock tree slew time and max cap violations | 处理边沿过慢或电容超限 | 最差 Slew、超限脚数与驱动尺寸 |
+| Reducing insertion delay | 尝试缩短时钟传播时间 | 最晚到达的分支是否改变 |
+| Reducing clock tree power | 尝试减少时钟开销，例如调整驱动尺寸 | 电容、功耗估计与新增违例 |
+| Approximately balancing step | 先粗调需要一起平衡的支路 | 同组最早、最晚到达时间 |
+| Fixing clock tree overload | 修复结构变化后带来的过载 | 是否同一根网反复出问题 |
+| Improving clock skew | 继续缩小目标组内的到达差 | 偏斜、关键路径余量 |
+| Improving insertion delay | 在当前树形下继续调整延迟 | 插入延迟、上一级负载和面积 |
+| Starting clock placement refinement | 微调时钟单元位置 | 合法性、绕行、局部密度 |
+
+**读懂 DAG 概要。** DAG 是有向无环图。沿时钟传播方向走，多个入口可以经 MUX 汇到同一段网络。找到统计位置后，按下面三行抄值。字段可能分散在前后几张表里，缺失项写“未报告”。
+
+| 记录对象 | 从日志或配套报告抄什么 |
+|---|---|
+| 用掉多少资源 | Buffer、INV、ICG 的数量和面积，估算线长分布，单元引脚与线网的电容分布 |
+| 电气质量 | 物理违例总数、最差 Slew、对应引脚、约束值和实际值，追到 Transition 违例明细 |
+| 平衡与执行 | 各 Skew Group 的 Delay、Skew、活动接收点数，阶段用时、估算或实布状态 |
+
+**练习　多插了 24 个驱动器，值得吗？** 以下是同一棵树、同一视图的教学数据。先遮住最后一列，判断还需要什么证据。
+
+| 检查点 | 驱动器数 | Slew 违例脚数 | 同组偏斜 | 累计用时 |
+|---|---|---|---|---|
+| 聚类后 | 96 | 18 | 95 ps | 2 分钟 |
+| 修过载后 | 120 | 0 | 110 ps | 3 分钟 |
+| 平衡后，仍为估算线 | 126 | 0 | 38 ps | 5 分钟 |
+| 实布并更新 RC 后 | 126 | 2 | 54 ps | 13 分钟 |
+
+第一轮多了 24 个驱动器，消除了当时的 18 个慢边沿，但偏斜反而增大 15 ps。平衡后降到 38 ps。最后一段用时 13 − 5 ＝ 8 分钟，包含布线和 RC 更新。驱动器数没变，慢边沿却重新出现。先查两个引脚对应的网和实线 RC，再看驱动、面积和功耗能否接受。单凭数量无法判断方案优劣。
+
+[按五种违例展开报告，继续查这两个脚](/lesson/03-57-innovus-lesson26/#topic-6)
 
 :::fig stage3-project-postcts-report-console.png | 《04 innovus项目》原始 Innovus 命令窗口。①查看 timeDesign 的选项。②区分 Post-CTS、Post-Route 和 Pre-CTS。③要报 Hold 时，核对相应的选项。
 36,22

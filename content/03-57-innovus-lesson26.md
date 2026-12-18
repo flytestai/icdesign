@@ -14,7 +14,7 @@ summary: 核对偏斜组、公共点、CPPR 和建树前后的时钟预算。把
 :::note 本课实训
 - 主任务（建议实操 25–35 分钟）：CTS 报告定位。
 - 交付：一个异常 Sink 的树结构、Skew Group 与 Latency 对照。
-- 跟做范围：建议在第 22 课后先读基本报表字段。
+- [展开五类时钟树违例和直方图](/lesson/03-57-innovus-lesson26/#topic-6) · [三维延迟图](/lesson/03-57-innovus-lesson26/#topic-8)
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
 
@@ -24,7 +24,7 @@ summary: 核对偏斜组、公共点、CPPR 和建树前后的时钟预算。把
 [打开本课对应的逐行注释](/lesson/03-01-innovus-plan/#leon-cts)
 :::
 
-:::scene 全树最早和最晚相差 180 ps，关键路径就损失了 180 ps 吗？
+:::scene 同组最早和最晚相差 150 ps，关键路径就损失了 150 ps 吗？
 全局偏斜描述同一平衡组中最早与最晚的间隔。分析一条数据路径，要选真正发数据和收数据的那一对时钟脚，并保留相减后的正负号。
 :::
 
@@ -89,11 +89,20 @@ Cadence 用户指南举例：CTS 前 Source Latency = 1 ns、Network Latency = 3
 
 ### 四、Clock Skew：如何计算和理解？
 
-**先看例子**　同组四点分别在 180、240、310、360 ps 到达。全组跨度为 180 ps。若数据从第二点发往第三点，这条路径的偏斜是 310－240＝＋70 ps，首尾两点并不在这条数据路径上。
+**先看例子**　同一组的 FF1、FF2、FF3、FF4 分别在 240、310、210、360 ps 收到时钟。FF1 发数据给 FF2，你应该拿哪两个数字相减？
 
-#### 4.1 图上有四条时钟线，到底减哪两条？
+#### 4.1 看数据箭头定方向，再沿时钟支路读数
 
-先把四条时钟支路 P1 到 P4 分别接到 FF1 到 FF4 的 CK。图中只给出 **FF1/Q → 组合逻辑 → FF2/D** 这一条数据路径。以下数字是为了练习手算补充的，同一平衡组、同一视图、同一参考沿，每个接收脚只取一个到达值。每个按钮都相对原始分布单独试验。
+:::fig cts-pair-scope.svg | 同一参考沿下，蓝色时钟支路到 FF1 和 FF2 的 CK。绿色数据路径从 FF1/Q 到 FF2/D。图中时间用于练习。
+:::
+
+:::figset 对照上传的原图 · 从 UFF0 到 UFF1
+cts-launch-source.png | ① UFF0 的 CK 是发射端。② 数据从 Q 经过组合逻辑到 D。③ UFF1 的 CK 是捕获端。|34,59 57,35 71,60
+:::
+
+**算一条路径。** 原图的 UFF0、UFF1 对应这里的 FF1、FF2。先沿 Q → 组合逻辑 → D 确认数据方向，再回到两只 CK。按捕获减发射，本例 Local Skew 为 310 − 240 ＝ **+70 ps**。CK 到 Q 和组合逻辑延迟都属于数据侧。下一拍的周期在建立检查里单算。
+
+**看一个组。** 在同一视图、同一参考沿、同一批有效接收脚里，最晚 FF4 到 360 ps，最早 FF3 到 210 ps。本例的 Global Skew 为 **150 ps**。这两个极值没有出现在上面那条数据路径里。若只调整捕获时钟，其他项不变，捕获晚到会增加这条路径的 Setup 余量，减少 Hold 余量。
 
 :::querylab skewpair
 原始到达时间为 240、310、210、360 ps。全局跨度为 360 − 210 ＝ 150 ps。FF1 到 FF2 的有符号局部偏斜为 310 − 240 ＝ ＋70 ps。
@@ -145,28 +154,12 @@ Cadence 用户指南举例：CTS 前 Source Latency = 1 ns、Network Latency = 3
 :::fig stage3-l26-4.png | 图 4：Skew Group Summary 的字段位置示意，全部数字均为虚构教学数据。
 :::
 
-Cadence Innovus User Guide 19.11 说明，report_ccopt_skew_groups 会生成所有定义的 Skew Group 汇总，包括各 Delay Corner 的 Insertion Delay，以及每组最大 / 最小 Insertion Delay 路径。
+先核实报告头的模式、角和时间单位，再圈出该组的最早、最晚接收脚。摘要用于快速定位，完整报告用于回查具体路径。
 
 ```tcl
-# 生成所有 Skew Group 报告
-# 第 1 行　输出各平衡组的成员、目标和偏斜指标。
-# 第 2 行　指定输入或输出文件，请结合主命令判断。
-report_ccopt_skew_groups \
-    -file reports/ccopt_skew_groups.rpt
-# 额外生成 Insertion Delay Histogram
-# 第 1 行　输出各平衡组的成员、目标和偏斜指标。
-# 第 2 行　输出分布统计视图。
-# 第 3 行　指定输入或输出文件，请结合主命令判断。
-report_ccopt_skew_groups \
-    -histograms \
-    -file reports/ccopt_skew_groups_hist.rpt
-# 只查看摘要（若本机 20.10 支持该选项）
-# 第 1 行　输出各平衡组的成员、目标和偏斜指标。
-# 第 2 行　仅输出汇总项。
-# 第 3 行　指定输入或输出文件，请结合主命令判断。
-report_ccopt_skew_groups \
-    -summary \
-    -file reports/ccopt_skew_groups_summary.rpt
+file mkdir reports ;# 在本轮目录准备输出位置
+report_ccopt_skew_groups -summary -file reports/ccopt_skew_groups_summary.rpt ;# 先查各组摘要
+report_ccopt_skew_groups -file reports/ccopt_skew_groups.rpt ;# 保留完整平衡组报告
 ```
 
 #### 5.1 报告中重点看哪些字段？
@@ -184,34 +177,64 @@ Cadence 报告中的星号 * 表示相应的 Insertion Delay Target 或 Skew Tar
 
 **报告语义** report_ccopt_skew_groups 使用 CCOpt-CTS 引擎相同的时序模型；若要查看 STA Timing Clock 的报告，应结合 report_clock_timing / timeDesign 报告，而不是把两类报告混为一谈。
 
-### 六、report_ccopt_clock_trees：检查时钟树统计
+### 六、report_ccopt_clock_trees，追到具体的违例引脚和线网
 
-该命令用于查看每棵 Clock Tree 以及全部 Clock Tree 的统计信息，包含 Transition Violations。
+[第 22 课的日志练习](/lesson/03-51-innovus-lesson20/#topic-14)中，实布后重新出现两个慢边沿。先在树报告定位具体的脚和网，再到平衡组报告查它们影响了谁。即使 Skew 很好，两端的边沿仍可能都太慢。
+
+#### 先分清五项检查在量什么
+
+| 表中项目 | 按什么对象列出 | 直白地说 | 定位后先查 |
+|---|---|---|---|
+| Max Capacitance | Pin 引脚 | 这个驱动脚带的总电容太大 | 接收脚电容、线电容、分支数 |
+| Max Slew / Transition | Pin 引脚 | 电压从低到高或从高到低花的时间太长 | 哪个脚、上升还是下降、驱动和负载 |
+| Max Fanout | Net 线网 | 一个驱动端分出去的负载过多 | 直接负载、约束采用的扇出口径 |
+| Max Length | Net 线网 | 这根网上从驱动端到某个接收端的线路过长 | 最远支路有没有绕宏、绕障碍 |
+| Max Resistance | Net 线网 | 该网从驱动端到接收端的一条支路电阻过大 | 层、有效线宽、分段电阻及过孔 |
+
+**最容易漏掉的是电阻。** 两条线即使等长，使用的层、宽度和过孔不同，电阻也可能不同。Length 和 Resistance 都针对单根网的源到接收端，别拿整棵树的总线长来比较。若某项没显示，先查约束是否启用、是否有有效数据、是否只导出了摘要。
+
+#### 实操一　摘要、完整表和指定树分开看
+
+下面使用传统 Innovus 19.10 命令拼法。打开本轮专用报告目录，先核实设计里的树名和角名。示例中的 HCLK、rcworst 要按数据库实际值替换。不同实验使用不同目录，保留上一次结果用于比较。
 
 ```tcl
-# 基本 Clock Tree 统计
-# 第 1 行　报告所选时钟树的实例、Sink 或时序统计。
-# 第 2 行　指定输入或输出文件，请结合主命令判断。
-report_ccopt_clock_trees \
-    -file reports/clock_trees.rpt
-# 增加统计直方图和特殊 Pin 列表
-# 第 1 行　报告所选时钟树的实例、Sink 或时序统计。
-# 第 2 行　输出分布统计视图。
-# 第 3 行　在报告中列出采用特殊追踪处理的 Pin。
-# 第 4 行　指定输入或输出文件，请结合主命令判断。
-report_ccopt_clock_trees \
-    -histograms \
-    -list_special_pins \
-    -file reports/clock_trees_detail.rpt
+man report_ccopt_clock_trees ;# 打开本机命令手册，核实选项与默认值
+file mkdir reports ;# 使用当前练习目录保存输出
+get_ccopt_clock_trees * ;# 先看已定义的树名
+report_ccopt_clock_trees -summary -file reports/clock_tree_summary.rpt ;# 只看摘要，快速核对规模
+report_ccopt_clock_trees -file reports/clock_trees.rpt ;# 保留常规报告，查详细表
+report_ccopt_clock_trees -clock_trees {HCLK} -late -file reports/HCLK_late.rpt ;# 限定 HCLK，取报告范围中各延迟角的 late 一侧
+# report_ccopt_clock_trees -clock_trees {HCLK} -delay_corners {rcworst} -late -file reports/HCLK_rcworst_late.rpt ;# 确认真实 Delay Corner 名后，才取消行首注释
 ```
 
-- 检查每棵 Clock Tree 的统计信息。
-- 检查所有 Clock Tree 的汇总信息。
-- 检查 Transition 违规情况。
-- 结合报告中的 Area / Cell Statistics 评估时钟树开销。
-- 使用特殊 Pin 列表检查 Stop / Ignore Pin 是否符合预期。
+**三个易错点。** 摘要拼作 `-summary`。树名列表的完整选项是 `-clock_trees`。`-late` 选择分析侧，不能单独指定某个工艺角。RC Corner 的名字未必就是 Delay Corner 的名字。
 
-**不要只看总计** 总 Buffer 数量正常，不代表每棵 Clock Tree 都正常。需要按 Clock Tree / Skew Group 分别检查。
+#### 实操二　把每类最多展示的数量提高到 100
+
+19.10 命令参考中，这五张违例明细表默认各列最严重的 10 项。假设总数为 37 个，默认只看到前 10 个。把上限改成 100 才能容纳这 37 项。若已有 137 项，仍需继续展开。下面把五个选项组成一条 Tcl 命令，便于逐行核对。
+
+```tcl
+set limits {} ;# 准备选项列表，不修改设计约束
+lappend limits -num_cap_violating_pins 100 ;# 最多列出一百个电容超限的引脚
+lappend limits -num_slew_violating_pins 100 ;# 最多列出一百个转换时间超限的引脚
+lappend limits -num_fanout_violating_nets 100 ;# 调高扇出超限网的展示上限
+lappend limits -num_length_violating_nets 100 ;# 调高源到接收端长度超限网的展示上限
+lappend limits -num_resistance_violating_nets 100 ;# 调高源到接收端电阻超限网的展示上限
+report_ccopt_clock_trees {*}$limits -file reports/clock_tree_drv100.rpt ;# 展开列表并一次性生成五类明细，使用 Tcl 8.5 及以上版本
+```
+
+#### 实操三　看分布，再找对象
+
+ 直方图横轴表示数值区间，纵向或计数列表示落在其中的对象数。先读图题、单位和统计对象。只有少数脚拖出长尾时，追到具体分支。若大量对象同时恶化，先排查视图、负载、布线规则或模型变化。
+
+```tcl
+report_ccopt_clock_trees -histograms -list_special_pins -file reports/clock_trees_detail.rpt ;# 查树统计分布，并列出特殊引脚
+report_ccopt_skew_groups -histograms -file reports/ccopt_skew_groups_hist.rpt ;# 查平衡组内的插入延迟分布
+```
+
+**交付一条排查记录。** 例如，某引脚的 Slew 为 118 ps，限制 100 ps，超出 18 ps。同一驱动网只有 3 个负载，却有一个接收端走线很远。先核对这条支路的长度、电阻和总电容，再判断要不要改走线或拆分负载。修复后，用原视图重查该脚、所属平衡组和经过它的时序路径。
+
+[核对 Innovus 19.10 命令参考第 533～535 页](https://studylib.net/doc/26271566/innovustcr)
 
 ### 七、report_ccopt_clock_tree_structure：分析树层级和单元
 
@@ -269,26 +292,20 @@ Max Level 表示从 Clock Tree Root 到最深分支的结构层级深度。它�
 :::fig stage3-l26-7.png | 图 7：Insertion Delay Histogram 的教学示意。
 :::
 
-只看最差一个 Sink 不够。一个 Skew Group 可能只有一两个异常 Sink，也可能有大量 Sink 分布很分散。
+打开上一节生成的 `ccopt_skew_groups_hist.rpt`，先判断大部分接收点集中在哪一段，再找少数早到或晚到的脚。两个明显分开的峰，可能对应两片物理区域或不同的支路结构。直方图没有给出位置，先查引脚名再回版图验证。
 
-```tcl
-# 生成 Insertion Delay Histogram
-# 第 1 行　输出各平衡组的成员、目标和偏斜指标。
-# 第 2 行　输出分布统计视图。
-# 第 3 行　指定输入或输出文件，请结合主命令判断。
-report_ccopt_skew_groups \
-    -histograms \
-    -file reports/skew_group_histogram.rpt
-```
+#### 从三维图看延迟分布
 
-直方图可以帮助判断：
+:::fig cts-delay-space.svg | 左图从根沿缓冲级向上读，右图把四个接收点放回版图。高度表示累计时间，位置表示 X、Y。示例到达时间与原图无关。
+:::
 
-- Sink 延迟是否集中在某个区间。
-- 是否有少量极早或极晚的异常 Sink。
-- 是否存在两个明显不同的 Sink 群体。
-- 不同 Delay Corner 下分布是否明显变化。
+:::figset 对照上传的三维图 · 沿着延迟轴向上看
+cts-grid-source.png | ① 底部是较早的驱动级。② 上方是分区驱动与局部时钟树。③ 顶面标有 Grid。左轴单位是 ps。|53,89 61,31 79,11
+:::
 
-**注意** Histogram 是整体分布分析工具，不能替代最差路径、Max / Min Insertion Delay 和 Skew Target 检查。
+**横着看位置，竖着看时间。** 原图从底部的 Buffer Level 1 往上，经各级缓冲器、分区驱动和局部树到顶部网格。纵轴 Delay 以 ps 计，图画得高代表到达得晚。金属层号、树的级数与累计延迟是三件不同的事。
+
+若整片区域的接收脚都晚到，先查它们共享的上游驱动、门控和长线。若只有一个点突出，先查该叶段的绕行、负载和过孔。两种情况都要回到同一视图的引脚报告验证。原图示例带有时钟网格，普通树也能按位置和时间排查。
 
 ### 九、report_ccopt_pin_insertion_delays：查看 Sink 插入延迟分布
 
@@ -644,6 +661,7 @@ puts "CTS QOR REVIEW FINISHED: $run_id"
 
 
 :::quiz
+五张违例表各显示 10 项，能断定一共 50 个问题吗？|不能。先查列表上限和真实计数。同一段网络还可能同时出现多项违例。
 仍是 240 和 310 ps 两个点，数据方向反过来会怎样？|局部偏斜变成 240－310＝−70 ps，全组跨度不变。检查方向改变后，要重新看这条路径的建立和保持余量。
 宏脚到达 255 ps，脚后模型为正 45 ps，与普通 300 ps 接收脚相差多少？|外部脚相差 45 ps，计入该模型的等效平衡差为 0。先核对报告的统计边界。
 建树后能直接把 300 ps 的不确定度全部归零吗？|要按预算来源核对。本例用实际支路替代了 180 ps 的预估偏斜，仍有 120 ps 需要保留。

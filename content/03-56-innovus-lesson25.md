@@ -14,7 +14,7 @@ summary: 核对二分频、门控和 MUX 的模式关系，在单个引脚练习
 :::note 本课实训
 - 主任务（建议实操 30–40 分钟）：多时钟与门控故障。
 - 交付：单一失败 Mode 的复现、修复和邻域验证。
-- 跟做范围：同第 20 课理清时钟传播和门控窗口。
+- [实操 · Clock Tree Graph 和 Skew Group 共用 MUX 分支](/lesson/03-56-innovus-lesson25/#topic-10)
 - [统一项目与各阶段验收](/lesson/03-01-innovus-plan/#practice)
 :::
 
@@ -358,30 +358,45 @@ set_case_analysis 1 [get_ports sel_div]
 
 **不要直接照抄** 这是用于理解的特定拓扑示例。真实设计应先让 create_ccopt_clock_tree_spec 从活动 SDC / MMMC 约束自动生成规格，再检查是否需要人工调整。
 
-### 十、MMMC 与 Skew Group：一个 Clock Tree 为什么有多个 Skew Group？
+### 十、Clock Tree 和 Skew Group，为什么一个 CK 会出现在两个组里？
 
-:::fig stage3-l25-8.png | 图 9：共享物理 Clock Tree Graph，不同 Mode / View 对应不同平衡约束。
+**先用两支笔读图。** 第一支沿金属线走，圈出真实存在的驱动器、MUX 和 CK。第二支按当前的时钟来源，把需要一起比较到达时间的脚圈成一组。第一支画出物理连接，第二支画出平衡要求。
+
+:::fig cts-shared-mux.svg | 红、绿两路在选择器处汇合。A、B 各走自己的分支，C、D 共用 MUX 后的时钟线。字母和时间是为练习补充的。
 :::
 
-MMMC 是 Multi-Mode Multi-Corner。不同 Constraint Mode 使用不同 SDC，Delay Corner 使用不同 Liberty / RC 条件，Analysis View 将相应 Mode 和 Corner 组合起来。
+:::figset 对照上传的原图，找出共享区
+cts-groups-source.png | ① 蓝色底图覆盖时钟网络。② 红、绿两组在左下方重叠。③ 右侧连到数据输入的部分属于数据路径。|44,12 24,75 89,51
+:::
 
-#### 10.1 Clock Tree Graph 与 Skew Group 的区别
+| 先问什么 | 在哪里查 | 具体看什么 |
+|---|---|---|
+| 时钟从哪来，哪段线带不动？ | Clock Tree（CT）和各棵树合起来的 Clock Tree Graph | 实际连接、驱动、线长、电容、扇出、转换时间及布线规则 |
+| 哪些脚要对齐，允许差多少？ | Skew Group（SG，平衡组） | 当前源点、有效接收点、目标偏斜和目标插入延迟 |
+| 某一只宏的 CK 需要提前多少？ | 该脚的 insertion_delay 及所属组 | 脚上建模的偏移、组参考值和真实到达时间分开核对 |
 
-| 对象 | 作用 |
-|---|---|
-| Clock Tree Graph | 描述 CTS 需要追踪和 Buffer 的物理时钟网络 |
-| Skew Group | 定义哪些 Source / Sink 需要按平衡约束进行比较 |
+**读原图时小心两处。** 蓝色表示 CTS 管理的时钟网络范围，仍需读报告确认剩余违例。红绿重叠表示同一段实物被两个组用到，图上写的“1 & 2”没有凭空增加第三个平衡组。
 
-Cadence 文档指出，多个 Clock Tree 的并集定义 CTS 处理的物理电路图；在多模式环境下，Clock Tree Graph 是单一物理图。自动生成的规格通常会为每个 SDC Clock、每个 Mode 建立对应 Skew Group。
+#### 跟做　切换两种模式，试着把公共段加长 20 ps
 
-#### 10.2 为什么不同 View 都要检查？
+假设功能模式选 ck1，扫描模式选 ck2。教学例中，SG1 比较 A、C、D，SG2 比较 B、C、D。两个模式都使用同一段实物。为便于口算，设两个模式下 C、D 基线相同，忽略其他变化。实际项目要分别取各自模式和角的报告。
 
-- 不同 Mode 可能选择不同 Mux 分支。
-- 不同 Delay Corner 的 Cell / Wire Delay 不同。
-- Setup 与 Hold 使用不同的 early / late 分析条件。
-- 一个 Mode 下通过的 Skew，不代表其他 Mode / Corner 一定通过。
+| 组别 | 修改前到达时间（ps） | 原跨度 | 共享段加 20 ps 后 | 新跨度 |
+|---|---|---|---|---|
+| SG1 | A 260，C 230，D 240 | 30 ps | A 260，C 250，D 260 | 10 ps |
+| SG2 | B 200，C 230，D 240 | 40 ps | B 200，C 250，D 260 | 60 ps |
 
-**注意** MMMC Analysis View 与 Skew Group 不是同一个对象。不要把所有 View 名称都当成新的 Clock Tree 名称。
+**为什么一组改善，另一组变差？** C、D 原来比 A 早，却已经比 B 晚。把它们一起推迟，就靠近 A、远离 B。若两个组都要求跨度不超过 40 ps，原版合格，改后 SG2 超出 20 ps。移动 MUX、改变驱动或增加延迟都可能影响不止一个组。再试减 10 ps，SG1 的跨度变成 40 ps，SG2 变成 30 ps，两组都能达标。
+
+#### 回到真实数据库
+
+1. 在功能模式选中 C/CK 对应的实际引脚，用 CTD 向上追到 MUX。记录输出、选中的输入和源时钟。
+2. 切到项目定义的扫描模式，仍从同一个 CK 反查。核对选择信号和 Case Analysis，再对比两个组实际纳入平衡的成员。
+3. 修改前后各存一份树报告和平衡组报告，按模式分别比较。若只想调整一组，先查是否存在该组独用的分支，随后回查所有受影响路径的 Setup、Hold 和电气约束。
+
+**模式与组的区别。** MMMC 中，约束模式决定时钟及例外，延迟角决定库和互连条件，分析视图把两者配对。一个视图可以有多个组，一个脚也可能属于多个组。不能假定软件一定会把 MUX 移到某个最优位置。专做 CTS 与完整 CCOpt 对数据路径的处理也有区别，见[第 22 课的模式选择](/lesson/03-51-innovus-lesson20/#topic-2)。
+
+[继续看两份报告](/lesson/03-57-innovus-lesson26/#topic-6) · [Innovus 19.11 的时钟树图与平衡组说明](https://qn1-next.xuetangonline.com/17315629791804.pdf#page=499)
 
 ### 十一、Clock Tree Spec：推荐自动生成，再按需修正
 
@@ -573,6 +588,7 @@ puts "MULTI-CLOCK CTS REVIEW FINISHED: $run_id"
 :::
 
 :::quiz
+共享段加长 20 ps，为什么 SG1 和 SG2 的偏斜往相反方向变化？|两个组的独用分支一个晚到，一个早到。让共享接收脚一起晚到，它们会靠近前者、远离后者。
 一个点不需要参与延迟平衡，是否应该直接将它从时钟树排除？|先确认是否仍需按时钟处理电气约束，以及是否要追到下游。不平衡、停止追踪和完全排除是不同选择。
 MUX 输出只选一个时钟，能直接把两个源时钟全局互斥吗？|先检查 MUX 外是否还存在有效交互。按模式和实际互斥范围约束，切换安全也需单独验证。
 两种二分频都是 50 MHz，就能共用相同的首个捕获沿吗？|还要核对父时钟、有效沿与复位初值。本例首个上升沿可能相差 10 ns。

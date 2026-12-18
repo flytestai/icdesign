@@ -1352,6 +1352,8 @@ def build_lesson(L, plan, by_id, code_comment_overrides):
         )
     if is_period:
         names = ['stage3-course.css', 'stage3-course.js']
+        if '/fig/cts-shared-mux.svg' in article:
+            names.append('clock-groups.js')
         if '/fig/cts-route-delta.svg' in article:
             names.append('clock-routes.js')
         if '/fig/cts-ndr-width.svg' in article:
