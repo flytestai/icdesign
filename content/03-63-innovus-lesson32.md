@@ -6,12 +6,13 @@ title: 第 34 课时｜OptCTS 高级优化：Clock Tree ECO 与 PPA 收敛
 en: Lesson 32: Advanced OptCTS: Clock Tree ECO and PPA
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: 先用修路来理解：一座城市已经有完整的道路网络，只有其中一条路出现堵塞，不需要把整座城市的道路全部拆掉重建。芯片时钟树也是一样。
+summary: 从时钟树布线后的 Slew 违例入手，读懂 ccopt_pro 日志，对比换驱动、重新分段与偏斜修复，再决定保留或回退。
 ---
 
 ## 第 34 课时｜OptCTS 高级优化：Clock Tree ECO 与 PPA 收敛 {#l34}
 
 :::note 本课实训
+- [跟做 · ccopt_pro · 布线后的三组对照实验](/lesson/03-63-innovus-lesson32/#topic-3)
 - 主任务（建议实操 30–40 分钟）：OptCTS 时钟树 ECO。
 - 交付：一处物理 ECO 或有证据的回退结论。
 - 跟做范围：复查所有受影响组；沿用第 26 课的共享分支诊断。
@@ -36,7 +37,7 @@ summary: 先用修路来理解：一座城市已经有完整的道路网络，�
 :::fig stage3-l32-1.png | 图 1：Clock Tree ECO 只针对异常分支做局部修改，仍需检查共享上游和其他分支。
 :::
 
-先用修路来理解：一座城市已经有完整的道路网络，只有其中一条路出现堵塞，不需要把整座城市的道路全部拆掉重建。芯片时钟树也是一样。
+ECO（Engineering Change Order，工程变更）是在已有实现上做有针对性的修改。只剩少数异常时，先定位问题分支，保留一份随时能恢复的原树。
 
 整棵 Clock Tree 已经建立，某条 Clock Branch 延迟过大、某个 Buffer 驱动能力不足、某个分支负载过重，或者某个 Buffer 被证明是冗余的，这时可以评估使用 ECO 做局部修改。
 
@@ -45,6 +46,9 @@ summary: 先用修路来理解：一座城市已经有完整的道路网络，�
 | 增加 Buffer / Repeater | ecoAddRepeater | 在指定 Net 或指定 Term 上插入 Buffer，必要时分担负载 |
 | 更换 Buffer | ecoChangeCell | 调整已有 Buffer 的驱动能力或替换为指定单元 |
 | 删除 Buffer | ecoDeleteRepeater | 删除经过分析确认冗余的 Buffer |
+| 批量修复时钟布线后的问题 | ccopt_pro | 对照 DRV 和 Skew 修复效果，范围可能跨组 |
+| 复制时钟逻辑 | clone_clock_cells | 评估分散负载，复查门控使能、测试逻辑和等价性 |
+| 指定位置插入中继 | insertRepeater | 先核对本机命令、目标线网与合法位置 |
 | 查看 Buffer Tree | displayBufTree | 检查 Buffer 上下游连接关系 |
 | ECO 放置 | ecoPlace | 完成新增 ECO 单元的物理放置 |
 | ECO 布线 | ecoRoute | 修复 ECO 修改后的连接布线 |
@@ -62,7 +66,7 @@ summary: 先用修路来理解：一座城市已经有完整的道路网络，�
 **重要提醒** 局部 ECO 并不意味着只有局部时序会发生变化。上游 Buffer 被修改后，多个下游 Sink 可能同时受到影响。
 
 :::term Exclusive Segment | 独占段
-从某个分支点往下、只有某一个 sink 或 group 使用的那段路径。在这段上做修改只影响它自己，是 ECO 最安全的作用区。
+从某个分支点往下、只有某一个 sink 或 group 使用的那段路径。优先评估这段，改后仍要检查上游负载和相邻分支。
 :::
 
 ### 二、Clock Tree ECO 操作之前，必须先做什么？
@@ -70,18 +74,7 @@ summary: 先用修路来理解：一座城市已经有完整的道路网络，�
 :::fig stage3-l32-2.png | 图 2：ECO 前保存基线、定位对象、What-if 评估，修改后重新布线和复验。
 :::
 
-不要一打开 Innovus 就执行 ecoAddRepeater。真正的工程流程应该是：
-
-- 保存原始数据库。
-- 生成 Setup / Hold 基线报告。
-- 生成 Clock Tree / Skew Group 报告。
-- 使用 CTD 定位异常时钟路径。
-- 查看 Buffer Tree。
-- 评估修改后的时序影响。
-- 执行 ECO。
-- 完成合法化和布线。
-- 重新进行时序分析。
-- 比较修改前后的 QoR。
+先保存原库和报告，找到异常脚在树上的位置。一次只改一个主要因素。合法化、补线、更新寄生后，用相同的视图和同一批接收脚复查。
 
 #### 2.1 保存原始数据库
 
@@ -145,32 +138,86 @@ report_ccopt_skew_groups \
 多个 skew group 共用的上游时钟路径。改共享分支上的任何东西，**所有依赖它的 group 都会受影响**——这是 ECO 最容易出意外的地方。
 :::
 
-### 三、先查看 Buffer Tree：不要盲目修改
+### 三、时钟布线后用 ccopt_pro · 读懂 261、48 和 252
 
-在修改之前，要先确认目标 Net 的 Buffer Tree 拓扑。Buffer Tree 能帮助你判断目标 Buffer 是单一分支驱动，还是多个 Sink 共享的上游节点。
+#### 先找到出问题的那一段
 
-#### 3.1 GUI 查看 Buffer Tree
+估算时，一根时钟线可以直达最远的寄存器。真实布线时它可能绕过宏单元，多打几个过孔。电阻、电容变了，边沿可能变慢，这个接收脚也可能比旁边的脚晚到。先比较同一根线布线前后的 RC、Slew 和到达时间，确认偏差发生在哪里。
 
-- 打开已经载入设计的 Innovus 数据库。
-- 在 Layout View 中选中目标 Clock Net 或 Buffer。
-- 进入 ECO 菜单，打开 Interactive ECO。
-- 选择 Display Buffer Tree 标签页。
-- 在 Net 字段输入目标 Net，或使用 Get Selected 获取选中网络。
-- 点击 Apply，显示 Buffer Tree。
-- 记录 Driver、Repeater、Sink 及分支关系。
+在图形界面选中异常网络，进入 Interactive ECO 的 Display Buffer Tree，填入 Net 后点击 Apply。配合 CTD 从源追到 CK，标出第一个超标的引脚、分叉点和共享它的组。改分叉之前，记得把两边的接收点一起列入复查范围。
 
-#### 3.2 Tcl 命令入口
+**PRO（Post-Route Optimization）** 在这里处理时钟布线后的树。Resizing 是让现有驱动器换一种规格。Rebuffering 会调整分段或增加缓冲器，缩短单级驱动的距离。前者要查允许使用的库单元以及前一级增加的负载，后者要查新增级延迟、用地和绕线。两种方法都可能让某个分支更快或更慢。
+
+:::fig cts-pro-branch.svg | 教学示意。蓝色为原有驱动，橙色为本次改动。对比分叉点两侧，想一想为什么只有远端加一级也会影响偏斜。
+:::
+
+#### 先读三张日志，再判断能不能交付
+
+| 时钟树 | 报告中的 Slew 违例数 | 第一处检查 |
+|---|---:|---|
+| HCLK | 176 | 占四树合计约 67.4%，先排查有没有共同上游 |
+| FCLK | 64 | 看最差违例的幅度和分布 |
+| SWCLKTCK | 20 | 核实对应工作模式和时钟目标 |
+| TRACECLKIN | 1 | 点名查这一个脚是否就在关键分支 |
+
+**先自己算。** 以上合计 261。另一张日志里，主干尝试 71 次，实际调整 12 次。末端尝试 190 次，实际调整 36 次。两组加起来同样尝试了 261 次，这两个 261 就能逐项对应吗？
+
+:::fig cts-pro-stats.svg | 按截图重新排版。左图按时钟树数违例，右图按网络类型数调整动作。两个总数相等，仍需要引脚清单才能一一对应。
+:::
+
+:::figset 原图对照 · 先看列名，再看合计
+cts-pro-violations.png | ① HCLK 有 176 处。② 最后一棵树只有一处。|47,45 52,82
+cts-pro-sizing.png | ① Attempted 合计 261。② Sized 合计 48。③ 下方还说明 48 次调整面积相同。|24,67 35,67 54,84
+cts-pro-buffered.png | ① 中间百分比表示执行进度。② 最后一行换行后才看到 buffered 数量。|69,64 10,96
+:::
+
+**读日志的答案**
+
+- Sizing 表里的 48 = 12 + 36。日志还写着 213 次未改变，48 次面积相同，升档和降档各 0。48 ÷ 261 ≈ 18.4% 描述尝试中实际调整的比例。单看这张表无法证明有多少违例消失，也不能断言所有驱动都已最大。
+- Rebuffering 记录里有 685 个候选被测试、254 个被检测出问题，`buffered` 为 252。进度跑到 100% 只说明这一步跑完了。不同统计阶段的 254 和原报告的 261 不能直接相减。
+- **复查才知道修了多少。** 假设同一套检查从 261 条降到 9 条，净减少率才是 (261 − 9) ÷ 261 ≈ 96.6%。9 是演算值，原图没给最终条数。还要把前后名单按视图、检查类型和引脚对齐，查有没有新冒出来的违例。
+
+#### 上机做三组对照 · 每次从同一份已布时钟的数据库开始
+
+在自己的实验副本中，先查 `ccopt_design` 日志里的 `postConditioning`。流程可能已经执行过 PRO。若用现成的 Post-CTS 库，本次衡量的是额外一轮优化的收益。已完成全芯片布线的工程另按项目 Post-Route 流程检查。
+
+以下采用传统界面。先在本机用 `man ccopt_pro` 和属性帮助核对支持范围。19.11 用户指南中 DRV 的重新缓冲默认值为 true，工程脚本还可能覆盖它。做对照时显式设定，不靠猜默认值。示例中两个目标都曾用 60 ps，一个限制边沿翻转时间，一个限制组内偏斜，实际值要按角、树段和组回读。
 
 ```tcl
-# 显示指定 Buffer Tree
-# 实际参数形式请按本机 20.10 man displayBufTree 核对
-# 在图形窗口显示选定缓冲树结构。
-displayBufTree
+puts [get_ccopt_property target_max_trans] ;# 查询全局转换时间目标，另查局部覆盖
+puts [get_ccopt_property target_skew] ;# 查询全局偏斜目标，核对平衡组实际目标
+puts [get_ccopt_property post_conditioning_enable_drv_fixing_by_rebuffering] ;# 记录此次运行前的开关
+proc saveClockChecks {tag} { ;# 对同一个检查点使用一致的报告口径
+    report_ccopt_clock_trees -file ${tag}_trees.rpt ;# 保存时钟树报告并检查详细列表是否被截断
+    report_ccopt_skew_groups -summary -file ${tag}_groups.rpt ;# 比较每个组的延迟、偏斜和覆盖
+    if {[llength [info commands report_ccopt_clock_tree_violations]]} { ;# 部分环境另有截图中的专用命令
+        report_ccopt_clock_tree_violations -file ${tag}_violations.rpt ;# 另存违例明细供比对
+    } ;# 没有专用命令时，按本机树报告选项补全明细
+} ;# 定义统一的报告入口
+saveClockChecks before ;# 每个实验目录都保留自己的原始报告
 ```
 
-如果 Buffer Tree 结构复杂，结合 Clock Tree Debugger（CTD）高亮 Root-to-Sink 路径。不要只看一个 Buffer 的名字就判断它是冗余的。
+**每次只运行一个方案。** 在三个独立目录恢复同一基线，分别把下方的 `trial` 设为 A、B、C。每次先执行上方代码。A 限制 DRV 修复方式，B 仅放开 DRV 重新缓冲，C 在 B 的基础上允许修偏斜及为此重新缓冲。
 
-**判断原则** 先看 Buffer 上游是谁、下游驱动哪些 Sink、是否属于多个 Skew Group，再考虑增加、替换或删除。
+```tcl
+set trial A ;# 每次恢复副本后只选 A、B 或 C 中的一种
+if {$trial ni {A B C}} {error "未知试验组"} ;# 防止错误组名被当作基线
+set allowBuffers [expr {$trial ne "A"}] ;# B 和 C 允许为修复电气违例增加缓冲
+set fixSkew [expr {$trial eq "C"}] ;# 只有 C 允许额外修偏斜
+set_ccopt_property post_conditioning_enable_drv_fixing true ;# 三组都启用时钟电气违例修复
+set_ccopt_property post_conditioning_enable_drv_fixing_by_rebuffering $allowBuffers ;# A 关闭此项，观察换规格的能力
+set_ccopt_property post_conditioning_enable_skew_fixing $fixSkew ;# C 开启偏斜修复
+set_ccopt_property post_conditioning_enable_skew_fixing_by_rebuffering $fixSkew ;# C 同时允许用缓冲调整分支
+ccopt_pro ;# 在当前实验副本执行一轮，记录实际生效选项和统计行
+# 按工程流程确认放置合法、改线已补齐并更新寄生与时序，再读取结果
+saveClockChecks $trial ;# 保存本组结果，与 before 和另外两组比较
+```
+
+**怎样选择？** 若 B 的 Slew 违例大幅减少，先对照 A 看哪组 Skew 增大。沿最早和最晚两条分支定位新增驱动，再检查 C 能否恢复时序。三组都要按同一组活动视图复跑 Setup/Hold、门控检查和 DRV，比较布线连通、DRC、面积与功耗。若一轮新增 Hold 违例或破坏了[第 32 课第一轮的 HF 分支](/lesson/03-61-innovus-lesson30/#topic-17)，保留报告并回到检查点，缩小修改范围。
+
+**面试练习**　面试官问“加了 252 个缓冲就修掉 252 条吗？”我会先说明日志记录的是缓冲处理数量。一个分支可能带多个接收脚，插入后也可能仍然超限。我会交出同口径的前后违例清单、最差组偏斜和 Setup/Hold 结果，再说明哪些修改值得保留。
+
+查阅 [Innovus 19.10 命令参考，第 390～391 页](https://studylib.net/doc/26271566/innovustcr) 和 [Innovus 19.11 用户指南中的 PRO 属性](https://qn1-next.xuetangonline.com/17315629791804.pdf#page=1449)。
 
 ### 四、案例一：使用 ecoAddRepeater 增加 Clock Buffer
 

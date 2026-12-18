@@ -6,12 +6,13 @@ title: 第 32 课时｜CTS 全流程综合实战与阶段考核
 en: Lesson 30: CTS End-to-End Practice and Assessment
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: CTS 可以理解成给芯片的每个寄存器安装一套可靠的时钟配送系统。时钟从 Root 出发，经过 Buffer / Inverter / Clock Gate，最后到达各个 Sink。
+summary: 从 Pre-CTS 快照完成建树和验收，比较按视图与手工定义两种 Multi-Pass CTS，检查第二轮有没有改坏第一轮。
 ---
 
 ## 第 32 课时｜CTS 全流程综合实战与阶段考核 {#l32}
 
 :::note 本课实训
+- [跟做 · Multi-Pass CTS · 两轮建树与全局验收](/lesson/03-61-innovus-lesson30/#topic-17)
 - 主任务（建议实操 35–45 分钟）：CTS 综合交接。
 - 交付：l32_clock_accept.enc 与复现过程、评分表。
 - 跟做范围：无工具时用报告分支做评审。
@@ -863,3 +864,95 @@ puts "CTS FINAL PRACTICAL FINISHED: $run_id"
 - 修复后必须重新运行 Setup / Hold / DRV、Clock Tree / Skew Group 报告，并检查全部活动 MMMC View。
 
 **评分建议** 90–100：具备独立执行 CTS 的基础能力；80–89：流程基本掌握，需要加强 Debug；60–79：命令和验收概念仍需巩固；低于 60：建议回看第 17～29 课并重新完成实操。
+
+### 十七、Multi-Pass CTS 实验 · 先做 HF，再做 ST
+
+**挑战**　同一个布局里有四棵树。你先把 HCLK、FCLK 做好，再让 SWCLKTCK、TRACECLKIN 接进来。到第二轮，CTD 只显示后两棵。第一轮白做了吗？
+
+先区分两份东西。Spec 描述本轮要追踪、平衡哪些树。数据库保存已经放下的单元、连线和约束状态。清 Spec 会移除树、组及相关配置，部分全局设置会保留。它不会把数据库回退到建树前，也不会替你锁住前一轮成果。**两轮之间不要运行 `delete_clock_tree_repeaters`。**
+
+#### 准备好一份可回退的起点
+
+在新的工作目录使用项目自己的启动脚本，例如在系统终端执行 `innovus -init testcase.tcl`。先确认脚本只恢复练习需要的 Pre-CTS 数据，保留原库及单轮四树的对照报告。以下是独立四根的教学例子，树名与根端口同名。课程的 leon 工程不一定有这四个端口。两种方法各从同一基线开始，每次只选一种。
+
+| 方案 | 每轮怎样告诉工具做谁 | 适用条件 |
+|---|---|---|
+| A · 按 View | 读取[第 27 课导出的两份 Spec](/lesson/03-56-innovus-lesson25/#topic-11) | 两份 SDC 的时钟依赖和模式都已核对 |
+| B · 手工定义 | 用真实根脚分别建树，查询自动产生的组 | 简单独立时钟，对照自动提取学习 |
+
+方法 B 只省掉按 View 导出文件这一步。SDC 和完整的 STA 视图仍要加载。遇到分频、复用、门控或共用支路，先对齐树边界、例外和组成员。本练习没有指定 `-no_skew_group`，所以工具默认建立关联组。用了这个选项就要按需自行定义组，不能假定每棵树永远只有一个同名组。
+
+#### 第一轮 · 在新副本里准备 HF
+
+A 沿用第 27 课的会话与变量。B 从尚未拆分的完整工程启动。以下代码分段执行，先核实本机传统界面支持各命令。工程属性文件若有，需按树名分别准备，不能把上一轮的对象列表原样套用。
+
+```tcl
+set method view ;# 方案 A 用 view，另起基线做方案 B 时改为 manual
+if {$method eq "manual"} { ;# 手工路线保留当前完整工程的视图清单
+    set baseSetup [all_setup_analysis_views] ;# 记录原始建立视图
+    set baseHold [all_hold_analysis_views] ;# 记录原始保持视图
+} ;# 两种方案最终都要回到完整视图
+if {![llength $baseSetup] || ![llength $baseHold]} {error "缺少全局视图"} ;# 先检查回到全局所需的输入
+proc preparePass {method batch roots} { ;# 每次只准备一批定义，给工程师留出检查时间
+    if {[llength [get_ccopt_clock_trees *]]} {error "已有树定义，请核对检查点"} ;# 防止重复载入
+    if {$method eq "view"} { ;# 方案 A 读取当前批次的文件
+        uplevel #0 [list source ccopt_${batch}.spec] ;# 在全局作用域载入本批文件，保留工程变量
+    } elseif {$method eq "manual"} { ;# 方案 B 逐个指定真实根端口
+        foreach root $roots { ;# 同一批中的两棵树一起准备
+            create_ccopt_clock_tree -name $root -source $root ;# 使用默认关联平衡组
+        } ;# 结束本批根定义
+    } else {error "方法只能是 view 或 manual"} ;# 输入错误时不要继续建树
+    set actual [get_ccopt_clock_trees *] ;# 查询当前定义的全部树
+    puts [get_ccopt_skew_groups *] ;# 核对组名，进一步检查每组接收点
+    if {[lsort $actual] ne [lsort $roots]} {error "请核对本批树名 $actual"} ;# 只适用于本例四个独立根
+} ;# 定义结束，尚未执行综合
+preparePass $method HF {HCLK FCLK} ;# 准备第一轮，先核对源和覆盖
+```
+
+确认 HF 的合法驱动、NDR、目标和保护策略后执行预检。下面把预检和执行分开，遇到异常先停下。
+
+```tcl
+proc runClockPass {batch} { ;# 每轮生成独立的结果和报告
+    ccopt_design -cts ;# 仅执行这一轮的时钟树综合
+    report_ccopt_clock_trees -file ${batch}_trees.rpt ;# 留下本轮树结构与电气检查证据
+    report_ccopt_skew_groups -summary -file ${batch}_groups.rpt ;# 保存平衡组成员和偏斜
+    saveDesign ${batch}_done.enc ;# 保存本轮完成的物理数据库
+} ;# 先定义操作，不会自动启动
+ccopt_design -check_prerequisites ;# 检查 HF 配置并阅读日志
+```
+
+```tcl
+runClockPass HF ;# HF 预检通过后才执行，记录两个代表性 CK 引脚
+```
+
+#### 第二轮 · 保留 HF 的物理结果，只换定义
+
+检查 HF 的布线是估算还是真实布线，记录驱动实例、代表脚延迟和布线状态。按项目策略保护已完成分支。若有共享资源却无法确认工具是否会改动它们，先暂停拆分，回到联合基线。下面仍在 HF 完成后的同一个副本中操作。
+
+```tcl
+delete_ccopt_clock_tree_spec ;# 清除当前 CTS 定义，不拆掉上一轮插入的驱动
+preparePass $method ST {SWCLKTCK TRACECLKIN} ;# 换成第二批根，手工和视图路线用同一入口
+# 在此重新加载项目审核过的 ST 属性，检查保留下来的全局开关和 HF 保护状态
+ccopt_design -check_prerequisites ;# 查看 ST 的单元、布线层、目标和例外
+```
+
+```tcl
+runClockPass ST ;# 预检通过后执行第二轮并保存结果
+```
+
+#### 合并检查 · 四棵树都在吗？
+
+```tcl
+delete_ccopt_clock_tree_spec ;# 退出只显示 ST 的定义范围
+set_analysis_view -setup $baseSetup -hold $baseHold ;# 恢复同时覆盖四棵树的原始视图
+create_ccopt_clock_tree_spec ;# 从完整活动约束重建全局定义，不再执行第三轮综合
+puts [get_ccopt_clock_trees *] ;# 对照四个预期根，逐一核实名字
+puts [get_ccopt_skew_groups *] ;# 对照各模式的组和预期接收点
+report_ccopt_clock_trees -file all_trees.rpt ;# 检查全部树及约束违例
+report_ccopt_skew_groups -summary -file all_groups.rpt ;# 按相同角和相同组复查延迟与偏斜
+ctd_win ;# GUI 中跟踪每棵树到实际 CK，批处理可略过
+```
+
+**怎么答开头那道题？** 只加载 ST 时，CTD 的展示范围有限。先恢复完整定义，再核对四个根、各组的 Sink 名单和数据库里的实际连通性。如果四个名字都在，却少了 HF 的接收点，查 MUX 选择、门控和例外。如果成员齐全但 HF 到达时间变化，回查共享驱动、绕线和新负载。
+
+**交付练习**　把联合基线、HF 完成、两轮完成三个检查点并排记录。只对同一模式、角和接收脚比较，未检查项填“未测”。复核全视图 Setup/Hold、门控检查、DRV、拥塞和功耗。如果第二轮把第一轮的关键路径拖成负余量，保留两套报告并回退。若偏差出现在时钟真实布线后，继续[第 34 课 PRO 实验](/lesson/03-63-innovus-lesson32/#topic-3)。

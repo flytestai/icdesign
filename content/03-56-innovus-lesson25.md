@@ -6,12 +6,13 @@ title: 第 27 课时｜多时钟域、Generated Clock 与 Clock Gating
 en: Lesson 27: Multi-Clock, Generated Clock and Gating
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: 核对二分频、门控和 MUX 的模式关系，在单个引脚练习 sink_type，区分指定出口与多棵派生树，复核 CTS 和 STA 边界。
+summary: 从分频、门控和 MUX 追到共享支路，核对 MMMC，再用 HF、ST 两组视图准备 Multi-Pass CTS。
 ---
 
 ## 第 27 课时｜多时钟域、Generated Clock 与 Clock Gating {#l27}
 
 :::note 本课实训
+- [跟做 · Multi-Pass CTS · 从两份 SDC 生成两份 Spec](/lesson/03-56-innovus-lesson25/#topic-11)
 - 主任务（建议实操 30–40 分钟）：多时钟与门控故障。
 - 交付：单一失败 Mode 的复现、修复和邻域验证。
 - [实操 · MUX 共用分支与 MMMC CTS 视图检查](/lesson/03-56-innovus-lesson25/#topic-10)
@@ -462,33 +463,55 @@ ccopt_design -check_prerequisites ;# 比较本轮预检和原基线，定位未�
 
 **验收。** 每个必选视图记下模式、Delay Corner、Setup 或 Hold 用途、实际读回的目标、预检结果与建树后的偏斜和违例数。只在相同视图里比较两次运行。[第 28 课继续读取 HCLK 报告](/lesson/03-57-innovus-lesson26/#topic-5) · [Innovus 19.11 延迟角属性说明](https://qn1-next.xuetangonline.com/17315629791804.pdf#page=542)
 
-### 十一、Clock Tree Spec：推荐自动生成，再按需修正
+### 十一、Multi-Pass CTS · 四棵树为什么要分两轮做？
 
-Cadence 推荐使用 create_ccopt_clock_tree_spec 从当前活动 SDC 约束生成 Clock Tree Specification。通常不建议直接手工重写自动生成的 Spec 文件。
+假设 HCLK 和 FCLK 的时序很紧，另外两棵树的团队稍后才交付。第一轮先给 HCLK、FCLK 分配驱动单元和布线资源，第二轮在这个结果上接着做 SWCLKTCK、TRACECLKIN。**两轮共用同一份逐步更新的物理设计。** 如果两轮都从空白布局开始，手里会有两份各做了一半的结果。
+
+把三个问题分开问。**MMMC** 决定检查哪些模式和工作条件。**Multi-Pass** 决定这一次先做哪几棵树。**Skew Group** 决定哪些接收点一起平衡。开两个 View 不会自动跑两轮 CTS，HF 和 ST 也只是本例的分组简称。
+
+:::fig cts-pass-plan.svg | 教学示意。两份 Spec 可以一起准备，第二轮的物理起点必须包含第一轮的结果。回到全局后再逐棵查覆盖。
+:::
+
+#### 怎样判断值得拆？
+
+| 现场情况 | 怎么选 | 先查什么 |
+|---|---|---|
+| 四棵树都齐了，共享 MUX 后的一长段线路 | 先做单轮基线 | 哪些 Sink 在两种模式下共用同一分支 |
+| 两组约束分开维护，边界清楚 | 从不同 View 各自导出 Spec | 共用的主时钟、生成时钟、门控和模式条件有没有漏 |
+| 独立根很简单，想验证手工划分的效果 | 手写树根并核对平衡组 | 根是否真实存在，追踪边界和自动提取结果是否一致 |
+
+如果两组在同一段线上汇合，第二轮换一个驱动器，第一轮的延迟也可能变。先查共享段、跨组时序和剩余布线空间。不能明确保护范围时，保留联合建树方案作比较。
+
+#### 跟做第一步 · 从两份 SDC 生成两份 Spec
+
+原图右侧的角名和 Hold 清单被截断。下面用已有的完整视图清单和工程变量补齐接口，不猜角名。示例针对 Innovus 传统界面 19.10。只在已载入单轮基线、尚未定义 HF/ST 的实验副本运行一次，写入独立的 MMMC 配置脚本。先从原工程取得 SDC 目录 `dataDir` 和已定义的延迟角名 `setupCorner`。两份 SDC 都要保留各自需要的公共定义，文件名按工程修改。
+
+:::figset 原图对照 · 模式、视图与启用清单
+cts-pass-modes.png | ① 约束模式指向 SDC。② 视图把模式与延迟角配对。|36,12 64,83
+cts-pass-active.png | ① Setup 使用两个视图。② 原图没有展示完整 Hold 清单。|42,46 73,46
+:::
 
 ```tcl
-# 完成 SDC / MMMC / CCOpt 属性配置后生成 Clock Tree Spec
-# 按当前时钟和属性生成 CCOpt 时钟树规范。
-create_ccopt_clock_tree_spec
-# 运行 CCOpt-CTS 或完整 CCOpt，按项目 Flow 二选一
-# 执行选定模式的 CCOpt 时钟实现流程。
-ccopt_design -cts
-# 或者完整 CCOpt
-# ccopt_design
+set baseSetup [all_setup_analysis_views] ;# 保存完整工程原来启用的建立视图
+set baseHold [all_hold_analysis_views] ;# 保留原有保持视图，不能照抄截图里被截断的名字
+if {![llength $baseSetup] || ![llength $baseHold]} {error "请先准备完整基线"} ;# 缺任一类视图就暂停练习
+foreach {pair suffix} {HF H_F ST S_T} { ;# HF 对应 HCLK、FCLK，ST 对应另外两棵树
+    set sdc [file join $dataDir "CORTEXM3INTEGRATION.${suffix}.sdc"] ;# 拼出 H_F 或 S_T 的示例文件名
+    if {![file readable $sdc]} {error "无法读取 $sdc"} ;# 先确认对应的约束文件可读
+    set mode func_$pair ;# 本例让模式与视图同名，两个对象各有用途
+    create_constraint_mode -name $mode -sdc_files [list $sdc] ;# 定义这一组读取哪份时序约束
+    create_analysis_view -name $mode -constraint_mode $mode -delay_corner $setupCorner ;# 两组用同一角，便于比较
+} ;# 完成两组定义
+set_analysis_view -setup {func_HF func_ST} -hold $baseHold ;# 临时切换建立视图，保持原有 Hold 覆盖
+puts [all_setup_analysis_views] ;# 实际输出应包含两个新视图
+puts [all_hold_analysis_views] ;# 对照原清单，确认保持视图仍在
+create_ccopt_clock_tree_spec -views {func_HF} -file ccopt_HF.spec ;# 只写 HF 文件，暂不执行
+create_ccopt_clock_tree_spec -views {func_ST} -file ccopt_ST.spec ;# 单独写 ST 文件，防止混入其他活动视图
 ```
 
-自动 Spec 会根据时钟关系、Generated Clock、Mode、Case Analysis 和相关时钟约束建立 Clock Tree / Skew Group。
+**停下来查文件。** 打开两份 Spec，分别找源、平衡组、Sink 例外和 MUX 的有效支路。若 ST 中多出 HCLK，先检查它是不是派生时钟需要的主时钟。不能仅按名字删除。带 `-file` 只写文件，后续用 `source` 载入一次。不写文件时，工具直接在当前会话建立定义。参数按版本核对 [Innovus 19.10 命令参考，第 411～412 页](https://studylib.net/doc/26271566/innovustcr)。
 
-#### 11.1 生成 Spec 前先检查什么？
-
-- Primary Clock 是否完整。
-- Generated Clock 是否绑定正确 Master Clock / Source Pin。
-- Divider / Mux 的 Case Analysis 是否按 Mode 设置。
-- Clock Gating Cell 是否能被库和 CCOpt 正确识别。
-- Stop / Ignore / Exclude Pin 是否设置在正确的时钟路径 Pin 上。
-- MMMC 的 Constraint Mode 和 Analysis View 是否完整。
-
-**流程提醒** CCOpt 前按项目要求加载 Post-CTS 约束，但不要提前把时钟切换成 Propagated Clock。CCOpt 会负责切换时钟模型并更新相应 Source Latency。
+**自测**　两份文件已经生成，为什么查不到新树？因为还没执行 Spec，也没综合。下一步去[第 32 课分两轮实施并验收](/lesson/03-61-innovus-lesson30/#topic-17)。
 
 ### 十二、真实 Innovus 20.10 GUI：菜单定位
 
