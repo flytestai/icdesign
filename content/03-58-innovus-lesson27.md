@@ -6,12 +6,13 @@ title: 第 29 课时｜Clock Tree 优化：降低 Skew 与 Clock Power
 en: Lesson 27: Clock Tree Optimization
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: 上一课学会看 Clock Tree 报告，本课把数字变成动作。重点是 latency 超标的诊断流程：先找最长路径看有无兜圈、再看分段 net/cell delay、最后查是不是 buffer 插太多；并给出 bound sink 调 latency、clock balance group 对齐多时钟、评估复制 ICG 对负载和延迟的影响。
+summary: 沿最慢时钟分支区分线延迟和单元延迟，比较驱动、NDR 与功耗，再用两组 150 ps 案例练习 Useful Skew 和延迟窗口。
 ---
 
 ## 第 29 课时｜Clock Tree 优化：降低 Skew 与 Clock Power {#l29}
 
 :::note 本课实训
+- [边看边算 · 同样调整 150 ps，F2 该提前还是推迟？](/lesson/03-58-innovus-lesson27/#topic-11)
 - 主任务（建议实操 25–35 分钟）：Skew / Latency / Power。
 - 交付：一个改动的 PPA 和 Setup/Hold 差分。
 - [读懂 CTS_ccl、CTS_cdb、CTS_cex 和 Refresh CTS](/lesson/03-58-innovus-lesson27/#topic-14)
@@ -532,27 +533,35 @@ Cadence 文档说明，target_insertion_delay = auto 时，工具可以把最小
 
 **重点** 不要为了追求更小 Insertion Delay 而强行把 Target 设得过低。过度追求低延迟可能导致更大 Buffer、更高功耗和更多布线资源消耗。
 
-### 九、Useful Skew：让时钟到达时间帮助关键数据路径
+### 九、Useful Skew · CCOpt 可以调哪些时间？
 
-:::fig stage3-l27-6.png | 图 6：适当调整 Launch / Capture Clock Arrival，可以把时间裕量转移给关键数据路径。
+一个周期 1 ns。假设在相同的发射、捕获时钟延迟下，一段路径连同建立时间和安全余量需要 1.1 ns。还差 100 ps，有两种思路。可以让数据早到 100 ps，也可以让接收寄存器晚一点采样。后一个动作会同时改变它向下一级发数据的时间。
+
+:::figset 原图 5 · 对比时钟固定和时钟可调时的优化空间
+cts-repeat-concurrent.png | ① 左边先固定时钟到达差，再优化组合逻辑。② 右边 L 是发射时钟延迟，C 是捕获时钟延迟，周期 T 仍由设计规格确定。|24,80 75,80
 :::
 
-传统 Global Skew Balancing 尝试让同组 Sink 的时钟到达时间尽量一致。Useful Skew 则根据数据路径的 Setup / Hold Slack，调整 Launch 和 Capture Clock Arrival，使关键路径获得更有利的时序预算。
+**CCOpt（Concurrent Clock Optimization）** 让工具在优化数据路径时也考虑时钟到达时间。可以把一次迭代理解成以下三步。
 
-#### 9.1 一个简单例子
+1. **先搭骨架。** 对时钟接收点聚类，分担电容和扇出，检查边沿能不能满足要求。
+2. **再找哪一段缺时间。** 看数据走得慢在哪里，比较改摆放、尺寸、缓冲和时钟到达时间的收益。完整 CCOpt 可以协同时钟与数据优化，单独建树的 `ccopt_design -cts` 与它的优化范围不同。
+3. **检查改动的代价。** 有余量才考虑调时钟。工具可能多次调整、重新聚类和布线，具体顺序看版本和日志。实际布线后仍要复查延迟、偏斜、DRV 和各视图时序。
 
-假设 F1 到 F2 的数据路径比较长，Setup Slack 为 -100 ps。
+#### 9.1 同一次调节，为什么一边赚、一边亏？
 
-- 适当提前 Launch Clock，可能让数据更早出发。
-- 适当延后 Capture Clock，可能让接收端获得更多 Setup 时间。
-- 但同样的调整可能让相邻路径的 Hold 变差。
+本课统一采用 **Skew = 捕获时钟延迟 C − 发射时钟延迟 L**。对同一时钟、单周期上升沿路径，假设数据延迟、检查值和不确定性不变，且两种检查中时钟移动量相同。
+
+- Setup 余量 = T + C − L − 最慢数据延迟 − 建立时间 − Setup 不确定性。
+- Hold 余量 = L − C + 最快数据延迟 − 保持时间 − Hold 不确定性。
+
+数据延迟已包含发射寄存器的 CK→Q。若接收时钟推迟 30 ps，这一段的 Setup 增加 30 ps，Hold 减少 30 ps。接收寄存器在下一段又成了发射端，下一段 Setup 因而损失 30 ps。真实早晚角的变化量可能不同，还要核对公共路径补偿与每条分支。
+
+**Useful Skew** 就是有目的地安排这些到达差，用有余量的一段帮助紧张的一段。先去[窗口练习里移动一个时钟脚](/lesson/03-58-innovus-lesson27/#topic-11)，再检查下面的工具设置。
 
 #### 9.2 设置 Useful Skew 努力等级
 
 ```tcl
-# 标准 Useful Skew
-# 配置优化中有用偏斜的使用。
-setOptMode -usefulSkewCCOpt standard
+setOptMode -usefulSkewCCOpt standard ;# 使用传统界面标准等级，另开副本做比较
 # 关闭 Useful Skew（仅用于对照实验或项目要求）
 # setOptMode -usefulSkewCCOpt none
 # Extreme：只在项目 Flow 支持且已评估运行时间时考虑
@@ -588,32 +597,44 @@ place_opt_design ;# 需先完成 CTS 设置，本段替代原先的布局调用�
 
 在 Common UI 中核对 `design_early_clock_flow`、`opt_useful_skew_pre_cts` 和总开关 `opt_useful_skew`。参数允许优化，不保证每个接收端都获得非零调整。检查同一端点的引脚目标与实际延迟，连同前一级、后一级、短路径和其他角一起比较，再决定是否保留。
 
-### 十、Useful Skew 的 Delay Window：为什么不能任意移动时钟？
+### 十、Constraint Window · 这 150 ps 从哪一段来？
 
-:::fig stage3-l27-7.png | 图 7：每个 Sink 都有允许的最小 / 最大到达时间窗口。
+先看一个寄存器的 CK。假如它的时钟现在 400 ps 到，允许范围是 360～460 ps，就能提前最多 40 ps、推迟最多 60 ps。报告若用相对变化表示，对应 −40～+60 ps。这里移动的是时钟到达时间，寄存器的物理坐标不一定移动。
+
+:::figset 原图 9、6、10 · 先认窗口，再分别验证两种调节方向
+cts-repeat-window.png | ① 到最早边界，只能推迟。② 在中间，两边都有空间。③ 到最晚边界，只能提前。图中向下表示延迟增加。|17,49 48,62 79,76
+cts-repeat-advance.png | ① 四个寄存器之间有三段数据路径。② 对比右图，F2 的时钟提前后，第一段让出 150 ps 给第二段。|26,89 74,89
+cts-repeat-delay.png | ① F1 已到最早边界。② F2 还能往下，推迟 150 ps 后，输出一侧让出余量。|67,38 83,43
 :::
 
-CCOpt 会根据时序需求、Skew 约束、Insertion Delay 限制和物理约束，为每个 Sink 计算 Delay Constraint Window。
+单个接收脚的 **Constraint Window** 表示能调到哪里。最少需要的缓冲级、允许的最大插入延迟、偏斜要求等都会限制它。**Chosen Window** 表示这轮优化希望调到哪里。第 28 课的窗口覆盖率统计一组接收点有多集中，不能拿来当单个脚可移动的范围。
 
-- Sink 已经接近最早到达边界时，不能再随意提前。
-- Sink 已经接近最晚到达边界时，不能再随意延后。
-- 如果 Launch / Capture 两端都被窗口限制，Useful Skew 可能无法修复负 Slack。
-- 这时需要继续优化 Data Path，或重新检查约束 / 物理实现。
+#### 两张图里都有 F2，为什么一张提前、一张推迟？
 
-Cadence 文档还说明，Useful Skew 只有在 Delay Window 允许时才能发生；工具通常会在数据路径优化难以继续时再利用时钟偏斜调度。
+先圈出 −100 ps 那一段，再认 F2 在这段里负责发还是收。以下只算 Setup，数值单位都是 ps。
 
-#### 10.1 限制 Late Useful Skew 的增加量
+:::fig cts-repeat-schedule.svg | 两个相互独立的例子。蓝色标出被调整的寄存器，箭头沿数据方向。读每段下面的初始值和调整后余量。
+:::
+
+| 原图 | 三段初始余量 | 只调整 F2 的时钟 | 三段结果 |
+|---|---|---|---|
+| 图 6 · F1 → F2 → F3 → F4 | +200、−100、+50 | F2 是中段发射端，提前 150 | +50、+50、+50 |
+| 图 10 · 输入 → F1 → F2 → 输出 | +200、−100、+200 | F2 是中段捕获端，推迟 150 | +200、+50、+50 |
+
+图 10 中 F1 已不能再早。令 F2 推迟 x，第二段变成 −100 + x，第三段变成 200 − x。两段都到 +50 时，x 恰好是 150。首尾不动、数据不变时，三段 Setup 余量总和没有增加。
+
+**动手试。** 用下面的滑块先调 100，再调 150。练习另设中段初始 Hold 和最大可调量，原图没有提供这两个数。把 Hold 改成 120 ps，再试一次。
+
+如果中段 Hold 只有 120 ps，调 150 会产生 −30 ps 的 Hold 违例。此时取 110 ps，中段 Setup 与 Hold 各剩 10 ps。若时钟窗口只允许调 80 ps，中段 Setup 仍差 20 ps，需要再优化数据路径。实际还要检查同一时钟脚的其他扇入、扇出和模式。[第 31 课用 Worst Chain 找限制](/lesson/03-60-innovus-lesson29/#topic-9) · [第 33 课同时调两个时钟脚](/lesson/03-62-innovus-lesson31/#topic-6)
+
+#### 工程设置 · 限制插入延迟增长
 
 ```tcl
-# 默认 auto_limit_insertion_delay_factor 为 1.5
-# 示例：将允许的最大 Insertion Delay 增长比例收紧到 1.2
-# 设置本轮时钟树综合的目标、库候选或路由属性。
-set_ccopt_property auto_limit_insertion_delay_factor 1.2
+get_ccopt_property auto_limit_insertion_delay_factor ;# 记录本机当前值，再决定是否做对照实验
+set_ccopt_property auto_limit_insertion_delay_factor 1.2 ;# 仅在试验副本中设置示例比例，比较重跑后的窗口与时序
 ```
 
-默认 1.5 表示 Useful Skew 调度允许 Sink Insertion Delay 相对初始最大值增加到约 1.5 倍；设置 1.2 是更严格的教学示例。不要未经分析就修改这个限制。
-
-**注意** 如果把 Useful Skew 限制得过紧，可能限制工具改善 Setup 的空间；如果过松，可能让某些 Sink 的 Insertion Delay 明显增加。
+这个比例约束插入延迟的自动上限，不表示每个接收脚都能推迟 20%。窗口过窄时，先找出是哪项限制生效。对照 [Innovus 19.11 用户指南的窗口示例](https://qn1-next.xuetangonline.com/17315629791804.pdf#page=511)核对。
 
 ### 十一、Clock Power 优化：减少不必要的电容和缓冲
 

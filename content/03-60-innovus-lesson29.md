@@ -6,12 +6,13 @@ title: 第 31 课时｜CTS 异常综合排查实战
 en: Lesson 29: CTS Debugging Practice
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: 真正的 Debug 不是看到报错就直接改命令，而是先判断问题属于哪一类。
+summary: 从最差路径追到相邻寄存器和门控检查，复算 Worst Chain 报告中的 9 ps，分清已知的时钟延迟和未知的调整窗口。
 ---
 
 ## 第 31 课时｜CTS 异常综合排查实战 {#l31}
 
 :::note 本课实训
+- [跟做 · 从星号路径复算 9 ps，检查门控和相邻路径](/lesson/03-60-innovus-lesson29/#topic-9)
 - 主任务（建议实操 30–40 分钟）：CTS 故障复盘。
 - 交付：一次独立选因、证伪、修复或回退。
 - 跟做范围：只做一个分支；其余案例供轮换。
@@ -406,45 +407,68 @@ report_analysis_coverage
 
 必须确认失败是实际设计问题，还是该 View 的 SDC / Case Analysis / Clock Relationship 错误。不能通过错误地 set_false_path 或 set_clock_groups 隐藏真实违例。
 
-### 九、案例九：CCOpt Log 和 Worst Chain 显示优化受限
+### 九、Worst Chain · 从最差的一段追到前后两级
 
-:::fig stage3-l29-9.png | 图 9：Worst Chain 展示相邻寄存器之间的 Slack 分配和时钟路径。
+**先找星号。** 截图里 `*WNS* 0.009ns` 这一段最紧，但还有 **+9 ps**。如果只看它，可能想把捕获时钟再推迟一点。先问一句，下一级还剩多少时间？
+
+#### 1　Path 是一段，Chain 是相互影响的几段
+
+STA 的一条路径可以从一个寄存器走到下一个寄存器。中间寄存器的时钟一变，前后两段一起受影响。CCOpt 从当前分析范围的最差路径向两侧延伸，串起局部最紧的相邻路径，形成 Worst Chain。沿着数据时序关系读，不必按版图里寄存器的左右位置排序，也不将所有 Slack 相加来给链排名。
+
+:::fig cts-repeat-chain.svg | 高清教学示意。实线表示时序路径，回箭头经过寄存器。看主链两端接的是接口还是反馈环，就能区别四种结构。
 :::
 
-CCOpt Log 不只是记录命令执行成功或失败。它还包含阶段性 Slack Summary、Warning、Worst Chain 和 Useful Skew 约束信息。
+| 结构 | 沿数据方向怎么读 | 还要查什么 |
+|---|---|---|
+| IO Chain | 从输入经若干寄存器到输出 | 两端 I/O 预算和外部参考时钟 |
+| Input-to-loop | 从输入进入反馈环 | 调环内一个脚后，回来的路径是否变紧 |
+| Loop-to-output | 从反馈环一路到输出 | 环内余量和输出接口同时复查 |
+| Looping Chain | 两端受反馈路径限制，或沿链回到已有节点 | 环路中某段借到的时间可能在另一段扣回来 |
 
-#### 9.1 检查 Log
+图里的环包含寄存器，与组合逻辑环路不同。遇到 `reg2cg` 或 `clock gate above`，先查寄存器到 ICG 使能端的门控检查，再追门控输出带的寄存器。调门控时钟可能一并改变整个分支。路径组描述单段的类型，同一条链可以跨越多个路径组。
 
-- 查看 CCOpt 每个阶段的 WNS / TNS Summary。
-- 查找 Warning / Error 和无法满足的 Target。
-- 检查每次 Skew Adjustment 后的 Worst Chain Report。
-- 对比 Chain 中相邻寄存器之间的 Slack 是否均衡。
-- 查看 Sink 的 Constraint Window / Chosen Window 是否限制了 Useful Skew。
+:::figset 原图 7、8 · 认出反馈与门控
+cts-repeat-loops.png | ① 输入到输出。② 输入进入反馈环。③ 从反馈环到输出。④ 两端都有反馈。|67,8 38,28 29,58 65,86
+cts-repeat-gate.png | ① 寄存器送出使能信号。② G 表示门控。③ 继续检查下游时钟接收点。|49,51 62,17 71,59
+:::
 
-#### 9.2 生成当前 Worst Chain 报告
+#### 2　按同一行把 9 ps 算回来
+
+:::fig cts-repeat-wns.svg | 按报告可辨字段重排，保留原始符号。先读路径类型和 Slack，再用四个延迟字段复算。图中数值统一换成 ps。
+:::
+
+:::figset 原图 11 · 找到最紧一段和相邻的门控
+cts-repeat-report.png | ① 上方出现 launch no clock。② 星号标记本次最紧的一段。③ 下方出现 clock gate above。|27,11 11,74 15,87
+:::
+
+| 报告字段 | 沿星号附近怎么查 |
+|---|---|
+| Slack / Path group | 星号这一条从 Q 到 E，属于 reg2cg。先看检查类型，不能把 E 当作普通寄存器 D |
+| Location / Distance | Location 是时钟脚的版图坐标。Distance 为本段沿途各段距离的累计值，图中约 414.810 µm。它不同于两个坐标间的直线距离 |
+| Delays | Launch 0.022 ns，Datapath 0.634 ns，Capture −0.081 ns，Adjust 0.746 ns。保留负号 |
+| Slew | 核对接收脚在发射和捕获条件下的转换时间。不要把它当作路径总延迟 |
+| Constraint / Chosen | 一个表示允许的范围，一个表示调度期望的范围。截图中写的是 unknown，无法从这里确定还能借多少时间 |
+
+把这条记录换成 ps，按该行的符号复算 **746 + (−81) − 22 − 634 = +9 ps**。这里只是对账。Adjust 是这行给出的调整量，不能直接当作时钟周期。要知道具体的时钟边沿、门控要求和不确定性，需回到同一视图的完整 STA 报告。
+
+**两个容易看错的地方。** 这份图里时钟延迟有非零值，不能凭窗口未知就认定它处于 Pre-CTS。图首端口附近的 `launch no clock` 要回查端口用途、参考时钟和约束覆盖。仅凭信号名也不能决定设为 false path。
+
+#### 3　先保存当前报告，再找历史报告
+
+已有工程可在系统终端用 `innovus -init testcase.tcl` 载入自己的实验副本。先确认工具有对应的 CCOpt 数据、活动视图和时序条件。无工具时直接用上图完成复算。以下是传统界面 19.10 的写法，每个试验用独立目录。
 
 ```tcl
-# CCOpt 完成后查看当前最差时序链
-# 第 1 行　追踪当前报告条件下最差的时钟链。
-# 第 2 行　指定输入或输出文件，请结合主命令判断。
-report_ccopt_worst_chain \
-    -file reports/worst_chain_current.rpt
+file mkdir reports ;# 在本次运行目录下准备报告目录
+report_ccopt_worst_chain ;# 先看当前最差链，传统界面这个版本默认看 Setup
+report_ccopt_worst_chain -check_type setup -file reports/chain_setup.rpt ;# 保存建立检查对应的链
+report_ccopt_worst_chain -check_type hold -file reports/chain_hold.rpt ;# 启用保持视图后单独输出，勿假定两条链相同
 ```
 
-重要：该命令反映 ccopt_design 完成后的当前 Worst Chain，不等于优化过程中的历史最差链。优化过程中的 Worst Chain 还要从 Log 中查找。
+**怎么找当时为什么调不动？** 当前命令只能反映当前状态。在原始 CCOpt 日志中找最后一次 Skew Adjustment 后、下一轮 Clustering 前的链报告（若该阶段有输出），同时记录视图、检查类型、星号路径和两边余量。重跑后若最差链换了，既要跟踪原路径，也要查新出现的最差路径。
 
-#### 9.3 Worst Chain 中重点看什么？
+**练习**　如果中段 Setup 差 100 ps，捕获脚最多能晚 80 ps，发射脚又不能提前，单靠调时钟还差多少？答案是 20 ps。若报告只写 unknown，连 80 ps 这个前提都没有，应先补齐证据。回到[第 29 课拖动窗口](/lesson/03-58-innovus-lesson27/#topic-11)验证。
 
-| 字段 | 意义 |
-|---|---|
-| Constraint Window | Sink Insertion Delay 允许调整的范围 |
-| Chosen Window | Useful Skew 调度希望把 Sink 放入的范围 |
-| Slack | 相邻顺序寄存器之间的数据路径 Slack |
-| Location | Sink 的物理坐标 |
-| Slew | Launch / Capture Clock Pin Transition |
-| Delays | Launch Clock、Data Path、Capture Clock Delay |
-
-如果某个 Sink 已经位于 Constraint Window 边界，Useful Skew 可能无法继续向需要的方向移动。这时可能要检查 Insertion Delay Limit、Skew Group 约束，或转向优化 Data Path。
+参考 [Innovus 19.10 命令手册第 544 页](https://studylib.net/doc/26271566/innovustcr) 和 [Innovus 22.12 用户指南的 Worst Chain Reporting](https://studylib.net/doc/28620013/ugcom)。
 
 ### 十、案例十：修复命令失败，如何读 Failed Reason
 

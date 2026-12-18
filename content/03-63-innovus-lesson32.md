@@ -6,12 +6,13 @@ title: 第 34 课时｜OptCTS 高级优化：Clock Tree ECO 与 PPA 收敛
 en: Lesson 32: Advanced OptCTS: Clock Tree ECO and PPA
 hours: 1
 tags: [Innovus, 40nm, 项目实操]
-summary: 从时钟树布线后的 Slew 违例入手，读懂 ccopt_pro 日志，对比换驱动、重新分段和按区域复制。用五张布局与 CTD 原图练习 Clone，核对负载、偏斜和回退条件。
+summary: 对比 ccopt_pro、按区域复制与按长度反复复制。先找实际驱动，再用半周长和最长 S2S 检查每条分支，复核布线与时序。
 ---
 
 ## 第 34 课时｜OptCTS 高级优化：Clock Tree ECO 与 PPA 收敛 {#l34}
 
 :::note 本课实训
+- [跟做 · 用半周长和最长 S2S 决定是否继续复制](/lesson/03-63-innovus-lesson32/#topic-14)
 - [跟做 · 按区域复制时钟驱动，读图并试算两侧负载](/lesson/03-63-innovus-lesson32/#topic-13)
 - [跟做 · ccopt_pro · 布线后的三组对照实验](/lesson/03-63-innovus-lesson32/#topic-3)
 - 主任务（建议实操 30–40 分钟）：OptCTS 时钟树 ECO。
@@ -859,3 +860,89 @@ route_ccopt_clock_tree_nets ;# 仅在 CCOpt 数据和布线引导有效、项目
 **我的判断**　串入 Buffer 让边沿最快，但偏斜超出目标 21 ps，Hold 也有违例。复制方案的四个数都合格，值得继续验证。回查上一级的负载和 Slew、两边的插入延迟、所有受影响组和视图、门控检查、等价性、面积与功耗。若上游出现新违例，或测试模式有脚收不到时钟，就回退到原库。
 
 **面试追问**　“为什么不直接多插一个 Buffer？”我会先看接收点分布。如果远端问题集中在一条长线上，我先试分段。如果两片负载相隔很远，而新增一级会打破已有平衡，我会试同级复制。最后拿同一基线出发的两套布线后报告比较，确认问题有没有转移到上游。
+
+### 十四、Repeatedly Cloning · 什么时候需要继续复制？
+
+[上一节按区域对半分](/lesson/03-63-innovus-lesson32/#topic-13)，你决定先分一次。这次给工具一个长度目标，让它尝试继续拆分。先看你担心的是**整片负载铺得太开**，还是**其中一个接收脚离驱动太远**。
+
+:::fig cts-repeat-distance.svg | 左侧看所有端点围成的外框，右侧从驱动出发逐条追到接收脚。两个例子来自不同的网，示意图不按比例绘制。
+:::
+
+#### 1　Half Perimeter 看外框
+
+把这一段网上的驱动脚和接收脚一起圈进最小的轴对齐矩形。宽度是最右点减最左点，高度是最高点减最低点。矩形半周长（HPWL）就是**宽 + 高**。同一组端点不动，线在中间多绕一个弯，外框可以完全不变。
+
+:::figset 原图 1、2 · 看清外框和两条尺子
+cts-repeat-box.png | ① 先圈所有端点。② 只读横向和纵向跨度，框里的白色走线不用逐段相加。|23,11 77,80
+cts-repeat-ruler.png | ① 横向约 89 µm。② 纵向约 41 µm。③ 总读数约 130 µm。|44,77 77,43 88,11
+:::
+
+课件中的 `CTS_180` 约为 130 µm，试设 60 µm。假设四个子区宽和高都恰好减半，子区半周长仍约 65 µm。实际重新分配后，每组按自己真正的端点重新量，空白部分不会撑大新外框。**130 和 60 不能直接算出会有几份副本。**
+
+课件记录新增两个驱动。若原件保留，就是三个驱动分担负载。某个子区没有接收脚是合理解释，要从新网的接收脚清单和日志验证。仅凭名字出现 `clone`、`clone_1`，不能证明工具先建了四份又删掉一份。
+
+#### 2　S2S Length 看最远一条支路
+
+从当前这根网的源脚出发，沿连接分别量到每一个接收脚，取其中最大值。共享线段在每条经过它的路径里都要计入。若算整根网的总线长，共享段只算一次。
+
+:::figset 原图 3、4 · 从源头追最远的接收脚
+cts-repeat-longest.png | ① 红圈是源脚。② 沿白色网络走到黄色圈出的远端。黄色手绘线用于提示方向。|17,94 32,7
+cts-repeat-divided.png | ① 上方一组。② 下方一组。重新布线后两组都要重新量最长支路。|31,16 58,59
+:::
+
+另一个例子 `CTS_43` 的最长、次长支路约 45 和 38 µm。阈值 30 µm，分别超出约 15 和 8 µm。若两条路共用 20 µm，且只有这两个接收点，那么整网线长是 20 + 25 + 18 = 63 µm，最长 S2S 仍是 45 µm。这里的共用长度是教学假设。
+
+课件记录新增一个驱动。分组后的驱动靠近各自负载，最远距离有机会缩短。还要检查障碍物和实际走线。两个驱动都落在各自区域中间，也不能证明每条路都短于 30 µm。
+
+#### 3　上机 · 从网反查驱动，每次只试一种目标
+
+每个案例从自己的原始 Post-CTS 副本起跑。保留改前报告、布局和保护状态，按上一节确认允许修改的实例。下面两组网名来自课件，其他工程要换成实际名称。先在本机核对 `man clone_clock_cells`，确认支持所选参数、驱动类型、距离单位和估算方式。下文按课件中的 µm 举例，不能把内部估算和最终提取线长混用。
+
+```tcl
+proc inspectClockNet {netName} { ;# 从准确网名出发，限定为单驱动内部时钟网
+    deselectAll ;# 清除旧选择，避免混入上一轮对象
+    selectNet $netName ;# 在 GUI 高亮当前目标网
+    if {[dbGet selected.name] ne $netName} {error "未选中唯一目标网"} ;# 示例只处理确切命中的单网
+    set drivers [dbGet -e selected.instTerms.isOutput 1 -p] ;# 找到接在该网上的实例输出脚
+    if {[llength $drivers] != 1 || $drivers eq "0x0"} {error "请核查源脚和网类型"} ;# 无源或多源时停止
+    set gate [dbGet $drivers.inst.name] ;# 从输出脚回到驱动实例，避免手抄层级名
+    if {$gate eq "" || $gate eq "0x0"} {error "未取得驱动实例"} ;# 防止空名称进入后续查询
+    puts [list $netName $gate [dbGet $drivers.inst.cell.name]] ;# 对照网名、实例名和库单元
+    return $gate ;# 将真实驱动名交给后续步骤
+} ;# 完成查询定义
+set netName uCORTEXM3/CTS_180 ;# 先用半周长案例，另一个案例单独恢复副本
+set gate [inspectClockNet $netName] ;# 在 CTD 和版图上双向确认驱动
+set before [get_ccopt_clock_tree_cells *] ;# 保存当前树单元清单，供复制后做差集
+```
+
+原笔记的第一处驱动名前缀写成了 `uCORTEXM/`，而网名使用 `uCORTEXM3/`。这里用查询结果。第二个例子将上面网名替换为 `uCORTEXM3/u_cm3_nvic/CTS_43` 后重新查询。不要把网名传给 `-gates`。
+
+```tcl
+proc tryClockLimit {netName gate approved metric} { ;# 默认不执行，审核后才允许改库
+    if {![llength [info commands clone_clock_cells]]} {error "请检查工具版本"} ;# 确认命令存在
+    if {$approved eq "" || $approved ne $gate} {error "未审核该驱动"} ;# 只接受人工确认的完整实例名
+    if {[inspectClockNet $netName] ne $gate} {error "网的驱动已改变"} ;# 重新确认连接，拒绝沿用过期结果
+    if {$metric eq "hp"} { ;# 课件案例一，按外框半周长尝试分组
+        clone_clock_cells -gates [list $gate] -half_perimeter 60 ;# 将半周长目标设为 60
+    } elseif {$metric eq "s2s"} { ;# 课件案例二，按源到接收脚长度尝试分组
+        clone_clock_cells -gates [list $gate] -s2s_length 30 ;# 将最长支路目标设为 30
+    } else {error "请选择 hp 或 s2s"} ;# 拒绝未识别的参数
+} ;# 定义结束，先查本机帮助与允许修改的范围
+set approved {} ;# 审核后手填完整驱动名，空值会中止操作
+tryClockLimit $netName $gate $approved hp ;# 第二例换网并重新审核后改用 s2s
+```
+
+#### 4　查新增、查归属，再量一次
+
+```tcl
+puts [get_ccopt_clock_tree_cells ${gate}*] ;# 按前缀初筛，可能包含原件或同名前缀的其他实例
+set added {} ;# 准备记录相对本次基线新增的名字
+foreach cell [get_ccopt_clock_tree_cells *] { ;# 遍历当前时钟树实例
+    if {[lsearch -exact $before $cell] < 0} {lappend added $cell} ;# 只保留原清单里没有的完整名字
+} ;# 完成集合比较
+puts [list [llength $added] $added] ;# 输出新增候选，仍需逐个确认上下游连接
+```
+
+同一次只改一根网。核对原驱动和各副本的输入、输出网及负载归属，确认未漏接或重接。按上一节完成合法化、补线、连通性与 DRC 检查，更新寄生和时序。对每条新网记录驱动、接收脚数、HPWL、最长 S2S、最差 Slew，再检查上游负载、组内 Skew、Setup/Hold 和面积功耗。若门控被复制，还要查使能和测试模式。
+
+**课后判断**　某支路外框达标，最长 S2S 仍超标，先看什么？先高亮最远脚，检查宏遮挡、跨层绕线和驱动位置。继续收紧阈值可能增加副本和功耗，也可能因保护或位置限制毫无改善。复制和重新缓冲能调整局部分支，完整 CTS 还需定义时钟根、识别门控、建立平衡组、约束树形、布线并完成多视图验收。
