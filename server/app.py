@@ -1169,6 +1169,18 @@ def study_time_mine(request: Request):
     return {"total": total, "by_lesson": {r["lesson"]: r["seconds"] for r in rows}, "by_ch": by_ch}
 
 
+def _private_leaderboard_ids():
+    """仅本人可见的榜单账号。配置随服务端数据保存，避免同名或改名误判。"""
+    try:
+        raw = (DATA / "leaderboard_private_ids.txt").read_text(encoding="utf-8-sig")
+        return {int(value) for value in raw.split()}
+    except FileNotFoundError:
+        return set()
+    except (OSError, ValueError) as exc:
+        # 配置损坏时不回退到公开完整榜单。
+        raise HTTPException(503, "排行榜暂不可用") from exc
+
+
 @app.get("/api/leaderboard")
 def leaderboard(request: Request):
     """仅按已发布课程及练习场的累计学习秒数排名。"""
@@ -1191,10 +1203,13 @@ def leaderboard(request: Request):
             WHERE u.status = 'approved' OR u.role = 'admin'
             ORDER BY seconds DESC, u.name, u.id
         """, (*study_pages, today)).fetchall()
+    # 先按登录身份过滤，再编号。首页和完整榜单共用该结果，管理员也遵守此规则。
+    hidden = _private_leaderboard_ids() - {u["id"]}
+    visible = (row for row in ranked if row["id"] not in hidden)
     rows = [{"name": row["name"], "role": row["role"], "seconds": row["seconds"],
              "today_seconds": row["today_seconds"],
              "rank": rank, "is_me": row["id"] == u["id"]}
-            for rank, row in enumerate(ranked, 1)]
+            for rank, row in enumerate(visible, 1)]
     return {"rows": rows, "me": u["name"], "today": today}
 
 
