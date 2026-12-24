@@ -6,6 +6,7 @@ import time
 from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from uuid import uuid4
 
 from fastapi.testclient import TestClient
 
@@ -70,6 +71,21 @@ def main():
             assert client.get(url).status_code == 503
             config.write_text("", encoding="utf-8")
             assert board(other)[1]["seconds"] == 500
+
+            # 迁移的总时长只影响累计值，不增加今天或某章的学习时间。
+            with closing(app.db()) as db:
+                db.execute("INSERT INTO study_time VALUES(?,?,?,0)", (other, "_prior_study", 900))
+                db.commit()
+            mine = board(other)[0]
+            assert mine["is_me"] and mine["seconds"] == 1000 and mine["today_seconds"] == 0
+            for seconds in (30, -30):
+                response = client.post("/api/study-time", json={
+                    "lesson": "_prior_study", "seconds": seconds, "batch_id": str(uuid4())})
+                assert response.status_code == 400
+            stats = client.get("/api/study-time").json()
+            assert stats["total"] == 1000 and not stats["by_ch"]
+            assert board(admin)[0]["seconds"] == 1000
+            assert client.get("/api/study-time").json()["total"] == 0
     print("OK: private ranking, public top five, admin, names, sessions and configuration")
 
 

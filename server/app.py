@@ -1077,6 +1077,11 @@ def _study_pages() -> tuple:
     return (*_lesson_catalog(), *EXTRA_STUDY_PAGES)
 
 
+def _counted_study_keys() -> tuple:
+    # 迁移前的总时长没有课程和日期明细，只计入累计值，不开放客户端上报。
+    return (*_study_pages(), "_prior_study")
+
+
 class StudyTimeIn(BaseModel):
     lesson: str = Field(..., max_length=64)
     # 正向计时单批 ≤60 秒；负向为挂机追减（客户端判 10 分钟无操作后，把已上报
@@ -1161,7 +1166,7 @@ def study_time_mine(request: Request):
         rows = c.execute("SELECT lesson,seconds FROM study_time WHERE user_id=?", (u["id"],)).fetchall()
         rows_ch = c.execute(
             "SELECT lesson,chapter,seconds FROM study_time_ch WHERE user_id=?", (u["id"],)).fetchall()
-    study_pages = set(_study_pages())
+    study_pages = set(_counted_study_keys())
     total = sum(r["seconds"] for r in rows if r["lesson"] in study_pages)
     by_ch: Dict[str, Dict[str, int]] = {}
     for r in rows_ch:
@@ -1183,11 +1188,11 @@ def _private_leaderboard_ids():
 
 @app.get("/api/leaderboard")
 def leaderboard(request: Request):
-    """仅按已发布课程及练习场的累计学习秒数排名。"""
+    """按有效学习页面时长和迁移前的累计学习秒数排名。"""
     u = current_user(request)
     if not u:
         raise HTTPException(401, "not logged in")
-    study_pages = _study_pages()
+    study_pages = _counted_study_keys()
     slots = ",".join("?" for _ in study_pages)
     today = time.strftime("%Y-%m-%d", time.localtime())
     with closing(db()) as c:
