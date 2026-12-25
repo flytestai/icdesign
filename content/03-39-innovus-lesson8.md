@@ -49,13 +49,17 @@ summary: 用 Halo 和 Blockage 管理 Macro 周围的空间，按项目口径比
 
 ### 一、为什么需要 Halo 和 Blockage？
 
+> **一句话说清这一课**：上一课把大块头（SRAM、ROM）摆好了，这一课给它们**划地盘、立规矩**——谁旁边不许挤人、哪块地永远不许放东西、哪几层金属不许穿线，最后教你怎么用数字判断「这块地方到底够不够用」。
+
+打个比方：上一课是把大柜子搬进了办公室，摆到了位置。可柜子摆好不等于能办公了——柜门得能打开（Pin 要接得出来），柜子前面得留条过道让人走动（Buffer 要插得进去），还得留出插座和走线槽的位置（电源）。Halo 和 Blockage 就是你在图纸上给这些「不许占用」的地方画的线。
+
 上一课我们已经把 SRAM / ROM 等 Macro 放到了合适位置。本课要解决的是：Macro 周围的空间怎样保护？标准单元能不能进入宏间通道？信号线是否应该经过某些金属层？
 
 如果没有合理的 Halo 和 Blockage，可能出现以下问题：
 
-- 标准单元过于靠近 Macro，导致宏引脚 Pin Access 困难。
-- 宏间通道被标准单元挤占，长连线缺少 Buffer / Inverter 插入空间。
-- 信号线经过不希望使用的金属层，造成局部拥塞或影响关键 IP。
+- 标准单元过于靠近 Macro，导致宏引脚 Pin Access 困难。（柜门被桌子堵住了）
+- 宏间通道被标准单元挤占，长连线缺少 Buffer / Inverter 插入空间。（过道被塞满，想加个中转站都没地方）
+- 信号线经过不希望使用的金属层，造成局部拥塞或影响关键 IP。（水管电线乱穿，把精密仪器干扰了）
 - 电源条带、Via 和信号线在狭窄区域内争夺资源。
 - 后续 Placement、CTS、Route 阶段出现新的拥塞和 DRC 风险。
 
@@ -67,7 +71,17 @@ summary: 用 Halo 和 Blockage 管理 Macro 周围的空间，按项目口径比
 | Placement Blockage | 指定区域内的单元放置 | 否，独立区域对象 | 保护通道、限制局部密度 |
 | Routing Blockage | 指定区域、指定金属层的布线 | 否，独立区域对象 | 限制关键区域的信号布线 |
 
+大白话版：
+
+| 对象 | 大白话 | 跟着柜子走吗 |
+|---|---|---|
+| Macro Halo | 柜子自带的一圈「请勿靠近」隔离带 | 柜子挪，隔离带跟着挪 |
+| Placement Blockage | 在地板上单独贴的一张「此处禁放桌椅」告示 | 不跟，贴在哪儿就在哪儿 |
+| Routing Blockage | 在某一层楼上拉的「此处禁走电线」警戒线 | 不跟，拉在哪层哪块就是哪块 |
+
 Halo 是与 Macro 关联的放置保护区域；普通 Placement Blockage 是独立的放置约束；Routing Blockage 则限制指定金属层上的布线，三者不能混为一谈。
+
+**记住这一句**：Halo 长在宏身上、会跟着跑；Blockage 贴在地上、不会动；Routing Blockage 管的是「线」不是「单元」。
 
 :::fig mh-overview.jpg | 图 8-1 一张图看懂本课三个对象：平面规划示意（电源环、Macro Halo、宏间 Channel）+ 五步规划流程 + 关键参数与经验取值
 :::
@@ -89,6 +103,8 @@ Halo 是与 Macro 关联的放置保护区域；普通 Placement Blockage 是独
 Halo 是围绕 Hard Macro、Black Box 或 Committed Partition 的放置保留区域。在指定 Halo 距离内，Innovus 不允许普通 Block / Standard Cell 放置，以降低宏边缘拥塞并保护 Pin Access。
 
 Halo 与 Macro 绑定：如果 Macro 移动，Halo 会跟随 Macro 移动。它不是一块独立固定在 Core 坐标上的 Placement Blockage。
+
+**说人话**：Halo 就是给宏穿的一件「充气外套」，外套范围内不许摆别的单元。宏挪到哪儿，外套就跟到哪儿。
 
 :::fig stage3-l8-2.png | 图 8-2 Edit Halo / Add Halo 的字段教学示意图（非真实软件截图）
 :::
@@ -114,23 +130,31 @@ Halo 与 Macro 绑定：如果 Macro 移动，Halo 会跟随 Macro 移动。它�
 | 3–5 μm | 教学练习的常见起点 | 需结合实际通道和 PG 规划 |
 | 5–10 μm | 较宽的保护区域 | 会减少标准单元可用面积 |
 
+**记住这一句**：Halo 不是越大越好——留太窄，宏的出线口被堵死；留太宽，能摆标准单元的地就少了。练习从 5 μm 起步，真项目看实测拥塞再调。
+
 #### 2.4 Tcl 添加 Halo
 
 ```tcl
-help addHaloToBlock ;# 查看本版本接受的实例和四边参数，核对后再执行下一段。
+# 先查帮助，确认本版本 addHaloToBlock 接受哪些参数
+help addHaloToBlock ;# 看清实例与四边参数的顺序，核对后再执行下一段
 ```
 
 本例以扩展练习的 u_sram1 和 u_sram2 为目标。先确认这两只实例存在、已经放置且没有旧 Halo。仅在试验副本执行，已有约束时先核实变更权限。
 
 ```tcl
-foreach macro {u_sram1 u_sram2} { ;# 逐个检查待操作的宏名称。
-    set actual [dbGet -e [dbGet top.insts.name $macro -p].name] ;# 按名称回读实际实例。
-    if {$actual ne $macro} {error "Check macro $macro"} ;# 对象不匹配时停止。
-} ;# 先完成完整清单核对。
-foreach macro {u_sram1 u_sram2} { ;# 在已核对的副本上逐个设置。
-    addHaloToBlock 5 5 5 5 $macro ;# 按本课示例给四边各留 5 微米。
-} ;# 完成后逐边量距并核对方向。
+# 第一步：先确认要操作的宏真的存在，名字没写错
+foreach macro {u_sram1 u_sram2} {
+    set actual [dbGet -e [dbGet top.insts.name $macro -p].name] ;# 按名字把实例读回来
+    if {$actual ne $macro} {error "Check macro $macro"} ;# 读回来的名字对不上就停下来
+}
+# 第二步：确认无误后，逐个给四边各留 5 微米
+foreach macro {u_sram1 u_sram2} {
+    addHaloToBlock 5 5 5 5 $macro ;# 四个数字依次对应四边距离
+}
+# 跑完记得在版图上量一下四边，确认方向和数值都对
 ```
+
+**为啥先查名字再改？** 因为 `addHaloToBlock` 对不存在的实例不会报错得太明显，写错一个字母可能白跑一趟。先用 `dbGet` 把实例读回来核对，是稳妥的习惯。
 
 Halo 的值应结合当前 Macro Orientation 与实际设计空间确认。
 
@@ -138,11 +162,13 @@ Halo 的值应结合当前 Macro Orientation 与实际设计空间确认。
 
 ```tcl
 # 删除所有 Block 的 Halo（请只在测试副本中操作）
-# 从指定宏删除已有 Halo，执行前核对范围。
+# 注意：这是"全删"，不是只删一个，执行前先备份
 deleteHaloFromBlock -allBlock
 ```
 
 **操作风险** deleteHaloFromBlock -allBlock 会清除所有 Block Halo，不是只删除一个 SRAM 的 Halo。真实项目中执行前应先备份 Floorplan / 数据库，并确认影响范围。
+
+**记住这一句**：`-allBlock` 是「一键清空全场」，不是「删一个」。跑之前先存盘。
 
 ### 三、Placement Blockage：四种类型
 
@@ -158,15 +184,21 @@ Placement Blockage 用来控制指定区域内哪些类型的实例可以放置�
 | Partial | 限制区域内允许的最大放置密度 | 局部密度过高时降低拥塞 |
 | Macro-Only | 区域不能放 Macro / Block，但 Standard Cell 可以使用 | 不希望其他宏进入，但允许标准单元利用 |
 
+加一列大白话：
+
+| 类型 | 大白话 |
+|---|---|
+| Hard | 这块地永久封死，谁都别放 |
+| Soft | 现在先空着，后面优化时可以搬进来 |
+| Partial | 能放，但别放太满（限密度百分比） |
+| Macro-Only | 只拦大块头，小单元随便进 |
+
 #### 3.1 Partial Blockage 的 density 怎么理解？
 
 在 Innovus 的 Partial Placement Blockage 中，density 表示该区域允许的最大放置密度。例如 -density 50 表示该区域的放置密度最多为 50%，不是“把区域的 50% 面积完全封死”。
 
 ```tcl
-# 在指定区域建立 Partial Placement Blockage
-# 第 1 行　在指定区域建立放置阻挡。
-# 第 2 行　填写以左下和右上为边界的矩形。
-# 第 3 行　给主命令传入 -name 这一配置项。
+# 在指定区域建一块"限密度"的放置阻挡：最多只许占一半面积
 createPlaceBlockage -type partial -density 50 \
     -box {92 25 98 75} \
     -name pb_channel_partial
@@ -176,14 +208,13 @@ createPlaceBlockage -type partial -density 50 \
 
 **先决定框放在哪。** 假设一条通道靠左是 SRAM 出口，右侧要留给普通逻辑。只有出口拥塞时，先在左侧试小范围的 Partial。若整个通道真正缺的是轨道，先查金属层、PG 和路由阻挡，别把标准单元全挤去另一端。记录坐标与适用阶段，留给[第 16 课的四格限密实验](/lesson/03-45-innovus-lesson14/#practice)复查。
 
+**记住这一句**：`-density 50` 是「这块地最多占一半」，不是「封掉一半」。
+
 #### 3.2 创建 Soft Placement Blockage
 
 ```tcl
-# 在两个 SRAM 之间创建 Soft Placement Blockage
-# 坐标为教学示例，必须按实际 Floorplan 修改
-# 第 1 行　在指定区域建立放置阻挡。
-# 第 2 行　填写以左下和右上为边界的矩形。
-# 第 3 行　给主命令传入 -name 这一配置项。
+# 在两个 SRAM 之间建一块"软阻挡"：place 阶段先空着，后面允许优化进来
+# 坐标是教学示例，务必按自己的 Floorplan 改
 createPlaceBlockage -type soft \
     -box {92 25 98 75} \
     -name pb_sram_channel
@@ -192,10 +223,7 @@ createPlaceBlockage -type soft \
 #### 3.3 创建 Hard Placement Blockage
 
 ```tcl
-# 创建 Hard Placement Blockage
-# 第 1 行　在指定区域建立放置阻挡。
-# 第 2 行　填写以左下和右上为边界的矩形。
-# 第 3 行　给主命令传入 -name 这一配置项。
+# 建一块"硬阻挡"：所有阶段都不许放单元（包括 route 绕线）
 createPlaceBlockage -type hard \
     -box {92 25 98 75} \
     -name pb_keepout_hard
@@ -204,12 +232,13 @@ createPlaceBlockage -type hard \
 #### 3.4 删除指定 Placement Blockage
 
 ```tcl
-# 删除刚才创建的指定 Soft Blockage
-# 按名称移除放置阻挡。
+# 按名字删掉刚才那块软阻挡
 deletePlaceBlockage pb_sram_channel
 ```
 
 创建 Placement Blockage 不会自动移动已经放好的单元。需要在后续 Placement / Legalization 流程中让工具重新处理，并检查密度和合法性。
+
+**别踩这个坑**：画完 Blockage 发现版图上那块地还是堆着单元？不是命令没生效，而是工具不会自动把已经摆好的单元赶走——得重跑 Placement / Legalization。
 
 ### 四、Routing Blockage：控制指定金属层布线
 
@@ -220,7 +249,7 @@ Routing Blockage 用于限制指定区域内特定 Routing Layer 的布线。它
 
 #### 4.1 为什么需要 Routing Blockage？
 
-- 避免信号线经过噪声敏感的 Analog / PLL 区域。
+- 避免信号线经过噪声敏感的 Analog / PLL 区域。（别让电线从精密仪器头顶飞过）
 - 保护已经预留给特定信号或后续工艺步骤的金属资源。
 - 限制某些金属层经过宏间或宏边缘的局部区域。
 - 控制层间资源分配，避免局部布线拥塞。
@@ -228,12 +257,7 @@ Routing Blockage 用于限制指定区域内特定 Routing Layer 的布线。它
 #### 4.2 创建 Routing Blockage
 
 ```tcl
-# 在指定矩形区域禁止 M3、M4 信号布线
-# -exceptpgnet 表示不阻挡 PG 网络
-# 第 1 行　在指定金属层及窗口建立路由阻挡。
-# 第 2 行　给主命令传入 -layer 这一配置项。
-# 第 3 行　填写以左下和右上为边界的矩形。
-# 第 4 行　给主命令传入 -exceptpgnet 这一配置项。
+# 在指定矩形区域禁止 M3、M4 走信号线，但电源线（PG）仍可穿过
 createRouteBlk -name rb_sram_channel \
     -layer {M3 M4} \
     -box {92 25 98 75} \
@@ -242,15 +266,18 @@ createRouteBlk -name rb_sram_channel \
 
 这里的 M3、M4 和坐标均为教学示例。真实项目必须使用 Technology LEF / 项目脚本中的实际金属层名称。
 
+**`-exceptpgnet` 是干嘛的** 它是「电源网开绿灯」的意思：这块区域信号线不许走，但电源线可以穿。为什么需要？因为通道里经常本来就要穿电源 strap，如果连电源一起封，电源网就断了。
+
 #### 4.3 删除 Routing Blockage
 
 ```tcl
-# 删除指定 Routing Blockage
-# 按名称移除布线阻挡，回归相关窗口。
+# 按名字删掉这条布线禁令
 deleteRouteBlk -name rb_sram_channel
 ```
 
 **特别提醒** 不要在没有确认 Macro Pin Access 的情况下，把 Macro 周围所有金属层都封死。LEF 中的 OBS 已经定义宏内部的布线阻挡；额外 Routing Blockage 应针对真正需要保护的区域和层。
+
+**记住这一句**：Routing Blockage 只管「线」，不管「单元」；封之前先想清楚——我要封的是线，还是地？
 
 ### 四之一、四种 Blockage 怎么选：一张决策表
 
@@ -291,6 +318,8 @@ place 时不能放，后面可以 → soft
 
 **Partial 的 density 百分比怎么理解** 设 `density 50`，意思是：**这个区域内的单元总面积，不超过该区域面积的 50%**。不是「放一半的 cell」，而是「占一半的地方」。
 
+**记住这一句**：选类型只问一句话——「这块地什么时候能放东西？」答案就是你的类型。
+
 ### 四之二、Congestion：怎么量化「绕不通」
 
 **跟做提示**　在通道最窄处量一次原始间距，打开 Halo 和禁放区显示后再量一次。切到信号层检查轨道和电源占用。如果单元放得下却走不通，优先看引脚出口。
@@ -302,6 +331,8 @@ place 时不能放，后面可以 → soft
 ```text
 Congestion（拥塞）= 想走的线 超过了 能走的轨道
 ```
+
+打个比方：拥塞就是早高峰的地铁——**想上车的人（线）比车门能容纳的（轨道）多**，挤不上去的人就得等下一班，等不到的就堵在站台上（detour、short）。
 
 用一张图理解：
 
@@ -322,7 +353,7 @@ Congestion（拥塞）= 想走的线 超过了 能走的轨道
 光看颜色太主观，工具能给你具体数值：
 
 ```tcl
-# 报告当前布线估计中的拥塞与溢出。
+# 让工具报出拥塞热点和溢出量：热点告诉你"在哪"，溢出量告诉你"多严重"
 reportCongestion -hotSpot -overflow
 ```
 
@@ -376,6 +407,8 @@ route 阶段大量 short 和 open
 
 **`F3` 这个键值得单独说** 加了 blockage 之后发现类型选错了（该用 soft 用了 hard），不用删了重画，选中它按 `F3` 就能切换类型。这个操作文档里没细说，但实际很省事。
 
+**记住这一句**：颜色用来看「在哪」，数字用来看「严不严重」；只看颜色会误判。
+
 ### 五、宏间通道 Channel 规划
 
 **先看例子**　两宏边缘相距 14 µm，左宏向通道留 3 µm，右宏留 4 µm。若这两段都禁止摆放，最多剩 7 µm 可摆。金属能用几条轨道还得看该层的布线限制。
@@ -394,6 +427,8 @@ Channel 几何净宽 = G − Halo_A − Halo_B
 = 40 − 5 − 5 = 30 μm
 
 30 μm 是扣除两侧 Halo 后的几何净宽，不等于 30 μm 全部可用于信号布线。
+
+**算术很简单，但要注意口径**：40 是两宏边界之间的总间距，减掉左右两条 Halo 才是「能摆标准单元 / 能走线」的那段净宽。所以上面那个「14 − 3 − 4 = 7 µm」的例子，7 µm 也是同样的算法。
 
 :::fig mh-channel-dims.jpg | 图 8-11 带具体取值的通道规划示例：水平通道约 16 μm、垂直通道约 12 μm、Macro Halo 10 μm，以及电源网络 M1–M7 的分层占用剖面
 :::
@@ -425,6 +460,8 @@ Channel 几何净宽 = G − Halo_A − Halo_B
 :::
 
 真实项目中应以 Innovus Layout Window、Global Route Congestion Map 和最终数据库为准，不应根据 AI 示意图直接照搬坐标或间距。
+
+**记住这一句**：通道够不够，要按「净宽 → 扣电源 → 扣 Via → 剩轨道」四步算，别只算减法。
 
 ### 六、Innovus 20.10 GUI 实际操作
 
@@ -477,6 +514,8 @@ Channel 几何净宽 = G − Halo_A − Halo_B
 
 **界面差异说明** 公开 Lab Manual 18.1 说明了 Edit Halo、交互式创建 Placement / Routing Blockage 和 Attribute Editor 检查方式；菜单位置和快捷键在不同版本 / 配置中可能略有不同。
 
+**记住这一句**：界面点完别就走——放大看一眼 Halo 有没有四边包住，Blockage 的层和类型对不对，这两件事只在版图上看。
+
 ### 七、Tcl 完整实操：给两个 SRAM 建立 Halo 和通道约束
 
 :::fig mh-sixsteps.jpg | 图 8-14 从 Macro 摆放到拥塞检查的六步流程：初始 Floorplan → 设置 Halo → 定义 Blockage → 规划电源环 → 预留 Channel → 拥塞检查与迭代
@@ -502,50 +541,42 @@ Channel 几何净宽 = G − Halo_A − Halo_B
 # Innovus 20.10 Legacy Tcl - Halo / Blockage
 # 教学示例：实际项目请替换实例名、坐标和金属层
 # ==========================================
-# 1. 假设已按 2.4 节完成两颗宏的 Halo，避免重复添加。
-# 2. 在 SRAM 之间建立 Soft Placement Blockage
-# 第 1 行　在指定区域建立放置阻挡。
-# 第 2 行　填写以左下和右上为边界的矩形。
-# 第 3 行　给主命令传入 -name 这一配置项。
+# 1. Halo 已在 2.4 节给两颗宏加好，这里不重复添加
+
+# 2. 在 SRAM 之间放一块软阻挡：place 时先空着，留插 Buffer 的位置
 createPlaceBlockage -type soft \
     -box {92 25 98 75} \
     -name pb_sram_channel
-# 3. 在指定区域禁止 M3 / M4 信号布线，允许 PG 网络
-# 第 1 行　在指定金属层及窗口建立路由阻挡。
-# 第 2 行　给主命令传入 -layer 这一配置项。
-# 第 3 行　填写以左下和右上为边界的矩形。
-# 第 4 行　给主命令传入 -exceptpgnet 这一配置项。
+
+# 3. 同一区域禁走 M3 / M4 信号线，但放行电源网
 createRouteBlk -name rb_sram_channel \
     -layer {M3 M4} \
     -box {92 25 98 75} \
     -exceptpgnet
-# 4. 检查 Floorplan / Placement
-# 检查 Floorplan 数据或报告利用率。
-checkFPlan
-# 检查标准单元放置和位置合法性。
-checkPlace
-# 5. 保存 Floorplan 与设计数据库
-# 将当前规划状态保存给后续回放。
+
+# 4. 检查 Floorplan 和放置合法性
+checkFPlan ;# 看 Floorplan 本身有没有问题
+checkPlace ;# 看单元有没有越界、重叠
+
+# 5. 保存 Floorplan 和数据库，方便后面回放对比
 saveFPlan ../output/floorplan_macro_blk.fp
-# 保存数据库快照与恢复所需的配套数据。
 saveDesign ../output/floorplan_macro_blk.enc
 ```
 
 #### 7.1 删除本课练习对象（仅测试副本）
 
 ```tcl
-# 删除指定 Placement Blockage
-# 按名称移除放置阻挡。
+# 按名字删掉软阻挡
 deletePlaceBlockage pb_sram_channel
-# 删除指定 Routing Blockage
-# 按名称移除布线阻挡，回归相关窗口。
+# 按名字删掉布线阻挡
 deleteRouteBlk -name rb_sram_channel
-# 如需删除所有 Block Halo，谨慎使用：
-# 从指定宏删除已有 Halo，执行前核对范围。
+# 如需删掉所有 Block 的 Halo，谨慎使用（这是全删）：
 deleteHaloFromBlock -allBlock
 ```
 
 **不要直接在正式项目执行清理命令** deleteHaloFromBlock -allBlock 会删除所有 Block Halo。删除前请保存数据库并确认影响范围。
+
+**记住这一句**：练习三件套是「加约束 → checkFPlan/checkPlace → 存盘」，删的时候按名字删，别动不动就 `-allBlock`。
 
 ### 八、常见问题与排查
 
@@ -642,10 +673,14 @@ deleteHaloFromBlock -allBlock
 3. 只有在少数离散位置 → 才值得定向修。
 :::
 
-
 :::quiz
 移动宏后有一块空白留在原地，先查什么？|选中空白区的约束对象，查它是独立的区域限制还是附着在宏上的留白。先确认用途，再决定是否调整。
 限密 60% 能保证一个区域只容纳 60 只单元吗？|看面积和规则适用阶段。单元宽度不同，不能把密度比例直接当成单元数量。
+把 macro 挪了个位置，原来的 Halo 会留在原地吗？|不会。Halo 与 Macro 绑定，宏挪到哪，Halo 跟到哪；留在原地的是独立的 Placement Blockage。
+`-density 50` 说的是"把这块地封掉一半"吗？|不是。它限制的是该区域允许的最大放置密度为 50%，即单元总面积不超过区域面积的一半。
+`createRouteBlk` 加了 `-exceptpgnet` 是什么效果？|信号线在该区域被禁，但电源网（PG）仍可穿过。通道里要穿电源 strap 时通常需要它。
+route 阶段出现成片 short，第一步该做什么？|把 short 坐标和层与早期拥塞图对齐。若集中在同一通道成片出现，回查上游 Floorplan 或降密度，而不是逐个修。
+用 `reportCongestion` 看拥塞，颜色和数字各有什么用？|颜色用来定位"在哪"，数字（-overflow 溢出量）用来判断"严不严重"，判据要和项目的容量模型、层与阈值对齐。
 :::
 
 :::check

@@ -26,6 +26,10 @@ summary: 用 createRegion 比较固定框和浮动框，区分 Guide、Region �
 
 ### 一、两个问题就能选约束
 
+> **一句话说清这一课**：给一批单元划地盘，只需要回答两个问题——**「框里的单元能不能出去？」「框外的单元能不能进来？」** 答案一出来，该用 Guide、Region 还是 Fence 就定了。
+
+打个比方：公司给一个项目组划工位区。**Guide** 是「尽量给你们安排在这片，实在坐不下可以出去几个」；**Region** 是「你们组的人都得坐这片，但空着的工位别的组也能来坐」；**Fence** 是「这片工位只归你们组，外人一律不许坐」。三种做法对应三种管理力度。
+
 先写清楚「哪些实例属于组」，再决定「这个组受到什么限制」。这一课把东侧输出组记为 `G_OUT`。它的成员取自实际门级网表。
 
 | 项目需求 | 组内必须入框 | 组外可以进框 | 选择 |
@@ -33,6 +37,14 @@ summary: 用 createRegion 比较固定框和浮动框，区分 Guide、Region �
 | 让这一组尽量靠近东侧 | 否 | 可以 | Guide |
 | 组内要全部入框，空位可以共享 | 是 | 可以 | Region |
 | 组内要全部入框，区域留给组内 | 是 | 不允许组外标准单元 | Fence |
+
+大白话版：
+
+| 约束 | 大白话 | 一句话记 |
+|---|---|---|
+| Guide | 尽量往这边放，不强制 | 「建议你们坐这边」 |
+| Region | 组内必须都在框里，空位可以共享 | 「你们都得坐这片，空位别人也能坐」 |
+| Fence | 组内必须在框里，外人禁止入内 | 「这片只归你们组」 |
 
 所以本课选择 **Region**。如果另有多电源域或物理分区要求，先核对项目的归属和供电意图，再决定用什么边界约束。场景以课程使用的 Legacy Innovus 为例。 [Cadence Innovus 19.11 · Module Constraints](https://qn1-next.xuetangonline.com/17315629791804.pdf#page=240)
 
@@ -47,6 +59,8 @@ summary: 用 createRegion 比较固定框和浮动框，区分 Guide、Region �
 :::term Fence | 排他的硬布局区域
 检查组内成员是否在区域内，也检查组外标准单元是否侵入。
 :::
+
+**记住这一句**：选约束只问两句——组内能不能出？组外能不能进？「否/可以」是 Guide，「是/可以」是 Region，「是/不行」是 Fence。
 
 #### createRegion · 框的位置能动，框里的单元也能动吗？
 
@@ -96,6 +110,8 @@ summary: 用 createRegion 比较固定框和浮动框，区分 Guide、Region �
 
 **别混用两种框。** Guide 回答“这批实例尽量放哪里”。Partial Blockage 回答“这片地方最多放多密”。出口缺布线资源时，继续往出口塞寄存器可能适得其反。[Cadence 的布局约束示例](https://support1.cadence.com/public/docs/content/20491157.html)展示了这三类区域的创建入口。
 
+**记住这一句**：Guide 管「尽量」，Region 管「必须在内」，Partial Blockage 管「别放太密」——三件事，别混着用。
+
 ### 二、框看起来大，实际还有多少位置？
 
 **先看例子**　区域有 3,000 µm²，宏和一块不重叠的禁放区分别占 700、200。可用面积剩 2,100。若另有 600 被固定单元占住，就只剩 1,500，放不下需要 1,600 的成员。
@@ -109,6 +125,10 @@ summary: 用 createRegion 比较固定框和浮动框，区分 Guide、Region �
 | 若题设要求留 25% 余量 | `1780 ÷ 0.75` | 至少约 2373.3 µm² |
 
 这一题里原框需要调整。尝试向**远离宏通道的一侧**扩大，假设有效行升到 2480 µm²，则预估占用约 **71.8%**。25% 是本练习的门槛，实机以项目约定为准。调整后仍要复查组成员、邻区和接线空间。
+
+**这个「留 25% 余量」是怎么倒推的？** 要留 25% 空，就是占用最多 75%。所以需要的有效面积 = 占用面积 ÷ 0.75。1780 ÷ 0.75 ≈ 2373.3 µm²——现有 2100 显然不够，得扩框。
+
+**记住这一句**：框的面积 ≠ 能用的面积。先把宏、Halo、禁放区和固定单元扣掉，剩下的「有效行」才算数。
 
 ### 三、在 Innovus 里建同一组、试两个框
 
@@ -151,22 +171,30 @@ summary: 用 createRegion 比较固定框和浮动框，区分 Guide、Region �
 **② 读命令再建框。** 以下按 Innovus Legacy 的四坐标形式示范。先在已加载的 Floorplan 副本里看本机帮助。原笔记里矩形后多出的 `]` 要去掉。下面用 Tcl 列表保存四个数，`{*}` 在调用时把列表展开成四个独立参数。
 
 ```tcl
-createRegion -help ;# 在 Legacy 会话核对对象类型、坐标格式和是否支持 -floating。
-set obj {u_top/u_dsp_top/u_sub} ;# 替换为本设计中已核实的层次实例或实例组。
-set box {100 100 200 200} ;# 左下角和右上角，先核对坐标单位及 Core 范围。
-lassign $box llx lly urx ury ;# 按顺序取出四条边的位置。
-if {$urx <= $llx || $ury <= $lly} {error "检查矩形坐标"} ;# 拒绝宽高非正的框。
-puts [list width [expr {$urx-$llx}] height [expr {$ury-$lly}]] ;# 本例打印 width 100 height 100。
+# 先看帮助：确认本版本接受几个坐标参数、支不支持 -floating
+createRegion -help
+# 要划范围的对象：换成自己设计里核对过的层次实例或实例组
+set obj {u_top/u_dsp_top/u_sub}
+# 框的左下角、右上角四个坐标（先核对单位与 Core 范围）
+set box {100 100 200 200}
+# 按顺序拆成 左下X 左下Y 右上X 右上Y
+lassign $box llx lly urx ury
+# 宽高必须为正，否则直接报错
+if {$urx <= $llx || $ury <= $lly} {error "检查矩形坐标"}
+# 本例打印 width 100 height 100
+puts [list width [expr {$urx-$llx}] height [expr {$ury-$lly}]]
 ```
 
 **③ 两次试摆只改一个开关。** A、B 各自恢复同一份尚未建这个 Region 的快照，各自先运行上面的准备段，再只选下面的一段。在同一数据库连续建两遍可能覆盖已有定义或报冲突。
 
 ```tcl
-createRegion $obj {*}$box ;# A 版，在指定坐标创建普通固定位置的 Region。
+# A 版：普通固定 Region，框钉在指定坐标不动
+createRegion $obj {*}$box
 ```
 
 ```tcl
-createRegion $obj {*}$box -floating ;# B 版，允许全局布局器平移同样大小的矩形。
+# B 版：浮动 Region，允许全局布局器整体平移同样大小的矩形
+createRegion $obj {*}$box -floating
 ```
 
 上例适用于帮助列出四个坐标参数且支持该开关的版本。如果本机帮助要求一个矩形列表参数，按其定义传 `$box`，不做展开。若没有 `-floating`，不要直接套用这一行，也不要用 Guide 冒充同一种约束。参考 [Cadence 创建模块布局约束示范](https://support1.cadence.com/public/docs/content/20491157.html)。
@@ -182,14 +210,21 @@ createRegion $obj {*}$box -floating ;# B 版，允许全局布局器平移同样
 **可选的数据库回读。** 下面专门用已存在的显式组 G_OUT 演示。直接给层次模块建的区域不一定在这个组列表中，查不到时回到模块属性核对。对象查询按本机 Legacy 数据库字段执行。
 
 ```tcl
-set grp [dbGet -p top.fPlan.groups.name G_OUT] ;# 查明确创建的实例组，按实际组名替换。
-if {[llength $grp] != 1 || $grp eq "0x0"} {error "请核对实例组或改查模块边界"} ;# 拒绝空指针和多个结果。
-puts [dbGet $grp.conType] ;# 确认生效类型为 region，不能只看框的颜色。
-puts [dbGet $grp.isFloating] ;# 读取本组是否允许全局布局器移动边界。
-puts [dbGet $grp.boxes] ;# 保存当前边界，布局后重新查询同一个组。
+# 按组名找到刚建的实例组（把 G_OUT 换成实际组名）
+set grp [dbGet -p top.fPlan.groups.name G_OUT]
+# 结果必须是唯一一个，且不是空指针
+if {[llength $grp] != 1 || $grp eq "0x0"} {error "请核对实例组或改查模块边界"}
+# 确认工具最终生效的类型是不是 region（别只看框的颜色）
+puts [dbGet $grp.conType]
+# 看这一组是否允许全局布局器移动框
+puts [dbGet $grp.isFloating]
+# 记下当前边界，布局后再查同一个组对比
+puts [dbGet $grp.boxes]
 ```
 
 **为什么看起来没移动？** 先核实浮动属性和是否执行了全局布局。再看其他位置是否有足够连续行、是否受父级或电源域限制。原位置本来就合适时，保留原位也可能是有效结果。不要以移动距离作为验收目标。
+
+**记住这一句**：浮动 Region 是「允许移动」，不是「一定移动」。原地不动也可能是正确结果。
 
 ### 四、Tcl 练习，为什么中心在框内也会越界？
 
@@ -197,12 +232,14 @@ puts [dbGet $grp.boxes] ;# 保存当前边界，布局后重新查询同一个�
 
 下面只查右边这一侧。约束框最右是 160 µm，一只单元的左边是 157 µm，右边到 161 µm。单元中心是 159 µm，**完整边框仍越界 1 µm**。
 
+**为什么看中心会骗人？** 因为约束检查的是「整个实例都在框内」，不是「中心在框内」。就像停车，车头伸出车位线就算没停好，哪怕车身中心还在线里。
+
 ```tcl
-# 在 Tcl 8.6 中验证 1 个实例的右边界，坐标已统一为微米。
-set regionRight 160.0 ;# 记录 Region 右边界。
-set instRight 161.0 ;# 从该实例的完整 BBox 取右边界。
-set crossing [expr {max(0.0, $instRight - $regionRight)}] ;# 右边若超出就返回超出的距离。
-puts [format "right crossing=%.1f um" $crossing] ;# 打印可与 GUI 标尺核对的距离。
+# 在 Tcl 8.6 中验证 1 个实例的右边界，坐标已统一为微米
+set regionRight 160.0 ;# Region 的右边界
+set instRight 161.0 ;# 该实例完整 BBox 的右边界
+set crossing [expr {max(0.0, $instRight - $regionRight)}] ;# 超出多少？没超出就是 0
+puts [format "right crossing=%.1f um" $crossing] ;# 打印出来和 GUI 标尺对照
 ```
 
 实机用同样逻辑检查四边，并比较两版。Guide 可按项目接受少量外置成员。Region 查组内越界，Fence 还要查不属于这个组的标准单元进入。拿脚本回放时，从同版初始数据库对照名单、边框、约束类型和日志，不直接覆盖已验收数据库。
@@ -219,13 +256,13 @@ puts [format "right crossing=%.1f um" $crossing] ;# 打印可与 GUI 标尺核�
 项目先确认可用的 Legacy `dbGet` 语法，下面用 `u_output/*` 举例。综合已展平时使用项目核对过的叶级清单，不依赖这个示例路径。
 
 ```tcl
-# 在已载入当前门级网表的 Legacy Innovus 会话中查询成员。
-set pattern {u_output/*} ;# 换成 Design Browser 中的实际层次或对象模式。
-set members [dbGet top.insts.name $pattern] ;# 仅查询匹配的实例名，不修改数据库。
-if {$members eq "" || $members eq "0x0"} {error "No instances match $pattern"} ;# 空结果先回查网表与模式。
-set members [lsort -unique $members] ;# 排序去重，保证原框与扩框对同一份名单。
-puts "Group members: [llength $members]" ;# 打印数量，和项目的预期成员数比。
-puts [join $members "\n"] ;# 每行输出一个实例名，便于归档和对照。
+# 在已载入当前门级网表的 Legacy Innovus 会话中查询成员
+set pattern {u_output/*} ;# 换成 Design Browser 里的实际层次或对象模式
+set members [dbGet top.insts.name $pattern] ;# 只查实例名，不改数据库
+if {$members eq "" || $members eq "0x0"} {error "No instances match $pattern"} ;# 空结果先回查网表和模式
+set members [lsort -unique $members] ;# 排序去重，保证两版用的是同一份名单
+puts "Group members: [llength $members]" ;# 打印数量，和预期成员数核对
+puts [join $members "\n"] ;# 每行一个实例名，方便归档对照
 ```
 
 把读回的实例 BBox 统一成同一单位后，依次核对左、下、右、上四边，并记录具体越界方向。
@@ -235,28 +272,39 @@ puts [join $members "\n"] ;# 每行输出一个实例名，便于归档和对照
 框已画出来，但组成员可能为空、来自旧网表，或实际约束发生变化。先查组成员和工具生效的类型，再拿边界与实例 BBox 对照。
 :::
 
+**记住这一句**：框画出来 ≠ 生效。要查三样：成员对不对、类型对不对、实例完整边框有没有出去。
+
 ### 五、Region 遇到 Blockage，谁决定了实际容量？
 
 沿用 G_OUT。先核对区域类型，再查框能否移动。组约束限制成员可去的范围。Hard 阻挡在指定区域禁止相应放置，Partial 用于控制局部密度，Soft 的作用与执行阶段有关。布线阻挡另按金属层和网络判断。如果成员必须入框，但合法行被硬阻挡覆盖，先查成员、有效面积与约束来源。不要靠删除约束来掩盖冲突。
+
+**一句话理解冲突**：Region 说「你们都得进这个框」，Hard Blockage 说「这块地谁都不能放」。两句话叠在一起，实际能用的只有框里没被封的那部分——所以容量要按「Region 框 ∩ 可用行 − 阻挡」来算。
 
 ### 六、用 Tcl 复算共享空间
 
 下面的 Tcl 只计算教学数据，不修改数据库。第 8 课的 Halo 与阻挡在本轮保持不变。实际工程先由本课 GUI 查询成员，再使用试摆报告中的面积。
 
 ```tcl
-set usable 2100.0 ;# 输入已扣除不可用行的有效面积，单位为平方微米。
-set members 1600.0 ;# 输入 G_OUT 成员面积。
-foreach others {600 300} { ;# 分别试算两种外部占用水平。
-    set free [expr {$usable - $members - $others}] ;# 每种占用只扣一次。
-    puts [format "outside=%.0f remaining=%.0f" $others $free] ;# 输出外部占用与剩余面积。
-} ;# 完成两次同口径比较。
+# 输入已扣除不可用行的有效面积（平方微米）
+set usable 2100.0
+# 输入 G_OUT 成员的占用面积
+set members 1600.0
+# 分别试算两种外部占用水平：600 和 300
+foreach others {600 300} {
+    set free [expr {$usable - $members - $others}] ;# 每种占用只扣一次
+    puts [format "outside=%.0f remaining=%.0f" $others $free] ;# 打印外部占用和剩余面积
+}
 ```
 
 结果分别为 −100 和 ＋200 µm²。负值说明当前安排无法容纳，正值仍要查行碎片和完整边框。不要把本例外部单元面积变化当作真实扩框结果。
 
+**记住这一句**：剩余面积为负 = 装不下；为正也不代表放得下，还得看有没有连续的整段空位。
+
 ### 七、把变更限制在一个因素
 
 保留原框 A，复制得到 B，保持成员、宏、网格、Halo 和试摆参数不变。只向远离 CH-01 的一侧扩框。第一次检查先看实际绑定数量。若为零，核对综合后的层次名。再用上面的实例边框算法逐边验证。
+
+**为什么只改一个因素？** 因为如果同时改成员又改框，结果变好或变坏都说不清是谁的功劳。一次只动一个变量，才能得出「扩框到底有没有用」的结论。
 
 ### 八、选择能交给下一课的候选
 
@@ -265,6 +313,8 @@ foreach others {600 300} { ;# 分别试算两种外部占用水平。
 | 组内仍有越界 | 暂停 | 核实有效行、成员尺寸和方向 |
 | 组内已合法，邻窗变窄 | 待复查 | 记录受影响通道与引脚坐标 |
 | 边界、成员和邻窗均符合约定 | 保留候选 | 带上 A/B 两版数据进入通道检查 |
+
+**记住这一句**：组内合法只是及格，邻区变窄也要记下来——扩框的代价往往转移到了邻居身上。
 
 :::lab 从两版里选出可以做通道预检的一版
 在记录表填原框与扩框的有效面积、实际组内越界、组外占用与离宏通道最近的边。选一版供第 11 课继续使用，并保留两版证据。桌面练习用本课的面积和越界数字手算，真实试摆的未执行项单列。

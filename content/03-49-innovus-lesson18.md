@@ -33,6 +33,11 @@ summary: 核对 SDC、MMMC 和接口预算，切换四类时钟单元的波形�
 
 ### 一、CTS 开始前必须具备哪些条件？
 
+> **一句话说清这一课**：CTS 不是一上来就敲 `ccopt_design`。这一课讲**开工前的准备**：时钟约束（SDC）对不对、多模式多角（MMMC）齐不齐、哪些脚要被当 Sink、能用哪些 Buffer/Inverter/ICG、CCOpt 属性配没配。
+
+打个比方：这就像装修队进场前先核对图纸——**电路图（SDC）**画错了、**多套使用场景（MMMC）**没对齐、**材料清单（可用单元）**没批，后面活干得越快错得越远。
+
+
 CTS 不是打开数据库就直接运行 ccopt_design。正式运行前，至少要确认以下五项。
 
 | 检查项目 | 必须确认的内容 |
@@ -58,6 +63,25 @@ SDC 全称 **Synopsys Design Constraints**，是把设计要求写给分析与�
 | ⑦ 接口 | `set_input_delay`、`set_output_delay` | 输入何时到、输出给谁采，最早和最晚两种情况是否都覆盖？ |
 
 **区分两件事。** 输入转换时间描述一个电压边沿从低到高要多久，输入延迟描述这个边沿相对参考时钟何时抵达端口。只填前者，STA 仍然不知道数据什么时候来。输出负载和输出延迟也分别回答“带多重”和“何时得送到”。
+
+#### 1.1.1 为什么说 SDC 是「命脉」？
+
+上面七项每项只是一两行字，看着不起眼。但它们之所以重要，是因为**SDC 是整条流程唯一的真相来源**：综合、布局、CTS、STA、签核，每个环节读的都是同一份约束，没人会替你重新判断一次“这样对不对”。
+
+于是就有了 SDC 最危险的性质：**写错了，工具不报错，只会忠实地照着错的做。**
+
+| SDC 里写错的地方 | 工具的反应 | 最后的症状 |
+|---|---|---|
+| 周期写成 20 ns（实际要 10 ns） | 照 20 ns 去优化，一切“通过” | 芯片只能跑到目标频率的一半，报表却是绿油油的 |
+| `set_false_path` 划宽了一条 | 把这条路径从分析中彻底移除 | 后期发现有真路径被当成了不存在 |
+| `set_input_delay` 漏设 | 按 0 处理，外部世界变成“零延迟” | 边界路径全部假通过，上板才发现数据来晚了 |
+| 单位口径搞错（ns 写成 ps） | 按错 1000 倍的数值优化 | 时序与面积同时异常，但每一条报告都不报 ERROR |
+
+**记住这个区别**：工具报 ERROR，往往是文件读不进去、名字写错了——这类好办。真正致命的是**不报 ERROR 却算错口径的错误**，它们不会出现在日志里，只会出现在流片回来的硅片上。
+
+**所以 SDC 的复查从来不看「有没有报错」。** 判断依据只有一个：拿**设计规格**（接口手册、时钟方案、RTL 意图）一条一条对。规格说周期 10 ns，SDC 里就必须是 10 ns —— 这件事工具无法替你验证，只有人能验证。
+
+**七项里最容易被放过的是第 ③④⑦项（驱动、负载、接口）。** 因为前三项在文件开头、后两项有 `create_clock` 这种显眼命令，而驱动、负载和 input/output delay 是分散的小语句，漏了也不影响流程跑通，只会让边界路径“看起来很好”。查这几项时养成一个习惯：**每个边界端口都要能回答“它由谁驱动、带多少负载、相对哪个时钟、最晚/最早何时到”**，四个问题答不全就是漏了。
 
 #### 1.2 CTS 前和 CTS 后的时钟模式
 
@@ -87,6 +111,7 @@ Jitter 描述时钟边沿相对理想位置的时间波动。Uncertainty 是项�
 下面按 ns 计时。不同小节为独立教学例子，在练习副本中选用对应约束，别把多个例子的时钟重复加载到项目 SDC 中。图中端口名为 SCLK，标准查询写成 `get_ports`。时钟对象另外取名 SYSCLK。
 
 ```tcl
+# 在 SCLK 端口上定义主时钟：周期 20 ns，0 ns 上升、5 ns 下降
 create_clock -name SYSCLK -period 20 -waveform {0 5} [get_ports SCLK] ;# 在 SCLK 上定义 SYSCLK，周期 20 ns，0 ns 上升，5 ns 下降。
 ```
 
@@ -140,6 +165,7 @@ SYSCLK 在 0 和 20 ns 上升，在 5 和 25 ns 下降。高电平 5 ns，低电
 - **Uncertainty 看 STA 还要额外预留多少。** 依据项目方法给未覆盖的抖动、树偏斜估计和其他误差留余量。它没有固定的两项相加公式，也不能把已计入传播延迟或 OCV 的影响再完整扣一遍。
 
 ```tcl
+# 给同一个时钟分别设建立和保持的不确定度
 set_clock_uncertainty -setup 0.30 [get_clocks SYSCLK] ;# 沿用前面定义的 SYSCLK，建立检查另外预留 0.30 ns，也就是 300 ps。
 set_clock_uncertainty -hold 0.05 [get_clocks SYSCLK] ;# 保持检查另留 0.05 ns，也就是 50 ps，两项独立使用。
 ```
@@ -203,6 +229,7 @@ set_clock_uncertainty -hold 0.05 [get_clocks SYSCLK] ;# 保持检查另留 0.05 
 **先选唯一的一对对象。** 下面是常见 SDC 形式，假设项目确认了各只有一个匹配的简单寄存器。实际工程要按本版命令帮助确认对象类型和目标约束模式。两条改约束的命令默认注释，审查通过后才能成对试验。
 
 ```tcl
+# 先只选出这一对寄存器，确认它们确实是一拍功能关系。
 set src [get_cells {u_ctrl/launch_reg}] ;# 用已经确认发射使能的源寄存器替换。
 set dst [get_cells {u_ctrl/capture_reg}] ;# 换成只隔拍接收该结果的目的寄存器。
 if {[sizeof_collection $src] != 1 || [sizeof_collection $dst] != 1} {error "需要唯一的起点和终点"} ;# 范围不明就停止。
@@ -249,6 +276,7 @@ puts [list [get_object_name $src] [get_object_name $dst]] ;# 记录所选实例�
 答案是可以凭空写一只，只给规格、不给对象：
 
 ```tcl
+# 虚拟时钟只写周期和波形，行尾不绑任何端口或引脚。
 create_clock -name VCLK -period 10 -waveform {0 5} ;# 行尾没有任何对象，这就是虚拟时钟。
 ```
 
@@ -290,6 +318,7 @@ create_clock -name VCLK -period 10 -waveform {0 5} ;# 行尾没有任何对象�
 这里单独用一个 **10 ns 同步接口**。假设两侧约定同频同相、时钟板级相对偏差为零，数据在上升沿传输，忽略额外延迟项。真实工程需要依接口规范建模，两个时钟周期相同不能证明它们同步。若外部接口与内部时钟没有固定关系，要先确认 CDC 方案，不能靠创建虚拟时钟建立物理同步。
 
 ```tcl
+# 片内主时钟绑真实端口，片外参考用虚拟时钟（不绑端口）
 create_clock -name CORE_CLK -period 10 -waveform {0 5} [get_ports CLK] ;# 片内主时钟有真实的输入端口 CLK。
 create_clock -name VCLK -period 10 -waveform {0 5} ;# 外部参考不指定源对象，不需要创建名为 VCLK 的物理端口。
 set_input_delay -clock [get_clocks VCLK] -max 2.00 [get_ports DIN] ;# 片外最慢数据在参考沿后 2.00 ns 到达输入口。
@@ -318,6 +347,7 @@ set_output_delay -clock [get_clocks VCLK] -min -0.10 [get_ports DOUT] ;# 此例�
 在独立练习副本里加载上面的 10 ns 接口例子。先确认设计确有对应端口、DIN 后有接收寄存器、DOUT 前有发射寄存器，且对应视图已经激活。真实工程应换成实际端口和库单位。以下是常见 Innovus Legacy 查询写法，先用本机帮助核实选项。
 
 ```tcl
+# 先确认时钟定义，再分别看输入和输出的时序路径
 report_clocks ;# 查 CORE_CLK 与 VCLK 的周期和波形，确认只有前者绑定 CLK。
 report_timing -from [get_ports DIN] -check_type setup -path_type full_clock -max_paths 1 ;# 找输入建立路径，核对外部参考和 2.00 ns 的最晚输入。
 report_timing -to [get_ports DOUT] -check_type hold -path_type full_clock -max_paths 1 ;# 找输出保持路径，核对外部参考与最早允许变化的时刻。
@@ -609,6 +639,7 @@ ELVT、ULVT、ULVTLL、LVTLL 等是部分库的命名。LL 的含义和不同系
 #### 7.3 查询候选清单，再看谁被过滤
 
 ```tcl
+# 回读配置，确认清单里都是库里真实存在的单元名
 get_ccopt_property buffer_cells ;# 回读配置的缓冲器清单，和库中的完整名称核对。
 get_ccopt_property inverter_cells ;# 查反相器候选，别把列入候选当成已经使用。
 get_ccopt_property clock_gating_cells ;# 查门控候选，下一节再核对测试与电源条件。
@@ -619,6 +650,7 @@ get_ccopt_property clock_gating_cells ;# 查门控候选，下一节再核对测
 在新的练习目录中输出报告，保留原版结果便于比较。参数名按当前工具帮助核对。
 
 ```tcl
+# 建报告目录，再查哪些单元没通过 CTS 候选筛选
 file mkdir reports ;# 在当前练习目录中准备报告子目录。
 report_ccopt_cell_filtering_reasons -cell_type buffer -file reports/cts_buffer_filter.rpt ;# 看哪些 BUF 未通过候选筛选。
 report_ccopt_cell_filtering_reasons -cell_type inverter -file reports/cts_inverter_filter.rpt ;# 核实 INV 是否被库或物理条件过滤。
@@ -997,13 +1029,17 @@ Setup 写 2，再重复一行 2，能恢复原同沿 Hold 吗？|不能据此确
 时序差 200 ps，能用 False Path 吗？|差多少不能证明路径无效。必须有功能或模式证据支持例外并核实覆盖范围。
 10 ns 周期、50% 占空比的时钟，频率和高电平宽度分别是多少？|100 MHz 和 5 ns。频率按相邻同向边沿计算。
 同一源边沿到两个 CK 引脚时间不同，和同一个 CK 的边沿随周期波动有什么区别？|前者是 Skew，后者是 Jitter。Uncertainty 是项目给时序分析的预算。
-每拍都要采的数据，能因 Setup 差 30 ps 就声明多周期吗？|不能。先要有功能使能或协议证据，还要复核适用对象和 Setup、Hold 两种边沿。
+每拍都要采的数据，能因 Setup 差 30 ps 就声明多周期吗？|不能。先要有功能使能或协议证据，还要复核适用对象和 Setup、Hold 两种边沿。SDC 里把周期写成 20 ns，而规格要求 10 ns，工具会报错吗？|不会。工具会照 20 ns 优化并给出「通过」的报告，症状要等芯片跑不到目标频率才暴露。这类错误只能靠人对规格复查。
+为什么说「工具报 ERROR 反而好办」？|报错通常意味着文件读不进、名字写错，问题立刻暴露。致命的是不报错却算错口径的约束，它们不进日志，只进硅片。
+七项检查里，驱动、负载和接口为什么最容易被漏掉？|前几项在文件开头或有 create_clock 这种显眼命令，它们却是分散的小语句，漏了流程照样跑通，只是边界路径看起来特别好。
+
 :::
 
 :::check
 - 能写出正确的 create_clock，说清周期/波形各自的作用
 - 能用一张电路图区分分频 Q 输出和普通 ICG 输出，并验证各自的时钟传播与检查
 - 能检查 SDC 时钟名与网表端口是否一致
+- 能说清 SDC 写错为什么不报错，并知道复查要对着设计规格而不是日志
 - 能说清 Clock Uncertainty 设大设小各有什么问题
 - 能从一行 create_clock 判断它是真实时钟还是虚拟时钟，并说出虚拟时钟为什么不建树
 - 能用一个方向不写负号的例子，解释 Setup 与 Hold 为什么都因 Uncertainty 变紧

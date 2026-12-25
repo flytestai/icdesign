@@ -56,6 +56,10 @@ summary: 跟着一位数据从 D 到 Q，再走到下一只寄存器。切换 Se
 
 ### 一、STA 从一位数据开始
 
+> **一句话说清这一课**：布局完了，接下来要回答一个最实际的问题——**数据跑得够快吗？** 这一课讲 STA（静态时序分析）：怎么看 Setup（下一拍来不来得及）、怎么看 Hold（这一拍守不守得住），以及 WNS/TNS 这些数字到底在说什么。
+
+打个比方：这就像接力赛。**Setup** 是「棒必须在下一棒起跑前送到」——来晚了就掉棒（负 Slack）；**Hold** 是「上一棒交完棒后别立刻又传下一棒」——传太快会撞在一起。STA 就是把每条路径的「到达时间」和「要求时间」相减，看还剩多少余量。
+
 **先看例子**　建立检查要求最晚 980 ps 到，实际 990 ps 到，余量为 980－990＝−10 ps。另一条保持检查要求最早 70 ps 才能变，实际 80 ps 才变，余量为 80－70＝＋10 ps。
 
 静态时序分析（Static Timing Analysis，STA）根据网表、时序库、时钟约束和互连延迟，检查被约束的路径是否满足时间要求。它不需要逐个输入组合跑功能仿真。路径没有被正确约束，报告就可能漏查。时序通过也不能代替功能验证。
@@ -119,6 +123,8 @@ Setup 用要求减到达，Hold 用到达减要求。正值表示有余量，零
 | 新值最晚何时到 D | Tlaunch ＋ Tck2q(max) ＋ Tdata(max) | 100 ＋ 80 ＋ 900 ＝ 1080 ps |
 | 最迟何时要稳定 | T ＋ Tcapture − Tsetup − Usetup | 1150 − 50 − 50 ＝ 1050 ps |
 | Setup Slack | Required − Arrival | 1050 − 1080 ＝ **−30 ps** |
+
+**记住这一句**：Setup 看「下一拍」——要求时间减到达时间，负数就是来晚了。
 
 **明明 1080 比 1150 早，为什么还违例？** 数据虽然赶在时钟前 70 ps 到达，但这里要求提前 100 ps，仍差 30 ps。若报告用 ns，看到的是 −0.030 ns。[建立检查公式参考](https://docs.amd.com/api/khub/documents/1tipwNqhy1~RxTdCrHCn1g/content#page=185)
 
@@ -549,6 +555,7 @@ FF1 和 FF2 共用 U0/Z、U1/Z，在 U1/Z 后分开。把捕获端换成 FF3，�
 #### 5.11 把这些概念放回 leon 的实现流程
 
 ```tcl
+# 打开 OCV 分析，并对 Setup/Hold 都做公共路径修正（CPPR）
 setAnalysisMode -analysisType onChipVariation -cppr both ;# 在这套传统 Innovus 流程中采用 OCV 分析，并对 Setup 和 Hold 请求公共路径修正。
 ```
 
@@ -747,6 +754,7 @@ foreach mode {start end pair} { ;# 分别从起点、终点和组合三个角度
 **保存复盘记录。** 下载上面的 `trace.tcl`。在自己的工作目录，例如 `usrScripts/usr_block_scripts/模块名/`，用独立文件保存每轮版本。Linux 终端进入存放目录后运行下面一行。示例内置数据，不依赖 Innovus，不会自动解析任意格式的 RPT。
 
 ```bash
+# 在普通 tclsh 里跑教学脚本，核对三种路径分组和各自占比
 tclsh "trace.tcl"  # 只运行下载的教学样本，核对三种分组与占比。
 ```
 
@@ -759,6 +767,7 @@ tclsh "trace.tcl"  # 只运行下载的教学样本，核对三种分组与占�
 先从报告原文复制名字。以下是同一套教学名称，实际网表可能要指定存储器的时钟脚、实例或其他合法起点。核对对象集合确实命中且数量符合预期。保留上文的 `view_name`。
 
 ```tcl
+# 按「组名 + 起点引脚 + 终点引脚」查某一条路径的报告
 set group_name mem2reg ;# 仅在该视图已有这个路径组时使用。
 set src_pin {bank0/Q[0]} ;# 示例发射引脚，核对本机报告可接受的起点对象。
 set dst_pin {rd[0]/D} ;# 取原始完整引脚名，不能把统计模式当成引脚。
@@ -810,6 +819,7 @@ lappend cols net ;# 若版本支持该字段，再加网名，便于对照版图
 先从一个已复现的寄存器对开始。下面是传统 Innovus 命令的阅读示例，假定时间单位为 ns，组名 gp1 尚未使用。示例引脚必须在当前设计里存在，发射端从报告确认是合法起点，捕获端用数据输入。两端分别检查匹配数量，不能把空集合交给优化器。
 
 ```tcl
+# 先看已有路径组和它们的选项，再决定要不要动
 report_path_groups ;# 查看已有组，确认命名、重叠和实际成员范围。
 reportPathGroupOptions ;# 保存当前选项，记录本轮之前的 effort、weight 和调整值。
 set launch_pin [get_pins {dffsc_dout_reg_0_/CP}] ;# 示例发射触发器的时钟脚，按报告核对真实名称。
@@ -888,6 +898,8 @@ puts [all_constraint_modes -active] ;# 查看活动模式，不要一并修改�
 先保留优化后的电路和布局，给它重新应用原始 SDC、模式、路径组与视图。若直接恢复整个旧数据库，连刚优化的单元也会一起撤回。再以同一端点和同一组比较 A、B，并检查最差路径有没有换人。
 
 ```tcl
+# 在恢复原约束的候选上重跑一次时序，对比 A/B 两版
+# 注意输出目录要分开，别覆盖上一轮报告
 timeDesign -preCTS -outDir ./reports/B_restored_setup ;# 在已恢复原约束的候选上输出建立时间报告。
 timeDesign -preCTS -hold -outDir ./reports/B_restored_hold ;# 已有有效 Hold 视图且版本支持时，记录早期保持风险。
 report_timing -path_type full_clock -net -max_paths 10 ;# 看实际时钟和数据延时，再按原端点单独复现。
@@ -978,6 +990,7 @@ A/Q 和 B/Q 经二选一 MUX 送到 R/D，A/Q 还有一支经 BUF 送到 S/D。�
 下面四段按顺序在同一个 Innovus 会话里练习。把 A、R、S、BUF 和 MUX 换成实际层次名。先从已有时序报告里选一条真实路径，核对它属于哪个视图。若你的对象叫 u_core/u_reg_0/D，替换第一行中的 R/D 即可。
 
 ```tcl
+# 从一个接收脚出发向前追起点，再从发射脚向后追终点
 set dst [get_pins {R/D}] ;# 从接收寄存器的数据输入脚向前追。
 set src [get_pins {A/Q}] ;# 从发射寄存器的数据输出脚向后追。
 if {[sizeof_collection $dst] != 1} {error "请核对 R 的接收脚"} ;# 空集或多匹配时停止。
@@ -994,6 +1007,7 @@ puts [get_object_name $near] ;# 回原理图确认它们分别承担复用还是
 **查直接连接时，换一个问题。** `-levels 1` 限制门级范围，返回集合里的对象不一定都是直接接收脚。现在只想数 A/Q 这根网上接了几个负载。对照[第 15 课的直接扇出](/lesson/03-44-innovus-lesson13/#concept)，逐个分清驱动和接收角色。
 
 ```tcl
+# 顺着 A/Q 找到它所在的那根网，再列出网上所有连接点
 set wire [get_nets -of_objects $src] ;# 找到 A/Q 所属的那根网。
 if {[sizeof_collection $wire] != 1} {error "先核对网名与层次"} ;# 本练习只分析单根网。
 set contacts [all_connected -leaf $wire] ;# 列出扁平连接点，包含驱动和接收对象。
@@ -1005,6 +1019,7 @@ puts [get_object_name $contacts] ;# 对照方向逐个辨认，不能把集合�
 #### 上机 2 · 看端点，再回到最差路径
 
 ```tcl
+# 在指定视图下追 8 级扇入/扇出，只保留合法起点和终点
 set starts [all_fanin -to $dst -levels 8 -startpoints_only -view $view_name] ;# 只取八级范围内追到的合法起点。
 set ends [all_fanout -from $src -levels 8 -endpoints_only -view $view_name] ;# 只取相同门级范围内的合法终点。
 puts [list starts [sizeof_collection $starts] [get_object_name $starts]] ;# 将上游数量和名称一起打印。
@@ -1017,6 +1032,7 @@ report_timing -to $dst -view $view_name -path_type full_clock -max_paths 3 ;# �
 **换一种问法 · 同一只寄存器的前后级分别是谁？** 保留上一步的 R/D，这次把顺查起点换成 R 自己的 Q。两份名单属于相邻的两段时序路径。
 
 ```tcl
+# 从 R 的输出脚继续往后追，看它还会把数据送到哪里
 set r_out [get_pins {R/Q}] ;# 与前面的 R/D 配对，确认是同一只寄存器。
 if {[sizeof_collection $r_out] != 1} {error "请核对 R 的输出脚"} ;# 确认库中实际使用的输出名称。
 set after_r [all_fanout -from $r_out -levels 8 -endpoints_only -view $view_name] ;# 查 R 再发射后，数据会送往哪里。
@@ -1030,6 +1046,7 @@ puts [list before_R [get_object_name $starts] after_R [get_object_name $after_r]
 先确认两次用的是同一组对象和搜索深度，然后对照模式、MUX 选择脚和禁用弧。以下只改变查询允许穿过的弧，不改约束。
 
 ```tcl
+# 试着穿过被 case 分析禁用的弧，看会不会多出起点（与默认结果求差）
 set probe [all_fanin -to $dst -levels 8 -startpoints_only -view $view_name -trace_through case_disable] ;# 试着穿过被 case 分析禁用的弧。
 set found [remove_from_collection $probe $starts] ;# 与上一步同视图、同深度的默认结果求差。
 puts [get_object_name $found] ;# 核对多出来的是哪个起点，再对照 MUX 的选择信号。

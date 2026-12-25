@@ -33,6 +33,11 @@ summary: 把 NDR 和 Route Type 配到不同树段，追查 Slew 目标来源。
 
 ### 一、CCOpt Clock Tree Specification 是什么？
 
+> **一句话说清这一课**：CTS 开工前要先写一份「施工规范」——**Clock Tree Specification**：哪些脚算 Sink、主干/末端各用哪几层金属、走多宽多间距（NDR）、要不要屏蔽、目标转换时间和偏斜定多少。这份 Spec 写好了，工具才知道怎么建树。
+
+打个比方：这份 Spec 就是给装修队的**施工交底单**——「主干用 6 分管、走吊顶；入户用 4 分管、走墙槽；总闸到最远户的压差不超过 X」。交底单写得含糊，干出来的活就没法验收。
+
+
 先看一棵树要送到哪些接收脚，再看主干和末端怎么走线。实操时用 [Spec 导出、读回与实例染色](/lesson/03-50-innovus-lesson19/#topic-10)核实 HCLK 和 FCLK 的接收范围。
 
 CCOpt 的配置主要由两部分组成：
@@ -85,6 +90,7 @@ CCOpt 的配置主要由两部分组成：
 #### 第一步　按层名查表
 
 ```tcl
+# 先看库里有哪几层、每层默认宽度和最大宽度是多少
 dbGet head.layers.name       ;# 列出全部层名，里面可能还有通孔层
 dbGet head.layers.width      ;# 查看默认宽度
 dbGet head.layers.maxWidth   ;# 查看最大宽度字段
@@ -94,6 +100,7 @@ dbGet head.layers.minSpacing ;# 查看基础最小间距
 不要把第一条输出的名字总数当作金属布线层数。想填表时，让每一行都带着层名，避免某列缺值后上下错位。
 
 ```tcl
+# 只挑出布线层（routing），逐层打印名字、宽度和最大宽度
 set metals [dbGet -e -p head.layers.type routing] ;# 只取类型为 routing 的层对象
 puts "Routing layers = [llength $metals]" ;# 统计布线层数，项目实际可用层另查
 foreach m $metals { ;# 每次读取同一个层对象的四个字段
@@ -106,6 +113,7 @@ foreach m $metals { ;# 每次读取同一个层对象的四个字段
 #### 第二步　记下改动前的状态
 
 ```tcl
+# 建 NDR 前先看已有规则和当前 route_type 配置，避免同名覆盖
 dbGet head.rules.name ;# 先查库里已有的规则名，避免同名重建
 get_ccopt_property route_type -net_type trunk ;# 记录原来的主干配置
 get_ccopt_property route_type -net_type leaf ;# 记录原来的末端配置
@@ -115,6 +123,7 @@ ccopt_design -check_prerequisites ;# 留存本次基线预检日志，先处理�
 #### 第三步　给 M2 到 M6 配一条规则
 
 ```tcl
+# 建一条「两倍宽 + 两倍间距」的 NDR，M2 到 M6 都适用
 add_ndr -name 2W2S_CTS -width_multiplier {M2:M6 2} -spacing_multiplier {M2:M6 2} ;# M2 到 M6 含两端，宽度和间距分别取两倍
 dbGet head.rules.name ;# 应能找到 2W2S_CTS，这一步只确认名字存在
 ```
@@ -135,6 +144,7 @@ dbGet head.rules.name ;# 应能找到 2W2S_CTS，这一步只确认名字存在
 #### 第四步　创建两种走法
 
 ```tcl
+# 定义两种 route type：主干用高层 M5~M6，末端用低层 M2~M4
 create_route_type -name trunk_net -non_default_rule 2W2S_CTS -bottom_preferred_layer M5 -top_preferred_layer M6 ;# 主干优先用 M5 到 M6
 create_route_type -name leaf_net -non_default_rule 2W2S_CTS -bottom_preferred_layer M2 -top_preferred_layer M4 ;# 末端优先用 M2 到 M4
 ```
@@ -144,6 +154,7 @@ create_route_type -name leaf_net -non_default_rule 2W2S_CTS -bottom_preferred_la
 #### 第五步　指定使用者并读回
 
 ```tcl
+# 把 route type 绑到主干和叶段，再回读确认
 set_ccopt_property route_type -net_type trunk trunk_net ;# 主干使用刚才定义的 trunk_net
 set_ccopt_property route_type -net_type leaf leaf_net ;# 叶段使用刚才定义的 leaf_net
 get_ccopt_property route_type -net_type trunk ;# 期望读回 trunk_net
@@ -369,12 +380,14 @@ set_ccopt_property target_skew 50ps \
 **读懂两套脚本。** 以下沿用 leon 练习里的时钟缓冲器名，只展示配置位置。先用本机库和已审批清单替换。假设时钟和分析视图已加载，尚未创建 Spec。已由主流程管理这些属性时，直接审阅原脚本。下面两段只选其一，在布局优化之前执行。
 
 ```tcl
+# Legacy 写法：指定时钟缓冲器清单并生成 Clock Tree Spec
 set clk_bufs {CLKBUFX6 CLKBUFX8 CLKBUFX12 CLKBUFX16} ;# Legacy 例子，只列示项目允许用于时钟的缓冲器。
 set_ccopt_property buffer_cells $clk_bufs ;# 交给 CCOpt，其他时钟单元和路线设置按项目加载。
 create_ccopt_clock_tree_spec ;# 直接在当前会话创建规范，已加载时跳过本行。
 ```
 
 ```tcl
+# Stylus Common UI 写法：同样的缓冲器清单，命令换成 set_db
 set clk_bufs {CLKBUFX6 CLKBUFX8 CLKBUFX12 CLKBUFX16} ;# Stylus 例子，先检查真实库中是否有这些单元。
 set_db cts_buffer_cells $clk_bufs ;# 这里使用 Common UI 的时钟缓冲器属性。
 create_clock_tree_spec ;# 在这一套界面中建立规范，不再执行上一段 Legacy 命令。
@@ -391,12 +404,14 @@ create_clock_tree_spec ;# 在这一套界面中建立规范，不再执行上一
 **第一步，区分写文件和加载。** 先在练习副本查询现有树。已有项目 Spec 或承接 ECF 的数据库先沿用现状，直接做第二步。以下采用传统 Innovus 命令，文件由当前时序约束、设计连接和 CCOpt 设置共同决定。
 
 ```tcl
+# 先看当前会话里有没有已经定义好的时钟树
 puts [get_ccopt_clock_trees *] ;# 先查当前会话是否已有时钟树定义
 ```
 
 仅在尚未定义树、项目要求导出脚本时使用下面两段。选择未占用的输出路径，避免覆盖已审阅的版本。
 
 ```tcl
+# 生成 Spec 文件但不执行，先人工检查内容
 file mkdir reports ;# 确保目标目录存在
 create_ccopt_clock_tree_spec -file reports/ccopt.spec ;# 生成供检查的 Tcl 文件，此时还没有执行文件
 ```
@@ -404,12 +419,14 @@ create_ccopt_clock_tree_spec -file reports/ccopt.spec ;# 生成供检查的 Tcl 
 打开文件核实源点、派生时钟、Skew Group 和例外。确认是本轮生成且可信的文件后，只加载一次。
 
 ```tcl
+# 检查无误后再 source 执行；已有树时不要重复执行
 source reports/ccopt.spec ;# 执行已检查的定义，当前会话已有树时不要重复执行
 ```
 
 **第二步，先查树名，再数接收脚。** 以下几段在同一会话依次执行。树名按实际输出替换，不要假设每个工程都有 HCLK 或 FCLK。
 
 ```tcl
+# 打印树名清单，再统计这棵树一共有多少 Sink
 set trees [get_ccopt_clock_trees *] ;# 取当前已定义的树名列表
 puts "Trees ([llength $trees]): $trees" ;# 同时打印数量和名字，Tcl 的 puts 必须小写
 set allSinks [get_ccopt_clock_tree_sinks *] ;# 不限制树名，取当前范围的接收脚
@@ -435,6 +452,7 @@ foreach s [lrange $sinks 0 9] {puts $s} ;# 先逐行看前十个，少于十个�
 在 GUI 中把普通 Net 的显示暂时关掉，保留标准单元和宏。下面的小工具只改变当前选择与显示。它跳过并记录无法映射的对象，先去重再一次性高亮。执行前保存需要保留的选择。
 
 ```tcl
+# 定义一个小过程：把某棵树的 Sink 染成指定颜色，方便在版图上找
 proc paintClockSinks {tree color} { ;# 输入真实树名和当前调色板的颜色编号
     set trees [get_ccopt_clock_trees *] ;# 获取当前已定义树名
     if {[lsearch -exact $trees $tree] < 0} {error "Unknown tree: $tree"} ;# 避免误用示例名

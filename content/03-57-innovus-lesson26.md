@@ -34,6 +34,11 @@ summary: 核对偏斜组、公共点、CPPR 和建树前后的时钟预算。把
 
 ### 一、先认识四个核心指标
 
+> **一句话说清这一课**：时钟树建完了，**怎么判断它建得好不好？** 这一课教你读 CTS 的报告：Source Latency / Network Latency / Insertion Delay / Skew 这四个指标，再顺着报告追到具体是哪只脚偏了、哪个 Skew Group 不达标，最后看 Buffer 数量、面积和功耗。
+
+打个比方：这就像给管网做一次「体检报告」——**从水厂到小区门口花了多久（Source Latency）**、**小区门口到各家花了多久（Network Latency）**、**最远户和最近户差多少（Skew）**、**管子用了多少材料（Tree Area）**。
+
+
 :::fig stage3-l26-1.png | 图 1：Source Latency + Network / Insertion Delay 构成 Sink 的时钟到达时间示意。
 :::
 
@@ -119,6 +124,70 @@ cts-launch-source.png | ① UFF0 的 CK 是发射端。② 数据从 Q 经过组
 
 先锁定有效 Sink 集合、模式、角、边沿和单位，核对 Early / Late 及 CPPR。简化的组内极差只能描述这组数字的分散程度。不能把不同角的极值相减，也不能直接把它当作带 OCV 的路径偏斜。
 
+#### 4.2.1 为什么 CTS 盯 Global，分析盯 Local？
+
+同一批到达时间，建树的工具和算余量的工具拿它干的事不一样。
+
+|  | CTS 阶段，工具在建树 | 时序分析阶段，工具在算余量 |
+|---|---|---|
+| 主要看 | **Global Skew** | **Local Skew** |
+| 范围 | 同一时钟域 / 同一平衡组内任意两个接收脚 | 只取真正有数据通路的那一对 |
+| 为什么 | 数据路径还没定稿，只有时钟到达时间可信 | 只有真传数据的那一对才吃时间余量 |
+| 目标 | 把整组压平，GS 尽可能小 | 每条有逻辑关系的路径都够用 |
+
+**为什么 CTS 只能盯 GS？** 两个原因，一软一硬。
+
+软的原因是**信息不够**：建树时布局刚定、还没最终布线，数据路径用的还是估算互连。拿一份随时会变的时序去指挥时钟平衡，不如先把时钟自己压平来得可靠。
+
+硬的原因是**上界关系**：对同一组到达值，任意一对接收脚的时间差绝对值不会大于这组数据的极差——也就是 **LS 一定小于等于 GS**。既然压小 GS 会连带把所有 LS 一起压小，那就没必要在建树阶段去分辨哪一对有关联：只要 GS 达标，就没有任何一条 LS 会掉队。这是一个**不需要知道答案也不会错**的策略。
+
+**代价是可能替不相干的路径花钱。** 回到本节前面那四根支路（4.1 的 P1–P4），P3 那只寄存器如果谁都不连——不接别人的 Q，也不驱动别人的 D——它的延迟照样进了 GS 的极差。为了把 GS 从 150 ps 压到 30 ps，工具很可能连 P3 那条支路也补了缓冲。那部分面积和功耗，对时序一点贡献都没有。
+
+**所以实操判据是：GS 超标，先看 LS。**
+
+| 看到什么 | 说明 | 怎么办 |
+|---|---|---|
+| GS 超标，但有逻辑关系的 LS 全部合格 | 多出来的差落在没有数据关系的接收脚上 | 可以接受，不必硬压。记录理由，别为了报表好看烧面积 |
+| GS 超标，且有逻辑关系的某条 LS 也超标 | 这才是真问题 | 回 4.3 找公共点，用 2.3 的 CTD 定位那一支 |
+| GS 合格 | 由 LS ≤ GS，所有 LS 必然合格 | 不必再逐条查，直接看 DRV 和时序 |
+
+**记住这一句**：GS 是「把全班分数拉平」，LS 是「同桌之间别差太多」——拉平均分是为了保证不漏掉任何一个人，但你真正在意的，从来只有同桌之间那点差距。
+
+#### 4.2.2 怎么确认这两只寄存器真的有数据关系？
+
+4.2.1 的判据要求「查有数据关系的 LS」，但**哪一对算有关系，不能看图上的线**。示意图会省略不相关的连线，也会画出实际不存在的通路。判断依据只有一个：**网表里有没有从发射端 Q 走到捕获端 D 的逻辑锥**。
+
+| 看起来像有关系 | 实际可能是 |
+|---|---|
+| 图上画了红线 | 示意图省略了分支，或画的是概念连线 |
+| 两只寄存器挨得近 | 物理相邻和逻辑相连是两件事，同区域的寄存器常各走各的路 |
+| 在同一个 module 里 | 同模块内也可能分属完全独立的数据流 |
+| 同一个时钟域 | 同域只说明时钟同源，不说明数据相通 |
+
+**最省事的办法：让工具告诉你。** 工具只会为**有检查关系**的路径报时序，所以从捕获端反查，报出来的发射端就是真实的发射端。
+
+```tcl
+# 从捕获端的 D 反查：工具认为谁在驱动它
+set dst [get_pins {FF2/D}] ;# 换成要核实的那只捕获寄存器
+report_timing -to $dst -path_type full_clock -max_paths 1 ;# 报告里会写出 Launch 所在的寄存器
+```
+
+**再从两端各确认一次。** 报告受约束和视图影响，必要时用逻辑锥命令交叉验证。
+
+```tcl
+# 往上游查起点，确认这只 D 的逻辑锥起点是谁
+set starts [all_fanin -to $dst -startpoints_only -levels 20 -view $view_name] ;# 只取起点
+puts [get_object_name $starts] ;# 与预期的那只发射寄存器比对
+# 往下游查终点，确认这只 Q 的数据确实送到了谁
+set src [get_pins {FF1/Q}] ;# 换成候选的发射端
+set ends [all_fanout -from $src -endpoints_only -levels 20 -view $view_name] ;# 只取终点
+puts [get_object_name $ends] ;# 终点名单里应当出现那只 D
+```
+
+**返回空不等于没连。** `-levels` 截断、层级没有展开、被 case 分析或 false path 切断、跨时钟域被约束隔开，都可能让结果为空。查到空先换视图或加深层级复核，再下结论。反过来，`get_object_name` 打印出很长的名单也不能直接当结论——同一条逻辑锥可能被多处共享，要回到 `report_timing` 确认这条路径**真的被检查**。
+
+**一对一对确认，别整组一把抓。** GS 报告一次给出整组极差，但 LS 必须落到具体的一对上。数量多时先挑时序最差的那几个端点入手：先 `report_timing -to $dst` 拿到发射端，再固定这一对复算。这比对着树状图挨个猜快得多。
+
 #### 4.3 找到最后公共点后，能判断该调哪段树吗？
 
 沿用[第 22 课的 FF1 和 FF2](/lesson/03-51-innovus-lesson20/#practice)。它们到 U1/Z 为止走的是同一段时钟网络，之后分别走 UL 和 UC。现在想让 FF2 的时钟相比 FF1 晚到一些，给 FF1 → FF2 的 Setup 多留点时间。该看哪一段？
@@ -155,6 +224,7 @@ cts-launch-source.png | ① UFF0 的 CK 是发射端。② 数据从 Q 经过组
 **这组时钟哪里不齐？** 先看组里有谁，再看分布，最后查最早和最晚的引脚。以下使用 Innovus 传统命令界面。报告列可以配置，找不到某一张表时，先检查版本、输出选项和报告头。
 
 ```tcl
+# 先建本轮独立的报告目录，再输出时钟树和偏斜组报告
 file mkdir reports ;# 在本轮独立目录准备输出位置，避免覆盖上一版
 report_ccopt_skew_groups -summary -file reports/ccopt_skew_groups_summary.rpt ;# 先查摘要，确定需要追的组
 report_ccopt_skew_groups -file reports/ccopt_skew_groups.rpt ;# 保存完整报告，供回查具体路径
@@ -209,6 +279,7 @@ HCLK/func 最密集的窗口仍只覆盖约三分之二。剩下的脚可能在�
 先找这一行的 Timing Corner、组名和最早、最晚路径的起终点，再回到完整报告搜索接收脚。下面以截图的 HCLK/func 为例。把 `dc` 替换为本工程实际 Delay Corner 名，保留大小写和下划线。这个例子中的 `0p765v` 和 `m40` 都是名称的一部分。
 
 ```tcl
+# 指定要追的平衡组，再看它的成员脚和延迟
 set sg HCLK/func ;# 指定要追踪的平衡组
 set dc ss_typical_max_0p765v_m40_cworst_m40 ;# 示例延迟角，先与实际输出核对
 set clockPath [get_ccopt_skew_group_path -skew_group $sg -delay_corner $dc -check_type setup -delay_type late -longest] ;# 固定条件，取最大延迟路径的有序引脚列表
@@ -282,6 +353,7 @@ report_ccopt_clock_trees -clock_trees {HCLK} -late -file reports/HCLK_late.rpt ;
 19.10 命令参考中，这五张违例明细表默认各列最严重的 10 项。假设总数为 37 个，默认只看到前 10 个。把上限改成 100 才能容纳这 37 项。若已有 137 项，仍需继续展开。下面把五个选项组成一条 Tcl 命令，便于逐行核对。
 
 ```tcl
+# 准备一个选项列表，只用于查询/报告，不改设计约束
 set limits {} ;# 准备选项列表，不修改设计约束
 lappend limits -num_cap_violating_pins 100 ;# 最多列出一百个电容超限的引脚
 lappend limits -num_slew_violating_pins 100 ;# 最多列出一百个转换时间超限的引脚
@@ -296,6 +368,7 @@ report_ccopt_clock_trees {*}$limits -file reports/clock_tree_drv100.rpt ;# 展�
  直方图横轴表示数值区间，纵向或计数列表示落在其中的对象数。先读图题、单位和统计对象。只有少数脚拖出长尾时，追到具体分支。若大量对象同时恶化，先排查视图、负载、布线规则或模型变化。
 
 ```tcl
+# 用直方图和特殊引脚清单看整棵树的延迟分布
 report_ccopt_clock_trees -histograms -list_special_pins -file reports/clock_trees_detail.rpt ;# 查树统计分布，并列出特殊引脚
 report_ccopt_skew_groups -histograms -file reports/ccopt_skew_groups_hist.rpt ;# 查平衡组内的插入延迟分布
 ```
@@ -446,6 +519,7 @@ report_ccopt_pin_insertion_delays \
 **跟做 · 每个检查都留一份证据。** 下面假设当前已恢复建树后的候选、有效时钟已传播，且已按[第 15 课](/lesson/03-44-innovus-lesson13/#practice)建立并验证两组。若项目组名不同，用真实组名替换；也可用确定的起终点查询。
 
 ```tcl
+# 逐个路径组看时序：先送入宏、再从宏读出
 foreach group {demo_reg2mem demo_mem2reg} { ;# 依次取送入宏、从宏读出两种路径。
     foreach check {setup hold} { ;# 对每个方向都查最大与最小延时。
         puts [list group $group check $check] ;# 在日志里分隔四段输出。
@@ -750,6 +824,11 @@ HCLK 的窗口覆盖率为 66.7%，剩下 33.3% 都有 Setup 违例吗？|覆盖
 P4 和 P3 决定全局跨度，P2 提前 80 ps 且未变成最早。FF1 到 FF2 的 Setup 会怎样？|其他条件固定，全局跨度不变，局部偏斜减少 80 ps，这条路径的 Setup 少 80 ps，Hold 多 80 ps。
 公共段增加 20 ps，两端都恰好晚到 20 ps，原先 70 ps 的 Skew 变成多少？|仍为 70 ps。若只让捕获分支晚到 20 ps，才会变成 90 ps。
 宏 CK 早到 45 ps，读侧寄存器也早到 5 ps，读路径的相对时间增加多少？|同一参考下捕获减发射增加 40 ps。各检查仍应分别回读实际报告。
+为什么 CTS 阶段只盯 Global Skew 就够了？|因为对同一组到达值，任意一对的差不会超过这组的极差，LS 一定小于等于 GS。把 GS 压小，所有 LS 自然一起变小，不用先知道哪一对有数据关系。
+GS 超标但有数据关系的 LS 全合格，该硬压吗？|不必。多出来的差落在没有数据通路的接收脚上，硬压只是给不相干的支路补缓冲，白烧面积和功耗。记录理由，再看 DRV 与时序即可。
+GS 已经合格了，还有必要逐条查 LS 吗？|没必要。由 LS ≤ GS 必然全部合格，把精力放到 DRV、transition 和各视图时序上。
+图上两只寄存器之间画了根红线，能直接断定它们有数据关系吗？|不能。示意图会省线也会画概念线，判断只看网表里有没有从发射端 Q 到捕获端 D 的逻辑锥。最省事的办法是从捕获端 D 反查 report_timing，报出来的 Launch 才是真实发射端。
+从捕获端 D 往下游查 all_fanout，返回空名单，说明没有数据关系吗？|不能这么定。层级截断、view 选错、case 分析或 false path 切断都会让结果为空。先换视图或加深层级复核，再下结论。
 :::
 
 :::check
@@ -757,6 +836,7 @@ P4 和 P3 决定全局跨度，P2 提前 80 ps 且未变成最早。FF1 到 FF2 
 - 能说出四个核心指标并解释各自意义
 - 能区分 Source Latency 与 Network Latency，知道 CTS 后为什么要更新前者
 - 能手算 skew，并知道要看哪个 group、哪个 corner
+- 能确认一对寄存器是否真有数据关系，不靠示意图上的连线判断
 - 知道 skew 小不等于树好，必须同时看 latency
 - 会看 histogram 的形状判断是整体偏还是个别离群
 - 能用 buffer/sink 比值和树深判断资源是否合理

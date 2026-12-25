@@ -49,6 +49,11 @@ Density 看的是单元占了多少可摆面积，Congestion 看的是线够不�
 
 ### 一、Place 结束后，带着五个问题看同一片区域
 
+> **一句话说清这一课**：布局跑完了，但「跑完」不等于「跑好」。这一课教你**用五张图/五份报告去查同一片区域**——密度高不高、拥塞堵不堵、模块散没散、自测分组对不对、时序差在哪——然后只改一个因素，验证有没有真的修好。
+
+打个比方：这就像新办公室搬完工位，主管去验收。看**座位挤不挤**（Density）、看**过道堵不堵**（Congestion）、看**同部门有没有被拆散**（Module）、看**特殊设备摆对没有**（MBIST）、看**干活的流程顺不顺**（Timing）。五个问题问完，才知道该调哪儿。
+
+
 | 检查 | 打开什么 | 发现异常后往哪里查 |
 |---|---|---|
 | ① Density 单元密度 | 布局报告、Density Map | 哪片连着过密？空白处到底能不能放单元？ |
@@ -63,7 +68,11 @@ Density 看的是单元占了多少可摆面积，Congestion 看的是线够不�
 
 **简化判断**　总量看报告，局部看 Bin。几个大小不等的窗口合并时，用总占用面积除以总有效面积。只有分母相等才直接平均百分数。
 
+**记住这一句**：总量看报告，局部看 Bin；分母不一样的两个百分数，不能直接拿来比。
+
 ### 二、57.296% 为什么还会挤？先看热图，再决定要不要加面积
+
+**一句话记住这一节**：平均 57% 也可能局部 95%——所以先看热图，再决定加不加面积。
 
 #### 先读一组项目笔记中的数
 
@@ -150,6 +159,8 @@ Density 看的是单元占了多少可摆面积，Congestion 看的是线够不�
 在报告目录中找本次 Placement 的 Summary，记录 Run ID、Density 或 Std Cell Utilization 的原始字段名、H/V Overflow 和单位。在同一数据库中放大热点，只选一只标准单元。以下使用传统 Innovus 命令，先用本机帮助核对支持项。
 
 ```tcl
+# 先记录当前密度/放置设置，再读数据
+# 记下当前设置，方便后面和另一版对比
 getPlaceMode ;# 记录放置参数，便于比较另一版。
 getDensityMapMode ;# 记录当前窗口与阈值设置。
 reportDensityMap ;# 输出布局密度数据，和 GUI 使用同一套网格。
@@ -185,6 +196,7 @@ puts [info commands selectModule] ;# 核对本机是否有模块选择命令。
 假设点中 `u_soc/u_dma/u_fifo/U37`。先查父层，再查子层。以下用传统命令逐步选择，颜色在界面操作。若本机没有 `selectModule`，用上面的层次树操作即可。
 
 ```tcl
+# 对比父层和子层的高亮范围，看热点到底属于哪一块
 selectModule u_soc/u_dma ;# 选父层，在界面高亮并记录范围。
 deselectAll ;# 只清空选择，保留的高亮另行清除。
 selectModule u_soc/u_dma/u_fifo ;# 改选子层，对照父层范围与通道位置。
@@ -329,6 +341,8 @@ reportCongestion -hotSpot ;# 本机支持时列出局部热点，核对坐标和
 3. 下面给出少量框选对象的传统界面写法。即使没有高亮过滤，也可只选窗口里的实例，由脚本排除目标层次。先看对象类型，别混入导线或宏阻挡。
 
 ```tcl
+# 框选热点附近的实例，把「不属于目标模块」的挑出来
+# 先单独执行这一行，确认框选结果只有实例 inst
 dbGet selected.objType ;# 先单独执行，确认框选结果只有实例 inst。
 set other_fd_cells {} ;# 保存外部实例全名，得到普通 Tcl 列表。
 foreach inst [dbGet selected.name] { ;# 逐个读取框内实例名。
@@ -368,6 +382,7 @@ A 和 C 在框外，A 到 C 的线经过红框。框内的 B 并不一定参与�
 坐标例子沿用上图。`.bbox.ll.x`、`.bbox.ll.y` 是左下角，`.bbox.ur.x`、`.bbox.ur.y` 是右上角。只检查左边界会把很远的对象也选入。下面用纯 Tcl 验证“有面积相交”，可在 tclsh 中试跑。
 
 ```tcl
+# 用矩形相交判断：哪些实例真的落进了观察框
 set target_box {100 60 160 100} ;# 依次为左、下、右、上，全部使用相同单位。
 lassign $target_box left bottom right top ;# 拆开观察框的四条边。
 set samples {inside {110 70 120 80} pass {20 78 220 79} far {5 20 10 30} touch {160 70 170 80}} ;# 模拟四种外框。
@@ -382,6 +397,7 @@ foreach {name rect} $samples { ;# 每次读一个名字和一个矩形。
 `pass` 两端都在外面，线段却跨过窗口。反过来，弯折网络的总外框即使覆盖窗口，真实线段也可能绕开。因此先筛候选，再查同层线段或路由引导。Place 阶段若只有飞线和端点，只能标为“可能经过”。
 
 ```tcl
+# 先看本会话有没有笔记里提到的这些快捷命令，有才敢用
 foreach cmd {gs ncs get_box_hnets get_box_vnets get_box_nets} { ;# 查看当前会话有哪些项目辅助命令。
     puts [list $cmd [info commands $cmd]] ;# 第二项为空时，不能照搬该命令。
     if {[llength [info procs $cmd]]} {puts [info args $cmd]} ;# 仅对可见的 Tcl 过程打印形参名。
@@ -425,6 +441,7 @@ foreach cmd {gs ncs get_box_hnets get_box_vnets get_box_nets} { ;# 查看当前�
 沿用[第 7 课的三块存储器](/lesson/03-38-innovus-lesson7/#concept)。功能层次图回答谁在正常读写，测试分组图回答谁负责发测试激励和检查返回结果。切换前先保存功能图和坐标，再清掉原有高亮。
 
 ```tcl
+# 查两个项目自定义过程在不在（只查不改布局）
 foreach procName {color_hier_cells get_mbist_control_grp} { ;# 仅检查项目过程，不改变布局。
     puts [list $procName [info commands $procName]] ;# 第二项为空表示当前会话找不到该命令。
     if {[llength [info procs $procName]]} { ;# 只有可见的 Tcl 过程才能这样查形参。
@@ -465,6 +482,7 @@ foreach procName {color_hier_cells get_mbist_control_grp} { ;# 仅检查项目�
 先按层次、实例类型和库属性列出候选。剔除时钟、固定、物理专用单元以及这次不想改的 BUF、INV。空过滤条件并不会自动完成这些排除。下面用人工核对的短名单演示，只在实验快照里运行，先替换成实际名字。避免把一份空筛选结果或全设计名单送入循环。
 
 ```tcl
+# 给两只指定实例加留白（左右各 1 个 Site），先小范围试
 set pad_insts {u_soc/u_dma/u_fifo/U37 u_soc/u_dma/u_fifo/U52} ;# 填入已经核对的两个叶级实例全名。
 puts [llength $pad_insts] ;# 先看影响数量，和预期不符时停止。
 foreach inst $pad_insts { ;# 在同一份实验快照里逐个设置。
@@ -478,6 +496,7 @@ reportInstPad ;# 核对留白是否确实落在选中的实例上。
 #### B · 针对一种库单元
 
 ```tcl
+# 先列出库里匹配 OAI22* 的 Master，再决定要不要按型号加留白
 set masters [dbGet -e head.libCells.name OAI22*] ;# 先列出当前库中匹配该模式的 Master。
 puts $masters ;# 逐个核实型号、驱动档和影响范围，不要直接批量设置。
 set apply_pad 0 ;# 默认只预览，检查 Master 清单后才在独立快照设为 1。
@@ -494,6 +513,7 @@ foreach master $masters { ;# 逐一读取匹配的库单元型号。
 #### C · 整个模块需要分散
 
 ```tcl
+# 给模块级的面积因子：全局布局按 1.2 倍面积给它留余地
 set pad_modules {u_soc/u_dma/u_fifo} ;# 填入已从层次浏览器核实的模块名。
 foreach module_name $pad_modules { ;# 为选定的层次模块分别设置面积因子。
     setPlaceMode -place_global_module_padding $module_name 1.2 ;# 全局布局按约 120% 的实例面积需求规划。
@@ -507,6 +527,8 @@ foreach module_name $pad_modules { ;# 为选定的层次模块分别设置面积
 #### D · 工具自动疏散能不能替代检查？
 
 ```tcl
+# 先记录当前设置，再单独试一版提高拥塞优化力度
+# 确认公共流程没有已经设成 high 再改
 getPlaceMode ;# 记录当前设置，先确认公共流程是否已提高拥塞优化力度。
 setPlaceMode -place_global_cong_effort high ;# 单独的实验分支，评估更高的全局布局拥塞优化力度。
 ```
@@ -532,6 +554,7 @@ setPlaceMode -place_global_cong_effort high ;# 单独的实验分支，评估更
 **先用一个框，预览后再试。** 照片里的 `-box {}` 没有坐标，无法指定热点。下面四个数依次是左、下、右、上，按练习工程的 µm 坐标示范。先在同一数据库核对核心边界、行、固定单元和已有阻挡。
 
 ```tcl
+# 组装一条局部限密命令，默认只打印预览、不真正执行
 set rect {120 80 180 140} ;# 用标尺读出的真实热点坐标替换这四个示例数。
 lassign $rect x0 y0 x1 y1 ;# 提取左下角和右上角。
 if {$x0 >= $x1 || $y0 >= $y1} {error "检查矩形坐标"} ;# 宽和高都要为正。
@@ -553,6 +576,7 @@ puts $trial ;# 默认仅预览，打印命令不会生成阻挡。
 **笔记里的 Tauren `min_parBlk` 是项目封装。** 本机没有该过程时，可用原生命令搭一个 2 × 2 的练习。下面先预览，框选范围为 (120,80) 到 (180,140)，每格 30 × 30，坐标按示例工程。确认 Core 边界、可用行、已有阻挡和本机帮助后才在副本中创建。
 
 ```tcl
+# 把热点切成 2×2 四个小框，各自限密 60%，默认只预览
 set preview 1 ;# 默认只打印命令，核对通过后才在实验副本中改为 0。
 foreach ix {0 1} { ;# 从左到右处理两列。
     foreach iy {0 1} { ;# 每列从下向上处理两行。
@@ -590,6 +614,7 @@ foreach ix {0 1} { ;# 从左到右处理两列。
 A 版用原设置。B 版从同一输入恢复，只改变一种方法，按同一套流程重新布局。固定网表、种子、分析视图、可用布线层、GCell 网格和显示范围。需要全局放置验证的候选在 `place_opt_design` 前设置。已完成的快照用于查问题，不能替代这两轮的共同输入。
 
 ```tcl
+# 改完一个因素后重跑布局，再用同一套检查比较前后
 place_opt_design ;# 在准备好的放置前实验副本上执行一次集成布局，不要重复叠加已有整段流程。
 checkPlace ;# 检查未放置、重叠、行和方向等合法性。
 reportDensityMap ;# 按同一网格比较原热点与邻窗。

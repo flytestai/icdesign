@@ -33,6 +33,11 @@ summary: Global Route 只规划 Net 经过哪些 GCell；Detailed Route 才把�
 
 ### 一、Detailed Route 是什么？
 
+> **一句话说清这一课**：全局布线只定了「大概走哪」，这一课让工具**真正在每条轨道上画线、打过孔**——这就是 Detailed Route。它会反复「先铺一遍 → 找冲突 → 重走」，把 DRC、open 一点点磨掉。
+
+打个比方：全局布线是「导航规划大概路线」，详细布线是**真正把车开进每条车道**——车多道窄，难免刮蹭（DRC），于是要不断挪车、绕行、重停（Search & Repair），直到全部停进合法车位。
+
+
 :::fig stage3-l34-1.png | 图 1：从 Global Route 到初始详细布线，再到多轮 Search & Repair。
 :::
 
@@ -560,6 +565,15 @@ puts "DETAILED ROUTE FLOW FINISHED: $run_id"
 
 :::quiz
 几何检查清零，为什么还要看连通报告？|少一段线可能没有碰到任何相邻金属，却让两个本该相连的端点断开。两份报告回答不同问题。
+Detailed Route 的 Iteration 0 和 Search & Repair 分别做什么？|Iteration 0 先按全局引导铺第一遍线，Search & Repair 再反复找冲突、拆线重走，逐步消 DRC。
+为什么 Router 有时找不到 Pin 的入口（Pin Access 问题）？|Pin 形状小、被邻近线或阻挡包住、Via 放不下或层对不上，都会导致入口被堵。
+Multi-Cut Via 是什么，为什么用它？|同一连接打多个并联过孔（多孔），降低接触电阻、提高可靠性，但要满足间距和包围规则。
+怎样判断 Detailed Route 在收敛？|看 DRC 数、open 数、迭代次数随轮次是否下降并趋于稳定，若不再下降就要找根因而不是继续加迭代。
+Detailed Route 跑了很多轮 DRC 仍不降，怎么办？|停下来查根因：局部拥塞、pin access 被堵、NDR/blockage 冲突或 floorplan 通道太窄，而不是盲目加迭代。
+什么是 open net？常见原因有哪些？|该连的线没连上；常见于 pin access 失败、被阻挡切断、层/Via 规则不允许或布线器放弃该网。
+为什么详细布线前要检查输入条件？|数据库不干净（未合法化、时钟未布、约束缺失）会让布线器在错的基础上画线，白跑还难查。
+Track Assignment 这一步是干什么的？|把全局布线的粗略路线分配到具体的金属轨道上，给详细布线一个更好的起点。
+:::
 :::
 
 :::check

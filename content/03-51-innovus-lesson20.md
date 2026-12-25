@@ -34,6 +34,11 @@ summary: 在正式建树前读取 ccopt_design 预检日志，对照驱动、布
 
 ### 一、CTS 正式运行闭环
 
+> **一句话说清这一课**：Spec 写好了，这一课就是**把 CTS 真正跑起来并验收**：备份 → 选对执行模式 → 跑 `ccopt_design` → 看时钟树报告和 Skew Group → 用真实时钟重跑时序 → 用 Clock Tree Debugger 沿一只 CK 对结构和延迟。
+
+打个比方：这就像管网施工的「开工 → 通水试压 → 验收」。跑完不算完，得看**每家水压够不够（Skew）**、**最远那户水压掉了多少（Insertion Delay）**、**真实通水后（Propagated Clock）时序还过不过**。
+
+
 :::fig stage3-l20-1.png | 图 1：从 Pre-CTS Checkpoint 到 Post-CTS 验收的完整执行闭环。
 :::
 
@@ -277,12 +282,14 @@ ccopt_design
 **把两件事分开。** 下面第一条查询配置，不能单凭它推断上一次到底跑到哪一步。传统命令的属性名中有 `during`。若本机没有该属性，先查版本帮助，不要尝试删掉中间的单词。
 
 ```tcl
+# 先看当前设置：最终实现阶段是不是只用估算走线
 get_ccopt_property use_estimated_routes_during_final_implementation ;# 查看当前最终实现是否只用估算走线
 ```
 
 下面两行仅适用于第二种情况。确认当前会话已经跑过 `ccopt_design`，且项目允许继续使用保存的引导信息。
 
 ```tcl
+# 关掉「只用估算走线」，再让 CCOpt 真正把时钟网布出来（会改数据库）
 set_ccopt_property use_estimated_routes_during_final_implementation false ;# 取消最终实现只用估算走线的设置，本行不产生金属
 route_ccopt_clock_tree_nets ;# 按 CCOpt 已有引导完成时钟网布线，会改变当前数据库
 ```
@@ -360,6 +367,7 @@ cts-lab-wire.png | ① 从下方沿黄线向上找分支。② 在拐角查是�
 #### 7.1 同一份快照看两份报告
 
 ```tcl
+# 建好报告目录，再一次性输出时钟树和偏斜组报告
 file mkdir reports/postCTS ;# 确保本轮的输出目录存在
 report_ccopt_clock_trees -file reports/postCTS/clock_trees.rpt ;# 查物理结构、驱动规模和电气违例
 report_ccopt_skew_groups -file reports/postCTS/skew_groups.rpt ;# 查哪些脚一起平衡、到达时间和偏斜
@@ -463,6 +471,7 @@ CTS 后时序结果可能与 Pre-CTS 有差异。若负 Slack 突然明显变差
 **第一步 · 让 Innovus 把公共点打印出来。** 注意拼写是 `cppr_point`。先用本机帮助核实版本和 UI 支持情况。下面是查看一份完整报告的最短写法。
 
 ```tcl
+# 先看 report_timing 支持哪些选项，再看公共点 CPPR
 report_timing -help ;# 核实本版支持的 debug 选项和完整时钟路径格式。
 report_timing -debug cppr_point -path_type full_clock ;# 在报告中查看公共点，同时展开两侧时钟路径。
 ```
@@ -472,6 +481,7 @@ report_timing -debug cppr_point -path_type full_clock ;# 在报告中查看公�
 **第二步 · 把同一对寄存器固定下来。** 全局最差的 Setup 和 Hold 很可能来自两条不同的路径。先从真实报告换入发射时钟脚和捕获数据脚，再核对两次报告的有效边沿与中间逻辑。示例假设同一对触发器有有效检查，Setup、Hold 分别使用项目对应的有效视图。
 
 ```tcl
+# 取一条路径的发射时钟脚和捕获数据脚，再展开完整时钟路径
 set launch_ck [get_pins {FF1/CK}] ;# 取发射触发器时钟脚，用实际库名替换 CK。
 set capture_d [get_pins {FF2/D}] ;# 时序路径的目标是捕获数据脚，报告中另查对应的 FF2/CK。
 if {[sizeof_collection $launch_ck] != 1} {error "核对发射时钟脚"} ;# 防止空集合或误选多只寄存器。
@@ -515,6 +525,7 @@ report_timing -from $launch_ck -to $capture_d -check_type hold -debug cppr_point
 有些 PT 报告格式会直接列出公共点。不要假定每个版本的默认 `report_timing` 都有固定名称的 Last Common Point 行。先读完整时钟路径。需要专门核实公共节点以及 CRPR（Clock Reconvergence Pessimism Removal）时，可用 `report_crpr`。在这个触发器例子里，两端都传时钟脚。
 
 ```tcl
+# PrimeTime 里展开最大延时路径和时钟来源，再看建立检查的公共节点
 report_timing -from [get_pins {FF1/CK}] -to [get_pins {FF2/D}] -path_type full_clock_expanded -delay_type max -max_paths 1 ;# PT 中展开最大延时路径和时钟来源。
 report_crpr -from [get_pins {FF1/CK}] -to [get_pins {FF2/CK}] -setup ;# PT 专项报告使用发射和捕获时钟脚，查看建立检查的公共节点。
 ```
@@ -561,12 +572,14 @@ optDesign -postCTS -hold \
 在有图形界面的 Innovus 中，从 Clock 菜单进入 CCOpt Clock Tree Debugger。以下为传统界面的两种打开方式，按目的选择。若当前工程使用 Common UI，按本机帮助核对 `gui_ctd_open` 选项。
 
 ```tcl
+# 打开 Clock Tree Debugger：先按等步长看层级，再按延迟看时间
 ctd_win -unit_delay ;# 以等步长展开层级，先检查谁接着谁
 ```
 
 **Unit Delay 看结构。** 先确认树定义和连接存在。建树前若一根网还带着大量接收脚，估算延迟可能把图拉得很长。改用单位步长，容易看出门控之后有哪些分支。纵轴的 1、2 在这里不能直接读作 1 ns、2 ns。笔记里的 `-unit` 是简写，示例采用完整选项。
 
 ```tcl
+# 再切回按延迟查看，核对窗口模式、时间单位和分析角
 ctd_win ;# 默认按延迟查看，先核对窗口模式、时间单位和分析角
 ```
 

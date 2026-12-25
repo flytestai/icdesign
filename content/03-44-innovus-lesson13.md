@@ -53,6 +53,10 @@ summary: 从标准单元、扫描重排和路径分组到 Early Clock Flow（ECF
 
 ### 一、Placement 是什么？为什么需要 Placement？
 
+> **一句话说清这一课**：Floorplan 和电源都做完了，但几十万个标准单元**还没有具体坐标**。Placement 就是给它们**安排工位**：先粗排（全局布局）、再对齐格线消除重叠（合法化）、最后微调（详细布局），目标是让线短、时序好、别堵。
+
+打个比方：这就像给公司搬工位。**全局布局**是「哪个部门大概坐哪片」；**合法化**是「按格子对齐，别两个人挤一张桌子」；**详细布局**是「换一换左右顺序，让经常沟通的同事坐近点」。搬得好不好，直接影响后面走线（通道）顺不顺。
+
 Placement 中文叫标准单元布局。在 Floorplan 阶段，虽然已经确定了 Core、Macro、IO 和电源网络，但是设计网表中的大量 Standard Cell 还没有最终物理位置。Placement 工具需要根据逻辑连接关系、标准单元面积、时序约束、Core 可用面积、Macro 和 Blockage 的位置、电源网络和布线资源，为标准单元寻找合适的位置。
 
 :::fig place-p5-pdflow.jpg | 图 15-1：经典 Physical Design 全流程示意（Adam Teman, 2018）：网表进入 P&R 工具后，从 Initial Floorplan and Pad Ring → Placement → Clock Tree Synthesis → Detailed Route → Prepare Tapeout，右上角标出 Physical Design 位于综合之后、Signoff 与 Silicon Validation 之前——Placement 是这条链上承上启下的第二步。
@@ -70,6 +74,15 @@ Placement 中文叫标准单元布局。在 Floorplan 阶段，虽然已经确�
 | Detailed Placement | 局部调整，改善线长和布局质量 |
 | Pre-CTS Optimization | 时钟树建立前的时序和设计规则优化 |
 | CTS | 建立时钟树 |
+
+用大白话说一遍：
+
+| 阶段 | 大白话 |
+|---|---|
+| Global Placement | 「哪个部门坐哪片」——粗排，允许暂时挤着 |
+| Legalization | 「按格子对齐」——把挤在一起的拉开、错半格的吸回格线上 |
+| Detailed Placement | 「微调换位」——在不破坏合法的前提下让线更短 |
+| Pre-CTS Optimization | 「布局后的第一轮优化」——调驱动、插缓冲、修时序 |
 
 实际 Innovus 流程可以把 Global Placement、Legalization、Detailed Placement 和 Pre-CTS Optimization 集成在一个命令中，不一定每一步都需要手动执行。
 
@@ -185,6 +198,8 @@ N = CellWidth / SiteWidth = 0.8 / 0.2 = 4 Sites
 | 大家应该集中在哪一片 | 全局布局 | 单元分布、估计线长、热点窗口 |
 | 每个实例能否留在这个位置 | 合法化 | 未放置数、重叠、行、方向、硬约束 |
 | 能否小范围调整得更好 | 详细布局 | 同一窗口的位移、线长、接入、时序和合法性前后对比 |
+
+**记住这一句**：全局布局管「大概在哪」，合法化管「能不能放」，详细布局管「还能不能更好」——三件事，三份证据。
 
 这些是三项工作。具体工具可以一次命令做完，也可能在优化中反复执行。图中把合法化放在详细布局里，和这里拆开讲并不冲突。可以对照 [OpenROAD 的详细布局与留白说明](https://openroad.readthedocs.io/en/latest/main/openroad/dpl/README.html)理解概念，命令以本机 Innovus 版本为准。
 
@@ -322,7 +337,8 @@ N = CellWidth / SiteWidth = 0.8 / 0.2 = 4 Sites
 [第 9 课的属性截图](/lesson/03-69-innovus-lesson38/#practice)里，`WELLTAP_1053` 是实例名，`DECAP8` 是它引用的库单元。布局优化也会创建新实例。假设你看见一只 `PRECTS_BUF_42`，先看脚本有没有约定命名方式。
 
 ```tcl
-setOptMode -addInstancePrefix "PRECTS_" -addNetPrefix "PRECTS_NET_" ;# 给本轮优化新增的实例和网络分别约定前缀，这条设置本身不会插入 Buffer。
+# 给本轮优化新增的实例和网络约定前缀（这条设置本身不会插入 Buffer）
+setOptMode -addInstancePrefix "PRECTS_" -addNetPrefix "PRECTS_NET_"
 ```
 
 | leon 中的优化阶段 | 新实例前缀 | 新网络前缀 |
@@ -399,8 +415,10 @@ Q 直接驱动 BUF/A。BUF/Y 再驱动四个 D 脚。Q 的直接扇出为 1，�
 **先拆开看你会在 04 脚本里遇到的两行。** 第一行定义成员，第二行指定工具优化时对这组的关注程度。以下为 Innovus 传统命令写法，已有路径组时先核对定义。
 
 ```tcl
-group_path -name in2out -from [all_inputs] -to [all_outputs] ;# 选输入到输出的有效时序路径，命名为 in2out。
-setPathGroupOptions in2out -effortLevel low ;# 为该组设置较低优化力度，时序检查仍然保留。
+# 把输入直接到输出的路径单独归为 in2out 组
+group_path -name in2out -from [all_inputs] -to [all_outputs]
+# 该组只给较低优化力度，但时序检查照样保留
+setPathGroupOptions in2out -effortLevel low
 ```
 
 方括号让 Tcl 先取得端口集合。`-from` 指定从哪里开始，`-to` 指定在哪里结束。输入经过一个与门直接到输出，属于 in2out。中间经过一只普通边沿触发器，就要拆成 in2reg 和 reg2out 两段看。工具只会对实际存在且符合时序关系的路径进行分析。
@@ -408,12 +426,14 @@ setPathGroupOptions in2out -effortLevel low ;# 为该组设置较低优化力度
 **把另外三组补齐。** 下面沿用 leon 示例。实际工程要核对时钟、复位和测试端口是否混入通用集合，以及寄存器集合是否包含宏或锁存器。
 
 ```tcl
-group_path -name reg2reg -from [all_registers] -to [all_registers] ;# 单列寄存器之间的内部路径。
-group_path -name in2reg -from [all_inputs] -to [all_registers] ;# 跟踪输入到第一级寄存器的接口预算。
-group_path -name reg2out -from [all_registers] -to [all_outputs] ;# 跟踪最后一级寄存器到输出的路径。
-setPathGroupOptions reg2reg -effortLevel high ;# 这个示例把内部路径作为本轮优化重点。
-setPathGroupOptions in2reg -effortLevel low ;# 输入组仍需逐视图检查 Slack。
-setPathGroupOptions reg2out -effortLevel low ;# 输出组同样要满足项目的接口要求。
+# 四类路径分组：寄存器内部、输入到寄存器、寄存器到输出
+group_path -name reg2reg -from [all_registers] -to [all_registers]
+group_path -name in2reg  -from [all_inputs]   -to [all_registers]
+group_path -name reg2out -from [all_registers] -to [all_outputs]
+# 本轮把内部路径当优化重点，接口组给低力度但仍要逐视图看 Slack
+setPathGroupOptions reg2reg -effortLevel high
+setPathGroupOptions in2reg  -effortLevel low
+setPathGroupOptions reg2out -effortLevel low
 ```
 
 **接口路径很差怎么办？** 先检查输入输出延迟、参考时钟和例外约束。若接口预算正确且确实关键，就有理由提高该组的优化力度。`low` 不能把 −80 ps 改成合格，`high` 也不能补上缺失的约束。看不到路径时先排查端口集合、连通性和约束覆盖。
@@ -479,6 +499,8 @@ Placement Density（布局密度）描述某个区域内标准单元占用可放
 
 实际 Innovus 报告中的 Core Utilization、Effective Utilization 和局部 Bin Density 定义并不完全相同。Blockage、Macro、Halo、固定单元和 Cell Padding 都可能影响可放置面积。阅读报告时必须看清字段定义，不能把一个平均百分比当成所有局部区域的密度。
 
+**记住这一句**：看密度先看热图，再看平均数——平均数会把局部 95% 的尖峰藏起来。
+
 #### 4.2 为什么局部密度比平均值更重要？
 
 例如整个 Core 平均利用率为 60%，但某个局部 Bin 已经达到 90%。这个区域仍可能发生：
@@ -492,11 +514,9 @@ Placement Density（布局密度）描述某个区域内标准单元占用可放
 #### 4.3 查看 Density Map
 
 ```tcl
-# 查看当前 Placement 设置
-# 查询放置流程的实际配置。
+# 先看当前 Placement 的实际配置，别在默认参数上盲调
 getPlaceMode
-# 生成 / 查看 Placement Density Map
-# 输出当前标准单元密度图的数值。
+# 再生成密度图数值，看局部有没有热点
 reportDensityMap
 ```
 
@@ -516,6 +536,7 @@ reportDensityMap
 从同一版报告中拿到标准单元面积，核对是否包含物理单元。若总面积还包括 IO、宏和其他类型，直接用总面积减去宏面积并不能保证得到目标标准单元面积。示例在 Tcl 8.6 下即可计算。
 
 ```tcl
+# 用标准单元总面积和目标利用率，反推需要多少有效行面积
 set std_area 33000.0 ;# 教学输入，标准单元总面积，单位平方微米。
 set target 0.55 ;# 本轮的标准单元面积预算，采用 0 到 1 的比例。
 set excluded 40000.0 ;# Core 内宏、禁放区等去重后的不可用面积，不含芯片外框。
@@ -601,12 +622,10 @@ puts [format "rows=%.0f core=%.0f" $row_need $core_est] ;# 预期输出 rows=600
 Innovus 会根据设计约束、时序信息、拥塞估计和布局密度综合优化，不是简单地只追求最短线长或最低密度。
 
 ```tcl
-# 查看当前 Placement Mode 设置
-# 查询放置流程的实际配置。
+# 先看当前 Placement Mode，记录原始设置再改
 getPlaceMode
-# 如果检查发现明显拥塞热点，可评估提高拥塞优化力度
-# 不要在没有分析依据时直接修改正式项目参数
-# 修改标准单元放置的参数或努力程度。
+# 只有在分析确认有拥塞热点时，才评估把拥塞优化力度调高
+# 不要在没有分析依据时直接改正式项目参数
 setPlaceMode -place_global_cong_effort high
 ```
 
@@ -632,10 +651,8 @@ Placement 会修改大量标准单元的位置，运行前必须确认输入数�
 本阶段主要移动 Standard Cell。前面已经规划好的 SRAM / ROM 如果没有固定，后续布局工具可能移动它们，导致之前的 Halo、Channel、PG 和布线规划失效。
 
 ```tcl
-# 示例：查询指定 SRAM 的放置状态
-# 从设计数据库读取匹配对象或属性，保存到 m。
+# 查询指定 SRAM 的放置状态（先确认实例名）
 set m [dbGet top.insts.name u_sram0 -p]
-# 打印所示变量、提示或查询结果，供练习时核对。
 puts "STATUS = [dbGet $m.pStatus]"
 # 如需固定 Macro，应使用项目允许的状态设置流程
 # 不要在未确认实例名和状态前批量修改所有 Block
@@ -644,14 +661,11 @@ puts "STATUS = [dbGet $m.pStatus]"
 #### 6.2 Placement 前的检查命令
 
 ```tcl
-# 检查设计数据库
-# 运行当前设计的指定检查并保存发现的问题。
+# 检查设计数据库有没有明显问题
 checkDesign -all
 # 查看当前 Placement Mode
-# 查询放置流程的实际配置。
 getPlaceMode
-# 如果当前流程支持，可运行 Placement 前的时序基线检查
-# 输出当前阶段的默认类型时序检查，并核对使用的 View。
+# 如果当前流程支持，跑一次布局前的时序基线（核对所用 View）
 timeDesign -prePlace
 ```
 
@@ -694,14 +708,10 @@ Innovus User Guide 19.11 说明可以通过主窗口 Visibility toggles 或 All 
 #### 8.1 运行前保存 checkpoint
 
 ```tcl
-# 保存 Placement 前数据库，便于回退和比较
-# 保存数据库快照与恢复所需的配套数据。
+# 先存一份布局前快照，方便回退和对比
 saveDesign ../checkpoint/pre_place.enc
-# 查看当前 Placement Mode
-# 查询放置流程的实际配置。
+# 看当前 Placement Mode，再单独看非默认设置（本机版本支持时）
 getPlaceMode
-# 查看非默认 Placement 设置（如果本机版本支持）
-# 查询放置流程的实际配置。
 getPlaceMode -nonDefault
 ```
 
@@ -712,6 +722,7 @@ getPlaceMode -nonDefault
 **步骤一，查清修改范围。** 以下沿用传统 Innovus MMMC 命令。先单独运行查询，核对是否包含不打算改动的扫描模式。
 
 ```tcl
+# 先查清当前活动约束模式，并记下原来的交互选择以便恢复
 set old_modes [get_interactive_constraint_modes] ;# 记下原来接收交互约束的模式，结束时恢复。
 set active_modes [all_constraint_modes -active] ;# 查出当前活动视图关联的约束模式。
 puts "active=$active_modes previous=$old_modes" ;# 对照功能、测试模式清单，确认本轮范围。
@@ -720,6 +731,7 @@ puts "active=$active_modes previous=$old_modes" ;# 对照功能、测试模式�
 **步骤二，逐行读新增约束。** 只有在所有活动模式都应接受这些约束、当前版本支持相应参数时才执行。只改功能模式时要明确选择项目里的功能模式。
 
 ```tcl
+# 把后续交互约束写到活动模式上，设完再恢复原来的选择
 set_interactive_constraint_modes $active_modes ;# 指定后续交互约束写到哪些模式，等同于传入前面查询到的活动模式集合。
 set_max_transition -clock_path 200 [all_clocks] -override ;# 给所选时钟的时钟路径指定最大转换时间，假设单位为 ps。
 set_max_transition -data_path 400 [all_clocks] -override ;# 给这些时钟关联的数据路径指定限制，示例比时钟宽松。
@@ -733,6 +745,7 @@ set_interactive_constraint_modes $old_modes ;# 恢复进入前的选择，已写
 **读报告前先查两个容易混淆的名字。** 下面三行只做查询。若只有项目加载完成后命令才出现，应对照项目脚本和版本说明。命令存在也不代表和其他工具同名命令的参数相同。
 
 ```tcl
+# 先确认这两个命令在当前会话里是否存在，再决定用不用
 puts [info commands reportCapViolation] ;# 确认当前会话能否找到笔记中的电容违例报告命令。
 puts [info commands set_max_slew] ;# 检查这个名称是否存在，不直接改写约束。
 report_constraint -all_violators ;# 本机支持时查看当前分析范围的违例，确认输出确实包含目标项目。
@@ -755,6 +768,7 @@ puts [info commands set_max_net_length] ;# 仅查询命令是否存在，空结�
 **跟做 · 先找一对能报出路径的对象，再建组。** 以下为 Innovus Legacy 风格的单比特例子。假设 W 寄存器用 CK 发射，宏用 CK 采样 DIN0 并同步读出，R 寄存器用 D 接收。名称是占位示例。先在 full_clock 报告和当前网表中核对它们，尤其要确认读路径的开始时钟脚。不要只凭 Q 的名字猜时序起点。
 
 ```tcl
+# 先取出一对能报出路径的引脚：写侧 CK→DIN0，读侧 CK→D
 set w_ck [get_pins {u_wreg/CK}] ;# 写侧发射寄存器的时钟脚。
 set m_d  [get_pins {u_sram/DIN0}] ;# 宏上带有效时序检查的写数据输入。
 set m_ck [get_pins {u_sram/CK}] ;# 根据读出弧确定 SRAM 读时钟脚。
@@ -792,6 +806,7 @@ reportPathGroupOptions ;# 核对实际设置，不能把命令写入脚本就当
 **A 版 · Legacy。** 此处显式关掉 ECF，保留原项目的 Useful Skew 策略。若要隔离早期建树本身的影响，A、B 两版都关闭 Pre-CTS Useful Skew，详见[第 29 课](/lesson/03-58-innovus-lesson27/#practice)。
 
 ```tcl
+# A 版（普通流程）：显式关掉早期时钟流程，作为对照基线
 setDesignMode -earlyClockFlow false ;# A 版，明确采用不建早期树的基线。
 place_opt_design ;# 运行标准布局优化，归档本次日志与初始路径。
 ```
@@ -799,6 +814,7 @@ place_opt_design ;# 运行标准布局优化，归档本次日志与初始路径
 **B 版 · 同一套 Legacy 界面。** 恢复起始快照并加载同样的约束和 CTS 设置后，再执行本段。若刚接触 Innovus，先完成 A 版，学完第 21 课再回来对比。
 
 ```tcl
+# B 版（ECF）：同一套约束下打开早期时钟流程
 setDesignMode -earlyClockFlow true ;# B 版，允许布局优化内部进行早期时钟聚类。
 place_opt_design ;# 本轮只调用一次，检查日志中是否实际建了初步树。
 ```
@@ -806,6 +822,7 @@ place_opt_design ;# 本轮只调用一次，检查日志中是否实际建了初
 **如果用 Stylus Common UI，B 版改用下面这段。** 在同一界面做 A 版时将属性改成 false。不要在当前会话再叠加 Legacy 设置。
 
 ```tcl
+# Stylus Common UI 写法：打开 ECF 并回读确认
 set_db design_early_clock_flow true ;# Common UI 启用 ECF，前提是项目支持这个属性。
 puts [get_db design_early_clock_flow] ;# 回读开关。打开开关后仍要核实本轮的执行日志。
 place_opt_design ;# 使用这套界面的项目配置启动布局优化。
@@ -836,14 +853,11 @@ Common UI 写法可对照 [Cadence Innovus 18.1 CTS 培训资料](https://studyl
 #### 8.3 检查 Placement 结果
 
 ```tcl
-# 检查布局合法性并输出报告
-# 检查标准单元放置和位置合法性。
+# 检查布局合法性，把报告写到文件
 checkPlace ../reports/place_check.rpt
-# 查看 Placement Density Map
-# 输出当前标准单元密度图的数值。
+# 看局部密度分布，找热点
 reportDensityMap
-# 可选：运行 Pre-CTS 时序分析，详细 Setup / Hold 将在后续课时学习
-# 输出时钟树前的默认类型时序检查，并核对使用的 View。
+# 可选：布局后的 Pre-CTS 时序分析（详细 Setup/Hold 后面课时再学）
 timeDesign -preCTS
 ```
 
@@ -858,6 +872,7 @@ checkPlace 用于检查 Placement 合法性；Density Map 用于查看局部密�
 下面可在普通 Tcl 8.6 中独立运行，不需要打开 Innovus。坐标已统一为微米。只演示单矩形几何检查，实际还要查摆放状态、行、方向、重叠与其他约束。
 
 ```tcl
+# 用初始框、布局后实际框和实例完整外框做几何越界检查
 set initial {100 100 200 200} ;# 建框时的四个坐标。
 set placed {230 80 330 180} ;# 布局后从边界读回，不用组内单元的包围盒代替。
 set instBox {320 120 332 128} ;# 本次要检查的完整实例外框。
@@ -875,7 +890,6 @@ puts [list sameSize $sameSize excess_LBRT $excess] ;# 预期 sameSize 1 excess_L
 
 ```tcl
 # 保存完成 Placement 后的数据库
-# 保存数据库快照与恢复所需的配套数据。
 saveDesign ../output/placement_01.enc
 ```
 

@@ -35,6 +35,11 @@ summary: 从时钟树的延迟和偏斜出发，启动完整 CCOpt，固定 Usef
 
 ### 一、Clock Tree 优化的三个目标
 
+> **一句话说清这一课**：时钟树建出来只是第一步，**还要调**——降 Skew、降 Insertion Delay、降功耗，而且这三者互相拉扯。这一课讲每个旋钮往哪拧、拧了会牵动什么，以及怎么用「三次试验只改一个系数」的方式做受控调优。
+
+打个比方：管网建好后要「调压」——**想让最远户水压高一点**（降 Skew），可能要**加粗干管**（换大驱动、用高层金属）；**想让总能耗低一点**（降功耗），就得**少装几台增压泵**（少插 Buffer）。但拧紧一头，另一头往往就松了。
+
+
 :::fig stage3-l27-1.png | 图 1：Skew、Insertion Delay、Clock Power 三个目标要一起评估。
 :::
 
@@ -145,11 +150,14 @@ Clock Skew 的定义上一课刚讲过——同一个 Skew Group 内不同 Sink 
 
 Insertion Delay 可以理解为时钟从 Root 经过 Buffer / Inverter 和 Clock Net 到达 Sink 的网络延迟。
 
+**为什么值得花力气压它？** [第 19 课 4.3 节](/lesson/03-48-innovus-lesson17/#concept)已经把 OCV 绝对波动、时钟功耗和最小周期这三条账算过一遍，这里只讲怎么压。
+
 #### 对比延迟之前，先确认接收点有没有变化
 
 先完成[第 21 课的树名查询与实例染色](/lesson/03-50-innovus-lesson19/#topic-10)。每次改完设计，保留一份按树名排序的接收点统计，用相同模式和视图对比。
 
 ```tcl
+# 逐棵树统计 Sink 数量，方便改参数前后对比
 foreach clk [lsort [get_ccopt_clock_trees *]] { ;# 按树名排序，便于前后两次比较
     set pins [get_ccopt_clock_tree_sinks * -in_clock_trees [list $clk]] ;# 取当前树的接收脚
     puts "$clk [llength $pins] sinks" ;# 每棵树只输出一行
@@ -557,6 +565,8 @@ cts-repeat-concurrent.png | ① 左边先固定时钟到达差，再优化组合
 
 数据延迟已包含发射寄存器的 CK→Q。若接收时钟推迟 30 ps，这一段的 Setup 增加 30 ps，Hold 减少 30 ps。接收寄存器在下一段又成了发射端，下一段 Setup 因而损失 30 ps。真实早晚角的变化量可能不同，还要核对公共路径补偿与每条分支。
 
+**先确认这条路径值不值得借。** 把两条检查反解成 skew 的合法区间（[第 19 课 5.2 节](/lesson/03-48-innovus-lesson17/#concept)），若下界已经大于上界，区间是空的，说明 skew 怎么调都救不回来，此时再开 Useful Skew 只是白花优化时间。区间非空、只是余量不够，才轮到借时间。
+
 **Useful Skew** 就是有目的地安排这些到达差，用有余量的一段帮助紧张的一段。先去[窗口练习里移动一个时钟脚](/lesson/03-58-innovus-lesson27/#topic-11)，再检查下面的工具设置。
 
 #### 9.2 设置 Useful Skew 努力等级
@@ -591,6 +601,7 @@ ECF 决定是否在布局阶段提前搭树。Pre-CTS Useful Skew 决定布局�
 **想分清收益来自哪里，先选两行。** 第一行对第三行，研究早期建树的影响。第三行对第四行，研究允许提前借时的额外影响。第二行对第四行虽然都允许借时，算法也变了，不能把差别全归给拥塞估计。
 
 ```tcl
+# Legacy 试验：打开早期时钟流程，并选择是否启用 Pre-CTS Useful Skew
 setDesignMode -earlyClockFlow true ;# Legacy 试验，第三、四行均提前建树。
 setOptMode -usefulSkewPreCTS false ;# 本次选第三行，从同一基线另跑第四行时将本项改为 true。
 place_opt_design ;# 需先完成 CTS 设置，本段替代原先的布局调用。
@@ -709,6 +720,7 @@ set_ccopt_property balance_mode cluster
 在[第 28 课的 HCLK 路径](/lesson/03-57-innovus-lesson26/#topic-5)里，前几级有 `CTS_cdb`，后面多次出现 `CTS_ccl`。先读实例名，再读旁边的 Lib cell。前者提示工具为什么创建或保留它，后者告诉你用了哪款库单元。
 
 ```tcl
+# 先看本版 CCOpt 的单元命名规则，才能按前缀查出是谁插的
 show_ccopt_cell_name_info ;# 输出本版 CCOpt 的命名说明，按中间的代码查来源
 ```
 
@@ -727,6 +739,7 @@ show_ccopt_cell_name_info ;# 输出本版 CCOpt 的命名说明，按中间的�
 **想研究拆树过程。** 另存一份一次性实验副本，保留原数据库和原有保护清单。先查哪些对象存在，再判断是否允许修改。下面第一段只查询对象并改变 GUI 的选择，不解除任何设计保护。
 
 ```tcl
+# 列出时钟树里的单元和时钟网，用来判断哪些是新插入的驱动
 set drivers [get_ccopt_clock_tree_cells *] ;# 列出当前树的单元，不能假设全是新插入的驱动
 set clockNets [get_ccopt_clock_tree_nets *] ;# 列出时钟网络，保留原名以便前后对比
 puts "Cells=[llength $drivers] Nets=[llength $clockNets]" ;# 核实数量，空结果时先查树定义
@@ -1005,6 +1018,11 @@ puts "CCOPT CLOCK TREE OPTIMIZATION FINISHED: $run_id"
 删除时钟中继单元后能直接把它当成初始数据库吗？|不能。原始门控、布线状态、约束与数据路径可能已经改变。正式 A/B 对比从同一个干净检查点开始。
 两版时序都通过，怎样公平地比较时钟功耗？|用相同频率、电压、活动条件和统计范围比较，再核对时钟单元与时钟网各占多少，避免把测试条件变化当成优化收益。
 只想验证早期树对拥塞的影响，怎样选两组？|两组都关 Pre-CTS Useful Skew，其他条件保持相同，只切换 ECF，再看同一区域的时钟资源、溢出与正式 CTS 后结果。
+降 Skew 的三个主要旋钮是什么？|处理真正不平衡的分支（加/换/挪缓冲）、调整 Target Skew、用 Useful Skew 主动分配时间；同时注意别把插入延迟和功耗拉爆。
+为什么「换更大驱动的 Buffer」不一定能降 Insertion Delay？|换大驱动能缩短本级延迟，但会增加上一级负载和功耗，可能把延迟转移到前一级，总延迟不一定降。
+Target Max Transition 为什么可以给主干和末端设不同目标？|主干扇出大、走高层、对边沿敏感，末端靠近 Sink、负载小。目标不同是为了把资源花在真正卡住的地方。
+CCOpt 调优为什么推荐从同一个 Pre-CTS 检查点分别启动 A/B/C 三次试验？|每次只改一个系数、其余条件完全一致，结果差异才能归因到那个系数。
+「两版时序都过了」能直接宣布优化成功吗？|不能。还要比功耗、面积、Skew、Insertion Delay 和邻组时序，避免把问题推到别处。
 :::
 
 :::check
@@ -1078,6 +1096,7 @@ proc loadPracticeSdc {mode files} { ;# 只在练习副本中替换已核准模�
 先确认项目已经加载匹配本轮 SDC 的 Clock Tree Spec、库单元、布线规则和活动 Setup/Hold 视图。若换过 SDC，按工程流程重新生成相关定义。下面各段在同一轮会话内依次使用。先跑 A，下次恢复原库后再把 A 改为 B 或 C。
 
 ```tcl
+# 三次试验只改一个系数：A/B/C 分别取 1.0/1.5/2.0
 set trial A ;# 每次只选一组，其他两组分别从同一个 Pre-CTS 检查点启动
 set factor [dict get {A 1.0 B 1.5 C 2.0} $trial] ;# 按组取值，避免手改时把名称和数值配错
 set out [file join reports ccopt_$trial] ;# 为本组准备独立报告目录
@@ -1098,6 +1117,7 @@ ccopt_design -check_prerequisites ;# 检查时钟树配置并人工审核警告
 看到预检通过后再执行下一段。观察程序是否真正进入时钟树综合，关注实际使用的视图、目标、跳过步骤的原因和运行耗时。讲义提到的约 20 分钟只适用于当时的设计和机器。
 
 ```tcl
+# 跑完整 CCOpt 并保存本轮结果，方便按相同端点复查
 ccopt_design ;# 执行本轮完整 CCOpt，保留本次运行日志
 saveDesign [file join $out post_ccopt.enc] ;# 保存本轮建树结果，便于复查相同端点
 report_ccopt_clock_trees -file [file join $out trees.rpt] ;# 检查树结构、驱动数量和电气约束

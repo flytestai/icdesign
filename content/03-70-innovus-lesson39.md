@@ -25,6 +25,10 @@ summary: 从供电入口追到标准单元和 Macro，读懂现有脚本的宽�
 
 ### 一、先沿电流路径读脚本
 
+> **一句话说清这一课**：Floorplan 是「把房子盖好」，PowerPlan 是「给整栋楼通水通电」。这一课教你**顺着电流的路线**看懂供电脚本：电从哪进来、经过哪些粗细不同的管子、最后怎么送到每个单元和每颗宏的门口。
+
+打个比方：供电网络就是一套自来水系统。**Ring** 是绕楼一圈的主管，**Stripe** 是穿过楼层的干管，**Rail** 是贴着每家每户门口的那根细管，**Via** 是楼层之间上下接通的立管接头。水管铺得越粗越密，供电越稳；但楼里同时要留走道（信号线），水管占多了走道就窄——这就是 PowerPlan 每天都在权衡的事。
+
 项目中的 PG 脚本可能由电源专家、后端团队或项目负责人维护。作为数字后端工程师，本课要能确认脚本接对了哪些对象、参数改变会影响哪里，以及出现问题时先看哪一段。沿着 VDD 和 VSS 分别追踪，确认网名、金属层与接口。
 
 | 路径段 | 图上怎么认 | 脚本或报告要核对 |
@@ -35,15 +39,39 @@ summary: 从供电入口追到标准单元和 Macro，读懂现有脚本的宽�
 | 标准单元 Rail | 沿着 Row 的 VDD/VSS 电轨 | Follow Pin、起点与宏截断处各段的电源去向 |
 | Macro PG Pin | SRAM 等硬宏的专用供电端点 | 实例、引脚名、LEF PORT 形状和层、全局网映射 |
 
+:::term Ring | 电源环
+围绕 Core 一圈的粗金属环，是供电的「主管」。电流从供电入口进 Ring，再分配到楼里的各级干管。
+:::
+
+:::term Stripe | 电源条带
+横着或竖着穿过 Core 的粗金属条，把电从 Ring 送进楼里各处。条距（间距）决定最远那户要走多远。
+:::
+
+:::term Special Route | 专用布线
+给电源网专用的布线动作（常见命令 `sroute`），把 Rail、宏的电源脚、Ring/Stripe 接起来。它和普通信号布线是两回事。
+:::
+
+:::term PG Via | 电源过孔
+在上下两层金属交叉处打的孔，把不同层的电源网连成一体。电源过孔通常成阵列打，数量直接影响接触电阻。
+:::
+
+:::term Follow Pin | 随行电源脚
+标准单元那一排 Row 上拉通的 VDD/VSS 电轨，因为它是沿着 Row 一路「跟着走」的，所以叫 Follow Pin，也就是通常说的 Rail。
+:::
+
 :::fig proj-image30.png | 真实 Innovus PG 局部视图。①查看供电金属的走向。②放大转角与交叉处。③用对象属性确认每段的网和层。
 14,53
 32,65
 54,74
 :::
 
+**记住这一句**：读 PG 脚本的顺序就是电流的顺序——入口 → Ring → Stripe → Via → Rail → 单元/宏 Pin。
+
 ### 二、每个参数调大调小会怎样
 
 **先看例子**　一片区域宽度不变，成组电源条的重复间距从 80 µm 改到 40 µm，中间大致能排两倍的组数。供电路径可能缩短，但同层留给信号的走线位置也会减少。
+
+**为什么会这样？** 因为水管和走道抢的是同一层地板。条距减半 → 干管数量翻倍 → 电送得更近更快，但信号能走的轨道也少了一半。这就是后面反复出现的「跷跷板」。
 
 | 参数 | 增大或减小带来的变化 | 改完最先回归 |
 |---|---|---|
@@ -53,6 +81,8 @@ summary: 从供电入口追到标准单元和 Macro，读懂现有脚本的宽�
 | Offset | 平移条带的起始位置，可改善某个 Macro 的接入，也可能把条带推向密集 Pin 区 | 第一个与最后一个条带、宏端点和边角 |
 | Via 阵列与堆叠 | 合法的并联 Via 可降低等效电阻、改善载流；越大越要查包围、Cut Spacing 与相邻层可用空间 | 缺失 Via、相关层及几何 DRC |
 | Special Route 端点与换层范围 | 放开选项可能接到更多合法路径，也会改变走线层与形状；范围太窄可能使宏 Pin 无法接入 | 实际接到的 Rail、Macro PG Pin 与未连接端点 |
+
+**记住这一句**：电源参数没有「越大越好」——加宽加密换来的是更好的供电，代价是信号少走线。
 
 ### 三、在 Innovus 里跟做一遍
 
@@ -96,11 +126,17 @@ summary: 从供电入口追到标准单元和 Macro，读懂现有脚本的宽�
 
 窗口来自 [AUST VLSI II Lab · Power Mesh](https://aust.edu/lab_manuals/EEE/EEE%204232_VLSI-II.pdf#page=100)，现场填值以 40nm 项目的 PDK 和版本为准。
 
+**记住这一句**：GUI 和脚本只选一个执行，别两个都跑一遍——重复生成会打乱你的参数对照。
+
 ### 四、做一次只动一个参数的检查
 
 例题从同一 Floorplan 派生 A、B，只改同层条带的节距。A 的宏边有 2 个同网接入点，局部可用信号轨道 24 条；B 有 3 个同网接入点，可用轨道剩 18 条。若该窗口预计需要 20 条信号轨道，应保留 A 作为基线，另开副本测试 Offset 是否能改善宏接入。接入点多只是结构线索，是否改善压降要留到第 14 课验证。以上数值用于桌面训练。
 
+**怎么判断？** 需求是 20 条：A 有 24 条 → 够用；B 只有 18 条 → 差 2 条。所以尽管 B 的宏接入点更多，信号走线已经不够，只能保留 A 当基线。
+
 将项目初版、脚本版本、参数对照和待检端点一起保存。实训包用 `pg_build` 节点产出 `l13_pg_built.enc`，交给[第 14 课](/lesson/03-43-innovus-lesson12/#l14)。多电源域与 UPF、预算推导和复杂 Via 规则收在实训包的 `powerplan-reference.md`。可结合 [Cornell 后端实训 · Power Planning](https://cornell-ece6745.github.io/ece6745-mkdocs/ece6745-lab7/)。
+
+**记住这一句**：A/B 只改一个参数，并且要同时看「供电接得好不好」和「信号还走不走得动」两面。
 
 ### 五、按职责拆读公司的 PG 脚本
 
@@ -113,6 +149,8 @@ summary: 从供电入口追到标准单元和 Macro，读懂现有脚本的宽�
 | 输出数据库与报告 | 把脚本版本、日志和数据库用同一 Run ID 关联，交给第 14 课 |
 
 用 Word 给出的脚本结构做一次读码，指出「哪一段改条带参数、哪一段能确认宏引脚是否匹配」。命令与参数以本机项目版本为准。
+
+**记住这一句**：看别人写的 PG 脚本，先拆成五段再读，别一上来就逐行啃。
 
 :::scene 看见粗粗的电源线，怎么确认电真的送到了单元？
 从一个标准单元的电源脚向上找。行上的细电源轨叫 Rail，跨层靠 Via，上层的长条叫 Stripe，外围还可能有 Ring。电源和地都要沿同样的思路查通。
@@ -143,6 +181,8 @@ summary: 从供电入口追到标准单元和 Macro，读懂现有脚本的宽�
 - **M1 Rail**：贴着每排车位的水管，负责「最后一步」把水送进每家；
 - **Via 阵列**：楼层之间的立管——**电阻的大头全在接头处**，立管的数量决定供水质量。
 
+**记住这一句**：越粗的管越放高层——高层金属厚、电阻低；最后进每家那一段，才用最底层的 M1 Rail。
+
 ### 七、GlobalNetConnect：先把「户口」上了，再铺管
 
 #### 7.1 为什么铺管之前必须先上户口
@@ -151,10 +191,10 @@ summary: 从供电入口追到标准单元和 Macro，读懂现有脚本的宽�
 
 ```tcl
 # 四条标准登记（40nm 项目模板，网名以项目为准）
-globalNetConnect VDD -type pgpin -pin VDD -inst * -override
-globalNetConnect VSS -type pgpin -pin VSS -inst * -override
-globalNetConnect VDD -type tiehi -inst *
-globalNetConnect VSS -type tielo -inst *
+globalNetConnect VDD -type pgpin -pin VDD -inst * -override ;# 所有单元的 VDD 脚接到 VDD 网
+globalNetConnect VSS -type pgpin -pin VSS -inst * -override ;# 所有单元的 VSS 脚接到 VSS 网
+globalNetConnect VDD -type tiehi -inst * ;# 固定高电平（tie high）接到 VDD
+globalNetConnect VSS -type tielo -inst * ;# 固定低电平（tie low）接到 VSS
 
 # 登记完先查一遍再铺管
 globalNetConnectStatus -verbose
@@ -171,12 +211,14 @@ SRAM 等宏是「多表别墅」——电源脚不止一个网（比如 VDDCE �
 
 ```tcl
 # SRAM 三网示例（脚名以该宏的 LEF 为准，先读 LEF 再写脚本）
-globalNetConnect VDD -type pgpin -pin VDDPE -inst u_cpu/inst_ram* -override
-globalNetConnect VDD -type pgpin -pin VDDCE -inst u_cpu/inst_ram* -override
-globalNetConnect VSS -type pgpin -pin VSSE  -inst u_cpu/inst_ram* -override
+globalNetConnect VDD -type pgpin -pin VDDPE -inst u_cpu/inst_ram* -override ;# 外设电接 VDD
+globalNetConnect VDD -type pgpin -pin VDDCE -inst u_cpu/inst_ram* -override ;# 核心电接 VDD
+globalNetConnect VSS -type pgpin -pin VSSE  -inst u_cpu/inst_ram* -override ;# 地接 VSS
 ```
 
 **纪律一句话**：宏的电源脚名永远以该宏的 LEF 为准，不从别的项目抄。漏登记一个网，第 14 课的连通性检查会揪出来——但那时返工的是一整段管道，现在发现只重跑一行脚本。
+
+**记住这一句**：先上户口（globalNetConnect），再铺管道（addRing/addStripe/sroute）——顺序反了就是「有管没水」。
 
 ### 八、参数怎么定：口径和水压目标说了算
 
@@ -204,6 +246,8 @@ globalNetConnect VSS -type pgpin -pin VSSE  -inst u_cpu/inst_ram* -override
 
 对称铺有两个好处：水流均匀（不会某个角没水用）、DRC 和立管规则好满足。查对称最快的方法：把条带坐标排个序，看两端到地块边缘的距离是否相等——不等就调 offset，不要接受「差不多」。
 
+**记住这一句**：管径按「用水量 ÷ 条数 ÷ 载流上限」算，条距按「末端水压够不够」调；加宽治「管子太细」，加密治「路太远」。
+
 ### 九、接水顺序：Rail → 宏 → 立管，一步都不能颠倒
 
 sroute（接水）不是一键全连，顺序错了会出「跨层孤桥」：
@@ -214,6 +258,8 @@ sroute（接水）不是一键全连，顺序错了会出「跨层孤桥」：
 4. **最后生成立管（Via 阵列）**：在层交叉处成阵——数量与规格第 14 课详查。
 
 **顺序颠倒的典型症状**：宏的脚在 Rail 没接好前被硬拉到高层干管上，电流本该走「干管 → Rail → 每家」的水平路径，现在垂直硬拉好几层——立管堆成柱子，EM 风险集中。看到「跨层孤桥」就说明顺序反了，删掉重来。
+
+**记住这一句**：接水从下往上——先 Rail、再宏环、再宏脚、最后打立管；看到跨层孤桥就是顺序错了。
 
 ### 十、单域建网的七步操作链
 
@@ -226,6 +272,8 @@ sroute（接水）不是一键全连，顺序错了会出「跨层孤桥」：
 | 5 | sroute：先 Rail、再宏环、再接脚 | 未连接清单（应为 0） |
 | 6 | 生成立管（Via 阵列） | 立管统计 |
 | 7 | 存 `l13_pg_built.enc` + A/B 参数记录 | 交第 14 课 |
+
+**记住这一句**：七步每一步都要留证据——没有截图和报告，就等于没做。
 
 :::lab 上机练一遍
 1. 恢复本课快照，跑四条登记 + 宏登记，状态报告零悬空。
@@ -258,6 +306,12 @@ sroute（接水）不是一键全连，顺序错了会出「跨层孤桥」：
 
 :::quiz
 把电源条加宽一倍，能补上缺失的跨层过孔吗？|不能保证。加宽主要改变金属段的电阻和占用，跨层还要有合法且真正连通两层的过孔。
+addRing 和 sroute 铺完，连通性检查却报大面积未连接，最先查什么？|先查 globalNetConnect 有没有做、登记是否覆盖了这些单元和宏。没上户口，铺的管就是空壳。
+标准单元的 VDD 脚要接到 VDD 网，用哪条命令、哪种类型？|globalNetConnect VDD -type pgpin -pin VDD -inst * -override。
+SRAM 的电源脚有 VDDPE、VDDCE、VSSE，能只登记一条吗？|不能。每个脚名都要按该宏 LEF 逐个登记，漏一个网连通性检查就会报。
+条带从 80 µm 节距改成 40 µm，有什么代价？|条带数量大约翻倍，供电路径变短，但同层留给信号的轨道会明显减少。
+Stripe 宽度该按峰值电流均摊来算吗？|不能直接用峰值均摊。峰值是瞬时口径，要按「平均 + 同步系数」的口径和功耗团队对齐后再推。
+看到宏的电源脚被直接拉到高层干管、立管堆成柱，说明什么？|sroute 顺序反了。应先接 Rail、再画宏环、再接宏脚，最后打立管。
 :::
 
 :::check

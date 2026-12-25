@@ -27,11 +27,21 @@ Row 记录一排格子从哪里开始、重复几次、每次前进多远。最�
 
 ### 一、先分清三种网格
 
+> **一句话说清这一课**：这一课就干一件事——**把芯片上「摆单元的地」「画图形的格」「走线的轨」这三套坐标分清楚**，然后学会用 DEF 里的几个数字，亲手算出一排格子的右边界到底在哪。
+
+打个比方：这就像在商场里找铺位。**Row** 是一排铺位，**Site** 是其中一个标准铺位的宽度；**制造网格**是装修队画线时用的最小刻度；**Routing Track** 是天花板上走电线时预埋的几条固定线槽。三套东西各有各的坐标，混着用就会算错。
+
 | 你要回答的问题 | 看什么 | 从哪里读 |
 |---|---|---|
 | 单元能摆在哪里？ | Row 是一排摆放位置，Site 是其中的基本摆放格 | DEF 的 ROW、库 LEF 的 SITE 和单元方向 |
 | 几何坐标能否按工艺精度表示？ | 制造网格规定图形可使用的坐标粒度 | Tech LEF 的 MANUFACTURINGGRID 和数据库单位 |
 | 这层金属能沿哪里走？ | Routing Track 给出某层的轨道位置 | DEF 的 TRACKS，工具图层与位置查询 |
+
+| 网格 | 大白话 |
+|---|---|
+| Row / Site | 摆单元用的「车位线」：一个车位多宽，一排有几个车位 |
+| 制造网格 | 画图形时的最小刻度，坐标只能落在刻度上 |
+| Routing Track | 某层金属上预埋的「线槽」，线只能沿着线槽走 |
 
 :::term Row / Site | 摆放行与基本摆放格
 先看同一行能连续使用几格，再看尺寸、朝向与库规定。两个分开的 3-Site 空档各自只能容纳 3 格宽度。
@@ -45,11 +55,15 @@ Row 记录一排格子从哪里开始、重复几次、每次前进多远。最�
 DEF 用整数写坐标。若每微米有 1000 DBU，坐标 10000 就表示 10 µm。
 :::
 
+**记住这一句**：摆单元看 Row/Site，画图形看制造网格，走线看 Track——三套坐标，别串门。
+
 ### 二、用三个数字定位短行
 
 **先看例子**　从 x＝100 开始放 6 格，每格宽 20，步长也为 20。六个起点是 100、120、140、160、180、200。只走了五步，最后一格从 200 延伸到 220。
 
-下面是教学 DEF 片段。第 1 行确定换算单位，第 2 行是普通横向 Row，第 3 行给出 M3 轨道。
+**为什么是「五步」不是「六步」？** 因为 6 格之间只有 5 个间隔。第一格在 100，第二格在 120……第六格在 100 + 5 × 20 = 200。这一格还要再占 20 的宽度，所以右边界是 220，不是 200。**很多人抄错的就是这一点：把最后一格的「起点」当成「终点」。**
+
+下面是教学 DEF 片段。代码三行依次是：换算单位、一条普通横向 Row、一条 M3 轨道。
 
 ```def
 # 本段是教学片段，1 µm = 1000 DBU。
@@ -64,11 +78,13 @@ TRACKS Y 110 DO 300 STEP 180 LAYER M3 ;
 |---|---|---:|
 | Row 左边起点 | `10000 ÷ 1000` | 10.000 µm |
 | 最后一格的起点 | `(10000 + 5 × 180) ÷ 1000` | 10.900 µm |
-| Row 最右端 | `10.900 + 0.180`，此题库 Site 宽为 0.180 µm | 11.080 µm |
+| Row 最右端 | `10.900 + 0.180`，此题 Site 宽为 0.180 µm | 11.080 µm |
 
 最后一格的起点还要加上这一格的实际宽度。若两端各占 1 格，剩 4 格。这段 Row 放不下 5-Site 单元，即使全局报表里还有不少空余。`FS` 是这条行记录的方向。相邻行是否适用要看库的方向、对称性与电源脚。
 
 再看一只 M3 Pin。教学图形的 Y 范围为 21.120–21.220 µm。用轨道公式 `(110 + 117 × 180) ÷ 1000` 算得 21.170 µm，落在图形范围内。这给出一个**候选**轨道。第 11 课还要查 Via 包围、邻层和绕出方向。 [Si2 LEF/DEF 规范](https://si2.org/lef-def-downloads/)
+
+**记住这一句**：末格起点 = 起点 + (格数 − 1) × 步长；右边界 = 末格起点 + 格宽。少算那一步，就差一个格宽。
 
 ### 三、在 Innovus 里依次核对三处
 
@@ -121,9 +137,12 @@ TRACKS Y 110 DO 300 STEP 180 LAYER M3 ;
 **从截图回到 leon 脚本。** 把公共设置和 Floorplan 文件里的三行连起来读。下面是读码示例，已有 Tap 的数据库不要重复插入。
 
 ```tcl
-set welltap_ref "DECAP8" ;# 指定脚本要引用的库单元，先查当前库是否批准它作 Tap。
-set welltap_prefix "WELLTAP" ;# 给本次插入的实例指定名字开头，方便之后查找。
-addWellTap -prefix $welltap_prefix -cell $welltap_ref -cellInterval 70 -checkerBoard ;# 按示例间隔和交错方式插入，间距与适用性以工艺规则为准。
+# 指定脚本要引用的库单元（先查当前库是否批准它当 Tap）
+set welltap_ref "DECAP8"
+# 给本次插入的实例起个统一前缀，方便之后按名字找
+set welltap_prefix "WELLTAP"
+# 按示例间隔和交错方式插入；间距与适用性以工艺规则为准
+addWellTap -prefix $welltap_prefix -cell $welltap_ref -cellInterval 70 -checkerBoard
 ```
 
 把 `-prefix` 换掉，改变的是新增实例的命名。把 `-cell` 换掉，引用的版图结构就可能变了。**凭这张图能确认它叫 WELLTAP_1053、引用 DECAP8。** 要确认能当井接触使用，还得查库手册、工艺批准清单及实际井接触覆盖检查。看到 DECAP 字样也不能直接判错。
@@ -137,6 +156,8 @@ addWellTap -prefix $welltap_prefix -cell $welltap_ref -cellInterval 70 -checkerB
 | Tie High / Low | 给常量负载提供固定逻辑值 | 常量网、适用扇出、项目插入阶段 |
 | Filler / Decap | 分别处理行间空隙、补充局部去耦 | 分开记录用途、插入计划和占用空间 |
 
+**记住这一句**：实例名是「资产编号」，Master 是「型号」——找对象用实例名，查规则看 Master。
+
 ### 四、Tcl 只做一件事，复算 Row 右端
 
 **跟做提示**　从 DEF 文件摘一条水平 ROW，标出起点、重复数、步长，再查库里的格宽。先用数据库单位算完，最后一次换算为 µm。若差值正好一个格宽，先查比较的是哪两个边界。
@@ -144,15 +165,15 @@ addWellTap -prefix $welltap_prefix -cell $welltap_ref -cellInterval 70 -checkerB
 下面在普通 Tcl 8.6 就能执行。先手算，再逐行读。上机时把四个输入换成当前 DEF 和 LEF 查到的值。
 
 ```tcl
-# 在 Tcl 8.6 中复算教学 DEF 的 ROW_42，不需要加载数据库。
-set dbu 1000 ;# 每微米包含 1000 个 DBU。
-set origin 10000 ;# 从 DEF 取第一个 Site 的 X 起点，单位 DBU。
-set count 6 ;# 从 DO 字段取横向重复数。
-set step 180 ;# 从 STEP 字段取相邻 Site 起点的 X 间距。
-set width 180 ;# 从 LEF 读 Site 宽度并换成 DBU。
-set last [expr {$origin + ($count - 1) * $step}] ;# 从第一格走 5 个间距得到第六格起点。
-set right [expr {$last + $width}] ;# 在最后一格起点上加实际宽度。
-puts [format "last=%.3f um right=%.3f um" [expr {double($last) / $dbu}] [expr {double($right) / $dbu}]] ;# 统一换算成微米再打印。
+# 在 Tcl 8.6 中复算教学 DEF 的 ROW_42，不需要加载数据库
+set dbu 1000 ;# 每微米包含 1000 个 DBU
+set origin 10000 ;# 从 DEF 取第一个 Site 的 X 起点，单位 DBU
+set count 6 ;# 从 DO 字段取横向重复数
+set step 180 ;# 从 STEP 字段取相邻 Site 起点的 X 间距
+set width 180 ;# 从 LEF 读 Site 宽度并换成 DBU
+set last [expr {$origin + ($count - 1) * $step}] ;# 从第一格走 5 个间距，得到第六格起点
+set right [expr {$last + $width}] ;# 在最后一格起点上再加一格宽度
+puts [format "last=%.3f um right=%.3f um" [expr {double($last) / $dbu}] [expr {double($right) / $dbu}]] ;# 统一换算成微米再打印
 ```
 
 期望值为 `last=10.900 um right=11.080 um`。对不上时，依次查 DBU、行起点、Site 宽度和 GUI 是否选到了实际 Row。
@@ -169,27 +190,29 @@ puts [format "last=%.3f um right=%.3f um" [expr {double($last) / $dbu}] [expr {d
 把上面的 DEF 片段保存为 `l09_floorplan.def`。下面只匹配各自独占一行、`BY 1 STEP … 0` 且指定 Site 的记录。异形行、多种 Site 与断行分别按实际几何审计。
 
 ```tcl
-# 从当前目录读取教学 DEF，或把文件和 Site 参数改成自己的项目值。
-set channel [open l09_floorplan.def r] ;# 只读打开 DEF。
-try { ;# 保证读取失败时也会关闭通道。
-    set data [read $channel] ;# 读取文本供后面查单位与 ROW 记录。
-} finally { ;# 正常结束和异常都会进入此分支。
-    close $channel ;# 释放已打开的文件。
+# 从当前目录读取教学 DEF；换成自己项目时改文件名和 Site 参数
+set channel [open l09_floorplan.def r] ;# 只读打开 DEF
+try { ;# 保证读取失败时也会关闭通道
+    set data [read $channel] ;# 读全文，后面查单位与 ROW 记录
+} finally { ;# 正常结束和异常都会进这里
+    close $channel ;# 释放文件句柄
 }
-if {![regexp -line {^[ \t]*UNITS DISTANCE MICRONS ([0-9]+)[ \t]*;} $data -> dbu] || $dbu <= 0} { ;# 一次核对单位行及其合法性。
-    error "Missing or invalid DEF units" ;# 无法换算时给出明确错误。
+# 一次核对单位行及其合法性：没有合法单位就没法换算
+if {![regexp -line {^[ \t]*UNITS DISTANCE MICRONS ([0-9]+)[ \t]*;} $data -> dbu] || $dbu <= 0} {
+    error "Missing or invalid DEF units"
 }
-set rowPattern {^[ \t]*ROW (\S+) CoreSite (-?\d+) (-?\d+) (\S+) DO (\d+) BY 1 STEP (\d+) 0[ \t]*;} ;# 只匹配本题 CoreSite 的规则横向行。
-set widthDbu 180 ;# 取库里这个 Site 的实际宽度。
-set hits 0 ;# 统计成功匹配的有效行。
-foreach line [split $data "\n"] { ;# 逐条扫描各自独占一行的 ROW。
-    if {![regexp $rowPattern $line -> name x y orient count step]} {continue} ;# 跳过其他语句和未覆盖的格式。
-    if {$count < 1 || $step < 1} {continue} ;# 排除无效的行数或节距。
-    set right [expr {double($x + ($count - 1) * $step + $widthDbu) / $dbu}] ;# 合并起点、节距和宽度并换算成微米。
-    puts [format "%s %s y=%.3f um right=%.3f um" $name $orient [expr {double($y) / $dbu}] $right] ;# 打印供标尺复核的行名、方向和坐标。
-    incr hits ;# 记下一条已核算的横向行。
+# 只匹配本题 CoreSite 的规则横向行（独占一行、BY 1 STEP x 0）
+set rowPattern {^[ \t]*ROW (\S+) CoreSite (-?\d+) (-?\d+) (\S+) DO (\d+) BY 1 STEP (\d+) 0[ \t]*;}
+set widthDbu 180 ;# 取库里这个 Site 的实际宽度
+set hits 0 ;# 统计成功匹配的有效行
+foreach line [split $data "\n"] { ;# 逐行扫描，找独占一行的 ROW
+    if {![regexp $rowPattern $line -> name x y orient count step]} {continue} ;# 跳过其他语句和不认识的格式
+    if {$count < 1 || $step < 1} {continue} ;# 排除无效的行数或节距
+    set right [expr {double($x + ($count - 1) * $step + $widthDbu) / $dbu}] ;# 合并起点、节距、格宽并换算成微米
+    puts [format "%s %s y=%.3f um right=%.3f um" $name $orient [expr {double($y) / $dbu}] $right] ;# 打印出来，拿标尺复核
+    incr hits ;# 记一条已核算的行
 }
-puts "matched horizontal rows: $hits" ;# 若为零，先查 Site 名、格式和实际导出文件。
+puts "matched horizontal rows: $hits" ;# 若为零，先查 Site 名、格式和导出文件
 ```
 
 对教学片段应读到 `ROW_42 FS y=21.060 um right=11.080 um`，匹配数为 1。
@@ -240,9 +263,13 @@ puts "matched horizontal rows: $hits" ;# 若为零，先查 Site 名、格式和
 
 从 DEF 中标出实际行段，再叠加固定对象、Halo 和阻挡。已被剪掉的 Site 不要重复扣减。若一个 5 格单元落不下，先在同一条兼容行上沿 X 方向统计连续空格。不同 Row 的零散空位不能相加。区域约束也可能只限制成员归属，不能假定边界处已经剪行。
 
+**记住这一句**：空位不能「东拼西凑」——两段各 3 格，拼不出一个 5 格单元，因为中间隔着不能用的地方。
+
 ### 六、从轨道中心到真实接入
 
 先按“用三个数字定位短行”中的公式计算候选坐标，再切到邻层查看过孔尺寸和金属包围。只有一条轨道穿过引脚，但过孔放不下时，将这一处标为待查，留到第 11 课 CH-01 窗口继续验证。通道宽度除以轨道间距只能估量数量级，实际还要看首条轨道偏移、方向、边缘、已有占用及设计规则。
+
+**记住这一句**：轨道穿过 Pin 只是「候选」，Via 能不能放下、邻层让不让走，还得接着查。
 
 ### 七、不同阶段为什么需要物理单元
 
@@ -253,7 +280,11 @@ puts "matched horizontal rows: $hits" ;# 若为零，先查 Site 名、格式和
 | Filler | 补齐行内空隙及所需的阱或电源轨连续性 | 按流程在合适阶段插入，ECO 后重新检查 |
 | Decap | 提供局部去耦 | 根据热点、漏电和空间预算决定位置 |
 
+大白话版：**Endcap 是行两头的「封边条」，Tap 是每排定期出现的「消防栓」，Filler 是收尾时把空隙填满的「填缝剂」，Decap 是给局部「补点电」的小电容。**
+
 在本课的 leon 示例中，先处理边界与 Tap，收尾时再填空。实际以 PDK、库和项目流程为准。第 40 课还会区分单元填充与金属密度填充。
+
+**记住这一句**：物理单元各有各的职责，插入时点也不同——先封边和打消防栓，最后才填缝。
 
 ### 八、复查同一个宏角
 
@@ -270,6 +301,7 @@ puts "matched horizontal rows: $hits" ;# 若为零，先查 Site 名、格式和
 两个分开的 3-Site 空档能放一只 5-Site 单元吗？|不能。要在同一合法行段找到至少 5 个连续 Site。
 制造网格检查通过，就说明 Pin 可以接出吗？|还要核对目标层轨道、Pin 形状、Via 和邻层的接入条件。
 如果脚本用 DECAP8 当 Well Tap，应该先查哪项？|核对实际库 Master 和 PDK 批准的用途与布置间距。
+为什么相邻两行 Row 的方向要 R0、MX 交替？|因为电源轨在单元上下两边，只有相邻行镜像，VDD 才对 VDD、VSS 才对 VSS，Rail 才能连续。
 :::
 
 :::check

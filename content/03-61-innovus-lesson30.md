@@ -34,6 +34,11 @@ summary: 从 Pre-CTS 快照完成建树和验收，比较按视图与手工定�
 
 ### 一、CTS 全流程：先看完整路线图
 
+> **一句话说清这一课**：这是 CTS 模块的收官课——把前面学的**串成一条完整路线**：检查 Pre-CTS 数据库 → 配 CCOpt → 生成并检查 Spec → Cluster/Trial/Full 建树 → 看报告 → 修 Setup/Hold/DRV → 多模式多角验收 → 交布线。最后还有综合考核和 Multi-Pass 实验。
+
+打个比方：前面每课都在学「单个零件怎么用」，这一课是**把整台机器装起来跑一遍**——从进料到出成品，每一步都要留证据、都要能复现。
+
+
 :::fig stage3-l30-1.png | 图 1：从 Pre-CTS 数据库到 Route Handoff 的六个阶段。
 :::
 
@@ -775,6 +780,14 @@ puts "CTS FINAL PRACTICAL FINISHED: $run_id"
 
 :::quiz
 复现时偏斜差不多，接收点数量却少了一批，能沿用旧验收结论吗？|不能。先比对模式、时钟定义、平衡组和输入版本。检查对象变了，两个偏斜值就无法直接说明结果一致。
+CTS 全流程里，为什么要在配置 CCOpt 之前先检查 Pre-CTS 数据库？|基线不对后面全白做。先确认 Placement 合法、约束齐全、视图正确，再配 CCOpt。
+Cluster → Trial → Full 三阶段各是干什么的？|Cluster 先看聚类和初步结构，Trial 小范围试参数，Full 才是完整建树；逐步放量，出问题能早发现。
+生成 Clock Tree Spec 后为什么还要人工检查？|Spec 是从 SDC 自动推出来的，时钟定义、生成时钟、Sink 范围可能有误，检查过再执行。
+Post-CTS 为什么既看报告又用 Clock Tree Debugger？|报告给数字（Skew、延迟、违例），Debugger 给结构（树怎么连、哪一级多了缓冲），两者互相印证。
+Multi-Pass CTS 为什么分 HF 和 ST 两轮？|不同频率/场景的约束不同，分轮建树并各自保存结果，避免一轮里互相干扰。
+CTS 交付给 Route 前必须满足哪些条件？|Setup/Hold 收敛、DRV 清零、多视图通过、物理合法性保持、Skew 与插入延迟达标，且证据齐全可复现。
+综合考核里「可复现」为什么重要？|同一输入、同一脚本、同一检查点能跑出同样结果，才能定位问题和交接给下一棒。
+:::
 :::
 
 :::check
@@ -887,6 +900,7 @@ puts "CTS FINAL PRACTICAL FINISHED: $run_id"
 A 沿用第 27 课的会话与变量。B 从尚未拆分的完整工程启动。以下代码分段执行，先核实本机传统界面支持各命令。工程属性文件若有，需按树名分别准备，不能把上一轮的对象列表原样套用。
 
 ```tcl
+# 选 Multi-Pass 的视图分配方式：方案 A 用 view，方案 B 用 manual
 set method view ;# 方案 A 用 view，另起基线做方案 B 时改为 manual
 if {$method eq "manual"} { ;# 手工路线保留当前完整工程的视图清单
     set baseSetup [all_setup_analysis_views] ;# 记录原始建立视图
@@ -912,6 +926,7 @@ preparePass $method HF {HCLK FCLK} ;# 准备第一轮，先核对源和覆盖
 确认 HF 的合法驱动、NDR、目标和保护策略后执行预检。下面把预检和执行分开，遇到异常先停下。
 
 ```tcl
+# 把「一轮 CTS」封装成过程，每轮单独存结果和报告
 proc runClockPass {batch} { ;# 每轮生成独立的结果和报告
     ccopt_design -cts ;# 仅执行这一轮的时钟树综合
     report_ccopt_clock_trees -file ${batch}_trees.rpt ;# 留下本轮树结构与电气检查证据
@@ -922,6 +937,7 @@ ccopt_design -check_prerequisites ;# 检查 HF 配置并阅读日志
 ```
 
 ```tcl
+# 第一轮：先做 HF（高频），预检通过后再跑
 runClockPass HF ;# HF 预检通过后才执行，记录两个代表性 CK 引脚
 ```
 
@@ -937,12 +953,14 @@ ccopt_design -check_prerequisites ;# 查看 ST 的单元、布线层、目标和
 ```
 
 ```tcl
+# 第二轮：再做 ST（慢速/其他场景），同样先预检
 runClockPass ST ;# 预检通过后执行第二轮并保存结果
 ```
 
 #### 合并检查 · 四棵树都在吗？
 
 ```tcl
+# 删掉上一轮的 Spec 定义，退出只显示 ST 的状态
 delete_ccopt_clock_tree_spec ;# 退出只显示 ST 的定义范围
 set_analysis_view -setup $baseSetup -hold $baseHold ;# 恢复同时覆盖四棵树的原始视图
 create_ccopt_clock_tree_spec ;# 从完整活动约束重建全局定义，不再执行第三轮综合

@@ -34,6 +34,11 @@ summary: 从分频、门控和 MUX 追到共享支路，核对 MMMC，再用 HF�
 
 ### 一、Multi-Clock：一颗芯片为什么有多个时钟？
 
+> **一句话说清这一课**：真实芯片不止一个时钟——**主时钟、分频出来的派生时钟、门控出来的分支**。这一课讲清楚：多时钟怎么定义（Generated Clock）、门控单元（ICG）怎么被识别和检查、多模式（Multi-Mode）下同一棵树怎么处理，以及四棵树为什么要分两轮做（Multi-Pass CTS）。
+
+打个比方：一个大楼里不止一条供水线路——**总水管（主时钟）**进来，分出一根**支管（分频时钟）**，再给几层楼各装一个**阀门（门控 ICG）**。每根管的水压、开关时刻都要分别管，不能一锅端。
+
+
 :::fig stage3-l25-1.png | 图 1：CPU、BUS、PERIPH 三个时钟域的示意图。
 :::
 
@@ -77,6 +82,7 @@ CLKP 每 10 ns 上升一次。CLKPDIV2 在 0、20 ns 上升，在 10、30 ns 下
 以下约束对应图中第一种边沿关系，假设时间单位为 ns，分频器在该模式下始终按二分频运行，并且两个引脚名在网表中各匹配一个对象。
 
 ```tcl
+# 定义主时钟 CLKP，再从它派生一个二分频时钟
 create_clock -name CLKP -period 10 -waveform {0 5} [get_pins UPLL0/CLKOUT] ;# 在本例分析起点建立 10 ns 的基础时钟，5 ns 下降。
 create_generated_clock -name CLKPDIV2 -source [get_pins UPLL0/CLKOUT] -master_clock [get_clocks CLKP] -divide_by 2 [get_pins UF0/Q] ;# 从已知参考推导二分频，把派生时钟挂到真正送出时钟的 Q 脚。
 ```
@@ -91,6 +97,7 @@ create_generated_clock -name CLKPDIV2 -source [get_pins UPLL0/CLKOUT] -master_cl
 **动手排一次错。** 若报告显示 20 ns，却发现第一拍与预期错开 10 ns，先查复位后的初值、反相和分频电路的有效沿。按电路确定是否需要显式描述边沿或相位。若不同模式可以选择多个父时钟，核对各自的模式条件和同点多时钟设置。相位不确定时，需与设计人员确认启动协议和跨域处理，不要直接挑时序好看的那一拍。
 
 ```tcl
+# 先核对主时钟和派生时钟的周期、波形与派生关系，再看路径
 report_clocks ;# 在目标视图核对 CLKP、CLKPDIV2 的周期、波形、源点和派生关系，再看跨域路径的实际发射与捕获沿。
 ```
 
@@ -424,6 +431,7 @@ sg-read-after.png | ① 更新后先读 Setup 命令及换行的输出。② 再
 #### 先记录基线，再换视图
 
 ```tcl
+# 先列出工程里所有分析视图，再分清 Setup / Hold 视图
 set views [all_analysis_views] ;# 取得工程已经定义的所有分析视图
 foreach v $views {puts $v} ;# 每行打印一个名称，puts 使用小写
 set setupBefore [all_setup_analysis_views] ;# 保存更新前的 Setup 名单
@@ -492,6 +500,7 @@ cts-pass-active.png | ① Setup 使用两个视图。② 原图没有展示完�
 :::
 
 ```tcl
+# 保存原来启用的建立/保持视图，改完要能恢复回来
 set baseSetup [all_setup_analysis_views] ;# 保存完整工程原来启用的建立视图
 set baseHold [all_hold_analysis_views] ;# 保留原有保持视图，不能照抄截图里被截断的名字
 if {![llength $baseSetup] || ![llength $baseHold]} {error "请先准备完整基线"} ;# 缺任一类视图就暂停练习

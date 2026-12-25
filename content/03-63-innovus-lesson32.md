@@ -36,6 +36,11 @@ summary: 对比 ccopt_pro、按区域复制与按长度反复复制。先找实�
 
 ### 一、Clock Tree ECO 是什么？
 
+> **一句话说清这一课**：这是 CTS 之后更细的「微创手术」——**用 `ecoAddRepeater` / `ecoChangeCell` / `ecoDeleteRepeater` 这几个 ECO 命令，局部加、换、删时钟缓冲器**，来修偏斜、修 DRV、降功耗，同时别影响别的 Skew Group。
+
+打个比方：上一课的 Clock Tree ECO 是「去小区调阀门」，这一课是**拿手术刀在某一根支管上加减一个接头**——刀口很小，但下刀前必须看清周边血管（共享分支、邻组），否则一刀下去影响一片。
+
+
 :::fig stage3-l32-1.png | 图 1：Clock Tree ECO 只针对异常分支做局部修改，仍需检查共享上游和其他分支。
 :::
 
@@ -188,6 +193,7 @@ cts-pro-buffered.png | ① 中间百分比表示执行进度。② 最后一行�
 以下采用传统界面。先在本机用 `man ccopt_pro` 和属性帮助核对支持范围。19.11 用户指南中 DRV 的重新缓冲默认值为 true，工程脚本还可能覆盖它。做对照时显式设定，不靠猜默认值。示例中两个目标都曾用 60 ps，一个限制边沿翻转时间，一个限制组内偏斜，实际值要按角、树段和组回读。
 
 ```tcl
+# 先看全局转换时间目标，再单独查有没有局部覆盖
 puts [get_ccopt_property target_max_trans] ;# 查询全局转换时间目标，另查局部覆盖
 puts [get_ccopt_property target_skew] ;# 查询全局偏斜目标，核对平衡组实际目标
 puts [get_ccopt_property post_conditioning_enable_drv_fixing_by_rebuffering] ;# 记录此次运行前的开关
@@ -744,6 +750,14 @@ setOptMode -usefulSkewCCOpt standard
 
 :::quiz
 改动只涉及一个实例，回归也只看它自己可以吗？|要覆盖下游接收点、相关路径和受负载影响的上游。例如按面积复制 ICG，分区等大也可能负载不同，还要复查 EN、测试使能、门控时序和等价性。
+ecoAddRepeater 和 ecoChangeCell 分别解决什么问题？|前者在指定位置加一个缓冲器（或反相器），用来补延迟或增强驱动；后者把已有单元换成别的驱动档位。
+为什么删掉一个「看起来多余」的时钟 Buffer 前要特别小心？|它可能同时驱动多个 Sink 或位于共享分支上，删掉会改变一大片的延迟和偏斜。
+ecoChangeCell 把 Buffer 换大驱动，Skew 一定改善吗？|不一定。换大驱动缩短本级延迟，但会增加上一级负载，可能让上游分支变慢，要重跑报告看整组。
+做 Clock Tree ECO 之前必须做什么？|备份数据库、确认目标网和实例名、记录当前 QoR，并确认改动只影响预期的那一组。
+ECO 后为什么一定要重新合法化（refinePlace）？|新加或换掉的单元要落在合法 Row/Site 上，否则会引入重叠或 off-row。
+为什么共享时钟分支上的 ECO 会影响多个 Skew Group？|上游公共段的延迟一变，下游所有分组一起受影响，所以改前要看共享关系、改后要查邻组。
+Clone Cells by Half Area 是做什么的？|把一个驱动单元拆成两个各带一半负载的克隆，缩短分支、减小负载，但要检查面积和布线代价。
+:::
 :::
 
 :::check
@@ -802,6 +816,7 @@ Clock Tree Debugger（CTD）适合查谁驱动谁。布局窗口才看得出两�
 以下沿用课件的 Innovus 传统界面写法。`clone_clock_cells -gates ... -halve_area` 的可用性和允许的单元类型需在本机确认。先查 `man clone_clock_cells` 或工程封装说明。命令存在也不代表支持这个选项。没有对应帮助时，完成读图和负载实验即可。
 
 ```tcl
+# 预览：先检查选中的对象，不改数据库
 proc previewClockClone {} { ;# 统一检查预览和执行时选中的对象
     if {![llength [info commands clone_clock_cells]]} {error "当前环境没有复制命令"} ;# 缺少命令时停止
     set picked [dbGet selected] ;# 从布局窗口取得当前选中的对象
@@ -819,6 +834,7 @@ puts [list [llength $inst] $inst] ;# 核对个数与完整层级名，再做人�
 这段只查对象类型，普通数据单元也可能是 inst。逐个确认它确实在时钟树上，允许复制且未受保护。先在一个实例上完成整套验证，再考虑多个。下面的白名单默认留空，填入已经审核的完整实例名后才能执行。
 
 ```tcl
+# 执行：把审核和修改放进同一个过程，任一检查失败就退出
 proc applyClockClone {inst approved} { ;# 把审核和修改放进同一个过程，任一检查失败就退出
     if {![llength $approved] || [lsort -unique $approved] ne $inst} {error "审核名单与候选不一致"} ;# 拒绝空名单或错误名单
     if {[previewClockClone] ne $inst} {error "选择已变化，请重新预览"} ;# 再次核对对象类型与完整实例名
@@ -835,6 +851,7 @@ applyClockClone $inst $approved ;# 缺少审核或选择改变时，不会执行
 **先核对连接。** 原先的接收脚应分别归到两条输出网。把两份名单合起来和原表比较，检查漏接、重接及意外新增。若复制的是 ICG，核对两边的时钟输入、EN、测试使能、有效极性和电源域，复查门控时序与功能、扫描模式下的等价性。
 
 ```tcl
+# 改完实例后重新合法化，确认新旧实例都落在合法位置
 refinePlace ;# 在实验副本按流程合法化，确认新旧实例落在合法位置
 checkPlace ;# 检查重叠、行和放置约束，失败时先处理再布线
 ```
@@ -842,6 +859,7 @@ checkPlace ;# 检查重叠、行和放置约束，失败时先处理再布线
 **再选布线方式。** 课程示例采用下面的 CCOpt 时钟布线入口。已完成真实布线的 Post-CTS 库先确认改线范围和路由引导是否有效。若项目要求增量 ECO 布线，就走项目流程，避免重复执行两套布线。
 
 ```tcl
+# 仅当 CCOpt 数据和布线引导有效、项目允许时，才做时钟网布线
 route_ccopt_clock_tree_nets ;# 仅在 CCOpt 数据和布线引导有效、项目允许时执行时钟布线
 ```
 
@@ -899,6 +917,7 @@ cts-repeat-divided.png | ① 上方一组。② 下方一组。重新布线后�
 每个案例从自己的原始 Post-CTS 副本起跑。保留改前报告、布局和保护状态，按上一节确认允许修改的实例。下面两组网名来自课件，其他工程要换成实际名称。先在本机核对 `man clone_clock_cells`，确认支持所选参数、驱动类型、距离单位和估算方式。下文按课件中的 µm 举例，不能把内部估算和最终提取线长混用。
 
 ```tcl
+# 从准确网名出发，检查这条时钟网是不是单驱动内部时钟网
 proc inspectClockNet {netName} { ;# 从准确网名出发，限定为单驱动内部时钟网
     deselectAll ;# 清除旧选择，避免混入上一轮对象
     selectNet $netName ;# 在 GUI 高亮当前目标网
@@ -918,6 +937,7 @@ set before [get_ccopt_clock_tree_cells *] ;# 保存当前树单元清单，供�
 原笔记的第一处驱动名前缀写成了 `uCORTEXM/`，而网名使用 `uCORTEXM3/`。这里用查询结果。第二个例子将上面网名替换为 `uCORTEXM3/u_cm3_nvic/CTS_43` 后重新查询。不要把网名传给 `-gates`。
 
 ```tcl
+# 默认只预览、不执行；审核通过后才允许改数据库
 proc tryClockLimit {netName gate approved metric} { ;# 默认不执行，审核后才允许改库
     if {![llength [info commands clone_clock_cells]]} {error "请检查工具版本"} ;# 确认命令存在
     if {$approved eq "" || $approved ne $gate} {error "未审核该驱动"} ;# 只接受人工确认的完整实例名
@@ -935,6 +955,7 @@ tryClockLimit $netName $gate $approved hp ;# 第二例换网并重新审核后�
 #### 4　查新增、查归属，再量一次
 
 ```tcl
+# 按前缀初筛时钟单元，注意可能包含原件或同名前缀的其他实例
 puts [get_ccopt_clock_tree_cells ${gate}*] ;# 按前缀初筛，可能包含原件或同名前缀的其他实例
 set added {} ;# 准备记录相对本次基线新增的名字
 foreach cell [get_ccopt_clock_tree_cells *] { ;# 遍历当前时钟树实例

@@ -33,6 +33,11 @@ summary: 练习 Useful Skew 的可借范围，比较提前发射与推迟捕获�
 
 ### 一、OptCTS 是什么？为什么 CTS 后还要优化？
 
+> **一句话说清这一课**：CTS 把时钟树建好了，但**时钟变成真实的之后，Setup/Hold/DRV 都可能出问题**。OptCTS（Post-CTS Optimization）就是在时钟树已定的前提下，**修 Setup、修 Hold、修 DRV**，并学会用 Useful Skew 在相邻路径间「借时间」。
+
+打个比方：管网通水后压力实测出来了——有的楼层水压偏低（Setup 来不及），有的支路水流冲太快（Hold 守不住），有的管子接头太细（DRV）。OptCTS 就是**在不重建整个管网的前提下调阀门、换管径、加缓冲**。
+
+
 :::fig stage3-l31-1.png | 图 1：OptCTS 同时关注 Clock Network 与 Data Path。
 :::
 

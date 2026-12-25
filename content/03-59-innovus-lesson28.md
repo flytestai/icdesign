@@ -34,6 +34,11 @@ summary: 看完整 CCOpt 各阶段的 Setup 变化，复核 Hold 和电气规则
 
 ### 一、CTS 验收到底验收什么？
 
+> **一句话说清这一课**：CTS 跑完不算完，得**逐项验收**才能交给布线。这一课给你一张验收清单：时钟模型对不对（真实传播时钟）、树和 Sink 全不全、Setup/Hold 过不过、DRV 有没有、多视图都看了没、门控/派生时钟有没有漏、物理合法性还保不保。
+
+打个比方：这就像装修完工的「验收单」——不是看一眼觉得还行就签字，而是**逐条打钩**：水管通没通、水压够不够、有没有漏水、插座有没有电、图纸和实际一不一样。缺一条都不签。
+
+
 :::fig stage3-l28-1.png | 图 1：CTS 验收六个关口，逐项形成报告证据。
 :::
 
@@ -197,6 +202,7 @@ Setup 检查关注数据是否能在捕获寄存器的采样边沿之前到达�
 #### 5.2 生成最终 Setup 报告
 
 ```tcl
+# 先看建立时间：展开各个已启用的建立视图，报告目录按运行隔离
 timeDesign -postCTS -expandedViews -outDir reports/postcts_setup ;# 核查各个已启用建立视图，报告目录按运行隔离
 ```
 
@@ -236,6 +242,7 @@ timeDesign -postCTS -expandedViews -outDir reports/postcts_setup ;# 核查各个
 完整 CCOpt 的 Setup 收益不能保证 Hold 一并过关。工具是否考虑保持风险、是否执行专门的保持修复，取决于版本、活动视图与流程设置。不要从一份 Setup Summary 推断 Hold 已经检查过。也不能把个例里“接近 60%”当作常态。先对齐视图、检查类型和计数口径。例如同一报告中 600 个违例端点除以 1,000 个受检端点才是 60%，不能把导出的最差 600 条路径除以全芯片寄存器数。
 
 ```tcl
+# 保存修复前的保持报告（用来和修完对比），核对是否覆盖所有必选视图
 timeDesign -postCTS -hold -expandedViews -outDir reports/postcts_hold_before ;# 保存修复前的保持报告，检查是否覆盖所有必选视图
 ```
 
@@ -261,6 +268,7 @@ timeDesign -postCTS -hold -expandedViews -outDir reports/postcts_hold_before ;# 
 先留一份修复前数据库。只有项目允许在当前阶段修复 Hold 且已确认根因时，才在独立副本中执行下段。三组基线对比要用同一阶段的结果。
 
 ```tcl
+# 在副本里跑保持修复，再复查修复后的余量、TNS 和新增违例
 optDesign -postCTS -hold -outDir reports/postcts_hold_fix ;# 在副本中进行保持优化，记录新增和调整的单元
 timeDesign -postCTS -hold -expandedViews -outDir reports/postcts_hold_after ;# 复查保持余量、TNS、违例数与新增违例
 timeDesign -postCTS -expandedViews -outDir reports/postcts_setup_after ;# 复查建立余量，防止延迟单元吃掉原来的余量
@@ -631,6 +639,14 @@ report_clock_property [all_clocks] propagated
 
 :::quiz
 扫描保持报告存在，但显示没有路径，能勾选通过吗？|先确认该模式是否应有移位路径、时钟是否生效、例外有没有误切。确认确实不适用后记录依据，否则仍属待查。
+Post-CTS 为什么必须确认真实用的是 Propagated Clock？|CTS 后的时钟有真实延迟和偏斜，还按 Ideal Clock 看时序会得到偏乐观的结果。
+验收时 Setup 全过了，Hold 还要看吗？|要。Setup 看下一拍来得及，Hold 看当前拍守得住，两者独立，必须都查。
+为什么验收要看 Setup View 和 Hold View 两套视图？|不同视图对应不同 PVT/RC 条件，Setup 和 Hold 的最差视图可能不是同一个，只查一套会漏。
+Clock DRV 里有 Transition / Cap / Fanout 三项，一项过了能代表另外两项也过吗？|不能。三项是独立检查，各自有上限，要逐项清零。
+CTS 后为什么还要复查 Placement 合法性？|CTS 和 Hold 修复新插了 Buffer/Delay Cell，可能引入重叠、off-row 或把局部密度推高。
+验收发现某个生成时钟下的 Sink 没参与平衡，先查什么？|先查生成时钟定义和它归属的树/Skew Group，确认这些脚是否本来就不该平衡。
+门控单元 EN 端的检查没出现在报告里，算通过吗？|不算。要确认门控检查约束和视图是否生效，报告缺项按待查处理。
+:::
 :::
 
 :::check
