@@ -204,6 +204,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
   .hudStat{font-size:10px;margin-top:7px}
 }
 </style>
+<link rel="stylesheet" href="/3d/guide.css">
 </head>
 <body>
 <div class="wrap">
@@ -215,7 +216,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
 
     <div class="hud top">
       <div class="lab">3D LAB · POWER PLAN</div>
-      <h1 id="scName">电源网络全景</h1>
+      <h1 id="scName">正在准备模型</h1>
       <p class="cap" id="scCap"></p>
       <div class="hudStat" id="scStat"></div>
     </div>
@@ -232,8 +233,8 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
 
     <header class="hero">
       <div class="tag">DIGITAL PHYSICAL DESIGN · POWER PLAN</div>
-      <h1>Power Plan：<br>先给整颗芯片通电</h1>
-      <p>floorplan 定舞台、placement 定位置、CTS 定节奏，而 <strong>power plan</strong> 决定的是——<strong>电从哪儿进来、怎么铺开、够不够每个单元用</strong>。它是整个后端里唯一「做错了后面无法补救」的环节：电源线布不下去，时序和布线再优化也救不回来。本页用 10 个 3D 场景拆开它。</p>
+      <h1>电源规划 · 电流怎么到达每个单元</h1>
+      <p>电从凸点进入芯片，经过电源环、金属条和电源轨。沿途既要检查电压够不够，也要防止局部电流过大。本页用 10 个 3D 场景讲解电流预算、压降和电迁移。</p>
     </header>
 
     <section id="s-what" data-scene="overview">
@@ -261,6 +262,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <span>IR / EM signoff</span>
       </div>
       <p>注意顺序：power plan 在 placement <em>之前</em>。因为 stripe 会占掉整列/整行的布线轨道，placement 必须知道哪些地方不能放单元（blockage），CTS 也必须知道哪些轨道已被电源占了。</p>
+      <details class="recall"><summary>自测 · 为什么摆标准单元前就要规划供电？</summary><p>主电源线和过孔会占资源。先预留通路，布局时才能估出还有多少空间可用。</p></details>
     </section>
 
     <section id="s-hier" data-scene="overview">
@@ -284,6 +286,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
       </div>
       <h3>金属层方向与分配</h3>
       <p>先进工艺的金属层方向是交替的（M1 横、M2 竖、M3 横……），电源 stripe 通常<strong>横竖都做</strong>，形成 mesh；而信号布线必须避开这些层上被电源吃掉的轨道。所以一个基本原则是：<strong>越高层的金属越优先给电源</strong>，因为高层宽、电阻小，而且高层信号本来就少。</p>
+      <details class="recall"><summary>自测 · 一个单元供电不足，从哪里向上追？</summary><p>从电源引脚沿局部电源轨、过孔、主电源条追到电源入口。先确认连通，再看压降。</p></details>
     </section>
 
     <section id="s-current" data-scene="current">
@@ -303,10 +306,10 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
       <h3>算一遍：42 万实例、2 W 的小芯片</h3>
       <p>取一颗 28nm LP、1.6×1.6 mm²、0.99 V 的芯片，总功耗 2.0 W（动态 1.4 W + 漏电 0.6 W）：</p>
       <pre>I_avg  = 2.0 W ÷ 0.99 V              ≈ 2.02 A
-I_peak = 2.02 A × 2.5（k）           ≈ 5.05 A      ← IR 分析按这个数
+I_peak = 2.02 A × 2.5（k）           ≈ 5.05 A      ← 峰值预算
 bump   = 5.05 A ÷ 0.35 A（C4 单颗）  ≈ 15 个
         加 30% 余量 → 取 20 个</pre>
-      <p>把这 20 个 bump 均分到四条边，每条边 5 个。接下来每个参数都能从这里往下推：</p>
+      <p>先按每边 5 个供电凸点估算。再结合大电流模块的位置、回流路径和封装接法调整。静态压降要看电流分布，动态压降还要看同时翻转和瞬态波形。</p>
       <pre>ring 宽度（每条边承 1/4 电流，双向各一半）
   = 2.02 A ÷ 4 ÷ 2 ÷ (2 mA/μm)  ≈ 126 μm 总宽
   → 实际做法：50 μm × 3 条并联，或 130 μm × 1 条
@@ -340,6 +343,7 @@ stripe 总宽度（同一层上所有 stripe 加起来）
 
       <h3>拖动滑块看这条链怎么断</h3>
       <p>左下角三个滑块：总功耗、峰值系数 k、单 bump 电流。注意当 bump 数被固定时，把功耗调大会看到「每 bump 电流」变红——这就是封装成了瓶颈，此时加宽 stripe 没有任何用，必须加 bump 或降功耗。</p>
+      <details class="recall"><summary>自测 · 算出至少 14.4 个供电点，取几个？</summary><p>至少向上取整到 15，再按电流分布、冗余和封装要求留量。回流也要单独检查。</p></details>
     </section>
 
     <section id="s-ring" data-scene="ring">
@@ -364,6 +368,7 @@ stripe 总宽度（同一层上所有 stripe 加起来）
         <li><em>ring 与 stripe 没连</em>：ring 有电、stripe 没电，中间少了一处 via。</li>
         <li><em>多层 ring 之间 via 不足</em>：单 via 成为瓶颈，局部发热。</li>
       </ul>
+      <details class="recall"><summary>自测 · 为什么电源环看着闭合仍要查连通？</summary><p>两层金属在平面上相交，换层处如果缺过孔就可能断开。还要分别追踪供电和回流。</p></details>
     </section>
 
     <section id="s-stripe" data-scene="stripe">
@@ -385,6 +390,7 @@ stripe 总宽度（同一层上所有 stripe 加起来）
       </div>
       <h3>宽度与渐变</h3>
       <p>靠近电源入口的 stripe 可以更宽（电流大），远端可以更窄。有些团队会做 <strong>width tapering</strong>：沿电流方向逐段收窄，既省资源又保证压降。但这会让 scripting 复杂度上升，量产项目里更常见的是「统一宽度 + 局部加宽」。</p>
+      <details class="recall"><summary>自测 · 电源条越密越好吗？</summary><p>加密可能降低压降，也可能挡住关键总线。对比最差压降和同一区域的信号布线容量。</p></details>
     </section>
 
     <section id="s-rail" data-scene="rail">
@@ -405,6 +411,7 @@ verifyPowerVia            <span class="c"># via 是否都打上了</span>
 checkPGConnectivity       <span class="c"># 每个 PG pin 是否连通</span>
 verifyConnectivity -type all
 <span class="c"># 再看一眼 rail 覆盖：有没有整行漏掉</span></code></pre>
+      <details class="recall"><summary>自测 · 单元行翻转后先看哪里？</summary><p>看相邻行共用的轨道是否接对电源和地，再查单元引脚是否确实连通。</p></details>
     </section>
 
     <section id="s-via" data-scene="via">
@@ -434,6 +441,7 @@ verifyConnectivity -type all
         <li><strong>相邻层 via 不要重叠成一个点</strong>：V4 和 V5 如果同心叠放，中间那层金属只承担一个点的电流，容易成为新的瓶颈。错开半格反而更好。</li>
       </ul>
       <p>一个实用判据：<strong>via array 的等效宽度不应小于它所连接的 stripe 宽度</strong>。如果 stripe 是 3 μm 宽，而 via array 只覆盖了中间 1 μm，那这条连接的实际瓶颈就是那 1 μm，stripe 画再宽也没用。</p>
+      <details class="recall"><summary>自测 · 主干足够宽，连接点为什么还会过热？</summary><p>电流可能集中通过很少的过孔。核对有效过孔数、分流和单孔电流限制。</p></details>
     </section>
 
     <section id="s-ir" data-scene="irdrop">
@@ -463,6 +471,7 @@ verifyConnectivity -type all
         <li><strong>加 decap</strong>：只对动态 IR 有用，静态无效</li>
         <li><strong>调整单元位置</strong>：把大电流单元挪近电源，属于 placement 侧配合</li>
       </ol>
+      <details class="recall"><summary>自测 · 电阻 20 mΩ，电流 2 A，压降是多少？</summary><p>2 × 0.020 = 0.040 V，即 40 mV。把这个损失与本电压域的预算比较。</p></details>
     </section>
 
     <section id="s-em" data-scene="em">
@@ -484,6 +493,7 @@ verifyConnectivity -type all
       <h3>EM 与 IR 的取舍</h3>
       <p>两者的修复方向一致（加宽、加 via），所以通常一起满足。冲突出现在<strong>资源</strong>上：加宽 stripe 省下的 IR 余量，可能刚好让布线拥塞爆掉。这就是为什么 power plan 要在 placement 之前做，并且必须和布线资源一起评估。</p>
       <p>另外注意两者用的电流不同：<strong>EM 看平均电流、IR 看峰值电流</strong>。所以一个设计可能 EM 有余量而 IR 超标（峰值系数大），也可能反过来（峰值平稳但平均功耗高）。评审时分开算，别用一个数糊弄两个约束。</p>
+      <details class="recall"><summary>自测 · 压降通过了，为什么还查 EM？</summary><p>压降看单元实际拿到的电压。电迁移看金属和过孔长期承受的电流密度，局部窄点仍可能超限。</p></details>
     </section>
 
     <section id="s-domain" data-scene="domain">
@@ -507,6 +517,7 @@ verifyConnectivity -type all
           <li><em>always-on 网络漏了</em>：retention 寄存器和 isolation 单元必须有独立常开供电</li>
         </ul>
       </div>
+      <details class="recall"><summary>自测 · 两个电源域标称电压相同，能直接短接吗？</summary><p>先看电源意图与开关状态。一个域可能需要独立关断，短接会破坏关断行为。</p></details>
     </section>
 
     <section id="s-decap" data-scene="decap">
@@ -524,6 +535,7 @@ verifyConnectivity -type all
         <p>decap 本质是 MOS 电容，有<strong>漏电流</strong>。放太多会让静态功耗上升、甚至影响良率（栅氧击穿）。所以它是「够用就好」的器件：先满足动态 IR，再谈余量。</p>
       </div>
       <p>拖「decap 数量」滑块：压降按指数衰减，从 190 mV 一路掉到红线以下。<strong>收益递减得很明显</strong>——前 4 个解决 70% 的问题，后面每加一个只多赚几个 mV，却要一直付漏电。</p>
+      <details class="recall"><summary>自测 · 去耦电容能修复长时间的直流压降吗？</summary><p>它主要在短时间内供给电荷。持续压降仍要从供电路径电阻、电流分布和入口数量入手。</p></details>
     </section>
 
     <section id="s-flow" data-scene="stripe">
@@ -562,6 +574,7 @@ checkPGConnectivity
         <h4>流程上的一个顺序陷阱</h4>
         <p>很多人先放 macro 再画 stripe，结果 stripe 从 macro 身上穿过去。正确做法是<strong>先定 macro 位置 → 画 stripe 时用 <code>-stop</code> 参数避开 macro → 再对 macro 的电源 pin 做 sroute</strong>。macro 的电源 pin 通常在边缘，需要专门的 stripe 对接。</p>
       </div>
+      <details class="recall"><summary>自测 · 从功耗预算到电源网，哪一步最容易漏？</summary><p>把总电流分配到实际区域。大宏块集中在一角时，均匀铺网可能低估局部需求。</p></details>
     </section>
 
     <section id="s-check" data-scene="overview">
@@ -586,6 +599,7 @@ checkPGConnectivity
       </div>
       <h3>和 signoff 的衔接</h3>
       <p>power plan 阶段的 IR 分析是<strong>预估</strong>：此时还没有真实布线寄生、没有最终功耗。真正的 signoff IR 要等 route 之后带 SPEF 跑。所以这一步的目标不是「跑到 3%」，而是「留足余量、把明显热点消灭掉」——通常要求预估结果比 signoff 目标再严 2~3 个百分点。</p>
+      <details class="recall"><summary>自测 · 怎样判断加宽电源线是否值得？</summary><p>保持工作负载一致，比较压降、EM、连接、物理规则和信号拥塞，记录变好的区域与新热点。</p></details>
     </section>
 
     <section id="s-gloss" data-scene="overview">
@@ -622,11 +636,13 @@ checkPGConnectivity
   </main>
 </div>
 
+<script src="/3d/tasks.js"></script>
+<script src="/3d/guide.js" data-course="powerplan"></script>
 <script type="importmap">
 {
   "imports": {
-    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    "three": "/3d/vendor/three/three.module.min.js",
+    "three/addons/": "/3d/vendor/three/"
   }
 }
 </script>
@@ -805,7 +821,7 @@ function updateHover(){
   if(lx - tw / 2 < 6) lx = tw / 2 + 6;
   else if(lx + tw / 2 > r.width - 6) lx = r.width - tw / 2 - 6;
   tipEl.style.left = lx + 'px';
-  tipEl.style.top  = (pointer.y - r.top) + 'px';
+  tipEl.style.top  = (pointer.y - r.top + canvas.offsetTop) + 'px';
 }
 
 /* ---------------- 交互二：地面拖拽层 ----------------
@@ -1965,6 +1981,7 @@ function renderControls(sc){
       out.textContent = c.fmt ? c.fmt(parseFloat(inp.value)) : inp.value;
       inp.addEventListener('input', function(){
         const v = parseFloat(inp.value);
+        c.value = v;
         out.textContent = c.fmt ? c.fmt(v) : v;
         c.on(v);
       });
@@ -2001,6 +2018,11 @@ function renderControls(sc){
 
 function setScene(key){
   if(!SCENES[key]) return;
+  if(activeKey && built[activeKey]){
+    const sliders = ctrlsEl.querySelectorAll('input');
+    (built[activeKey].controls || []).filter(c => c.type === 'range')
+      .forEach((c,i) => { c.value = Number(sliders[i].value); });
+  }
   const sc = getScene(key);
   if(activeKey && built[activeKey]) built[activeKey].group.visible = false;
   sc.group.visible = true;
@@ -2016,6 +2038,7 @@ function setScene(key){
     b.classList.toggle('on', b.dataset.k === key);
   });
   scStatEl.innerHTML = sc.stat ? sc.stat() : '';
+  window.labGuide?.syncScene(key);
 }
 
 Object.keys(SCENES).forEach(function(k){
@@ -2026,23 +2049,8 @@ Object.keys(SCENES).forEach(function(k){
   pickEl.appendChild(b);
 });
 
-/* ---------------- 滚动联动 ---------------- */
-const io = new IntersectionObserver(function(entries){
-  entries.forEach(function(en){
-    if(en.isIntersecting){
-      const k = en.target.dataset.scene;
-      if(k && SCENES[k] && k !== activeKey) setScene(k);
-    }
-  });
-}, {rootMargin: '-38% 0px -38% 0px', threshold: 0});
-
-document.querySelectorAll('section[data-scene]').forEach(function(s){
-  if(SCENES[s.dataset.scene]) io.observe(s);
-});
-
-/* ---------------- 渲染循环 ---------------- */
 function resize(){
-  const w = stageEl.clientWidth, h = stageEl.clientHeight;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
   if(w === 0 || h === 0) return;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
@@ -2081,6 +2089,7 @@ function animate(now){
   if(statClock > 220){
     statClock = 0;
     if(sc && sc.stat) scStatEl.innerHTML = sc.stat();
+    window.labGuide?.update();
   }
   requestAnimationFrame(animate);
 }
@@ -2088,6 +2097,13 @@ function animate(now){
 resize();
 setScene('overview');
 if(loading) loading.remove();
+function centerModel(){
+  const sc = built[activeKey];
+  const fr = frameFor(sc, sc.cam);
+  flyTo(fr.p, fr.t);
+}
+new ResizeObserver(() => { resize(); centerModel(); }).observe(canvas);
+window.labGuide?.connect({keys:SCENES, show:setScene, scene:()=>built[activeKey], center:centerModel});
 requestAnimationFrame(function(t){ prev = t; animate(t); });
 </script>
 

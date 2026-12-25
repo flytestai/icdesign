@@ -209,6 +209,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
   .grid2{grid-template-columns:1fr}
 }
 </style>
+<link rel="stylesheet" href="/3d/guide.css">
 </head>
 <body>
 <div class="wrap">
@@ -220,7 +221,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
 
     <div class="hud top">
       <div class="lab">3D LAB · SYNTHESIS</div>
-      <h1 id="scName">电源网络全景</h1>
+      <h1 id="scName">正在准备模型</h1>
       <p class="cap" id="scCap"></p>
       <div class="hudStat" id="scStat"></div>
     </div>
@@ -237,8 +238,8 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
 
     <header class="hero">
       <div class="tag">LOGIC SYNTHESIS · RTL TO NETLIST</div>
-      <h1>Synthesis：<br>把「行为」翻译成「门」</h1>
-      <p>写完 RTL，芯片还只是一段<strong>描述行为的文本</strong>——它没说用哪个门、几级逻辑、多大驱动。综合就是这道翻译：把 <code>always @</code> 块变成标准单元与连线，同时决定这颗芯片<strong>七成的时序命运</strong>。本页用 10 个 3D 场景拆开它。</p>
+      <h1>逻辑综合 · 从代码到门电路</h1>
+      <p>一段 RTL 可以有多种实现。试着找出为什么同一个门有时跑得快，有时却赶不上时钟。本页用 10 个 3D 场景讲解单元库、时间预算与逻辑深度。</p>
     </header>
 
     <section id="s-what" data-scene="overview">
@@ -313,6 +314,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         </tbody>
       </table>
       <p><strong>为什么这件事值得单独说</strong>：同一个 <code>a+b</code>，工具默认会选「够快就行」的折中实现。如果你知道这条路径是关键的，可以用 <code>set_dp_smartgen_options</code> / <code>set_implementation</code> 强制指定超前进位；反过来，非关键路径强制指定小面积实现能省一大块。<strong>不知道有这层选择的人，会以为乘法器的延迟是「工艺决定的」——其实一半是综合选项决定的。</strong></p>
+      <details class="recall"><summary>自测 · 同一段 RTL，换一套库，结果还一样吗？</summary><p>功能应保持一致。可用的门、驱动能力和延迟表不同，网表结构与面积可以变化。用等价检查确认功能。</p></details>
     </section>
 
     <section id="s-steps" data-scene="steps">
@@ -407,6 +409,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <h4><code>-retime</code> 和 <code>-boundary_optimization</code> 都是「改变结构」的开关</h4>
         <p>它们能让时序变好，但<strong>网表和 RTL 就不再一一对应</strong>。后果不是「麻烦一点」，而是三件具体的事：① 形式验证（formal）可能过不了；② DFT 插入后 scan chain 的对应关系要重算；③ 出问题无法把网表里的门对回 RTL 那一行。<strong>研发阶段默认关掉，量产版本在 PPA 压不下去时才开，而且要同步通知验证和后端</strong>。</p>
       </div>
+      <details class="recall"><summary>自测 · 展开之后就知道芯片用了多少个实际门吗？</summary><p>展开解决参数和层次结构。等映射到目标库，再统计实例类型和面积才有意义。</p></details>
     </section>
 
     <section id="s-lib" data-scene="lib">
@@ -519,6 +522,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <p>一个 <code>.lib</code> 文本文件通常几十到几百 MB，因为<strong>每个 LCU 都要存：所有输入引脚 × 所有输出引脚 × 每个转换点 × 每个负载点的延迟表</strong>，再加 setup/hold 表、功耗表、内部功耗表。它不是「配置」，它是<strong>流片厂实测出来的物理数据</strong>。<br>
         所以自己改库是绝对不行的：改一个数字，你的时序报告就和硅片脱钩了。<strong>库的可信度等于流片厂的可信度</strong>，这也是为什么换 foundry 要重新做整套 PPA 评估。</p>
       </div>
+      <details class="recall"><summary>自测 · 同一款门有两个延迟值，先比什么？</summary><p>先对齐工艺角、输入到输出的时序弧和翻转方向，再比输入转换时间与输出负载。</p></details>
     </section>
 
     <section id="s-constraint" data-scene="constraint">
@@ -529,7 +533,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
       <div class="card play">
         <h4>这一场怎么玩</h4>
         <ol>
-          <li>上方是一条 2000 ps 的预算条，被切成四段：<strong>Tcq → input_delay → 组合逻辑 → setup+uncertainty</strong>。</li>
+          <li>示意图把外部寄存器的 Tcq 和板级传输分开画。这里的 input_delay 滑杆只改传输部分。写实际 SDC 时，若外部延迟已包含 Tcq，就只扣一次。</li>
           <li><strong>拖滑块</strong>改 input_delay，看中间那段「留给你 RTL 的预算」被挤压成什么样。</li>
           <li><strong>点任意一段</strong>，下方会报这段是什么、<strong>能不能动</strong>、动它的代价是什么——其中只有两段是你能改的。</li>
           <li>把 input_delay 拖到很大，看组合逻辑段被压到接近 0：这就是「约束设太狠，工具直接放弃」的样子。</li>
@@ -547,9 +551,9 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         </tbody>
       </table>
 
-      <h3>input_delay 设 0 是最贵的错</h3>
-      <p>假设时钟周期 2.0 ns，你把 <code>set_input_delay</code> 设成 0，等于告诉工具「外部数据在时钟沿那一刻才到，我有整整 2.0 ns 可以用」。综合于是把这条路径优化得很松。</p>
-      <p>但真实情况是：外部器件有 Tco、板级有走线延迟、芯片 pad 有延迟，通常要吃掉 0.5~0.8 ns。等到 PR 阶段换成真实约束，这条路径瞬间从「余量 300 ps」变成「违例 400 ps」——而这时候逻辑结构已经冻结了。<strong>input_delay 在综合阶段就要按 spec 给足，宁可保守</strong>。</p>
+      <h3>把输入延迟设成零，会多算多少时间？</h3>
+      <p>假设接口规范要求最大输入延迟为 0.7 ns，却填成 0，工具会多分配 0.7 ns 给内部路径。还要单独给最小输入延迟，用于保持检查。</p>
+      <p>若原报表显示余量 +0.3 ns，换回真实预算后会变为 −0.4 ns。优先核对接口参考时钟、外部器件和板级走线，再判断是否需要改逻辑。</p>
 
       <div class="card tip">
         <h4>先把例外路径清完，再编译</h4>
@@ -645,6 +649,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
 <span class="k">check_timing</span>    <span class="c"># 未约束、无时钟、无输入延迟的端口全在这里</span>
 <span class="k">report_clocks</span>   <span class="c"># 时钟定义对不对、有没有意外的 generated clock</span></code></pre>
       <p>顺序错了的典型症状：<strong>把 <code>set_clock_groups</code> 写在 <code>create_clock</code> 之前</strong>——此时 <code>get_clocks</code> 返回空集合，命令不报错但什么也没做，于是那两个域之间的路径全都没被豁免，综合会拼命去优化一堆本来不用管的跨域路径。<strong>这类「静默失效」是 SDC 最难查的一类问题</strong>：工具不报错、不警告，只是结果不对。所以每条例外约束写完都要用 <code>report_timing -from ... -to ...</code> 反查一次，确认它真的生效了。</p>
+      <details class="recall"><summary>自测 · 外部数据在时钟沿后 0.6 ns 到达，周期 2 ns，内部最多能用多久？</summary><p>先剩 1.4 ns。实际还要考虑建立时间、相对时钟到达和不确定性。</p></details>
     </section>
 
     <section id="s-logic" data-scene="logic">
@@ -706,6 +711,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <p>如果每跑一次综合，关键路径都在<strong>不同的模块之间跳</strong>，说明设计整体均衡，只是差一口气，调 effort 或换 Vt 有机会过。<br>
         如果关键路径<strong>始终钉在同一个模块同几条路径上</strong>，那不是综合问题——那个模块的 RTL 结构就是慢的，改综合脚本是浪费时间。</p>
       </div>
+      <details class="recall"><summary>自测 · 少一级逻辑就一定快吗？</summary><p>如果剩下的门负载更大，或连线更长，总延迟可能增加。比较同一条路径的门延迟和线延迟。</p></details>
     </section>
 
     <section id="s-opt" data-scene="opt">
@@ -795,6 +801,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <h4>这三个手段都属于「改变结构」，要一起评估</h4>
         <p>resource sharing 改变运算单元数量、retiming 改变寄存器位置、boundary optimization 改变层次归属——三者都会让<strong>形式验证、DFT、ECO</strong> 的对应关系失效。真实项目的做法是：<strong>研发阶段全关</strong>（保证可验证），版本冻结后在<strong>独立分支</strong>上打开做 PPA 冲刺，并与验证、DFT、后端约定好「这一版不做门级对 RTL 的一一对应」。</p>
       </div>
+      <details class="recall"><summary>自测 · 换了大驱动门，为什么前一级反而更慢？</summary><p>大门的输入电容通常更大。前级要给更大的负载充放电，所以还要查前级的转换时间。</p></details>
     </section>
 
     <section id="s-tradeoff" data-scene="tradeoff">
@@ -875,6 +882,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
           <tr><td><code>set_max_area 0</code></td><td>无限压面积（目标不可达）</td><td><strong>时序全线变差</strong>，且难排查</td></tr>
         </tbody>
       </table>
+      <details class="recall"><summary>自测 · 两版都过时序，如何选？</summary><p>固定分析条件，比较面积和功耗，再查有多少路径贴近零余量。保留实现阶段所需的余量。</p></details>
     </section>
 
     <section id="s-naming" data-scene="naming">
@@ -910,6 +918,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <h4>dont_touch 用多了会反噬</h4>
         <p>为了「保护」某个模块而加 <code>set_dont_touch</code>，结果是这块完全不优化，违例只能从别处补。如果这块正好在关键路径上，就会变成死结。<strong>用法是「只保护确实不能动的」（IP、模拟、已流片子块），不是「保护我懒得调的部分」</strong>。</p>
       </div>
+      <details class="recall"><summary>自测 · 层次打散后，旧脚本还能用吗？</summary><p>先数旧路径表达式匹配到的对象。匹配为空或范围变大时，重新核对约束和映射关系。</p></details>
     </section>
 
     <section id="s-qor" data-scene="qor">
@@ -975,6 +984,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         </tbody>
       </table>
       <p><strong>latch 是这四项里最常见也最贵的</strong>。它几乎都是同一个原因：组合逻辑的 always 块分支没写全。判断方法是在 RTL 里搜所有 <code>always @(*)</code> 和 <code>always_comb</code>，确认每个 if 都有 else、每个 case 都有 default。<strong>综合报的 latch 数量应该是 0</strong>——不是「很少」，是 0。</p>
+      <details class="recall"><summary>自测 · WNS 为正，能直接交付吗？</summary><p>先看时钟是否齐全、有没有未约束路径，再查面积、功耗和电气限制。没被分析的路径也不会报负余量。</p></details>
     </section>
 
     <section id="s-flow" data-scene="flow">
@@ -1033,6 +1043,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
           <tr><td><code>top.ddc</code> / <code>.db</code></td><td>下游工具</td><td>含全部上下文，比重新读网表快</td></tr>
         </tbody>
       </table>
+      <details class="recall"><summary>自测 · 交出网表后，怎样让下游复现结果？</summary><p>一起给出相配的库版本、约束、运行脚本与报告。重新读入检查时钟、端口和层次名称。</p></details>
     </section>
 
     <section id="s-gloss" data-scene="null">
@@ -1092,11 +1103,13 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
 
 </div>
 
+<script src="/3d/tasks.js"></script>
+<script src="/3d/guide.js" data-course="synthesis"></script>
 <script type="importmap">
 {
   "imports": {
-    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    "three": "/3d/vendor/three/three.module.min.js",
+    "three/addons/": "/3d/vendor/three/"
   }
 }
 </script>
@@ -1313,7 +1326,7 @@ function updateHover(){
   if(lx - tw / 2 < 6) lx = tw / 2 + 6;
   else if(lx + tw / 2 > r.width - 6) lx = r.width - tw / 2 - 6;
   tipEl.style.left = lx + 'px';
-  tipEl.style.top  = (pointer.y - r.top) + 'px';
+  tipEl.style.top  = (pointer.y - r.top + canvas.offsetTop) + 'px';
 }
 
 /* ---------------- 交互二：拖拽层 ----------------
@@ -2731,6 +2744,7 @@ function renderControls(sc){
       out.textContent = c.fmt ? c.fmt(parseFloat(inp.value)) : inp.value;
       inp.addEventListener('input', function(){
         const v = parseFloat(inp.value);
+        c.value = v;
         out.textContent = c.fmt ? c.fmt(v) : v;
         c.on(v);
       });
@@ -2766,6 +2780,11 @@ function renderControls(sc){
 
 function setScene(key){
   if(!SCENES[key]) return;
+  if(activeKey && built[activeKey]){
+    const sliders = ctrlsEl.querySelectorAll('input');
+    (built[activeKey].controls || []).filter(c => c.type === 'range')
+      .forEach((c,i) => { c.value = Number(sliders[i].value); });
+  }
   const sc = getScene(key);
   if(activeKey && built[activeKey]) built[activeKey].group.visible = false;
   sc.group.visible = true;
@@ -2784,6 +2803,7 @@ function setScene(key){
     b.classList.toggle('on', b.dataset.k === key);
   });
   scStatEl.innerHTML = sc.stat ? sc.stat() : '';
+  window.labGuide?.syncScene(key);
 }
 
 Object.keys(SCENES).forEach(function(k){
@@ -2794,23 +2814,8 @@ Object.keys(SCENES).forEach(function(k){
   pickEl.appendChild(b);
 });
 
-/* ---------------- 滚动联动 ---------------- */
-const io = new IntersectionObserver(function(entries){
-  entries.forEach(function(en){
-    if(en.isIntersecting){
-      const k = en.target.dataset.scene;
-      if(k && SCENES[k] && k !== activeKey) setScene(k);
-    }
-  });
-}, {rootMargin: '-38% 0px -38% 0px', threshold: 0});
-
-document.querySelectorAll('section[data-scene]').forEach(function(s){
-  if(SCENES[s.dataset.scene]) io.observe(s);
-});
-
-/* ---------------- 渲染循环 ---------------- */
 function resize(){
-  const w = stageEl.clientWidth, h = stageEl.clientHeight;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
   if(w === 0 || h === 0) return;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
@@ -2850,6 +2855,7 @@ function animate(now){
   if(statClock > 220){
     statClock = 0;
     if(sc && sc.stat) scStatEl.innerHTML = sc.stat();
+    window.labGuide?.update();
   }
   requestAnimationFrame(animate);
 }
@@ -2857,6 +2863,13 @@ function animate(now){
 resize();
 setScene('overview');
 if(loading) loading.remove();
+function centerModel(){
+  const sc = built[activeKey];
+  const fr = frameFor(sc, sc.cam);
+  flyTo(fr.p, fr.t);
+}
+new ResizeObserver(() => { resize(); centerModel(); }).observe(canvas);
+window.labGuide?.connect({keys:SCENES, show:setScene, scene:()=>built[activeKey], center:centerModel});
 requestAnimationFrame(function(t){ prev = t; animate(t); });
 </script>
 

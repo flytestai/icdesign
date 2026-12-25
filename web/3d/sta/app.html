@@ -213,6 +213,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
   .grid2{grid-template-columns:1fr}
 }
 </style>
+<link rel="stylesheet" href="/3d/guide.css">
 </head>
 <body>
 <div class="wrap">
@@ -224,7 +225,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
 
     <div class="hud top">
       <div class="lab">3D LAB · STA</div>
-      <h1 id="scName">电源网络全景</h1>
+      <h1 id="scName">正在准备模型</h1>
       <p class="cap" id="scCap"></p>
       <div class="hudStat" id="scStat"></div>
     </div>
@@ -241,8 +242,8 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
 
     <header class="hero">
       <div class="tag">DIGITAL PHYSICAL DESIGN · STA</div>
-      <h1>STA：<br>给每条路径算一笔时间账</h1>
-      <p>静态时序分析不跑激励、不看功能，它把所有寄存器到寄存器的路径<strong>逐条算延迟</strong>，再和时钟周期比大小——到得太晚叫 setup 违例，到得太早叫 hold 违例。本页用 12 个 3D 场景把它拆开：<strong>悬停看数值、点击看明细、拖动物件改参数</strong>，每一节都配了「点哪 / 拖哪 / 看什么」。</p>
+      <h1>静态时序 · 数据什么时候必须到</h1>
+      <p>先认清起点与终点，再比较数据到达时间和要求时间。建立检查防止数据来晚，保持检查防止新数据来早。本页用 12 个 3D 场景讲解时序路径、余量与不同工况。</p>
     </header>
 
     <section id="s-what" data-scene="overview">
@@ -290,6 +291,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <span>tapeout</span>
       </div>
       <p>每个阶段结束都要跑一次 STA：越往后寄生越真实、延迟越准，违例也越难修。综合阶段的延迟是估算出来的（wire load model），准确度可能差 20%；到 post-route 用真实寄生参数（SPEF）重算，才叫 signoff。所以<strong>早期报 clean 而后期崩掉是常态</strong>，不是工具出错。</p>
+      <details class="recall"><summary>自测 · 有一条路径没有报告，能算通过吗？</summary><p>先查时钟、端点、分析模式、例外约束和未约束路径。缺少检查不能证明它满足要求。</p></details>
     </section>
 
     <section id="s-path" data-scene="path">
@@ -337,6 +339,7 @@ cell (NAND2_X1) {
 }</code></pre>
       <p>这张表说明了两件事：① <strong>负载越大越慢</strong>（往右走延迟涨）；② <strong>输入越缓输出越缓</strong>（往下走延迟涨）。所以"加 buffer"之所以有用，不是因为它"放大信号"，而是因为它把一个大的 cap 拆成两个小的，让每级都落在表的左上角。</p>
       <p>线延迟则来自寄生提取（RC）：早期用 wire load model 估，布局后用<strong>虚拟绕线</strong>（virtual route）估，布线后才用真实 SPEF。<strong>同一段线在三个阶段能差 2 倍</strong>，这就是为什么时序要在每个阶段重跑。</p>
+      <details class="recall"><summary>自测 · 数据从哪里出发，到哪里结束？</summary><p>以寄存器路径为例，发射时钟触发 Q 更新，数据经过组合门和连线到捕获寄存器 D，捕获时钟决定采样时刻。</p></details>
     </section>
 
     <section id="s-setup" data-scene="setup">
@@ -387,6 +390,7 @@ slack_setup = Trequired − Tarrival
         <li><strong>扣掉的 uncertainty 合理吗？</strong> 加得过猛（比如为了"保险"全设 200 ps）会把本来没问题的一整片路径压成违例。</li>
       </ol>
       <p>三个问题都过完还负，才是真需要动手的。直接上 ECO 修假违例，等于把时间和面积花在了不存在的问题上。</p>
+      <details class="recall"><summary>自测 · 要求 940 ps，实际到达 960 ps，余量是多少？</summary><p>940 − 960 = −20 ps。数据晚到 20 ps，沿路径找延迟最大或负载异常的段落。</p></details>
     </section>
 
     <section id="s-hold" data-scene="hold">
@@ -399,7 +403,7 @@ slack_hold = Tarrival_min − Trequired_hold
 </code></pre>
       <div class="card warn">
         <h4>为什么 hold 违例比 setup 更致命</h4>
-        <p>setup 违例是「慢」，降频能缓解；hold 违例是「快」，<strong>降频只会让情况更糟</strong>（周期越长，快路径冲得越早）。hold 违例在硅片上表现为功能直接错乱，且与频率无关，只能靠加延迟修——通常是插 buffer 或换更慢的单元。</p>
+        <p>同沿保持检查关注当前采样沿附近的一小段时间。降频把下一拍推远，却没有移动当前采样沿。要让新数据晚一点到，可以在短路径上增加延迟，随后重查建立余量。</p>
       </div>
       <table>
         <tr><th>对比</th><th>setup</th><th>hold</th></tr>
@@ -417,14 +421,15 @@ slack_hold = Tarrival_min − Trequired_hold
           <li><strong>试着把两根柱子都拖到很低再看合计</strong>：你会发现无论怎么拖，要求线一直停在 130 不动——因为公式里没有 Tclk。</li>
         </ol>
       </div>
-      <h3>hold 为什么必须在 FF 角查</h3>
-      <p>hold 的悲观方向是"数据冲得太快"。工艺快（FF）、电压高、温度合适，门延迟最小，数据冲得最猛。所以 <strong>hold 的 signoff corner 一定是 FF 那一侧</strong>，而且还要配 Cmin（线最短、寄最小）。</p>
-      <p>真实的 hold 修复大多在<strong>布线之后</strong>才做：因为只有拿到真实寄生，才知道哪条路径真的短到会冲过头。修法是插 delay cell / 换低驱动单元 / 走更长的绕线——都是"故意变慢"，听起来反直觉，但这就是 hold 的本质。</p>
+      <h3>为什么先查快角，还要查其他角？</h3>
+      <p>快角下，数据可能最早到达。不过捕获时钟如果也变早，保持要求会跟着变化。要把数据、发射时钟、捕获时钟放在同一个分析视图里比较。</p>
+      <p>本场景用零偏斜单独说明保持检查，要求为 80 + 50 = 130 ps。若捕获时钟独自再晚 40 ps，要求就变为 170 ps，原来的 +20 ps 会变成 −20 ps。</p>
       <div class="card tip">
         <h4>一个常被问的问题：为什么要有 hold 检查</h4>
         <p>因为捕获寄存器在时钟沿上采样的瞬间，需要数据<strong>再稳一小段时间</strong>（hold time）。如果新数据来得太快，在采样窗口还没关就已经把 D 端翻掉了，那么这个沿采到的既不是旧值也不是新值——是中间态。</p>
         <p>换句话说：setup 管"别迟到"，hold 管"别抢跑"。两个都不满足，都是采样失败，但一个能靠降频缓解、一个完全不能。</p>
       </div>
+      <details class="recall"><summary>自测 · 最快路径到达 120 ps，要求 130 ps，余量是多少？</summary><p>120 − 130 = −10 ps。新数据来早了 10 ps，检查短数据路径与两端时钟差。</p></details>
     </section>
 
     <section id="s-slack" data-scene="slack">
@@ -463,6 +468,7 @@ slack_hold = Tarrival_min − Trequired_hold
         <h4>别被 "clean" 骗了</h4>
         <p>工具说 clean 只代表<strong>"被约束的路径"都过了</strong>。<code>check_timing</code> 报出的 unconstrained endpoint 有多少，决定了这份 clean 有多少水份。一个常见事故：时钟定义漏了一个 generated clock，那个域的全部路径根本不参与分析——报告漂亮，芯片会挂。</p>
       </div>
+      <details class="recall"><summary>自测 · 三个端点余量为 −30、−10、+60 ps，WNS 和 TNS 各多少？</summary><p>按每端点最差值统计，WNS 为 −30 ps，TNS 为 −40 ps。正余量不能抵消其他端点的违例。</p></details>
     </section>
 
     <section id="s-uncertainty" data-scene="unc">
@@ -504,6 +510,7 @@ slack_hold = Tarrival_min − Trequired_hold
         <p>把 OCV 通过 derate 算进去了，又在 uncertainty 里加一笔"片上偏差 30 ps"——同一份悲观量扣了两次，结果白丢 30 ps 频率还可能找不到原因。<strong>OCV 走 derate / POCV，jitter 与 skew 走 uncertainty，两笔账分开记。</strong></p>
       </div>
       <p>还有一个反向的坑：uncertainty 是<strong>全局设定</strong>，对全设计每条路径生效。为了救一小片难收敛的路径把全局 uncertainty 拉大，会让另外几千条本来干净的路径一起变违例。真需要额外余量的，应该用 <code>set_clock_uncertainty</code> 的 object list 只对特定路径加，而不是改全局。</p>
+      <details class="recall"><summary>自测 · 建好时钟树后可以把不确定性全部清零吗？</summary><p>先分清抖动、预估偏斜和其他裕量。已由传播时钟体现的部分避免重复，仍存在的误差继续保留。</p></details>
     </section>
 
     <section id="s-ocv" data-scene="ocv">
@@ -552,6 +559,7 @@ slack_hold = Tarrival_min − Trequired_hold
         <h4>CRPR 为什么必须开</h4>
         <p>launch 与 capture 的时钟从同一个源出发、走同一段公共路径（到最后一个分叉点）。这段公共路径上的偏差对两边<strong>是同向的</strong>——一起变慢或一起变快，不会互相拉开差距。flat derate 却把它算成了"一边乘大一边乘小"，凭空制造了几十 ps 的假 skew。CRPR 就是把这段扣回来。</p>
       </div>
+      <details class="recall"><summary>自测 · 同一颗芯片上的单元，延迟能完全一致吗？</summary><p>即使环境角相同，局部工艺、电压和温度也可能不同。检查早晚模型和公共时钟路径的悲观量修正。</p></details>
     </section>
 
     <section id="s-corner" data-scene="corner">
@@ -560,14 +568,14 @@ slack_hold = Tarrival_min − Trequired_hold
       <p class="lead">工艺、电压、温度（PVT）共同决定门的快慢。signoff 不看单一 corner，而是在<strong>最坏组合</strong>上分别验证 setup 与 hold。</p>
       <table>
         <tr><th>Corner</th><th>含义</th><th>setup 用它</th><th>hold 用它</th></tr>
-        <tr><td>SS / 低温 / 低压</td><td>慢</td><td>✅ 最悲观</td><td>—</td></tr>
-        <tr><td>FF / 高温 / 高压</td><td>快</td><td>—</td><td>✅ 最悲观</td></tr>
+        <tr><td>SS / 低温 / 低压</td><td>慢</td><td>重点排查</td><td>—</td></tr>
+        <tr><td>FF / 高温 / 高压</td><td>快</td><td>—</td><td>重点排查</td></tr>
         <tr><td>TT</td><td>典型</td><td>参考</td><td>参考</td></tr>
       </table>
       <p>现代流程还要加上 RC corner（Cmax / Cmin / Rcmax…）与温度反转（低温反而更慢的先进工艺），组合数会膨胀到几十个。工程上用 <strong>MMMC</strong>（multi-mode multi-corner）一次跑完，只报最差的那几个。</p>
       <div class="card tip">
         <h4>为什么 hold 要看快角</h4>
-        <p>hold 违例是「数据冲得太快」。工艺快、电压高、温度合适时门延迟最小，数据冲得最猛——所以 hold 必须在 FF 角检查。反过来 setup 要在 SS 角检查。<strong>两个检查用相反方向的 corner，是天生的</strong>。</p>
+        <p>表中给的是排查方向。签核时要在项目规定的视图逐一报告 setup 和 hold，分别找最差路径。RC、时钟偏斜和温度反转都可能改变排序。</p>
       </div>
       <div class="card play">
         <h4>这一场怎么玩</h4>
@@ -580,7 +588,7 @@ slack_hold = Tarrival_min − Trequired_hold
       </div>
       <h3>温度反转：先进工艺的一个陷阱</h3>
       <p>传统认知里"温度越高越慢"，所以 SS 角常写 <code>125C</code>。但在 28nm 以下，出现了<strong>温度反转</strong>（temperature inversion）：低电压下温度降低，门反而更慢。原因是低温时阈值电压升高，而驱动电流的改善不足以抵消它。</p>
-      <p>后果是：<strong>SS 角的温度不再是 125C，而是 −40C</strong>。如果照老习惯只跑 <code>ss_0p99v_125c</code>，就漏掉了真正最慢的那个角。所以先进工艺的 corner list 里必须同时包含 <code>ss_cold</code> 与 <code>ss_hot</code>。</p>
+      <p>低压下有些单元在低温反而更慢。把冷热库放在同一电压、同一负载与输入转换时间下比较，按项目的签核视图检查。</p>
       <table>
         <tr><th>工艺节点</th><th>setup 最坏角</th><th>说明</th></tr>
         <tr><td>≥ 65nm</td><td>ss / 125C / 低压</td><td>传统：高温更慢</td></tr>
@@ -596,6 +604,7 @@ slack_hold = Tarrival_min − Trequired_hold
           <li>用 <strong>scenario 归并</strong>：把约束相同、只差 PVT 的合并成一个 analysis view，省时间。</li>
         </ul>
       </div>
+      <details class="recall"><summary>自测 · 只查一个慢角和一个快角，可能漏掉什么？</summary><p>温度反转、不同互连条件和时钟偏斜都可能改变最差路径。按签核清单覆盖每个有效模式和分析角。</p></details>
     </section>
 
     <section id="s-fix" data-scene="fix">
@@ -640,18 +649,19 @@ slack_hold = Tarrival_min − Trequired_hold
         <tr><td>Useful skew</td><td>中</td><td>影响全局时钟树</td><td>局部调完不复查全设计</td></tr>
         <tr><td>加流水级 / 改架构</td><td>根本解决</td><td>要改 RTL，周期长、面积增</td><td>最后才想到，其实该最早做</td></tr>
       </table>
+      <details class="recall"><summary>自测 · 修保持时，延迟单元应该插在哪里？</summary><p>先看共享逻辑，优先找有建立余量的独立分支，减少对其他路径的影响。修改后双向复查。</p></details>
     </section>
 
     <section id="s-cdc" data-scene="cdc">
       <div class="kicker">10 / CDC 与例外路径</div>
-      <h2>两个时钟域之间，setup/hold 管不到</h2>
-      <p class="lead">只要信号跨了时钟域，STA 就不再能「证明」它安全——因为两个时钟的相位关系是未知的。<strong>约束里写 false_path 不是让它变快，而是承认「这里没法用 setup/hold 证明，改由结构保证」</strong>。</p>
+      <h2>跨时钟域，先查两个时钟是否有确定关系</h2>
+      <p class="lead">同源分频时钟若边沿关系确定，正确建模后仍可检查 setup 和 hold。异步时钟没有固定相位关系，需要检查跨域电路结构和传输协议。仅写 false_path 不会自动保护信号。</p>
 
       <h3>为什么跨域必须单独处理</h3>
       <ul>
         <li><strong>同域</strong>：发射沿到捕获沿的相位差固定，setup/hold 能算出确定的 slack。</li>
-        <li><strong>跨域</strong>：相位关系任意，最坏情况是数据变化正好落在捕获沿的建立/保持窗口里 —— 采到的值既不是 0 也不是 1，这就是<strong>亚稳态</strong>。</li>
-        <li>工程做法不是「把它算准」，而是<strong>用结构把概率压下去</strong>：跨域第一级后面串一到两级寄存器（两级同步器），让亚稳态有时间衰减到稳态。</li>
+        <li><strong>异步跨域</strong>时，信号可能恰好在采样窗口内变化，寄存器输出可能暂时无法稳定到有效逻辑电平。</li>
+        <li>慢变的单比特电平常用两级同步器。窄脉冲可能漏采，多位数据还要保证一致性，可按协议使用握手或异步 FIFO。</li>
       </ul>
 
       <h3>三类例外约束，别混用</h3>
@@ -674,7 +684,7 @@ slack_hold = Tarrival_min − Trequired_hold
         <h4>这一场怎么玩</h4>
         <ol>
           <li><strong>先看那个红色的小块</strong>：它就是亚稳态——采样正好落在数据翻转的瞬间，采到的既不是 0 也不是 1。悬停它，读那句"开同步器后它没消失，只是概率被压小"。</li>
-          <li><strong>拖"捕获时钟频率"滑块往右</strong>：亚稳态窗口变大、MTBF 掉到几小时。状态栏是红的——这在真实项目里就是"这个设计不能出货"。</li>
+          <li><strong>拖"捕获时钟频率"滑块往右</strong>：单位时间内采样次数增加、MTBF 掉到几小时。状态栏是红的——这在真实项目里就是"这个设计不能出货"。</li>
           <li><strong>开"加两级同步器"</strong>：红块挪到第一级同步器上并且缩得很小，MTBF 从几小时跳到 10⁹ 小时量级。</li>
           <li><strong>频率再拉满、同步器留着</strong>：MTBF 依然安全。这就是"用结构兜住"的含义——它不依赖你算得多准。</li>
         </ol>
@@ -703,6 +713,7 @@ W   : 亚稳态窗口宽度（与时钟沿和数据翻转时间有关）</code><
         </ul>
       </div>
       <p>所以工程上做 CDC 检查（如 Spyglass CDC、Conformal CDC）时，工具查的不只是"这条跨域路径有没有同步器"，还要查<strong>同步器后面有没有组合逻辑</strong>、<strong>多 bit 信号有没有走格雷码</strong>、<strong>有没有 fanout 到多个域</strong>。加了两级 DFF 却把输出又送去组合逻辑，等于白加。</p>
+      <details class="recall"><summary>自测 · 总线逐位各加两级同步器，能保证同拍一致吗？</summary><p>各位可能在不同拍稳定。按数据协议使用握手、异步 FIFO 或其他经过验证的跨域方案。</p></details>
     </section>
 
     <section id="s-async" data-scene="asyncck">
@@ -778,6 +789,7 @@ W   : 亚稳态窗口宽度（与时钟沿和数据翻转时间有关）</code><
 <span class="k">set_clock_gating_check</span> -setup [get_lib_pin_delay ...] \
                           -hold  [get_lib_pin_delay ...]</code></pre>
       <p>方式二麻烦但准。因为不同 foundry 的 ICG cell 差别很大，有些已经把 setup/hold 需求内建在时序弧里，工具会自动用；有些需要你手动点名。<strong>先跑一次 <code>report_clock_gating_check</code> 看工具用了什么值</strong>，再决定要不要覆盖——比闭眼写一个 0.05 靠谱。</p>
+      <details class="recall"><summary>自测 · 异步复位释放为什么也要看时钟？</summary><p>释放靠近采样沿可能违反恢复或移除检查。同一时钟域内通常让释放动作同步发生。</p></details>
     </section>
 
     <section id="s-report" data-scene="report">
@@ -864,6 +876,7 @@ data required time                   0.89
         ② 只看 WNS 不看 TNS——一条 −8 ps 和 3800 条 −8 ps，修法天差地别；<br>
         ③ 把报告里 clock network 的延迟当成数据延迟——那是 skew 的另一种说法，该回 CTS 修。</p>
       </div>
+      <details class="recall"><summary>自测 · 打开报告第一眼先找哪几行？</summary><p>先确认起终点、时钟、检查类型和分析视图，再看要求与到达。最后拆开时钟、门和连线的延迟。</p></details>
     </section>
 
     <section id="s-check" data-scene="overview">
@@ -893,6 +906,7 @@ data required time                   0.89
           <li><em>修完 setup 没复查 hold</em>：upsize 把快路径推得更快，hold 反而被修坏</li>
         </ul>
       </div>
+      <details class="recall"><summary>自测 · 两次 STA 的 WNS 变好了，怎么确认是设计改善？</summary><p>对齐约束、分析视图、寄生文件和路径覆盖。跟踪原来的最差端点，也找出新出现的最差端点。</p></details>
     </section>
 
     <section id="s-gloss" data-scene="overview">
@@ -930,11 +944,13 @@ data required time                   0.89
 
 </div>
 
+<script src="/3d/tasks.js"></script>
+<script src="/3d/guide.js" data-course="sta"></script>
 <script type="importmap">
 {
   "imports": {
-    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    "three": "/3d/vendor/three/three.module.min.js",
+    "three/addons/": "/3d/vendor/three/"
   }
 }
 </script>
@@ -1173,7 +1189,7 @@ function updateHover(){
   if(lx - tw / 2 < 6) lx = tw / 2 + 6;
   else if(lx + tw / 2 > r.width - 6) lx = r.width - tw / 2 - 6;
   tipEl.style.left = lx + 'px';
-  tipEl.style.top  = (pointer.y - r.top) + 'px';
+  tipEl.style.top  = (pointer.y - r.top + canvas.offsetTop) + 'px';
 }
 
 /* ---------------- 交互二：拖拽层 ----------------
@@ -2879,9 +2895,9 @@ const SCENES = {
   slack:    {label:'slack 分布', title:'WNS / TNS / 违例数',              cap:'一条路径看 slack，一个设计看三个汇总数。一片都差一点点和只有一条烂路径，修法完全不同。', build:buildSlack},
   unc:      {label:'不确定度',   title:'Uncertainty · 用余量换良率',       cap:'jitter、skew、OCV 全部折算成一块加在要求时间上的悲观量。加得越多越安全，但频率白白被吃掉。', build:buildUnc},
   ocv:      {label:'OCV derate', title:'Derate · 人为制造最坏组合',        cap:'算 setup 时数据路径乘大、时钟路径乘小；算 hold 反过来。同一组系数不能两边共用。', build:buildOcv},
-  corner:   {label:'Corner',    title:'SS / TT / FF · 两个相反方向',       cap:'setup 在慢角最悲观，hold 在快角最悲观。两个检查看的是相反的 corner，这是天生的。', build:buildCorner},
+  corner:   {label:'Corner',    title:'SS / TT / FF · 两个相反方向',       cap:'慢数据容易带来建立风险，快数据容易带来保持风险。对照各角的时钟与数据延迟再下结论。', build:buildCorner},
   fix:      {label:'修复',      title:'Upsize · 把延迟压回去',            cap:'修 setup 就是对路径做加速：upsize、插 buffer、降 Vt、缩短线长。代价是面积、功耗，以及可能被修坏的 hold。', build:buildFix},
-  cdc:      {label:'CDC 跨域',   title:'CDC · 两个时钟域之间的边界',        cap:'拖高捕获时钟频率，亚稳态窗口变大、MTBF 掉到几小时；加两级同步器后概率直接降六个数量级。跨域不是「算准」，是「用结构兜住」。', build:buildCdc},
+  cdc:      {label:'CDC 跨域',   title:'CDC · 两个时钟域之间的边界',        cap:'拖高捕获时钟频率，单位时间内采样次数增加、MTBF 掉到几小时；加两级同步器后概率直接降六个数量级。跨域不是「算准」，是「用结构兜住」。', build:buildCdc},
   asyncck:  {label:'异步检查',   title:'Recovery / Removal · 撤销复位也要准时', cap:'拖滑块移动复位释放点：落在沿前 50 ps 是 recovery 违例、沿后 80 ps 是 removal 违例。开「同步释放」看两级同步器怎么把问题从根上消掉。', build:buildAsync},
   report:   {label:'读报告',     title:'Report · 先找最大的那一行',            cap:'五个数字摆在一起，好坏一眼可见：先看组、再看最大增量段占多少。占比超 30% 的那段就是主攻方向——逻辑深就综合，线远就挪位置。', build:buildReport}
 };
@@ -2967,6 +2983,7 @@ function renderControls(sc){
       out.textContent = c.fmt ? c.fmt(parseFloat(inp.value)) : inp.value;
       inp.addEventListener('input', function(){
         const v = parseFloat(inp.value);
+        c.value = v;
         out.textContent = c.fmt ? c.fmt(v) : v;
         c.on(v);
       });
@@ -2998,6 +3015,11 @@ function renderControls(sc){
 
 function setScene(key){
   if(!SCENES[key]) return;
+  if(activeKey && built[activeKey]){
+    const sliders = ctrlsEl.querySelectorAll('input');
+    (built[activeKey].controls || []).filter(c => c.type === 'range')
+      .forEach((c,i) => { c.value = Number(sliders[i].value); });
+  }
   const sc = getScene(key);
   if(activeKey && built[activeKey]) built[activeKey].group.visible = false;
   sc.group.visible = true;
@@ -3016,6 +3038,7 @@ function setScene(key){
     b.classList.toggle('on', b.dataset.k === key);
   });
   scStatEl.innerHTML = sc.stat ? sc.stat() : '';
+  window.labGuide?.syncScene(key);
 }
 
 Object.keys(SCENES).forEach(function(k){
@@ -3026,23 +3049,8 @@ Object.keys(SCENES).forEach(function(k){
   pickEl.appendChild(b);
 });
 
-/* ---------------- 滚动联动 ---------------- */
-const io = new IntersectionObserver(function(entries){
-  entries.forEach(function(en){
-    if(en.isIntersecting){
-      const k = en.target.dataset.scene;
-      if(k && SCENES[k] && k !== activeKey) setScene(k);
-    }
-  });
-}, {rootMargin: '-38% 0px -38% 0px', threshold: 0});
-
-document.querySelectorAll('section[data-scene]').forEach(function(s){
-  if(SCENES[s.dataset.scene]) io.observe(s);
-});
-
-/* ---------------- 渲染循环 ---------------- */
 function resize(){
-  const w = stageEl.clientWidth, h = stageEl.clientHeight;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
   if(w === 0 || h === 0) return;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
@@ -3082,6 +3090,7 @@ function animate(now){
   if(statClock > 220){
     statClock = 0;
     if(sc && sc.stat) scStatEl.innerHTML = sc.stat();
+    window.labGuide?.update();
   }
   requestAnimationFrame(animate);
 }
@@ -3089,6 +3098,13 @@ function animate(now){
 resize();
 setScene('overview');
 if(loading) loading.remove();
+function centerModel(){
+  const sc = built[activeKey];
+  const fr = frameFor(sc, sc.cam);
+  flyTo(fr.p, fr.t);
+}
+new ResizeObserver(() => { resize(); centerModel(); }).observe(canvas);
+window.labGuide?.connect({keys:SCENES, show:setScene, scene:()=>built[activeKey], center:centerModel});
 requestAnimationFrame(function(t){ prev = t; animate(t); });
 </script>
 
@@ -3125,11 +3141,11 @@ requestAnimationFrame(function(t){ prev = t; animate(t); });
       e: 'uncertainty 直接从要求时间里扣。加 70 ps 就是全设计每条路径都少 70 ps 余量。它的意义是拿频率换良率，不是免费的。'
     },
     {
-      q: 'setup 与 hold 分别应该在哪个 corner 上最悲观？',
+      q: '只考虑数据路径门延迟，忽略偏斜变化，通常先排查哪些工艺角？',
       o: ['都在 SS', 'setup 看 SS，hold 看 FF', 'setup 看 FF，hold 看 SS', '都在 FF'],
       a: 1,
       s: 's-corner',
-      e: 'SS（慢）让数据更晚到，setup 最悲观；FF（快）让数据冲得最早，hold 最悲观。所以 signoff 必须两个方向都跑，只跑一个角一定漏。'
+      e: '慢数据先看建立，快数据先看保持。最终最差角还取决于时钟、互连和库模型。'
     },
     {
       q: '为了修 setup 把路径上的单元全部 upsize，最可能带来的副作用是？',

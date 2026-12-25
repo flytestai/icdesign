@@ -1962,25 +1962,25 @@ def build_animation():
 # 九门课：key、卡片标题、卡片副标题、一句话、流程条上的交付物
 TEACHING3D_COURSES = [
     ("synthesis", "Synthesis", "逻辑综合",
-     "RTL 怎么变成门级网表：展开、映射、约束与 PPA 权衡一屏看懂。", "netlist + SDC + QoR"),
+     "调整负载与逻辑级数，算出一拍能完成多少逻辑。", "netlist + SDC + QoR"),
     ("floorplan", "Floorplan", "布图规划",
-     "die / core 尺寸与 core/pad 双约束、macro 摆放与飞线分析一屏看懂。", "DEF · 框定 die/core"),
+     "改变利用率和宏块间距，判断哪里需要留空间。", "DEF · 框定 die/core"),
     ("powerplan", "Power Plan", "电源规划",
-     "电流预算 → ring / stripe / rail 三级供电网，IR drop 与 EM 一屏看懂。", "DEF + PG 网格"),
+     "电流预算 → ring / stripe / rail 三级供电网，IR drop 与 EM 。", "DEF + PG 网格"),
     ("placement", "Placement", "布局阶段",
-     "标准单元怎么落进 Core，密度、拥塞、合法化一屏看懂。", "placed DEF"),
+     "摊开重叠单元，再看关键路径缩短后谁付出代价。", "placed DEF"),
     ("dft", "DFT", "可测性设计",
-     "scan chain / shift-capture / ATPG 覆盖率 / MBIST 一屏看懂。", "scan 网表 + 测试协议"),
+     "scan chain / shift-capture / ATPG 覆盖率 / MBIST 。", "scan 网表 + 测试协议"),
     ("cts", "CTS", "时钟树综合",
-     "skew / latency / useful skew / clock gating 一屏看懂。", "clock tree + skew 报告"),
+     "skew / latency / useful skew / clock gating 。", "clock tree + skew 报告"),
     ("routing", "Routing", "布线",
-     "三阶段、track 容量、拥塞、via、串扰与天线一屏看懂。", "routed DEF + SPEF"),
+     "改变轨道间距、换层次数和线距，观察容量与耦合。", "routed DEF + SPEF"),
     ("sta", "STA", "静态时序分析",
-     "setup / hold / slack / OCV / corner 一屏看懂。", "timing report"),
+     "setup / hold / slack / OCV / corner 。", "timing report"),
     ("power", "Power 分析", "功耗分析",
-     "动态/漏电、功耗密度、峰值与 DVFS 一屏看懂。", "power report"),
+     "动态/漏电、功耗密度、峰值与 DVFS 。", "power report"),
     ("signoff", "Signoff", "签核与流片",
-     "DRC / LVS / antenna / fill / ECO / GDS 一屏看懂。", "clean GDS → tapeout"),
+     "DRC / LVS / antenna / fill / ECO / GDS 。", "clean GDS → tapeout"),
 ]
 
 
@@ -2073,16 +2073,16 @@ TEACHING3D_LIST = """<style>
     .t3d-flow-line li b{white-space:normal}
   }
 </style>
-<p class="t3d-lead">__NCOURSE__ 门课连成一条完整的后端流水线，共 <b>__TOTAL__</b>。建议按顺序学：每一门讲的东西，都是下一门的前置。</p>
+<p class="t3d-lead">__NCOURSE__ 门课，共 <b>__TOTAL__</b>。每课有 3 个实验，先预测，再动手改一个参数，对照前后读数。学完一节，试着回答末尾的自测题，再展开解析。</p>
 <div class="t3d-flow">
-  <div class="t3d-flow-h">这条流水线上，上一门的产出就是下一门的输入</div>
+  <div class="t3d-flow-h">建议学习顺序与各阶段交付物</div>
   <ol class="t3d-flow-line">
 __FLOW1__
   </ol>
   <ol class="t3d-flow-line t3d-flow-line--cont">
 __FLOW2__
   </ol>
-  <p class="t3d-flow-note"><b>DFT 为什么夹在中间？</b>它不是流水线上独立的一站——scan chain 在 place 之前就插进网表，之后 CTS 要给 test clock 单独走树、Routing 要给 scan 链让出通道、STA 要同时覆盖 shift 与 capture 两种模式。放在 Placement 之后讲，是为了说明「测试需求会改动后面每一步」。</p>
+  <p class="t3d-flow-note"><b>初学先走这条路线。</b>前四课学会读网表、留空间、接电和摆单元。接着学测试、时钟和布线，最后用时序、功耗与签核报告判断结果。实际项目中，扫描链通常在布局前插入，时序和功耗会从早期开始反复检查。</p>
 </div>
 <div class="t3d-grid">
 __CARDS__
@@ -2129,8 +2129,8 @@ def teaching3d_list():
         cards.append(
             '  <a class="qcard t3d-card" href="/3d/%s/">\n'
             '    <b>%s<i>%d 场景 · %d 节</i></b>\n'
-            '    <span>%s · 3D 互动教学：%s</span>\n'
-            '    <em>进入学习 →</em>\n'
+            '    <span>%s · %s</span>\n'
+            '    <em>进入课程与实验 →</em>\n'
             '  </a>' % (key, name, ns, nl, sub, desc))
         flow.append(
             '    <li%s><i>%02d</i><b>%s</b><span>%s</span></li>'

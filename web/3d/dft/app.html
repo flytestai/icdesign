@@ -184,6 +184,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
   .grid2{grid-template-columns:1fr}
 }
 </style>
+<link rel="stylesheet" href="/3d/guide.css">
 </head>
 <body>
 <div class="wrap">
@@ -195,7 +196,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
 
     <div class="hud top">
       <div class="lab">3D LAB · DFT</div>
-      <h1 id="scName">电源网络全景</h1>
+      <h1 id="scName">正在准备模型</h1>
       <p class="cap" id="scCap"></p>
       <div class="hudStat" id="scStat"></div>
     </div>
@@ -211,8 +212,8 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
 
     <header class="hero">
       <div class="tag">DESIGN FOR TEST · DFT</div>
-      <h1>DFT：<br>让芯片自己证明自己没坏</h1>
-      <p>流片回来第一次上电，你没法拿探针去戳几亿个晶体管。<strong>DFT 做的事就是：在设计的阶段就把「可控制性」和「可观测性」焊进电路</strong>，让 ATE 只用几百个引脚，就能判定这颗芯片是好的还是坏的。本页用 10 个 3D 场景把它拆开。</p>
+      <h1>可测性设计 · 怎么发现芯片内部的故障</h1>
+      <p>芯片内部的信号难以直接接触。扫描链帮助我们送入已知数据、读回结果，再用测试向量找出差异。本页用 10 个 3D 场景讲解扫描、故障检测与覆盖率。</p>
     </header>
 
     <section id="s-what" data-scene="overview">
@@ -238,6 +239,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <h4>一句话记住 DFT 的价值</h4>
         <p>没有 DFT 的芯片不是「不能测」，是「只能测到引脚那一层」。测试成本按 <strong>每颗芯片 × 测试秒数</strong> 计费，量产百万颗时，测试时间省下 1 秒就是几十万的账。<strong>DFT 是唯一能在设计阶段直接改测试成本的环节。</strong></p>
       </div>
+      <details class="recall"><summary>自测 · 内部信号看不到，怎样判断一颗门是否正常？</summary><p>想办法设定输入，再把结果送到可读位置。这两件事分别叫可控制性和可观测性。</p></details>
     </section>
 
     <section id="s-fault" data-scene="fault">
@@ -262,6 +264,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <h4>覆盖率的分母是可以被「优化」的</h4>
         <p>把测不到的逻辑标成 <code>false path</code> 或 <code>don't care</code>，覆盖率数字立刻上去。所以看覆盖率报告，永远要同时看 <strong>testable / untestable 的拆分</strong>和 <strong>覆盖率是怎么算的</strong>（是 stuck-at 还是 transition，是 flatten 还是 hierarchical）。</p>
       </div>
+      <details class="recall"><summary>自测 · 某节点被卡在 0，给它正常值 0 能测出来吗？</summary><p>不能。要先让无故障电路在该点产生 1，还要让差异传到可观测端。</p></details>
     </section>
 
     <section id="s-chain" data-scene="chain">
@@ -291,6 +294,7 @@ SI ──┘     ▲
         <h4>lockup latch：跨时钟域的那把锁</h4>
         <p>如果一条链跨越了两个时钟域（或同一时钟的正负沿），前后两级 FF 之间会出现 race——前一级刚翻转，后一级在同一个边沿就采到了。<strong>做法是在跨域处插一个 lockup latch</strong>，用相反的相位锁半个周期，把 hold 违例挡掉。这是 scan chain 里最常见、也最容易被 DFT DRC 抓住的错误。</p>
       </div>
+      <details class="recall"><summary>自测 · 8 个触发器串成一条链，完整装入一组新值要几拍？</summary><p>每拍移入一位，需要 8 个移位周期。捕获功能响应的时钟另算。</p></details>
     </section>
 
     <section id="s-shift" data-scene="shift">
@@ -317,6 +321,7 @@ SI ──┘     ▲
         <h4>X 传播：一个 X 污染一整条链</h4>
         <p>未初始化的寄存器、多路时钟的冲突、模拟 IP 的输出、未连接的输入——都会产生 X。X 在 shift out 时会把比对结果打成「不确定」，等于这个 pattern 白跑。<strong>所以 ATPG 前必须做 X-masking / X-bounding</strong>：给 X 源加一个可控的 bypass 或者用 mask 位把它屏蔽掉。</p>
       </div>
+      <details class="recall"><summary>自测 · 移位时为什么能边读边写？</summary><p>一端移出上一轮捕获结果，另一端同时装入下一轮向量，减少空闲周期。</p></details>
     </section>
 
     <section id="s-atpg" data-scene="atpg">
@@ -350,6 +355,7 @@ SI ──┘     ▲
         单 pattern 时间 ≈ 1,500 × 2（in + out）/ 50 MHz ≈ 60 µs，
         20,000 个 pattern ≈ <strong>1.2 秒/颗</strong>。乘以百万颗，就是 33 小时的纯测试时间——这就是为什么要压缩 pattern、为什么要把链做短。</p>
       </div>
+      <details class="recall"><summary>自测 · 覆盖率 99%，等于良率 99% 吗？</summary><p>覆盖率是针对所选故障模型的检测能力。良率看生产出来的芯片中有多少满足要求。</p></details>
     </section>
 
     <section id="s-compress" data-scene="compress">
@@ -370,12 +376,13 @@ SI ──┘     ▲
         <h4>压缩不是免费的</h4>
         <p>解压器/压缩器本身是纯组合逻辑，但它<strong>挂在所有 scan 链的输入端</strong>，扇出极大，布线拥塞和 IR drop 都在这里爆。而且它必须能在 shift 频率下工作，timing 很紧。压缩比越高，越容易出现「为了省测试时间，赔上 PPA」的情况。</p>
       </div>
+      <details class="recall"><summary>自测 · 压缩后还能判断哪个内部节点坏了吗？</summary><p>压缩响应有助于快速判错，但定位可能需要诊断向量和额外观测，不能直接把输出位当作故障节点。</p></details>
     </section>
 
     <section id="s-mbist" data-scene="mbist">
       <div class="kicker">07 / MBIST</div>
-      <h2>存储器不能 scan，只能自己测自己</h2>
-      <p class="lead">SRAM/ROM 的阵列是规则结构，几万个 bit cell 串不进 scan chain（面积和布线都不允许）。所以存储器用另一套办法：<strong>片上的 BIST 引擎自动生成地址、写数据、读回来比对</strong>。</p>
+      <h2>为什么存储阵列常用内建自测？</h2>
+      <p class="lead">逐位接入扫描链代价很大。以可读写 SRAM 为例，可以通过存储器接口测试整个阵列。<strong>片上的 BIST 引擎自动生成地址、写数据、读回来比对</strong>。</p>
 
       <h3>March 算法</h3>
       <p>最经典的是 March C-：</p>
@@ -394,6 +401,7 @@ SI ──┘     ▲
         <h4>为什么 repair 这么值钱</h4>
         <p>大容量 SRAM 的缺陷密度决定了良率。一颗 100 Mb 的 SRAM 阵列，不 repair 的良率可能只有 60%；加上几行冗余 + repair 后能到 95% 以上。<strong>repair 是先进工艺里性价比最高的良率手段</strong>，而它完全依赖 MBIST 能不能准确报出坏地址。</p>
       </div>
+      <details class="recall"><summary>自测 · 只对每个地址写 0 再读 0 够吗？</summary><p>卡在 0 的单元也能通过。还要写 1、检查翻转，并改变访问顺序去暴露地址和相邻单元之间的影响。</p></details>
     </section>
 
     <section id="s-jtag" data-scene="jtag">
@@ -419,6 +427,7 @@ SI ──┘     ▲
         <h4>JTAG 和 scan chain 不是一回事</h4>
         <p>scan chain 测的是<strong>芯片内部的逻辑</strong>，用 SE + scan clk；boundary scan 测的是<strong>芯片之间的互连</strong>，用 TCK/TMS。两者在芯片里是两套独立的结构，共用一些引脚，但可以同时存在，也可以只做其中一个。</p>
       </div>
+      <details class="recall"><summary>自测 · 两颗芯片之间有一根板级连线，怎样测通断？</summary><p>用边界扫描从一端驱动已知值，在另一端捕获并移出，换一个逻辑值再检查。</p></details>
     </section>
 
     <section id="s-cost" data-scene="cost">
@@ -441,6 +450,7 @@ SI ──┘     ▲
         <h4>最容易被忽略的一条：shift 功耗</h4>
         <p>功能模式下大部分逻辑是安静的，而 shift 时<strong>每个时钟都在把一半的触发器翻一遍</strong>。所以「功能功耗达标、测试时烧片」是真实发生过的事故。低功耗 DFT 的标准动作是：shift 频率降到 capture 的 1/4~1/10、把大模块分区轮流 shift、用填充位把相邻翻转压下来。</p>
       </div>
+      <details class="recall"><summary>自测 · 把长扫描链拆成多条短链能省什么？</summary><p>并行移位可减少周期数，但会增加连接、通道或压缩逻辑需求。还要查测试峰值功耗。</p></details>
     </section>
 
     <section id="s-check" data-scene="drc">
@@ -467,6 +477,7 @@ SI ──┘     ▲
           <tr><td>DFT spec</td><td>后端 / 系统</td><td>链数、链长、测试引脚、test mode 定义</td></tr>
         </tbody>
       </table>
+      <details class="recall"><summary>自测 · 扫描链一段始终读不出，先查什么？</summary><p>先查测试模式、复位、时钟和扫描使能，再沿链找断点。基础控制错误会让大量向量同时失败。</p></details>
     </section>
 
     <section id="s-gloss" data-scene="null">
@@ -501,11 +512,13 @@ SI ──┘     ▲
 
 </div>
 
+<script src="/3d/tasks.js"></script>
+<script src="/3d/guide.js" data-course="dft"></script>
 <script type="importmap">
 {
   "imports": {
-    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    "three": "/3d/vendor/three/three.module.min.js",
+    "three/addons/": "/3d/vendor/three/"
   }
 }
 </script>
@@ -733,7 +746,7 @@ function buildFault(){
         return 'Pattern <b>1111</b> · 期望输出 <b>1</b> · 实测 <b style="color:#18a07a">1</b> · PASS';
       }
       return 'Pattern <b>1111</b> · 期望输出 <b>1</b> · 实测 <b style="color:#d9534f">0</b> · ' +
-             'FAIL · 检出 1 条 stuck-at-0（覆盖率 +1）';
+             'FAIL · 检出 1 个 stuck-at-0（覆盖率还要看故障总数）';
     },
     cam: {p:[7, 7.4, 13], t:[0, 0.3, 0]}
   };
@@ -1307,6 +1320,7 @@ function renderControls(sc){
       out.textContent = c.fmt ? c.fmt(parseFloat(inp.value)) : inp.value;
       inp.addEventListener('input', function(){
         const v = parseFloat(inp.value);
+        c.value = v;
         out.textContent = c.fmt ? c.fmt(v) : v;
         c.on(v);
       });
@@ -1338,6 +1352,11 @@ function renderControls(sc){
 
 function setScene(key){
   if(!SCENES[key]) return;
+  if(activeKey && built[activeKey]){
+    const sliders = ctrlsEl.querySelectorAll('input');
+    (built[activeKey].controls || []).filter(c => c.type === 'range')
+      .forEach((c,i) => { c.value = Number(sliders[i].value); });
+  }
   const sc = getScene(key);
   if(activeKey && built[activeKey]) built[activeKey].group.visible = false;
   sc.group.visible = true;
@@ -1353,6 +1372,7 @@ function setScene(key){
     b.classList.toggle('on', b.dataset.k === key);
   });
   scStatEl.innerHTML = sc.stat ? sc.stat() : '';
+  window.labGuide?.syncScene(key);
 }
 
 Object.keys(SCENES).forEach(function(k){
@@ -1363,23 +1383,8 @@ Object.keys(SCENES).forEach(function(k){
   pickEl.appendChild(b);
 });
 
-/* ---------------- 滚动联动 ---------------- */
-const io = new IntersectionObserver(function(entries){
-  entries.forEach(function(en){
-    if(en.isIntersecting){
-      const k = en.target.dataset.scene;
-      if(k && SCENES[k] && k !== activeKey) setScene(k);
-    }
-  });
-}, {rootMargin: '-38% 0px -38% 0px', threshold: 0});
-
-document.querySelectorAll('section[data-scene]').forEach(function(s){
-  if(SCENES[s.dataset.scene]) io.observe(s);
-});
-
-/* ---------------- 渲染循环 ---------------- */
 function resize(){
-  const w = stageEl.clientWidth, h = stageEl.clientHeight;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
   if(w === 0 || h === 0) return;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
@@ -1413,6 +1418,7 @@ function animate(now){
   if(statClock > 220){
     statClock = 0;
     if(sc && sc.stat) scStatEl.innerHTML = sc.stat();
+    window.labGuide?.update();
   }
   requestAnimationFrame(animate);
 }
@@ -1420,6 +1426,13 @@ function animate(now){
 resize();
 setScene('overview');
 if(loading) loading.remove();
+function centerModel(){
+  const sc = built[activeKey];
+  const fr = frameFor(sc, sc.cam);
+  flyTo(fr.p, fr.t);
+}
+new ResizeObserver(() => { resize(); centerModel(); }).observe(canvas);
+window.labGuide?.connect({keys:SCENES, show:setScene, scene:()=>built[activeKey], center:centerModel});
 requestAnimationFrame(function(t){ prev = t; animate(t); });
 </script>
 

@@ -217,6 +217,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
   .hudStat{font-size:10px}
 }
 </style>
+<link rel="stylesheet" href="/3d/guide.css">
 </head>
 <body>
 <div class="wrap">
@@ -228,7 +229,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
 
     <div class="hud top">
       <div class="lab">3D LAB · CTS</div>
-      <h1 id="scName">电源网络全景</h1>
+      <h1 id="scName">正在准备模型</h1>
       <p class="cap" id="scCap"></p>
       <div class="hudStat" id="scStat"></div>
     </div>
@@ -245,14 +246,14 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
 
     <header class="hero">
       <div class="tag">DIGITAL PHYSICAL DESIGN · CTS</div>
-      <h1>CTS：<br>让时钟同时敲响每个触发器</h1>
-      <p>placement 决定了单元站在哪，<strong>CTS（Clock Tree Synthesis，时钟树综合）</strong>决定的是——那一声「时钟」怎么同时送到几十万个触发器的 clock pin 上。送不齐，setup 和 hold 就一起崩；送得太费，功耗直接翻倍。本页用 8 个 3D 场景拆开它。</p>
+      <h1>时钟树 · 时钟何时到达寄存器</h1>
+      <p>同一个时钟经过不同的线和缓冲器，到达各个寄存器的时间会有差别。让中间一级晚一点采样，前后两段会怎样？本页用 8 个 3D 场景讲解时钟分配、偏斜和门控。</p>
     </header>
 
     <section id="s-what" data-scene="overview">
       <div class="kicker">01 / 定义与定位</div>
       <h2>CTS 在解决什么</h2>
-      <p class="lead">时钟是数字电路的心跳。理想情况下，全芯片所有触发器应该在<strong>同一瞬间</strong>看到时钟上升沿。但物理上做不到：时钟源只有一个，触发器分布在几毫米见方的平面上，信号要经过长线、缓冲器、分叉，每条路径的延迟都不同。</p>
+      <p class="lead">时钟从根节点出发，经过金属线和缓冲器，最终到达寄存器的时钟脚。把这些脚叫作 sink。不同分支的负载和距离不同，到达时间也就不同。</p>
       <p>CTS 的任务就是<strong>造一棵树，让每个叶子节点到达时间尽量一致</strong>，同时把延迟、功耗、面积控制在可接受范围。</p>
       <p>但「尽量一致」这四个字背后其实是三件互相对抗的事，CTS 全程都在它们之间找平衡：</p>
       <ol>
@@ -270,7 +271,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
       <div class="card warn">
         <h4>为什么 CTS 这么关键</h4>
         <p>时钟网络的翻转率是数据路径的 10 倍以上（每个周期都翻转），所以它既是<strong>功耗大户</strong>，也是<strong>时序基准</strong>。skew 每多 10 ps，所有跨时钟域路径的 setup 余量就少 10 ps；而 latency 过大会放大 OCV 的影响。这一步做不好，后面 signoff 只能靠降频。</p>
-        <p>更麻烦的是<strong>它的错误最难改</strong>：CTS 之前所有单元的时钟都还是理想时钟（ideal clock，零延迟），时序报告是"假"的；CTS 一做完，真实延迟进来，可能一夜之间冒出几千条 hold 违例。这时候再回头改布局，等于要把 placement 重做——所以 CTS 的约束必须在动手之前就想清楚。</p>
+        <p>建树前，时钟可能按理想模型、预设延迟或早期时钟树来估算。建树后用传播时钟重新算，比较同一条路径的发射和捕获时刻，才能解释余量变化。</p>
       </div>
       <h3>它在流程里的位置</h3>
       <div class="flow">
@@ -280,8 +281,9 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <span>routing</span><i>→</i>
         <span>signoff STA</span>
       </div>
-      <p>CTS 之后必须立刻做 hold 修复——因为树一建好，hold 违例就全部暴露出来了。这也是为什么 hold 是「CTS 之后」的问题，而不是 placement 阶段能解决的。</p>
-      <p>注意这里的顺序不能换：<strong>hold 必须在 routing 之前修</strong>。因为修 hold 要插 delay cell，插了就要占地方、要接线；等布线做完再插，往往已经没有空间和轨道，只能硬塞出 DRC 违例。所以工程上的标准节奏是「CTS → hold fix → 再布线 → 布线后再修一次 hold（这时候寄生参数准了，会有新的少量违例）」。</p>
+      <p>布局阶段先筛查极短的数据路径。建树后同时检查 setup 和 hold，趁还有摆放空间，尽早处理严重违例。</p>
+      <p>布线会改变电阻和电容。提取寄生后要再检查，有残余问题可以局部修复，再检查另一类时序和布线规则。</p>
+      <details class="recall"><summary>自测 · 为什么不能只靠一根时钟线连所有寄存器？</summary><p>单个驱动器承担的负载和距离太大，边沿会变慢。分级驱动可以控制每段的负载。</p></details>
     </section>
 
     <section id="s-tree" data-scene="overview">
@@ -308,6 +310,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <h4>扇出与分叉不是一回事</h4>
         <p>新手常混：<strong>fanout</strong> 是一根输出带几个输入，<strong>层级</strong>是树有几层。一个节点可以扇出 8 但只在一层，也可以扇出 2 却连了三层。CTS 里这两个是分开优化的——扇出决定单级驱动压力（影响 slew），层级决定总延迟（影响 latency）。把两者混为一谈，就会出现「明明扇出没超，为什么延迟还是很大」的困惑。</p>
       </div>
+      <details class="recall"><summary>自测 · 从寄存器的 CK 脚往回看，依次经过什么？</summary><p>典型路径依次经过叶子连线、末级驱动、主干和根节点。经过门控或选择器时还要确认模式。</p></details>
     </section>
 
     <section id="s-skew" data-scene="skew">
@@ -325,7 +328,7 @@ slack    = required - arrival
       <h3>skew 的符号很重要，别只看绝对值</h3>
       <p>初学者容易只盯「skew 越小越好」，但方向决定它伤的是 setup 还是 hold：</p>
       <ul>
-        <li><strong>capture 晚到（skew &gt; 0）</strong>：capture 的时钟晚来，等于给数据多留了时间 → <strong>setup 变好</strong>，但 hold 变差（数据来得太快，下一个沿太近）</li>
+        <li><strong>capture 晚到（skew &gt; 0）</strong>：capture 的时钟晚来，等于给数据多留了时间 → <strong>setup 变好</strong>，但 hold 变差（同拍的新数据可能来得太早）</li>
         <li><strong>capture 早到（skew &lt; 0）</strong>：capture 的时钟早来，数据还没到就要采样 → <strong>setup 变差</strong>，hold 变好</li>
       </ul>
       <p>所以一个 +200 ps 的 skew 对 setup 是礼物、对 hold 是灾难。这也是后面 useful skew 那一节的物理基础——<strong>skew 不是纯负担，它是个可调的方向性资源</strong>。</p>
@@ -340,13 +343,14 @@ slack    = required - arrival
       <p>前两条是<strong>设计可控</strong>的（CTS 能改），后三条是<strong>物理给定</strong>的（只能靠 derate 留余量）。区分这两类很关键：当你看到 skew 超标，先判断是"树没建好"还是"OCV 太狠"，前者能靠调树解决，后者只能靠加余量或改拓扑。</p>
       <div class="card warn">
         <h4>global skew 与 local skew</h4>
-        <p><strong>Global skew</strong> 是全芯片最大差，决定整体时序余量；<strong>local skew</strong> 是相邻触发器之间的差，决定 hold 和短路径。工具报告里两个都要看——只优化 global 可能让 local 变差。</p>
-        <p>为什么？因为 global skew 关心的是"最远两个点的差"，它可以用<strong>把慢的那半边整体推迟</strong>来满足；但整体推迟之后，慢的那半边内部的相邻 FF 之间反而开始不平衡，local skew 就冒出来了。真实案例里见过 global 达标 40 ps、local 却有 130 ps 的设计，hold 违例上千条。</p>
+        <p><strong>全局偏斜</strong>看同一分析条件、同一平衡组里最晚和最早的到达时间差。<strong>局部偏斜</strong>只比较一条实际时序路径两端，按捕获减发射计算，带正负号。</p>
+        <p>例如组内三只时钟脚分别在 100、130、180 ps 收到时钟。全局相差 80 ps。若数据从第二只寄存器送到第一只，局部偏斜就是 100 − 130 = −30 ps。两只寄存器可以相距很远。</p>
       </div>
       <div class="card tip">
         <h4>一个反直觉的事实</h4>
         <p>skew 的目标<strong>不是 0</strong>。工程上通常设一个非零目标（比如 ±30 ps），因为把 skew 压到接近 0 需要极度的对称，会让树变得又长又粗、latency 和功耗都暴涨，而收益只是让本来就过的路径多几 ps。真正该做的是<strong>把 skew 控制在目标窗口内</strong>，而不是无限逼近 0。</p>
       </div>
+      <details class="recall"><summary>自测 · 发射时钟 120 ps、捕获时钟 150 ps，偏斜是多少？</summary><p>捕获减发射为 +30 ps。其他条件固定时，这条同沿路径的建立余量多 30 ps，保持余量少 30 ps。</p></details>
     </section>
 
     <section id="s-latency" data-scene="latency">
@@ -376,6 +380,7 @@ slack    = required - arrival
         <h4>latency 还有一个隐蔽的代价：功耗</h4>
         <p>每一级 buffer 的输入电容都要被上一级充放电，<strong>级数越多，时钟网络的总电容越大</strong>，动态功耗 = C·V²·f 里那个 C 就上去了。所以 latency 和 clock power 是绑在一起涨的，不是两件独立的事。这也是为什么 CTS 的优化目标里永远有 power 这一项。</p>
       </div>
+      <details class="recall"><summary>自测 · 两端都晚到 100 ps，局部偏斜变了吗？</summary><p>两端相减，增加量抵消。两条分支的插入延迟都变大，局部偏斜未变。</p></details>
     </section>
 
     <section id="s-buffer" data-scene="buffer">
@@ -401,6 +406,7 @@ slack    = required - arrival
         <h4>max transition 比 max fanout 更要命</h4>
         <p>很多人只盯 fanout，但真正让时序崩的是 <strong>max transition</strong>（边沿时间上限）。fanout 只是"带几个"，transition 才是"边沿多糊"。一根 fanout 只有 2 但走了 2 mm 长线的时钟，transition 照样会爆。CTS 报告里如果 transition 有违例，先别看 skew——skew 那些数字本身就不准了，因为下游单元的延迟模型已经被打破。</p>
       </div>
+      <details class="recall"><summary>自测 · 为什么不断加缓冲器，延迟反而上升？</summary><p>切短连线能减少线延迟，每一级门也有自身延迟。继续插入的代价超过节省量后，总延迟会上升。</p></details>
     </section>
 
     <section id="s-uskew" data-scene="uskew">
@@ -413,26 +419,16 @@ slack_setup_new = slack_setup + δ
 slack_hold_new  = slack_hold - δ
 </code></pre>
       <p>拖动滑块调节时钟偏斜量，观察 setup slack 与 hold slack 如何此消彼长——<strong>useful skew 的本质是「在 setup 和 hold 之间搬余量」</strong>，不能凭空创造。</p>
-      <p>在 3D 场景里，抓住那颗绿色旋钮往下拖：B 的时钟被推后（借到时间），C 的时钟被提前（还出时间）。你会看到 B 的 setup 从 20 ps 一路涨，C 的 setup 从 150 ps 一路跌，而 C 的 <strong>hold</strong> 跌得更快——因为在时钟被提前之后，C 的数据还没到、下一个时钟沿就已经逼近了。</p>
-      <h3>为什么是「搬」而不是「造」</h3>
-      <p>关键在于时钟树的物理约束：<strong>从 root 到所有叶子的总延迟之和是受线材和缓冲数量限制的</strong>。你让某条分支变长（晚到），就必然有别的分支相对变短（早到）——除非你给整棵树无差别地加缓冲，那是压 latency，不是 useful skew。所以 useful skew 永远是一笔零和交易：A 拿到的每一 ps 都从 B 身上扣。</p>
-      <pre><code><span class="c"># 一次借时间前后的账</span>
-               借之前        借 δ 之后
-B setup        20           20 + δ
-C setup        150          150 - δ
-C hold         60           60 - 0.55δ     <span class="c"># hold 跌得更快</span>
-<span class="c"># 总量守恒：B 和 C 的 setup 之和不变</span>
-</code></pre>
-      <p>注意 hold 那一行的系数 0.55 而不是 1.0。这不是随便写的：hold 违例取决于"数据最快到达"与"下一拍时钟最快到达"的差，而时钟提前同时缩短了这两者，所以 hold 的恶化往往比 setup 的改善更陡。真实设计里这就是为什么 <strong>useful skew 经常在修好 setup 之后反而制造一堆 hold 违例</strong>。</p>
-      <div class="card warn">
-        <h4>别乱用</h4>
-        <p>useful skew 会让时钟树不再平衡，影响面很大：改一个 leaf 的延迟，可能把相邻路径的 hold 打崩。所以工程上只在<strong>关键路径局部</strong>使用，并且必须重新跑全芯片 STA 确认没有引入新的违例。</p>
-        <p>还有个更现实的限制：useful skew 是<strong>对 PVT 敏感的优化</strong>。你在 typical 条件下算好的 δ，到了 slow corner 可能因为时钟路径的 derate 不同而失效；到了 fast corner 又可能把 hold 推过头。所以它一般只用来救最后那几十 ps，不能当主要手段。</p>
+      <h3>为什么下一段也受影响？</h3>
+      <p>按 A → B → C 读图。B 先接收 A 的数据，下一拍又给 C 发送数据。只让 B 晚到 δ，A → B 多了 δ 的建立时间，B → C 的出发时间却晚了 δ。本例固定数据延迟、周期和其他条件，单位为 ps。</p>
+      <pre><code>路径       Setup 余量      Hold 余量
+A → B       20 + δ          60 − δ
+B → C      150 − δ          60 + δ</code></pre>
+      <p><strong>试两次。</strong>调到 +40 ps，两段的保持余量分别为 20 和 100 ps。再调到 +80 ps，前段建立检查仍通过，但保持余量变成 −20 ps。若要四项都非负，本例允许的 δ 为 −20 到 +60 ps。</p>
+      <div class="card tip"><h4>工程里怎么复查</h4>
+        <p>查 B 的全部上游和下游路径，包括共享时钟分支，以及不同模式、工艺、电压、温度下的最差结果。实际时钟和数据延迟都可能改变，需要用新报告验算。</p>
       </div>
-      <div class="card tip">
-        <h4>工具怎么做的</h4>
-        <p>真实工具不是手动拖时钟，而是把 useful skew 作为一个<strong>优化变量</strong>交给全局优化器：给它一个 skew 上限（比如 ±100 ps），让它在修 setup 的时候自动决定给哪些 FF 借、借多少，同时约束 hold 不许违例。所以你看到的命令往往只是一个开关和一组界限值，具体怎么借是工具算的。</p>
-      </div>
+      <details class="recall"><summary>自测 · 让中间 B 晚到，哪两项最先要查？</summary><p>查 A → B 的保持和 B → C 的建立。还要看所有用到同一时钟分支的路径。</p></details>
     </section>
 
     <section id="s-gating" data-scene="gating">
@@ -466,6 +462,7 @@ C hold         60           60 - 0.55δ     <span class="c"># hold 跌得更快<
         <h4>gating 省的是动态功耗，不是漏电</h4>
         <p>关掉时钟之后，FF 不再翻转，<strong>动态功耗（C·V²·f）里的 f 变成 0，这部分省掉了</strong>；但漏电功耗（leakage）一点没少，因为单元还是通着电的。所以在漏电占主导的先进工艺（比如 7nm 以下），光靠 clock gating 已经不够，还要叠加 power gating（直接断电）。两者是不同层面的手段，别混。</p>
       </div>
+      <details class="recall"><summary>自测 · 时钟门控后，寄存器里的值会丢吗？</summary><p>只关闭时钟并保持供电时，普通寄存器通常保持原值。若还要断电，需另行考虑状态保存和恢复。</p></details>
     </section>
 
     <section id="s-topo" data-scene="topo">
@@ -533,6 +530,7 @@ C hold         60           60 - 0.55δ     <span class="c"># hold 跌得更快<
      · 余量足、面积小 → <span class="k">局部 mesh</span>
      · 余量紧 或 面积大 → <span class="k">NDR + useful skew + 多级 buffer</span> 先试，别急着上 mesh
 5. 无论选哪个，都要回 STA 用真实 latency/skew 复算一遍</code></pre>
+      <details class="recall"><summary>自测 · 时钟网格为何可能比树更耗电？</summary><p>额外的金属互连带来电容，时钟每周期都要驱动它。比较偏斜收益时还要看功耗和布线空间。</p></details>
     </section>
 
     <section id="s-ndr" data-scene="ndr">
@@ -564,6 +562,7 @@ C hold         60           60 - 0.55δ     <span class="c"># hold 跌得更快<
         <p>给整棵时钟树都上 shielding，可能直接吃掉 10% 以上的布线资源，让全局布线布不通。常规做法是：<strong>主干与长线用 NDR，末端短分支用默认规则</strong>。</p>
         <p>判断"哪里该用"有个实用原则：<strong>看这条线是不是 skew 的主导项</strong>。如果某个分支只有 20 μm 长，加倍宽带来的 0.1 ps 收益远不如它占掉的布线资源。资源要用在几十条长主干上，不是撒给几万条短分支。</p>
       </div>
+      <details class="recall"><summary>自测 · 加宽时钟线同时加大间距，为何不全片都用？</summary><p>能降低线阻并减弱邻线耦合，但会占用更多轨道，尤其要评估末端引脚附近的拥塞。</p></details>
     </section>
 
     <section id="s-flow" data-scene="overview">
@@ -611,7 +610,7 @@ routeDesign
         <tr><td><code>ccopt_design</code></td><td>建树 + 平衡 + 优化，一次跑完</td><td>约束给得太松会得到一个"能跑但很差"的树</td></tr>
         <tr><td><code>report_clock_tree</code></td><td>看树的结构：层数、buffer 数、latency 分布</td><td>不看就不知道瓶颈在级数还是在线长</td></tr>
         <tr><td><code>report_skew_groups</code></td><td>按组看 skew，找出哪个组超标</td><td>只看全片总数会漏掉局部灾难</td></tr>
-        <tr><td><code>optDesign -postCTS -hold</code></td><td>插 delay cell 修 hold</td><td>不修就布线，寄生参数一进来全崩</td></tr>
+        <tr><td><code>optDesign -postCTS -hold</code></td><td>插 delay cell 修 hold</td><td>修复后再复查 setup</td></tr>
       </table>
       <h3>检查顺序不能乱</h3>
       <p>六个检查项不是并列关系，而是<strong>有依赖的</strong>。正确的排查顺序是：</p>
@@ -627,6 +626,7 @@ routeDesign
         <h4>CTS 之后最该看的一张报告</h4>
         <p>不是 skew summary，而是 <strong>latency 的分布直方图</strong>。如果分布是单峰且窄，说明树建得很均匀；如果是双峰或者长尾，说明有一批 leaf 被漏掉或者走了一条完全不同的路径——这往往是 ICG 漏纳入、或者某个 clock domain 定义错了的信号。skew summary 只有一个总数，看不出这种结构性错误。</p>
       </div>
+      <details class="recall"><summary>自测 · 全局偏斜达标，可以结束 CTS 吗？</summary><p>还要核对时钟树覆盖、转换时间、负载、布线和各模式的建立与保持结果。</p></details>
     </section>
 
     <section id="s-gloss" data-scene="overview">
@@ -636,7 +636,7 @@ routeDesign
       <dl class="gloss">
         <dt>CTS</dt><dd>Clock Tree Synthesis，时钟树综合，构建从时钟源到所有 FF 的缓冲网络</dd>
         <dt>Skew</dt><dd>任意两个叶子节点到达时间的最大差，直接吃时序余量。有符号：正值表示 capture 晚到</dd>
-        <dt>Global / Local skew</dt><dd>全片最大差 / 相邻 FF 之间的差。前者决定整体余量，后者决定 hold</dd>
+        <dt>Global / Local skew</dt><dd>同一平衡组内的极差 / 具体路径的捕获时钟延迟减发射时钟延迟</dd>
         <dt>Latency</dt><dd>Insertion delay，时钟源到叶子的总延迟。大不一定坏，不一致才致命</dd>
         <dt>Transition / Slew</dt><dd>边沿从 10% 到 90% 的时间。超标会让下游单元延迟模型失效，是排查的第一顺位</dd>
         <dt>Useful skew</dt><dd>故意制造偏斜，在 setup 与 hold 之间搬运余量。零和，不能凭空造</dd>
@@ -649,7 +649,7 @@ routeDesign
         <dt>OCV</dt><dd>On-Chip Variation，芯片内部工艺/电压/温度偏差。路径越长累积越多</dd>
         <dt>Jitter</dt><dd>时钟周期抖动，来自 PLL 噪声与串扰。与 skew 不同：jitter 是时间轴上的不确定，skew 是空间上的差</dd>
         <dt>EM</dt><dd>Electromigration，电迁移。时钟线全速翻转、电流密度最高，线宽加倍可让电流密度减半</dd>
-        <dt>Hold fix</dt><dd>CTS 后插入延迟单元修复 hold 违例。必须在布线前做</dd>
+        <dt>Hold fix</dt><dd>CTS 后插入延迟单元修复 hold 违例。布线后复查</dd>
         <dt>Skew group</dt><dd>工具里的一层抽象：同一组内的 FF 互相之间做 skew 平衡，组间不比较</dd>
         <dt>Clock gating check</dt><dd>对 ICG 内锁存器的 setup 检查，不是对 FF 的——这是它容易被漏掉的原因</dd>
       </dl>
@@ -670,11 +670,13 @@ routeDesign
   </main>
 </div>
 
+<script src="/3d/tasks.js"></script>
+<script src="/3d/guide.js" data-course="cts"></script>
 <script type="importmap">
 {
   "imports": {
-    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    "three": "/3d/vendor/three/three.module.min.js",
+    "three/addons/": "/3d/vendor/three/"
   }
 }
 </script>
@@ -879,7 +881,7 @@ function updateHover(){
   if(lx - tw / 2 < 6) lx = tw / 2 + 6;
   else if(lx + tw / 2 > r.width - 6) lx = r.width - tw / 2 - 6;
   tipEl.style.left = lx + 'px';
-  tipEl.style.top  = (pointer.y - r.top) + 'px';
+  tipEl.style.top  = (pointer.y - r.top + canvas.offsetTop) + 'px';
 }
 
 /* ---------------- 交互二：拖拽层 ----------------
@@ -1668,21 +1670,21 @@ function buildUskew(){
   const ffC = bx(1.4, 0.72, 1.4, FC.x, 0.05, FC.z, 0x7d9cb9, {edge:0x3f7fa8, eop:0.65});
   g.add(ffA); g.add(ffB); g.add(ffC);
 
-  /* 数据路径 A→B（组合逻辑链）与 A→C */
+  /* 数据路径 A→B（组合逻辑链）与 B→C */
   const datG = new THREE.Group(); g.add(datG);
   for(let x = -4.2; x <= 4.2; x += 1.4){
     datG.add(bx(0.8, 0.44, 0.8, x, 0.22, -3.2, 0x9fbdd6, {edge:0x7f9db6, eop:0.5}));
   }
-  datG.add(polyline([[FA.x + 0.8, 0.3, FA.z], [-4.6, 0.3, -3.2]], 0x2f7fd0, 0.8));
+  datG.add(polyline([[FA.x + 0.8, 0.3, FA.z], [4.6, 0.3, -3.2]], 0x2f7fd0, 0.8));
   datG.add(polyline([[4.6, 0.3, -3.2], [FB.x - 0.8, 0.3, FB.z]], 0x2f7fd0, 0.8));
-  /* A→C 绕一点 */
-  datG.add(polyline([[FA.x + 0.8, 0.3, FA.z], [0, 0.3, 1.2], [FC.x - 0.8, 0.3, 3.4]], 0x7a5cd6, 0.6));
+  // B 同时是第二段的发射端。
+  datG.add(polyline([[FB.x, 0.3, FB.z], [FC.x, 0.3, FC.z]], 0x7a5cd6, 0.6));
 
   const clkG = new THREE.Group(); g.add(clkG);
   const knobG = new THREE.Group(); g.add(knobG);
 
   /* 关键：这个 δ 就是"故意制造的 skew"，可拖。
-     δ > 0 = 把 B 的时钟推后（B 多拿到时间，但 C 被提前，C 的 hold 变紧） */
+     δ > 0 = 把 B 的时钟推后（B 既是捕获端又是发射端，A、C 时钟不动） */
   let delta = 0;
   const DMAX = 180;
 
@@ -1727,6 +1729,8 @@ function buildUskew(){
          改成屏幕像素增量后，灵敏度由 PS_PER_PX 独立控制，满量程约 190px，
          能稳稳停在任意中间值，且与相机朝向无关。 */
       delta = Math.max(-DMAX, Math.min(DMAX, dragDelta0 + (pointer.y - dragY0) * PS_PER_PX));
+      delta = Math.round(delta / 5) * 5;
+      syncDelta();
       /* 靶心跟着球回到量程内的可视位置：球永远点得着，
          拖到顶后继续拖也不会让靶心飘到画布外面去。 */
       const kz = KZ0 + delta / DMAX * KSPAN;
@@ -1737,6 +1741,11 @@ function buildUskew(){
       refreshKnobLabel();
     }
   });
+  function syncDelta(){
+    const slider = ctrlsEl.querySelector('input');
+    slider.value = delta;
+    slider.nextElementSibling.textContent = delta + ' ps';
+  }
   function refreshKnobLabel(){
     knobHit.userData.label = '借时间旋钮 · 现在借了 <b>' + Math.round(delta) + 'ps</b>' +
       ' · 〔拖我〕往 +z = B 多拿时间，同时从 C 扣掉同样多' +
@@ -1747,9 +1756,9 @@ function buildUskew(){
     /* 两条路径的 setup 余量（ps），初始值刻意让 B 紧、C 松 */
     st.setupB = 20 + delta;         // B 借到 delta，从 20 往上
     st.setupC = 150 - delta;        // C 被扣掉同样多
-    st.holdC  = 60 - delta * 0.55;  // C 的 hold 也一起变紧（推后时钟会伤 hold）
-    st.holdB  = 60 + delta * 0.55;
-    st.violB = st.setupB < 0;
+    st.holdC  = 60 + delta;
+    st.holdB  = 60 - delta;
+    st.violB = st.setupB < 0 || st.holdB < 0;
     st.violC = st.setupC < 0 || st.holdC < 0;
     st.total = st.setupB + st.setupC;   // 总量守恒：借不会凭空生时间
   }
@@ -1770,8 +1779,8 @@ function buildUskew(){
     /* B 的时钟：δ>0 时绕更远（晚到），δ<0 时更短（早到） */
     const bY = 1.2 - k * 1.6;
     clkG.add(polyline([rootP, [FB.x, bY + 2.4, 0], [FB.x, bY, FB.z]], 0xd9534f, 0.9));
-    /* C 的时钟：与 B 相反的补偿 —— 时间不是白来的，从 C 身上扣 */
-    const cY = 1.2 + k * 1.6;
+    /* C 到达时间不动 */
+    const cY = 1.2;
     clkG.add(polyline([rootP, [FC.x, cY + 2.4, 0], [FC.x, cY, FC.z]], 0x7a5cd6, 0.9));
 
     /* 旋钮位置跟着 δ 走，但旋钮本身是常驻对象（见下方），
@@ -1786,7 +1795,7 @@ function buildUskew(){
 
     /* 两个 FF 的标签：报各自的余量状态 */
     ffB.userData.label = 'B · 关键路径终点（setup 很紧）· setup 余量 <b>' +
-      Math.round(st.setupB) + 'ps</b>' + (st.violB ? ' · <b style="color:#d9534f">已经违例</b>' : '');
+      Math.round(st.setupB) + 'ps</b> · hold ' + st.holdB + ' ps' + (st.violB ? ' · <b style="color:#d9534f">已经违例</b>' : '');
     ffC.userData.label = 'C · 另一条路径终点（原本余量很松）· setup <b>' +
       Math.round(st.setupC) + 'ps</b> · hold <b>' + Math.round(st.holdC) + 'ps</b>' +
       (st.violC ? ' · <b style="color:#d9534f">被拖成违例了</b>' : '');
@@ -1799,24 +1808,18 @@ function buildUskew(){
     controls: [{
       type: 'range', label: '借多少时间 (δ)', min: -DMAX, max: DMAX, step: 5, value: 0,
       fmt: function(v){ return (v > 0 ? '+' : '') + v.toFixed(0) + ' ps'; },
-      on: function(v){ delta = v; recompute(); draw(); }
+      on: function(v){ delta = v; recompute(); draw(); refreshKnobLabel(); }
     }, {
-      type: 'button', label: '↺ 归零（skew=0）', on: function(){ delta = 0; recompute(); draw(); }
+      type: 'button', label: '↺ 归零（skew=0）', on: function(){ delta = 0; syncDelta(); recompute(); draw(); refreshKnobLabel(); }
     }],
     legend: '<div style="color:#18a07a">— A 的时钟（基准）</div>' +
             '<div style="color:#d9534f">— B 的时钟（借时间的那个）</div>' +
-            '<div style="color:#7a5cd6">— C 的时钟（被扣时间的那个）</div>',
+            '<div style="color:#7a5cd6">— C 的时钟（固定）</div>',
     stat: function(){
       const bad = st.violB || st.violC;
-      return 'δ = <b>' + (delta > 0 ? '+' : '') + Math.round(delta) + ' ps</b>' +
-             ' · B setup <b style="color:' + (st.violB ? '#d9534f' : '#18a07a') + '">' +
-             Math.round(st.setupB) + '</b>' +
-             ' · C setup <b style="color:' + (st.setupC < 0 ? '#d9534f' : '#18a07a') + '">' +
-             Math.round(st.setupC) + '</b>' +
-             ' · C hold <b style="color:' + (st.holdC < 0 ? '#d9534f' : '#18a07a') + '">' +
-             Math.round(st.holdC) + '</b>' +
-             (bad ? ' · <b style="color:#d9534f">有违例</b>' : ' · 都过') +
-             ' · <b>拖那颗旋钮</b>';
+      const fmt = value => '<b style="color:' + (value < 0 ? '#b32c22' : '#076753') + '">' + value + '</b>';
+      return 'δ ' + delta + ' ps · Setup / Hold（ps）<br>A → B ' + fmt(st.setupB) + ' / ' + fmt(st.holdB) +
+             ' · B → C ' + fmt(st.setupC) + ' / ' + fmt(st.holdC) + (bad ? ' · 有违例' : ' · 都通过');
     },
     cam: {p: [17, 13, 18], t: [0, 1.4, 0]}
   };
@@ -1875,7 +1878,7 @@ function buildGating(){
   return {
     group: g,
     controls: [{
-      type: 'toggle', label: '使能（关掉子树时钟）', value: true,
+      type: 'toggle', label: '时钟使能', value: true,
       on: function(v){ on = v; apply(); }
     }],
     legend: '<div style="color:#2c4a63">■ clock root</div>' +
@@ -1989,7 +1992,7 @@ function buildNDR(){
   }
   draw();
 
-  const MODES = ['默认规则', '2W2S 加宽加密', '加 shielding'];
+  const MODES = ['默认规则', '2W2S 双倍宽度与间距', '加 shielding'];
   return {
     group: g,
     controls: [{
@@ -2014,8 +2017,8 @@ const SCENES = {
   skew:     {label:'Skew',      title:'Skew · 两个 FF 差多少',            cap:'两条路径长度不同，到达时间就不同，差值就是 skew。拖右边那颗 flop 改变路径长度，实时看 skew 变正变负；点路径上的 buffer 给它加一级，看延迟怎么被追回来。', build:buildSkew},
   latency:  {label:'Latency',   title:'Insertion Delay · 累积延迟',        cap:'从时钟源到叶子的总延迟，由每级 buffer 与每段线累加而成。级数越多延迟越高，OCV 的放大效应也越明显。', build:buildLatency},
   buffer:   {label:'缓冲级数',  title:'Buffer Sizing · 先降后升',          cap:'点链上的空位插 buffer、点已有 buffer 拔掉。级数太少驱动不足、slew 恶化让延迟暴涨；太多则延迟线性累积。上方那条 U 形曲线的谷底就是答案，试着从谷底两边各走过去一次。', build:buildBuffer},
-  uskew:    {label:'Useful Skew', title:'Useful Skew · 搬余量',           cap:'抓住那颗绿色旋钮往下拖，等于故意让 B 的时钟晚到、从 C 身上扣掉同样多。B 的 setup 一路变好，C 的 setup 和 hold 一路变坏 —— 时间只能搬，不能造。', build:buildUskew},
-  gating:   {label:'Clock Gating', title:'Clock Gating · 关掉不用的时钟',  cap:'ICG 单元按使能关断整棵子树的时钟。点「使能」开关看子树 FF 停止翻转——clock power 立刻掉到接近零。', build:buildGating},
+  uskew: {label:'Useful Skew', title:'只移动 B 的时钟', cap:'蓝线 A → B，紫线 B → C。拖动旋钮让 B 晚到，对照两段路径的建立和保持余量。红色表示至少一项小于零。', build:buildUskew},
+  gating:   {label:'Clock Gating', title:'Clock Gating · 关掉不用的时钟',  cap:'ICG 单元按使能关断整棵子树的时钟。关闭使能，看下游时钟引脚停止翻转。寄存器的数据输出是否变化还取决于输入。', build:buildGating},
   topo:     {label:'拓扑对比',  title:'H-tree vs Mesh',                   cap:'H-tree 递归二分、几何等长，功耗低；mesh 横竖网格短接、多点驱动，skew 更好但功耗与面积极高。点按钮切换。', build:buildTopo},
   ndr:      {label:'NDR 与屏蔽', title:'NDR · 给时钟线更好的待遇',        cap:'时钟线常用双倍宽度、双倍间距，甚至两侧加接地屏蔽。点按钮切换三种规则，看等效电阻、耦合与资源占用的取舍。', build:buildNDR}
 };
@@ -2101,6 +2104,7 @@ function renderControls(sc){
       out.textContent = c.fmt ? c.fmt(parseFloat(inp.value)) : inp.value;
       inp.addEventListener('input', function(){
         const v = parseFloat(inp.value);
+        c.value = v;
         out.textContent = c.fmt ? c.fmt(v) : v;
         c.on(v);
       });
@@ -2132,6 +2136,11 @@ function renderControls(sc){
 
 function setScene(key){
   if(!SCENES[key]) return;
+  if(activeKey && built[activeKey]){
+    const sliders = ctrlsEl.querySelectorAll('input');
+    (built[activeKey].controls || []).filter(c => c.type === 'range')
+      .forEach((c,i) => { c.value = Number(sliders[i].value); });
+  }
   const sc = getScene(key);
   if(activeKey && built[activeKey]) built[activeKey].group.visible = false;
   sc.group.visible = true;
@@ -2147,6 +2156,7 @@ function setScene(key){
     b.classList.toggle('on', b.dataset.k === key);
   });
   scStatEl.innerHTML = sc.stat ? sc.stat() : '';
+  window.labGuide?.syncScene(key);
 }
 
 Object.keys(SCENES).forEach(function(k){
@@ -2157,23 +2167,8 @@ Object.keys(SCENES).forEach(function(k){
   pickEl.appendChild(b);
 });
 
-/* ---------------- 滚动联动 ---------------- */
-const io = new IntersectionObserver(function(entries){
-  entries.forEach(function(en){
-    if(en.isIntersecting){
-      const k = en.target.dataset.scene;
-      if(k && SCENES[k] && k !== activeKey) setScene(k);
-    }
-  });
-}, {rootMargin: '-38% 0px -38% 0px', threshold: 0});
-
-document.querySelectorAll('section[data-scene]').forEach(function(s){
-  if(SCENES[s.dataset.scene]) io.observe(s);
-});
-
-/* ---------------- 渲染循环 ---------------- */
 function resize(){
-  const w = stageEl.clientWidth, h = stageEl.clientHeight;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
   if(w === 0 || h === 0) return;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
@@ -2219,6 +2214,7 @@ function animate(now){
   if(statClock > 220){
     statClock = 0;
     if(sc && sc.stat) scStatEl.innerHTML = sc.stat();
+    window.labGuide?.update();
   }
   requestAnimationFrame(animate);
 }
@@ -2226,6 +2222,13 @@ function animate(now){
 resize();
 setScene('overview');
 if(loading) loading.remove();
+function centerModel(){
+  const sc = built[activeKey];
+  const fr = frameFor(sc, sc.cam);
+  flyTo(fr.p, fr.t);
+}
+new ResizeObserver(() => { resize(); centerModel(); }).observe(canvas);
+window.labGuide?.connect({keys:SCENES, show:setScene, scene:()=>built[activeKey], center:centerModel});
 requestAnimationFrame(function(t){ prev = t; animate(t); });
 </script>
 
@@ -2241,11 +2244,11 @@ requestAnimationFrame(function(t){ prev = t; animate(t); });
       e: 'skew（任意两叶子到达时间差）决定时序余量，latency（源到叶子总延迟）影响 OCV 放大程度。两者之外才轮到功耗与面积。'
     },
     {
-      q: '为什么 CTS 之后要立刻做 hold 修复？',
-      o: ['工具流程要求', '树一建好，真实的时钟到达时间才确定，hold 违例此时才暴露', '为了降低功耗', '为了减小面积'],
+      q: '为什么建树后要重新检查 hold？',
+      o: ['工具流程要求', '传播时钟的到达时间可能和原来估算的不同', '为了降低功耗', '为了减小面积'],
       a: 1,
       s: 's-skew',
-      e: 'placement 阶段时钟还是理想化的。CTS 之后每条路径的真实延迟确定了，launch 与 capture 的差值才成立，hold 违例也就此显现。'
+      e: '发射和捕获时钟的延迟差会改变保持余量。布局阶段可提前排查，建树和布线后都应复查。'
     },
     {
       q: 'useful skew 的本质是什么？',
@@ -2273,7 +2276,7 @@ requestAnimationFrame(function(t){ prev = t; animate(t); });
       o: ['setup 和 hold 都变好', 'setup 变好，hold 变差', 'setup 变差，hold 变好', '两者都不受影响'],
       a: 1,
       s: 's-skew',
-      e: 'capture 时钟晚到，等于数据多了一段可用时间 → setup 余量增加；但同时下一个时钟沿也逼近了刚采到的数据 → hold 余量减少。所以 skew 有方向性，不是绝对值越小越好。'
+      e: 'capture 时钟晚到，等于数据多了一段可用时间 → setup 余量增加；但同时同拍新数据更容易进入保持窗口 → hold 余量减少。所以 skew 有方向性，不是绝对值越小越好。'
     },
     {
       q: '给时钟网络套 NDR（加宽、加间距）最直接的收益是？',

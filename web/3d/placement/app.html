@@ -198,6 +198,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
   .grid2{grid-template-columns:1fr}
 }
 </style>
+<link rel="stylesheet" href="/3d/guide.css">
 </head>
 <body>
 <div class="wrap">
@@ -226,8 +227,8 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
 
     <header class="hero">
       <div class="tag">DIGITAL PHYSICAL DESIGN · PLACEMENT</div>
-      <h1>Placement：<br>把网表钉到硅片上的那一步</h1>
-      <p>数字后端里，floorplan 决定了「舞台」，routing 决定了「通路」，而 placement 决定的是<strong>每一个单元站在舞台的哪个位置</strong>。位置一错，后面所有收敛都是还债。本页用 9 个 3D 场景拆解它的全部知识结构。</p>
+      <h1>布局 · 单元放在哪更合适</h1>
+      <p>挤在一起容易堵，离得太远又会拖慢信号。试着找出需要靠近的单元，以及必须留空的位置。本页用 9 个 3D 场景讲解布局、时序和拥塞之间的取舍。</p>
     </header>
 
     <section id="s-what" data-scene="overview">
@@ -256,6 +257,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <h4>最常见的误解</h4>
         <p>「Placement 只要不重叠就行」是错的。一个 legal 的 placement 可以 100% 通过 <code>checkPlace</code>，却在 routing 阶段因为某片区域 overflow 严重而根本布不通，或者在 CTS 后 setup 全线崩。布局质量是在<strong>布线之前</strong>用代理指标（HPWL、拥塞图、虚拟布线延时）预测最终结果的。</p>
       </div>
+      <details class="recall"><summary>自测 · 两个相连单元靠近了，布局就更好吗？</summary><p>还要看它们与其他单元的连接。短了一条线可能拉长另外几条，特别要看关键路径。</p></details>
     </section>
 
     <section id="s-io" data-scene="overview">
@@ -284,6 +286,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <h4>工程经验</h4>
         <p>Placement 阶段最容易被忽略的输入是 <strong>SDC 的完整性</strong>。clock 没定义全、generated clock 漏了、IO 延时是假的，工具会朝着错误的目标优化——它会把大量面积和功耗花在根本不是关键路径的地方。先 <code>check_timing</code> 再 <code>place_opt</code>，比事后 debug 便宜一百倍。</p>
       </div>
+      <details class="recall"><summary>自测 · 网表有了，为什么还需要物理库？</summary><p>网表给出连接，物理库描述单元大小、引脚和阻挡。缺少这些信息无法判断放不放得下。</p></details>
     </section>
 
     <section id="s-phys" data-scene="rows">
@@ -309,6 +312,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <h4>Multi-height cell</h4>
         <p>双倍/三倍高度的单元（常见于高性能 flop、大驱动 buffer、某些 memory compiler 出来的 cell）必须占用连续的多行，并且跨过的行朝向必须一致。合法化时它们是最容易失败的对象——单行塞不下，跨行又撞上别的单元，只能整体挪走。</p>
       </div>
+      <details class="recall"><summary>自测 · Row、Site、Track 各管什么？</summary><p>Row 是单元行，Site 是摆放位置的基本单位，Track 是走线轨道。摆得下还要能接得出。</p></details>
     </section>
 
     <section id="s-flow" data-scene="global">
@@ -331,6 +335,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <h4>判断布局好坏的一个信号</h4>
         <p>合法化阶段的<strong>平均位移</strong>是关键健康指标。如果全局布局解很「散」、位移很大（比如平均超过 2~3 个 site），说明密度约束压得太松或 floorplan 利用率过高，后面的时序会明显劣化。这时应该回头调 floorplan 或 density target，而不是硬做 detailed placement。</p>
       </div>
+      <details class="recall"><summary>自测 · 全局布局刚结束发现重叠，先做什么？</summary><p>确认当前阶段。全局布局给出大致位置，合法化消除非法摆放，详细布局再局部调整。</p></details>
     </section>
 
     <section id="s-global" data-scene="global">
@@ -363,6 +368,7 @@ min  f(x) = W(x)  +  λ · D(x)
           <p>先把网表粗化（聚类成簇）在粗粒度上解，再逐层细化回原规模。和多重网格求解 PDE 一个思想，能显著跳出局部最优。</p>
         </div>
       </div>
+      <details class="recall"><summary>自测 · 把扩散力拉满会有什么代价？</summary><p>重叠可能减少，互连也可能被拉长。对照线长、密度分布和时序再选参数。</p></details>
     </section>
 
     <section id="s-legal" data-scene="legal">
@@ -398,6 +404,7 @@ min  f(x) = W(x)  +  λ · D(x)
           <tr><td>位移巨大</td><td>全局解过度聚团，密度罚权重不够</td><td>调高 density weight、增加全局迭代</td></tr>
         </tbody>
       </table>
+      <details class="recall"><summary>自测 · 消除重叠后为什么 WNS 还会下降？</summary><p>单元移到合法位置后，关键路径的连线长度和负载可能改变。检查移动距离最大的关键单元。</p></details>
     </section>
 
     <section id="s-detail" data-scene="legal">
@@ -417,11 +424,12 @@ min  f(x) = W(x)  +  λ · D(x)
         <h4>DP 的天花板</h4>
         <p>详细布局是<strong>局部</strong>优化，它救不了错误的全局结构。如果某个 macro 摆错了方向导致数据流绕大圈，DP 只能在错误的位置上做微调。真正的收益来自 floorplan 和 global placement，别指望 refinePlace 翻盘。</p>
       </div>
+      <details class="recall"><summary>自测 · 换两个单元的位置，如何验收？</summary><p>检查行、朝向和重叠，再看受影响网络的总线长、引脚接入和时序。</p></details>
     </section>
 
     <section id="s-metric" data-scene="wire">
       <div class="kicker">08 / 度量</div>
-      <h2>HPWL：布线之前唯一可信的线长代理</h2>
+      <h2>HPWL · 在布线前用包围盒估算线长</h2>
       <p class="lead">一条 net 连接若干 pin，它的真实线长要等布线才知道。在 placement 阶段，所有人用的都是同一个代理：<strong>半周长线长</strong>。</p>
 
       <p>它只算包围盒：<code>HPWL = (max x − min x) + (max y − min y)</code>。<strong>把任意一个 pin 拖到 die 的另一头</strong>，包围盒的某条边立刻被它撑开，总 HPWL 跟着涨——这个动作比任何公式都更能说明「为什么布局不能把相连的单元放太远」。场景里拖完 pin，右上角的总 HPWL 与「最长 net」会实时变。</p>
@@ -448,6 +456,7 @@ Total WL  = Σ  HPWL(net)</code></pre>
           <tr><td>DRV count</td><td>max transition / max cap 违例</td><td>越少越好，留给 CTS 的余量</td></tr>
         </tbody>
       </table>
+      <details class="recall"><summary>自测 · 三个引脚坐标为 (0,0)、(4,2)、(2,5)，HPWL 多少？</summary><p>横向跨度 4，纵向跨度 5，合计 9。中间引脚的位置会影响真实走线，但不一定改变这个估算。</p></details>
     </section>
 
     <section id="s-timing" data-scene="timing">
@@ -475,6 +484,7 @@ w = exp( -slack / τ )</code></pre>
         <h4>一个反直觉的事实</h4>
         <p>Placement 阶段 WNS 好看，不代表最终时序好。因为此时 clock 是理想时钟（zero skew、无 latency），而真实时钟树有插入延时和 skew。所以 placement 阶段的时序报告只能看<strong>趋势和相对排序</strong>，绝对值不可信。真正的收敛要看 CTS 之后。</p>
       </div>
+      <details class="recall"><summary>自测 · WNS 改善，总线长却变长，有矛盾吗？</summary><p>高权重网络被优先照顾，普通网络可能绕远。检查其他路径、拥塞与总负余量后再判断。</p></details>
     </section>
 
     <section id="s-cong" data-scene="cong">
@@ -507,6 +517,7 @@ w = exp( -slack / τ )</code></pre>
         <h4>拥塞图的读法</h4>
         <p>看拥塞图不要只看红色在哪，要看<strong>红色是否成片、是否在 macro 出口、是否沿着某个方向拉长</strong>。成片红 = 密度问题，要摊开；出口红 = macro pin 朝向问题，要转 macro；单向拉长 = 层分配或 track 方向问题。</p>
       </div>
+      <details class="recall"><summary>自测 · 密度很低也会堵吗？</summary><p>会。大总线可以穿过几乎没摆单元的区域。分开看横向和纵向需求，再追穿过这里的网。</p></details>
     </section>
 
     <section id="s-macro" data-scene="macro">
@@ -533,6 +544,7 @@ w = exp( -slack / τ )</code></pre>
       </table>
 
       <p>摆放完成后一定要看两件事：<strong>flyline 交叉数</strong>（交叉越少越好）和 <strong>标准单元可用区域的连通性</strong>（不要出现被 macro 割裂的孤岛）。</p>
+      <details class="recall"><summary>自测 · 存储器之间塞满单元，一定要拉宽通道吗？</summary><p>先按模块染色。外部模块空间不足时，给它调整位置可能比继续拉宽通道更有效。</p></details>
     </section>
 
     <section id="s-special" data-scene="special">
@@ -561,6 +573,7 @@ w = exp( -slack / τ )</code></pre>
         <li><strong>Dont touch / Fixed</strong>：锁死位置，工具不许动。</li>
         <li><strong>Max density / Max transition region</strong>：局部密度上限。</li>
       </ul>
+      <details class="recall"><summary>自测 · 填充单元没有数据逻辑，能随意删吗？</summary><p>先确认用途。行端、电源连续性、阱接触和去耦都可能依赖物理单元，按工艺检查。</p></details>
     </section>
 
     <section id="s-cmd" data-scene="null">
@@ -607,6 +620,7 @@ w = exp( -slack / τ )</code></pre>
         <h4>流程顺序上的一个坑</h4>
         <p>不要一上来就 <code>place_opt_design</code> 然后无脑调参。正确顺序是：先跑一遍拿到基线 → 看 density map 找红区 → 看 congestion hotspot 定位根因（密度 / macro / pin）→ 改约束 → 重跑。盲目加 <code>-timing_effort high</code> 只会让 runtime 爆炸而收益很小。</p>
       </div>
+      <details class="recall"><summary>自测 · 换工具后可以逐行翻译脚本吗？</summary><p>要核对命令作用的设计阶段、输入对象和默认选项，再用报告确认真正完成的工作。</p></details>
     </section>
 
     <section id="s-qor" data-scene="cong">
@@ -633,6 +647,7 @@ w = exp( -slack / τ )</code></pre>
           <tr><td>DRC 集中在小区域</td><td>pin access 冲突</td><td>加 cell padding、DP 时开 pin access 检查</td></tr>
         </tbody>
       </table>
+      <details class="recall"><summary>自测 · 两版结果如何公平比较？</summary><p>固定网表、约束、分析角和报告口径，同时比较 WNS、TNS、违例数、密度、拥塞与运行时间。</p></details>
     </section>
 
     <section id="s-adv" data-scene="null">
@@ -652,6 +667,7 @@ w = exp( -slack / τ )</code></pre>
         <h4>不变的东西</h4>
         <p>无论算法怎么变，placement 的骨架没变：<strong>合法性是底线，线长是代理，拥塞和时序是真目标，floorplan 是天花板</strong>。把这四句话记住，工具换代也不会慌。</p>
       </div>
+      <details class="recall"><summary>自测 · 新算法跑得更快，怎么判断能否采用？</summary><p>在相同起点下对比多次结果，跟到布线后检查时序和违例，避免只用布局阶段的估算打分。</p></details>
     </section>
 
     <section id="s-gloss" data-scene="null">
@@ -681,7 +697,7 @@ w = exp( -slack / τ )</code></pre>
 
     <section id="s-quiz" data-scene="null">
       <div class="kicker">17 / 自测</div>
-      <h2>六道题，检验是否真的懂了</h2>
+      <h2>七道题，检验是否真的懂了</h2>
       <div class="quiz" id="quiz"></div>
       <div class="score" id="score"></div>
     </section>
@@ -694,11 +710,13 @@ w = exp( -slack / τ )</code></pre>
   </main>
 </div>
 
+<script src="/3d/tasks.js"></script>
+<script src="/3d/guide.js" data-course="placement"></script>
 <script type="importmap">
 {
   "imports": {
-    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    "three": "/3d/vendor/three/three.module.min.js",
+    "three/addons/": "/3d/vendor/three/"
   }
 }
 </script>
@@ -898,7 +916,7 @@ function updateHover(){
   if(lx - tw / 2 < 6) lx = tw / 2 + 6;
   else if(lx + tw / 2 > r.width - 6) lx = r.width - tw / 2 - 6;
   tipEl.style.left = lx + 'px';
-  tipEl.style.top  = (pointer.y - r.top) + 'px';
+  tipEl.style.top  = (pointer.y - r.top + canvas.offsetTop) + 'px';
 }
 
 /* ---------------- 交互二：地面拖拽层 ----------------
@@ -1330,12 +1348,15 @@ function buildGlobal(){
         st.t += dt / 2600;
         if(st.t >= 1){ st.t = 1; st.anim = null; }
         apply();
+        const range = ctrlsEl.querySelector('input');
+        range.value = st.t;
+        range.nextElementSibling.textContent = Math.round(st.t * 100) + '%';
       }
     },
     stat: function(){
-      const u = (0.12 + st.t * 0.62);
+
       return '重叠 <b>' + st.pairs + '</b> 对 · 受影响单元 <b>' + st.hot + '</b> · 扩散度 <b>' +
-             Math.round(st.t * 100) + '%</b> · 有效密度 ~<b>' + Math.round(u * 100) + '%</b>';
+             Math.round(st.t * 100) + '%';
     },
     controls: [
       {type:'range', label:'扩散力 λ', min:0, max:1, step:0.01, value:0.52,
@@ -2188,7 +2209,7 @@ function buildTiming(){
   apply();
 
   return {
-    group: g,
+    group: g, busy: () => st.anim, settle: () => { st.t = st.target; st.anim = false; apply(); },
     cam: {p:[0.3, 12.2, 11.6], t:[0, 0.3, 0.9]},
     tick: function(t, dt){
       if(!st.anim) return;
@@ -2378,6 +2399,7 @@ function renderControls(sc){
       out.textContent = c.fmt ? c.fmt(parseFloat(inp.value)) : inp.value;
       inp.addEventListener('input', function(){
         const v = parseFloat(inp.value);
+        c.value = v;
         out.textContent = c.fmt ? c.fmt(v) : v;
         c.on(v);
       });
@@ -2409,6 +2431,11 @@ function renderControls(sc){
 
 function setScene(key){
   if(!SCENES[key]) return;
+  if(activeKey && built[activeKey]){
+    const sliders = ctrlsEl.querySelectorAll('input');
+    (built[activeKey].controls || []).filter(c => c.type === 'range')
+      .forEach((c,i) => { c.value = Number(sliders[i].value); });
+  }
   const sc = getScene(key);
   if(activeKey && built[activeKey]) built[activeKey].group.visible = false;
   sc.group.visible = true;
@@ -2424,6 +2451,7 @@ function setScene(key){
     b.classList.toggle('on', b.dataset.k === key);
   });
   scStatEl.innerHTML = sc.stat ? sc.stat() : '';
+  window.labGuide?.syncScene(key);
 }
 
 Object.keys(SCENES).forEach(function(k){
@@ -2434,23 +2462,8 @@ Object.keys(SCENES).forEach(function(k){
   pickEl.appendChild(b);
 });
 
-/* ---------------- 滚动联动 ---------------- */
-const io = new IntersectionObserver(function(entries){
-  entries.forEach(function(en){
-    if(en.isIntersecting){
-      const k = en.target.dataset.scene;
-      if(k && SCENES[k] && k !== activeKey) setScene(k);
-    }
-  });
-}, {rootMargin: '-38% 0px -38% 0px', threshold: 0});
-
-document.querySelectorAll('section[data-scene]').forEach(function(s){
-  if(SCENES[s.dataset.scene]) io.observe(s);
-});
-
-/* ---------------- 渲染循环 ---------------- */
 function resize(){
-  const w = stageEl.clientWidth, h = stageEl.clientHeight;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
   if(w === 0 || h === 0) return;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
@@ -2496,6 +2509,7 @@ function animate(now){
   if(statClock > 220){
     statClock = 0;
     if(sc && sc.stat) scStatEl.innerHTML = sc.stat();
+    window.labGuide?.update();
   }
   requestAnimationFrame(animate);
 }
@@ -2503,6 +2517,13 @@ function animate(now){
 resize();
 setScene('overview');
 if(loading) loading.remove();
+function centerModel(){
+  const sc = built[activeKey];
+  const fr = frameFor(sc, sc.cam);
+  flyTo(fr.p, fr.t);
+}
+new ResizeObserver(() => { resize(); centerModel(); }).observe(canvas);
+window.labGuide?.connect({keys:SCENES, show:setScene, scene:()=>built[activeKey], center:centerModel});
 requestAnimationFrame(function(t){ prev = t; animate(t); });
 </script>
 

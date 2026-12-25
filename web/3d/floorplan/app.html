@@ -197,6 +197,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
   .grid2{grid-template-columns:1fr}
 }
 </style>
+<link rel="stylesheet" href="/3d/guide.css">
 </head>
 <body>
 <div class="wrap">
@@ -208,7 +209,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
 
     <div class="hud top">
       <div class="lab">3D LAB · FLOORPLAN</div>
-      <h1 id="scName">电源网络全景</h1>
+      <h1 id="scName">正在准备模型</h1>
       <p class="cap" id="scCap"></p>
       <div class="hudStat" id="scStat"></div>
     </div>
@@ -225,8 +226,8 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
 
     <header class="hero">
       <div class="tag">DIGITAL PHYSICAL DESIGN · FLOORPLAN</div>
-      <h1>Floorplan：<br>决定这颗芯片长什么样</h1>
-      <p>placement 定单元位置、CTS 定节奏、routing 定通路——但它们全都在 <strong>floorplan 画好的框里</strong>干活。core 有多大、macro 摆哪儿、IO 朝哪边，这一步定下来的东西，后面 80% 的时序和拥塞问题都已经决定了。本页用 11 个 3D 场景拆开它——<strong>这一课的场景都能动手</strong>：把 macro 拖走看飞线变长、把 core 的边往里推看利用率涨、点一下 macro 让它翻面。悬停任意部件都会告诉你它是什么、为什么在这儿。</p>
+      <h1>布图规划 · 先给连线留出路</h1>
+      <p>已知单元需要多少面积，怎样决定芯片边界和存储器位置？先调面积，再观察通道。本页用 11 个 3D 场景讲解核心区、宏块和引脚分布。</p>
     </header>
 
     <section id="s-what" data-scene="overview">
@@ -255,6 +256,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <span>route</span>
       </div>
       <p>注意 power plan 紧跟在 floorplan 后面：因为电源 ring 要贴 core 边界、stripe 要避开 macro、rail 要跟着 row 走——<strong>floorplan 一改，power plan 全部要重画</strong>。这两步通常是一起迭代的。</p>
+      <details class="recall"><summary>自测 · 能把所有面积都分给单元吗？</summary><p>还需留出电源、走线、时钟缓冲和后续调整的空间。先画出最难通过的通道。</p></details>
     </section>
 
     <section id="s-hier" data-scene="overview">
@@ -276,6 +278,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
       </div>
       <h3>行数是怎么来的</h3>
       <p>core 高度 ÷ 标准单元行高（site height，常见 0.9~2.4 μm 视工艺而变）≈ 行数。行数必须是整数，所以 core 高度通常会被<strong>吸附到行高的整数倍</strong>——不然最后一行会切掉半个单元，工具只能留空隙。</p>
+      <details class="recall"><summary>自测 · Die 和 Core 为什么不能混着算利用率？</summary><p>Die 是芯片外框，Core 是内部实现区域。还要说明计算时是否扣除了宏块和禁放区。</p></details>
     </section>
 
     <section id="s-size" data-scene="size">
@@ -297,6 +300,7 @@ die_h      = core_h + 2 * (io_ring_w + core_to_io_gap)
       </div>
       <h3>长宽比（aspect ratio）</h3>
       <p>面积相同的情况下，<strong>正方形周长最小</strong>。周长小意味着最长连线短、布线资源分布均匀，所以 1:1 是最理想的。但实际会被封装形式、pad frame、系统板级布局限制，常见在 1:1 到 1:2 之间。极端比例（如 1:3）会导致长边方向连线过长、时序难收敛。</p>
+      <details class="recall"><summary>自测 · 单元面积 0.6 mm²，目标利用率 60%，简化模型要多大？</summary><p>0.6 ÷ 0.6 = 1 mm² 可摆放面积。固定宏块等额外占用需要另算。</p></details>
     </section>
 
     <section id="s-util" data-scene="util">
@@ -317,11 +321,12 @@ die_h      = core_h + 2 * (io_ring_w + core_to_io_gap)
       </div>
       <h3>几个影响利用率的因素</h3>
       <ul>
-        <li><strong>布线层数</strong>：层数少 → 每层要承担更多布线 → 利用率必须降低</li>
+        <li><strong>布线层数</strong>：层数少 → 每层要承担更多布线 → 需要重新评估利用率和通道</li>
         <li><strong>单元类型</strong>：大量小面积组合逻辑可以撑高利用率；多路选择器/缓冲器密集则要降</li>
         <li><strong>时钟树</strong>：CTS 会插入大量 buffer，占用额外面积（经验值 +5%~15%）</li>
         <li><strong>电源 stripe</strong>：吃掉的 routing track 相当于变相降低可用利用率</li>
       </ul>
+      <details class="recall"><summary>自测 · 平均利用率 65%，为什么局部仍会挤满？</summary><p>平均值把空旷区和密集区合在了一起。放大宏块角落，同时看局部密度和引脚数。</p></details>
     </section>
 
     <section id="s-limited" data-scene="size">
@@ -365,6 +370,7 @@ pad  推导：die_side_pad  = n_pad_单边 × pad_pitch  + 2 × IO 边距
 
       <h3>用场景验证</h3>
       <p>左下角两个滑块：利用率、单边 pad 数。把 pad 数从 10 拉到 60，你会看到 die 边长完全跟着 pad 数线性增长，而 core 一动不动——stat 里的标签从<strong>受限于 core</strong> 翻成<strong>受限于 pad</strong>，那一刻就是 die 定价逻辑换轨的地方。橙色虚框标出的是被 pad 撑出来、不产生逻辑的空白环。</p>
+      <details class="recall"><summary>自测 · 缩小核心后外框不变，先查哪里？</summary><p>查每条边的焊盘数量、间距、角单元和留边。接口排布可能已决定最小边长。</p></details>
     </section>
 
     <section id="s-io" data-scene="io">
@@ -384,6 +390,7 @@ pad  推导：die_side_pad  = n_pad_单边 × pad_pitch  + 2 × IO 边距
         <h4>倒装（flip-chip）与打线（wire-bond）的区别</h4>
         <p>打线封装的 pad 只能在 die 边缘，信号要先从 core 拉到边缘，路径长、电感大；倒装封装的 bump 可以铺在 die 内部任何位置，供电和信号都短得多，是现代高性能芯片的默认选择。但倒装需要 RDL 和 bump 阵列规划，floorplan 阶段就要把 bump 位置一起定下来。</p>
       </div>
+      <details class="recall"><summary>自测 · 把端口放到最近一边就够了吗？</summary><p>沿着总线追到内部接收模块，再核对顶层连接和封装顺序，避免整组信号交叉。</p></details>
     </section>
 
     <section id="s-macro" data-scene="place">
@@ -400,6 +407,7 @@ pad  推导：die_side_pad  = n_pad_单边 × pad_pitch  + 2 × IO 边距
         <li><strong>留通道</strong>：macro 之间和 macro 与 core 边界之间必须留出布线通道</li>
       </ol>
       <p><strong>直接点 macro 本体翻转朝向</strong>，不用找按钮：点一下翻一次，橙色 pin 会从右边转到左边，屏幕顶上那条「pin 朝边界 / 朝 core 内部」的判语跟着变。翻到 pin 朝外时，注意那条橙色指引线有多长——<em>它就是这条 net 必须多绕的那段路</em>。</p>
+      <details class="recall"><summary>自测 · 两块存储器靠近了，路径怎么还变长？</summary><p>看引脚朝向和对端位置。外框近但引脚背对背，信号可能要绕过整块存储器。</p></details>
     </section>
 
     <section id="s-flyline" data-scene="flyline">
@@ -459,6 +467,7 @@ create_net_shape -flyline
         <p>这一组 macro 内部是<strong>两两互连</strong>（A/B/C/D 各自都连着），数学上六条线无论怎么摆都必然交叉——所以「交叉数」在这里区分不出好坏，甚至「排成一行」因为线段彼此平行而交叉更少。<strong>判断摆法好坏要看飞线总长和最长那条，不是交叉数</strong>。交叉数只在"不同逻辑簇之间的线是否打架"时才有意义，也就是看<strong>局部</strong>而不是全局。</p>
       </div>
       <p>第二行是这个场景最想让你看到的事：一个「按尺寸从大到小排列」的摆法，在任何评审图里都显得规整漂亮，但它把 A 和 D 从相邻变成了相距 8 个单位，那条飞线立刻变红。<strong>整齐不等于好，飞线才说实话。</strong></p>
+      <details class="recall"><summary>自测 · 一束飞线穿过宏块，能断定绕线会失败吗？</summary><p>飞线只表达连接关系。查看可用金属层、阻挡与试布线结果，才能评估实际通路。</p></details>
     </section>
 
     <section id="s-channel" data-scene="macro">
@@ -477,6 +486,7 @@ create_net_shape -flyline
       </div>
       <h3>通道里的电源</h3>
       <p>别忘了 power plan 的 stripe 会穿过这些通道。一条 1.5 μm 宽的 stripe 加上间距，可能吃掉 3~4 条布线轨道。所以通道宽度要<strong>同时算上电源占位</strong>，这是 floorplan 与 power plan 必须一起迭代的原因。</p>
+      <details class="recall"><summary>自测 · 同样宽的通道，为什么一条堵、一条空？</summary><p>比较穿过它们的总线规模、方向以及被电源占用的轨道。需要比较有效容量和需求。</p></details>
     </section>
 
     <section id="s-halo" data-scene="halo">
@@ -494,6 +504,7 @@ create_net_shape -flyline
         <h4>halo 不是通用的</h4>
         <p>同一种 macro 在不同侧需要的 halo 完全不同：<strong>pin 密集侧</strong>要宽，<strong>无 pin 侧</strong>可以窄甚至为零。所以先进工具都支持 per-side halo（<code>setPlaceMode -placeHalo</code> 或 macro 属性里按边设置），一刀切设定会白白浪费面积。</p>
       </div>
+      <details class="recall"><summary>自测 · 给宏块加留白，会自动禁止金属线通过吗？</summary><p>摆放留白限制单元位置。哪些金属层能走线由布线阻挡等规则另行决定。</p></details>
     </section>
 
     <section id="s-orient" data-scene="orient">
@@ -514,6 +525,7 @@ create_net_shape -flyline
         <h4>一个实务细节</h4>
         <p>大部分 SRAM 的电源 pin 在左右两侧、信号 pin 在上下两侧。摆放时除了看信号 pin，还要确认<strong>电源 pin 能对上 power stripe</strong>——否则后面 sroute 时 macro 电源接不上，只能回头挪位置。</p>
       </div>
+      <details class="recall"><summary>自测 · 转动宏块后先查什么？</summary><p>先核对合法朝向、电源连接与引脚位置，再看关键总线是否更短、更容易接入。</p></details>
     </section>
 
     <section id="s-aspect" data-scene="aspect">
@@ -532,6 +544,7 @@ create_net_shape -flyline
         <h4>真正的约束往往来自外部</h4>
         <p>理论上都想要正方形，但实际上：封装基板尺寸、pad frame 的标准化、甚至机箱里的板级布局，都会反过来限制 die 的形状。所以 floorplan 工程师经常是在「系统给的形状」里尽量优化，而不是自由选择。</p>
       </div>
+      <details class="recall"><summary>自测 · 面积相同的长条和正方形，哪一个更好？</summary><p>看模块形状、接口落点和长距离数据流。可先比较两个候选的最长关键连线与通道余量。</p></details>
     </section>
 
     <section id="s-block" data-scene="block">
@@ -550,6 +563,7 @@ create_net_shape -flyline
         <h4>pin 放在哪</h4>
         <p>block 的 pin 位置决定了顶层连线的走向。<strong>原则是：从哪边来就放在哪边</strong>——上游 block 在左边，输入 pin 就放在 block 的左侧。把所有 pin 都堆在一边是新手常见错误，会让顶层布线全部绕行。</p>
       </div>
+      <details class="recall"><summary>自测 · 一条总线跨分区，需要提前约定什么？</summary><p>约定端口位置、位序、参考时钟和各段预算。两边各自过时序后还要做顶层检查。</p></details>
     </section>
 
     <section id="s-check" data-scene="overview">
@@ -597,6 +611,7 @@ checkFloorplan
           <li><em>只算 std cell 没算 macro</em>：面积估小 20%，做到 routing 才发现布不下</li>
         </ul>
       </div>
+      <details class="recall"><summary>自测 · 移动一个宏块后，必须重看哪几张图？</summary><p>检查引脚和飞线、密度与拥塞、电源连接。若移动的是存储器，还要对照测试分组与时序。</p></details>
     </section>
 
     <section id="s-gloss" data-scene="overview">
@@ -633,11 +648,13 @@ checkFloorplan
   </main>
 </div>
 
+<script src="/3d/tasks.js"></script>
+<script src="/3d/guide.js" data-course="floorplan"></script>
 <script type="importmap">
 {
   "imports": {
-    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    "three": "/3d/vendor/three/three.module.min.js",
+    "three/addons/": "/3d/vendor/three/"
   }
 }
 </script>
@@ -802,7 +819,7 @@ function updateHover(){
      label 全是课件自己写的常量、没有任何外部输入，所以这里放心用 innerHTML。 */
   tipEl.innerHTML = txt;
   tipEl.style.left = (pointer.x - r.left) + 'px';
-  tipEl.style.top  = (pointer.y - r.top) + 'px';
+  tipEl.style.top  = (pointer.y - r.top + canvas.offsetTop) + 'px';
   tipEl.classList.add('on');
 }
 
@@ -1104,7 +1121,7 @@ function buildUtil(){
             '<div style="color:#bdd4e6">■ 标准单元（总面积固定）</div>',
     stat: function(){
       const side = sideOf(util);
-      const warn = util > 0.85 ? ' · <b style="color:#d9534f">过高，布线会崩</b>'
+      const warn = util > 0.85 ? ' · <b style="color:#d9534f">拥塞风险升高，需核对热点</b>'
                 : (util < 0.55 ? ' · 偏浪费面积' : ' · 合理区间');
       return 'core 边长 <b>' + (side * 60).toFixed(0) + ' μm</b>（示意） · ' +
              (util * 100).toFixed(0) + '%' + warn;
@@ -1934,6 +1951,7 @@ function renderControls(sc){
       out.textContent = c.fmt ? c.fmt(parseFloat(inp.value)) : inp.value;
       inp.addEventListener('input', function(){
         const v = parseFloat(inp.value);
+        c.value = v;
         out.textContent = c.fmt ? c.fmt(v) : v;
         c.on(v);
       });
@@ -1969,6 +1987,11 @@ function renderControls(sc){
 
 function setScene(key){
   if(!SCENES[key]) return;
+  if(activeKey && built[activeKey]){
+    const sliders = ctrlsEl.querySelectorAll('input');
+    (built[activeKey].controls || []).filter(c => c.type === 'range')
+      .forEach((c,i) => { c.value = Number(sliders[i].value); });
+  }
   const sc = getScene(key);
   if(activeKey && built[activeKey]) built[activeKey].group.visible = false;
   sc.group.visible = true;
@@ -1986,6 +2009,7 @@ function setScene(key){
     b.classList.toggle('on', b.dataset.k === key);
   });
   scStatEl.innerHTML = sc.stat ? sc.stat() : '';
+  window.labGuide?.syncScene(key);
 }
 
 Object.keys(SCENES).forEach(function(k){
@@ -1996,23 +2020,8 @@ Object.keys(SCENES).forEach(function(k){
   pickEl.appendChild(b);
 });
 
-/* ---------------- 滚动联动 ---------------- */
-const io = new IntersectionObserver(function(entries){
-  entries.forEach(function(en){
-    if(en.isIntersecting){
-      const k = en.target.dataset.scene;
-      if(k && SCENES[k] && k !== activeKey) setScene(k);
-    }
-  });
-}, {rootMargin: '-38% 0px -38% 0px', threshold: 0});
-
-document.querySelectorAll('section[data-scene]').forEach(function(s){
-  if(SCENES[s.dataset.scene]) io.observe(s);
-});
-
-/* ---------------- 渲染循环 ---------------- */
 function resize(){
-  const w = stageEl.clientWidth, h = stageEl.clientHeight;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
   if(w === 0 || h === 0) return;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
@@ -2052,6 +2061,7 @@ function animate(now){
   if(statClock > 220){
     statClock = 0;
     if(sc && sc.stat) scStatEl.innerHTML = sc.stat();
+    window.labGuide?.update();
   }
   requestAnimationFrame(animate);
 }
@@ -2059,6 +2069,13 @@ function animate(now){
 resize();
 setScene('overview');
 if(loading) loading.remove();
+function centerModel(){
+  const sc = built[activeKey];
+  const fr = frameFor(sc, sc.cam);
+  flyTo(fr.p, fr.t);
+}
+new ResizeObserver(() => { resize(); centerModel(); }).observe(canvas);
+window.labGuide?.connect({keys:SCENES, show:setScene, scene:()=>built[activeKey], center:centerModel});
 requestAnimationFrame(function(t){ prev = t; animate(t); });
 </script>
 

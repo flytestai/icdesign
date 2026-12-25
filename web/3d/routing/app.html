@@ -218,6 +218,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
   pre code{white-space:pre;overflow-wrap:normal}
 }
 </style>
+<link rel="stylesheet" href="/3d/guide.css">
 </head>
 <body>
 <div class="wrap">
@@ -229,7 +230,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
 
     <div class="hud top">
       <div class="lab">3D LAB · ROUTING</div>
-      <h1 id="scName">电源网络全景</h1>
+      <h1 id="scName">正在准备模型</h1>
       <p class="cap" id="scCap"></p>
       <div class="hudStat" id="scStat"></div>
     </div>
@@ -246,8 +247,8 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
 
     <header class="hero">
       <div class="tag">DIGITAL PHYSICAL DESIGN · ROUTING</div>
-      <h1>Routing：<br>把逻辑连成真正的金属</h1>
-      <p>到这一步，所有单元都站好了、时钟也送到了，但它们在电气上还是<strong>互不相连</strong>。Routing 要做的是给每一条 net 找到一条真实可走的金属路径——不短接、不违反 DRC、时序还能收敛。本页用 8 个 3D 场景拆开它。</p>
+      <h1>布线 · 让信号走得通、跑得快</h1>
+      <p>网表只说明谁连谁。真实金属线要占轨道，换层要打过孔，靠得太近还会彼此干扰。本页用 8 个 3D 场景讲解走线资源、寄生影响与布线检查。</p>
     </header>
 
     <section id="s-what" data-scene="overview">
@@ -280,6 +281,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
       <p>注意这个顺序：布线在 CTS 之后，意味着<strong>时钟树的结构已经定了</strong>——你不能靠布线去救一个本来就偏的时钟树，只能尽量不把它弄坏。同样，post-route 优化放在 detail route 之后，是因为只有真实几何才算得出真实寄生；在那之前所有的时序数字都只是估算。</p>
       <h3>先动手：点一条 net 看它的代价</h3>
       <p>左侧场景里四条 net 分处不同高度——这不是为了好看。真实版图里横向走一层、竖向走另一层，<strong>横竖两族线天然不在同一平面</strong>，所以它们交叉时不会短路。点任意一条线，其余三条会压暗，stat 报出这条线的<strong>长度、拐点数、换层次数</strong>三个数。点完四条你会发现一个规律：拐点最多的那条一定也换层最多、也往往最长——因为每拐一次弯，就必须打一次 via 把线「搬」到另一个方向层去。</p>
+      <details class="recall"><summary>自测 · 网表说两个端点相连，版图还缺什么？</summary><p>要落实到合法金属形状和过孔，确认没有断路、短路和工艺违例，再提取电阻电容。</p></details>
     </section>
 
     <section id="s-stages" data-scene="stages">
@@ -310,6 +312,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <h4>一个常见误解：global overflow = 0 就万事大吉</h4>
         <p>不是。global 用的是<strong>统计容量</strong>——它假设「这一格能过 8 条线」，但不关心这 8 条线具体怎么错开、拐弯处在哪。真实走线时，拐弯占的空间比直行多、via 要占位置、NDR 线要占双倍宽度，所以 <strong>global 报 0 而 detail 出 DRC 是常态</strong>。判断能不能收敛要看 detail 的结果，global 只用来判断「要不要回上游」。</p>
       </div>
+      <details class="recall"><summary>自测 · 全局布线通过后还可能在哪一步失败？</summary><p>详细布线需要找到具体轨道、过孔和接入点。粗网格容量足够，局部几何也可能放不下。</p></details>
     </section>
 
     <section id="s-track" data-scene="track">
@@ -337,6 +340,7 @@ available = capacity - pg_tracks - blocked_tracks
         <li><strong>NDR 线双倍开销</strong>：时钟网用双倍宽 + 双倍间距，一条 NDR 线实际占用相当于 2~3 条普通 track。所以「时钟网没几条，怎么也会拥塞」的答案就在这</li>
       </ul>
       <p>所以真实工具报的容量永远比 <code>区域宽度 / pitch</code> 小，差的这部分就是上面这些「隐形开销」。评估一个 region 能不能过时，经验做法是<strong>按 70%~80% 的标称容量去算</strong>，留出这部分余量。</p>
+      <details class="recall"><summary>自测 · 一个截面有 12 条轨道，电源独占 3 条，还能用多少？</summary><p>忽略其他障碍时最多 9 条。实际还要扣除阻挡和间距规则损失。</p></details>
     </section>
 
     <section id="s-layers" data-scene="layers">
@@ -387,6 +391,7 @@ available = capacity - pg_tracks - blocked_tracks
    <span class="k">setNetRoutingLayerRange</span> [get_nets crit_*] M6 M8
 3. 给时钟与电源单独定规则，别让工具混在一起优化
    <span class="k">setAttribute</span> -nets [get_nets clk*] -non_default_rule NDR_2W2S</code></pre>
+      <details class="recall"><summary>自测 · 上层金属更宽，为什么不把短线全放上去？</summary><p>短线换层需要过孔和接入空间，额外代价可能超过线阻改善。高层资源还要留给长线与电源。</p></details>
     </section>
 
     <section id="s-cong" data-scene="cong">
@@ -423,8 +428,9 @@ available = capacity - pg_tracks - blocked_tracks
       </div>
       <div class="card warn">
         <h4>别把「布通了」当成「布好了」</h4>
-        <p>overflow 降到 0 只说明<strong>有路可走</strong>，不代表路是好的。工具为了消掉 overflow 会做两件代价很大的事：<strong>① 大幅绕行</strong>——线长可能涨 30%，时序和功耗一起变差；<strong>② 挤到非优选方向</strong>——本该走 M2 竖的线被赶到 M1 上横着绕，DRC 风险陡增。所以看 overflow 时一定要同时看<strong>线长增长</strong>和<strong>非优选走线比例</strong>，只看一个数会被骗。</p>
+        <p>全局布线的 overflow 为零，说明估算需求没有超过统计容量。详细布线仍可能在宏块引脚附近遇到过孔或间距问题。再看绕行长度、非优选走线、引脚接入和 DRC，最后复查时序。</p>
       </div>
+      <details class="recall"><summary>自测 · H 方向需求 38、容量 33，该处溢出多少？</summary><p>缺 5 条横向资源。先看周边有没有空余轨道，再看热点是否连成片。</p></details>
     </section>
 
     <section id="s-via" data-scene="via">
@@ -461,10 +467,11 @@ available = capacity - pg_tracks - blocked_tracks
       </ul>
       <div class="card warn">
         <h4>「通孔良率」这个数怎么理解</h4>
-        <p>单孔失效率按 2% 算，双孔要<strong>两个孔同时坏</strong>才失效，所以失效率降到 <code>0.04%</code>——看起来是 50 倍改善，但注意这是<strong>一个 via 的</strong>良率。一颗芯片上百万个 via，哪怕单孔良率 98%，全芯片「至少一个断」的概率也接近 1。所以真实做法不是「关键线双孔」就完了，而是<strong>在良率预算里按 via 总数反推要求</strong>：via 越多的工艺，双孔的比例要求越高。</p>
+      <p>做一道概率练习。若单孔失效概率假定为 2%，且两个孔独立失效，双孔同时失效的概率为 2% × 2% = 0.04%。真实缺陷可能相关，这个数字不能当作工艺良率。</p>
       </div>
       <h3>换层次数本身就该省</h3>
       <p>把「换层次数」拉到 4 次，电阻会累积到 14.8 Ω、良率掉到 92%。所以真实布线的第一原则不是「打双孔补救」，而是<strong>一开始就别换那么多次层</strong>。手段有三个：调 macro 的摆放让连接更短、给关键 net 限定层范围（<code>setNetRoutingLayerRange</code>）、或者干脆改 pin 的层分配让线不必上下折腾。</p>
+      <details class="recall"><summary>自测 · 同样连接两层，用双孔有哪些限制？</summary><p>先看两边金属是否能包住两个孔，再查到邻线的间距。能合法放下时才有分流和冗余收益。</p></details>
     </section>
 
     <section id="s-xtalk" data-scene="xtalk">
@@ -493,6 +500,7 @@ available = capacity - pg_tracks - blocked_tracks
         <tr><td>错层 / 换层</td><td>消除并排段，效果最好</td><td>多打 via，且要看目标层有没有位置</td></tr>
       </table>
       <p>真实项目里优先用第三种——<strong>「不要并排」比「并排但离远点」便宜得多</strong>。只有在没法错层时（比如时钟主干必须直着穿过去）才用 shielding，而且 shielding 本身也是要占用电源网络的，不能随便加。</p>
+      <details class="recall"><summary>自测 · 相邻信号反向翻转，为什么要重看时序？</summary><p>在翻转窗口重叠时，耦合可能让受影响信号变慢。也要检查同向翻转引起的加速和保持风险。</p></details>
     </section>
 
     <section id="s-ant" data-scene="ant">
@@ -519,6 +527,7 @@ available = capacity - pg_tracks - blocked_tracks
         <h4>为什么 antenna 一定要在 signoff 前跑完</h4>
         <p>因为它是<strong>唯一一个「设计规则全对、功能仿真全过、但芯片做出来是坏的」</strong>类问题。DRC 违例可以看几何、时序违例可以看报告、LVS 可以比对网表，只有 antenna 是「制造工艺 + 几何面积」的联合约束，必须单独跑 <code>verifyProcessAntenna</code> 这类检查。漏掉它的代价是整批流片报废，且问题要等封装测试甚至客户退货才暴露。</p>
       </div>
+      <details class="recall"><summary>自测 · 成品能正常连通，为什么还会有天线违例？</summary><p>制造中某一步可能已有大面积金属连到栅极，却没有泄放通路。要按工艺步骤检查累积电荷风险。</p></details>
     </section>
 
     <section id="s-check" data-scene="overview">
@@ -556,6 +565,7 @@ timeDesign -postRoute
       </div>
       <h3>一个能救项目的小习惯</h3>
       <p>每次跑完 detail route，先不要急着看时序报告，而是<strong>先导出一张「overflow 热点 + DRC 热点」的叠加图</strong>。如果两者的位置高度重合，说明那块地方是真挤，任何优化都会互相打架——这时候最省时间的动作不是继续调参数，而是回去动 floorplan。反过来，如果 DRC 热点都在空闲区，那多半是 NDR 或 enclosure 规则问题，纯局部修就行。<strong>这张图十分钟能看出来，能省你两天。</strong></p>
+      <details class="recall"><summary>自测 · 布线后延迟突然增大，先比较哪两项？</summary><p>比较估算与实际绕行长度，再比提取后的电阻和电容。沿最差分支检查过孔、换层和邻线耦合。</p></details>
     </section>
 
     <section id="s-gloss" data-scene="overview">
@@ -608,11 +618,13 @@ timeDesign -postRoute
   </main>
 </div>
 
+<script src="/3d/tasks.js"></script>
+<script src="/3d/guide.js" data-course="routing"></script>
 <script type="importmap">
 {
   "imports": {
-    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    "three": "/3d/vendor/three/three.module.min.js",
+    "three/addons/": "/3d/vendor/three/"
   }
 }
 </script>
@@ -819,7 +831,7 @@ function updateHover(){
   if(lx - tw / 2 < 6) lx = tw / 2 + 6;
   else if(lx + tw / 2 > r.width - 6) lx = r.width - tw / 2 - 6;
   tipEl.style.left = lx + 'px';
-  tipEl.style.top  = (pointer.y - r.top) + 'px';
+  tipEl.style.top  = (pointer.y - r.top + canvas.offsetTop) + 'px';
 }
 
 /* ---------------- 交互二：拖拽层 ----------------
@@ -2005,6 +2017,7 @@ function renderControls(sc){
       out.textContent = c.fmt ? c.fmt(parseFloat(inp.value)) : inp.value;
       inp.addEventListener('input', function(){
         const v = parseFloat(inp.value);
+        c.value = v;
         out.textContent = c.fmt ? c.fmt(v) : v;
         c.on(v);
       });
@@ -2036,6 +2049,11 @@ function renderControls(sc){
 
 function setScene(key){
   if(!SCENES[key]) return;
+  if(activeKey && built[activeKey]){
+    const sliders = ctrlsEl.querySelectorAll('input');
+    (built[activeKey].controls || []).filter(c => c.type === 'range')
+      .forEach((c,i) => { c.value = Number(sliders[i].value); });
+  }
   const sc = getScene(key);
   if(activeKey && built[activeKey]) built[activeKey].group.visible = false;
   sc.group.visible = true;
@@ -2051,6 +2069,7 @@ function setScene(key){
     b.classList.toggle('on', b.dataset.k === key);
   });
   scStatEl.innerHTML = sc.stat ? sc.stat() : '';
+  window.labGuide?.syncScene(key);
 }
 
 Object.keys(SCENES).forEach(function(k){
@@ -2061,23 +2080,8 @@ Object.keys(SCENES).forEach(function(k){
   pickEl.appendChild(b);
 });
 
-/* ---------------- 滚动联动 ---------------- */
-const io = new IntersectionObserver(function(entries){
-  entries.forEach(function(en){
-    if(en.isIntersecting){
-      const k = en.target.dataset.scene;
-      if(k && SCENES[k] && k !== activeKey) setScene(k);
-    }
-  });
-}, {rootMargin: '-38% 0px -38% 0px', threshold: 0});
-
-document.querySelectorAll('section[data-scene]').forEach(function(s){
-  if(SCENES[s.dataset.scene]) io.observe(s);
-});
-
-/* ---------------- 渲染循环 ---------------- */
 function resize(){
-  const w = stageEl.clientWidth, h = stageEl.clientHeight;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
   if(w === 0 || h === 0) return;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
@@ -2124,6 +2128,7 @@ function animate(now){
   if(statClock > 220){
     statClock = 0;
     if(sc && sc.stat) scStatEl.innerHTML = sc.stat();
+    window.labGuide?.update();
   }
   requestAnimationFrame(animate);
 }
@@ -2131,6 +2136,13 @@ function animate(now){
 resize();
 setScene('overview');
 if(loading) loading.remove();
+function centerModel(){
+  const sc = built[activeKey];
+  const fr = frameFor(sc, sc.cam);
+  flyTo(fr.p, fr.t);
+}
+new ResizeObserver(() => { resize(); centerModel(); }).observe(canvas);
+window.labGuide?.connect({keys:SCENES, show:setScene, scene:()=>built[activeKey], center:centerModel});
 requestAnimationFrame(function(t){ prev = t; animate(t); });
 </script>
 

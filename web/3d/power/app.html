@@ -209,6 +209,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
   .grid2{grid-template-columns:1fr}
 }
 </style>
+<link rel="stylesheet" href="/3d/guide.css">
 </head>
 <body>
 <div class="wrap">
@@ -220,7 +221,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
 
     <div class="hud top">
       <div class="lab">3D LAB · POWER</div>
-      <h1 id="scName">电源网络全景</h1>
+      <h1 id="scName">正在准备模型</h1>
       <p class="cap" id="scCap"></p>
       <div class="hudStat" id="scStat"></div>
     </div>
@@ -237,8 +238,8 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
 
     <header class="hero">
       <div class="tag">DIGITAL PHYSICAL DESIGN · POWER</div>
-      <h1>Power：<br>电从哪来，热往哪去</h1>
-      <p>一个芯片跑多快，最后由两个数决定：<strong>时序够不够、功耗撑不撑得住</strong>。功耗不只是电费，它直接变成热、变成 IR drop、变成电池续航。本页用 10 个 3D 场景拆开它——<strong>每根柱都能点、每格都能悬停、把手能拖</strong>，别只看文字。</p>
+      <h1>功耗分析 · 这部分电花在哪里</h1>
+      <p>翻转时消耗动态功耗，静止时仍会漏电。分别改变电压、温度和工作档位，观察功率与完成任务所需能量的区别。本页用 10 个 3D 场景讲解动态功耗、漏电与节能方法。</p>
     </header>
 
     <section id="s-what" data-scene="overview">
@@ -287,6 +288,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <h4>一个常见误判</h4>
         <p>「综合阶段功耗已经达标了，后面就不用管了。」——恰恰相反。<strong>功耗在综合阶段最容易低估</strong>：那时候时钟树还不存在（时钟网络能吃掉 20~40% 动态功耗），线负载只是估算（实际走线电容常常是估算的 1.5~3 倍）。所以签核前的功耗数字一路上涨是正常的，不是设计变差了。</p>
       </div>
+      <details class="recall"><summary>自测 · 时钟停了，芯片还消耗电吗？</summary><p>供电没有关断时仍会漏电，其他时钟域也可能继续工作。先确认统计范围。</p></details>
     </section>
 
     <section id="s-formula" data-scene="formula">
@@ -323,9 +325,10 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <p>门延迟随电压下降而上升，而且是非线性的：接近阈值电压时延迟会急剧恶化。所以降电压必须同时降频，否则时序直接崩。<strong>DVFS 的本质就是「用频率换电压、用电压换功耗」</strong>。</p>
         <p>更精确地说：延迟 ≈ C·V / (V − Vt)²。当 V 逼近 Vt（比如 Vt=0.3 V 而 V 降到 0.5 V），分母急剧变小，延迟会涨好几倍。这就是为什么先进工艺不敢把电压降到 0.6 V 以下——不是不想省，是速度掉得太狠。</p>
       </div>
-      <h3>为什么实际电路里降档收益是「立方级」</h3>
-      <p>公式里 f 只出现一次，看起来降档收益应该介于一次方和二次方之间。但真实芯片里 <strong>V 和 f 是绑在一起降的</strong>：要让电路在 0.75 V 下还能跑到 1.2 GHz，就得同时把频率降下来。</p>
-      <p>于是总收益 ≈ (V₂/V₁)² × (f₂/f₁)。若两者同比例降 20%，收益是 0.8² × 0.8 = 0.512，即<strong>省了近一半</strong>；若同比例降 40%，收益是 0.6³ = 0.216，只剩两成。这就是下一节 DVFS 场景里四档柱高差这么大、以及讲义反复说「立方级」的原因。</p>
+      <h3>电压和频率各降 20%，能省多少？</h3>
+      <p>固定活动率和负载时，动态功耗随频率线性变化，随电压平方变化。降压可能让门变慢，所以芯片只开放验证过的电压和频率组合。</p>
+      <p>若电压和频率都变成原来的 80%，动态功耗约剩 0.8² × 0.8 = 51.2%。若只降低频率，动态功耗约剩 80%。这里还没有计算漏电和执行时间。</p>
+      <details class="recall"><summary>自测 · 活动率减半，整颗芯片功耗会减半吗？</summary><p>受影响电容的开关功耗约减半。漏电、其他模块和没有停下来的时钟仍有开销。</p></details>
     </section>
 
     <section id="s-alpha" data-scene="alpha">
@@ -369,6 +372,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <p>① <strong>拿全随机翻转的向量去算</strong>：真实电路里大部分信号不是每拍都翻，全随机会把动态功耗高估 2–3 倍，于是电源多铺、decap 多加，面积白花；<br>
         ② <strong>忘了时钟的 α=2</strong>：时钟每周期翻转两次，clock tree 电容又大，常独占动态功耗的 30–40%。按数据线估时钟，等于漏掉最大的一块。</p>
       </div>
+      <details class="recall"><summary>自测 · 同一份网表，两份功耗报告为何差很多？</summary><p>核对输入活动文件、时间窗口、工作模式和信号匹配率。空闲和满载的结果不宜直接比较。</p></details>
     </section>
 
     <section id="s-short" data-scene="short">
@@ -405,6 +409,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <tr><td>慢（&gt; 2× 输出 transition）</td><td>很长</td><td>&gt; 30%</td><td>扇出过大、走线太长、驱动不足</td></tr>
       </table>
       <p>这条链路值得记牢：<strong>扇出过大 / 走线长 → transition 慢 → 短路功耗上升 + 延迟变差</strong>。所以修 transition 往往一举两得，这在 routing 阶段的 opt 里是优先项。</p>
+      <details class="recall"><summary>自测 · 为什么慢边沿可能增加短路功耗？</summary><p>在输入经过中间电平时，上拉与下拉网络可能短暂同时导通。过渡更慢会延长这种状态。</p></details>
     </section>
 
     <section id="s-leak" data-scene="leak">
@@ -455,6 +460,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <tr><td>常开域 / 待机逻辑</td><td>HVT 为主</td><td>断电断不了的部分，漏电全时段都在付</td></tr>
       </table>
       <p>这套策略叫 <strong>leakage-aware Vt swapping</strong>，通常在 post-CTS 之后做一轮：那时时序基本稳定，知道谁是真正关键的。做得好的项目，能在不掉时序的前提下把总漏电砍掉 40~60%。</p>
+      <details class="recall"><summary>自测 · 待机很久，哪类功耗更值得看？</summary><p>先查漏电和未关闭的时钟。即使单位时间消耗不大，长时间累积的能量也可能很高。</p></details>
     </section>
 
     <section id="s-density" data-scene="density">
@@ -502,6 +508,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <tr><td>加 thermal via</td><td>热点正下方打穿到散热层</td><td>改善热传导，不降功耗</td><td>占布线资源、增加工艺层</td></tr>
       </table>
       <p>注意最后一项和前三个不同：<strong>它不减少发热，只是让热更容易走掉</strong>。当功耗实在降不下来时（比如高性能核），这是唯一的路——所以先进工艺的 std cell 库里，thermal via 的位置常常是预留好的。</p>
+      <details class="recall"><summary>自测 · 两个模块都耗 1 W，面积分别为 1 和 4 mm²，哪里更集中？</summary><p>前者为 1 W/mm²，后者为 0.25 W/mm²。前者功率密度更高，温度还受散热条件影响。</p></details>
     </section>
 
     <section id="s-gating" data-scene="gating">
@@ -544,6 +551,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <li>那 600 mW 的漏电一分不少，而且 clock gating 还<strong>增加了</strong>漏电（多插了 ICG 单元）</li>
       </ul>
       <p>这就是为什么本课把 clock gating 和 power gating 分成两节讲：<strong>它们解决的是两个不同的账本</strong>。真实芯片里两者叠加使用，先关时钟再断电。</p>
+      <details class="recall"><summary>自测 · 门控放在离时钟源更近的位置有什么取舍？</summary><p>可减少更多下游翻转，但被门控的寄存器必须有兼容的使能条件，还要检查门控时序。</p></details>
     </section>
 
     <section id="s-pgate" data-scene="pgate">
@@ -583,6 +591,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
       </div>
 
       <p>和 clock gating 的关系：两者不冲突，通常叠加使用——<strong>clock gating 管"这一拍别翻"，power gating 管"这段时间别供电"</strong>。真实芯片里 sleep 状态往往先关时钟、再断电、最后只留 AON（always-on）域维持 RTC 和唤醒逻辑。</p>
+      <details class="recall"><summary>自测 · 关电源前为什么要先隔离输出？</summary><p>掉电域的输出可能变为未知值。先防止它影响仍在供电的逻辑，必要时保存状态。</p></details>
     </section>
 
     <section id="s-peak" data-scene="peak">
@@ -634,12 +643,13 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         ② <strong>拿峰值功耗去选散热</strong>：散热有热惯性，微秒级尖峰根本来不及加热硅片，按峰值选散热会白白多花封装成本。</p>
         <p>一句话记法：<strong>慢的问平均，快的问峰值</strong>。散热是"慢"的（毫秒级以上），去耦是"快"的（纳秒级）。</p>
       </div>
+      <details class="recall"><summary>自测 · 两个任务平均功耗相同，供电压力一定相同吗？</summary><p>短时大量同时翻转会产生更高峰值。要检查时间波形和热点位置。</p></details>
     </section>
 
     <section id="s-dvfs" data-scene="dvfs">
       <div class="kicker">10 / DVFS</div>
-      <h2>降频的同时必须降电压</h2>
-      <p class="lead">只降频收益是线性的，<strong>频率和电压一起降才是立方级收益</strong>：P ∝ V²·f，而 V 和 f 近似成正比，所以 P ∝ f³ 量级。</p>
+      <h2>降频与降压，分别能省多少电？</h2>
+      <p class="lead">电压可以保持不变，只降低频率。能够同时降压时通常还会进一步降低动态功耗。四档数据是教学示例，不能直接当作实测结果。</p>
       <div class="card play">
         <h4>这一场怎么玩</h4>
         <ol>
@@ -658,7 +668,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
       <p>代价是：多电压域要做电平转换（level shifter）、隔离（isolation）、时序要按每个档位分别 signoff，验证工作量成倍上升。</p>
 
       <h3>四档数字是怎么来的</h3>
-      <p>以 Nominal（0.90 V / 1.8 GHz）为基准 1.00 折算，验证一下这个「立方级」到底成不成立：</p>
+      <p>以 Nominal（0.90 V / 1.8 GHz）为基准，用 V² × f 估算各档动态功耗比例。</p>
       <table>
         <tr><th>档位</th><th>V 比例</th><th>V²</th><th>f 比例</th><th>V²·f</th><th>与表内值对比</th></tr>
         <tr><td>Nominal → Turbo</td><td>1.05/0.90 = 1.167</td><td>1.361</td><td>1.333</td><td><b>1.815</b></td><td>2000/1060 = 1.887，接近（差在漏电项）</td></tr>
@@ -686,6 +696,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <p><strong>升档必须先升压、再升频；降档必须先降频、再降压。</strong>反了就出事：</p>
         <p>如果先升频而电压还没跟上，那一瞬间电路跑在"高频 + 低压"下，延迟不够，逻辑直接出错；如果先降压而频率还高，同理。这个顺序在 DVFS 控制器（通常是硬件状态机 + 软件策略）里必须写死，且要有电压稳定的等待时间（等 PLL 锁 + 等 LDO 建立）。</p>
       </div>
+      <details class="recall"><summary>自测 · 功率降到一半，耗时翻倍，同一任务能耗如何？</summary><p>平均功率乘耗时，能量保持相同。再考虑切档、等待和漏电开销。</p></details>
     </section>
 
     <section id="s-flow" data-scene="overview">
@@ -743,6 +754,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <h4>一句话总结全课</h4>
         <p>功耗分析的全部难度，可以压成一句：<strong>把"翻转用掉的电"和"不翻转也漏掉的电"分开算清，再分别找到能降它们的那个旋钮</strong>。α 与 C 在动态侧（门控、布局、编码），V 与 f 在两侧都有影响（DVFS），Vt 与温度只在静态侧（换 Vt、断电、散热）。</p>
       </div>
+      <details class="recall"><summary>自测 · 交付功耗数字时必须带什么条件？</summary><p>说明工作负载、统计时间、电压频率、温度、工艺角和寄生来源，同时给出平均值与峰值。</p></details>
     </section>
 
     <section id="s-gloss" data-scene="overview">
@@ -762,7 +774,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <dt>Isolation cell</dt><dd>断电域输出在 sleep 时被钳到固定电平，防止浮空 X 污染下游</dd>
         <dt>Retention FF</dt><dd>带常开影子电源的寄存器，主电源断了还能记住 1 bit，代价是面积与漏电</dd>
         <dt>Level shifter</dt><dd>跨电压域的电平转换。低压驱动高压时不加就采不到，还会产生直通电流</dd>
-        <dt>DVFS</dt><dd>动态电压频率调节，按负载切档。P ∝ V²·f，V 与 f 同降才接近立方级收益</dd>
+        <dt>DVFS</dt><dd>动态电压频率调节，按负载切档。P ∝ V²·f，需验证工作点</dd>
         <dt>Multi-Vt</dt><dd>同一设计混用不同阈值电压的单元。按时序余量分配，非关键路径退 HVT</dd>
         <dt>Decap</dt><dd>去耦电容，供峰值电流的第一口电。按<b>峰值</b>算，不是按平均</dd>
         <dt>di/dt</dt><dd>电流变化率，与封装电感一起造成电压塌陷（ΔV ≈ L·di/dt）。唤醒要错峰就是为了压低它</dd>
@@ -800,11 +812,13 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
 
 </div>
 
+<script src="/3d/tasks.js"></script>
+<script src="/3d/guide.js" data-course="power"></script>
 <script type="importmap">
 {
   "imports": {
-    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    "three": "/3d/vendor/three/three.module.min.js",
+    "three/addons/": "/3d/vendor/three/"
   }
 }
 </script>
@@ -1004,7 +1018,7 @@ function updateHover(){
   if(lx - tw / 2 < 6) lx = tw / 2 + 6;
   else if(lx + tw / 2 > r.width - 6) lx = r.width - tw / 2 - 6;
   tipEl.style.left = lx + 'px';
-  tipEl.style.top  = (pointer.y - r.top) + 'px';
+  tipEl.style.top  = (pointer.y - r.top + canvas.offsetTop) + 'px';
 }
 
 /* ---------------- 交互二：拖拽层 ----------------
@@ -2039,7 +2053,7 @@ function buildDvfs(){
       const M = MODES[pick];
       return '<b>' + M.n + '</b> · ' + M.v.toFixed(2) + ' V / ' + M.f + ' GHz · 功耗 <b>' +
              M.p + ' mW</b> · 相对 Turbo <b>' + Math.round(M.p / 2000 * 100) + '%</b>' +
-             ' · P ∝ V²·f，降档是立方级收益';
+             ' · P ∝ V²·f，还要比较任务耗时';
     },
     cam: {p: [13, 11, 18], t: [0, 3.4, 0]}
   };
@@ -2055,7 +2069,7 @@ const SCENES = {
   gating:   {label:'Clock Gating', title:'ICG · 关掉不用的时钟',           cap:'时钟网络吃掉 20~40% 动态功耗且 100% 翻转，关掉子树立刻见效。点开关看 FF 停止翻转、功耗柱掉下来。', build:buildGating},
   pgate:    {label:'Power Gating', title:'Switch · Isolation · Retention',   cap:'sleep 时把整个域的电源切断，漏电从 600 mW 掉到 12 mW。但输出会浮空、状态会丢——所以必须配 isolation 与 retention。', build:buildPgate},
   peak:     {label:'峰值与平均', title:'Peak vs Average · 两个数',         cap:'散热按平均功耗算，供电网络按峰值算。burst 一来电流翻倍，去耦电容不够就直接掉压复位。', build:buildPeak},
-  dvfs:     {label:'DVFS',     title:'DVFS · 降频必须同时降压',            cap:'只降频收益线性，频率和电压一起降是立方级。四档看下来，Standby 只剩 Turbo 的 10%。', build:buildDvfs}
+  dvfs:     {label:'DVFS',     title:'DVFS · 比较电压与频率',            cap:'只降频收益线性，电压额外影响动态功耗。四档看下来，Standby 只剩 Turbo 的 10%。', build:buildDvfs}
 };
 
 
@@ -2139,6 +2153,7 @@ function renderControls(sc){
       out.textContent = c.fmt ? c.fmt(parseFloat(inp.value)) : inp.value;
       inp.addEventListener('input', function(){
         const v = parseFloat(inp.value);
+        c.value = v;
         out.textContent = c.fmt ? c.fmt(v) : v;
         c.on(v);
       });
@@ -2170,6 +2185,11 @@ function renderControls(sc){
 
 function setScene(key){
   if(!SCENES[key]) return;
+  if(activeKey && built[activeKey]){
+    const sliders = ctrlsEl.querySelectorAll('input');
+    (built[activeKey].controls || []).filter(c => c.type === 'range')
+      .forEach((c,i) => { c.value = Number(sliders[i].value); });
+  }
   const sc = getScene(key);
   if(activeKey && built[activeKey]) built[activeKey].group.visible = false;
   sc.group.visible = true;
@@ -2188,6 +2208,7 @@ function setScene(key){
     b.classList.toggle('on', b.dataset.k === key);
   });
   scStatEl.innerHTML = sc.stat ? sc.stat() : '';
+  window.labGuide?.syncScene(key);
 }
 
 Object.keys(SCENES).forEach(function(k){
@@ -2198,23 +2219,8 @@ Object.keys(SCENES).forEach(function(k){
   pickEl.appendChild(b);
 });
 
-/* ---------------- 滚动联动 ---------------- */
-const io = new IntersectionObserver(function(entries){
-  entries.forEach(function(en){
-    if(en.isIntersecting){
-      const k = en.target.dataset.scene;
-      if(k && SCENES[k] && k !== activeKey) setScene(k);
-    }
-  });
-}, {rootMargin: '-38% 0px -38% 0px', threshold: 0});
-
-document.querySelectorAll('section[data-scene]').forEach(function(s){
-  if(SCENES[s.dataset.scene]) io.observe(s);
-});
-
-/* ---------------- 渲染循环 ---------------- */
 function resize(){
-  const w = stageEl.clientWidth, h = stageEl.clientHeight;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
   if(w === 0 || h === 0) return;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
@@ -2254,6 +2260,7 @@ function animate(now){
   if(statClock > 220){
     statClock = 0;
     if(sc && sc.stat) scStatEl.innerHTML = sc.stat();
+    window.labGuide?.update();
   }
   requestAnimationFrame(animate);
 }
@@ -2261,6 +2268,13 @@ function animate(now){
 resize();
 setScene('overview');
 if(loading) loading.remove();
+function centerModel(){
+  const sc = built[activeKey];
+  const fr = frameFor(sc, sc.cam);
+  flyTo(fr.p, fr.t);
+}
+new ResizeObserver(() => { resize(); centerModel(); }).observe(canvas);
+window.labGuide?.connect({keys:SCENES, show:setScene, scene:()=>built[activeKey], center:centerModel});
 requestAnimationFrame(function(t){ prev = t; animate(t); });
 </script>
 
@@ -2273,7 +2287,7 @@ requestAnimationFrame(function(t){ prev = t; animate(t); });
       o: ['翻转率 α', '负载电容 C', '电压 V', '频率 f'],
       a: 2,
       s: 's-formula',
-      e: '电压是唯一的平方项，所以降电压最有效。而且实际电路中频率与电压近似成正比，两者一起降，功耗会按立方级下降——这就是 DVFS 的收益来源。'
+      e: '活动率、电容和频率不变时，电压降低 10%，动态功耗约降低 19%。实际工作档位还要满足时序。'
     },
     {
       q: 'clock gating 主要省掉的是哪一部分功耗？',

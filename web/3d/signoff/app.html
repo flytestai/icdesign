@@ -211,6 +211,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
   .grid2{grid-template-columns:1fr}
 }
 </style>
+<link rel="stylesheet" href="/3d/guide.css">
 </head>
 <body>
 <div class="wrap">
@@ -222,7 +223,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
 
     <div class="hud top">
       <div class="lab">3D LAB · SIGNOFF</div>
-      <h1 id="scName">电源网络全景</h1>
+      <h1 id="scName">正在准备模型</h1>
       <p class="cap" id="scCap"></p>
       <div class="hudStat" id="scStat"></div>
     </div>
@@ -239,8 +240,8 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
 
     <header class="hero">
       <div class="tag">SIGNOFF · PHYSICAL VERIFICATION</div>
-      <h1>Signoff：<br>按下 tapeout 之前的最后一道关</h1>
-      <p>版图做完不等于能做出来。<strong>signoff 是把「设计意图」和「能制造出来」对齐的最后一段路</strong>：DRC 说形状合法、LVS 说连接没错、ERC 说电学安全、STA 说速度够、IR/EM 说供电撑得住。全部 clean，才允许出 GDS。本页用 8 个 3D 场景把它拆开。</p>
+      <h1>签核 · 怎样判断版图可以交付</h1>
+      <p>形状符合工艺要求，仍有可能接错线。分别检查几何规则、连接关系和金属密度，再判断哪些结果需要复查。本页用 8 个 3D 场景讲解物理验证、修复与流片交付。</p>
     </header>
 
     <section id="s-what" data-scene="signoff">
@@ -298,6 +299,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <p>tapeout 前通常会有一个「冻结」动作：把所有交付物打成一份 release，给一个 tag，记录每个文件的 MD5。冻结之后<strong>任何改动都必须走 ECO 流程并重新签核</strong>，哪怕只是改一条线。</p>
         <p>这不是流程洁癖。没有冻结，就会出现「我记得我改过一版」这种口头交接，而口头交接在流片后无法举证。冻结的意义是：出问题时能精确定位到底是哪一版出了问题，而不是一群人对着三个目录猜。</p>
       </div>
+      <details class="recall"><summary>自测 · 为什么不能用一份报告证明芯片可以流片？</summary><p>几何合法、连接正确、时序满足和供电可靠各有检查范围。要确认它们使用的是同一个设计版本。</p></details>
     </section>
 
     <section id="s-drc" data-scene="drc">
@@ -324,9 +326,9 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <li><strong>Latch-up / Well</strong>：tap 到 well 的最大距离、N/P well 的间距。</li>
       </ul>
 
-      <h3>为什么「同层同 net」的间距可以更小</h3>
-      <p>这是新手最容易问的一点。两条属于<strong>同一个 net</strong> 的线靠得很近，就算真的碰到了一起，电气上也没有区别——它们本来就是同一个节点。所以规则里有 Spacing（不同 net）和 Same-net Spacing（同 net）两套值，后者通常小得多。</p>
-      <p>但也有例外：即使同 net，太近也会因为<strong>光刻</strong>出问题（两条线之间的空间太小，曝光时分辨不出来，可能粘连）。所以同 net 间距也不是可以随便设成 0。</p>
+      <h3>同一条网上的两段线，也要检查间距吗？</h3>
+      <p>要。先看工艺规则是否区分同网和异网，再看线宽、平行长度、端部形状等条件。两段线电气相连，也需要满足光刻和制造要求。</p>
+      <p>本例只演示一条最小间距规则。实际检查时从报错编号反查适用的工艺条款。</p>
 
       <table>
         <thead><tr><th>违例类型</th><th>怎么修</th><th>代价</th></tr></thead>
@@ -347,6 +349,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <p>几十万条 DRC 里，很大一部分是<strong>工具没理解设计意图</strong>造成的假错：well 实际上由别的层连上了、metal 是故意重叠的电源网、某些 cell 内部已经被验证过。正确做法是先按 cell 名 / 层 / 区域聚类，把「已知可 waive」的先剔掉，再一条条看真违例——否则你会花两周修一堆不存在的问题。</p>
         <p>但要小心一个反例：<strong>不要因为"这条看起来像假错"就直接 waive</strong>。假错的判定需要证据——比如"这个 cell 是 memory compiler 出的，内部已签核"。拿不出证据的"我觉得它没问题"，是 waive 清单里最危险的一类。</p>
       </div>
+      <details class="recall"><summary>自测 · 两个报错都叫间距不足，可以用同一修法吗？</summary><p>先读规则编号、层、线宽、端部和邻接条件。移动一段金属后还要检查另一侧间距。</p></details>
     </section>
 
     <section id="s-lvs" data-scene="lvs">
@@ -394,6 +397,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <li><strong>再看有没有"成片"的错</strong>：同一个 cell 名重复出现 20 次，是 hcell 没配对，不是 20 个独立问题。</li>
         <li><strong>最后才逐条看</strong>：点进具体的 net，看是哪两个器件之间的连接多了或少了。</li>
       </ol>
+      <details class="recall"><summary>自测 · 参考网表有两条网，提取后只剩一条，优先查什么？</summary><p>先查短接、意外接触的过孔与全局网名映射。定位两张网首次被连到一起的位置。</p></details>
     </section>
 
     <section id="s-ant" data-scene="antenna">
@@ -438,6 +442,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <p>天线 diode 是接在栅与衬底之间的一个反偏 PN 结。正常工作时它<strong>反偏、不导通</strong>，对电路功能没有影响（只多一点点结电容）。</p>
         <p>而刻蚀时电荷积累会把这一点电位顶高，一旦超过击穿电压，它就<strong>反向击穿导通</strong>，把电荷泄到衬底。这个器件的设计意图就是"平时不工作，出事时牺牲自己泄放"。所以不能接成正向——正向接会一直导通，直接把信号短路到衬底。</p>
       </div>
+      <details class="recall"><summary>自测 · 加了天线二极管后，还应查什么？</summary><p>检查天线比值、放置和连接规则，再看新增结电容是否影响时序。</p></details>
     </section>
 
     <section id="s-fill" data-scene="fill">
@@ -486,6 +491,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <p>fill 本身要满足最小间距、最小面积、密度窗口规则，还要和信号线保持距离（否则耦合太强）。所以 fill 不是一个「随便塞」的动作：通常是<strong>先在稀疏区生成候选，再跑 DRC，再迭代</strong>，直到密度窗口全部达标。</p>
         <p>而且 fill 会让 DRC 数量<strong>变多</strong>——加了几万个 dummy 图形，每个都可能违反它自己那套规则。所以流程上 fill 通常放在 DRC 收敛的后期做，做完还要再跑一轮，这笔时间要预算进去。</p>
       </div>
+      <details class="recall"><summary>自测 · 某个窗口密度已经超过上限，继续加金属会怎样？</summary><p>只会更密。先排查现有填充和真实走线，分别处理过稀与过密，再检查相邻窗口。</p></details>
     </section>
 
     <section id="s-eco" data-scene="eco">
@@ -533,6 +539,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <p>ECO 改了版图，就意味着前面所有 signoff 结论都可能失效。哪怕只改一条金属线，也要：重跑 DRC（新线可能压到别的东西）、重跑 LVS（连接变了）、重跑 STA（寄生变了）、重跑 IR/EM（电流路径变了）。</p>
         <p>常见的翻车是「ECO 完只跑了 DRC 就交付」——因为 DRC 最快出结果。但真正被 ECO 影响最大的往往是<strong>时序</strong>（一条线的寄生变了，那条路径就变了），而 STA 跑得最慢，最容易被省掉。</p>
       </div>
+      <details class="recall"><summary>自测 · 只换一个单元，为什么要重跑检查？</summary><p>尺寸、负载和实际连接可能变化。检查合法性、布线、等价性、寄生参数和受影响路径。</p></details>
     </section>
 
     <section id="s-gds" data-scene="gds">
@@ -585,6 +592,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
         <p>一个先进工艺的大芯片，GDS 打平（flatten）后可能超过 1 TB。所以交付时要做<strong>层次优化</strong>：合并重复结构、去掉空层、压缩坐标精度。很多项目在 tapeout 前最后一周的时间，全花在「把 GDS 压到 foundry 能收」这件事上。</p>
         <p>注意这里有个矛盾：<strong>层次越深文件越小，但 OPC 和 DRC 越慢</strong>（工具要反复展开重复结构）。所以有时候交付前会做一次"部分打平"——把最重复的那几层压掉，保留其余层次，取一个折中。</p>
       </div>
+      <details class="recall"><summary>自测 · 导出成功就说明层都对了吗？</summary><p>重新读入交付文件，核对顶层名、层映射、单位、边界和宏块内容，再执行交付检查。</p></details>
     </section>
 
     <section id="s-check" data-scene="funnel">
@@ -630,6 +638,7 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
 
       <h3>全课一句话</h3>
       <p>signoff 的本质不是"跑一堆工具"，而是<strong>把"我以为设计是对的"变成"有证据证明它是对的，而且证明的是同一个版本"</strong>。工具只是取证手段，签字的人要对证据负责。</p>
+      <details class="recall"><summary>自测 · 最后一轮报告全绿，交付前还要对什么？</summary><p>核对报告对应的版图、网表、规则版本与校验值。逐项核实例外审批和未处理事项。</p></details>
     </section>
 
     <section id="s-gloss" data-scene="null">
@@ -686,11 +695,13 @@ footer{border-top:1px solid var(--line);padding-top:22px;color:var(--dim);font-s
 
 </div>
 
+<script src="/3d/tasks.js"></script>
+<script src="/3d/guide.js" data-course="signoff"></script>
 <script type="importmap">
 {
   "imports": {
-    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    "three": "/3d/vendor/three/three.module.min.js",
+    "three/addons/": "/3d/vendor/three/"
   }
 }
 </script>
@@ -903,7 +914,7 @@ function updateHover(){
   if(lx - tw / 2 < 6) lx = tw / 2 + 6;
   else if(lx + tw / 2 > r.width - 6) lx = r.width - tw / 2 - 6;
   tipEl.style.left = lx + 'px';
-  tipEl.style.top  = (pointer.y - r.top) + 'px';
+  tipEl.style.top  = (pointer.y - r.top + canvas.offsetTop) + 'px';
 }
 
 /* ---------------- 交互二：拖拽层 ----------------
@@ -1499,9 +1510,9 @@ function buildFill(){
       Math.sin(i * 1.1 + j * 0.7) * 0.08));
   }
   /* 加 fill 之后这一格的等效密度：只补低于下界的格子，
-     补到刚好够（+0.6×(LO-d)），因为 fill 本身也带寄生电容，
-     没必要补过头。 */
-  function densAfter(d){ return d >= LO ? d : Math.min(HI, d + (LO - d) * 0.6); }
+     本例恰好补到下界，过密的格子需要另外处理。 */
+
+  function densAfter(d){ return Math.max(LO, d); }
 
   const st = {fill: false};
   const sel = {cell: null};
@@ -1522,8 +1533,8 @@ function buildFill(){
           col, {edge:0x274d70, eop:0.45}));
         // fill：稀疏处补小块
         if(st.fill && d < LO){
-          const hf = 0.3 + (LO - d) * 1.6;
-          cellG.add(bx(tile - 0.5, hf, tile - 0.5, x, hf / 2 - 0.05, z,
+          const hf = (LO - d) * 1.15;
+          cellG.add(bx(tile - 0.5, hf, tile - 0.5, x, h + hf / 2 - 0.06, z,
             0xdfe7ef, {edge:0x93aec5, eop:0.85}));
         }
         /* 逐格可悬停可点。96 格是全场信息密度最高的数据，
@@ -1533,13 +1544,13 @@ function buildFill(){
         hit.scale.set(tile, h + 0.3, tile);
         hit.position.set(x, (h + 0.3) / 2 - 0.06, z);
         cellG.add(hit); cellHits.push(hit);
-        const dd = d, da = densAfter(d), xi = i, zj = j;
+        const da = densAfter(d), dd = st.fill ? da : d, xi = i, zj = j;
         const state = dd > HI ? '<b style="color:#d9534f">过密</b>'
                     : dd < LO ? '<b style="color:#d9901e">过稀</b>' : '在窗口内';
         tag(hit, '密度 <b>' + (dd * 100).toFixed(0) + '%</b>（窗口 ' +
             (LO * 100) + '%~' + (HI * 100) + '%）· ' + state +
-            '<br>格 (' + xi + ',' + zj + ')' + (st.fill && dd < LO
-              ? ' · 加 fill 后 <b>' + (da * 100).toFixed(0) + '%</b>' : '') +
+            '<br>格 (' + xi + ',' + zj + ')' + (st.fill && d < LO
+              ? ' · 原密度 ' + (d * 100).toFixed(0) + '%' : '') +
             '<br>点它看这一格该怎么处理',
           {click:1, onClick:(function(a1, a2, a3, a4, a5){
             return function(){ sel.cell = {d: a1, after: a2, i: a3, j: a4, atFill: a5}; };
@@ -1565,18 +1576,18 @@ function buildFill(){
                (tooHigh ? '<b style="color:#d9534f">超过上界 ' + (HI * 100) + '%</b> → 磨盘磨不动，这一块会偏厚'
                 : tooLow ? '<b style="color:#d9901e">低于下界 ' + (LO * 100) + '%</b> → 磨盘下陷，这一块会偏薄'
                 : '<b style="color:#18a07a">在窗口内</b>') +
-               (tooLow ? ' · 加 fill 后 ' + (c.after * 100).toFixed(0) + '%' : '');
+               (tooLow ? ' · 预计补到 ' + (c.after * 100).toFixed(0) + '%' : '');
       }
       const allD = [];
-      for(let j = 0; j < rows; j++) for(let i = 0; i < cols; i++) allD.push(dens(i, j));
+      for(let j = 0; j < rows; j++) for(let i = 0; i < cols; i++) allD.push(st.fill ? densAfter(dens(i,j)) : dens(i,j));
       const mn = Math.min.apply(null, allD), mx = Math.max.apply(null, allD);
-      return st.fill
-        ? '密度 <b>min ' + Math.round(mn * 100) + '% / max ' + Math.round(mx * 100) + '%</b> → ' +
-          '加 fill 后仅稀疏区被抬到 <b>' + (LO * 100) + '%</b> 附近 · CMP 窗口达标 · ' +
-          '代价：寄生电容 +8%，需重跑 extraction 与 STA'
-        : '密度 <b style="color:#d9534f">min ' + Math.round(mn * 100) + '% / max ' +
-          Math.round(mx * 100) + '%</b> · 超出 CMP 窗口（' + (LO * 100) + '%~' + (HI * 100) + '%）· ' +
-          '悬停任意一格看它偏薄还是偏厚';
+      const low = allD.filter(d => d < LO).length, high = allD.filter(d => d > HI).length;
+      return '密度 ' + Math.round(mn * 100) + '% ～ ' + Math.round(mx * 100) + '% · 目标 35% ～ 60%' +
+             ' · 过稀 ' + low + ' 格 · 过密 ' + high + ' 格' +
+             (high ? ' · 过密区需另行处理' : low ? ' · 需补金属' : ' · 窗口达标');
+
+
+
     },
     cam: {p:[11.0, 8.2, 14.4], t:[0, 0.4, 0]}
   };
@@ -1936,6 +1947,7 @@ function renderControls(sc){
       out.textContent = c.fmt ? c.fmt(parseFloat(inp.value)) : inp.value;
       inp.addEventListener('input', function(){
         const v = parseFloat(inp.value);
+        c.value = v;
         out.textContent = c.fmt ? c.fmt(v) : v;
         c.on(v);
       });
@@ -1967,6 +1979,11 @@ function renderControls(sc){
 
 function setScene(key){
   if(!SCENES[key]) return;
+  if(activeKey && built[activeKey]){
+    const sliders = ctrlsEl.querySelectorAll('input');
+    (built[activeKey].controls || []).filter(c => c.type === 'range')
+      .forEach((c,i) => { c.value = Number(sliders[i].value); });
+  }
   const sc = getScene(key);
   if(activeKey && built[activeKey]) built[activeKey].group.visible = false;
   sc.group.visible = true;
@@ -1985,6 +2002,7 @@ function setScene(key){
     b.classList.toggle('on', b.dataset.k === key);
   });
   scStatEl.innerHTML = sc.stat ? sc.stat() : '';
+  window.labGuide?.syncScene(key);
 }
 
 Object.keys(SCENES).forEach(function(k){
@@ -1995,23 +2013,8 @@ Object.keys(SCENES).forEach(function(k){
   pickEl.appendChild(b);
 });
 
-/* ---------------- 滚动联动 ---------------- */
-const io = new IntersectionObserver(function(entries){
-  entries.forEach(function(en){
-    if(en.isIntersecting){
-      const k = en.target.dataset.scene;
-      if(k && SCENES[k] && k !== activeKey) setScene(k);
-    }
-  });
-}, {rootMargin: '-38% 0px -38% 0px', threshold: 0});
-
-document.querySelectorAll('section[data-scene]').forEach(function(s){
-  if(SCENES[s.dataset.scene]) io.observe(s);
-});
-
-/* ---------------- 渲染循环 ---------------- */
 function resize(){
-  const w = stageEl.clientWidth, h = stageEl.clientHeight;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
   if(w === 0 || h === 0) return;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
@@ -2051,6 +2054,7 @@ function animate(now){
   if(statClock > 220){
     statClock = 0;
     if(sc && sc.stat) scStatEl.innerHTML = sc.stat();
+    window.labGuide?.update();
   }
   requestAnimationFrame(animate);
 }
@@ -2062,6 +2066,13 @@ resize();
    要等第一节滚进 IntersectionObserver 才出现画面。 */
 setScene(Object.keys(SCENES)[0]);
 if(loading) loading.remove();
+function centerModel(){
+  const sc = built[activeKey];
+  const fr = frameFor(sc, sc.cam);
+  flyTo(fr.p, fr.t);
+}
+new ResizeObserver(() => { resize(); centerModel(); }).observe(canvas);
+window.labGuide?.connect({keys:SCENES, show:setScene, scene:()=>built[activeKey], center:centerModel});
 requestAnimationFrame(function(t){ prev = t; animate(t); });
 </script>
 
